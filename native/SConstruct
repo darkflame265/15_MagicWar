@@ -1,0 +1,6 @@
+import os
+
+env = SConscript(os.path.join(os.environ["MAGICWAR_GODOT_CPP"], "SConstruct"))
+obj = env.SharedObject(".objects/bullet_simulation", "bullet_simulation.cpp")
+Default(env.SharedLibrary("bullet_simulation", obj, SHLIBPREFIX=""))
+

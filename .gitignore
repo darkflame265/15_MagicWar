@@ -1,0 +1,10 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+/build/
+/native/*.obj
+/native/*.exp
+/native/*.lib
+/native/.sconsign.dblite
+/native/.objects/
+/native/*.TMP
