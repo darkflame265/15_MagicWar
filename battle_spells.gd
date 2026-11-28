@@ -8,7 +8,9 @@ const BLINK_RANGE := 680.0
 const GOLEM_HP := 520.0
 const GOLEM_DAMAGE := 15.0
 const STRIKE_REACH := 65.0
+const STRIKE_START_REACH := 52.0
 const TAUNT_RADIUS := 620.0
+const COOLDOWNS := [0.0, 6.0, 12.0, 10.0]
 
 var ready := PackedFloat32Array([0, 0, 0, 0])
 var point := Vector2.ZERO
@@ -18,7 +20,7 @@ var born := 0.0
 var facing := Vector2.RIGHT
 var strike_at := INF
 var recoil_until := 0.0
-var strike_target := 0
+var target_id := 0
 var slam_at := -10.0
 var slam_point := Vector2.ZERO
 var bolt_origin := Vector2.ZERO
@@ -39,19 +41,19 @@ func shoot(from: Vector2, cursor: Vector2, clock: float, bullets: BulletField) -
 	bolt_origin = from + bolt_direction * 24
 	bolt_at = clock
 	bolt_until = clock + 0.5
-	ready[1] = clock + 6.0
+	ready[1] = clock + COOLDOWNS[1]
 	bullets.spawn(bolt_origin, bolt_direction * 1920, 0, 8, 0.5, 1, 1, LIGHTNING)
 
 func summon(cursor: Vector2, clock: float, bounds: Rect2, cover: FormationCover) -> bool:
 	if clock < ready[2] or not bounds.grow(-22).has_point(cursor) or not cover.outside_ruins(cursor, cursor).is_equal_approx(cursor):
 		return false
-	ready[2] = clock + 12.0
+	ready[2] = clock + COOLDOWNS[2]
 	home = cursor
 	point = cursor
 	hp = GOLEM_HP
 	born = clock
 	strike_at = INF
-	strike_target = 0
+	target_id = 0
 	slam_at = -10.0
 	recoil_until = 0
 	return true
@@ -62,6 +64,10 @@ func taunts(origin: Vector2) -> bool:
 func advance(delta: float, clock: float, cover: FormationCover, targets: PackedVector2Array, target_ids: PackedInt64Array) -> int:
 	if hp <= 0.0 or clock < born + 0.22:
 		return -1
+	var index := target_ids.find(target_id) if target_id != 0 else -1
+	if index == -1:
+		target_id = 0
+		strike_at = INF
 	if strike_at < INF:
 		if clock < strike_at:
 			return -1
@@ -69,30 +75,29 @@ func advance(delta: float, clock: float, cover: FormationCover, targets: PackedV
 		recoil_until = clock + 0.68
 		slam_point = point + facing * STRIKE_REACH
 		slam_at = clock
-		var index := target_ids.find(strike_target)
-		strike_target = 0
-		if index >= 0:
-			var target := targets[index]
-			var toward := point.direction_to(target)
-			if point.distance_squared_to(target) <= STRIKE_REACH ** 2 and (toward == Vector2.ZERO or facing.dot(toward) >= 0.55) and not cover.screened(target, point, 0):
-				slam_point = target
-				return index
+		var victim := targets[index]
+		var toward := point.direction_to(victim)
+		if point.distance_squared_to(victim) <= STRIKE_REACH ** 2 and (toward == Vector2.ZERO or facing.dot(toward) >= 0.55) and not cover.screened(victim, point, 0):
+			slam_point = victim
+			return index
 		return -1
 	if clock < recoil_until:
 		return -1
-	var nearest := -1
-	var distance := 150.0 ** 2
-	for i in targets.size():
-		var gap := point.distance_squared_to(targets[i])
-		if gap < distance and home.distance_squared_to(targets[i]) <= 195.0 ** 2 and not cover.screened(targets[i], point, 0):
-			distance = gap
-			nearest = i
-	var target := targets[nearest] if nearest >= 0 else home
-	if target.distance_squared_to(point) > 1.0:
+	if index == -1:
+		var closest := INF
+		for i in targets.size():
+			var gap := point.distance_squared_to(targets[i])
+			if gap < closest:
+				closest = gap
+				index = i
+		if index >= 0:
+			target_id = target_ids[index]
+	var target := targets[index] if index >= 0 else home
+	var distance := point.distance_squared_to(target)
+	if distance > 1.0:
 		facing = point.direction_to(target)
-	if nearest >= 0 and distance <= 52.0 ** 2:
+	if index >= 0 and distance <= STRIKE_START_REACH ** 2 and not cover.screened(target, point, 0):
 		strike_at = clock + 0.23
-		strike_target = target_ids[nearest]
 		return -1
 	var goal := cover.walk_target(point, target)
 	point = cover.outside_ruins(point.move_toward(goal, delta * 110.0), point)

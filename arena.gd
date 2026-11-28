@@ -62,6 +62,7 @@ var benchmark_focus_at := 3000000
 var worst_tick := 0.0
 var rng := RandomNumberGenerator.new()
 var _font: Font
+var _battle_skill_bar := BattleSkillBar.new()
 
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
@@ -91,7 +92,7 @@ func _ready() -> void:
 	get_window().focus_exited.connect(_lose_focus)
 	var use_stress := "--stress" in args or benchmark
 	var use_counter := "--counter" in args and not use_stress
-	var use_tactics := not use_stress and not use_counter and not "--duel" in args and not "--battle" in args
+	var use_tactics := "--tactics" in args and not use_stress and not use_counter and not "--duel" in args and not "--battle" in args
 	_reset(use_stress, not use_counter and not use_tactics and not "--duel" in args, use_counter, use_tactics)
 
 func _exit_tree() -> void:
@@ -232,7 +233,7 @@ func _release_blink(cursor: Vector2) -> void:
 	spells.blink_to = cursor
 	spells.blink_echoes = plan[1]
 	spells.blink_at = barriers.clock
-	spells.ready[3] = barriers.clock + 10.0
+	spells.ready[3] = barriers.clock + BattleSpells.COOLDOWNS[3]
 	bodies[0] = cursor
 	old_player = cursor
 	player_velocity = Vector2.ZERO
@@ -496,6 +497,7 @@ func _advance_battle(delta: float) -> void:
 	var hits := bullets.advance(delta, barriers, battle.collision_positions, stress, battle.collision_units, BattalionBattle.FIELD.grow(180), _view_bounds(), battle.boss_body)
 	if stress:
 		return
+	battle.wards.observe_impacts(bullets.impacts, battle.collision_units, barriers.clock, delta)
 	_hurt_player(hits.x + battle.charge_damage)
 	battle.apply_damage(bullets.damage_by_body, bullets.absorbed, bodies[0])
 	if barriers.clock >= field_next_counter:
@@ -602,6 +604,7 @@ func _draw() -> void:
 	for wall in barriers.walls:
 		if not wall.terrain:
 			_draw_wall(wall)
+	_draw_wall_breaks()
 	combat_fx.draw_impacts(self, CombatEffects.now())
 	if stroke != null:
 		var reserved := 0.0 if focus_paid else BarrierSystem.FOCUS_COST
@@ -667,6 +670,9 @@ func _draw_wall(wall: BarrierSystem.Wall) -> void:
 	if wall.terrain:
 		var a := points[0]
 		var b := points[1]
+		if battle != null and not stress and not battle.cover.ruins.is_empty() and wall == battle.cover.ruins[0]:
+			_draw_stone_wall(a, b)
+			return
 		draw_line(a, b, Color("#090f19"), 15.0, true)
 		draw_line(a, b, Color("#53677b"), 8.0, true)
 		var side := a.direction_to(b).orthogonal() * 3.0
@@ -675,15 +681,15 @@ func _draw_wall(wall: BarrierSystem.Wall) -> void:
 			var split: Vector2 = a.lerp(b, t)
 			draw_line(split - side, split + side + a.direction_to(b) * 2.5, Color("#28394a"), 2.0, true)
 		return
+	var fade := clampf((wall.expires_at - barriers.clock) / 0.2, 0.0, 1.0)
 	if wall.squad_ward:
 		var ink := Color("#8ceaff") if wall.team == 0 else Color("#ff9aba")
-		var a := points[0]
-		var b := points[1]
-		draw_line(a, b, Color(ink, 0.18), 14.0, true)
-		draw_line(a, b, ink, 3.0, true)
-		for i in 7:
-			var knot := a.lerp(b, i / 6.0)
-			draw_circle(knot, 3.3, ink if i <= ceili(6.0 * wall.hp / wall.max_hp) else ink.darkened(0.6))
+		var flash := 1.0 - clampf((barriers.clock - wall.deploy_at) / 0.20, 0.0, 1.0)
+		draw_polyline(points, Color(ink, (0.19 + flash * 0.23) * fade), 16.0, true)
+		draw_polyline(points, Color(ink, fade), 6.0, true)
+		draw_polyline(points, Color(Color.WHITE, fade * (0.65 + flash * 0.35)), 2.0, true)
+		for knot in points:
+			draw_circle(knot, 3.0, Color(ink, fade), true, -1.0, true)
 		return
 	var color := ENEMY_COLOR if wall.team == 1 else (COVER_COLOR if points.size() > 2 else PLAYER_COLOR)
 	if wall.deploy_at > barriers.clock:
@@ -693,7 +699,7 @@ func _draw_wall(wall: BarrierSystem.Wall) -> void:
 			for i in range(1, points.size(), 2):
 				draw_line(points[i - 1], points[i], color, 5.0, true)
 		return
-	draw_polyline(points, color.darkened(0.58), 8.0, true)
+	draw_polyline(points, Color(color.darkened(0.58), fade), 8.0, true)
 	var remaining_length := wall.length * clampf(wall.hp / wall.max_hp, 0.0, 1.0)
 	var lit := PackedVector2Array([points[0]])
 	for i in range(1, points.size()):
@@ -704,7 +710,54 @@ func _draw_wall(wall: BarrierSystem.Wall) -> void:
 		lit.append(points[i])
 		remaining_length -= length
 	if lit.size() > 1:
-		draw_polyline(lit, color, 8.0, true)
+		draw_polyline(lit, Color(color, fade), 8.0, true)
+
+func _draw_stone_wall(a: Vector2, b: Vector2) -> void:
+	var axis := a.direction_to(b)
+	var side := axis.orthogonal()
+	if side.x < 0.0:
+		side = -side
+	draw_line(a + side * 2.0, b + side * 2.0, Color("#0c1119"), 15.0, true)
+	draw_line(a + side * 2.5, b + side * 2.5, Color("#505154"), 10.0, true)
+	var stones := PackedFloat32Array([0.0, 0.19, 0.34, 0.56, 0.70, 0.86, 1.0])
+	for i in stones.size() - 1:
+		var start := a.lerp(b, stones[i]) + axis * 0.6
+		var end := a.lerp(b, stones[i + 1]) - axis * 0.6
+		var cap := Color("#a8a08f").darkened(float(i % 3) * 0.075)
+		draw_colored_polygon(PackedVector2Array([start - side * 4.0, end - side * 4.0,
+			end + side * 3.0, start + side * 3.0]), cap)
+		draw_line(start - side * 3.8, end - side * 3.8, cap.lightened(0.16), 1.1, true)
+		draw_line(start + side * 3.0, end + side * 3.0, Color("#62605a"), 1.2, true)
+
+func _draw_wall_breaks() -> void:
+	var now := CombatEffects.now()
+	for effect in barriers.breaks:
+		var age := now - effect.started_at
+		if age >= BarrierSystem.BREAK_DURATION:
+			continue
+		var ink := Color("#91edff") if effect.curved_ward else COVER_COLOR
+		if effect.team == 1:
+			ink = ENEMY_COLOR
+		var flash := 1.0 - clampf(age / 0.11, 0.0, 1.0)
+		if flash > 0.0:
+			draw_circle(effect.origin, 5.0 + age * 80.0, Color(Color.WHITE, flash * 0.85), true, -1.0, true)
+			draw_arc(effect.origin, 8.0 + age * 140.0, 0.0, TAU, 24, Color(ink, flash), 2.0, true)
+		for index in effect.fragments.size():
+			var fragment := effect.fragments[index]
+			var a := Vector2(fragment.x, fragment.y)
+			var b := Vector2(fragment.z, fragment.w)
+			var center := a.lerp(b, 0.5)
+			var crack_at := minf(0.105, effect.origin.distance_to(center) * 0.00055)
+			var flight := maxf(0.0, age - crack_at)
+			var alpha := 1.0 - age / BarrierSystem.BREAK_DURATION
+			var axis := a.direction_to(b)
+			var outward := effect.origin.direction_to(center) + axis.orthogonal() * (-0.65 if index % 2 == 0 else 0.65)
+			center += outward * flight * (67.0 + (index % 4) * 14.0)
+			var shard := (b - a).rotated(flight * (5.0 if index % 2 == 0 else -6.0)) * 0.43
+			draw_line(center - shard, center + shard, Color(ink, alpha * 0.24), 8.0, true)
+			draw_line(center - shard, center + shard, Color(ink.lerp(Color.WHITE, flash), alpha), 3.0, true)
+			if flight > 0.0:
+				draw_circle(center + shard, 2.0 * alpha, Color(Color.WHITE, alpha), true, -1.0, true)
 
 func _draw_battalions(fraction: float) -> void:
 	var now := CombatEffects.now()
@@ -721,7 +774,7 @@ func _draw_battalions(fraction: float) -> void:
 			var point := soldier.previous.lerp(soldier.position, fraction)
 			if not view.has_point(point):
 				continue
-			TroopPose.draw(self, squad, soldier, point, color, battle.clock, now)
+			TroopPose.draw(self, squad, soldier, point, color, battle.clock, now, not stress)
 		if squad.role == BattalionBattle.Role.CLERIC:
 			TroopPose.draw_heal(self, squad, fraction, battle.clock)
 	if barriers.clock < field_counter_until:
@@ -802,7 +855,7 @@ func _draw_hud() -> void:
 		_draw_tactical_hud()
 		return
 	if battle != null and not stress:
-		TacticalView.draw_bar(hud, _font, get_viewport_rect().size, support_ready_at, spells.ready, barriers.clock)
+		_battle_skill_bar.draw(hud, _font, get_viewport_rect().size, get_viewport().get_mouse_position(), support_ready_at, spells, barriers, stroke, focus_paid, _playing())
 	elif not stress:
 		_draw_support_hud()
 	hud.draw_rect(Rect2(0, 0, get_viewport_rect().size.x, 122), Color("#101624ee"))
@@ -817,7 +870,8 @@ func _draw_hud() -> void:
 		status = "VICTORY / R to restart" if player_hp > 0.0 else "DEFEAT / R to restart"
 	hud.draw_string(_font, Vector2(48, 83), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#a3bdd8"))
 	_draw_meter(Vector2(490, 38), "PLAYER", player_hp, 100.0, PLAYER_COLOR)
-	_draw_meter(Vector2(720, 38), "FOCUS", barriers.mana[0], 100.0, Color("#a897ff"))
+	if battle == null or stress:
+		_draw_meter(Vector2(720, 38), "FOCUS", barriers.mana[0], 100.0, Color("#a897ff"))
 	if battle != null:
 		hud.draw_string(_font, Vector2(950, 38), "ALLIES %d    ENEMIES %d" % [battle.counts.x, battle.counts.y], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 		if not stress:
@@ -836,8 +890,51 @@ func _draw_hud() -> void:
 	var mode := "Drag wall"
 	var help := "WASD / Arrows   Move     LMB   Fire     RMB   %s     R   Reset     F1   Duel     F2   Stress     F3   Battle     F4   Siege     F6   Tactics" % mode
 	if battle != null and not stress:
-		help = "WASD  Move     LMB  Fire     RMB  Draw wall     Q  Lightning     E  Golem     F  Blink     R  Restart     F4  Siege     F6  Tactics"
+		help = "WASD  Move     LMB  Fire     R  Restart     F4  Siege     F6  Tactics"
 	hud.draw_string(_font, Vector2(48, 111), help, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#a3bdd8"))
+	if battle != null and not stress:
+		_draw_troop_health_tooltip(get_viewport().get_mouse_position())
+
+func _troop_at(cursor: Vector2, fraction: float) -> BattalionBattle.Soldier:
+	var selected: BattalionBattle.Soldier
+	var best_distance := INF
+	for squad in battle.squads:
+		if squad.count == 0:
+			continue
+		var radius := 23.0 if squad.role == BattalionBattle.Role.KNIGHT else 15.0
+		for soldier in squad.soldiers:
+			if soldier.hp <= 0.0:
+				continue
+			var position := soldier.previous.lerp(soldier.position, fraction)
+			var distance := position.distance_squared_to(cursor)
+			if distance <= radius ** 2 and distance < best_distance:
+				best_distance = distance
+				selected = soldier
+	return selected
+
+func _draw_troop_health_tooltip(cursor: Vector2) -> void:
+	var viewport := get_viewport_rect().size
+	if not get_viewport_rect().has_point(cursor) or cursor.y < 122.0 or BattleSkillBar.screen_rect(viewport).has_point(cursor) or stroke != null or blink_preview:
+		return
+	var world_cursor := get_canvas_transform().affine_inverse() * cursor
+	var soldier := _troop_at(world_cursor, Engine.get_physics_interpolation_fraction())
+	if soldier == null:
+		return
+	var health := "<0.1" if soldier.hp < 0.1 else str(snappedf(soldier.hp, 0.1))
+	var label := "HP  %s / %d" % [health, int(soldier.max_hp)]
+	var detail := ""
+	if battle.squads[soldier.squad_index].role == BattalionBattle.Role.CLERIC and soldier.heal_ready > battle.clock:
+		detail = "Heal ready in %.1fs" % maxf(0.1, soldier.heal_ready - battle.clock)
+	var label_width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+	var detail_width := _font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var box_size := Vector2(maxf(label_width, detail_width) + 23.0, 36.0 if detail.is_empty() else 57.0)
+	var position := (cursor + Vector2(17, -box_size.y - 7.0)).clamp(Vector2(6, 126), viewport - box_size - Vector2.ONE * 6)
+	var ink := BattalionBattle.ALLY_COLOR if soldier.team == 0 else BattalionBattle.ENEMY_COLOR
+	hud.draw_rect(Rect2(position, box_size), Color("#101624f0"))
+	hud.draw_rect(Rect2(position, Vector2(3, box_size.y)), ink)
+	hud.draw_string(_font, position + Vector2(12, 25), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color.WHITE)
+	if not detail.is_empty():
+		hud.draw_string(_font, position + Vector2(12, 46), detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TroopPose.WOUNDED_INK)
 
 func _draw_tactical_hud() -> void:
 	var size := get_viewport_rect().size

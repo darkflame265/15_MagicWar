@@ -65,6 +65,8 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 		if active[i].squad_ward and active[i].team == 0:
 			absorbed -= active[i].hp - maxf(0.0, results[hit_count + i])
 		active[i].hp = results[hit_count + i]
+		if not stress and not active[i].terrain and active[i].hp <= 0.0:
+			barriers.record_break(active[i], impacts)
 		active[i].marked_absorbed = results[hit_count + active.size() + i]
 	if stress:
 		_simulation.replenish_stress(visible)

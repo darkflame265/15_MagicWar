@@ -1,19 +1,17 @@
 class_name FieldBoss
-extends RefCounted
+extends CombatTarget
 
 const MAX_HP := 720.0
 const WARNING_TIME := 5.0
 const CHARGE_WIDTH := 52.0
 const CHARGE_LENGTH := 630.0
 const CHARGE_SPEED := 1150.0
+const PROJECTILE_DAMAGE := 8.0
 
 enum Pattern { SPEAR, CHARGE, FLANK }
 
-var position: Vector2
 var previous: Vector2
-var hp := MAX_HP
 var arrives_at: float
-var active := false
 var pattern := Pattern.SPEAR
 var aiming := false
 var aim := Vector2.ZERO
@@ -24,6 +22,7 @@ var locked_target := Vector2.ZERO
 var charge_start := Vector2.ZERO
 var charge_end := Vector2.ZERO
 var wing_origins := PackedVector2Array()
+var projectile_warnings: Array[VolleyWarning] = []
 var _fire_at := 0.0
 var stun_until := 0.0
 var _attack_index := 0
@@ -33,6 +32,9 @@ var _hit_ids := {}
 var _entry: Vector2
 
 func _init(spawn_point: Vector2, arrival_time: float) -> void:
+	team = 1
+	hp = MAX_HP
+	active = false
 	position = spawn_point
 	previous = spawn_point
 	arrives_at = arrival_time
@@ -85,14 +87,18 @@ func advance(delta: float, player: Vector2, front: Vector2, fire_line: Vector2, 
 func hit_lightning(clock: float) -> void:
 	if not active or dashing:
 		return
+	if aiming:
+		for warning in projectile_warnings:
+			warning.cancelled = true
+		projectile_warnings.clear()
 	aiming = false
 	stun_until = clock + 0.65
 	_fire_at = maxf(_fire_at, stun_until + 1.1)
 
 func _lock_attack(player: Vector2, front: Vector2, fire_line: Vector2, rallied: bool, taunted: bool = false) -> void:
-	var sequence := [Pattern.SPEAR, Pattern.CHARGE]
+	var sequence := [Pattern.SPEAR, Pattern.CHARGE, Pattern.FLANK]
 	if hp <= MAX_HP * 0.5:
-		sequence = [Pattern.FLANK, Pattern.CHARGE, Pattern.FLANK if rallied else Pattern.SPEAR]
+		sequence = [Pattern.FLANK, Pattern.CHARGE, Pattern.FLANK]
 	pattern = sequence[_attack_index % sequence.size()]
 	aiming = true
 	locked_target = fire_line if pattern == Pattern.FLANK or (_attack_index > 0 and position.distance_to(player) > 650.0) else front
@@ -104,9 +110,10 @@ func _lock_attack(player: Vector2, front: Vector2, fire_line: Vector2, rallied: 
 	charge_start = position
 	charge_end = _clamp_field(position + aim * CHARGE_LENGTH)
 	wing_origins = PackedVector2Array([
-		_clamp_field(locked_target - aim * 270.0 + aim.orthogonal() * 320.0),
-		_clamp_field(locked_target - aim * 270.0 - aim.orthogonal() * 320.0),
+		_clamp_field(locked_target - aim * 100.0 + aim.orthogonal() * 320.0),
+		_clamp_field(locked_target - aim * 100.0 - aim.orthogonal() * 320.0),
 	])
+	projectile_warnings = _build_projectile_warnings()
 
 func _clamp_field(point: Vector2) -> Vector2:
 	return point.clamp(Vector2(48, 48), Vector2(3152, 1952))
@@ -125,18 +132,34 @@ func _defend(barriers: BarrierSystem, bullets: BulletField, bodies: PackedVector
 	var across := direction.orthogonal() * (62.0 if threat.length() >= 4.0 else 30.0)
 	barriers.place(1, position, center - across, center + across, bodies)
 
-func _release(bullets: BulletField) -> void:
+func _build_projectile_warnings() -> Array[VolleyWarning]:
+	var warnings: Array[VolleyWarning] = []
 	match pattern:
 		Pattern.SPEAR:
+			var warning := VolleyWarning.new(1, position, _fire_at, 2.9)
 			for i in 21:
 				var direction := aim.rotated(float(i % 7 - 3) * 0.038)
-				bullets.spawn(position + direction * 24, direction * (650.0 + floorf(i / 7.0) * 115.0), 1, 8.0, 2.9, 6.0, 1.0, CounterEncounter.CHARGE_KIND)
+				warning.add_ray(position + direction * 24.0, direction * (650.0 + floorf(i / 7.0) * 115.0), PROJECTILE_DAMAGE)
+			warnings.append(warning)
 		Pattern.FLANK:
 			for origin in wing_origins:
+				var warning := VolleyWarning.new(1, origin, _fire_at, 2.25)
 				var heading := origin.direction_to(locked_target)
 				for i in 17:
-					var direction := heading.rotated(lerpf(-0.46, 0.46, float(i) / 16.0))
-					bullets.spawn(origin, direction * 580.0, 1, 8.0, 2.25, 4.0, 1.0, CounterEncounter.CHARGE_KIND)
+					var direction := heading.rotated(lerpf(-0.34, 0.34, float(i) / 16.0))
+					warning.add_ray(origin, direction * 580.0, PROJECTILE_DAMAGE)
+				warnings.append(warning)
+	return warnings
+
+func _release(bullets: BulletField) -> void:
+	if projectile_warnings.is_empty():
+		projectile_warnings = _build_projectile_warnings()
+	for warning in projectile_warnings:
+		for index in warning.rays.size():
+			var ray := warning.rays[index]
+			bullets.spawn(Vector2(ray.x, ray.y), Vector2(ray.z, ray.w), warning.team, warning.damage[index], warning.lifetime, 1.0, 1.0, CounterEncounter.CHARGE_KIND)
+		warning.released = true
+	projectile_warnings.clear()
 
 func charge_threatens(point: Vector2) -> bool:
 	if not active or pattern != Pattern.CHARGE or not (aiming or dashing):

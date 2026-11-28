@@ -4,6 +4,7 @@ extends RefCounted
 const WARD_COOLDOWN := 8.0
 const REAR_GAP := 92.0
 const BODY_CLEARANCE := 18.0
+const SHOT_CLEARANCE := BarrierSystem.HALF_WIDTH + 3.5
 
 var barriers: BarrierSystem
 var ruins: Array[BarrierSystem.Wall] = []
@@ -28,7 +29,7 @@ func screened(source: Vector2, point: Vector2, team: int) -> bool:
 		if wall.hp <= 0 or wall.deploy_at > barriers.clock or wall.expires_at <= barriers.clock:
 			continue
 		for i in range(1, wall.points.size()):
-			if BulletSimulation.screen_contact(source, point, wall.points[i - 1], wall.points[i], BarrierSystem.HALF_WIDTH + 3.5) < INF:
+			if BulletSimulation.screen_contact(source, point, wall.points[i - 1], wall.points[i], SHOT_CLEARANCE) < INF:
 				return true
 	return false
 
@@ -45,9 +46,20 @@ func reserve(owner: int, seat: Vector2, threat: Vector2) -> int:
 			best = slot
 	return best
 
+func firing_obstacle(from: Vector2, to: Vector2) -> int:
+	var first := -1
+	var nearest := INF
+	for index in ruins.size():
+		var edge := ruins[index].points
+		var contact := BulletSimulation.screen_contact(from, to, edge[0], edge[1], SHOT_CLEARANCE)
+		if contact < nearest:
+			first = index
+			nearest = contact
+	return first
+
 func screened_by_ruin(slot: int, from: Vector2, to: Vector2) -> bool:
 	var edge := ruins[slot >> 1].points
-	return BulletSimulation.screen_contact(from, to, edge[0], edge[1], 7.5) < INF
+	return BulletSimulation.screen_contact(from, to, edge[0], edge[1], SHOT_CLEARANCE) < INF
 
 func assign(owner: int, previous: int, seat: Vector2, threat: Vector2) -> int:
 	if previous >= 0 and seat.distance_to(cover_point(previous, threat, false)) < 144.0 and screened_by_ruin(previous, threat, cover_point(previous, threat, false)):
