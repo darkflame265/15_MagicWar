@@ -37,13 +37,13 @@ func clear() -> void:
 	absorbed = 0.0
 	_mesh.visible_instance_count = 0
 
-func spawn(position: Vector2, velocity: Vector2, team: int, power: float, life: float, troop_multiplier: float = 1.0, boss_multiplier: float = 1.0, kind: int = 0) -> void:
-	_simulation.spawn(position, velocity, team, power, life, troop_multiplier, boss_multiplier, kind)
+func spawn(position: Vector2, velocity: Vector2, team: int, power: float, life: float, kind: int = 0) -> void:
+	_simulation.spawn(position, velocity, team, power, life, kind)
 
 func incoming_direction(center: Vector2, team: int) -> Vector2:
 	return _simulation.incoming_direction(center, team)
 
-func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), boss_body: int = -1) -> Vector2:
+func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080)) -> Vector2:
 	var active: Array[BarrierSystem.Wall] = []
 	var endpoints := PackedVector4Array()
 	var wall_data := PackedVector4Array()
@@ -56,7 +56,7 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 				var b := wall.points[i]
 				endpoints.append(Vector4(a.x, a.y, b.x, b.y))
 			wall_data.append(Vector4(wall.team, wall.hp, first, endpoints.size()))
-	var results := _simulation.advance(delta, bodies, endpoints, wall_data, BarrierSystem.HALF_WIDTH, visible if stress else bounds, units, boss_body, not stress)
+	var results := _simulation.advance(delta, bodies, endpoints, wall_data, BarrierSystem.HALF_WIDTH, visible if stress else bounds, units, not stress)
 	impacts = _simulation.get_impacts() if not stress else PackedFloat32Array()
 	var hit_count := bodies.size() if not units.is_empty() else 2
 	damage_by_body = results.slice(0, hit_count)

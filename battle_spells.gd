@@ -3,6 +3,7 @@ extends RefCounted
 
 const LIGHTNING := 4
 const LIGHTNING_IMPACT := 7
+const LIGHTNING_STUN := 1.4
 const BLINK_REACH := 250.0
 const BLINK_RANGE := 680.0
 const GOLEM_HP := 520.0
@@ -42,7 +43,7 @@ func shoot(from: Vector2, cursor: Vector2, clock: float, bullets: BulletField) -
 	bolt_at = clock
 	bolt_until = clock + 0.5
 	ready[1] = clock + COOLDOWNS[1]
-	bullets.spawn(bolt_origin, bolt_direction * 1920, 0, 8, 0.5, 1, 1, LIGHTNING)
+	bullets.spawn(bolt_origin, bolt_direction * 1920, 0, 8, 0.5, LIGHTNING)
 
 func summon(cursor: Vector2, clock: float, bounds: Rect2, cover: FormationCover) -> bool:
 	if clock < ready[2] or not bounds.grow(-22).has_point(cursor) or not cover.outside_ruins(cursor, cursor).is_equal_approx(cursor):

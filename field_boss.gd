@@ -1,12 +1,15 @@
 class_name FieldBoss
 extends CombatTarget
 
-const MAX_HP := 720.0
+const MAX_HP := 4800.0
+const ATTACK_INTERVAL := 0.86
 const WARNING_TIME := 5.0
 const CHARGE_WIDTH := 52.0
 const CHARGE_LENGTH := 630.0
 const CHARGE_SPEED := 1150.0
+const CHARGE_DAMAGE := 64.0
 const PROJECTILE_DAMAGE := 8.0
+const FLANK_PROJECTILE_DAMAGE := 16.0
 
 enum Pattern { SPEAR, CHARGE, FLANK }
 
@@ -33,6 +36,7 @@ var _entry: Vector2
 
 func _init(spawn_point: Vector2, arrival_time: float) -> void:
 	team = 1
+	max_hp = MAX_HP
 	hp = MAX_HP
 	active = false
 	position = spawn_point
@@ -85,19 +89,22 @@ func advance(delta: float, player: Vector2, front: Vector2, fire_line: Vector2, 
 		position = position.move_toward(destination, 160.0 * delta)
 
 func hit_lightning(clock: float) -> void:
-	if not active or dashing:
+	if not active or hp <= 0.0:
 		return
+	if dashing:
+		dashing = false
+		dash_path_active = false
 	if aiming:
 		for warning in projectile_warnings:
 			warning.cancelled = true
 		projectile_warnings.clear()
 	aiming = false
-	stun_until = clock + 0.65
+	stun_until = clock + BattleSpells.LIGHTNING_STUN
 	_fire_at = maxf(_fire_at, stun_until + 1.1)
 
 func _lock_attack(player: Vector2, front: Vector2, fire_line: Vector2, rallied: bool, taunted: bool = false) -> void:
 	var sequence := [Pattern.SPEAR, Pattern.CHARGE, Pattern.FLANK]
-	if hp <= MAX_HP * 0.5:
+	if hp <= max_hp * 0.5:
 		sequence = [Pattern.FLANK, Pattern.CHARGE, Pattern.FLANK]
 	pattern = sequence[_attack_index % sequence.size()]
 	aiming = true
@@ -121,7 +128,7 @@ func _clamp_field(point: Vector2) -> Vector2:
 func _recover(clock: float, duration: float) -> void:
 	recovering = true
 	_recover_until = clock + duration
-	_fire_at = _recover_until + 1.24
+	_fire_at = _recover_until + ATTACK_INTERVAL
 
 func _defend(barriers: BarrierSystem, bullets: BulletField, bodies: PackedVector2Array) -> void:
 	var threat := bullets.incoming_direction(position, 1)
@@ -147,7 +154,7 @@ func _build_projectile_warnings() -> Array[VolleyWarning]:
 				var heading := origin.direction_to(locked_target)
 				for i in 17:
 					var direction := heading.rotated(lerpf(-0.34, 0.34, float(i) / 16.0))
-					warning.add_ray(origin, direction * 580.0, PROJECTILE_DAMAGE)
+					warning.add_ray(origin, direction * 580.0, FLANK_PROJECTILE_DAMAGE)
 				warnings.append(warning)
 	return warnings
 
@@ -157,7 +164,7 @@ func _release(bullets: BulletField) -> void:
 	for warning in projectile_warnings:
 		for index in warning.rays.size():
 			var ray := warning.rays[index]
-			bullets.spawn(Vector2(ray.x, ray.y), Vector2(ray.z, ray.w), warning.team, warning.damage[index], warning.lifetime, 1.0, 1.0, CounterEncounter.CHARGE_KIND)
+			bullets.spawn(Vector2(ray.x, ray.y), Vector2(ray.z, ray.w), warning.team, warning.damage[index], warning.lifetime, CounterEncounter.CHARGE_KIND)
 		warning.released = true
 	projectile_warnings.clear()
 

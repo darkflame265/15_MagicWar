@@ -6,7 +6,7 @@ enum Skill { SHIELD, HEAL, POWER }
 const REACH := 230.0
 const SHIELD_HP := 22.0
 const SHIELD_DURATION := 2.5
-const HEAL_FRACTION := 0.25
+const HEAL_AMOUNT := 25.0
 const POWER_DURATION := 5.0
 const POWER_MULTIPLIER := 1.30
 const COOLDOWNS := [12.0, 18.0, 15.0]
@@ -29,7 +29,7 @@ func apply(skill: Skill, hp: float, maximum: float, clock: float) -> float:
 		Skill.HEAL:
 			if hp < maximum:
 				heal_until = clock + 0.45
-			return minf(maximum, hp + maximum * HEAL_FRACTION)
+			return minf(maximum, hp + HEAL_AMOUNT)
 		Skill.POWER:
 			power_until = clock + POWER_DURATION
 	return hp

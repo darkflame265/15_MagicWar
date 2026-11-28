@@ -31,8 +31,6 @@ struct Bullet {
 	float damage;
 	int team;
 	uint64_t serial;
-	float troop_multiplier;
-	float boss_multiplier;
 	int kind;
 	int target = -1;
 	float hit_fraction = 0.0f;
@@ -159,8 +157,8 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("shield_contact", "from", "to", "center", "facing"), &BulletSimulation::shield_contact);
 		ClassDB::bind_method(D_METHOD("clear"), &BulletSimulation::clear);
 		ClassDB::bind_method(D_METHOD("get_count"), &BulletSimulation::get_count);
-		ClassDB::bind_method(D_METHOD("spawn", "position", "velocity", "team", "damage", "life", "troop_multiplier", "boss_multiplier", "kind"), &BulletSimulation::spawn);
-		ClassDB::bind_method(D_METHOD("advance", "delta", "bodies", "endpoints", "wall_data", "wall_half_width", "bounds", "units", "boss_body", "collect_impacts"), &BulletSimulation::advance);
+		ClassDB::bind_method(D_METHOD("spawn", "position", "velocity", "team", "damage", "life", "kind"), &BulletSimulation::spawn);
+		ClassDB::bind_method(D_METHOD("advance", "delta", "bodies", "endpoints", "wall_data", "wall_half_width", "bounds", "units", "collect_impacts"), &BulletSimulation::advance);
 		ClassDB::bind_method(D_METHOD("get_impacts"), &BulletSimulation::get_impacts);
 		ClassDB::bind_method(D_METHOD("incoming_direction", "center", "team"), &BulletSimulation::incoming_direction);
 		ClassDB::bind_method(D_METHOD("replenish_stress", "visible"), &BulletSimulation::replenish_stress);
@@ -186,9 +184,9 @@ public:
 		return static_cast<int>(bullets.size());
 	}
 
-	void spawn(Vector2 position, Vector2 velocity, int team, float damage, float life, float troop_multiplier = 1.0f, float boss_multiplier = 1.0f, int kind = 0) {
+	void spawn(Vector2 position, Vector2 velocity, int team, float damage, float life, int kind = 0) {
 		if (bullets.size() < capacity) {
-			bullets.push_back({position, position, velocity, life, damage, team, next_serial++, troop_multiplier, boss_multiplier, kind});
+			bullets.push_back({position, position, velocity, life, damage, team, next_serial++, kind});
 		}
 	}
 
@@ -207,7 +205,7 @@ public:
 	}
 
 	PackedFloat32Array advance(float delta, const PackedVector2Array &bodies, const PackedVector4Array &endpoints,
-			const PackedVector4Array &wall_data, float wall_half_width, Rect2 bounds, const PackedVector4Array &units, int boss_body, bool collect_impacts) {
+			const PackedVector4Array &wall_data, float wall_half_width, Rect2 bounds, const PackedVector4Array &units, bool collect_impacts) {
 		walls.clear();
 		segments.clear();
 		contacts.clear();
@@ -362,18 +360,12 @@ public:
 			if (!bullet.blocked && bullet.target >= 0 && bullet.target < hit_count) {
 				float damage = bullet.damage;
 				bool shielded = false;
-				const bool hits_troop = mixed_teams && bullet.target > 0 && bullet.target != boss_body;
-				if (hits_troop) {
-					damage *= bullet.troop_multiplier;
-				} else if (bullet.target == boss_body) {
-					damage *= bullet.boss_multiplier;
-				}
 				if (mixed_teams) {
 					const Vector4 unit = unit_data[bullet.target];
 					const Vector2 facing(unit.y, unit.z);
 					if (unit.w > 0 && -bullet.velocity.normalized().dot(facing) > 0.58f) {
 						shielded = true;
-						damage *= 1.0f - unit.w * (bullet.troop_multiplier >= 3.0f ? 0.28f : 1.0f);
+						damage *= 1.0f - unit.w;
 					}
 				}
 				values[bullet.target] += damage;

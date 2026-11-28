@@ -8,7 +8,9 @@ const ENEMY_COLOR := Color("#ff748a")
 const GRID_SIZE := 72.0
 const STEERING_GROUPS := 8
 const TARGET_GROUPS := 12
-const ALLIED_BOSS_DAMAGE := 0.16
+const RANGED_ATTACK_REACH := 690.0
+const SHIELD_FACING_DOT := 0.58
+const SHIELD_REDUCTION := 0.82
 const COVER_PICK_RADIUS := 29.0
 const VOLLEY_REACH := 875.0
 const LOCAL_VOLLEY_HALF_WIDTH := 50.0
@@ -25,9 +27,8 @@ const LINE_REJOIN_REACH := 420.0
 const HEAL_WINDUP := 0.6
 const HEAL_COOLDOWN := 3.0
 const HEAL_PER_SECOND := 18.0
-const KNIGHT_HEAL_PER_SECOND := 36.0
 const HEAL_APPROACH_TIMEOUT := 5.0
-const HEAL_SEARCH := 365.0
+const HEAL_NEARBY_SEARCH := 365.0
 const HEAL_RANGE := 230.0
 const HEAL_PLAN_INTERVAL := 0.24
 const HEAL_KNIGHT_CLEARANCE := BattleKnight.WHIRL_RANGE + 60.0
@@ -54,13 +55,13 @@ class Soldier extends CombatTarget:
 	var heal_position := Vector2.ZERO
 	var heal_plan_at := 0.0
 	var ward_ready := 0.0
-	var ward_reach := 0.0
+	var ward_status := WardPlanner.Status.READY
 	var ward_points := PackedVector2Array()
 	var ward_cast_at := 0.0
+	var ward_cast_origin := Vector2.ZERO
 	var ward_deploy_at := 0.0
 	var previous := Vector2.ZERO
 	var slot := Vector2.ZERO
-	var max_hp := 0.0
 	var support := SupportStatus.new()
 	var velocity := Vector2.ZERO
 	var steering_group := 0
@@ -211,7 +212,7 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 	squads.append(squad)
 	counts[team] += squad.count
 
-func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss = null) -> void:
+func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss = null, player_hp := 100.0) -> void:
 	clock += delta
 	_advance_golem(delta, boss)
 	charge_damage = 0.0
@@ -254,7 +255,7 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		if boss != null:
 			for warning in boss.projectile_warnings:
 				wards.watch(warning)
-		wards.advance(self)
+		wards.advance(self, player, player_hp)
 	_tick += 1
 
 func _update_reinforcements() -> void:
@@ -363,7 +364,7 @@ func collect_bodies(player: Vector2, boss: FieldBoss = null) -> void:
 				continue
 			collision_positions.append(soldier.position)
 			var facing := soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else squad.facing
-			var reduction := 0.82 if squad.role == Role.SHIELD else 0.0
+			var reduction := SHIELD_REDUCTION if squad.role == Role.SHIELD else 0.0
 			collision_units.append(Vector4(squad.team, facing.x, facing.y, reduction))
 			_body_owners.append(soldier)
 			_body_teams.append(squad.team)
@@ -384,14 +385,14 @@ func apply_charge(boss: FieldBoss, player: Vector2) -> void:
 		return
 	for soldier in _body_owners:
 		if soldier.team == 0 and soldier.hp > 0.0 and boss.charge_hits(soldier.position, soldier.get_instance_id()):
-			soldier.hp -= soldier.support.remaining_damage(64.0, clock)
+			soldier.take_damage(soldier.support.remaining_damage(FieldBoss.CHARGE_DAMAGE, clock), clock)
 			_mark_hit(soldier, boss.aim, false, CombatEffects.now())
 			charge_impacts.append(Vector4(soldier.position.x, soldier.position.y, boss.aim.x, boss.aim.y))
 	if golem_body >= 0 and boss.charge_hits(spells.point, -1):
-		spells.hp = maxf(0, spells.hp - 64.0)
+		spells.hp = maxf(0.0, spells.hp - FieldBoss.CHARGE_DAMAGE)
 	if boss.charge_hits(player, 0):
 		charge_direction = boss.aim
-		charge_damage += 24.0
+		charge_damage += FieldBoss.CHARGE_DAMAGE
 
 func apply_damage(hits: PackedFloat32Array, absorbed: float, player: Vector2) -> void:
 	if _stress:
@@ -400,9 +401,11 @@ func apply_damage(hits: PackedFloat32Array, absorbed: float, player: Vector2) ->
 		spells.hp = maxf(0, spells.hp - hits[golem_body])
 	xp += absorbed * 0.08
 	for i in _body_owners.size():
+		if hits[i + 1] <= 0.0:
+			continue
 		var soldier := _body_owners[i]
 		var was_alive := soldier.hp > 0.0
-		soldier.hp -= soldier.support.remaining_damage(hits[i + 1], clock)
+		soldier.take_damage(soldier.support.remaining_damage(hits[i + 1], clock), clock)
 		if was_alive and soldier.hp <= 0.0 and cover != null:
 			cover.release(soldier.cover_slot, soldier.get_instance_id())
 		if was_alive and soldier.hp <= 0.0 and _body_teams[i] == 1 and player.distance_squared_to(soldier.position) < 360.0 * 360.0:
@@ -750,7 +753,7 @@ func _move_squad(squad: Squad, delta: float, bullets: BulletField, player: Vecto
 			motion = BattleSteering.seek(squad.center, goal, 145.0, 26.0)
 		else:
 			squad.fallback_until = 0.0
-			if ranged and squad.center.distance_squared_to(aim) <= 690.0 ** 2:
+			if ranged:
 				next_state = _advance_volley(squad, aim, bullets)
 	elif squad.waypoint != Vector2.ZERO and squad.center.distance_to(squad.waypoint) > 50.0 and distance > 185.0:
 		motion = squad.center.direction_to(squad.waypoint) * 155.0
@@ -802,7 +805,7 @@ func _advance_volley(squad: Squad, aim: Vector2, bullets: BulletField) -> State:
 	if squad.state != State.AIM and squad.state != State.FIRE:
 		squad.volley_at = clock + 0.8
 	var distance := squad.center.distance_to(aim)
-	if distance > 690.0:
+	if not squad.soldiers.any(func(soldier: Soldier) -> bool: return soldier.hp > 0.0 and _within_attack_range(soldier, aim + squad.volley_spread * soldier.slot.y)):
 		if squad.volley_warning != null and not squad.volley_warning.released:
 			squad.volley_warning.cancelled = true
 		return State.FIRE
@@ -927,7 +930,8 @@ func front_position(origin: Vector2, fallback: Vector2, seek_ranged: bool = fals
 		if squad.team == 0 and squad.count > 0:
 			var distance := squad.center.distance_squared_to(origin)
 			if seek_ranged:
-				distance *= 0.52 if squad.role == Role.RANGED else (1.6 if squad.role == Role.SHIELD else 1.0)
+				if squad.role == Role.SHIELD or squad.role == Role.KNIGHT:
+					distance += 560.0 ** 2
 			elif squad.role == Role.SHIELD:
 				distance *= 0.72
 			if distance < best:
@@ -987,6 +991,8 @@ func _warn_volley(squad: Squad, target: Vector2) -> void:
 		if not _ready_to_fire(soldier):
 			continue
 		var aim := target + squad.volley_spread * soldier.slot.y
+		if not _within_attack_range(soldier, aim):
+			continue
 		var direction := soldier.position.direction_to(aim)
 		if direction == Vector2.ZERO or cover.firing_obstacle(soldier.position, aim) >= 0:
 			continue
@@ -996,6 +1002,9 @@ func _warn_volley(squad: Squad, target: Vector2) -> void:
 
 func _ready_to_fire(soldier: Soldier) -> bool:
 	return soldier.hp > 0.0 and clock >= soldier.stun_until and clock >= soldier.blink_until and soldier.ward_points.is_empty() and soldier.evade_point == Vector2.ZERO
+
+func _within_attack_range(soldier: Soldier, aim: Vector2) -> bool:
+	return soldier.position.distance_squared_to(aim) <= RANGED_ATTACK_REACH ** 2
 
 func _fire_volley(squad: Squad, target: Vector2, bullets: BulletField) -> void:
 	var mage := squad.role == Role.MAGE
@@ -1015,6 +1024,8 @@ func _fire_volley(squad: Squad, target: Vector2, bullets: BulletField) -> void:
 			if not soldier.peeking or _exposed_to_volley(squad, soldier.position):
 				continue
 		var aim := target + squad.volley_spread * soldier.slot.y
+		if not _within_attack_range(soldier, aim):
+			continue
 		var direction := soldier.position.direction_to(aim)
 		var muzzle := soldier.position + direction * muzzle_offset
 		# Include the short segment to the muzzle so the spawn offset cannot skip a wall.
@@ -1025,13 +1036,12 @@ func _fire_volley(squad: Squad, target: Vector2, bullets: BulletField) -> void:
 		soldier.shot_flash_until = clock + 0.12
 		soldier.attack_direction = direction
 		var damage := (10.0 if mage else 6.0) * soldier.support.attack_multiplier(clock)
-		var boss_scale := ALLIED_BOSS_DAMAGE if squad.team == 0 else 1.0
 		if warning != null:
 			warning.add_ray(muzzle, direction * speed, damage)
 		if mage:
-			bullets.spawn(muzzle, direction * speed, squad.team, damage, 1.6, 1.0, boss_scale, CounterEncounter.CHARGE_KIND)
+			bullets.spawn(muzzle, direction * speed, squad.team, damage, 1.6, CounterEncounter.CHARGE_KIND)
 		else:
-			bullets.spawn(muzzle, direction * speed, squad.team, damage, 1.15, 1.0, boss_scale, CounterEncounter.ARROW_KIND)
+			bullets.spawn(muzzle, direction * speed, squad.team, damage, 1.15, CounterEncounter.ARROW_KIND)
 
 func _advance_clerics(squad: Squad) -> void:
 	for cleric in squad.soldiers:
@@ -1043,15 +1053,14 @@ func _advance_cleric(squad: Squad, cleric: Soldier) -> void:
 		if patient != null:
 			_clear_treatment(cleric)
 		return
-	if patient != null and not _valid_patient(cleric, patient, HEAL_SEARCH + 75.0):
+	if patient != null and not _valid_patient(patient):
 		_clear_treatment(cleric)
 		patient = null
 	if cleric.heal_at >= 0.0:
 		if not _can_treat(squad, cleric, patient):
 			_clear_treatment(cleric)
 		elif clock > cleric.heal_last_tick:
-			var rate := KNIGHT_HEAL_PER_SECOND if squads[patient.squad_index].role == Role.KNIGHT else HEAL_PER_SECOND
-			patient.hp = minf(patient.max_hp, patient.hp + rate * (clock - cleric.heal_last_tick))
+			patient.hp = minf(patient.max_hp, patient.hp + HEAL_PER_SECOND * (clock - cleric.heal_last_tick))
 			cleric.heal_last_tick = clock
 			if patient.hp >= patient.max_hp:
 				patient.support.heal_until = clock + 0.45
@@ -1088,8 +1097,8 @@ func _clear_treatment(cleric: Soldier) -> void:
 	cleric.heal_position = Vector2.ZERO
 	cleric.heal_plan_at = cleric.heal_ready
 
-func _valid_patient(cleric: Soldier, patient: Soldier, reach: float) -> bool:
-	return patient.hp > 0.0 and patient.hp < patient.max_hp and clock >= patient.blink_until and cleric.position.distance_squared_to(patient.position) <= reach ** 2
+func _valid_patient(patient: Soldier) -> bool:
+	return patient.hp > 0.0 and patient.hp < patient.max_hp and clock >= patient.blink_until
 
 func _find_patient(squad: Squad, cleric: Soldier) -> void:
 	var chosen: Soldier
@@ -1097,29 +1106,38 @@ func _find_patient(squad: Squad, cleric: Soldier) -> void:
 	var ready_to_cast := false
 	var health_band := 9
 	var nearest := INF
-	for nearby in squads:
-		if nearby.team != squad.team or nearby.count == 0:
-			continue
-		for patient in nearby.soldiers:
-			if patient == cleric or _treatment_reservations.has(patient) or not _valid_patient(cleric, patient, HEAL_SEARCH):
+	for local_search in [true, false]:
+		for nearby in squads:
+			if nearby.team != squad.team or nearby.count == 0:
 				continue
-			var band := floori(patient.hp / patient.max_hp * 10)
-			var gap := cleric.position.distance_squared_to(patient.position)
-			var immediate := _can_treat(squad, cleric, patient)
-			if (ready_to_cast and not immediate) or (immediate == ready_to_cast and (band > health_band or (band == health_band and gap >= nearest))):
-				continue
-			var post := cleric.position if immediate else _heal_post(squad, cleric, patient)
-			if post != Vector2.ZERO:
+			for patient in nearby.soldiers:
+				if patient == cleric or _treatment_reservations.has(patient) or not _valid_patient(patient):
+					continue
+				var gap := cleric.position.distance_squared_to(patient.position)
+				if (gap <= HEAL_NEARBY_SEARCH ** 2) != local_search:
+					continue
+				var band := floori(patient.hp / patient.max_hp * 10)
+				var immediate := _can_treat(squad, cleric, patient)
+				if ready_to_cast and not immediate:
+					continue
+				if immediate == ready_to_cast and (band > health_band or (band == health_band and gap >= nearest)):
+					continue
+				var post := cleric.position if immediate else _heal_post(squad, cleric, patient)
+				if post == Vector2.ZERO:
+					continue
 				ready_to_cast = immediate
 				health_band = band
 				nearest = gap
 				chosen = patient
 				position = post
+		if chosen != null:
+			break
 	if chosen != null:
 		_treatment_reservations[chosen] = cleric
 		cleric.heal_patient = chosen
 		cleric.heal_position = position
-		cleric.heal_approach_until = clock + HEAL_APPROACH_TIMEOUT
+		var travel := cleric.position.distance_to(position)
+		cleric.heal_approach_until = clock + maxf(HEAL_APPROACH_TIMEOUT, travel / 100.0 + 1.5)
 
 func _patient_rear(squad: Squad, patient: Soldier) -> Vector2:
 	var formation := squads[patient.squad_index]
@@ -1227,8 +1245,7 @@ func _can_treat(squad: Squad, healer: Soldier, patient: Soldier) -> bool:
 	if not _ready_to_heal(healer):
 		return false
 	var offset := healer.position - patient.position
-	var depth := 20.0 if squads[patient.squad_index] == squad else 32.0
-	return offset.length_squared() <= HEAL_RANGE ** 2 and offset.dot(_patient_rear(squad, patient)) >= depth and _safe_to_treat(squad, patient, healer.position) and _cleric_knight_threat(squad, healer.position, healer.position) == Vector2.ZERO
+	return offset.length_squared() <= HEAL_RANGE ** 2 and offset.dot(_patient_rear(squad, patient)) >= 32.0 and _safe_to_treat(squad, patient, healer.position) and _cleric_knight_threat(squad, healer.position, healer.position) == Vector2.ZERO
 
 func _cleric_shelter(squad: Squad) -> Vector2:
 	var best := Vector2.ZERO
@@ -1301,7 +1318,7 @@ func hit_lightning(body: int, now: float) -> void:
 	if body <= 0 or body > _body_owners.size() or _body_teams[body - 1] != 1:
 		return
 	var soldier := _body_owners[body - 1]
-	soldier.stun_until = now + 1.4
+	soldier.stun_until = now + BattleSpells.LIGHTNING_STUN
 	wards.cancel(soldier)
 	if soldier.heal_patient != null:
 		_clear_treatment(soldier)
@@ -1330,10 +1347,11 @@ func _advance_golem(delta: float, boss: FieldBoss) -> void:
 	if struck == -1:
 		return
 	if struck == owners.size():
-		boss.hp = maxf(0.0, boss.hp - BattleSpells.GOLEM_DAMAGE)
+		boss.take_damage(BattleSpells.GOLEM_DAMAGE, clock)
 	else:
-		owners[struck].hp -= BattleSpells.GOLEM_DAMAGE
-		_mark_hit(owners[struck], spells.facing, false, CombatEffects.now())
+		var victim := owners[struck]
+		victim.take_damage(victim.support.remaining_damage(BattleSpells.GOLEM_DAMAGE, clock), clock)
+		_mark_hit(victim, spells.facing, false, CombatEffects.now())
 
 func _slot_offset(squad: Squad, soldier: Soldier) -> Vector2:
 	return squad.facing * soldier.slot.x + squad.side * soldier.slot.y

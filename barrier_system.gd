@@ -5,7 +5,8 @@ const REACH := 140.0
 const MIN_LENGTH := 40.0
 const MAX_LENGTH := 280.0
 const WARD_HALF_SPAN := 74.0
-const CURVED_WARD_HP := 64.0
+const CURVED_WARD_HP := 96.0
+const CURVED_WARD_DURATION := 1.8
 const WARD_DURATION := 1.2
 const HALF_WIDTH := 4.0
 const DEPLOY_DELAY := 0.12
@@ -25,6 +26,7 @@ class Wall:
 	var max_hp: float
 	var deploy_at: float
 	var expires_at: float
+	var cast_origin := Vector2.INF
 
 	func midpoint() -> Vector2:
 		var remaining := length * 0.5
@@ -132,11 +134,12 @@ func can_place_path(points: PackedVector2Array, field: Rect2, reserve: float = 0
 			return false
 	return true
 
-func place_path(points: PackedVector2Array, field: Rect2) -> bool:
+func place_path(points: PackedVector2Array, field: Rect2, cast_origin := Vector2.INF) -> bool:
 	if not can_place_path(points, field):
 		return false
 	var length := path_length(points)
-	_commit(0, points, cost(length), health(length), DEPLOY_DELAY, LIFETIME)
+	var wall := _commit(0, points, cost(length), health(length), DEPLOY_DELAY, LIFETIME)
+	wall.cast_origin = cast_origin
 	return true
 
 func _can_commit(team: int, price: float) -> bool:
@@ -148,10 +151,11 @@ func _can_commit(team: int, price: float) -> bool:
 			count += 1
 	return count < 2
 
-func _commit(team: int, points: PackedVector2Array, price: float, hp: float, delay: float, duration: float) -> void:
-	_add_wall(team, points, hp, delay, duration)
+func _commit(team: int, points: PackedVector2Array, price: float, hp: float, delay: float, duration: float) -> Wall:
+	var wall := _add_wall(team, points, hp, delay, duration)
 	mana[team] -= price
 	ready_at[team] = clock + COOLDOWN
+	return wall
 
 func add_ruin(a: Vector2, b: Vector2) -> Wall:
 	var wall := _add_wall(-1, PackedVector2Array([a, b]), INF, 0.0, INF)
@@ -163,9 +167,10 @@ func cast_ward(team: int, center: Vector2, threat: Vector2) -> void:
 	var wall := _add_wall(team, PackedVector2Array([center - side, center + side]), 48.0, 0.0, WARD_DURATION)
 	wall.squad_ward = true
 
-func cast_curved_ward(team: int, points: PackedVector2Array) -> void:
-	var wall := _add_wall(team, points, CURVED_WARD_HP, 0.0, WARD_DURATION)
+func cast_curved_ward(team: int, points: PackedVector2Array, cast_origin := Vector2.INF) -> void:
+	var wall := _add_wall(team, points, CURVED_WARD_HP, 0.0, CURVED_WARD_DURATION)
 	wall.squad_ward = true
+	wall.cast_origin = cast_origin
 
 func _add_wall(team: int, points: PackedVector2Array, hp: float, delay: float, duration: float) -> Wall:
 	var wall := Wall.new()

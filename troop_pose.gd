@@ -1,8 +1,6 @@
 class_name TroopPose
 extends RefCounted
 
-const WOUNDED_INK := Color("#ffb45e")
-const CRITICAL_INK := Color("#ff6961")
 const MINIATURE_ATLAS := preload("res://art/troops/miniature_atlas.png")
 const MINIATURE_REGION := Vector2(88, 64)
 const MINIATURE_BODY := Rect2(-18, -16, 44, 32)
@@ -15,12 +13,6 @@ const MAGE_ROW := 14
 const CLERIC_ROW := 15
 
 static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier, position: Vector2, color: Color, clock: float, now: float, miniatures: bool) -> void:
-	var health := soldier.hp / soldier.max_hp
-	if squad.team == 0 and squad.role != BattalionBattle.Role.KNIGHT and health <= 0.5:
-		var base := position + Vector2(0, 3)
-		var ink := CRITICAL_INK if health <= 0.25 else WOUNDED_INK
-		canvas.draw_arc(base, 12.0, 0.0, PI, 14, Color("#151d2b"), 3.6, true)
-		canvas.draw_arc(base, 12.0, PI * (1.0 - health), PI, 10, ink, 2.4, true)
 	var hit := clampf(1.0 - (now - soldier.hit_at) / 0.12, 0.0, 1.0)
 	var point := position + soldier.hit_direction * hit * (2.0 if soldier.shield_hit else 5.0)
 	var ink := color.lerp(Color.WHITE, hit * 0.84)
@@ -67,27 +59,27 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 				if about_to_release:
 					canvas.draw_line(string, bow + front * 17.0, Color.WHITE, 1.6, true)
 		BattalionBattle.Role.MAGE:
+			var casting_ward := not soldier.ward_points.is_empty()
 			if miniatures:
 				var front := locked if about_to_release or recoil > 0.0 else facing
+				if casting_ward:
+					front = point.direction_to(soldier.ward_points[soldier.ward_points.size() >> 1])
 				_draw_miniature(canvas, soldier, point, front, clock, MAGE_ROW, hit)
 			else:
 				canvas.draw_colored_polygon(PackedVector2Array([point + Vector2.UP * 12, point + Vector2.RIGHT * 10, point + Vector2.DOWN * 12, point + Vector2.LEFT * 10]), ink)
 			canvas.draw_arc(point, 13.0, 0, TAU, 16, Color("#d9a9ff"), 2.0, true)
-			if not soldier.ward_points.is_empty():
+			if casting_ward:
 				var arc := soldier.ward_points
-				var center := arc[arc.size() >> 1]
-				var glow := Color("#a8edff") if squad.team == 0 else Color("#ffb0d0")
+				var glow := BarrierCastFx.ward_ink(squad.team)
 				var progress := clampf((clock - soldier.ward_cast_at) / WardPlanner.WINDUP, 0.0, 1.0)
-				canvas.draw_arc(point, 20.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 20, glow, 3.0, true)
-				canvas.draw_line(point, center, Color(glow, 0.52), 2.0, true)
-				canvas.draw_circle(point.lerp(center, progress), 4.0, glow, true, -1.0, true)
-				canvas.draw_polyline(arc, Color(glow, 0.27 + progress * 0.34), 3.0, true)
+				BarrierCastFx.draw_seed(canvas, soldier.ward_cast_origin, arc[arc.size() >> 1], progress, glow)
 			elif about_to_release or recoil > 0.0:
 				var center := point + locked * 29.0
 				var charge := clampf(1.0 - (squad.volley_at - clock) / BattalionBattle.windup(squad.role), 0.0, 1.0) if about_to_release else recoil
 				canvas.draw_arc(center, 14.0 + 4.0 * charge, 0, TAU, 22, power_color if powered else Color("#e0b3ff"), 3.0, true)
 				canvas.draw_arc(center, 9.0, clock * 5.0, clock * 5.0 + TAU * 0.72, 14, Color.WHITE, 1.6, true)
 				canvas.draw_circle(center, 2.0 + charge * 6.0, Color("#f4d9ff"))
+			_draw_ward_timer(canvas, soldier, point, clock)
 
 		BattalionBattle.Role.CLERIC:
 			var head := cleric_staff(point, squad, soldier)
@@ -102,7 +94,7 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 			_draw_cleric_status(canvas, soldier, head, point, clock)
 
 		BattalionBattle.Role.KNIGHT:
-			squad.knight.draw(canvas, point, soldier, facing, ink, clock)
+			squad.knight.draw(canvas, point, facing, ink, clock)
 
 	if clock - soldier.cleric_heal_at < 0.48:
 		_draw_heal_burst(canvas, point, clock - soldier.cleric_heal_at)
@@ -122,12 +114,8 @@ static func _draw_miniature(canvas: CanvasItem, soldier: BattalionBattle.Soldier
 static func _draw_cleric_status(canvas: CanvasItem, soldier: BattalionBattle.Soldier, head: Vector2, point: Vector2, clock: float) -> void:
 	var gold := Color("#ffdf91")
 	if clock < soldier.heal_ready:
-		var center := point + Vector2(0, -24)
 		var progress := 1.0 - clampf((soldier.heal_ready - clock) / BattalionBattle.HEAL_COOLDOWN, 0.0, 1.0)
-		canvas.draw_circle(center, 7.0, Color("#151a27ed"), true, -1.0, true)
-		canvas.draw_arc(center, 5.7, 0, TAU, 14, Color("#70788a"), 2.2, true)
-		if progress > 0.0:
-			canvas.draw_arc(center, 5.7, -PI * 0.5, -PI * 0.5 + TAU * progress, 14, gold, 2.2, true)
+		_draw_timer_ring(canvas, point + BarrierCastFx.TIMER_OFFSET, progress, gold)
 		canvas.draw_arc(head, 5.5, 0, TAU, 12, Color("#907f66"), 1.8, true)
 		return
 	if soldier.heal_at >= 0.0:
@@ -140,6 +128,26 @@ static func _draw_cleric_status(canvas: CanvasItem, soldier: BattalionBattle.Sol
 		var ready_age := clock - soldier.heal_ready
 		if soldier.heal_ready > 0.0 and ready_age < 0.22:
 			canvas.draw_arc(point + Vector2(0, -24), 5.7 + ready_age * 22.0, 0, TAU, 14, Color(gold, 1.0 - ready_age / 0.22), 1.6, true)
+
+static func _draw_ward_timer(canvas: CanvasItem, mage: BattalionBattle.Soldier, point: Vector2, clock: float) -> void:
+	var center := point + BarrierCastFx.TIMER_OFFSET
+	var ink := BarrierCastFx.ward_ink(mage.team)
+	if not mage.ward_points.is_empty():
+		var progress := clampf((clock - mage.ward_cast_at) / WardPlanner.WINDUP, 0.0, 1.0)
+		_draw_timer_ring(canvas, center, progress, ink.lightened(0.15))
+		canvas.draw_circle(center, 2.2, ink, true, -1.0, true)
+	elif clock < mage.ward_ready:
+		var progress := 1.0 - clampf((mage.ward_ready - clock) / WardPlanner.COOLDOWN, 0.0, 1.0)
+		_draw_timer_ring(canvas, center, progress, ink)
+	elif mage.ward_ready > 0.0 and clock - mage.ward_ready < BarrierCastFx.READY_FLASH_TIME:
+		var fade := 1.0 - (clock - mage.ward_ready) / BarrierCastFx.READY_FLASH_TIME
+		canvas.draw_arc(center, lerpf(10.0, 5.7, fade), 0.0, TAU, 14, Color(ink, fade), 2.0, true)
+
+static func _draw_timer_ring(canvas: CanvasItem, center: Vector2, progress: float, ink: Color) -> void:
+	canvas.draw_circle(center, 7.0, Color("#151a27ed"), true, -1.0, true)
+	canvas.draw_arc(center, 5.7, 0, TAU, 14, Color("#70788a"), 2.2, true)
+	if progress > 0.0:
+		canvas.draw_arc(center, 5.7, -PI * 0.5, -PI * 0.5 + TAU * progress, 14, ink, 2.2, true)
 
 static func cleric_staff(point: Vector2, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier) -> Vector2:
 	var side := -1.0 if squad.facing.x < 0.0 else 1.0

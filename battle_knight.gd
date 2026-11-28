@@ -326,14 +326,15 @@ func _release(battle: BattalionBattle, unit: BattalionBattle.Soldier, boss: Fiel
 func _hit(battle: BattalionBattle, unit: BattalionBattle.Soldier, target_hit: CombatTarget, power: float) -> void:
 	var damage := power * unit.support.attack_multiplier(battle.clock)
 	if target_hit is FieldBoss:
-		target_hit.hp = maxf(0.0, target_hit.hp - damage * BattalionBattle.ALLIED_BOSS_DAMAGE)
+		target_hit.take_damage(damage, battle.clock)
 		return
 	var enemy := target_hit as BattalionBattle.Soldier
 	var squad := battle.squads[enemy.squad_index]
 	var direction := attack_origin.direction_to(enemy.position)
-	var guarded := squad.role == BattalionBattle.Role.SHIELD and enemy.guard_facing.dot(-direction) > 0.58
-	damage *= 0.18 if guarded else 1.0
-	enemy.hp = maxf(0.0, enemy.hp - enemy.support.remaining_damage(damage, battle.clock))
+	var guard_facing := enemy.guard_facing if enemy.guard_facing != Vector2.ZERO else squad.facing
+	var guarded := squad.role == BattalionBattle.Role.SHIELD and guard_facing.dot(-direction) > BattalionBattle.SHIELD_FACING_DOT
+	damage *= 1.0 - BattalionBattle.SHIELD_REDUCTION if guarded else 1.0
+	enemy.take_damage(enemy.support.remaining_damage(damage, battle.clock), battle.clock)
 	battle._mark_hit(enemy, direction, guarded, CombatEffects.now())
 
 func _move(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2, delta: float, guards := PackedVector2Array()) -> void:
@@ -352,7 +353,7 @@ func _move(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2,
 		squad.facing = unit.velocity.normalized()
 		squad.side = squad.facing.orthogonal()
 
-func draw(canvas: CanvasItem, point: Vector2, unit: BattalionBattle.Soldier, heading: Vector2, color: Color, clock: float) -> void:
+func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, clock: float) -> void:
 	var forward := attack_axis if attack != Attack.NONE else heading
 	var side := forward.orthogonal()
 	if attack != Attack.NONE:
@@ -384,5 +385,3 @@ func draw(canvas: CanvasItem, point: Vector2, unit: BattalionBattle.Soldier, hea
 	var grip := point + side * 16 + forward * 8.0
 	canvas.draw_line(grip - forward * 6, grip + forward * 24, Color("#fff2c9"), 4.0, true)
 	canvas.draw_line(grip - side * 5, grip + side * 5, Color("#ffc86c"), 3.0, true)
-	canvas.draw_line(point + Vector2(-19, -25), point + Vector2(19, -25), Color("#172333"), 4)
-	canvas.draw_line(point + Vector2(-19, -25), point + Vector2(-19 + 38 * unit.hp / unit.max_hp, -25), color, 3)

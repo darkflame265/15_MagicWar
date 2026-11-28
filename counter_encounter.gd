@@ -105,7 +105,7 @@ func advance(delta: float, clock: float, player: Vector2, bullets: BulletField) 
 			for i in 9:
 				var offset := float(i % 3 - 1)
 				var origin := attack_from + direction * 22 + direction.orthogonal() * offset * 11.0
-				bullets.spawn(origin, direction.rotated(offset * 0.013) * (540.0 + (i / 3) * 43.0), 1, 13.0, 3.5, 1.0, 1.0, CHARGE_KIND)
+				bullets.spawn(origin, direction.rotated(offset * 0.013) * (540.0 + (i / 3) * 43.0), 1, 13.0, 3.5, CHARGE_KIND)
 			if phase > 0:
 				for i in 8:
 					var spread := lerpf(-0.46, 0.46, float(i) / 7.0)
@@ -237,7 +237,7 @@ func fire_counter(cursor: Vector2, clock: float, bullets: BulletField, attack_sc
 static func launch_counter(origin: Vector2, aim: Vector2, bullets: BulletField, attack_scale: float = 1.0) -> void:
 	for i in 5:
 		var direction := aim.rotated((i - 2) * 0.028)
-		bullets.spawn(origin + aim * 12, direction * 1770.0, 0, 42.0 * attack_scale, 1.7, 1.0, 1.0, COUNTER_KIND)
+		bullets.spawn(origin + aim * 12, direction * 1770.0, 0, 42.0 * attack_scale, 1.7, COUNTER_KIND)
 
 func intermission() -> bool:
 	return _next_phase_at < INF
