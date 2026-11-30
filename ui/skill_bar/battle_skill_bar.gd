@@ -2,17 +2,17 @@ class_name BattleSkillBar
 extends RefCounted
 
 const KEY_LABELS := ["1", "2", "3", "RMB", "Q", "E", "F"]
-const SPELL_NAMES := ["Shield", "Heal", "Power", "Draw Wall", "Lightning", "Summon Golem", "Blink"]
+const SPELL_NAMES := ["Piercing Laser", "Arcane Volley", "Flame Fan", "Aegis", "Lightning", "Summon Golem", "Blink"]
 const DESCRIPTIONS := [
-	"Shield yourself and nearby allies.",
-	"Restore health to yourself and nearby allies.",
-	"Boost your damage and that of nearby allies.",
-	"Hold and drag to draw a barrier. Longer walls cost more mana.",
+	"Pierce lined-up enemies. Frontal shields stop the beam.",
+	"Fire from a circle directly in front of you.",
+	"Scorch enemies in a short, forward arc.",
+	"Hold RMB to block incoming projectiles for you and nearby allies.",
 	"Fire a bolt that interrupts enemy casts.",
 	"Summon a stone guardian that draws nearby enemy fire.",
 	"Hold to aim, release to blink with nearby allies."
 ]
-const COLORS := [Color("#75c8ff"), Color("#ffda85"), Color("#d7adff"), Color("#83fff2"), Color("#ffe17c"), Color("#91e7d4"), Color("#be9afa")]
+const COLORS := [BattleWeapons.LASER_COLOR, Color("#bda6ff"), BattleWeapons.FLAME_COLOR, Color("#83fff2"), Color("#ffe17c"), Color("#91e7d4"), Color("#be9afa")]
 const SLOT := 86.0
 const GAP := 9.0
 const WIDTH := SLOT * 7.0 + GAP * 6.0
@@ -27,12 +27,10 @@ const ICONS := preload("res://ui/skill_bar/spell_icon_atlas.png")
 static func screen_rect(size: Vector2) -> Rect2:
 	return Rect2(Vector2((size.x - WIDTH) * 0.5 - 8.0, size.y - FOOTPRINT), Vector2(WIDTH + 16.0, FOOTPRINT))
 
-func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, support: PackedFloat32Array, spells: BattleSpells, barriers: BarrierSystem, stroke: BarrierStroke, focus_paid: bool, playing: bool) -> void:
+func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapons: BattleWeapons, spells: BattleSpells, barriers: BarrierSystem, shield: PlayerShield, playing: bool) -> void:
 	var row := Vector2((size.x - WIDTH) * 0.5, size.y - 112.0)
-	var reserve := BarrierSystem.FOCUS_COST if stroke != null and not focus_paid else 0.0
-	var wall_cost := barriers.cost(BarrierSystem.MIN_LENGTH if stroke == null else stroke.length)
-	var short := barriers.mana[0] < wall_cost + reserve
-	_draw_mana(canvas, font, row, barriers.mana[0], wall_cost + reserve if stroke != null else 0.0, reserve > 0.0, short)
+	var mana := barriers.mana[0]
+	_draw_mana(canvas, font, row, mana, shield.active)
 	var hovered := -1
 	for i in KEY_LABELS.size():
 		var frame := Rect2(row + Vector2(i * (SLOT + GAP), 0), Vector2.ONE * SLOT)
@@ -42,20 +40,18 @@ func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, suppor
 		var remaining := 0.0
 		var duration := 1.0
 		var available := playing
+		var selected := i < WALL and i == weapons.selected
 		if i == WALL:
-			remaining = maxf(0.0, barriers.ready_at[0] - barriers.clock)
-			duration = BarrierSystem.COOLDOWN
-			available = available and barriers._can_commit(0, wall_cost + reserve)
+			available = playing and mana > 0.0
 		elif i < WALL:
-			duration = SupportStatus.COOLDOWNS[i]
-			remaining = maxf(0.0, support[i] - barriers.clock)
+			available = selected and playing and barriers.mana[0] >= BattleWeapons.COSTS[i]
 		else:
 			duration = BattleSpells.COOLDOWNS[i - WALL]
 			remaining = maxf(0.0, spells.ready[i - WALL] - barriers.clock)
-		var warn := i == WALL and short
-		_draw_slot(canvas, font, frame, i, remaining, duration, available, warn, pointer_over)
-	if hovered >= 0 and stroke == null:
-		_draw_tooltip(canvas, font, size, row + Vector2(hovered * (SLOT + GAP) + SLOT * 0.5, 0), hovered, barriers)
+		var warn: bool = (i == WALL and mana <= 0.0) or (selected and mana < BattleWeapons.COSTS[i])
+		_draw_slot(canvas, font, frame, i, remaining, duration, available, warn, pointer_over or selected or (i == WALL and shield.active))
+	if hovered >= 0:
+		_draw_tooltip(canvas, font, size, row + Vector2(hovered * (SLOT + GAP) + SLOT * 0.5, 0), hovered, weapons)
 
 func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remaining: float, duration: float, available: bool, shortage: bool, hovered: bool) -> void:
 	var border: Color = COLORS[index] if hovered else BRASS
@@ -68,10 +64,8 @@ func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remain
 	canvas.draw_colored_polygon(outer.slice(0, -1), Color("#18151b"))
 	canvas.draw_polyline(outer, border, 2.5, true)
 	var inner := frame.grow(-5.0)
-	var cell := ICONS.get_size() / 3.0
-	var source := Rect2(Vector2(index % 3, floori(index / 3.0)) * cell, cell).grow(-3.0)
 	var dim := 1.0 if available and remaining <= 0.0 else 0.58
-	canvas.draw_texture_rect_region(ICONS, inner, source, Color(dim, dim, dim))
+	draw_icon(canvas, inner, index, dim)
 	canvas.draw_rect(inner, Color(border, 0.63), false, 1.0)
 	if remaining > 0.0:
 		_draw_cooldown(canvas, font, frame.get_center(), remaining, duration)
@@ -82,6 +76,49 @@ func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remain
 	canvas.draw_colored_polygon(key_plate.slice(0, -1), Color("#0d1019"))
 	canvas.draw_polyline(key_plate, border, 1.4, true)
 	canvas.draw_string(font, key.position + Vector2(0, 17), key_label, HORIZONTAL_ALIGNMENT_CENTER, key_width, 15, Color("#f4ead4"))
+
+static func draw_icon(canvas: CanvasItem, frame: Rect2, index: int, dim := 1.0) -> void:
+	if index < WALL:
+		_draw_weapon_icon(canvas, frame, index, dim)
+	elif index == WALL:
+		var center := frame.get_center()
+		var ink := Color(PlayerShield.INK, dim)
+		canvas.draw_rect(frame, Color("#131a2a"))
+		canvas.draw_circle(center, 25.0, Color(ink, dim * 0.17), true, -1.0, true)
+		canvas.draw_arc(center, 25.0, 0.0, TAU, 36, ink, 2.4, true)
+		canvas.draw_colored_polygon(PackedVector2Array([center + Vector2.UP * 7, center + Vector2.RIGHT * 7, center + Vector2.DOWN * 7, center + Vector2.LEFT * 7]), ink)
+	else:
+		var cell := ICONS.get_size() / 3.0
+		var source := Rect2(Vector2(index % 3, floori(index / 3.0)) * cell, cell).grow(-3.0)
+		canvas.draw_texture_rect_region(ICONS, frame, source, Color(dim, dim, dim))
+
+static func _draw_weapon_icon(canvas: CanvasItem, frame: Rect2, index: int, dim: float) -> void:
+	var center := frame.get_center()
+	var ink := Color(COLORS[index], dim)
+	canvas.draw_rect(frame, Color("#131a2a"))
+	canvas.draw_circle(center, 29.0, Color(ink, 0.16 * dim), true, -1.0, true)
+	match index:
+		BattleWeapons.Weapon.LASER:
+			var from := center + Vector2(-24, 19)
+			var to := center + Vector2(24, -19)
+			canvas.draw_line(from, to, Color(ink, 0.45 * dim), 12.0, true)
+			canvas.draw_line(from, to, ink, 3.0, true)
+			for fraction in [0.32, 0.63]:
+				canvas.draw_circle(from.lerp(to, fraction), 7, ink, false, 1.5, true)
+		BattleWeapons.Weapon.VOLLEY:
+			var target := center + Vector2(23, -6)
+			for y in [-20, 0, 20]:
+				var start := center + Vector2(-22, y)
+				canvas.draw_circle(start, 6, ink, false, 1.4, true)
+				canvas.draw_line(start.lerp(target, 0.27), start.lerp(target, 0.85), ink, 2.5, true)
+			canvas.draw_circle(target, 4, ink, true, -1.0, true)
+		BattleWeapons.Weapon.FLAME:
+			var mouth := center + Vector2(-20, 17)
+			for angle in [-0.9, -0.48, -0.06]:
+				var axis := Vector2.from_angle(angle)
+				var tip := mouth + axis * 46.0
+				var side := axis.orthogonal() * 5.0
+				canvas.draw_colored_polygon(PackedVector2Array([mouth, mouth.lerp(tip, 0.63) + side, tip, mouth.lerp(tip, 0.63) - side]), ink)
 
 func _draw_cooldown(canvas: CanvasItem, font: Font, center: Vector2, remaining: float, duration: float) -> void:
 	var share := clampf(remaining / duration, 0.0, 1.0)
@@ -101,29 +138,33 @@ func _draw_cooldown(canvas: CanvasItem, font: Font, center: Vector2, remaining: 
 	canvas.draw_string_outline(font, offset, label, HORIZONTAL_ALIGNMENT_CENTER, 76, 26, 5, Color("#080912"))
 	canvas.draw_string(font, offset, label, HORIZONTAL_ALIGNMENT_CENTER, 76, 26, Color("#fff4e5"))
 
-func _draw_mana(canvas: CanvasItem, font: Font, row: Vector2, mana: float, preview: float, includes_focus: bool, shortage: bool) -> void:
+func _draw_mana(canvas: CanvasItem, font: Font, row: Vector2, mana: float, shielding: bool) -> void:
 	var track := Rect2(row + Vector2(1, -16), Vector2(WIDTH - 2, 9))
 	var fill := clampf(mana / 100.0, 0.0, 1.0)
 	canvas.draw_rect(track.grow(2), Color("#080c16ea"))
-	canvas.draw_rect(Rect2(track.position, Vector2(track.size.x * fill, track.size.y)), MANA_INK)
-	var ink := ALERT if shortage else Color("#e4f6ff")
-	if preview > 0.0:
-		var end := maxf(0.0, (mana - preview) / 100.0)
-		var cost := Rect2(track.position + Vector2(track.size.x * end, 0), Vector2(track.size.x * (fill - end), track.size.y))
-		canvas.draw_rect(cost, ALERT if shortage else Color("#bb9df8"))
-		var amount := "-%.0f MP" % preview
-		if includes_focus:
-			amount += " incl. focus"
-		canvas.draw_string(font, row + Vector2(0, -22), amount, HORIZONTAL_ALIGNMENT_CENTER, WIDTH, 17, ink)
-	canvas.draw_rect(track.grow(1), ALERT if shortage else Color("#819ebb"), false, 1.2)
+	canvas.draw_rect(Rect2(track.position, Vector2(track.size.x * fill, track.size.y)), PlayerShield.INK if shielding else MANA_INK)
+	var ink := ALERT if mana <= 0.0 else Color("#e4f6ff")
+	if shielding:
+		var amount := "SHIELD ACTIVE   -%d MP/s" % PlayerShield.DRAIN_PER_SECOND
+		canvas.draw_string(font, row + Vector2(0, -22), amount, HORIZONTAL_ALIGNMENT_CENTER, WIDTH, 17, PlayerShield.INK)
+	canvas.draw_rect(track.grow(1), ALERT if mana <= 0.0 else Color("#819ebb"), false, 1.2)
 	canvas.draw_string(font, row + Vector2(0, -22), "MANA", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
 	canvas.draw_string(font, row + Vector2(0, -22), "%d / 100" % floori(mana), HORIZONTAL_ALIGNMENT_RIGHT, WIDTH, 15, ink)
 
-func _draw_tooltip(canvas: CanvasItem, font: Font, viewport: Vector2, anchor: Vector2, index: int, barriers: BarrierSystem) -> void:
+func _draw_tooltip(canvas: CanvasItem, font: Font, viewport: Vector2, anchor: Vector2, index: int, weapons: BattleWeapons) -> void:
 	var detail: String = DESCRIPTIONS[index]
+	var title: String = SPELL_NAMES[index]
 	var extra := ""
-	if index == WALL:
-		extra = "Costs %d–%d MP. Focus adds %d MP when triggered." % [barriers.cost(BarrierSystem.MIN_LENGTH), barriers.cost(BarrierSystem.MAX_LENGTH), BarrierSystem.FOCUS_COST]
+	if index < WALL:
+		var evolution := weapons.growth.evolution
+		extra = "%d MP per shot" % BattleWeapons.COSTS[index]
+		if evolution >= BattleGrowth.FIRST_EVOLUTION and floori((evolution - BattleGrowth.FIRST_EVOLUTION) * 0.5) == index:
+			title = BattleGrowth.TITLES[evolution]
+			detail = BattleGrowth.DETAILS[evolution]
+		if index == BattleWeapons.Weapon.VOLLEY and weapons.volley.rank > 0:
+			detail = ["", "Fire from two circles at once.", "Fire from four circles at once.", "Fire rapidly from circles around you.", "Open circles behind you that fire in staggered bursts."][weapons.volley.rank]
+	elif index == WALL:
+		extra = "%d MP/s plus 1–3 MP per blocked shot. Mana recovery pauses." % PlayerShield.DRAIN_PER_SECOND
 	elif index == 6:
 		extra = "Holding to trigger slow motion uses %d MP." % BarrierSystem.FOCUS_COST
 	var width := maxf(font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x, font.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x) + 32.0
@@ -133,7 +174,7 @@ func _draw_tooltip(canvas: CanvasItem, font: Font, viewport: Vector2, anchor: Ve
 	canvas.draw_rect(Rect2(box.position + Vector2(0, 4), box.size), Color("#080a12b8"))
 	canvas.draw_rect(box, Color("#111827fa"))
 	canvas.draw_rect(box, BRASS, false, 1.4)
-	canvas.draw_string(font, box.position + Vector2(16, 27), SPELL_NAMES[index], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, COLORS[index])
+	canvas.draw_string(font, box.position + Vector2(16, 27), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, COLORS[index])
 	canvas.draw_string(font, box.position + Vector2(16, 52), detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#e7ecf4"))
 	if not extra.is_empty():
 		canvas.draw_string(font, box.position + Vector2(16, 74), extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#afc9e4"))

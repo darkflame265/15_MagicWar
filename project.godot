@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="15_MagicWar"
-run/main_scene="res://arena.tscn"
+run/main_scene="res://battlefield/arena.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 run/max_fps=120
 config/icon="res://icon.svg"

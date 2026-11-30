@@ -1,0 +1,33 @@
+class_name CombatTarget
+extends RefCounted
+
+const DEFAULT_HIT_RADIUS := 14.0
+
+var team := 0
+var position := Vector2.ZERO
+var hp := 0.0
+var max_hp := 0.0
+var active := true
+var hit_radius := DEFAULT_HIT_RADIUS
+var last_damage_at := -INF
+var danger_until := -INF
+var _burst_start := -INF
+var _burst_loss := 0.0
+
+func can_be_targeted_by(attacker_team: int) -> bool:
+	return active and hp > 0.0 and team != attacker_team
+
+func take_damage(amount: float, clock: float) -> void:
+	if amount <= 0.0 or hp <= 0.0:
+		return
+	var before := hp
+	hp = maxf(0.0, hp - amount)
+	last_damage_at = clock
+	if team != 0 or max_hp <= 0.0:
+		return
+	if clock - _burst_start > 0.35:
+		_burst_start = clock
+		_burst_loss = 0.0
+	_burst_loss += before - hp
+	if _burst_loss >= max_hp * 0.20 or (before > max_hp * 0.25 and hp <= max_hp * 0.25):
+		danger_until = clock + 0.65

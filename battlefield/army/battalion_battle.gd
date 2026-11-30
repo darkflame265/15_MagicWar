@@ -1,0 +1,1744 @@
+class_name BattalionBattle
+extends RefCounted
+
+const FIELD := Rect2(0, 0, 3200, 2000)
+const DURATION := 75.0
+const ALLY_COLOR := Color("#71dba8")
+const ENEMY_COLOR := Color("#ff748a")
+const GRID_SIZE := 72.0
+const STEERING_GROUPS := 8
+const TARGET_GROUPS := 12
+const RANGED_ATTACK_REACH := 690.0
+const SHIELD_FACING_DOT := 0.58
+const SHIELD_REDUCTION := 0.82
+const INFANTRY_HIT_RADIUS := 16.0
+const SHIELD_HIT_RADIUS := 17.0
+const SHIELD_SLOT_SPACING := 31.0
+const UPPER_FORMATION_Y := 1000.0 - SHIELD_SLOT_SPACING * 5.0
+const LOWER_FORMATION_Y := 1000.0 + SHIELD_SLOT_SPACING * 5.0
+const COVER_PICK_RADIUS := 29.0
+const VOLLEY_REACH := 875.0
+const LOCAL_VOLLEY_HALF_WIDTH := 50.0
+const EVASION_STEP := 58.0
+const REAR_REPOSITION_REACH := 112.0
+const ARCHER_PEEK_LEAD := 0.72
+const RALLY_REACH := 550.0
+const FALLBACK_DISTANCE := 180.0
+const FALLBACK_TIMEOUT := 4.0
+const SUPPORT_PUSH_GAP := 320.0
+const LINE_REJOIN_REACH := 420.0
+const VICTORY_BRAKE_TIME := 0.38
+const VICTORY_SETTLE_TIME := 1.8
+const VICTORY_SETTLE_REACH := 105.0
+const VICTORY_GUARD_REACH := 270.0
+const VICTORY_SETTLE_SPEED := 92.0
+const VICTORY_SETTLE_ACCEL := 440.0
+enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, SENTRY }
+
+enum State { ADVANCE, AIM, FIRE, FALL_BACK, WATCH }
+
+class Soldier extends CombatTarget:
+	var field_role: Role
+	var personal_target: WeakRef
+	var personal_plan_at := 0.0
+	var personal_goal := Vector2.INF
+	var personal_fallback := Vector2.INF
+	var personal_retreat_start := Vector2.INF
+	var guard_threat_facing := Vector2.ZERO
+	var squad_index := -1
+	var cleric_heal_at := -10.0
+	var heal_ready := 0.0
+	var _heal_patient: WeakRef
+	var heal_patient: CombatTarget:
+		get:
+			return _heal_patient.get_ref() as CombatTarget if _heal_patient != null else null
+		set(value):
+			_heal_patient = weakref(value) if value != null else null
+	var heal_at := -1.0
+	var heal_last_tick := 0.0
+	var heal_reconnect_until := -1.0
+	var heal_had_effect := false
+	var heal_following := false
+	var heal_approach_until := 0.0
+	var heal_position := Vector2.ZERO
+	var heal_plan_at := 0.0
+	var ward_ready := 0.0
+	var ward_status := WardPlanner.Status.READY
+	var ward_points := PackedVector2Array()
+	var ward_target: WeakRef
+	var ward_target_origin := Vector2.ZERO
+	var ward_cast_at := 0.0
+	var ward_cast_origin := Vector2.ZERO
+	var ward_deploy_at := 0.0
+	var previous := Vector2.ZERO
+	var slot := Vector2.ZERO
+	var support := SupportStatus.new()
+	var velocity := Vector2.ZERO
+	var steering_group := 0
+	var push := Vector2.ZERO
+	var attack_direction := Vector2.RIGHT
+	var shot_flash_until := 0.0
+	var shot_ready_at := 0.0
+	var peeking := false
+	var firing_point := Vector2.ZERO
+	var firing_target: WeakRef
+	var firing_blocked := false
+	var travel := FormationCover.Travel.new()
+	var mobile_warning: VolleyWarning
+	var close_goal := Vector2.INF
+	var close_action_blocked := false
+	var hit_at := -10.0
+	var hit_direction := Vector2.ZERO
+	var shield_hit := false
+	var guard_facing := Vector2.ZERO
+	var danger := Vector2.ZERO
+	var evade_point := Vector2.ZERO
+	var close_hazard := Vector2.INF
+	var close_escape_until := -INF
+	var formation_index := 0
+	var cover_slot := -1
+	var stun_until := 0.0
+	var blink_until := 0.0
+	var responding := false
+	var pursuit_assigned := false
+	var pursuit_heading := Vector2.ZERO
+	var response_fire_at := 0.0
+	var aim_lock_until := -INF
+	var lead_aim := Vector2.INF
+	var lead_origin := Vector2.INF
+
+class Squad:
+	var team := 0
+	var role := Role.SHIELD
+	var center := Vector2.ZERO
+	var home := Vector2.ZERO
+	var defense_anchor := Vector2.INF
+	var facing := Vector2.RIGHT
+	var side := Vector2.UP
+	var velocity := Vector2.ZERO
+	var count := 0
+	var soldiers: Array[Soldier] = []
+	var knight: BattleKnight
+	var sentry: BattleSentry
+	var shelter := Vector2.ZERO
+	var target_index := -1
+	var waypoint := Vector2.ZERO
+	var fallback_point := Vector2.ZERO
+	var fallback_until := 0.0
+	var state := State.ADVANCE
+	var volley_at := 0.0
+	var rally_rank := -1
+	var aiming_at := Vector2.ZERO
+	var escort := -1
+	var rear_depth := 92.0
+	var danger := Vector2.ZERO
+	var warning_until := -1.0
+	var incoming_axis := Vector2.ZERO
+	var last_origin := Vector2.ZERO
+	var last_target := Vector2.ZERO
+	var volley_spread := Vector2.ZERO
+	var volley_warning: VolleyWarning
+	var player_aim: SoldierFire.AimPlan
+	var next_plan := 0.0
+	var advance_scale := 1.0
+
+class SurvivorSquad:
+	var role: Role
+	var entry: Vector2
+	var health := PackedFloat32Array()
+
+var squads: Array[Squad] = []
+var knights: Array[Squad] = []
+var sentries: Array[Squad] = []
+var counts := Vector2i.ZERO
+var allied_deployed := 0
+var rally_point := Vector2.ZERO
+var rally_count := 0
+var _rally_heading := Vector2.RIGHT
+var _shield_squads := 0
+var boss_body := -1
+var clock := 0.0
+var xp := 0.0
+var charge_damage := 0.0
+var charge_direction := Vector2.ZERO
+var charge_impacts := PackedVector4Array()
+var melee_impacts := PackedVector4Array()
+var melee_blocks := PackedByteArray()
+var _reinforcements := Vector2i.ZERO
+var _broken_line := [false, false]
+var _stress := false
+var _grid := {}
+var clerics := ClericAi.new()
+var rear_safety := RearSafety.new()
+var individual := IndividualCombat.new()
+var _tick := 0
+var _victory_elapsed := 0.0
+var _victory_posts: Dictionary[Soldier, Vector2] = {}
+var rear_response := RearResponse.new()
+var pursuit := PursuitDetachment.new()
+var pursuit_enabled := false
+var range_defense := RangeDefense.new()
+var _rear_lure: Squad
+var _rear_lure_scan := 0.0
+var _player_velocity := Vector2.ZERO
+var _body_owners: Array[Soldier] = []
+var _body_teams := PackedByteArray()
+var collision_positions := PackedVector2Array()
+var collision_units := PackedVector4Array()
+var collision_radii := PackedFloat32Array()
+var collision_ids := PackedInt64Array()
+
+var cover: FormationCover
+var wards := WardPlanner.new()
+var spells: BattleSpells
+var player_target: CombatTarget
+var boss_target: FieldBoss
+var _previous_golem: CombatTarget
+var golem_body := -1
+var _map_b := false
+var _local_allies := true
+
+func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpells = null, map_b := false, local_allies := true) -> void:
+	spells = battle_spells
+	_map_b = map_b and not stress
+	_local_allies = local_allies
+	if not stress:
+		cover = FormationCover.new(system if system != null else BarrierSystem.new(), false, _map_b)
+	_stress = stress
+	var enemy_mages: Squad
+	for team in 2:
+		if team == 0 and not _local_allies:
+			continue
+		var direction := 1.0 if team == 0 else -1.0
+		var origin := 1200.0 if team == 0 else 2000.0
+		if _map_b:
+			origin = 1280.0 if team == 0 else 1920.0
+		if stress:
+			for index in 25:
+				var lane := index % 5
+				var depth := floori(index / 5.0)
+				var role: int = [Role.SHIELD, Role.RANGED, Role.RANGED, Role.RANGED, Role.RANGED][depth]
+				_add_squad(team, role, Vector2(origin - direction * depth * 112, 650 + lane * 172), Vector2.ZERO)
+		else:
+			var line_size := 5 if team == 0 else 10
+			_add_squad(team, Role.SHIELD, Vector2(origin, UPPER_FORMATION_Y), Vector2.ZERO, line_size)
+			_add_squad(team, Role.SHIELD, Vector2(origin, LOWER_FORMATION_Y), Vector2.ZERO, line_size)
+			_add_squad(team, Role.RANGED, Vector2(origin - direction * 90, UPPER_FORMATION_Y), Vector2.ZERO, line_size)
+			_add_squad(team, Role.RANGED, Vector2(origin - direction * 90, LOWER_FORMATION_Y), Vector2.ZERO, line_size)
+			_add_squad(team, Role.RANGED, Vector2(origin - direction * 165, UPPER_FORMATION_Y), Vector2.ZERO, 2 if team == 0 else 3)
+			_add_squad(team, Role.MAGE, Vector2(origin - direction * 165, LOWER_FORMATION_Y), Vector2.ZERO, 2 if team == 0 else 4)
+			if team == 1:
+				enemy_mages = squads[-1]
+			var reserve_size := 3 if team == 0 else (10 if _map_b else 8)
+			_add_squad(team, Role.RANGED, Vector2(origin - direction * 218, LOWER_FORMATION_Y), Vector2.ZERO, reserve_size)
+	if not stress:
+		if _local_allies:
+			_add_squad(0, Role.CLERIC, Vector2(1000, UPPER_FORMATION_Y), Vector2.ZERO, 3)
+		_add_squad(1, Role.CLERIC, Vector2(2200, UPPER_FORMATION_Y), Vector2.ZERO, 3)
+		var enemy_clerics := squads[-1]
+		if _local_allies:
+			_add_squad(0, Role.KNIGHT, Vector2(1150, 720), Vector2.ZERO, 1)
+		_add_squad(1, Role.KNIGHT, Vector2(1960, 1480) if _map_b else Vector2(2050, 1280), Vector2.ZERO, 1)
+		if not _map_b:
+			_add_sentry(enemy_clerics, Vector2(108, -64))
+			_add_sentry(enemy_mages, Vector2(110, 74))
+		for squad in squads:
+			_pair(squad)
+			for soldier in squad.soldiers:
+				if squad.escort >= 0:
+					soldier.position = squad.center + _slot_offset(squad, soldier) if squad.role == Role.CLERIC else _rear_slot(squad, soldier)
+					soldier.previous = soldier.position
+
+func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size: int = 10) -> void:
+	var squad := Squad.new()
+	squad.team = team
+	squad.role = role
+	if role == Role.KNIGHT:
+		squad.knight = BattleKnight.new()
+		knights.append(squad)
+	squad.center = center
+	squad.home = center
+	squad.facing = Vector2.RIGHT if team == 0 else Vector2.LEFT
+	squad.side = squad.facing.orthogonal()
+	squad.waypoint = waypoint
+	for index in size:
+		var soldier := Soldier.new()
+		soldier.team = team
+		soldier.field_role = role
+		soldier.personal_plan_at = clock + ((squads.size() * 7 + index) % 13) * 0.015
+		soldier.squad_index = squads.size()
+		soldier.formation_index = index
+		soldier.steering_group = (squads.size() * 10 + index) % STEERING_GROUPS
+		var width := 37.0 if _stress else 41.0
+		var row_depth := 36.0 if _stress else 40.0
+		soldier.slot = Vector2(-float(floori(index / 5.0)) * row_depth, (index % 5 - (mini(size, 5) - 1) * 0.5) * width)
+		if not _stress and role == Role.SHIELD:
+			soldier.slot = Vector2(0, (index - (size - 1) * 0.5) * SHIELD_SLOT_SPACING)
+			soldier.guard_facing = squad.facing
+		if role == Role.CLERIC:
+			var slots := [Vector2(19, 0), Vector2(-17, 24), Vector2(-17, -24)]
+			soldier.slot = slots[index]
+		soldier.position = center + _slot_offset(squad, soldier)
+		soldier.previous = soldier.position
+		soldier.hit_radius = INFANTRY_HIT_RADIUS
+		if role == Role.SHIELD:
+			soldier.hit_radius = SHIELD_HIT_RADIUS
+		elif role == Role.KNIGHT:
+			soldier.hit_radius = BattleKnight.HIT_RADIUS
+		soldier.max_hp = [72.0, 43.0, 38.0, 38.0, BattleKnight.MAX_HP, BattleSentry.MAX_HP][role]
+		soldier.hp = soldier.max_hp
+		squad.soldiers.append(soldier)
+		if squad.knight != null:
+			rear_safety.register(squad.knight.emit_close_pressure.bind(soldier))
+	squad.next_plan = clock + (squads.size() % 5) * 0.035
+	squad.count = size
+	squads.append(squad)
+	counts[team] += squad.count
+	if team == 0:
+		allied_deployed += size
+
+func send_survivors() -> Array[SurvivorSquad]:
+	var roster: Array[SurvivorSquad] = []
+	for squad in squads:
+		if squad.team != 0 or squad.count == 0:
+			continue
+		var group := SurvivorSquad.new()
+		group.role = squad.role
+		group.entry = Vector2(clampf(squad.home.x - 580.0, 370.0, 670.0), squad.home.y)
+		for soldier in squad.soldiers:
+			if soldier.hp > 0.0 and soldier.active:
+				group.health.append(soldier.hp)
+				soldier.hp = 0.0
+				soldier.active = false
+		if not group.health.is_empty():
+			roster.append(group)
+		squad.count = 0
+	counts.x = 0
+	_victory_posts.clear()
+	return roster
+
+func deploy_survivors(roster: Array[SurvivorSquad]) -> void:
+	var first := squads.size()
+	for group in roster:
+		_add_squad(0, group.role, group.entry, Vector2.ZERO, group.health.size())
+		var squad := squads[-1]
+		for index in group.health.size():
+			squad.soldiers[index].hp = group.health[index]
+	for index in range(first, squads.size()):
+		_pair(squads[index])
+
+func _add_sentry(protected_squad: Squad, offset: Vector2) -> void:
+	_add_squad(1, Role.SENTRY, protected_squad.center + offset, Vector2.ZERO, 1)
+	var squad := squads[-1]
+	squad.sentry = BattleSentry.new()
+	squad.sentry.protects = protected_squad
+	squad.sentry.offset = offset
+	squad.sentry.update_post()
+	sentries.append(squad)
+	rear_safety.register(squad.sentry.emit_close_pressure.bind(squad.soldiers[0]))
+
+func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss = null, player_hp := 100.0, player_velocity := Vector2.ZERO, player_body: CombatTarget = null) -> void:
+	clock += delta
+	_player_velocity = player_velocity
+	player_target = player_body
+	boss_target = boss
+	if player_target != null:
+		player_target.position = player
+	var summoned := spells.golem_target if spells != null else null
+	if summoned != _previous_golem:
+		clerics.release_patient(self, _previous_golem)
+		_previous_golem = summoned
+	_advance_golem(delta, boss)
+	charge_damage = 0.0
+	charge_impacts.clear()
+	melee_impacts.clear()
+	melee_blocks.clear()
+	if not _stress:
+		_update_reinforcements()
+		if pursuit_enabled and player_hp > 0.0:
+			pursuit.sync_individual(self)
+		elif not pursuit.members.is_empty():
+			pursuit.clear()
+		individual.prepare(self, player, player_hp)
+	_rebuild_grid()
+	if not _stress:
+		_refresh_rear_pressure()
+	if not sentries.is_empty():
+		_advance_sentries(delta, player, player_hp > 0.0)
+	if rally_count > 0:
+		rally_point = player
+		var threat := boss.position if boss != null and boss.active else nearest_threat(player)
+		var heading := player.direction_to(threat)
+		if heading != Vector2.ZERO:
+			_rally_heading = Vector2.from_angle(lerp_angle(_rally_heading.angle(), heading.angle(), minf(1.0, 3.5 * delta)))
+	var target_group := _tick % TARGET_GROUPS
+	for index in squads.size():
+		var order := squads[index]
+		if order.count <= 0:
+			continue
+		if order.knight != null:
+			order.knight.advance(self, order, delta, boss)
+			continue
+		if order.sentry != null:
+			continue
+		if _stress:
+			if index % TARGET_GROUPS == target_group:
+				_update_target(order)
+			_move_squad(order, delta, bullets, player, boss)
+			for soldier in order.soldiers:
+				_move_soldier(order, soldier, delta, boss)
+			continue
+		for soldier in order.soldiers:
+			individual.advance(self, order, soldier, delta, bullets)
+		order.center = _live_center(order)
+	if not _stress:
+		if boss != null:
+			for warning in boss.projectile_warnings:
+				wards.watch(warning)
+		wards.advance(self, player, player_target.hp if player_target != null else player_hp)
+	_tick += 1
+
+func living_targets(team: int, include_boss := true) -> Array[CombatTarget]:
+	var targets: Array[CombatTarget] = []
+	for squad in squads:
+		if squad.team != team or squad.count == 0:
+			continue
+		for soldier in squad.soldiers:
+			if soldier.active and soldier.hp > 0.0:
+				targets.append(soldier)
+	if team == 0:
+		if player_target != null and player_target.active and player_target.hp > 0.0:
+			targets.append(player_target)
+		if spells != null and spells.hp > 0.0:
+			targets.append(spells.golem_target)
+	if include_boss and boss_target != null and boss_target.team == team and boss_target.active and boss_target.hp > 0.0:
+		targets.append(boss_target)
+	return targets
+
+func release_player() -> void:
+	if player_target == null:
+		return
+	clerics.release_patient(self, player_target)
+	for squad in knights:
+		if squad.knight.target == player_target:
+			squad.knight.interrupt()
+			squad.knight.target = null
+			squad.knight.next_plan = clock
+	player_target = null
+
+func _update_rear_lure() -> void:
+	if _map_b or spells == null or spells.hp <= 0.0:
+		_rear_lure = null
+		_rear_lure_scan = 0.0
+		return
+	if clock < _rear_lure_scan:
+		return
+	_rear_lure_scan = clock + RearResponse.RESPONSE_SCAN_INTERVAL
+	if _rear_lure != null and _rear_lure.count > 0 and _can_lure_squad(_rear_lure):
+		return
+	_rear_lure = null
+	var nearest := INF
+	for squad in squads:
+		if squad.team != 1 or squad.count == 0:
+			continue
+		var distance := squad.center.distance_squared_to(spells.point)
+		if distance < nearest and _can_lure_squad(squad):
+			_rear_lure = squad
+			nearest = distance
+
+func _can_lure_squad(squad: Squad) -> bool:
+	if squad.sentry != null:
+		return squad.sentry.post.distance_squared_to(spells.point) <= BattleSentry.NOTICE ** 2
+	return (squad.role == Role.RANGED or squad.role == Role.MAGE) and spells.taunts(squad.center)
+
+func _advance_sentries(delta: float, player: Vector2, player_alive: bool) -> void:
+	var chosen: Squad
+	var nearest := INF
+	for squad in sentries:
+		squad.sentry.update_post()
+		var unit := squad.soldiers[0]
+		if unit.hp > 0.0 and squad.sentry.engaged():
+			chosen = squad
+			break
+	if chosen == null:
+		for squad in sentries:
+			var guard := squad.sentry
+			var lure := _sentry_lured(squad)
+			var target := spells.point if lure else player
+			var distance := guard.post.distance_squared_to(target)
+			if (lure or (player_alive and target.x >= guard.post.x - 90.0)) and distance < nearest and guard.can_engage(squad.soldiers[0], target, clock):
+				chosen = squad
+				nearest = distance
+	for squad in sentries:
+		if squad.soldiers[0].hp > 0.0:
+			squad.sentry.advance(self, squad, delta, player, squad == chosen, _sentry_lured(squad), _player_velocity)
+
+func _sentry_lured(order: Squad) -> bool:
+	if individual.active:
+		return spells != null and spells.hp > 0.0 and order.sentry.post.distance_squared_to(spells.point) <= BattleSentry.NOTICE ** 2
+	return _rear_lure == order
+
+func _update_reinforcements() -> void:
+	if clock >= (15.0 if _map_b else 23.0) and _reinforcements.y == 0:
+		_reinforcements.y = 1
+		_add_squad(1, Role.RANGED, Vector2(2050, 550) if _map_b else Vector2(3000, 570), Vector2(1210, 550) if _map_b else Vector2(1860, 570))
+	if _local_allies and clock >= 31.0 and _reinforcements.x == 0:
+		_reinforcements.x = 1
+		_add_squad(0, Role.SHIELD, Vector2(180, 1430), Vector2(1350, 1430), 5)
+
+func finish_battle() -> void:
+	invalidate_player_aim()
+	pursuit.clear()
+	range_defense.clear()
+	_victory_elapsed = 0.0
+	_victory_posts.clear()
+	charge_impacts.clear()
+	melee_impacts.clear()
+	melee_blocks.clear()
+	for squad in squads:
+		squad.volley_warning = null
+		if squad.team != 0:
+			continue
+		squad.state = State.ADVANCE
+		if squad.knight != null:
+			squad.knight.interrupt()
+		for soldier in squad.soldiers:
+			SoldierFire.cancel_mobile(soldier)
+			soldier.previous = soldier.position
+			if soldier.hp > 0.0:
+				if squad.role == Role.CLERIC:
+					clerics.clear_treatment(self, soldier)
+				elif squad.role == Role.MAGE:
+					wards.cancel(soldier)
+
+func advance_victory(delta: float) -> void:
+	clock += delta
+	var finish := VICTORY_BRAKE_TIME + VICTORY_SETTLE_TIME
+	if _victory_elapsed >= finish:
+		return
+	var remaining := delta
+	if _victory_elapsed < VICTORY_BRAKE_TIME:
+		var brake_left := VICTORY_BRAKE_TIME - _victory_elapsed
+		var brake_delta := minf(remaining, brake_left)
+		var damping := 1.0 - brake_delta / brake_left
+		_victory_elapsed += brake_delta
+		remaining -= brake_delta
+		for squad in squads:
+			if squad.team != 0:
+				continue
+			for soldier in squad.soldiers:
+				if soldier.hp > 0.0:
+					soldier.velocity *= damping
+					_move_victory_soldier(soldier, brake_delta)
+		if _victory_elapsed < VICTORY_BRAKE_TIME:
+			return
+		_plan_victory_posts()
+		# Keep the last brake movement available for render interpolation.
+		if remaining <= 0.0:
+			return
+	var settle_delta := minf(remaining, finish - _victory_elapsed)
+	_victory_elapsed += settle_delta
+	var speed := minf(VICTORY_SETTLE_SPEED, (finish - _victory_elapsed) * VICTORY_SETTLE_ACCEL)
+	for soldier in _victory_posts:
+		var post := _victory_posts[soldier]
+		if cover != null:
+			post = cover.walk_target(soldier.position, post)
+		var motion := BattleSteering.seek(soldier.position, post, speed, 17.0)
+		if soldier.position.distance_squared_to(_victory_posts[soldier]) <= 5.0 ** 2:
+			motion = Vector2.ZERO
+		soldier.velocity = BattleSteering.accelerate(soldier.velocity, motion, VICTORY_SETTLE_ACCEL, settle_delta)
+		_move_victory_soldier(soldier, settle_delta)
+		var squad := squads[soldier.squad_index]
+		if squad.role == Role.SHIELD and not individual.active:
+			var facing := soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else squad.facing
+			soldier.guard_facing = Vector2.from_angle(rotate_toward(facing.angle(), squad.facing.angle(), 2.4 * settle_delta))
+	if _victory_elapsed >= finish:
+		for soldier in _victory_posts:
+			soldier.velocity = Vector2.ZERO
+			soldier.previous = soldier.position
+		for squad in squads:
+			if squad.team == 0:
+				squad.state = State.WATCH
+		_victory_posts.clear()
+
+func _move_victory_soldier(soldier: Soldier, delta: float) -> void:
+	soldier.previous = soldier.position
+	var next := soldier.position + soldier.velocity * delta
+	soldier.position = _within_field(cover.outside_ruins(next, soldier.position) if cover != null else next)
+
+func _plan_victory_posts() -> void:
+	if individual.active:
+		_rebuild_grid()
+		for roster in squads:
+			if roster.team != 0:
+				continue
+			for soldier in roster.soldiers:
+				if soldier.hp <= 0.0:
+					continue
+				var post := individual.settle_position(self, soldier)
+				var nearby := soldier.position + (post - soldier.position).limit_length(VICTORY_SETTLE_REACH)
+				_victory_posts[soldier] = _within_field(cover.outside_ruins(nearby, soldier.position) if cover != null else nearby)
+		return
+	var guards: Array[Squad] = []
+	for squad in squads:
+		if squad.team != 0 or squad.count == 0:
+			continue
+		var center := Vector2.ZERO
+		for soldier in squad.soldiers:
+			if soldier.hp > 0.0:
+				center += soldier.position
+		squad.center = center / squad.count
+		if squad.role == Role.SHIELD:
+			guards.append(squad)
+	for squad in squads:
+		if squad.team != 0 or squad.count == 0:
+			continue
+		var guard: Squad
+		var nearest := VICTORY_GUARD_REACH ** 2
+		if squad.role != Role.SHIELD:
+			for candidate in guards:
+				var distance := squad.center.distance_squared_to(candidate.center)
+				if distance < nearest:
+					guard = candidate
+					nearest = distance
+		for soldier in squad.soldiers:
+			if soldier.hp <= 0.0:
+				continue
+			var post := squad.center + _slot_offset(squad, soldier)
+			if squad.role == Role.SHIELD:
+				post = _shield_slot(squad, soldier)
+			elif guard != null:
+				post = _guarded_victory_post(squad, soldier, guard)
+			var nearby := soldier.position + (post - soldier.position).limit_length(VICTORY_SETTLE_REACH)
+			_victory_posts[soldier] = _within_field(cover.outside_ruins(nearby, soldier.position) if cover != null else nearby)
+
+func _guarded_victory_post(squad: Squad, soldier: Soldier, guard: Squad) -> Vector2:
+	var span := (guard.count - 1) * SHIELD_SLOT_SPACING * 0.5
+	var offset := (squad.center - guard.center).dot(guard.side)
+	if squad.role == Role.KNIGHT:
+		return guard.center + guard.side * (span + 48.0) * (-1.0 if offset < 0.0 else 1.0)
+	var depth := maxf(140.0, squad.rear_depth) if squad.role == Role.CLERIC else squad.rear_depth
+	var width := maxf(32.0, span)
+	var lateral := clampf(offset, -width * 0.45, width * 0.45) + soldier.slot.y * minf(1.0, width / 74.0)
+	return guard.center + guard.side * lateral - guard.facing * (depth - soldier.slot.x)
+
+func _update_broken_lines() -> void:
+	var shield_counts := Vector2i.ZERO
+	for squad in squads:
+		if squad.role == Role.SHIELD:
+			shield_counts[squad.team] += squad.count
+	for team in 2:
+		if shield_counts[team] == 0:
+			_broken_line[team] = counts[team] > 0
+		elif _broken_line[team]:
+			_broken_line[team] = not _shield_rejoins_line(team)
+	for squad in squads:
+		if squad.count == 0 or squad.role == Role.SHIELD or squad.role == Role.KNIGHT:
+			continue
+		if _broken_line[squad.team]:
+			if squad.fallback_point == Vector2.ZERO:
+				squad.fallback_point = _choose_fallback(squad)
+				squad.fallback_until = clock + FALLBACK_TIMEOUT
+				squad.waypoint = Vector2.ZERO
+				squad.escort = -1
+				if squad.state == State.AIM:
+					squad.warning_until = minf(squad.warning_until, clock)
+					if squad.volley_warning != null:
+						squad.volley_warning.cancelled = true
+				squad.state = State.FALL_BACK
+				squad.next_plan = clock
+		else:
+			squad.fallback_point = Vector2.ZERO
+			squad.fallback_until = 0.0
+
+func _shield_rejoins_line(team: int) -> bool:
+	for guard in squads:
+		if guard.team != team or guard.role != Role.SHIELD or guard.count == 0:
+			continue
+		for rear in squads:
+			if rear.team == team and rear.fallback_point != Vector2.ZERO and rear.count > 0 and guard.center.distance_squared_to(rear.center) <= LINE_REJOIN_REACH ** 2:
+				return true
+	return false
+
+func _choose_fallback(squad: Squad) -> Vector2:
+	var threat := squad.center + squad.facing * 500.0
+	var distance := INF
+	for opponent in squads:
+		if opponent.team == squad.team or opponent.role != Role.SHIELD or opponent.count == 0:
+			continue
+		var gap := opponent.center.distance_squared_to(squad.center)
+		if gap < distance:
+			threat = opponent.center
+			distance = gap
+	var rear := threat.direction_to(squad.center)
+	if rear == Vector2.ZERO:
+		rear = -squad.facing
+	var preferred := _within_field(squad.center + rear * FALLBACK_DISTANCE)
+	var candidates := PackedVector2Array([preferred, preferred + rear.orthogonal() * 92.0, preferred - rear.orthogonal() * 92.0])
+	for slot in cover.ruins.size() * 2:
+		var shelter := cover.cover_point(slot, threat, false)
+		var offset := shelter - squad.center
+		if offset.dot(rear) >= 70.0 and offset.length_squared() <= 250.0 ** 2:
+			candidates.append(shelter)
+	var best := cover.outside_ruins(preferred, squad.center)
+	var best_score := INF
+	for candidate in candidates:
+		var point := _within_field(candidate)
+		if not cover.outside_ruins(point, point).is_equal_approx(point):
+			continue
+		var score := preferred.distance_to(point)
+		if not cover.screened(threat, point, squad.team):
+			score += 72.0
+		for friendly in squads:
+			if friendly != squad and friendly.team == squad.team and friendly.count > 0 and friendly.fallback_point != Vector2.ZERO:
+				score += maxf(0.0, 88.0 - point.distance_to(friendly.fallback_point))
+		if score < best_score:
+			best = point
+			best_score = score
+	return _within_field(best)
+
+func _withdrawing(squad: Squad) -> bool:
+	return squad.fallback_point != Vector2.ZERO and clock < squad.fallback_until and squad.center.distance_squared_to(squad.fallback_point) > 28.0 ** 2
+
+func _rear_support_ready(guard: Squad, toward: Vector2) -> bool:
+	for rear in squads:
+		if rear.count == 0 or (rear.role != Role.RANGED and rear.role != Role.MAGE) or rear.escort < 0 or squads[rear.escort] != guard:
+			continue
+		var offset := guard.center - _live_center(rear)
+		if offset.dot(toward) >= -28.0 and offset.length_squared() <= (rear.rear_depth + 85.0) ** 2:
+			return true
+	return false
+
+func collect_bodies(player: Vector2, boss: FieldBoss = null) -> void:
+	collision_positions = PackedVector2Array([player])
+	collision_units = PackedVector4Array([Vector4.ZERO])
+	collision_radii.clear()
+	collision_ids = PackedInt64Array([0])
+	if not _stress:
+		collision_radii.append(CombatTarget.DEFAULT_HIT_RADIUS)
+	_body_owners.clear()
+	_body_teams.clear()
+	for squad in squads:
+		for soldier in squad.soldiers:
+			if soldier.hp <= 0.0:
+				continue
+			collision_positions.append(soldier.position)
+			collision_ids.append(soldier.get_instance_id())
+			var facing := soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else squad.facing
+			var reduction := SHIELD_REDUCTION if squad.role == Role.SHIELD else 0.0
+			collision_units.append(Vector4(squad.team, facing.x, facing.y, reduction))
+			if not _stress:
+				collision_radii.append(soldier.hit_radius)
+			_body_owners.append(soldier)
+			_body_teams.append(squad.team)
+	boss_body = -1
+	if boss != null and boss.active and boss.hp > 0.0:
+		boss_body = collision_positions.size()
+		collision_positions.append(boss.position)
+		collision_ids.append(boss.get_instance_id())
+		collision_units.append(Vector4(boss.team, 0, 0, 0))
+		if not _stress:
+			collision_radii.append(boss.hit_radius)
+
+	golem_body = -1
+	if spells != null and spells.hp > 0:
+		golem_body = collision_positions.size()
+		collision_positions.append(spells.point)
+		collision_ids.append(spells.golem_target.get_instance_id())
+		collision_units.append(Vector4.ZERO)
+		if not _stress:
+			collision_radii.append(BattleSpells.GOLEM_HIT_RADIUS)
+
+func apply_charge(boss: FieldBoss, player: Vector2) -> void:
+	if boss == null or not boss.dash_path_active or _stress:
+		return
+	for soldier in _body_owners:
+		if soldier.team == 0 and soldier.hp > 0.0 and boss.charge_hits(soldier.position, soldier.get_instance_id()):
+			soldier.take_damage(soldier.support.remaining_damage(FieldBoss.CHARGE_DAMAGE, clock), clock)
+			_mark_hit(soldier, boss.aim, false, CombatEffects.now())
+			charge_impacts.append(Vector4(soldier.position.x, soldier.position.y, boss.aim.x, boss.aim.y))
+	if golem_body >= 0 and boss.charge_hits(spells.point, -1):
+		spells.golem_target.take_damage(FieldBoss.CHARGE_DAMAGE, clock)
+	if boss.charge_hits(player, 0):
+		charge_direction = boss.aim
+		charge_damage += FieldBoss.CHARGE_DAMAGE
+
+func apply_damage(hits: PackedFloat32Array, absorbed: float, player: Vector2,
+		player_hits := PackedFloat32Array(), report_player_hit := Callable()) -> void:
+	if _stress:
+		return
+	if golem_body >= 0:
+		spells.golem_target.take_damage(hits[golem_body], clock)
+	xp += absorbed * 0.08
+	for i in _body_owners.size():
+		if hits[i + 1] <= 0.0:
+			continue
+		var soldier := _body_owners[i]
+		var before := soldier.hp
+		var was_alive := before > 0.0
+		var index := i + 1
+		soldier.take_damage(soldier.support.remaining_damage(hits[index], clock), clock)
+		if index < player_hits.size() and player_hits[index] > 0.0 and before > soldier.hp and report_player_hit.is_valid():
+			var loss := BulletField.player_loss(before - soldier.hp, hits[index], player_hits[index])
+			report_player_hit.call(soldier.get_instance_id(), soldier.position, soldier.hit_radius, loss)
+		if was_alive and soldier.hp <= 0.0 and cover != null:
+			cover.release(soldier.cover_slot, soldier.get_instance_id())
+		if was_alive and soldier.hp <= 0.0 and _body_teams[i] == 1 and player.distance_squared_to(soldier.position) < 360.0 * 360.0:
+			xp += 3.0
+		elif was_alive and soldier.hp <= 0.0 and _body_teams[i] == 1:
+			xp += 1.0
+	counts = Vector2i.ZERO
+	for squad in squads:
+		squad.count = 0
+		for soldier in squad.soldiers:
+			if soldier.hp > 0.0:
+				squad.count += 1
+		counts[squad.team] += squad.count
+	if rally_count > 0:
+		rally_count = 0
+		_shield_squads = 0
+		for squad in squads:
+			if squad.rally_rank < 0:
+				continue
+			if squad.count == 0:
+				squad.rally_rank = -1
+				continue
+			rally_count += 1
+			if squad.role == Role.SHIELD:
+				squad.rally_rank = _shield_squads
+				_shield_squads += 1
+
+func _pair(squad: Squad) -> void:
+	if squad.role == Role.SHIELD or squad.role == Role.KNIGHT or squad.role == Role.SENTRY:
+		return
+	if _broken_line[squad.team]:
+		squad.escort = -1
+		return
+	if squad.escort >= 0 and squads[squad.escort].count > 0:
+		return
+	squad.escort = -1
+	var best := INF
+	for i in squads.size():
+		var guard := squads[i]
+		if guard.team == squad.team and guard.role == Role.SHIELD and guard.count > 0:
+			var distance := squad.center.distance_squared_to(guard.center)
+			if distance < best:
+				squad.escort = i
+				best = distance
+	if squad.escort >= 0:
+		var pairing := squads[squad.escort]
+		var depth := absf((squad.center - pairing.center).dot(pairing.facing))
+		squad.rear_depth = clampf(depth, 82.0, 215.0)
+
+func _shield_slot(squad: Squad, soldier: Soldier) -> Vector2:
+	var rank := 0
+	var present := 0
+	for other in squad.soldiers:
+		if other.hp <= 0.0 or other.pursuit_assigned:
+			continue
+		if other == soldier:
+			rank = present
+		present += 1
+	if present == squad.soldiers.size():
+		return squad.center + _slot_offset(squad, soldier)
+	return squad.center + squad.side * (rank - (present - 1) * 0.5) * SHIELD_SLOT_SPACING
+
+func _rear_slot(squad: Squad, soldier: Soldier) -> Vector2:
+	var guard := squads[squad.escort]
+	var index := clampi((soldier.formation_index % 5) * 2 + floori(soldier.formation_index / 5.0), 0, guard.soldiers.size() - 1)
+	if guard.soldiers.size() == 5:
+		var columns := mini(squad.soldiers.size(), 5)
+		index = clampi(roundi(2.0 + soldier.formation_index % 5 - (columns - 1) * 0.5), 0, 4)
+	var best: Soldier = guard.soldiers[index]
+	if best.hp <= 0.0 or best.pursuit_assigned:
+		var distance := INF
+		for candidate in guard.soldiers:
+			var gap := absi(candidate.formation_index - index)
+			if candidate.hp > 0.0 and not candidate.pursuit_assigned and gap < distance:
+				distance = gap
+				best = candidate
+	return best.position - guard.facing * (squad.rear_depth + 23.0 * floori(soldier.formation_index / 5.0))
+
+func _incoming(squad: Squad) -> Vector2:
+	var best := INF
+	var danger := Vector2.ZERO
+	for other in squads:
+		if other.team == squad.team or clock > other.warning_until:
+			continue
+		var axis := other.last_origin.direction_to(other.last_target)
+		var offset := squad.center - other.last_origin
+		var along := offset.dot(axis)
+		if along < 0.0 or along > VOLLEY_REACH or absf(offset.cross(axis)) > 128.0:
+			continue
+		if along < best:
+			squad.incoming_axis = axis
+			best = along
+			danger = other.last_origin
+	return danger
+
+func _local_volley(team: int, point: Vector2, cover_squad: Squad = null) -> Squad:
+	var nearest: Squad
+	var nearest_distance := INF
+	for attacker in squads:
+		if attacker.team == team or clock > attacker.warning_until:
+			continue
+		var line := attacker.last_target - attacker.last_origin
+		var length := line.length()
+		if length < 1.0:
+			continue
+		var axis := line / length
+		var offset := point - attacker.last_origin
+		var along := offset.dot(axis)
+		if along < 0.0 or along > minf(length + 110.0, VOLLEY_REACH) or absf(offset.cross(axis)) > LOCAL_VOLLEY_HALF_WIDTH:
+			continue
+		if along < nearest_distance and (cover_squad == null or not _is_screened(cover_squad, point, attacker.last_origin)):
+			nearest = attacker
+			nearest_distance = along
+	return nearest
+
+func _plan_soldier_cover(squad: Squad, soldier: Soldier, seat: Vector2, projectile_threat := Vector2.ZERO) -> void:
+	var volley := _local_volley(squad.team, soldier.position)
+	if squad.role != Role.SHIELD:
+		var exposed := _local_volley(squad.team, soldier.position, squad)
+		if exposed != null:
+			volley = exposed
+	if volley == null and squad.role != Role.SHIELD:
+		volley = _local_volley(squad.team, seat)
+	soldier.danger = volley.last_origin if volley != null else Vector2.ZERO
+	soldier.evade_point = Vector2.ZERO
+	if squad.role == Role.SHIELD:
+		if volley == null and projectile_threat != Vector2.ZERO:
+			var axis := projectile_threat.direction_to(squad.center)
+			if absf((soldier.position - squad.center).cross(axis)) <= LOCAL_VOLLEY_HALF_WIDTH:
+				soldier.danger = projectile_threat
+		return
+	var threat := soldier.danger if volley != null else squad.aiming_at
+	if threat == Vector2.ZERO:
+		threat = squad.center + squad.facing * 640.0
+	if volley != null and not _exposed_to_volley(squad, soldier.position):
+		if _exposed_to_volley(squad, seat):
+			if soldier.cover_slot >= 0 and cover.screened_by_ruin(soldier.cover_slot, threat, soldier.position):
+				return
+			soldier.evade_point = soldier.position
+		cover.release(soldier.cover_slot, soldier.get_instance_id())
+		soldier.cover_slot = -1
+		return
+	if not _is_screened(squad, seat, threat):
+		soldier.cover_slot = cover.assign(soldier.get_instance_id(), soldier.cover_slot, seat, threat)
+	else:
+		cover.release(soldier.cover_slot, soldier.get_instance_id())
+		soldier.cover_slot = -1
+	if volley == null:
+		return
+	var best := Vector2.ZERO
+	var best_score := INF
+	if soldier.cover_slot >= 0:
+		var hide := cover.cover_point(soldier.cover_slot, threat, false)
+		best_score = _rear_cover_score(squad, soldier, seat, hide, threat)
+		if best_score == INF:
+			cover.release(soldier.cover_slot, soldier.get_instance_id())
+			soldier.cover_slot = -1
+	if not _exposed_to_volley(squad, seat) and seat.distance_squared_to(soldier.position) <= REAR_REPOSITION_REACH ** 2:
+		var score := _rear_cover_score(squad, soldier, seat, seat, threat)
+		if score < best_score:
+			best = seat
+			best_score = score
+	if squad.escort >= 0:
+		var guard := squads[squad.escort]
+		var rear := guard.facing * squad.rear_depth
+		for shield in guard.soldiers:
+			if shield.hp <= 0:
+				continue
+			var candidate := _within_field(shield.position - rear)
+			var score := _rear_cover_score(squad, soldier, seat, candidate, threat)
+			if score < best_score:
+				best = candidate
+				best_score = score
+	var side := volley.last_origin.direction_to(volley.last_target).orthogonal()
+	for direction in [side, -side]:
+		var candidate := _within_field(seat + direction * EVASION_STEP)
+		var score := _rear_cover_score(squad, soldier, seat, candidate, threat)
+		if score < best_score:
+			best = candidate
+			best_score = score
+	if best != Vector2.ZERO:
+		cover.release(soldier.cover_slot, soldier.get_instance_id())
+		soldier.cover_slot = -1
+		soldier.evade_point = best
+
+func _exposed_to_volley(squad: Squad, position: Vector2) -> bool:
+	return _local_volley(squad.team, position, squad) != null
+
+func _rear_cover_score(squad: Squad, soldier: Soldier, seat: Vector2, position: Vector2, threat: Vector2) -> float:
+	var travel := soldier.position.distance_squared_to(position)
+	if travel > REAR_REPOSITION_REACH ** 2 or seat.distance_squared_to(position) > REAR_REPOSITION_REACH ** 2:
+		return INF
+	if not cover.outside_ruins(position, position).is_equal_approx(position) or _exposed_to_volley(squad, position):
+		return INF
+	return sqrt(travel) + (0.0 if _is_screened(squad, position, threat) else 32.0)
+
+func _plan_cover(squad: Squad, bullets: BulletField) -> void:
+	_pair(squad)
+	squad.danger = _incoming(squad)
+	var projectile_threat := Vector2.ZERO
+	if squad.danger == Vector2.ZERO and (squad.role == Role.SHIELD or squad.role == Role.MAGE):
+		var incoming := bullets.incoming_direction(squad.center, squad.team)
+		if incoming.length_squared() >= 1.5:
+			squad.incoming_axis = -incoming.normalized()
+			squad.danger = squad.center - squad.incoming_axis * 540.0
+			projectile_threat = squad.danger
+	if squad.role == Role.SHIELD:
+		for soldier in squad.soldiers:
+			if soldier.hp > 0 and not soldier.pursuit_assigned:
+				_plan_soldier_cover(squad, soldier, soldier.position, projectile_threat)
+		squad.advance_scale = 1.0
+		for rear in squads:
+			if rear.escort < 0 or squads[rear.escort] != squad or rear.count == 0:
+				continue
+			var lagging := 0
+			for member in rear.soldiers:
+				if member.hp > 0 and (squad.center - member.position).dot(squad.facing) > rear.rear_depth + 76.0:
+					lagging += 1
+			if lagging * 2 >= rear.count:
+				squad.advance_scale = 0.55
+				break
+		return
+	if squad.role == Role.CLERIC:
+		squad.shelter = clerics.shelter(self, squad) if squad.danger != Vector2.ZERO else Vector2.ZERO
+		return
+	for soldier in squad.soldiers:
+		if soldier.hp <= 0:
+			cover.release(soldier.cover_slot, soldier.get_instance_id())
+			continue
+		if soldier.pursuit_assigned:
+			continue
+		var seat := _rear_slot(squad, soldier) if squad.escort >= 0 else squad.center + _slot_offset(squad, soldier)
+		_plan_soldier_cover(squad, soldier, seat)
+		_plan_firing_position(squad, soldier, seat)
+
+func _plan_firing_position(squad: Squad, soldier: Soldier, seat: Vector2) -> void:
+	var previous := soldier.firing_point
+	soldier.firing_point = Vector2.ZERO
+	soldier.firing_blocked = false
+	soldier.firing_target = null
+	if soldier.evade_point != Vector2.ZERO or squad.aiming_at == Vector2.ZERO or _withdrawing(squad):
+		return
+	var aim := squad.aiming_at + squad.volley_spread * soldier.slot.y
+	var preferred := seat
+	if soldier.cover_slot >= 0:
+		var threat := soldier.danger if soldier.danger != Vector2.ZERO else squad.aiming_at
+		preferred = cover.cover_point(soldier.cover_slot, threat, true)
+	var obstacle := cover.firing_obstacle(soldier.position, aim)
+	if obstacle == -1 and cover.firing_obstacle(preferred, aim) == -1:
+		return
+	soldier.firing_blocked = obstacle >= 0
+	if obstacle == -1:
+		obstacle = cover.firing_obstacle(preferred, aim)
+	if soldier.cover_slot >= 0 and not _exposed_to_volley(squad, preferred) and cover.firing_obstacle(preferred, aim) == -1:
+		return
+	if previous != Vector2.ZERO and _firing_position_score(squad, soldier, seat, previous, aim) < INF:
+		soldier.firing_point = previous
+		return
+	var candidates := cover.firing_positions(soldier.position, preferred, aim, obstacle)
+	var best := INF
+	for candidate in candidates:
+		var point := _within_field(candidate)
+		var score := _firing_position_score(squad, soldier, seat, point, aim)
+		if score < best:
+			best = score
+			soldier.firing_point = point
+	if soldier.firing_point == Vector2.ZERO and soldier.firing_blocked:
+		var alternate := _clear_alternate_target(soldier, aim)
+		if alternate != null:
+			soldier.firing_target = weakref(alternate)
+
+func _clear_alternate_target(soldier: Soldier, blocked_aim: Vector2) -> Soldier:
+	var candidates: Array[Soldier] = []
+	for squad in squads:
+		if squad.count == 0 or squad.team == soldier.team or squad.center.distance_squared_to(soldier.position) > (RANGED_ATTACK_REACH + 240.0) ** 2:
+			continue
+		for target in squad.soldiers:
+			if not target.can_be_targeted_by(soldier.team) or not _within_attack_range(soldier, target.position):
+				continue
+			var rank := candidates.size()
+			var distance := target.position.distance_squared_to(blocked_aim)
+			while rank > 0 and distance < candidates[rank - 1].position.distance_squared_to(blocked_aim):
+				rank -= 1
+			if rank < 4:
+				candidates.insert(rank, target)
+				if candidates.size() > 4:
+					candidates.pop_back()
+	for candidate in candidates:
+		if cover.firing_obstacle(soldier.position, candidate.position) < 0:
+			return candidate
+	return null
+
+func _volley_aim(squad: Squad, soldier: Soldier, target: Vector2) -> Vector2:
+	if soldier.firing_target != null:
+		var alternate := soldier.firing_target.get_ref() as Soldier
+		if alternate != null and alternate.can_be_targeted_by(soldier.team):
+			return alternate.position
+	return target + squad.volley_spread * soldier.slot.y
+
+func _firing_position_score(squad: Squad, soldier: Soldier, seat: Vector2, point: Vector2, aim: Vector2) -> float:
+	var distance := soldier.position.distance_squared_to(point)
+	if distance > REAR_REPOSITION_REACH ** 2 or point.distance_squared_to(seat) > REAR_REPOSITION_REACH ** 2 or soldier.travel.avoids(point, clock):
+		return INF
+	if not cover.outside_ruins(point, point).is_equal_approx(point) or cover.firing_obstacle(point, aim) >= 0:
+		return INF
+	if not cover.walk_target(soldier.position, point).is_equal_approx(point):
+		return INF
+	if _exposed_to_volley(squad, point) or _exposed_to_volley(squad, soldier.position.lerp(point, 0.5)):
+		return INF
+	return distance
+
+func _update_target(squad: Squad) -> void:
+	if squad.role == Role.SHIELD and squad.target_index >= 0:
+		var front := squads[squad.target_index]
+		var offset := front.center - squad.center
+		if front.count > 0 and offset.length_squared() <= VOLLEY_REACH ** 2 and offset.normalized().dot(squad.facing) >= 0.5:
+			return
+	var nearest := INF
+	var nearest_skirmisher := INF
+	var skirmisher := -1
+	squad.target_index = -1
+	for index in squads.size():
+		var other := squads[index]
+		if other.team == squad.team or other.count == 0:
+			continue
+		var score := squad.center.distance_squared_to(other.center)
+		if other.role == Role.KNIGHT or other.role == Role.SENTRY:
+			if score < nearest_skirmisher:
+				nearest_skirmisher = score
+				skirmisher = index
+		elif score < nearest:
+			nearest = score
+			squad.target_index = index
+	if squad.target_index < 0:
+		squad.target_index = skirmisher
+
+func _near_knight(squad: Squad) -> Squad:
+	for enemy in knights:
+		if enemy.team != squad.team and enemy.soldiers[0].hp > 0.0 and enemy.center.distance_squared_to(squad.center) <= 245.0 ** 2:
+			return enemy
+	return null
+
+func _move_squad(squad: Squad, delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss) -> void:
+	var target := squads[squad.target_index] if squad.target_index >= 0 else null
+	if target != null and target.count == 0:
+		target = null
+	var targets_boss := boss != null and boss.can_be_targeted_by(squad.team) and (
+		target == null or squad.center.distance_to(boss.position) < squad.center.distance_to(target.center) + 85.0)
+	if targets_boss:
+		target = null
+	var regroup := _rally_anchor(squad) if squad.rally_rank >= 0 else squad.center
+	var regrouping := squad.rally_rank >= 0 and squad.center.distance_to(regroup) > 18.0
+	var ranged := squad.role == Role.RANGED or squad.role == Role.MAGE
+	var shoots_golem := ranged and squad.team == 1 and _response_taunted(squad)
+	var flanker := _near_knight(squad) if ranged and not _stress and not shoots_golem else null
+	if target == null and not targets_boss and not shoots_golem and flanker == null and squad.fallback_point == Vector2.ZERO and squad.state != State.AIM and squad.rally_rank < 0 and (squad.team == 0 or counts.x > 0):
+		if squad.volley_warning != null and not squad.volley_warning.released:
+			squad.volley_warning.cancelled = true
+		return
+	var front: Vector2 = target.center if target != null else (boss.position if targets_boss else player)
+	if target != null and target.count * 2 < target.soldiers.size():
+		front = _live_center(target)
+	var toward := squad.center.direction_to(front)
+	var distance := squad.center.distance_to(front)
+	var aim := spells.point if shoots_golem else (flanker.center if flanker != null else front)
+	var tracks_player := not _stress and squad.team == 1 and target == null and not targets_boss and not shoots_golem and flanker == null and counts.x == 0
+	if not tracks_player and squad.player_aim != null:
+		_cancel_player_volley(squad)
+		squad.state = State.ADVANCE
+	if squad.state == State.AIM:
+		aim = squad.last_target
+	else:
+		squad.volley_spread = target.side if target != null and not shoots_golem and flanker == null else squad.center.direction_to(aim).orthogonal() * 0.13
+	squad.aiming_at = aim
+	var motion := Vector2.ZERO
+	var next_state := State.ADVANCE
+	if boss != null and squad.team == 0 and boss.charge_threatens(squad.center):
+		next_state = State.FALL_BACK
+		motion = boss.charge_escape(squad.center) * 175.0
+	elif regrouping:
+		motion = BattleSteering.seek(squad.center, regroup, 320.0, 72.0)
+	elif squad.rally_rank >= 0 and squad.role == Role.SHIELD:
+		toward = _rally_heading
+	elif squad.fallback_point != Vector2.ZERO:
+		if _withdrawing(squad):
+			next_state = State.FALL_BACK
+			var goal := cover.walk_target(squad.center, squad.fallback_point)
+			motion = BattleSteering.seek(squad.center, goal, 145.0, 26.0)
+		else:
+			squad.fallback_until = 0.0
+			if ranged:
+				next_state = _advance_volley(squad, aim, bullets, player, tracks_player)
+	elif squad.waypoint != Vector2.ZERO and squad.center.distance_to(squad.waypoint) > 50.0 and distance > 185.0:
+		motion = squad.center.direction_to(squad.waypoint) * 155.0
+	elif squad.role == Role.SHIELD and _broken_line[1 - squad.team] and not targets_boss:
+		if target != null and not _withdrawing(target) and distance > SUPPORT_PUSH_GAP and _rear_support_ready(squad, toward):
+			motion = BattleSteering.keep_range(squad.center, front, SUPPORT_PUSH_GAP, 16.0) * 74.0 * squad.advance_scale
+	else:
+		squad.waypoint = Vector2.ZERO
+		if ranged:
+			var retreat_range := 325.0 if squad.state == State.FALL_BACK else 280.0
+			var needs_room := distance < retreat_range and squad.rally_rank < 0 and squad.escort < 0
+			var approaching := distance > 640.0 and squad.rally_rank < 0
+			if needs_room:
+				next_state = State.FALL_BACK
+				motion = BattleSteering.keep_range(squad.center, front, 390.0, 20.0) * 120.0
+			elif approaching:
+				motion = toward * 107.0
+			if squad.state == State.AIM or (not needs_room and (not approaching or shoots_golem or flanker != null)):
+				next_state = _advance_volley(squad, aim, bullets, player, tracks_player)
+		else:
+			var spacing := 580.0 if squad.role == Role.CLERIC else (190.0 if targets_boss else 155.0)
+			motion = BattleSteering.keep_range(squad.center, front, spacing, 24.0) * 102.0 * squad.advance_scale
+	if squad.escort >= 0 and squad.rally_rank < 0 and (boss == null or not boss.charge_threatens(squad.center)):
+		var guard := squads[squad.escort]
+		var rear := guard.center - guard.facing * squad.rear_depth
+		motion = BattleSteering.seek(squad.center, rear, 138.0, 24.0)
+	if squad.role == Role.CLERIC and next_state != State.FALL_BACK:
+		var destination := squad.shelter
+		if destination != Vector2.ZERO:
+			destination = cover.walk_target(squad.center, destination)
+			if rear_safety.threat(self, squad.team, squad.center, destination) != Vector2.INF:
+				destination = squad.center
+		if destination != Vector2.ZERO:
+			motion = BattleSteering.seek(squad.center, destination, 138.0, 16.0)
+		elif rear_safety.threat(self, squad.team, squad.center, squad.center + motion * RearSafety.LOOKAHEAD) != Vector2.INF:
+			motion = Vector2.ZERO
+	if next_state != State.AIM and next_state != State.FIRE and squad.volley_warning != null and not squad.volley_warning.released:
+		squad.volley_warning.cancelled = true
+		if squad.player_aim != null:
+			_cancel_player_volley(squad)
+	squad.state = next_state
+	if toward != Vector2.ZERO:
+		squad.facing = Vector2.from_angle(lerp_angle(squad.facing.angle(), toward.angle(), minf(1.0, delta * 5.0)))
+		squad.side = squad.facing.orthogonal()
+	squad.velocity = BattleSteering.accelerate(squad.velocity, motion, 620.0, delta)
+	var position := squad.center + squad.velocity * delta
+	if squad.defense_anchor != Vector2.INF:
+		position = squad.defense_anchor + (position - squad.defense_anchor).limit_length(330.0)
+	squad.center = _within_field(position)
+
+func _advance_volley(squad: Squad, aim: Vector2, bullets: BulletField, player := Vector2.ZERO, tracks_player := false) -> State:
+	if squad.state != State.AIM and squad.state != State.FIRE:
+		squad.volley_at = clock + 0.8
+	if tracks_player and squad.player_aim != null and squad.player_aim.committed:
+		return _advance_player_volley(squad, player, bullets)
+	var distance := squad.center.distance_to(aim)
+	var check_point := player if tracks_player else aim
+	if not squad.soldiers.any(func(soldier: Soldier) -> bool: return soldier.hp > 0.0 and _within_attack_range(soldier, check_point if tracks_player else _volley_aim(squad, soldier, check_point))):
+		if squad.volley_warning != null and not squad.volley_warning.released:
+			squad.volley_warning.cancelled = true
+		if squad.player_aim != null:
+			_cancel_player_volley(squad)
+		return State.FIRE
+	if tracks_player:
+		return _advance_player_volley(squad, player, bullets)
+	if not _stress and squad.volley_at <= clock + 0.8 and (squad.volley_warning == null or squad.volley_warning.cancelled or squad.volley_warning.released):
+		_warn_volley(squad, aim)
+	if clock + windup(squad.role) < squad.volley_at:
+		return State.FIRE
+	if squad.state != State.AIM:
+		squad.last_origin = squad.center
+		squad.last_target = aim
+		squad.warning_until = squad.volley_at + distance / (565.0 if squad.role == Role.MAGE else 710.0)
+		for soldier in squad.soldiers:
+			if not soldier.responding and not soldier.pursuit_assigned:
+				soldier.attack_direction = soldier.position.direction_to(aim + squad.volley_spread * soldier.slot.y)
+		if not _stress:
+			_warn_volley(squad, aim)
+	if clock >= squad.volley_at:
+		_fire_volley(squad, aim, bullets)
+		squad.volley_at = clock + SoldierFire.interval(squad.role == Role.MAGE)
+		return State.FIRE
+	return State.AIM
+
+func _advance_player_volley(squad: Squad, player: Vector2, bullets: BulletField) -> State:
+	var mage := squad.role == Role.MAGE
+	if squad.player_aim == null:
+		squad.volley_at = maxf(squad.volley_at, clock + windup(squad.role))
+		if squad.volley_warning != null and not squad.volley_warning.released:
+			squad.volley_warning.cancelled = true
+		squad.volley_warning = VolleyWarning.new(squad.team, squad.center, squad.volley_at, SoldierFire.lifetime(mage))
+		wards.watch(squad.volley_warning)
+		squad.player_aim = SoldierFire.AimPlan.new()
+	SoldierFire.update_plan(self, squad.player_aim, squad.volley_warning, squad.soldiers, player, mage, false)
+	if clock >= squad.volley_at:
+		SoldierFire.launch_plan(self, squad.player_aim, squad.volley_warning, mage, bullets)
+		_cancel_player_volley(squad)
+		squad.volley_at = clock + SoldierFire.interval(mage)
+		return State.FIRE
+	return State.AIM if clock + windup(squad.role) >= squad.volley_at else State.FIRE
+
+func _cancel_player_volley(squad: Squad) -> void:
+	squad.player_aim.cancel()
+	squad.player_aim = null
+	if squad.volley_warning != null and not squad.volley_warning.released:
+		squad.volley_warning.cancelled = true
+
+func invalidate_player_aim() -> void:
+	_player_velocity = Vector2.ZERO
+	rear_response.cancel()
+	pursuit.cancel_aim()
+	for squad in squads:
+		if squad.sentry != null:
+			squad.sentry.invalidate_player_aim(clock)
+		if squad.player_aim != null:
+			_cancel_player_volley(squad)
+			squad.state = State.ADVANCE
+
+func _refresh_rear_pressure() -> void:
+	for squad in squads:
+		if squad.count == 0 or (squad.role != Role.RANGED and squad.role != Role.MAGE):
+			continue
+		var aim_changed := false
+		for soldier in squad.soldiers:
+			if soldier.hp <= 0.0:
+				continue
+			soldier.close_hazard = rear_safety.threat(self, soldier.team, soldier.position, soldier.position)
+			soldier.close_action_blocked = rear_safety.threat(self, soldier.team, soldier.position, soldier.position, false, true) != Vector2.INF
+			soldier.close_goal = soldier.position
+			if soldier.close_hazard == Vector2.INF:
+				continue
+			soldier.close_escape_until = clock + RearSafety.REJOIN_DELAY
+			soldier.close_goal = rear_safety.retreat(self, squad, soldier.position, soldier.close_hazard)
+			soldier.close_action_blocked = soldier.close_action_blocked or soldier.close_goal == soldier.position
+			soldier.aim_lock_until = -INF
+			if soldier.mobile_warning == null:
+				soldier.response_fire_at = clock
+			soldier.lead_aim = Vector2.INF
+			soldier.lead_origin = Vector2.INF
+			rear_response.release_unit(soldier)
+			if soldier.close_action_blocked and not soldier.ward_points.is_empty():
+				wards.cancel(soldier)
+			if squad.player_aim != null:
+				for index in range(squad.player_aim.shots.size() - 1, -1, -1):
+					if squad.player_aim.shots[index].unit == soldier:
+						squad.player_aim.shots.remove_at(index)
+						aim_changed = true
+		if aim_changed and squad.volley_warning != null:
+			squad.volley_warning.clear_rays()
+			for shot in squad.player_aim.shots:
+				SoldierFire.warn(squad.volley_warning, shot, squad.role == Role.MAGE, clock)
+
+func advance_mobile_fire(squad: Squad, unit: Soldier, aim: Vector2, reach: float, bullets: BulletField, lead_pursuit := true) -> void:
+	if unit.close_action_blocked or unit.hp <= 0.0 or clock < maxf(unit.stun_until, unit.blink_until) or not unit.ward_points.is_empty():
+		SoldierFire.cancel_mobile(unit)
+		return
+	var mage := squad.role == Role.MAGE
+	var shot: SoldierFire.Shot
+	if aim != Vector2.INF and aim != Vector2.ZERO and aim.distance_squared_to(unit.position) <= reach ** 2:
+		if unit.pursuit_assigned and lead_pursuit:
+			var delay := windup(squad.role) if unit.mobile_warning == null else maxf(0.0, unit.mobile_warning.launch_at - clock)
+			shot = SoldierFire.predict(unit, aim, _player_velocity, delay, mage, cover)
+		else:
+			shot = SoldierFire.prepare(unit, aim, mage, cover)
+	SoldierFire.advance_mobile(self, unit, shot, mage, windup(squad.role), bullets)
+
+func _move_soldier(squad: Squad, soldier: Soldier, delta: float, boss: FieldBoss) -> void:
+	if soldier.pursuit_assigned:
+		return
+	if clock < soldier.stun_until or clock < soldier.blink_until:
+		return
+	if clock < soldier.close_escape_until and not (boss != null and squad.team == 0 and boss.charge_threatens(soldier.position)):
+		soldier.peeking = false
+		_steer_soldier(soldier, soldier.close_goal, 145.0, delta)
+		return
+	if soldier.responding:
+		soldier.velocity = Vector2.ZERO
+		return
+	if clock <= soldier.aim_lock_until:
+		soldier.velocity = Vector2.ZERO
+		return
+	if not soldier.ward_points.is_empty() and not (boss != null and squad.team == 0 and boss.charge_threatens(soldier.position)):
+		soldier.velocity = Vector2.ZERO
+		return
+	soldier.guard_facing = Vector2.ZERO
+	soldier.peeking = false
+	var destination := _within_field(squad.center + _slot_offset(squad, soldier))
+	if cover != null and squad.rally_rank < 0 and not _withdrawing(squad):
+		if squad.role == Role.SHIELD:
+			soldier.guard_facing = squad.facing
+			if soldier.danger != Vector2.ZERO:
+				var facing := soldier.position.direction_to(soldier.danger)
+				if facing != Vector2.ZERO:
+					soldier.guard_facing = facing
+			destination = cover.guard_station(_shield_slot(squad, soldier), soldier.guard_facing)
+		elif squad.escort >= 0 and squad.role != Role.CLERIC:
+			destination = _rear_slot(squad, soldier)
+		if soldier.evade_point != Vector2.ZERO:
+			destination = soldier.evade_point
+		elif soldier.firing_point != Vector2.ZERO:
+			destination = soldier.firing_point
+			soldier.peeking = true
+		elif soldier.cover_slot >= 0:
+			var threat := soldier.danger if soldier.danger != Vector2.ZERO else squad.aiming_at
+			var peek_point := cover.cover_point(soldier.cover_slot, threat, true)
+			var time_to_shot := squad.volley_at - clock
+			var can_peek := time_to_shot > 0.0 and time_to_shot <= ARCHER_PEEK_LEAD
+			if squad.aiming_at != Vector2.ZERO:
+				can_peek = can_peek and cover.firing_obstacle(peek_point, squad.aiming_at + squad.volley_spread * soldier.slot.y) == -1
+			if squad.role == Role.RANGED:
+				soldier.peeking = can_peek and not _exposed_to_volley(squad, peek_point)
+			else:
+				soldier.peeking = can_peek and soldier.danger == Vector2.ZERO
+			destination = peek_point if soldier.peeking else cover.cover_point(soldier.cover_slot, threat, false)
+	if squad.rally_rank >= 0 and squad.role == Role.SHIELD:
+		var t := (float(squad.rally_rank) + (float(soldier.formation_index) + 0.5) / squad.soldiers.size()) / maxi(1, _shield_squads)
+		var angle := lerpf(-1.30, 1.30, t)
+		soldier.guard_facing = _rally_heading.rotated(angle)
+		destination = _within_field(rally_point + soldier.guard_facing * (113.0 + 11.0 * (soldier.formation_index % 2)))
+	if soldier.steering_group == _tick % STEERING_GROUPS:
+		_update_steering(soldier)
+	var evades_charge := boss != null and squad.team == 0 and boss.charge_threatens(soldier.position)
+	var cleric_threat := Vector2.INF
+	if squad.role == Role.CLERIC and not evades_charge:
+		cleric_threat = rear_safety.threat(self, squad.team, soldier.position, soldier.position)
+	if evades_charge:
+		destination = _within_field(soldier.position + boss.charge_escape(soldier.position) * 160.0)
+	elif squad.role == Role.CLERIC and cleric_threat == Vector2.INF and soldier.heal_patient != null and not _withdrawing(squad):
+		if soldier.heal_at >= 0.0:
+			var station := _within_field(squad.center + _slot_offset(squad, soldier))
+			destination = clerics.channel_goal(self, squad, soldier, station, false)
+		else:
+			destination = soldier.heal_position
+	elif soldier.evade_point == Vector2.ZERO and not _withdrawing(squad):
+		destination = range_defense.destination(soldier, destination)
+	var speed := 145.0
+	if squad.rally_rank >= 0:
+		speed = 355.0
+	elif squad.role == Role.CLERIC and soldier.heal_following and cleric_threat == Vector2.INF and not evades_charge and not _withdrawing(squad):
+		speed = ClericAi.HEAL_FOLLOW_SPEED
+	if cover != null:
+		destination = cover.travel_step(soldier.travel, soldier.position, destination, clock, 12.0)
+	if squad.role == Role.CLERIC and not evades_charge:
+		if cleric_threat != Vector2.INF:
+			destination = clerics.retreat(self, squad, soldier.position, cleric_threat, soldier.heal_patient)
+		elif rear_safety.threat(self, squad.team, soldier.position, destination) != Vector2.INF:
+			destination = soldier.position
+	_steer_soldier(soldier, destination, speed, delta, soldier.push * 2.5)
+
+func _steer_soldier(soldier: Soldier, destination: Vector2, speed: float, delta: float, separation := Vector2.ZERO) -> void:
+	var desired := BattleSteering.seek(soldier.position, destination, speed, 21.0) + separation
+	soldier.velocity = BattleSteering.accelerate(soldier.velocity, desired.limit_length(speed + 25.0), 1150.0, delta)
+	var next := soldier.position + soldier.velocity * delta
+	soldier.position = _within_field(cover.outside_ruins(next, soldier.position) if cover != null else next)
+
+static func windup(role: Role) -> float:
+	return 0.60 if role == Role.MAGE else 0.32
+
+func note_projectile_hit(body: int, direction: Vector2, shield: bool, time: float) -> int:
+	if body <= 0 or body > _body_owners.size():
+		return -1
+	var soldier := _body_owners[body - 1]
+	_mark_hit(soldier, direction, shield, time)
+	return soldier.team
+
+func target_id_at(body: int, boss: FieldBoss) -> int:
+	if body == boss_body and boss != null:
+		return boss.get_instance_id()
+	if body > 0 and body <= _body_owners.size():
+		return _body_owners[body - 1].get_instance_id()
+	return 0
+
+func note_player_attack(body: int, attacker := Vector2.INF) -> void:
+	if body > 0 and body <= _body_owners.size() and _body_teams[body - 1] == 1:
+		var point := _body_owners[body - 1].position
+		rear_response.note_attack(clock, point)
+		if attacker != Vector2.INF:
+			range_defense.note_hit(self, point, attacker)
+
+func _response_taunted(squad: Squad) -> bool:
+	return spells != null and spells.hp > 0.0 and (spells.taunts(squad.center) if _map_b else _rear_lure == squad)
+
+func apply_aura(aura: int, center: Vector2, delta: float, shield_pulse: bool) -> void:
+	for squad in squads:
+		if squad.team != 0 or squad.count == 0:
+			continue
+		for soldier in squad.soldiers:
+			if soldier.hp <= 0.0:
+				continue
+			var in_range := center.distance_squared_to(soldier.position) <= SupportStatus.REACH ** 2
+			soldier.hp = soldier.support.apply_aura(aura if in_range else -1, soldier.hp, soldier.max_hp, clock, delta, shield_pulse)
+
+func _mark_hit(soldier: Soldier, direction: Vector2, shield: bool, time: float) -> void:
+	soldier.hit_at = time
+	soldier.hit_direction = direction
+	soldier.shield_hit = shield
+
+func apply_support(skill: SupportStatus.Skill, center: Vector2) -> void:
+	for squad in squads:
+		if squad.team != 0 or squad.count == 0:
+			continue
+		for soldier in squad.soldiers:
+			if soldier.hp > 0.0 and center.distance_squared_to(soldier.position) <= SupportStatus.REACH * SupportStatus.REACH:
+				soldier.hp = soldier.support.apply(skill, soldier.hp, soldier.max_hp, clock)
+
+func _live_center(squad: Squad) -> Vector2:
+	var best := INF
+	var point := squad.center
+	for soldier in squad.soldiers:
+		if soldier.hp > 0 and not soldier.pursuit_assigned and soldier.position.distance_squared_to(squad.center) < best:
+			best = soldier.position.distance_squared_to(squad.center)
+			point = soldier.position
+	return point
+
+func front_position(origin: Vector2, fallback: Vector2, seek_ranged: bool = false) -> Vector2:
+	var best := INF
+	var position := fallback
+	if individual.active:
+		for roster in squads:
+			if roster.team != 0:
+				continue
+			for unit in roster.soldiers:
+				if unit.hp <= 0.0:
+					continue
+				var score := unit.position.distance_squared_to(origin)
+				if unit.field_role == Role.SHIELD or unit.field_role == Role.KNIGHT:
+					score = score + 560.0 ** 2 if seek_ranged else score * (0.72 if unit.field_role == Role.SHIELD else 1.0)
+				if score < best:
+					best = score
+					position = unit.position
+		return position
+	for squad in squads:
+		if squad.team == 0 and squad.count > 0:
+			var distance := squad.center.distance_squared_to(origin)
+			if seek_ranged:
+				if squad.role == Role.SHIELD or squad.role == Role.KNIGHT:
+					distance += 560.0 ** 2
+			elif squad.role == Role.SHIELD:
+				distance *= 0.72
+			if distance < best:
+				best = distance
+				position = _live_center(squad)
+	return position
+
+func rally(player: Vector2) -> void:
+	if rally_count > 0:
+		for squad in squads:
+			squad.rally_rank = -1
+		rally_count = 0
+		return
+	var available: Array[Squad] = []
+	for squad in squads:
+		if squad.team == 0 and squad.count > 0 and squad.role != Role.KNIGHT and squad.center.distance_squared_to(player) <= RALLY_REACH * RALLY_REACH:
+			available.append(squad)
+	if available.is_empty():
+		return
+	rally_point = player
+	_rally_heading = player.direction_to(nearest_threat(player))
+	if _rally_heading == Vector2.ZERO:
+		_rally_heading = Vector2.RIGHT
+	available.sort_custom(func(a: Squad, b: Squad) -> bool:
+		return a.center.distance_squared_to(player) < b.center.distance_squared_to(player))
+	var ranks := PackedInt32Array([0, 0, 0, 0])
+	rally_count = mini(3, available.size())
+	for i in rally_count:
+		var squad := available[i]
+		squad.rally_rank = ranks[squad.role]
+		ranks[squad.role] += 1
+	_shield_squads = ranks[Role.SHIELD]
+
+func _rally_anchor(squad: Squad) -> Vector2:
+	var along := 73.0 if squad.role == Role.SHIELD else -125.0
+	var side := 0.0 if squad.role == Role.SHIELD else float([0.0, -115.0, 115.0][squad.rally_rank])
+	return _within_field(rally_point + _rally_heading * along + _rally_heading.orthogonal() * side)
+
+func nearest_threat(player: Vector2) -> Vector2:
+	var nearest := INF
+	var point := player + Vector2.RIGHT
+	for squad in squads:
+		if squad.team == 1 and squad.count > 0 and squad.center.distance_squared_to(player) < nearest:
+			nearest = squad.center.distance_squared_to(player)
+			point = squad.center
+	return point
+
+func _warn_volley(squad: Squad, target: Vector2) -> void:
+	var mage := squad.role == Role.MAGE
+	var warning := squad.volley_warning
+	if warning == null or warning.cancelled or warning.released:
+		warning = VolleyWarning.new(squad.team, squad.center, squad.volley_at, SoldierFire.lifetime(mage))
+	else:
+		warning.clear_rays()
+		warning.source = squad.center
+	for soldier in squad.soldiers:
+		if soldier.pursuit_assigned or soldier.responding or not _ready_to_fire(soldier) or soldier.shot_ready_at > squad.volley_at + 0.0001:
+			continue
+		var aim := _volley_aim(squad, soldier, target)
+		if not _within_attack_range(soldier, aim):
+			continue
+		var shot := SoldierFire.prepare(soldier, aim, mage, cover)
+		if shot != null:
+			SoldierFire.warn(warning, shot, mage, clock)
+	squad.volley_warning = warning
+	wards.watch(warning)
+
+func _ready_to_fire(soldier: Soldier) -> bool:
+	return soldier.hp > 0.0 and clock >= soldier.stun_until and clock >= soldier.blink_until and clock >= soldier.close_escape_until and soldier.mobile_warning == null and soldier.ward_points.is_empty() and soldier.evade_point == Vector2.ZERO
+
+func _within_attack_range(soldier: Soldier, aim: Vector2) -> bool:
+	return soldier.position.distance_squared_to(aim) <= RANGED_ATTACK_REACH ** 2
+
+func _fire_volley(squad: Squad, target: Vector2, bullets: BulletField) -> void:
+	var mage := squad.role == Role.MAGE
+	var warning := squad.volley_warning
+	if warning != null and not warning.cancelled and not warning.released:
+		warning.clear_rays()
+		warning.launch_at = clock
+		warning.released = true
+	else:
+		warning = null
+	for soldier in squad.soldiers:
+		if soldier.pursuit_assigned or soldier.responding or not _ready_to_fire(soldier) or soldier.shot_ready_at > clock + 0.0001:
+			continue
+		if cover != null and (soldier.cover_slot >= 0 or soldier.firing_point != Vector2.ZERO):
+			if not soldier.peeking or _exposed_to_volley(squad, soldier.position):
+				continue
+		var aim := _volley_aim(squad, soldier, target)
+		if not _within_attack_range(soldier, aim):
+			continue
+		var shot := SoldierFire.prepare(soldier, aim, mage, cover)
+		soldier.firing_blocked = shot == null and not soldier.position.is_equal_approx(aim)
+		if shot != null:
+			SoldierFire.launch(shot, mage, clock, bullets, warning)
+
+func _is_screened(squad: Squad, point: Vector2, threat: Vector2) -> bool:
+	if cover.screened(threat, point, squad.team):
+		return true
+	var line := squad if squad.role == Role.SHIELD else (squads[squad.escort] if squad.escort >= 0 else null)
+	if line != null:
+		for guard in line.soldiers:
+			if guard.hp > 0.0 and FormationCover.faces_shot(guard.position, guard.guard_facing, threat, point):
+				return true
+	return false
+
+func spell_targets(player: Vector2) -> Array:
+	var moving: Array[Soldier] = []
+	var from := PackedVector2Array()
+	var occupied := PackedVector2Array([spells.point]) if spells.hp > 0 else PackedVector2Array()
+	for squad in squads:
+		for soldier in squad.soldiers:
+			if soldier.hp <= 0:
+				continue
+			if squad.team == 0 and player.distance_squared_to(soldier.position) <= BattleSpells.BLINK_REACH ** 2:
+				moving.append(soldier)
+				from.append(soldier.position)
+			else:
+				occupied.append(soldier.position)
+	return [moving, from, occupied]
+
+func teleport(moving: Array, landing: PackedVector2Array, shift: Vector2) -> void:
+	for i in moving.size():
+		var soldier: Soldier = moving[i]
+		wards.cancel(soldier)
+		SoldierFire.cancel_mobile(soldier)
+		soldier.travel.progress_at = -INF
+		soldier.position = landing[i]
+		soldier.previous = landing[i]
+		soldier.velocity = Vector2.ZERO
+		soldier.blink_until = clock + 1.7
+		var healer: Soldier = clerics.reservations.get(soldier)
+		if healer != null:
+			clerics.clear_treatment(self, healer)
+		if soldier.heal_patient != null:
+			clerics.clear_treatment(self, soldier)
+	for squad in squads:
+		if squad.team != 0 or squad.count == 0:
+			continue
+		var moved := 0
+		for soldier in squad.soldiers:
+			if soldier in moving:
+				moved += 1
+				cover.release(soldier.cover_slot, soldier.get_instance_id())
+				soldier.cover_slot = -1
+		if moved == squad.count:
+			squad.center = _within_field(squad.center + shift)
+			if squad.fallback_point != Vector2.ZERO:
+				squad.fallback_point = _within_field(squad.fallback_point + shift)
+			for soldier in squad.soldiers:
+				soldier.blink_until = clock
+		if moved > 0:
+			squad.next_plan = clock
+			if squad.knight != null:
+				squad.knight.interrupt()
+				squad.knight.target = null
+
+func hit_lightning(body: int, now: float) -> void:
+	if body <= 0 or body > _body_owners.size() or _body_teams[body - 1] != 1:
+		return
+	var soldier := _body_owners[body - 1]
+	soldier.stun_until = now + BattleSpells.LIGHTNING_STUN
+	wards.cancel(soldier)
+	if soldier.heal_patient != null:
+		clerics.clear_treatment(self, soldier)
+	var knight := squads[soldier.squad_index].knight
+	if knight != null:
+		knight.interrupt()
+
+func _advance_golem(delta: float, boss: FieldBoss) -> void:
+	if spells == null or spells.hp <= 0:
+		return
+	var targets := PackedVector2Array()
+	var target_ids := PackedInt64Array()
+	var owners: Array[Soldier] = []
+	for squad in squads:
+		if squad.team != 1 or squad.count == 0:
+			continue
+		for soldier in squad.soldiers:
+			if soldier.can_be_targeted_by(0):
+				targets.append(soldier.position)
+				owners.append(soldier)
+				target_ids.append(soldier.get_instance_id())
+	if boss != null and boss.can_be_targeted_by(0):
+		targets.append(boss.position)
+		target_ids.append(boss.get_instance_id())
+	var struck := spells.advance(delta, clock, cover, targets, target_ids)
+	if struck == -1:
+		return
+	if struck == owners.size():
+		boss.take_damage(BattleSpells.GOLEM_DAMAGE, clock)
+	else:
+		var victim := owners[struck]
+		victim.take_damage(victim.support.remaining_damage(BattleSpells.GOLEM_DAMAGE, clock), clock)
+		_mark_hit(victim, spells.facing, false, CombatEffects.now())
+
+func _slot_offset(squad: Squad, soldier: Soldier) -> Vector2:
+	return squad.facing * soldier.slot.x + squad.side * soldier.slot.y
+
+func _rebuild_grid() -> void:
+	_grid.clear()
+	for squad in squads:
+		for soldier in squad.soldiers:
+			if soldier.hp > 0.0:
+				soldier.previous = soldier.position
+				var cell := _cell(soldier.position)
+				if not _grid.has(cell):
+					_grid[cell] = []
+				_grid[cell].append(soldier)
+
+func _update_steering(soldier: Soldier) -> void:
+	var push := Vector2.ZERO
+	var cell := _cell(soldier.position)
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			var coordinate := cell + Vector2i(x, y)
+			if not _grid.has(coordinate):
+				continue
+			for other: Soldier in _grid[coordinate]:
+				if other == soldier or other.hp <= 0.0:
+					continue
+				var gap := soldier.position - other.previous
+				var distance := gap.length_squared()
+				if distance > 0.01 and distance < 29.0 * 29.0:
+					var length := sqrt(distance)
+					push += gap / length * (29.0 - length)
+	soldier.push = push.limit_length(36.0)
+
+func _cell(point: Vector2) -> Vector2i:
+	return Vector2i(point / GRID_SIZE)
+
+func _within_field(point: Vector2) -> Vector2:
+	return point.clamp(FIELD.position + Vector2.ONE * 24, FIELD.end - Vector2.ONE * 24)

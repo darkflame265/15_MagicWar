@@ -1,0 +1,138 @@
+class_name RearSafety
+extends RefCounted
+
+const LOOKAHEAD := 0.30
+const REJOIN_DELAY := 0.35
+const RETREAT_STEP := 110.0
+const RETREAT_ANGLES := [0.0, -0.65, 0.65, -1.35, 1.35]
+const PLAYER_REACH := 150.0
+const PLAYER_HALF_WIDTH := 42.0
+const PLAYER_PRESSURE_TIME := 0.16
+
+# Each source publishes its own attack geometry. Only nearby rear units react.
+class Pressure:
+	var source: CombatTarget
+	var start: Vector2
+	var end: Vector2
+	var radius: float
+	var imminent: bool
+
+var _emitters: Array[Callable] = []
+var _areas: Array[Pressure] = []
+var _sample_at := -INF
+var _player_press_until := -INF
+var _player_attack_origin := Vector2.ZERO
+var _player_attack_end := Vector2.ZERO
+
+func register(emitter: Callable) -> void:
+	_emitters.append(emitter)
+	_sample_at = -INF
+
+func add_pressure(source: CombatTarget, start: Vector2, end: Vector2, radius: float, imminent := false) -> void:
+	var area := Pressure.new()
+	area.source = source
+	area.start = start
+	area.end = end
+	area.radius = radius
+	area.imminent = imminent
+	_areas.append(area)
+
+func note_player_attack(origin: Vector2, aim: Vector2, clock: float) -> void:
+	var direction := origin.direction_to(aim)
+	if direction == Vector2.ZERO:
+		return
+	_player_attack_origin = origin
+	_player_attack_end = origin + direction * PLAYER_REACH
+	_player_press_until = clock + PLAYER_PRESSURE_TIME
+	_sample_at = -INF
+
+func _sample(battle: BattalionBattle) -> void:
+	if _sample_at == battle.clock:
+		return
+	_sample_at = battle.clock
+	_areas.clear()
+	for emitter in _emitters:
+		emitter.call(self, battle.clock)
+	if battle.spells != null:
+		battle.spells.emit_close_pressure(self)
+	if battle.player_target != null and battle.clock < _player_press_until:
+		add_pressure(battle.player_target, _player_attack_origin, _player_attack_end, PLAYER_HALF_WIDTH)
+
+func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2, escaping := false, imminent_only := false) -> Vector2:
+	_sample(battle)
+	var closest := Vector2.INF
+	var best := INF
+	for area in _areas:
+		if (imminent_only and not area.imminent) or not area.source.can_be_targeted_by(team):
+			continue
+		var point := _closest_on_segment(from, area.start, area.end)
+		if escaping and _leaves_area(from, to, area, point):
+			continue
+		var distance := _path_distance_squared(from, to, area, point)
+		if distance >= area.radius ** 2:
+			continue
+		var urgency := from.distance_squared_to(point) / (area.radius ** 2)
+		if urgency < best:
+			best = urgency
+			closest = point
+	return closest
+
+func retreat(battle: BattalionBattle, squad: BattalionBattle.Squad, origin: Vector2, hazard: Vector2,
+		keeps_link := Callable()) -> Vector2:
+	var away := hazard.direction_to(origin)
+	if away == Vector2.ZERO:
+		away = -squad.facing
+	var best := origin
+	var best_score := -INF
+	var connected := origin
+	var connected_score := -INF
+	var start_gap := origin.distance_to(hazard)
+	var shelter := Vector2.ZERO if battle.individual.active else squad.shelter
+	if not battle.individual.active and shelter == Vector2.ZERO and squad.escort >= 0:
+		var escort := battle.squads[squad.escort]
+		if escort.count > 0:
+			shelter = escort.center - escort.facing * squad.rear_depth
+	for angle in RETREAT_ANGLES:
+		var waypoint := battle._within_field(origin + away.rotated(angle) * RETREAT_STEP)
+		if battle.cover != null:
+			waypoint = battle._within_field(battle.cover.walk_target(origin, waypoint))
+		var gain := waypoint.distance_to(hazard) - start_gap
+		if gain <= 1.0 or threat(battle, squad.team, origin, waypoint, true) != Vector2.INF:
+			continue
+		var score := gain
+		if shelter != Vector2.ZERO:
+			score -= waypoint.distance_to(shelter) * 0.3
+		if battle.cover != null:
+			var screened := battle.individual.screened(battle, squad.team, waypoint, hazard) if battle.individual.active else battle._is_screened(squad, waypoint, hazard)
+			if screened:
+				score += 15.0
+		if score > best_score:
+			best = waypoint
+			best_score = score
+		if keeps_link.is_valid() and gain >= 20.0 and score > connected_score and keeps_link.call(waypoint):
+			connected = waypoint
+			connected_score = score
+	return connected if connected_score > -INF and connected_score >= best_score - 35.0 else best
+
+func _leaves_area(from: Vector2, to: Vector2, area: Pressure, nearest: Vector2) -> bool:
+	var distance := from.distance_squared_to(nearest)
+	if distance >= area.radius ** 2:
+		return false
+	var end_gap := to.distance_squared_to(_closest_on_segment(to, area.start, area.end))
+	# Distance to a segment is convex. An outward step cannot enter it again.
+	return end_gap > distance and (to - from).dot(from - nearest) >= 0.0
+
+func _path_distance_squared(from: Vector2, to: Vector2, area: Pressure, nearest: Vector2) -> float:
+	var distance := from.distance_squared_to(nearest)
+	if from == to:
+		return distance
+	distance = minf(distance, to.distance_squared_to(_closest_on_segment(to, area.start, area.end)))
+	distance = minf(distance, area.start.distance_squared_to(_closest_on_segment(area.start, from, to)))
+	if area.start != area.end:
+		if Geometry2D.segment_intersects_segment(from, to, area.start, area.end) != null:
+			return 0.0
+		distance = minf(distance, area.end.distance_squared_to(_closest_on_segment(area.end, from, to)))
+	return distance
+
+func _closest_on_segment(point: Vector2, start: Vector2, end: Vector2) -> Vector2:
+	return start if start == end else Geometry2D.get_closest_point_to_segment(point, start, end)

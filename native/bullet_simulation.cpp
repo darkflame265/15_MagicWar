@@ -1,7 +1,10 @@
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
+#include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/packed_vector4_array.hpp>
 
@@ -17,11 +20,16 @@ namespace {
 constexpr int capacity = 24000;
 constexpr int stride = 12;
 constexpr float bullet_radius = 3.5f;
-constexpr float body_radius = 14.0f;
+constexpr float default_body_radius = 14.0f;
 constexpr float infinity = std::numeric_limits<float>::infinity();
 constexpr int columns = 60;
 constexpr int rows = 40;
 constexpr float cell_size = 64.0f;
+constexpr int player_shield_impact = 10;
+constexpr float guided_turn_speed = 8.73f;
+constexpr int arcane_bolt = 5;
+constexpr int arcane_chain_source = 6;
+constexpr int arcane_chain_bolt = 7;
 
 struct Bullet {
 	Vector2 position;
@@ -32,6 +40,10 @@ struct Bullet {
 	int team;
 	uint64_t serial;
 	int kind;
+	int64_t guidance_target = 0;
+	bool retarget_available = false;
+	int64_t excluded_body = 0;
+	bool player_owned = false;
 	int target = -1;
 	float hit_fraction = 0.0f;
 	bool blocked = false;
@@ -134,6 +146,11 @@ class BulletSimulation : public RefCounted {
 	std::vector<Contact> contacts;
 	std::array<Impact, 64> impacts;
 	size_t impact_count = 0;
+	PackedVector4Array chain_hits;
+	PackedVector2Array chain_velocities;
+	PackedVector4Array chain_trails;
+	PackedVector2Array chain_arrivals;
+	PackedFloat32Array player_damage;
 
 	void record_impact(Vector2 point, Vector2 axis, int kind, int target) {
 		if (impact_count < impacts.size()) {
@@ -154,12 +171,19 @@ class BulletSimulation : public RefCounted {
 protected:
 	static void _bind_methods() {
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("screen_contact", "from", "to", "a", "b", "radius"), &BulletSimulation::screen_contact);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("body_contact", "from", "to", "center", "radius"), &BulletSimulation::body_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("shield_contact", "from", "to", "center", "facing"), &BulletSimulation::shield_contact);
 		ClassDB::bind_method(D_METHOD("clear"), &BulletSimulation::clear);
 		ClassDB::bind_method(D_METHOD("get_count"), &BulletSimulation::get_count);
-		ClassDB::bind_method(D_METHOD("spawn", "position", "velocity", "team", "damage", "life", "kind"), &BulletSimulation::spawn);
-		ClassDB::bind_method(D_METHOD("advance", "delta", "bodies", "endpoints", "wall_data", "wall_half_width", "bounds", "units", "collect_impacts"), &BulletSimulation::advance);
+		ClassDB::bind_method(D_METHOD("spawn", "position", "velocity", "team", "damage", "life", "kind", "guidance_target", "retarget", "excluded_body", "player_owned"), &BulletSimulation::spawn, DEFVAL(0), DEFVAL(false), DEFVAL(0), DEFVAL(false));
+		ClassDB::bind_method(D_METHOD("advance", "delta", "bodies", "endpoints", "wall_data", "wall_half_width", "bounds", "units", "collect_impacts", "body_radii", "moving_shield", "guidance", "retargets", "body_ids"), &BulletSimulation::advance, DEFVAL(PackedVector4Array()), DEFVAL(Dictionary()), DEFVAL(Dictionary()), DEFVAL(PackedInt64Array()));
+		ClassDB::bind_method(D_METHOD("guidance_requests", "lost"), &BulletSimulation::guidance_requests);
+		ClassDB::bind_method(D_METHOD("get_player_damage"), &BulletSimulation::get_player_damage);
 		ClassDB::bind_method(D_METHOD("get_impacts"), &BulletSimulation::get_impacts);
+		ClassDB::bind_method(D_METHOD("get_chain_hits"), &BulletSimulation::get_chain_hits);
+		ClassDB::bind_method(D_METHOD("get_chain_velocities"), &BulletSimulation::get_chain_velocities);
+		ClassDB::bind_method(D_METHOD("get_chain_trails"), &BulletSimulation::get_chain_trails);
+		ClassDB::bind_method(D_METHOD("get_chain_arrivals"), &BulletSimulation::get_chain_arrivals);
 		ClassDB::bind_method(D_METHOD("incoming_direction", "center", "team"), &BulletSimulation::incoming_direction);
 		ClassDB::bind_method(D_METHOD("replenish_stress", "visible"), &BulletSimulation::replenish_stress);
 		ClassDB::bind_method(D_METHOD("render_buffers", "instance_capacity"), &BulletSimulation::render_buffers);
@@ -176,6 +200,11 @@ public:
 	void clear() {
 		bullets.clear();
 		impact_count = 0;
+		chain_hits.clear();
+		chain_velocities.clear();
+		chain_trails.clear();
+		chain_arrivals.clear();
+		player_damage.clear();
 		next_serial = 0;
 		stress_sequence = 0;
 	}
@@ -184,10 +213,20 @@ public:
 		return static_cast<int>(bullets.size());
 	}
 
-	void spawn(Vector2 position, Vector2 velocity, int team, float damage, float life, int kind = 0) {
+	void spawn(Vector2 position, Vector2 velocity, int team, float damage, float life, int kind = 0, int64_t guidance_target = 0, bool retarget = false, int64_t excluded_body = 0, bool player_owned = false) {
 		if (bullets.size() < capacity) {
-			bullets.push_back({position, position, velocity, life, damage, team, next_serial++, kind});
+			bullets.push_back({position, position, velocity, life, damage, team, next_serial++, kind, guidance_target, retarget, excluded_body, player_owned});
 		}
+	}
+
+	Dictionary guidance_requests(const Dictionary &lost) const {
+		Dictionary requests;
+		for (const Bullet &bullet : bullets) {
+			if (bullet.retarget_available && lost.has(bullet.guidance_target)) {
+				requests[bullet.serial] = Vector4(bullet.position.x, bullet.position.y, bullet.velocity.length(), 0.0f);
+			}
+		}
+		return requests;
 	}
 
 	static float screen_contact(Vector2 from, Vector2 to, Vector2 a, Vector2 b, float radius) {
@@ -204,12 +243,22 @@ public:
 		return screen_contact(from, to, front - side, front + side, 2.0f + bullet_radius);
 	}
 
+	static float body_contact(Vector2 from, Vector2 to, Vector2 center, float radius) {
+		return circle_contact(from, to - from, center, radius + bullet_radius);
+	}
+
 	PackedFloat32Array advance(float delta, const PackedVector2Array &bodies, const PackedVector4Array &endpoints,
-			const PackedVector4Array &wall_data, float wall_half_width, Rect2 bounds, const PackedVector4Array &units, bool collect_impacts) {
+			const PackedVector4Array &wall_data, float wall_half_width, Rect2 bounds, const PackedVector4Array &units, bool collect_impacts, const PackedFloat32Array &body_radii,
+			const PackedVector4Array &moving_shield, const Dictionary &guidance, const Dictionary &retargets, const PackedInt64Array &body_ids) {
 		walls.clear();
 		segments.clear();
 		contacts.clear();
 		impact_count = 0;
+		chain_hits.clear();
+		chain_velocities.clear();
+		chain_trails.clear();
+		chain_arrivals.clear();
+		player_damage.clear();
 		for (int i = 0; i < endpoints.size(); ++i) {
 			const Vector4 edge = endpoints[i];
 			const Vector2 start(edge.x, edge.y);
@@ -230,9 +279,29 @@ public:
 			}
 			walls.push_back({low, high, first, end, data.y, 0.0f, static_cast<int>(data.x)});
 		}
+		const bool has_shield = moving_shield.size() == 2;
+		const Vector4 sweep = has_shield ? moving_shield[0] : Vector4();
+		const Vector4 shield = has_shield ? moving_shield[1] : Vector4();
+		const Vector2 shield_start(sweep.x, sweep.y);
+		const Vector2 shield_end(sweep.z, sweep.w);
+		const Vector2 shield_motion = shield_end - shield_start;
+		const float shield_radius = shield.x + bullet_radius;
+		float shield_mana = shield.y;
+		const int shield_index = static_cast<int>(walls.size());
 		const auto *body_positions = bodies.ptr();
+		const auto *body_keys = body_ids.size() == bodies.size() ? body_ids.ptr() : nullptr;
 		const bool mixed_teams = !units.is_empty();
 		const auto *unit_data = units.ptr();
+		const auto *radii = body_radii.size() == bodies.size() && !body_radii.is_empty() ? body_radii.ptr() : nullptr;
+		const auto radius_for = [&](int body) {
+			return radii == nullptr ? default_body_radius : radii[body];
+		};
+		float reach = 32.0f; // Also covers the directional shield's projected segment.
+		if (radii != nullptr) {
+			for (int i = 0; i < bodies.size(); ++i) {
+				reach = std::max(reach, radii[i] + bullet_radius);
+			}
+		}
 		if (bodies.size() > 2 || mixed_teams) {
 			for (auto &cell : grid) {
 				cell.clear();
@@ -246,22 +315,51 @@ public:
 		for (int i = 0; i < get_count(); ++i) {
 			Bullet &bullet = bullets[i];
 			bullet.previous = bullet.position;
+			if (bullet.guidance_target != 0) {
+				Variant aim = guidance.get(bullet.guidance_target, Variant());
+				if (aim.get_type() != Variant::VECTOR2) {
+					if (bullet.kind == arcane_chain_bolt) {
+						bullet.target = -1;
+						bullet.life = 0.0f;
+						continue;
+					}
+					bullet.guidance_target = 0;
+					if (bullet.retarget_available) {
+						bullet.retarget_available = false;
+						const Variant replacement = retargets.get(bullet.serial, Variant());
+						if (replacement.get_type() == Variant::ARRAY) {
+							const Array next = replacement;
+							bullet.guidance_target = static_cast<int64_t>(next[0]);
+							bullet.life = std::max(bullet.life, static_cast<float>(next[1]));
+							aim = guidance.get(bullet.guidance_target, Variant());
+						}
+					}
+				}
+				if (aim.get_type() == Variant::VECTOR2) {
+					const Vector2 offset = static_cast<Vector2>(aim) - bullet.position;
+					const float limit = guided_turn_speed * std::min(delta, bullet.life);
+					const float turn = std::clamp(static_cast<float>(bullet.velocity.angle_to(offset)), -limit, limit);
+					bullet.velocity = bullet.velocity.rotated(turn);
+				}
+			}
 			const float duration = std::min(delta, bullet.life);
 			const Vector2 travel = bullet.velocity * duration;
 			bullet.position += travel;
 			bullet.life -= delta;
 			bullet.target = -1;
 			bullet.blocked = false;
-			constexpr float reach = 32.0f;
 			const Vector2 low = bullet.previous.min(bullet.position) - Vector2(reach, reach);
 			const Vector2 high = bullet.previous.max(bullet.position) + Vector2(reach, reach);
 			float body_time = infinity;
 			const auto try_body = [&](int target) {
+				if (bullet.excluded_body != 0 && body_keys != nullptr && body_keys[target] == bullet.excluded_body) {
+					return;
+				}
 				const Vector2 center = body_positions[target];
 				if (center.x < low.x || center.x > high.x || center.y < low.y || center.y > high.y) {
 					return;
 				}
-				float hit = circle_contact(bullet.previous, travel, center, body_radius + bullet_radius);
+				float hit = body_contact(bullet.previous, bullet.position, center, radius_for(target));
 				if (mixed_teams && unit_data[target].w > 0) {
 					const Vector2 facing(unit_data[target].y, unit_data[target].z);
 					hit = std::min(hit, shield_contact(bullet.previous, bullet.position, center, facing));
@@ -313,6 +411,17 @@ public:
 					contacts.push_back({hit * duration, i, wall_index, segment});
 				}
 			}
+			if (has_shield && bullet.team != 0) {
+				const Vector2 relative_start = bullet.previous - shield_start;
+				const Vector2 relative_travel = travel - shield_motion * (delta > 0.0f ? duration / delta : 0.0f);
+				// A bullet that is already inside can leave the shield or hit an occupant.
+				if (relative_start.length_squared() >= shield_radius * shield_radius && relative_start.dot(relative_travel) < 0.0f) {
+					const float hit = circle_contact(relative_start, relative_travel, Vector2(), shield_radius);
+					if (hit < infinity && hit <= body_time + 1e-6f) {
+						contacts.push_back({hit * duration, i, shield_index, -1});
+					}
+				}
+			}
 		}
 		std::sort(contacts.begin(), contacts.end(), [&](const Contact &a, const Contact &b) {
 			if (a.time != b.time) {
@@ -326,6 +435,24 @@ public:
 		float friendly_absorbed = 0;
 		for (const Contact &contact : contacts) {
 			Bullet &bullet = bullets[contact.bullet];
+			if (contact.wall == shield_index) {
+				if (bullet.blocked || shield_mana <= 0.0f) {
+					continue;
+				}
+				const float cost = std::clamp(bullet.damage * 0.20f, 1.0f, 3.0f);
+				if (shield_mana < cost) {
+					shield_mana = 0.0f;
+					continue;
+				}
+				shield_mana -= cost;
+				bullet.blocked = true;
+				if (collect_impacts) {
+					const Vector2 center = shield_start + shield_motion * (delta > 0.0f ? contact.time / delta : 0.0f);
+					const Vector2 outward = (bullet.previous + bullet.velocity * contact.time - center).normalized();
+					record_impact(center + outward * shield.x, outward, player_shield_impact, -1);
+				}
+				continue;
+			}
 			Wall &wall = walls[contact.wall];
 			if (!bullet.blocked && wall.hp > 0) {
 				bullet.blocked = true;
@@ -346,13 +473,23 @@ public:
 		}
 		PackedFloat32Array result;
 		const int hit_count = mixed_teams ? static_cast<int>(bodies.size()) : 2;
-		result.resize(hit_count + walls.size() * 2 + 1);
+		const int shield_result = hit_count + static_cast<int>(walls.size()) * 2;
+		result.resize(shield_result + (has_shield ? 2 : 1));
 		float *values = result.ptrw();
 		std::fill_n(values, hit_count, 0.0f);
-		values[hit_count + walls.size() * 2] = friendly_absorbed;
+		if (has_shield) {
+			values[shield_result] = shield_mana;
+		}
+		values[shield_result + (has_shield ? 1 : 0)] = friendly_absorbed;
 		for (size_t i = 0; i < walls.size(); ++i) {
 			values[hit_count + i] = walls[i].hp;
 			values[hit_count + walls.size() + i] = walls[i].marked_absorbed;
+		}
+		float *player_values = nullptr;
+		if (collect_impacts) {
+			player_damage.resize(hit_count);
+			player_damage.fill(0.0f);
+			player_values = player_damage.ptrw();
 		}
 		size_t slot = 0;
 		while (slot < bullets.size()) {
@@ -370,14 +507,32 @@ public:
 				}
 				values[bullet.target] += damage;
 				if (collect_impacts) {
+					if (bullet.player_owned) player_values[bullet.target] += damage;
 					const Vector2 center = body_positions[bullet.target];
 					const Vector2 projectile = bullet.previous.lerp(bullet.position, bullet.hit_fraction);
-					const Vector2 point = shielded ? projectile : center + (projectile - center).normalized() * body_radius;
-					const int kind = bullet.kind == 4 ? 7 : bullet.target == 0 ? 4 : (shielded ? 5 : (bullet.kind == 2 ? 2 : 0));
+					const Vector2 point = shielded ? projectile : center + (projectile - center).normalized() * radius_for(bullet.target);
+					int kind = bullet.kind == 4 ? 7 : bullet.target == 0 ? 4 : (shielded ? 5 : (bullet.kind == 2 ? 2 : 0));
+					// Arcane Volley focus needs to identify its own landed shots.
+					if (bullet.kind == arcane_bolt || bullet.kind == arcane_chain_source) {
+						kind = shielded ? 9 : 8;
+					}
+					if (bullet.kind == arcane_chain_source && damage > 0.0f) {
+						chain_hits.append(Vector4(point.x, point.y, bullet.target, bullet.damage));
+						chain_velocities.append(bullet.velocity);
+					}
+					if (bullet.kind == arcane_chain_bolt && damage > 0.0f) {
+						chain_arrivals.append(point);
+					}
 					record_impact(point, bullet.velocity.normalized(), kind, bullet.target);
 				}
 			}
 			const Vector2 point = bullet.position;
+			if (collect_impacts && bullet.kind == arcane_chain_bolt && !bullet.blocked) {
+				const Vector2 tip = bullet.target >= 0 ? bullet.previous.lerp(point, bullet.hit_fraction) : point;
+				if (bullet.previous.distance_squared_to(tip) > 0.01f) {
+					chain_trails.append(Vector4(bullet.previous.x, bullet.previous.y, tip.x, tip.y));
+				}
+			}
 			if (bullet.blocked || bullet.target >= 0 || bullet.life <= 0.0f ||
 					!bounds.has_point(point)) {
 				bullets[slot] = bullets.back();
@@ -388,6 +543,15 @@ public:
 		}
 		return result;
 	}
+
+	PackedVector4Array get_chain_hits() const {
+		return chain_hits;
+	}
+
+	PackedVector2Array get_chain_velocities() const { return chain_velocities; }
+	PackedVector4Array get_chain_trails() const { return chain_trails; }
+	PackedVector2Array get_chain_arrivals() const { return chain_arrivals; }
+	PackedFloat32Array get_player_damage() const { return player_damage; }
 
 	PackedFloat32Array get_impacts() const {
 		PackedFloat32Array result;
@@ -445,13 +609,16 @@ public:
 			const Vector2 point = visible ? bullets[i].position : Vector2();
 			const Vector2 before = visible ? bullets[i].previous : Vector2();
 			const int kind = visible ? bullets[i].kind : 0;
+			const bool arcane = kind == arcane_bolt || kind == arcane_chain_source || kind == arcane_chain_bolt;
 			const float red = friendly && kind != 2 ? 0.28f : 1.0f;
 			const float blue = friendly ? 1.0f : 0.40f;
 			const float size = kind == 2 ? 1.7f : (kind == 1 ? 1.3f : 1.0f);
-			const Vector2 axis = (kind == 3 || kind == 4) ? bullets[i].velocity.normalized() : Vector2(1, 0);
-			const float length = (kind == 3 || kind == 4) ? 1.8f : size;
-			const float width = (kind == 3 || kind == 4) ? 0.38f : size;
-			const float values[stride] = {axis.x * length, -axis.y * width, 0, point.x, axis.y * length, axis.x * width, 0, point.y, kind == 4 ? 1.0f : red, kind == 1 ? 0.50f : 0.85f, kind == 4 ? 0.18f : blue, 1};
+			const bool streak = kind == 3 || kind == 4;
+			const Vector2 axis = (streak || arcane) ? bullets[i].velocity.normalized() : Vector2(1, 0);
+			const float length = arcane ? 2.65f : (streak ? 1.8f : size);
+			const float width = arcane ? 1.02f : (streak ? 0.38f : size);
+			const float values[stride] = {axis.x * length, -axis.y * width, 0, point.x, axis.y * length, axis.x * width, 0, point.y,
+				arcane ? 0.94f : (kind == 4 ? 1.0f : red), arcane ? 0.82f : (kind == 1 ? 0.50f : 0.85f), kind == 4 ? 0.18f : blue, arcane ? 0.5f : 1.0f};
 			std::copy_n(values, stride, out);
 			std::copy_n(values, stride, old);
 			old[3] = before.x;

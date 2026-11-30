@@ -2,8 +2,8 @@ extends SceneTree
 
 # Run in graphical mode: godot --path . --script res://art/troops/bake_miniature_atlas.gd
 const ATLAS_PATH := "res://art/troops/miniature_atlas.png"
-const CELL := Vector2i(44, 32)
-const ANCHOR := Vector2i(18, 16)
+const CELL := Vector2i(56, 40)
+const ANCHOR := Vector2i(23, 20)
 const COLUMNS := 6
 const ROWS := 16
 const SCALE := 2
@@ -11,6 +11,10 @@ const SHIELD_BODY := Vector2(28, 19)
 const ARCHER_BODY := Vector2(27, 18)
 const MAGE_BODY := Vector2(28, 19)
 const CLERIC_BODY := Vector2(28, 18)
+const SHIELD_SCALE := Vector2(36, 24) / SHIELD_BODY
+const ARCHER_SCALE := Vector2(32, 21) / ARCHER_BODY
+const MAGE_SCALE := Vector2(33, 22) / MAGE_BODY
+const CLERIC_SCALE := Vector2(32, 22) / CLERIC_BODY
 const OUTLINE := Color("#101923")
 const HELMET := Color("#aebfc4")
 const LEATHER := Color("#5b4438")
@@ -23,7 +27,12 @@ class AtlasCanvas extends Node2D:
 				var anchor := Vector2(Vector2i(column, row) * CELL + ANCHOR)
 				var ink := BattalionBattle.ALLY_COLOR if column < 3 else BattalionBattle.ENEMY_COLOR
 				var stride := float(column % 3 - 1) * 2.7
-				draw_set_transform(anchor)
+				var body_scale := ARCHER_SCALE
+				if row < 2:
+					body_scale = SHIELD_SCALE
+				elif row >= 14:
+					body_scale = MAGE_SCALE if row == 14 else CLERIC_SCALE
+				draw_set_transform(anchor, 0.0, body_scale)
 				if row >= 14:
 					_draw_robe(ink, stride, row == 15)
 				else:
@@ -49,6 +58,8 @@ class AtlasCanvas extends Node2D:
 		var head := Vector2(half.x - 5.5, 0)
 		if shield_bearer:
 			draw_line(Vector2(1, -half.y + 1.5), Vector2(1, half.y - 1.5), HELMET.darkened(0.26), 3.0, true)
+			for side in [-1.0, 1.0]:
+				draw_line(Vector2(-2, side * 6.5), Vector2(2, side * 7.0), HELMET, 2.4, true)
 			draw_circle(head, 5.5, OUTLINE, true, -1.0, true)
 			draw_circle(head + Vector2(-0.7, 0), 4.4, HELMET, true, -1.0, true)
 			draw_line(head + Vector2(-2, -2.5), head + Vector2(-2, 2.5), HELMET.lightened(0.28), 1.0, true)

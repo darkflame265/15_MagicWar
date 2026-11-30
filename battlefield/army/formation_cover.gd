@@ -1,0 +1,275 @@
+class_name FormationCover
+extends RefCounted
+
+const WARD_COOLDOWN := 8.0
+const REAR_GAP := 92.0
+const BODY_CLEARANCE := 18.0
+const SHOT_CLEARANCE := BarrierSystem.HALF_WIDTH + 3.5
+
+# Tracks progress toward an actual waypoint while the unit has a movement order.
+class Travel:
+	const STALL_TIME := 0.40
+	const MIN_PROGRESS := 8.0
+	var waypoint := Vector2.INF
+	var best_gap := INF
+	var progress_at := -INF
+	var blocked := Vector2.INF
+	var retry_at := -INF
+
+	func avoid_point(clock: float) -> Vector2:
+		return blocked if clock < retry_at else Vector2.INF
+
+	func avoids(point: Vector2, clock: float) -> bool:
+		return point.distance_squared_to(avoid_point(clock)) <= 22.0 ** 2
+
+	func advance(origin: Vector2, goal: Vector2, clock: float, arrival: float) -> bool:
+		var gap := origin.distance_to(goal)
+		if gap <= arrival:
+			progress_at = -INF
+			return false
+		if progress_at == -INF or waypoint.distance_squared_to(goal) > 24.0 ** 2 or gap <= best_gap - MIN_PROGRESS:
+			waypoint = goal
+			best_gap = gap
+			progress_at = clock
+			return false
+		if clock - progress_at < STALL_TIME:
+			return false
+		blocked = goal
+		retry_at = clock + 0.95
+		progress_at = -INF
+		return true
+
+var barriers: BarrierSystem
+var ruins: Array[BarrierSystem.Wall] = []
+var occupied := {}
+
+func _init(system: BarrierSystem, small_field: bool, map_b := false) -> void:
+	barriers = system
+	if map_b:
+		for edge in BattleStage.MAP_B_COVER:
+			ruins.append(system.add_ruin(Vector2(edge.x, edge.y), Vector2(edge.z, edge.w)))
+	elif small_field:
+		ruins.append(system.add_ruin(Vector2(706, 671), Vector2(749, 719)))
+		ruins.append(system.add_ruin(Vector2(1050, 405), Vector2(1065, 493)))
+	else:
+		for x in [1340, 1860]:
+			for y in [856, 1160]:
+				var slope := 19 if (x < 1600) == (y < 1000) else -19
+				ruins.append(system.add_ruin(Vector2(x, y - 36), Vector2(x + slope, y + 36)))
+
+# Every candidate is judged against the same faces used by the projectile simulation.
+func screened(source: Vector2, point: Vector2, team: int) -> bool:
+	for wall in barriers.walls:
+		if wall.team != team and not wall.terrain:
+			continue
+		if wall.hp <= 0 or wall.deploy_at > barriers.clock or wall.expires_at <= barriers.clock:
+			continue
+		for i in range(1, wall.points.size()):
+			if BulletSimulation.screen_contact(source, point, wall.points[i - 1], wall.points[i], SHOT_CLEARANCE) < INF:
+				return true
+	return false
+
+func reserve(owner: int, seat: Vector2, threat: Vector2) -> int:
+	var best := -1
+	var score := 105.0 * 105.0
+	for slot in ruins.size() * 2:
+		if occupied.has(slot) and occupied[slot] != owner:
+			continue
+		var hide := cover_point(slot, threat, false)
+		var distance := seat.distance_squared_to(hide)
+		if distance < score and screened_by_ruin(slot, threat, hide):
+			score = distance
+			best = slot
+	return best
+
+func clip_weapon(from: Vector2, to: Vector2, radius: float) -> Vector2:
+	var fraction := 1.0
+	for wall in ruins:
+		fraction = minf(fraction, BulletSimulation.screen_contact(from, to, wall.points[0], wall.points[1], radius + BarrierSystem.HALF_WIDTH))
+	return from.lerp(to, fraction)
+
+func firing_obstacle(from: Vector2, to: Vector2) -> int:
+	var first := -1
+	var nearest := INF
+	for index in ruins.size():
+		var edge := ruins[index].points
+		var contact := BulletSimulation.screen_contact(from, to, edge[0], edge[1], SHOT_CLEARANCE)
+		if contact < nearest:
+			first = index
+			nearest = contact
+	return first
+
+func screened_by_ruin(slot: int, from: Vector2, to: Vector2) -> bool:
+	var edge := ruins[slot >> 1].points
+	return BulletSimulation.screen_contact(from, to, edge[0], edge[1], SHOT_CLEARANCE) < INF
+
+func assign(owner: int, previous: int, seat: Vector2, threat: Vector2) -> int:
+	if previous >= 0 and seat.distance_to(cover_point(previous, threat, false)) < 144.0 and screened_by_ruin(previous, threat, cover_point(previous, threat, false)):
+		return previous
+	release(previous, owner)
+	var slot := reserve(owner, seat, threat)
+	if slot >= 0:
+		occupied[slot] = owner
+	return slot
+
+func release(slot: int, owner: int) -> void:
+	if occupied.get(slot, -1) == owner:
+		occupied.erase(slot)
+
+func cover_point(slot: int, threat: Vector2, peek: bool) -> Vector2:
+	var edge := ruins[slot >> 1].points
+	var end := edge[slot % 2]
+	var outward := edge[1 - slot % 2].direction_to(end)
+	var away := threat.direction_to(end)
+	if peek:
+		# Project past the silhouette as seen by the target, including at oblique angles.
+		var tangent := away.orthogonal()
+		if tangent.dot(outward) < 0:
+			tangent = -tangent
+		return end + tangent * 30.0 + outward * 12.0
+	return end - outward * 18.0 + away * 26.0
+
+func walk_target(point: Vector2, goal: Vector2, avoid := Vector2.INF) -> Vector2:
+	for wall in ruins:
+		var a := wall.points[0]
+		var b := wall.points[1]
+		if BulletSimulation.screen_contact(point, goal, a, b, BODY_CLEARANCE - 1.0) == INF:
+			continue
+		var axis := a.direction_to(b)
+		var left := a - axis * 26.0
+		var right := b + axis * 26.0
+		var corner := left if point.distance_to(left) + goal.distance_to(left) < point.distance_to(right) + goal.distance_to(right) else right
+		var normal := axis.orthogonal()
+		if (point - a).dot(normal) < 0:
+			normal = -normal
+		var near_corner := corner + normal * 21.0
+		if near_corner.distance_squared_to(avoid) < 22.0 ** 2:
+			corner = right if corner == left else left
+			near_corner = corner + normal * 21.0
+		if point.distance_squared_to(near_corner) < 12.0 * 12.0 or (point - corner).dot(axis if corner == right else -axis) >= -2.0:
+			return corner - normal * 21.0
+		return near_corner
+	return goal
+
+func travel_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, arrival: float) -> Vector2:
+	var step := walk_target(origin, goal, travel.avoid_point(clock))
+	if travel.avoids(step, clock):
+		return origin
+	if travel.advance(origin, step, clock, arrival):
+		step = walk_target(origin, goal, travel.blocked)
+	return origin if travel.avoids(step, clock) else step
+
+func firing_positions(origin: Vector2, station: Vector2, aim: Vector2, obstacle: int) -> PackedVector2Array:
+	var side := station.direction_to(aim).orthogonal()
+	var points := PackedVector2Array([station, origin])
+	for shift in [26.0, 52.0, 78.0]:
+		points.append(station + side * shift)
+		points.append(station - side * shift)
+	if obstacle >= 0:
+		var edge := ruins[obstacle].points
+		var axis := edge[0].direction_to(edge[1])
+		var back := axis.orthogonal()
+		if back.dot(origin - edge[0]) < 0.0:
+			back = -back
+		points.append(edge[0] - axis * 34.0 + back * 26.0)
+		points.append(edge[1] + axis * 34.0 + back * 26.0)
+	return points
+
+func guard_station(station: Vector2, facing: Vector2) -> Vector2:
+	if outside_ruins(station, station).is_equal_approx(station):
+		return station
+	for offset in [facing * -26.0, facing * -46.0, facing.orthogonal() * 26.0, facing.orthogonal() * -26.0]:
+		var candidate: Vector2 = station + offset
+		if outside_ruins(candidate, candidate).is_equal_approx(candidate):
+			return candidate
+	return station
+
+func clear_travel(from: Vector2, to: Vector2, clearance: float) -> bool:
+	for wall in ruins:
+		if BulletSimulation.screen_contact(from, to, wall.points[0], wall.points[1], clearance) < INF:
+			return false
+	return true
+
+func route_to(from: Vector2, destinations: PackedVector2Array, clearance: float, area: Rect2,
+		avoid := Vector2.INF) -> PackedVector2Array:
+	var nodes := PackedVector2Array([from])
+	for point in destinations:
+		if _valid_route_point(point, area, clearance, avoid):
+			nodes.append(point)
+	var goal_count := nodes.size()
+	if goal_count == 1:
+		return PackedVector2Array()
+	var direct := Vector2.INF
+	var best_gap := INF
+	for index in range(1, goal_count):
+		var gap := from.distance_squared_to(nodes[index])
+		if gap < best_gap and clear_travel(from, nodes[index], clearance):
+			direct = nodes[index]
+			best_gap = gap
+	if direct != Vector2.INF:
+		return PackedVector2Array([direct])
+	for wall in ruins:
+		var a := wall.points[0]
+		var b := wall.points[1]
+		var axis := a.direction_to(b)
+		var offset := axis * (clearance + 7.0)
+		var flank := axis.orthogonal() * (clearance + 7.0)
+		for tip in [a - offset, b + offset]:
+			for point: Vector2 in [tip + flank, tip - flank]:
+				if _valid_route_point(point, area, clearance, avoid):
+					nodes.append(point)
+	var costs := PackedFloat32Array()
+	var parents := PackedInt32Array()
+	var visited := PackedByteArray()
+	costs.resize(nodes.size())
+	costs.fill(INF)
+	parents.resize(nodes.size())
+	parents.fill(-1)
+	visited.resize(nodes.size())
+	costs[0] = 0.0
+	for pass_index in nodes.size():
+		var current := -1
+		var best := INF
+		for index in nodes.size():
+			if visited[index] == 0 and costs[index] < best:
+				current = index
+				best = costs[index]
+		if current < 0:
+			break
+		if current > 0 and current < goal_count:
+			var result := PackedVector2Array()
+			while current > 0:
+				result.append(nodes[current])
+				current = parents[current]
+			result.reverse()
+			return result
+		visited[current] = 1
+		for index in range(1, nodes.size()):
+			if visited[index] != 0:
+				continue
+			var cost := best + nodes[current].distance_to(nodes[index])
+			if cost < costs[index] and clear_travel(nodes[current], nodes[index], clearance):
+				costs[index] = cost
+				parents[index] = current
+	return PackedVector2Array()
+
+func _valid_route_point(point: Vector2, area: Rect2, clearance: float, avoid: Vector2) -> bool:
+	return area.has_point(point) and point.distance_squared_to(avoid) > 22.0 ** 2 and outside_ruins(point, point, clearance).is_equal_approx(point)
+
+func outside_ruins(point: Vector2, previous: Vector2, clearance := BODY_CLEARANCE) -> Vector2:
+	for wall in ruins:
+		var near := Geometry2D.get_closest_point_to_segment(point, wall.points[0], wall.points[1])
+		if point.distance_squared_to(near) < clearance * clearance:
+			var normal := near.direction_to(point)
+			if normal == Vector2.ZERO:
+				normal = wall.points[0].direction_to(wall.points[1]).orthogonal()
+				if normal.dot(previous - near) < 0:
+					normal = -normal
+			point = near + normal * clearance
+	return point
+
+static func rear_point(guard: Vector2, threat: Vector2, depth: float) -> Vector2:
+	return guard + threat.direction_to(guard) * depth
+
+static func faces_shot(guard: Vector2, facing: Vector2, source: Vector2, target: Vector2) -> bool:
+	return BulletSimulation.shield_contact(source, target, guard, facing) < INF

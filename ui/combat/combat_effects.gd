@@ -1,0 +1,255 @@
+class_name CombatEffects
+extends RefCounted
+
+const BODY := 0
+const WALL := 1
+const COUNTER := 2
+const GUARD := 3
+const PLAYER := 4
+const SHIELD := 5
+const ALLY := 6
+const PLAYER_SHIELD := 10
+const POOL_SIZE := 160
+const REGULAR_SLOTS := 112
+const TRAIL_SIZE := 15
+const BEAM_FLASH_SLOTS := 24
+const BEAM_FLASH_LIFE := 0.14
+
+class Spark:
+	var point := Vector2.ZERO
+	var velocity := Vector2.ZERO
+	var time := -10.0
+	var life := 0.0
+	var ink := Color.WHITE
+	var width := 1.0
+
+class BeamFlash:
+	var point := Vector2.ZERO
+	var axis := Vector2.RIGHT
+	var tangent := Vector2.ZERO
+	var ink := Color.WHITE
+	var size := 0.0
+	var time := -INF
+
+var _beam_flashes: Array[BeamFlash] = []
+var _beam_flash_head := 0
+var sparks: Array[Spark] = []
+var trail := PackedVector2Array()
+var trail_head := 0
+var player_hit_at := -10.0
+var player_hit_direction := Vector2.ZERO
+var counter_at := -10.0
+var counter_point := Vector2.ZERO
+var _last_regular_at := -10.0
+var _last_regular_point := Vector2.ZERO
+var _last_guard_at := -10.0
+var _last_guard_point := Vector2.ZERO
+var _last_wall_at := -10.0
+var _last_wall_point := Vector2.ZERO
+var _regular_head := 0
+var _priority_head := REGULAR_SLOTS
+var _rng := RandomNumberGenerator.new()
+
+func _init() -> void:
+	for i in POOL_SIZE:
+		sparks.append(Spark.new())
+	for i in BEAM_FLASH_SLOTS:
+		_beam_flashes.append(BeamFlash.new())
+	trail.resize(TRAIL_SIZE)
+	_rng.randomize()
+
+static var _paused_at := -1
+static var _paused_duration := 0
+
+static func ticks_usec() -> int:
+	var ticks := _paused_at if _paused_at >= 0 else Time.get_ticks_usec()
+	return ticks - _paused_duration
+
+static func now() -> float:
+	return ticks_usec() / 1000000.0
+
+static func pause_clock() -> void:
+	if _paused_at < 0:
+		_paused_at = Time.get_ticks_usec()
+
+static func resume_clock() -> void:
+	if _paused_at >= 0:
+		_paused_duration += Time.get_ticks_usec() - _paused_at
+		_paused_at = -1
+
+func reset(position: Vector2) -> void:
+	for spark in sparks:
+		spark.time = -10.0
+	for flash in _beam_flashes:
+		flash.time = -INF
+	_beam_flash_head = 0
+	trail.fill(position)
+	trail_head = 0
+	player_hit_at = -10.0
+	counter_at = -10.0
+	_last_regular_at = -10.0
+	_last_guard_at = -10.0
+	_last_wall_at = -10.0
+
+func record_position(position: Vector2) -> void:
+	trail_head = (trail_head + 1) % TRAIL_SIZE
+	trail[trail_head] = position
+
+func emit_volley_muzzle(origin: Vector2, direction: Vector2, time: float) -> void:
+	_burst(origin, direction.orthogonal(), time, 4, ArcaneVolleyFx.INK, 120.0, true, false)
+
+func draw_trail(canvas: CanvasItem, center: Vector2, speed: float, ink: Color) -> void:
+	var strength := smoothstep(20.0, 315.0, speed)
+	if strength <= 0.0:
+		return
+	var previous := center
+	for age in range(1, TRAIL_SIZE):
+		var point := trail[(trail_head + TRAIL_SIZE - age) % TRAIL_SIZE]
+		var progress := float(age - 1) / (TRAIL_SIZE - 1)
+		var fade := (1.0 - progress) * strength
+		canvas.draw_line(previous, point, Color(ink, fade * 0.60), lerpf(2.0, 10.0, fade), true)
+		previous = point
+		if age % 3 == 0 and point.distance_squared_to(center) > 25.0:
+			var size := 12.0 - progress * 7.0
+			canvas.draw_colored_polygon(PackedVector2Array([point + Vector2.UP * size, point + Vector2.RIGHT * size, point + Vector2.DOWN * size, point + Vector2.LEFT * size]), Color(ink, fade * 0.54))
+
+func emit_impact(point: Vector2, axis: Vector2, kind: int, time: float) -> bool:
+	var direction := axis if axis != Vector2.ZERO else Vector2.RIGHT
+	match kind:
+		BODY, BattleWeapons.PLAYER_BOLT_HIT:
+			if time - _last_regular_at < 0.045 and point.distance_squared_to(_last_regular_point) < 52.0 * 52.0:
+				return false
+			_last_regular_at = time
+			_last_regular_point = point
+			var ink := ArcaneVolleyFx.CORE if kind == BattleWeapons.PLAYER_BOLT_HIT else Color("#ffd394")
+			_burst(point, direction, time, 4, ink, 145.0, false, false)
+		WALL:
+			if time - _last_wall_at < 0.048 and point.distance_squared_to(_last_wall_point) < 54.0 * 54.0:
+				return false
+			_last_wall_at = time
+			_last_wall_point = point
+			_burst(point, direction, time, 5, Color("#84d8ff"), 150.0, true, false)
+		GUARD:
+			if time - _last_guard_at < 0.07 and point.distance_squared_to(_last_guard_point) < 54.0 * 54.0:
+				return false
+			_last_guard_at = time
+			_last_guard_point = point
+			_burst(point, direction, time, 9, Color("#9fffe1"), 220.0, true, true)
+		COUNTER:
+			if time - counter_at < 0.10 and point.distance_squared_to(counter_point) < 78.0 * 78.0:
+				return false
+			counter_at = time
+			counter_point = point
+			_burst(point, direction, time, 13, Color("#efd2ff"), 280.0, false, true)
+		SHIELD, BattleWeapons.PLAYER_BOLT_GUARDED:
+			if time - _last_wall_at < 0.048 and point.distance_squared_to(_last_wall_point) < 54.0 * 54.0:
+				return false
+			_last_wall_at = time
+			_last_wall_point = point
+			_burst(point, direction.orthogonal(), time, 5, Color("#fff2b5"), 160.0, true, false)
+		ALLY:
+			if time - _last_regular_at < 0.045 and point.distance_squared_to(_last_regular_point) < 52.0 * 52.0:
+				return false
+			_last_regular_at = time
+			_last_regular_point = point
+			_burst(point, direction, time, 5, Color("#ffbc8e"), 155.0, false, false)
+		PLAYER:
+			if time - player_hit_at < 0.075:
+				return false
+			player_hit_at = time
+			player_hit_direction = -direction
+			_burst(point, -direction, time, 7, Color("#ff7b8a"), 180.0, false, true)
+	return true
+
+func emit_melee_impact(point: Vector2, axis: Vector2, blocked: bool, time: float) -> void:
+	var spray := axis.orthogonal() if blocked else axis
+	var ink := Color("#fff2b5") if blocked else Color("#ffd394")
+	_burst(point, spray, time, 6 if blocked else 4, ink, 170.0, blocked, false)
+
+func emit_beam_impact(point: Vector2, axis: Vector2, tangent: Vector2, style: int, rank: int, time: float) -> bool:
+	var blocked := tangent != Vector2.ZERO
+	var direction := tangent if blocked else axis
+	var ink := Color("#aee9ff") if blocked else Color("#bb70ff")
+	var count := 3
+	var speed := 129.0
+	var flash_size := 0.0
+	match style:
+		ArcaneBeam.ImpactStyle.OPENING:
+			count = 7 if rank < ArcaneBeam.FINAL else 10
+			speed = 208.0
+			flash_size = 15.0 if rank < ArcaneBeam.FINAL else 24.0
+		ArcaneBeam.ImpactStyle.PULSE:
+			count = 8
+			speed = 206.0
+			flash_size = 20.0
+			if not blocked:
+				ink = Color("#f69ddb")
+		ArcaneBeam.ImpactStyle.FINISHER:
+			count = 12
+			speed = 265.0
+			flash_size = 36.0
+			if not blocked:
+				ink = Color("#f3bbff")
+	_burst(point, direction, time, count, ink, speed, blocked, false)
+	if flash_size > 0.0:
+		_burst(point, direction, time, 2, Color("#fff4ff"), 105.0, blocked, true)
+		var flash := _beam_flashes[_beam_flash_head]
+		_beam_flash_head = (_beam_flash_head + 1) % BEAM_FLASH_SLOTS
+		flash.point = point
+		flash.axis = axis
+		flash.tangent = tangent
+		flash.ink = ink
+		flash.size = flash_size
+		flash.time = time
+	return true
+
+
+func _burst(point: Vector2, axis: Vector2, time: float, amount: int, ink: Color, speed: float, along_wall: bool, priority: bool) -> void:
+	for i in amount:
+		var slot := _priority_head if priority else _regular_head
+		if priority:
+			_priority_head = REGULAR_SLOTS + (_priority_head - REGULAR_SLOTS + 1) % (POOL_SIZE - REGULAR_SLOTS)
+		else:
+			_regular_head = (_regular_head + 1) % REGULAR_SLOTS
+		var spark := sparks[slot]
+		var facing := -axis if along_wall and i % 2 == 1 else axis
+		var spread := 0.22 if along_wall else 0.90
+		spark.point = point
+		spark.velocity = facing.rotated(_rng.randf_range(-spread, spread)) * speed * _rng.randf_range(0.55, 1.25)
+		spark.time = time
+		spark.life = _rng.randf_range(0.11, 0.23) if priority else _rng.randf_range(0.08, 0.15)
+		spark.ink = ink
+		spark.width = _rng.randf_range(2.5, 4.8) if priority else _rng.randf_range(1.4, 2.6)
+
+func draw_impacts(canvas: CanvasItem, time: float) -> void:
+	for spark in sparks:
+		var age := time - spark.time
+		if age >= spark.life:
+			continue
+		var fade := 1.0 - age / spark.life
+		var position := spark.point + spark.velocity * age * (0.6 + fade * 0.4)
+		canvas.draw_line(position, position - spark.velocity * (0.018 + fade * 0.015), Color(spark.ink, fade), spark.width, true)
+	for flash in _beam_flashes:
+		var elapsed := time - flash.time
+		if elapsed < 0.0 or elapsed >= BEAM_FLASH_LIFE:
+			continue
+		var fade := 1.0 - elapsed / BEAM_FLASH_LIFE
+		var size := flash.size * lerpf(1.0, 0.24, fade)
+		var spark_ink := Color("#fff3ff", fade * 0.9)
+		if flash.tangent == Vector2.ZERO:
+			for angle in [-0.4, 0.4]:
+				var shard := flash.axis.rotated(angle) * size
+				canvas.draw_line(flash.point - shard * 0.24, flash.point + shard, Color(flash.ink, fade * 0.77), 1.7, true)
+			canvas.draw_line(flash.point - flash.axis * size * 0.2, flash.point + flash.axis * size * 0.6, spark_ink, 2.5, true)
+		else:
+			var side := flash.tangent * size
+			canvas.draw_line(flash.point - side, flash.point + side, Color(flash.ink, fade * 0.85), 2.1, true)
+			canvas.draw_line(flash.point - side * 0.42, flash.point + side * 0.42, spark_ink, 2.5, true)
+	var guard_age := time - _last_guard_at
+	if guard_age < 0.11:
+		var fade := 1.0 - guard_age / 0.11
+		canvas.draw_circle(_last_guard_point, 4.0 + fade * 3.0, Color(0.85, 1.0, 0.96, fade), true, -1.0, true)
+	var age := time - counter_at
+	if age < 0.19:
+		var fade := 1.0 - age / 0.19
+		canvas.draw_arc(counter_point, lerpf(56.0, 10.0, fade), 0, TAU, 27, Color(0.94, 0.78, 1.0, fade), 3.0, true)

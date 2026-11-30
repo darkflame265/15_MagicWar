@@ -1,0 +1,108 @@
+class_name PlayerShield
+extends RefCounted
+
+const RADIUS := 96.0
+const DRAIN_PER_SECOND := 12.0
+const INK := Color("#83fff2")
+const RIPPLE_LIFE := 0.25
+const MAX_RIPPLES := 12
+const RAISE_TIME := 0.18
+const RELEASE_TIME := 0.12
+const SHATTER_TIME := 0.28
+
+var active := false
+var _ripples: Array[Vector3] = []
+var _raised_at := -INF
+var _released_at := -INF
+var _shattered_at := -INF
+var _shatter_center := Vector2.ZERO
+var _shatter_direction := Vector2.UP
+
+func press(mana: float) -> void:
+	if active or mana <= 0.0:
+		return
+	active = true
+	_raised_at = CombatEffects.now()
+	_ripples.clear()
+
+func release() -> void:
+	if active:
+		active = false
+		_released_at = CombatEffects.now()
+
+func deplete(center: Vector2) -> void:
+	if not active:
+		return
+	release()
+	_shattered_at = _released_at
+	_shatter_center = center
+	_shatter_direction = Vector2.UP
+	if not _ripples.is_empty():
+		var last := _ripples[-1]
+		_shatter_direction = Vector2(last.x, last.y)
+
+func reset() -> void:
+	active = false
+	_raised_at = -INF
+	_released_at = -INF
+	_shattered_at = -INF
+	_ripples.clear()
+
+func drain(barriers: BarrierSystem, delta: float, center: Vector2) -> void:
+	if not active:
+		return
+	barriers.mana[0] = maxf(0.0, barriers.mana[0] - DRAIN_PER_SECOND * delta)
+	if barriers.mana[0] <= 0.0:
+		deplete(center)
+
+func record_impact(outward: Vector2, now: float) -> void:
+	if not active and now - _shattered_at < 0.05:
+		_shatter_direction = outward
+	if _ripples.size() >= MAX_RIPPLES:
+		_ripples.pop_front()
+	_ripples.append(Vector3(outward.x, outward.y, now))
+
+func protects(center: Vector2, point: Vector2) -> bool:
+	return active and center.distance_squared_to(point) <= RADIUS ** 2
+
+func draw(canvas: CanvasItem, center: Vector2, now: float) -> void:
+	var fade := 1.0 if active else maxf(0.0, 1.0 - (now - _released_at) / RELEASE_TIME)
+	if fade > 0.0:
+		canvas.draw_circle(center, RADIUS, Color(INK, 0.045 * fade), true, -1.0, true)
+		canvas.draw_arc(center, RADIUS, 0.0, TAU, 64, Color(INK, 0.15 * fade), 7.0, true)
+		canvas.draw_arc(center, RADIUS, 0.0, TAU, 64, Color(INK, 0.84 * fade), 2.2, true)
+	if active:
+		_draw_raise(canvas, center, now - _raised_at)
+	for ripple in _ripples:
+		var age := (now - ripple.z) / RIPPLE_LIFE
+		if age >= 1.0:
+			continue
+		var normal := Vector2(ripple.x, ripple.y)
+		BarrierCastFx.draw_impact_cells(canvas, center + normal * RADIUS, normal, age, INK)
+	var shatter_age := (now - _shattered_at) / SHATTER_TIME
+	if shatter_age < 1.0:
+		_draw_shatter(canvas, shatter_age)
+
+func _draw_raise(canvas: CanvasItem, center: Vector2, elapsed: float) -> void:
+	if elapsed >= RAISE_TIME:
+		return
+	var progress := elapsed / RAISE_TIME
+	for index in 4:
+		var outward := Vector2.from_angle(PI / 4.0 + index * PI / 2.0 + progress * 0.24)
+		var point := center + outward * RADIUS
+		var cross := outward.orthogonal() * 3.5
+		var tip := outward * 5.0
+		var diamond := PackedVector2Array([point - tip, point + cross, point + tip, point - cross])
+		canvas.draw_colored_polygon(diamond, Color(INK.lerp(Color.WHITE, 0.7), (1.0 - progress) * 0.9))
+
+func _draw_shatter(canvas: CanvasItem, age: float) -> void:
+	var point := _shatter_center + _shatter_direction * (RADIUS - 8.0)
+	var across := _shatter_direction.orthogonal()
+	for index in 5:
+		var lane := index - 2.0
+		var path := _shatter_direction.rotated(lane * 0.37)
+		var shard := point + across * lane * 5.0 + path * age * (42.0 + absf(lane) * 7.0)
+		BarrierCastFx.draw_shatter_cell(canvas, shard, path.angle() + age * lane, 0.47 - age * 0.21, INK, 1.0 - age)
+
+static func draw_protected(canvas: CanvasItem, point: Vector2) -> void:
+	canvas.draw_arc(point, 23.0, 0.15, PI - 0.15, 14, Color(INK, 0.75), 2.0, true)
