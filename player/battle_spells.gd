@@ -12,9 +12,9 @@ const BLINK_LANDING_STEP := 16.0
 const BLINK_LANDING_RINGS := 4
 const REVIVE_RADIUS := 180.0
 const REVIVE_REACH := 800.0
-const GOLEM_HP := 520.0
+const GOLEM_HP := 104.0
 const GOLEM_HIT_RADIUS := 26.0
-const GOLEM_DAMAGE := 15.0
+const GOLEM_DAMAGE := 3.0
 const STRIKE_REACH := 65.0
 const STRIKE_START_REACH := 52.0
 const TAUNT_RADIUS := 620.0
@@ -70,7 +70,7 @@ func shoot(from: Vector2, cursor: Vector2, clock: float, bullets: BulletField, t
 	lightning_fx.cast(origin, direction, clock)
 	lightning_cooldown_used = COOLDOWNS[1]
 	ready[1] = clock + lightning_cooldown_used
-	bullets.spawn(origin, velocity, 0, 8, 0.5, LIGHTNING, true)
+	bullets.spawn(origin, velocity, 0, 1.6, 0.5, LIGHTNING, true)
 	if tracker != null:
 		tracker.track_projectile(0, origin, velocity, 8.0, 0.5, clock)
 

@@ -1,16 +1,16 @@
 class_name FieldBoss
 extends CombatTarget
 
-const MAX_HP := 4800.0
+const MAX_HP := 960.0
 const HIT_RADIUS := 25.0
 const ATTACK_INTERVAL := 0.86
 const WARNING_TIME := 5.0
 const CHARGE_WIDTH := 52.0
 const CHARGE_LENGTH := 630.0
 const CHARGE_SPEED := 1150.0
-const CHARGE_DAMAGE := 64.0
-const PROJECTILE_DAMAGE := 8.0
-const FLANK_PROJECTILE_DAMAGE := 16.0
+const CHARGE_DAMAGE := 12.8
+const PROJECTILE_DAMAGE := 1.6
+const FLANK_PROJECTILE_DAMAGE := 3.2
 
 enum Pattern { SPEAR, CHARGE, FLANK }
 

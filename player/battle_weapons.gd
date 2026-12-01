@@ -5,15 +5,15 @@ enum Weapon { LASER, VOLLEY, FLAME }
 
 const INTERVALS := [0.60, ArcaneVolley.SURROUNDING_INTERVAL, 0.40]
 const COSTS := [4.0, 0.0, 4.0]
-const LASER_DAMAGE := [36.0, 30.0, 24.0, 18.0]
-const DEEP_DAMAGE := [36.0, 30.0, 24.0, 18.0, 15.0, 12.0]
-const TWIN_DAMAGE := [36.0, 30.0, 24.0]
+const LASER_DAMAGE := [7.2, 6.0, 4.8, 3.6]
+const DEEP_DAMAGE := [7.2, 6.0, 4.8, 3.6, 3.0, 2.4]
+const TWIN_DAMAGE := [7.2, 6.0, 4.8]
 const LASER_REACH := 850.0
 const LASER_HALF_WIDTH := 6.0
 const VOLLEY_REACH := 1000.0
 const ARCANE_CHAIN_REACH := 760.0
-const VOLLEY_BOLT_DAMAGE := 11
-const FLAME_DAMAGE := 18.0
+const VOLLEY_BOLT_DAMAGE := 2.2
+const FLAME_DAMAGE := 3.6
 const FLAME_REACH := 200.0
 const FLAME_HALF_ANGLE := PI * 0.25
 const FLAME_RAYS := 16
@@ -337,7 +337,7 @@ func _flame(origin: Vector2, axis: Vector2, battle: BattalionBattle, barriers: B
 		BattleGrowth.Card.FOCUSED_FLAME:
 			reach = 285.0
 			angle_limit = deg_to_rad(30.0)
-			damage = 24.0
+			damage = 4.8
 	var wall_hits := {}
 	_effect_points = PackedVector2Array([origin])
 	for ray in range(FLAME_RAYS + 1):
@@ -408,7 +408,7 @@ func _hit_wall(wall: BarrierSystem.Wall, point: Vector2, axis: Vector2, damage: 
 		_note_contact(point, axis, true)
 	bullets.impacts.append_array(PackedFloat32Array([point.x, point.y, axis.x, axis.y, CombatEffects.WALL, -1]))
 	if not wall.terrain:
-		wall.hp -= damage
+		wall.hp = CombatTarget.health_after_hit(wall.hp, damage)
 		if wall.hp <= 0.0:
 			barriers.record_break(wall, bullets.impacts)
 

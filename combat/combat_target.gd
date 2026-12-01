@@ -2,6 +2,8 @@ class_name CombatTarget
 extends RefCounted
 
 const DEFAULT_HIT_RADIUS := 14.0
+const PLAYER_STARTING_HP := 20.0
+const HP_EPSILON := 0.0001
 const SLOW_FACTOR := 0.85
 const SLOW_TIME := 0.35
 
@@ -26,11 +28,15 @@ func apply_arcane_slow(clock: float) -> void:
 func movement_factor(clock: float) -> float:
 	return SLOW_FACTOR if clock < slowed_until else 1.0
 
+static func health_after_hit(health: float, damage: float) -> float:
+	var remaining := health - damage
+	return remaining if remaining > HP_EPSILON else 0.0
+
 func take_damage(amount: float, clock: float) -> void:
 	if amount <= 0.0 or hp <= 0.0:
 		return
 	var before := hp
-	hp = maxf(0.0, hp - amount)
+	hp = health_after_hit(hp, amount)
 	last_damage_at = clock
 	if team != 0 or max_hp <= 0.0:
 		return

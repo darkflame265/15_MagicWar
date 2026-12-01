@@ -5,6 +5,7 @@ const PLAN_INTERVAL := 0.22
 const NEIGHBOR_REACH := 135.0
 const FORMATION_SPACING := 49.0
 const CHASE_SPEED := 238.0
+const RETREAT_FIRE_SPEED_FACTOR := 0.70
 const EXPOSED_REACH := 315.0
 const FALLBACK_STEP := 145.0
 const FALLBACK_REVIEW := 1.5
@@ -96,7 +97,12 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 	var speed := CHASE_SPEED if unit.pursuit_assigned or (pursue_lone_player and unit.team == 1) else 145.0
 	if unit.field_role == BattalionBattle.Role.CLERIC and unit.heal_following:
 		speed = maxf(speed, ClericAi.HEAL_FOLLOW_SPEED)
-	battle._steer_soldier(unit, goal, speed, delta, Vector2.ZERO if escaping or charge else unit.push * 2.5)
+	var retreat_fire := not unit.pursuit_assigned and not (pursue_lone_player and unit.team == 1) \
+		and not unit.close_action_blocked and unit.mobile_warning != null \
+		and (escaping or unit.personal_fallback.is_finite())
+	if retreat_fire:
+		speed *= RETREAT_FIRE_SPEED_FACTOR
+	battle._steer_soldier(unit, goal, speed, delta, Vector2.ZERO if escaping or charge or retreat_fire else unit.push * 2.5)
 	if unit.velocity.length_squared() > 22.0 ** 2:
 		unit.pursuit_heading = unit.velocity.normalized()
 	if _ranged(unit) and target != null and target.can_be_targeted_by(unit.team):

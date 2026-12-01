@@ -1,15 +1,15 @@
 class_name BattleKnight
 extends RefCounted
 
-const MAX_HP := 480.0
+const MAX_HP := 96.0
 const HIT_RADIUS := 20.0
 const MOVE_SPEED := 171.0
 const SLASH_RANGE := 55.0
-const SLASH_POWER := 36.0
+const SLASH_POWER := 7.2
 const SLASH_WINDUP := 0.30
 const SLASH_INTERVAL := 1.4
 const WHIRL_RANGE := 95.0
-const WHIRL_POWER := 34.0
+const WHIRL_POWER := 6.8
 const WHIRL_WINDUP := 0.65
 const WHIRL_COOLDOWN := 8.0
 const SLASH_ACTIVE := 0.12

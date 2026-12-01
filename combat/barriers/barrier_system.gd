@@ -5,7 +5,7 @@ const REACH := 140.0
 const MIN_LENGTH := 40.0
 const MAX_LENGTH := 280.0
 const WARD_HALF_SPAN := 74.0
-const CURVED_WARD_HP := 96.0
+const CURVED_WARD_HP := 19.2
 const CURVED_WARD_DURATION := 1.8
 const WARD_DURATION := 1.2
 const HALF_WIDTH := 4.0
@@ -118,7 +118,7 @@ func cost(length: float) -> float:
 	return lerpf(12.0, 34.0, _length_ratio(length))
 
 func health(length: float) -> float:
-	return lerpf(100.0, 38.0, _length_ratio(length))
+	return lerpf(20.0, 7.6, _length_ratio(length))
 
 func can_place(team: int, center: Vector2, start: Vector2, finish: Vector2, bodies: PackedVector2Array, reserve: float = 0.0) -> bool:
 	var length := start.distance_to(finish)
@@ -184,7 +184,7 @@ func add_ruin(a: Vector2, b: Vector2) -> Wall:
 
 func cast_ward(team: int, center: Vector2, threat: Vector2) -> void:
 	var side := center.direction_to(threat).orthogonal() * WARD_HALF_SPAN
-	var wall := _add_wall(team, PackedVector2Array([center - side, center + side]), 48.0, 0.0, WARD_DURATION)
+	var wall := _add_wall(team, PackedVector2Array([center - side, center + side]), 9.6, 0.0, WARD_DURATION)
 	wall.squad_ward = true
 
 func cast_curved_ward(team: int, points: PackedVector2Array, cast_origin := Vector2.INF, target: CombatTarget = null) -> void:

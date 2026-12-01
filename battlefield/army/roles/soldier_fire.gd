@@ -47,7 +47,7 @@ static func interval(mage: bool) -> float:
 	return 2.4 if mage else 1.35
 
 static func power(unit: BattalionBattle.Soldier, mage: bool, clock: float) -> float:
-	return (10.0 if mage else 6.0) * unit.support.attack_multiplier(clock)
+	return (2.0 if mage else 1.2) * unit.support.attack_multiplier(clock)
 
 static func prepare(unit: BattalionBattle.Soldier, aim: Vector2, mage: bool, cover: FormationCover) -> Shot:
 	if aim == Vector2.INF or unit.position.is_equal_approx(aim) or (cover != null and cover.firing_obstacle(unit.position, aim) >= 0):

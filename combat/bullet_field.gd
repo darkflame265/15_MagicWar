@@ -176,6 +176,8 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 		if not stress and not active[i].terrain and active[i].hp <= 0.0:
 			barriers.record_break(active[i], impacts)
 		active[i].marked_absorbed = results[hit_count + active.size() + i]
+	if absorbed <= CombatTarget.HP_EPSILON:
+		absorbed = 0.0
 	if stress:
 		_simulation.replenish_stress(visible)
 	count = _simulation.get_count()

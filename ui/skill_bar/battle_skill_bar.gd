@@ -30,6 +30,10 @@ const ICONS := preload("res://ui/skill_bar/spell_icon_atlas.webp")
 static func screen_rect(size: Vector2) -> Rect2:
 	return Rect2(Vector2((size.x - WIDTH) * 0.5 - 8.0, size.y - FOOTPRINT), Vector2(WIDTH + 16.0, FOOTPRINT))
 
+func draw_camp_resources(canvas: CanvasItem, font: Font, size: Vector2, health: Vector2, mana: float, dash_seconds: float) -> void:
+	var row := Vector2((size.x - WIDTH) * 0.5, size.y - 19.0)
+	_draw_resources(canvas, font, row, health, mana, false, dash_seconds)
+
 func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapons: BattleWeapons, spells: BattleSpells, barriers: BarrierSystem, shield: PlayerShield, playing: bool, health: Vector2, dash_seconds: float, field_lightning := false, resurrection_available := false) -> void:
 	var row := Vector2((size.x - WIDTH) * 0.5, size.y - 112.0)
 	var mana := barriers.mana[0]
@@ -168,7 +172,9 @@ func _draw_resource(canvas: CanvasItem, font: Font, position: Vector2, width: fl
 	var text := Color("#e4ecfb")
 	canvas.draw_string_outline(font, baseline, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 3, Color("#0b1120"))
 	canvas.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, text)
-	var amount := "%d / %d" % [ceili(values.x) if label == "HP" else floori(values.x), roundi(values.y)]
+	var amount := "%d / %d" % [floori(values.x), roundi(values.y)]
+	if label == "HP":
+		amount = "%s / %s" % [CombatHealthView.format_amount(values.x), CombatHealthView.format_amount(values.y)]
 	canvas.draw_string_outline(font, baseline, amount, HORIZONTAL_ALIGNMENT_RIGHT, width, 15, 3, Color("#0b1120"))
 	canvas.draw_string(font, baseline, amount, HORIZONTAL_ALIGNMENT_RIGHT, width, 15, text)
 	if not hint.is_empty():

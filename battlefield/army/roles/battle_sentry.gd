@@ -1,7 +1,7 @@
 class_name BattleSentry
 extends RefCounted
 
-const MAX_HP := 96.0
+const MAX_HP := 19.2
 const SPEED := 300.0
 const NOTICE := 255.0
 const LEASH := 310.0
@@ -9,7 +9,7 @@ const PURSUIT_TIME := 2.0
 const WINDUP := 0.32
 const DASH_SPEED := 520.0
 const DASH_REACH := 150.0
-const DAMAGE := 19.0
+const DAMAGE := 3.8
 const CONTACT := 28.0
 
 enum State { HOLD, PURSUE, AIM, DASH, RETURN }

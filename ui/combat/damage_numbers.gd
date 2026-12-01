@@ -78,5 +78,5 @@ func draw(canvas: CanvasItem, font: Font, view: Rect2, clock: float) -> void:
 		canvas.draw_string(font, baseline, entry.label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(ink, alpha))
 
 static func _format(amount: float, incoming: bool) -> String:
-	var digits := "%.1f" % maxf(0.1, amount) if amount < 1.0 else str(roundi(amount))
+	var digits := CombatHealthView.format_amount(amount)
 	return ("−" + digits) if incoming else digits

@@ -87,7 +87,7 @@ func _init(system: BarrierSystem = null, battle_spells: BattleSpells = null) -> 
 	for group in [1, 2]:
 		for i in 4:
 			var center := rear_anchor + Vector2(147.0 if group == 1 else 0.0, (1.5 - i) * 30.0)
-			var ally := Ally.new(center, group, 66.0 if group == 1 else 46.0)
+			var ally := Ally.new(center, group, 13.2 if group == 1 else 9.2)
 			ally.goal = center
 			ally.seat = i
 			ally.mage = group == 2 and i == 3
@@ -100,13 +100,13 @@ func _start_phase(clock: float) -> void:
 	enemies.clear()
 	match phase:
 		0:
-			enemies.append(Enemy.new(Vector2(1380, 724), AttackType.MAGIC, 128.0, clock + 0.65))
+			enemies.append(Enemy.new(Vector2(1380, 724), AttackType.MAGIC, 25.6, clock + 0.65))
 		1:
-			enemies.append(Enemy.new(Vector2(1320, 435), AttackType.ARROW, 142.0, clock + 0.9))
-			enemies.append(Enemy.new(Vector2(925, 904), AttackType.ARROW, 142.0, clock + 1.2))
-			enemies.append(Enemy.new(Vector2(1470, 770), AttackType.MAGIC, 82.0, clock + 4.8))
+			enemies.append(Enemy.new(Vector2(1320, 435), AttackType.ARROW, 28.4, clock + 0.9))
+			enemies.append(Enemy.new(Vector2(925, 904), AttackType.ARROW, 28.4, clock + 1.2))
+			enemies.append(Enemy.new(Vector2(1470, 770), AttackType.MAGIC, 16.4, clock + 4.8))
 		2:
-			enemies.append(Enemy.new(Vector2(1410, 630), AttackType.CHARGE, 340.0, clock + 1.0))
+			enemies.append(Enemy.new(Vector2(1410, 630), AttackType.CHARGE, 68.0, clock + 1.0))
 
 func say(message: String, clock: float) -> void:
 	notice = message
@@ -184,7 +184,7 @@ func _launch_arrows(attack: Attack, clock: float, bullets: BulletField) -> void:
 	while attack.sent < 3 and clock >= attack.launch_at + attack.sent * 0.09:
 		for end in attack.lanes:
 			var direction := attack.origin.direction_to(end)
-			bullets.spawn(attack.origin, direction * 720.0, 1, 12, attack.origin.distance_to(end) / 720.0, CounterEncounter.ARROW_KIND)
+			bullets.spawn(attack.origin, direction * 720.0, 1, 2.4, attack.origin.distance_to(end) / 720.0, CounterEncounter.ARROW_KIND)
 		attack.sent += 1
 
 func _shield_for(ally: Ally) -> Ally:
@@ -322,7 +322,7 @@ func advance(clock: float, player: Vector2, bullets: BulletField) -> void:
 					continue
 				var direction := ally.point.direction_to(nearest.point)
 				ally.facing = direction
-				bullets.spawn(ally.point + direction * (28.0 if ally.mage else 14.0), direction * (565.0 if ally.mage else 720.0), 0, (5.5 if ally.mage else 3.2) * ally.support.attack_multiplier(clock), 1.65, CounterEncounter.CHARGE_KIND if ally.mage else CounterEncounter.ARROW_KIND)
+				bullets.spawn(ally.point + direction * (28.0 if ally.mage else 14.0), direction * (565.0 if ally.mage else 720.0), 0, (1.1 if ally.mage else 0.64) * ally.support.attack_multiplier(clock), 1.65, CounterEncounter.CHARGE_KIND if ally.mage else CounterEncounter.ARROW_KIND)
 				ally.fire_at = clock + 1.7 + ally.point.y * 0.0003
 
 func _in_attack(attack: Attack, point: Vector2) -> bool:
@@ -337,7 +337,7 @@ func _in_attack(attack: Attack, point: Vector2) -> bool:
 	return point.distance_squared_to(attack.target) <= 91.0 * 91.0
 
 func _resolve(attack: Attack, player: Vector2, clock: float) -> void:
-	var damage := 42.0 if attack.source.kind == AttackType.CHARGE else (16.0 if attack.source.kind == AttackType.MAGIC else 12.0)
+	var damage := 8.4 if attack.source.kind == AttackType.CHARGE else (3.2 if attack.source.kind == AttackType.MAGIC else 2.4)
 	if _in_attack(attack, player):
 		player_damage += damage
 		hurt_direction = attack.origin.direction_to(player)
@@ -391,7 +391,7 @@ func _advance_golem(delta: float, clock: float) -> void:
 	var struck := spells.advance(delta, clock, cover, targets, target_ids)
 	if struck >= 0:
 		var enemy := owners[struck]
-		enemy.hp = maxf(0, enemy.hp - BattleSpells.GOLEM_DAMAGE)
+		enemy.hp = CombatTarget.health_after_hit(enemy.hp, BattleSpells.GOLEM_DAMAGE)
 		enemy.flash_until = clock + 0.18
 
 func apply_support(skill: SupportStatus.Skill, player: Vector2, clock: float) -> void:
@@ -440,7 +440,7 @@ func apply_hits(hits: PackedFloat32Array, clock: float,
 		if hits[i + 1] > 0.0:
 			var before := enemy.hp
 			var index := i + 1
-			enemy.hp = maxf(0.0, enemy.hp - hits[index])
+			enemy.hp = CombatTarget.health_after_hit(enemy.hp, hits[index])
 			if index < player_hits.size() and player_hits[index] > 0.0 and report_player_hit.is_valid():
 				var loss := BulletField.player_loss(before - enemy.hp, hits[index], player_hits[index])
 				report_player_hit.call(enemy.get_instance_id(), enemy.point, CombatTarget.DEFAULT_HIT_RADIUS, loss)

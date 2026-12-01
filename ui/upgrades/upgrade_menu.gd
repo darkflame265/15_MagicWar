@@ -73,6 +73,7 @@ var responsive_flight := false
 var lightning_field := false
 var flight_inertia := Vector3.ZERO
 var run_xp := 0
+var return_to_camp := false
 var _font: Font
 var _preview_view: SubViewport
 var _preview: UpgradeSpellPreview
@@ -189,7 +190,7 @@ func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_TAB or event.physical_keycode == KEY_ESCAPE:
+		if event.physical_keycode == KEY_ESCAPE or (not return_to_camp and event.physical_keycode == KEY_TAB):
 			get_viewport().set_input_as_handled()
 			close_requested.emit()
 			return
@@ -776,19 +777,19 @@ func _draw_shell_comparison(box: Rect2, rank: int) -> void:
 		var y := box.position.y + (40.0 + 34.0 * i if rows.size() == 4 else 50.0 + 48.0 * i)
 		var current: float = values[arcane_shell_rank]
 		var suffix := "px" if i == 2 else ""
-		var value := "%d%s" % [values[rank], suffix]
+		var value := CombatHealthView.format_amount(values[rank]) + suffix
 		if arcane_shell_rank > 0 and rank > arcane_shell_rank and current != values[rank]:
-			value = "%d → %s" % [current, value]
+			value = "%s → %s" % [CombatHealthView.format_amount(current) + suffix, value]
 		elif i == 0 and arcane_shell_rank == 0 and arcane_projectile == ArcaneVolley.Projectile.BOLT:
-			value = "%d → %s" % [BattleWeapons.VOLLEY_BOLT_DAMAGE, value]
+			value = "%s → %s" % [CombatHealthView.format_amount(BattleWeapons.VOLLEY_BOLT_DAMAGE), value]
 		draw_string(_font, Vector2(box.position.x + 18.0, y), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, PAPER)
 		draw_string(_font, Vector2(box.position.x, y), value, HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 22.0, 25, GOLD)
 
 func _draw_beam_comparison(box: Rect2, rank: int, current_rank: int) -> void:
-	var current_damage := int(ArcaneBeam.DAMAGE_PER_TICK[current_rank]) if current_rank > 0 else BattleWeapons.VOLLEY_BOLT_DAMAGE
+	var current_damage: float = ArcaneBeam.DAMAGE_PER_TICK[current_rank] if current_rank > 0 else BattleWeapons.VOLLEY_BOLT_DAMAGE
 	var current_ticks: int = ArcaneBeam.TICK_COUNTS[current_rank] if current_rank > 0 else 1
 	var data := [
-		["틱당 피해", str(current_damage), str(int(ArcaneBeam.DAMAGE_PER_TICK[rank]))],
+		["틱당 피해", CombatHealthView.format_amount(current_damage), CombatHealthView.format_amount(ArcaneBeam.DAMAGE_PER_TICK[rank])],
 		["최대 적중", "%d회" % current_ticks, "%d회" % ArcaneBeam.TICK_COUNTS[rank]],
 	]
 	for i in data.size():
@@ -844,13 +845,14 @@ func _draw_footer(panel: Rect2) -> void:
 	draw_string(_font, Vector2(25.0, y + 33.0), controls, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
 	draw_string(_font, Vector2(panel.get_center().x - 100.0, y + 33.0), "런 XP  %d" % run_xp,
 		HORIZONTAL_ALIGNMENT_CENTER, 200.0, 19, GOLD)
-	draw_string(_font, Vector2(panel.end.x - 259.0, y + 33.0), "TAB / ESC   전장으로 돌아가기", HORIZONTAL_ALIGNMENT_RIGHT, 232.0, 17, PAPER)
+	var return_hint := "ESC   제단으로 돌아가기" if return_to_camp else "TAB / ESC   전장으로 돌아가기"
+	draw_string(_font, Vector2(panel.end.x - 259.0, y + 33.0), return_hint, HORIZONTAL_ALIGNMENT_RIGHT, 232.0, 17, PAPER)
 
 func _draw_tooltip(node: Dictionary, panel: Rect2) -> void:
 	var hint: String = node.get("hint", "")
 	if _is_shell(node):
 		var rank := _arcane_rank_for(node)
-		hint = "직격 %d · 주변 %d · 반경 %dpx" % [ArcaneShell.DIRECT[rank], ArcaneShell.SPLASH[rank], ArcaneShell.RADII[rank]]
+		hint = "직격 %s · 주변 %s · 반경 %dpx" % [CombatHealthView.format_amount(ArcaneShell.DIRECT[rank]), CombatHealthView.format_amount(ArcaneShell.SPLASH[rank]), ArcaneShell.RADII[rank]]
 	elif _is_beam(node):
 		var rank := _arcane_rank_for(node)
 		hint = "틱당 %d 피해 · 최대 %d회" % [ArcaneBeam.DAMAGE_PER_TICK[rank], ArcaneBeam.TICK_COUNTS[rank]]

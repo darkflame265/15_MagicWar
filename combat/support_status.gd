@@ -4,9 +4,9 @@ extends RefCounted
 enum Skill { SHIELD, HEAL, POWER }
 
 const REACH := 230.0
-const SHIELD_HP := 22.0
+const SHIELD_HP := 4.4
 const SHIELD_DURATION := 2.5
-const HEAL_AMOUNT := 25.0
+const HEAL_AMOUNT := 5.0
 const POWER_DURATION := 5.0
 const POWER_MULTIPLIER := 1.30
 const COOLDOWNS := [12.0, 18.0, 15.0]
@@ -26,7 +26,7 @@ func apply_aura(aura: int, hp: float, maximum: float, clock: float, delta: float
 		shield = 8.0
 		shield_until = clock + 4.0
 	if aura == Skill.HEAL:
-		return minf(maximum, hp + delta * 2.0)
+		return minf(maximum, hp + delta * 0.4)
 	return hp
 
 func apply(skill: Skill, hp: float, maximum: float, clock: float) -> float:

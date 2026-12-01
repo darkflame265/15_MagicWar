@@ -2,7 +2,7 @@ class_name CounterEncounter
 extends RefCounted
 
 const ARTILLERY := Vector2(770, 660)
-const ARTILLERY_HP := 105.0
+const ARTILLERY_HP := 21.0
 const WALL_HALF_LENGTH := 55.0
 const CHARGE_WINDOW := 2.4
 const CHARGE_KIND := 1
@@ -67,12 +67,12 @@ func _start_phase(clock: float) -> void:
 	match phase:
 		0:
 			for i in 5:
-				enemies.append(Enemy.new(Vector2(1420 + abs(i - 2) * 32, 425 + i * 67), 58.0, i % 2 == 0))
+				enemies.append(Enemy.new(Vector2(1420 + abs(i - 2) * 32, 425 + i * 67), 11.6, i % 2 == 0))
 		1:
 			for i in 6:
-				enemies.append(Enemy.new(Vector2(250 + i * 85, 235 + abs(i - 2) * 18), 64.0, i % 2 == 1))
+				enemies.append(Enemy.new(Vector2(250 + i * 85, 235 + abs(i - 2) * 18), 12.8, i % 2 == 1))
 		2:
-			enemies.append(Enemy.new(Vector2(1490, 560), 625.0, true))
+			enemies.append(Enemy.new(Vector2(1490, 560), 125.0, true))
 
 func advance(delta: float, clock: float, player: Vector2, bullets: BulletField) -> void:
 	if clock >= _next_phase_at:
@@ -105,11 +105,11 @@ func advance(delta: float, clock: float, player: Vector2, bullets: BulletField) 
 			for i in 9:
 				var offset := float(i % 3 - 1)
 				var origin := attack_from + direction * 22 + direction.orthogonal() * offset * 11.0
-				bullets.spawn(origin, direction.rotated(offset * 0.013) * (540.0 + (i / 3) * 43.0), 1, 13.0, 3.5, CHARGE_KIND)
+				bullets.spawn(origin, direction.rotated(offset * 0.013) * (540.0 + (i / 3) * 43.0), 1, 2.6, 3.5, CHARGE_KIND)
 			if phase > 0:
 				for i in 8:
 					var spread := lerpf(-0.46, 0.46, float(i) / 7.0)
-					bullets.spawn(attack_from + direction * 20, direction.rotated(spread) * 485.0, 1, 6.0, 3.1)
+					bullets.spawn(attack_from + direction * 20, direction.rotated(spread) * 485.0, 1, 1.2, 3.1)
 		_barrage += 1
 		aiming = false
 		_shot_at = clock + (3.35 if phase == 2 else 3.95)
@@ -149,7 +149,7 @@ func _fire_artillery(bullets: BulletField, clock: float) -> void:
 	if target != null:
 		var aim := ARTILLERY.direction_to(target.position)
 		for i in 3:
-			bullets.spawn(ARTILLERY + aim * 20, aim.rotated((i - 1) * 0.035) * 990.0, 0, 16.0 * artillery_support.attack_multiplier(clock), 1.7)
+			bullets.spawn(ARTILLERY + aim * 20, aim.rotated((i - 1) * 0.035) * 990.0, 0, 3.2 * artillery_support.attack_multiplier(clock), 1.7)
 
 func collect(player: Vector2) -> void:
 	positions = PackedVector2Array([player])
@@ -173,9 +173,9 @@ func apply_hits(hits: PackedFloat32Array, clock: float,
 		player_hits := PackedFloat32Array(), report_player_hit := Callable()) -> void:
 	if _artillery_index >= 0:
 		var damage := artillery_support.remaining_damage(hits[_artillery_index], clock)
-		if damage >= 12.0 or artillery_health <= damage:
+		if damage >= 2.4 or artillery_health <= damage:
 			artillery_hit_at = CombatEffects.now()
-		artillery_health = maxf(0.0, artillery_health - damage)
+		artillery_health = CombatTarget.health_after_hit(artillery_health, damage)
 	var any_enemies_alive := false
 	var first := 2 if _artillery_index >= 0 else 1
 	for i in _targets.size():
@@ -183,7 +183,7 @@ func apply_hits(hits: PackedFloat32Array, clock: float,
 		var index := first + i
 		var hit := hits[index]
 		var before := enemy.hp
-		enemy.hp = maxf(0.0, enemy.hp - hit)
+		enemy.hp = CombatTarget.health_after_hit(enemy.hp, hit)
 		if index < player_hits.size() and player_hits[index] > 0.0 and report_player_hit.is_valid():
 			var loss := BulletField.player_loss(before - enemy.hp, hit, player_hits[index])
 			report_player_hit.call(enemy.get_instance_id(), enemy.position, CombatTarget.DEFAULT_HIT_RADIUS, loss)
@@ -242,7 +242,7 @@ func fire_counter(cursor: Vector2, clock: float, bullets: BulletField, attack_sc
 
 static func launch_counter(origin: Vector2, aim: Vector2, bullets: BulletField, attack_scale: float = 1.0, tracker: WardPlanner = null, clock := 0.0) -> void:
 	var muzzle := origin + aim * 12.0
-	var power := 42.0 * attack_scale
+	var power := 8.4 * attack_scale
 	var warning := VolleyWarning.new(0, muzzle, clock, 1.7) if tracker != null else null
 	for i in 5:
 		var velocity := aim.rotated((i - 2) * 0.028) * 1770.0

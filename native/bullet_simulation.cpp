@@ -497,7 +497,7 @@ public:
 				if (bullet.blocked || shield_mana <= 0.0f) {
 					continue;
 				}
-				const float cost = std::clamp(bullet.damage * 0.20f, 1.0f, 3.0f);
+				const float cost = std::clamp(bullet.damage, 1.0f, 3.0f);
 				if (shield_mana < cost) {
 					shield_mana = 0.0f;
 					continue;
@@ -530,6 +530,7 @@ public:
 					}
 				}
 				wall.hp -= bullet.damage;
+				if (wall.hp <= 0.0001f) wall.hp = 0.0f;
 			}
 		}
 		PackedFloat32Array result;

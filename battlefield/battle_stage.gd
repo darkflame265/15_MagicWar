@@ -5,6 +5,7 @@ enum Stage { MAP_A, MAP_B }
 
 const TITLES := ["MAP A", "MAP B"]
 const MAP_A_FIELD := Rect2(0, 0, 2400, 1440)
+const MAP_A_ALLY_START := Vector2(780, 720)
 const STARTS := [Vector2(650, 720), Vector2(1240, 1000)]
 const MAP_B_BOSS_ENTRY := Vector2(2240, 1000)
 const MAX_SURVIVAL_GOLD := 6

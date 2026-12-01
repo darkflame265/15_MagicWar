@@ -60,7 +60,10 @@ func _run() -> void:
 	var arena := preload("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)
 	arena.unlocks = BattleUnlocks.new()
-	_check(arena.tactics == null and arena.battle != null and arena.battle.counts == Vector2i(10, 7), "normal startup opens the skeleton battlefield")
+	_test_base_camp(arena)
+	_check(arena.player_hp == 20.0 and arena.player_target.max_hp == 20.0, "the campaign starts with twenty player health")
+	_check(DamageNumbers._format(2.2, false) == "2.2" and DamageNumbers._format(2.4, false) == "2.4"
+		and DamageNumbers._format(2.0, false) == "2" and DamageNumbers._format(0.08, false) == "<0.1", "damage labels keep meaningful decimals without showing zero for real damage")
 	arena._reset(false)
 	arena._begin_focus(Vector2(440, 560))
 	_check(is_equal_approx(Engine.time_scale, 0.3), "focus slows game")
@@ -99,6 +102,7 @@ func _run() -> void:
 	_test_battle_growth(arena, field)
 	_test_battle_unlocks()
 	_test_opening_skeletons(arena)
+	_test_skeleton_skirmish(arena)
 	_test_skeleton_resurrection(arena)
 	_test_lone_player_pursuit(arena)
 	_test_battle(arena)
@@ -141,6 +145,111 @@ func _run() -> void:
 	await _test_upgrade_menu(arena)
 	print("MagicWar: %d failed checks" % failures)
 	quit(failures)
+
+func _test_base_camp(arena: Node2D) -> void:
+	var camp_battle: BattalionBattle = arena.battle
+	_check(arena.camp != null and arena.maps[0] == null and arena.maps[1] == null
+		and camp_battle.field == BaseCamp.FIELD and camp_battle.counts == Vector2i(10, 0)
+		and arena.bodies[0] == BaseCamp.START, "normal startup opens a safe camp with its ten starting skeletons")
+	var units := camp_battle.squads[0].soldiers
+	arena.player_hp = 12.0
+	arena.barriers.mana[0] = 40.0
+	units[0].hp = 3.0
+	units[1].hp = 0.0
+	units[1].active = false
+	camp_battle.squads[0].count = 9
+	camp_battle.counts.x = 9
+	_stage_key(arena, KEY_G)
+	_stage_key(arena, KEY_TAB)
+	arena._physics_process(1.0 / 120.0)
+	_check(not arena.upgrade_menu.visible and not paused and not arena._combat_active()
+		and arena.player_hp == 12.0 and arena.barriers.mana[0] == 40.0, "camp interaction and recovery require proximity and combat stays inactive")
+	var altar_entry := BaseCamp.ALTAR + Vector2.LEFT * (BaseCamp.REACH - 1.0)
+	arena.bodies[0] = altar_entry
+	arena._physics_process(1.0 / 120.0)
+	_check(arena.player_hp == arena.player_target.max_hp and arena.barriers.mana[0] == BarrierSystem.MAX_MANA
+		and camp_battle.counts.x == 10 and units[0].hp == units[0].max_hp and units[1].active,
+		"entering the altar restores health, mana, wounded soldiers and fallen roster slots")
+	var recovered_at: float = arena.camp._recovered_at
+	arena.bodies[0] = BaseCamp.START
+	arena._physics_process(1.0 / 120.0)
+	arena.bodies[0] = altar_entry
+	arena._physics_process(1.0 / 120.0)
+	_check(camp_battle.counts.x == 10 and camp_battle.squads.size() == 1 and arena.camp._recovered_at == recovered_at,
+		"repeat altar visits do not duplicate units or replay the recovery effect at full resources")
+	_stage_key(arena, KEY_G)
+	_check(arena.upgrade_menu.visible and arena.upgrade_menu.return_to_camp and paused, "G opens the upgrade menu at the altar")
+	arena._set_arcane_rank(1)
+	var escape := InputEventKey.new()
+	escape.physical_keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape, true)
+	_check(not arena.upgrade_menu.visible and not paused and arena.bodies[0] == altar_entry,
+		"Escape returns to the exact position beside the altar")
+	arena.bodies[0] = BaseCamp.EXIT
+	arena._physics_process(1.0 / 120.0)
+	_check(arena.camp != null, "the camp exit waits for an interaction")
+	_stage_key(arena, KEY_G)
+	var opening: BattleStage = arena.maps[0]
+	_stage_key(arena, KEY_G)
+	_stage_key(arena, KEY_TAB)
+	_check(arena.camp == null and arena.battle == opening.battle and camp_battle.counts.x == 0
+		and arena.battle.counts == Vector2i(10, 7) and arena.battle.allied_deployed == 10 and arena.weapons.volley.rank == 1
+		and not arena.upgrade_menu.visible, "the exit transfers the roster once and keeps the chosen upgrade without enabling Tab in battle")
+	_check(arena.bodies[0] == BattleStage.STARTS[0] and opening.deployed_roster[0].entry == BattleStage.MAP_A_ALLY_START,
+		"the first battle keeps its entry and allied starting positions")
+	arena._restart_current_map()
+	_check(arena.battle.counts == Vector2i(10, 7) and arena.battle.allied_deployed == 10, "retry uses the camp roster without spawning a second army")
+	_test_camp_return(arena)
+
+func _test_camp_return(arena: Node2D) -> void:
+	var map_a: BattleStage = arena.maps[0]
+	var battalion := map_a.battle
+	var soldier := battalion.living_targets(0)[0] as BattalionBattle.Soldier
+	var enemy := battalion.living_targets(1)[0]
+	var soldier_pos := soldier.position
+	soldier.hp = 0.0
+	soldier.active = false
+	var owner := battalion.squads[soldier.squad_index]
+	owner.count -= 1
+	battalion.counts.x -= 1
+	enemy.hp *= 0.5
+	var enemy_hp := enemy.hp
+	var round_clock := battalion.clock
+	arena.player_hp = 12.0
+	arena.barriers.mana[0] = 45.0
+	_stage_key(arena, KEY_G)
+	_check(arena.camp == null, "G away from the Map A exit does not leave the battle")
+	arena.bodies[0] = BaseCamp.MAP_A_EXIT
+	_stage_key(arena, KEY_G)
+	_check(arena.camp != null and arena.bodies[0] == BaseCamp.RETURN_ENTRY and arena.camp.army == battalion
+		and arena.player_hp == 12.0 and arena.barriers.mana[0] == 45.0, "Map A exit reaches the camp without restoring until the altar")
+	_stage_key(arena, KEY_G)
+	_check(arena.camp != null, "arriving beside an exit does not immediately send the player back")
+	arena.bodies[0] = BaseCamp.ALTAR
+	arena._physics_process(1.0 / 120.0)
+	_check(battalion.clock == round_clock and enemy.hp == enemy_hp and soldier.hp == soldier.max_hp
+		and soldier.active and soldier.position == soldier_pos and battalion.counts.x == 10,
+		"the altar restores the same squad while the existing battlefield stays frozen")
+	arena.bodies[0] = BaseCamp.EXIT
+	_stage_key(arena, KEY_G)
+	_check(arena.camp == null and arena.maps[0] == map_a and arena.battle == battalion and arena.bodies[0] == BaseCamp.MAP_A_ENTRY
+		and battalion.allied_deployed == 10 and battalion.counts.x == 10 and enemy.hp == enemy_hp, "returning resumes Map A at the left exit without redeploying any units")
+	_kill_enemy_army(battalion)
+	arena._physics_process(1.0 / 120.0)
+	var reward := map_a.survival_gold
+	_cross_map_edge(arena)
+	var map_b: BattleStage = arena.maps[1]
+	_cross_map_edge(arena)
+	arena.bodies[0] = BaseCamp.MAP_A_EXIT
+	_stage_key(arena, KEY_G)
+	_check(arena.camp != null and arena.camp.army == null, "the camp cannot duplicate an army already transferred to Map B")
+	arena.bodies[0] = BaseCamp.ALTAR
+	arena._physics_process(1.0 / 120.0)
+	arena.bodies[0] = BaseCamp.EXIT
+	_stage_key(arena, KEY_G)
+	_check(arena.maps[0] == map_a and map_a.cleared and map_a.survival_gold == reward and map_a.battle.counts == Vector2i.ZERO
+		and arena.maps[1] == map_b and map_b.battle.counts.x == 10, "both maps keep their cleared state, rewards and deployed army across a camp visit")
 
 func _test_upgrade_menu(arena: Node2D) -> void:
 	_reset_royal_fixture(arena)
@@ -321,7 +430,7 @@ func _test_upgrade_menu(arena: Node2D) -> void:
 	_check(menu.active_tab == UpgradeMenu.Tab.PLAYER and menu.selected[UpgradeMenu.Tab.PLAYER] == &"health",
 		"the player tab starts on health")
 	var player_roots: Array = UpgradeMenu.ROOTS_BY_TAB[UpgradeMenu.Tab.PLAYER]
-	var expected_values := ["100", "100", "380 px/s"]
+	var expected_values := ["20", "100", "380 px/s"]
 	_check(player_roots == [&"health", &"mana", &"utility"] and menu._preview_view.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 		"the player tab has three roots and uses a static preview")
 	for row in player_roots.size():
@@ -399,11 +508,11 @@ func _test_moving_player_shield(field: BulletField) -> void:
 	var bodies := PackedVector2Array([center, Vector2(525, 532), Vector2(625, 632), Vector2(650, 560)])
 	var teams := PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4(1, 0, 0, 0)])
 	shield.press(barriers.mana[0])
-	field.spawn(Vector2(665, 532), Vector2.LEFT * 1000.0, 1, 10.0, 1.0)
-	field.spawn(Vector2(765, 632), Vector2.LEFT * 1000.0, 1, 10.0, 1.0)
-	field.spawn(Vector2(475, 560), Vector2.RIGHT * 1000.0, 0, 10.0, 1.0)
+	field.spawn(Vector2(665, 532), Vector2.LEFT * 1000.0, 1, 2.0, 1.0)
+	field.spawn(Vector2(765, 632), Vector2.LEFT * 1000.0, 1, 2.0, 1.0)
+	field.spawn(Vector2(475, 560), Vector2.RIGHT * 1000.0, 0, 2.0, 1.0)
 	field.advance(0.2, barriers, bodies, false, teams, BattalionBattle.FIELD, Rect2(), PackedFloat32Array(), shield, center)
-	_check(field.damage_by_body == PackedFloat32Array([0, 0, 10, 10]), "the moving shield protects allies inside, leaves allies outside exposed and passes friendly shots")
+	_check(field.damage_by_body == PackedFloat32Array([0, 0, 2, 2]), "the moving shield protects allies inside, leaves allies outside exposed and passes friendly shots")
 	_check(is_equal_approx(barriers.mana[0], 98.0), "only the blocked enemy shot spends mana")
 	var on_ring := false
 	for i in range(0, field.impacts.size(), 6):
@@ -413,11 +522,11 @@ func _test_moving_player_shield(field: BulletField) -> void:
 	_check(on_ring, "shield impact is placed on the circle at the contact angle")
 
 	field.clear()
-	field.spawn(center + Vector2.RIGHT * 50.0, Vector2.LEFT * 800.0, 1, 5.0, 1.0)
+	field.spawn(center + Vector2.RIGHT * 50.0, Vector2.LEFT * 800.0, 1, 1.0, 1.0)
 	var inside := field.advance(0.1, barriers, bodies, false, teams, BattalionBattle.FIELD, Rect2(), PackedFloat32Array(), shield, center)
-	_check(inside.x == 5.0 and is_equal_approx(barriers.mana[0], 98.0), "a shot already inside is able to hit the player")
+	_check(inside.x == 1.0 and is_equal_approx(barriers.mana[0], 98.0), "a shot already inside is able to hit the player")
 	field.clear()
-	field.spawn(Vector2(600, 500), Vector2.ZERO, 1, 5.0, 1.0)
+	field.spawn(Vector2(600, 500), Vector2.ZERO, 1, 1.0, 1.0)
 	bodies[0] = Vector2(520, 500)
 	field.advance(0.1, barriers, bodies, false, teams, BattalionBattle.FIELD, Rect2(), PackedFloat32Array(), shield, Vector2(450, 500))
 	_check(field.count == 0 and is_equal_approx(barriers.mana[0], 97.0), "the moving shield catches a shot swept across by the player")
@@ -425,10 +534,10 @@ func _test_moving_player_shield(field: BulletField) -> void:
 	field.clear()
 	barriers.mana[0] = 2.5
 	bodies[0] = center
-	field.spawn(Vector2(640, 500), Vector2.LEFT * 1000.0, 1, 12.0, 1.0)
-	field.spawn(Vector2(660, 500), Vector2.LEFT * 1000.0, 1, 20.0, 1.0)
+	field.spawn(Vector2(640, 500), Vector2.LEFT * 1000.0, 1, 2.4, 1.0)
+	field.spawn(Vector2(660, 500), Vector2.LEFT * 1000.0, 1, 4.0, 1.0)
 	var depleted := field.advance(0.2, barriers, bodies, false, teams, BattalionBattle.FIELD, Rect2(), PackedFloat32Array(), shield, center)
-	_check(depleted.x == 20.0 and barriers.mana[0] == 0.0 and not shield.active, "shield pays for the first arrival, then collapses before blocking an unaffordable shot")
+	_check(depleted.x == 4.0 and barriers.mana[0] == 0.0 and not shield.active, "shield pays for the first arrival, then collapses before blocking an unaffordable shot")
 	field.clear()
 
 func _test_player_shield_input(arena: Node2D) -> void:
@@ -471,7 +580,7 @@ func _test_curved_ward_break(field: BulletField) -> void:
 		_check(barriers.breaks[0].origin.distance_to(Vector2(550, 480)) < 8.0, "curved break begins at the struck segment")
 	barriers.cast_curved_ward(0, points)
 	barriers.advance(BarrierSystem.WARD_DURATION)
-	_check(barriers.walls.size() == 1 and barriers.walls[0].hp == 96.0, "curved ward retains 96 HP past its old lifetime")
+	_check(barriers.walls.size() == 1 and barriers.walls[0].hp == BarrierSystem.CURVED_WARD_HP, "curved ward retains full durability past its old lifetime")
 	barriers.advance(BarrierSystem.CURVED_WARD_DURATION - BarrierSystem.WARD_DURATION)
 	_check(barriers.walls.is_empty() and barriers.breaks.size() <= 1, "normal expiration emits no break effect")
 	field.clear()
@@ -872,9 +981,9 @@ func _test_formation_cover(field: BulletField) -> void:
 	_check(cover.assign(3, -1, hide, threat) == first, "vacated cover can be reused")
 	barriers.cast_ward(0, Vector2(540, 520), Vector2(680, 520))
 	for i in 5:
-		field.spawn(Vector2(600 + i * 2, 520), Vector2(-1000, 0), 1, 12, 1)
+		field.spawn(Vector2(600 + i * 2, 520), Vector2(-1000, 0), 1, 2.4, 1)
 	field.advance(0.25, barriers, bodies, false, units)
-	_check(field.damage_by_body[2] == 12 and field.absorbed == 0, "mage ward breaks on the fourth arrow and gives no player support XP")
+	_check(is_equal_approx(field.damage_by_body[2], 2.4) and field.absorbed == 0, "mage ward breaks on the fourth arrow and gives no player support XP")
 	_check(barriers.mana[0] == 100 and barriers.ready_at[0] == 0, "squad ward uses its own cooldown")
 	field.clear()
 	var trial := TacticalTrial.new()
@@ -914,7 +1023,7 @@ func _test_golem_lifetime_and_aim() -> void:
 	var spells := BattleSpells.new()
 	var cover := FormationCover.new(BarrierSystem.new(), true)
 	var home := Vector2(420, 450)
-	_check(spells.summon(home, 0.0, TacticalTrial.FIELD, cover) and spells.hp == 520.0, "golem spawns with five times its former HP")
+	_check(spells.summon(home, 0.0, TacticalTrial.FIELD, cover) and spells.hp == 104.0, "golem spawns with 104 HP")
 	var chosen := home + Vector2(45, 0)
 	var other := home + Vector2(0, 50)
 	spells.advance(0.01, 0.3, cover, PackedVector2Array([chosen, other]), PackedInt64Array([11, 12]))
@@ -923,12 +1032,12 @@ func _test_golem_lifetime_and_aim() -> void:
 	spells.advance(0.01, 1.4, cover, PackedVector2Array([chosen]), PackedInt64Array([11]))
 	result = spells.advance(0.01, 1.7, cover, PackedVector2Array([home + Vector2(80, 0), chosen]), PackedInt64Array([11, 12]))
 	_check(result == -1 and spells.slam_at == 1.7, "golem misses when its target retreats and still shows a slam")
-	spells.hp -= 68
+	spells.hp -= 13.6
 	spells.point += Vector2(50, 0)
 	spells.advance(0.6, 35.0, cover, PackedVector2Array(), PackedInt64Array())
-	_check(spells.hp == 452.0 and spells.point == home, "golem keeps damage and returns home after its former expiration")
+	_check(is_equal_approx(spells.hp, 90.4) and spells.point == home, "golem keeps damage and returns home after its former expiration")
 	var replacement := home + Vector2(120, 0)
-	_check(spells.summon(replacement, 35.0, TacticalTrial.FIELD, cover) and spells.point == replacement and spells.hp == 520.0, "recast replaces the active golem")
+	_check(spells.summon(replacement, 35.0, TacticalTrial.FIELD, cover) and spells.point == replacement and spells.hp == BattleSpells.GOLEM_HP, "recast replaces the active golem")
 	spells.hp = 0
 	_check(not spells.taunts(replacement), "destroyed golem stops drawing attacks")
 
@@ -973,7 +1082,7 @@ func _test_battle_golem(arena: Node2D) -> void:
 		if squad.team == 1:
 			for soldier in squad.soldiers:
 				soldier.hp = 0
-	first.hp = 15
+	first.hp = BattleSpells.GOLEM_DAMAGE
 	first.position = Vector2(1430, 760)
 	next.hp = next.max_hp
 	next.position = Vector2(1530, 780)
@@ -1194,7 +1303,7 @@ func _test_cleric_squad(arena: Node2D) -> void:
 	squad.center = patient.position + Vector2.RIGHT * 120.0
 	for cleric in squad.soldiers:
 		cleric.position = squad.center + battle._slot_offset(squad, cleric)
-	patient.hp = patient.max_hp - 28.0
+	patient.hp = patient.max_hp - 5.6
 	var wound := patient.hp
 	var guard_slot := patient.position
 	battle.clerics.advance(battle, squad)
@@ -1219,7 +1328,7 @@ func _test_cleric_squad(arena: Node2D) -> void:
 	_check(patient.hp == wound, "windup gives no health")
 	battle.clock += 0.5
 	battle.clerics.advance(battle, squad)
-	_check(is_equal_approx(patient.hp, wound + 9.0), "ordinary soldier receives 18 HP per second")
+	_check(is_equal_approx(patient.hp, wound + 1.8), "ordinary soldier receives 3.6 HP per second")
 	battle.clock += 2.0
 	battle.clerics.advance(battle, squad)
 	_check(patient.hp == patient.max_hp and replacement.heal_patient == null and is_equal_approx(replacement.heal_ready, battle.clock + 3.0), "only the caster starts a cooldown after reaching full HP")
@@ -1246,7 +1355,7 @@ func _test_cleric_reservations(arena: Node2D) -> void:
 	battle.clock = caster.heal_at
 	battle.clerics.advance(battle, first)
 	_check(patient.hp == patient.max_hp and caster.heal_patient == null and caster.heal_ready == 0.0, "player heal cancels a pending redundant beam without cooldown")
-	patient.hp -= 12.0
+	patient.hp -= 2.4
 	battle.clerics.advance(battle, second)
 	var new_caster: BattalionBattle.Soldier = battle.clerics.reservations.get(patient)
 	_check(new_caster != null and new_caster in second.soldiers, "another squad can take a new wound on the released patient")
@@ -1265,7 +1374,7 @@ func _test_cleric_approaches_independently(arena: Node2D) -> void:
 	var healer := squad.soldiers[0]
 	var origin := healer.position
 	patient.position = origin + squad.facing * 520.0
-	patient.hp -= 20.0
+	patient.hp -= 4.0
 	battle.clerics.advance(battle, squad)
 	_check(healer.heal_patient == patient and healer.heal_at < 0.0 and healer.heal_position != origin, "out-of-range patient gets an individual approach point")
 	var anchor := squad.center
@@ -1293,7 +1402,7 @@ func _test_cleric_follows_knight(arena: Node2D) -> void:
 		var direction := order.facing
 		patient.position = origin + direction * 307.0
 		patient.velocity = direction * BattleKnight.MOVE_SPEED
-		patient.hp = patient.max_hp - 100.0
+		patient.hp = patient.max_hp - 20.0
 		hostile.position = origin + Vector2.UP * 400.0
 		battle.clerics.advance_member(battle, order, healer)
 		_check(ClericAi.HEAL_RANGE == 405.0 and healer.heal_patient == patient and healer.heal_at >= 0.0,
@@ -1489,7 +1598,7 @@ func _test_cleric_knight_threat(arena: Node2D) -> void:
 			var cleric := clerics.soldiers[i]
 			cleric.position = origin + Vector2.DOWN * (i * 170.0)
 			patients[i].position = cleric.position + clerics.facing * 208.0
-			patients[i].hp = patients[i].max_hp - 28.0
+			patients[i].hp = patients[i].max_hp - 5.6
 		_check(battle.rear_safety.threat(battle, team, knight.position + Vector2.LEFT * 200.0, knight.position + Vector2.RIGHT * 200.0) != Vector2.INF, "a path crossing the hostile knight is unsafe")
 		battle.clerics.advance(battle, clerics)
 		for i in patients.size():
@@ -1500,7 +1609,7 @@ func _test_cleric_knight_threat(arena: Node2D) -> void:
 		battle.clerics.advance(battle, clerics)
 		var before := patients[0].hp
 		for patient in patients:
-			_check(is_equal_approx(patient.hp, patient.max_hp - 23.5), "all three beams heal at the same time")
+			_check(is_equal_approx(patient.hp, patient.max_hp - 4.7), "all three beams heal at the same time")
 		knight.position = caster.position + Vector2.UP * 165.0
 		knight.velocity = Vector2.DOWN * BattleKnight.MOVE_SPEED
 		var old_distance := caster.position.distance_to(knight.position)
@@ -1539,7 +1648,7 @@ func _test_cleric_knight_threat(arena: Node2D) -> void:
 		battle.clock = caster.heal_ready
 		knight.position = caster.position + Vector2.UP * 120.0
 		patient.position = caster.position + Vector2.DOWN * 100.0
-		patient.hp -= 21.0
+		patient.hp -= 4.2
 		battle.clerics.advance_member(battle, clerics, caster)
 		_check(caster.heal_patient == patient and caster.heal_at == battle.clock + ClericAi.HEAL_WINDUP,
 			"a ready cleric starts a new heal on the escape route while under threat")
@@ -1575,10 +1684,10 @@ func _test_knight_healing_channel(arena: Node2D) -> void:
 		return
 	battle.clock = healer.heal_at + 1.0
 	battle.clerics.advance(battle, clerics)
-	_check(patient.hp == wounded_hp + 18.0 and healer.heal_patient == patient and healer.heal_ready == 0.0, "knight receives the same 18 HP per second without ending the beam")
+	_check(is_equal_approx(patient.hp, wounded_hp + 3.6) and healer.heal_patient == patient and healer.heal_ready == 0.0, "knight receives the same 3.6 HP per second without ending the beam")
 	battle.clock = healer.heal_at + 7.0
 	battle.clerics.advance(battle, clerics)
-	_check(patient.hp == wounded_hp + 126.0 and healer.heal_patient == patient, "channel outlasts the normal approach time limit")
+	_check(is_equal_approx(patient.hp, wounded_hp + 25.2) and healer.heal_patient == patient, "channel outlasts the normal approach time limit")
 	var shift := Vector2(0, 290)
 	battle.teleport([patient], PackedVector2Array([patient.position + shift]), shift)
 	_check(healer.heal_patient == null and not battle.clerics.reservations.has(patient) and healer.heal_ready == battle.clock + 3.0, "blink releases only the interrupted treatment and starts the caster cooldown")
@@ -1596,14 +1705,14 @@ func _test_support(arena: Node2D, field: BulletField) -> void:
 	opponent.position = center + Vector2(25, 0)
 	fallen.position = center
 	fallen.hp = 0.0
-	nearby.hp = 20.0
-	arena.player_hp = 60.0
+	nearby.hp = 4.0
+	arena.player_hp = 12.0
 	for skill in [SupportStatus.Skill.SHIELD, SupportStatus.Skill.HEAL, SupportStatus.Skill.POWER]:
 		arena._cast_support(skill)
-	_check(arena.player_hp == 85.0 and nearby.hp == 20.0 + SupportStatus.HEAL_AMOUNT, "support heals player and nearby ally")
+	_check(arena.player_hp == 17.0 and nearby.hp == 4.0 + SupportStatus.HEAL_AMOUNT, "support heals player and nearby ally")
 	_check(outside.support.shield == 0.0 and opponent.support.shield == 0.0 and fallen.hp == 0.0, "support leaves enemies, out-of-range and fallen units alone")
-	arena._hurt_player(30.0)
-	_check(arena.player_hp == 77.0 and arena.player_support.shield == 0.0, "shield absorbs before health and excess damage carries over")
+	arena._hurt_player(6.0)
+	_check(is_equal_approx(arena.player_hp, 15.4) and arena.player_support.shield == 0.0, "shield absorbs before health and excess damage carries over")
 	arena._cast_support(SupportStatus.Skill.SHIELD)
 	_check(arena.player_support.shield == 0.0 and arena.barriers.mana[0] == 100.0, "cooldown blocks early reuse and support costs no wall mana")
 	nearby.position = center + Vector2(400, 0)
@@ -1611,12 +1720,12 @@ func _test_support(arena: Node2D, field: BulletField) -> void:
 	field.clear()
 	CounterEncounter.launch_counter(Vector2(600, 500), Vector2.RIGHT, field, arena.player_support.attack_multiplier(4.0))
 	var hits := field.advance(0.2, BarrierSystem.new(), PackedVector2Array([Vector2(400, 500), Vector2(730, 500)]), false)
-	_check(hits.y > 42.0 * 5.0 and arena.player_support.attack_multiplier(5.0) == 1.0, "boosted projectiles retain damage set at firing")
+	_check(hits.y > 8.4 * 5.0 and arena.player_support.attack_multiplier(5.0) == 1.0, "boosted projectiles retain damage set at firing")
 	arena._reset(false, false, true)
 	arena.bodies[0] = CounterEncounter.ARTILLERY
-	arena.encounter.artillery_health = 40.0
+	arena.encounter.artillery_health = 8.0
 	arena._cast_support(SupportStatus.Skill.HEAL)
-	_check(arena.encounter.artillery_health == 65.0, "F4 artillery receives nearby support")
+	_check(arena.encounter.artillery_health == 13.0, "F4 artillery receives nearby support")
 
 func _test_battle_weapons(arena: Node2D, field: BulletField) -> void:
 	_reset_royal_fixture(arena)
@@ -1639,18 +1748,18 @@ func _test_battle_weapons(arena: Node2D, field: BulletField) -> void:
 	field.damage_by_body.resize(7)
 	weapons.selected = BattleWeapons.Weapon.LASER
 	weapons.strike(Vector2.ZERO, Vector2.RIGHT, battle, barriers, field, 1.0)
-	_check(field.damage_by_body == PackedFloat32Array([0, 36, 30, 24, 18, 0, 0]), "laser hits four enemies in order with falling damage")
+	_check(field.damage_by_body == PackedFloat32Array([0, 7.2, 6, 4.8, 3.6, 0, 0]), "laser hits four enemies in order with falling damage")
 	field.damage_by_body.fill(0)
 	battle.collision_units[1] = Vector4(1, -1, 0, BattalionBattle.SHIELD_REDUCTION)
 	weapons.strike(Vector2.ZERO, Vector2.RIGHT, battle, barriers, field, 1.0)
-	_check(is_equal_approx(field.damage_by_body[1], 36.0 * (1.0 - BattalionBattle.SHIELD_REDUCTION)) and field.damage_by_body[2] == 0.0, "frontal shield stops and reduces the laser")
+	_check(is_equal_approx(field.damage_by_body[1], 7.2 * (1.0 - BattalionBattle.SHIELD_REDUCTION)) and field.damage_by_body[2] == 0.0, "frontal shield stops and reduces the laser")
 	field.damage_by_body.fill(0)
 	battle.collision_units[1] = Vector4(1, 1, 0, BattalionBattle.SHIELD_REDUCTION)
 	barriers.cast_ward(1, Vector2(90, 0), Vector2.ZERO)
 	weapons.selected = BattleWeapons.Weapon.FLAME
 	weapons.strike(Vector2.ZERO, Vector2.RIGHT, battle, barriers, field, 1.0)
-	_check(field.damage_by_body == PackedFloat32Array([0, 18, 18, 0, 0, 0, 0]), "flame hits exposed enemies once and skips allies and occluded targets")
-	_check(barriers.walls[0].hp == 30.0, "flame damages a ward once even when multiple rays hit")
+	_check(field.damage_by_body == PackedFloat32Array([0, 3.6, 3.6, 0, 0, 0, 0]), "flame hits exposed enemies once and skips allies and occluded targets")
+	_check(is_equal_approx(barriers.walls[0].hp, 6.0), "flame damages a ward once even when multiple rays hit")
 
 func _test_battle_growth(arena: Node2D, field: BulletField) -> void:
 	_reset_royal_fixture(arena)
@@ -1680,7 +1789,7 @@ func _test_battle_growth(arena: Node2D, field: BulletField) -> void:
 	field.damage_by_body.resize(4)
 	weapons.selected = BattleWeapons.Weapon.LASER
 	weapons.strike(Vector2.ZERO, Vector2.RIGHT, battle, barriers, field, 1.0)
-	_check(field.damage_by_body[1] == 36.0 and weapons._effect_points.size() == 4, "twin beams draw separately and do not duplicate damage on one body")
+	_check(is_equal_approx(field.damage_by_body[1], 7.2) and weapons._effect_points.size() == 4, "twin beams draw separately and do not duplicate damage on one body")
 	growth.evolution = BattleGrowth.Card.DEEP_PIERCE
 	battle.collision_positions = PackedVector2Array([Vector2.ZERO, Vector2(80, 0), Vector2(150, 0), Vector2(260, 0), Vector2(390, 0), Vector2(590, 0), Vector2(1020, 0)])
 	battle.collision_radii = PackedFloat32Array([14, 16, 16, 16, 16, 16, 16])
@@ -1690,7 +1799,7 @@ func _test_battle_growth(arena: Node2D, field: BulletField) -> void:
 	field.damage_by_body.resize(7)
 	field.damage_by_body.fill(0)
 	weapons.strike(Vector2.ZERO, Vector2.RIGHT, battle, barriers, field, 1.0)
-	_check(field.damage_by_body == PackedFloat32Array([0, 36, 30, 24, 18, 15, 12]), "Deep Pierce hits six targets including one beyond the normal reach")
+	_check(field.damage_by_body == PackedFloat32Array([0, 7.2, 6, 4.8, 3.6, 3, 2.4]), "Deep Pierce hits six targets including one beyond the normal reach")
 	weapons.selected = BattleWeapons.Weapon.FLAME
 	battle.collision_positions = PackedVector2Array([Vector2.ZERO, Vector2(50, 110), Vector2(265, 0)])
 	battle.collision_radii.resize(3)
@@ -1699,11 +1808,11 @@ func _test_battle_growth(arena: Node2D, field: BulletField) -> void:
 	field.damage_by_body.fill(0)
 	growth.evolution = BattleGrowth.Card.SPREADING_FLAME
 	weapons.strike(Vector2.ZERO, Vector2.RIGHT, battle, barriers, field, 1.0)
-	_check(field.damage_by_body == PackedFloat32Array([0, 18, 0]), "Spreading Flame covers wider angles at shorter reach")
+	_check(field.damage_by_body == PackedFloat32Array([0, 3.6, 0]), "Spreading Flame covers wider angles at shorter reach")
 	field.damage_by_body.fill(0)
 	growth.evolution = BattleGrowth.Card.FOCUSED_FLAME
 	weapons.strike(Vector2.ZERO, Vector2.RIGHT, battle, barriers, field, 1.0)
-	_check(field.damage_by_body == PackedFloat32Array([0, 0, 24]), "Focused Flame reaches farther with precision and higher damage")
+	_check(field.damage_by_body == PackedFloat32Array([0, 0, 4.8]), "Focused Flame reaches farther with precision and higher damage")
 	growth.evolution = BattleGrowth.Card.PRECISION_CIRCLES
 	_check(weapons.volley_radius() == 65.0 and weapons.volley_speed() == 1650.0, "Precision Circles tightens spawn radius and speeds up bolts")
 	var boss := FieldBoss.new(Vector2(500, 500), 0.0)
@@ -1776,7 +1885,7 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	defenders.sort()
 	_check(defenders == [0, 0, 1, 1, 2, 3, 4], "only the requested royal troops spawn")
 	var unit := opening.squads[0].soldiers[0]
-	_check(unit.skeleton != null and unit.hp == 80.0, "allied skeleton uses its own 80 HP profile")
+	_check(unit.skeleton != null and unit.hp == 16.0, "allied skeleton uses its own 16 HP profile")
 	opening.clock = 90.0
 	opening._update_reinforcements()
 	_check(opening.counts == Vector2i(10, 7), "Map A has no reinforcements")
@@ -1789,7 +1898,7 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	_check(unit.skeleton.swing_at > opening.clock and target.hp == health, "skeleton winds up without applying damage early")
 	opening.clock = unit.skeleton.swing_at
 	unit.skeleton.advance(opening, unit, 1.0 / 120.0)
-	_check(is_equal_approx(health - target.hp, 10.0 * (1.0 - BattalionBattle.SHIELD_REDUCTION))
+	_check(is_equal_approx(health - target.hp, 2.0 * (1.0 - BattalionBattle.SHIELD_REDUCTION))
 		and opening.melee_blocks == PackedByteArray([1]), "skeleton uses the shared frontal shield impact")
 	opening.clock = unit.skeleton.ready_at + 0.01
 	unit.position = target.position + Vector2.RIGHT * (unit.hit_radius + target.hit_radius + 4.0)
@@ -1799,7 +1908,7 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	unit.skeleton.advance(opening, unit, 1.0 / 120.0)
 	opening.clock = unit.skeleton.swing_at
 	unit.skeleton.advance(opening, unit, 1.0 / 120.0)
-	_check(is_equal_approx(health - target.hp, 10.0) and opening.melee_blocks == PackedByteArray([1, 0]),
+	_check(is_equal_approx(health - target.hp, 2.0) and opening.melee_blocks == PackedByteArray([1, 0]),
 		"the same strike from behind deals full damage")
 
 	opening.clock = unit.skeleton.ready_at + 0.01
@@ -1812,7 +1921,7 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	unit.skeleton.advance(opening, unit, 1.0 / 120.0)
 	_check(target.hp == health and opening.melee_blocks.size() == 2, "a target that leaves reach before contact takes no damage")
 
-	unit.hp = 27.0
+	unit.hp = 5.4
 	opening.squads[0].soldiers[1].hp = 0.0
 	_kill_enemy_army(opening)
 	arena._physics_process(1.0 / 120.0)
@@ -1826,13 +1935,44 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	_check(arena._view_bounds().grow(-32.0).has_point(destination.squads[0].home), "Map B entry frames the royal shield line inside the right screen edge")
 	_check(destination.counts == Vector2i(9, 61) and arrivals.size() == 9, "Map B keeps its royal army and receives only the nine living skeletons")
 	_check(arrivals.any(func(survivor: CombatTarget) -> bool:
-		return (survivor as BattalionBattle.Soldier).skeleton != null and survivor.hp == 27.0),
+		return (survivor as BattalionBattle.Soldier).skeleton != null and is_equal_approx(survivor.hp, 5.4)),
 		"surviving skeletons keep their role and remaining health")
 	_cross_map_edge(arena, -40.0)
 	_check(arena.battle == opening and arena.bodies[0] == Vector2(2200, 680)
 		and arena.camera.limit_right == 2400, "returning restores the smaller camera bounds and live map state")
 	_cross_map_edge(arena)
 	_check(destination.counts.x == 9, "revisiting Map B does not clone the skeletons")
+
+func _test_skeleton_skirmish(arena: Node2D) -> void:
+	for role in [BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE]:
+		for near_edge in [false, true]:
+			arena._reset(false, true)
+			var battle: BattalionBattle = arena.battle
+			var target: BattalionBattle.Soldier
+			var start := Vector2(1820.0, 1330.0) if near_edge else Vector2(590.0, 440.0)
+			arena.bodies[0] = Vector2(250.0, 1170.0)
+			for order in battle.squads:
+				for unit in order.soldiers:
+					if order == battle.squads[0] and unit.formation_index < 6:
+						var index := unit.formation_index
+						unit.position = start + Vector2(-18.0 * floorf(index * 0.5), (index - 2.5) * 22.0)
+					elif target == null and unit.field_role == role:
+						target = unit
+						unit.position = start + Vector2(155.0, 0.0)
+					else:
+						unit.hp = 0.0
+					unit.previous = unit.position
+			var shots := 0
+			var last_shot := 0.0
+			for tick in 1200:
+				arena._physics_process(1.0 / 120.0)
+				if target.shot_flash_until > last_shot:
+					shots += 1
+					last_shot = target.shot_flash_until
+				if target.hp <= 0.0:
+					break
+			_check(target.hp <= 0.0 and shots > 0 and battle.counts.x >= 4,
+				"six skeletons can catch an exposed, counterfiring rear soldier within ten seconds (role %d, edge %s)" % [role, near_edge])
 
 func _test_skeleton_resurrection(arena: Node2D) -> void:
 	arena._reset(false, true)
@@ -2041,7 +2181,7 @@ func _test_individual_targeting(field: BulletField) -> void:
 func _test_field_boss(arena: Node2D) -> void:
 	arena._reset(false, true, false, false, BattleStage.Stage.MAP_B)
 	var battle: BattalionBattle = arena.battle
-	arena.player_hp = 43.0
+	arena.player_hp = 8.6
 	var player_position: Vector2 = arena.bodies[0]
 	var live_soldier := battle.squads[0].soldiers[0]
 	var reserve := battle.squads[13]
@@ -2060,7 +2200,7 @@ func _test_field_boss(arena: Node2D) -> void:
 	var boss: FieldBoss = arena.field_boss
 	_check(boss != null and not boss.active and boss.position.is_equal_approx(BattleStage.MAP_B_BOSS_ENTRY), "defeating the army starts the boss warning at its entry point")
 	_check(arena.bodies[0] == player_position and arena.battle == battle and arena.camera.enabled, "boss warning preserves battlefield and player")
-	_check(is_equal_approx(arena.player_hp, 43.0) and live_soldier.hp > 0, "boss warning keeps current health and survivors")
+	_check(is_equal_approx(arena.player_hp, 8.6) and live_soldier.hp > 0, "boss warning keeps current health and survivors")
 	arena.barriers.clock = boss.arrives_at
 	arena._physics_process(1.0 / 60.0)
 	_check(boss.active and battle.boss_body > 0, "boss joins battlefield collision after warning")
@@ -2119,8 +2259,8 @@ func _test_stage_route(arena: Node2D) -> void:
 	var first_clock := first.clock
 	var soldier := first.squads[0].soldiers[0]
 	var soldier_position := soldier.position
-	soldier.hp = 45.0
-	arena.player_hp = 62.0
+	soldier.hp = 9.0
+	arena.player_hp = 12.4
 	arena.weapons.selected = BattleWeapons.Weapon.FLAME
 	arena.barriers.mana[0] = 36.0
 	arena.spells.ready[1] = 4.0
@@ -2131,7 +2271,7 @@ func _test_stage_route(arena: Node2D) -> void:
 	_check(not BattleStage.crossed_link(BattleStage.Stage.MAP_A, BattalionBattle.FIELD, Vector2(3100, 800), Vector2(3180, 800)), "only the marked part of the map edge links to the other map")
 	_cross_map_edge(arena)
 	_check(arena.stage == BattleStage.Stage.MAP_B and arena.battle != first and not arena.maps[0].cleared, "leaving an active fight opens the other map")
-	_check(arena.player_hp == 62.0 and arena.weapons.selected == BattleWeapons.Weapon.FLAME and is_equal_approx(arena.barriers.mana[0], 36.0 + 14.0 / 120.0), "health, equipped weapon and current mana travel with the player")
+	_check(arena.player_hp == 12.4 and arena.weapons.selected == BattleWeapons.Weapon.FLAME and is_equal_approx(arena.barriers.mana[0], 36.0 + 14.0 / 120.0), "health, equipped weapon and current mana travel with the player")
 	_check(is_equal_approx(arena.spells.ready[1] - arena.barriers.clock, 4.0 - 1.0 / 120.0) and is_equal_approx(arena.fire_at - arena.barriers.clock, 0.35 - 1.0 / 120.0), "spell and attack cooldowns do not reset when clocks differ")
 	_check(arena.battle.counts == Vector2i(0, 61) and arena.battle.cover.ruins.size() == BattleStage.MAP_B_COVER.size(), "entering Map B early does not create an allied army")
 	var old_clock: float = arena.battle.clock
@@ -2142,7 +2282,7 @@ func _test_stage_route(arena: Node2D) -> void:
 	arena._physics_process(1.0 / 120.0)
 	var second_members: Array = arena.battle.pursuit.members.keys()
 	_check(first_members.size() == 30 and first.pursuit.members.keys() == first_members and not second_members.is_empty() and not first_members.has(second_members[0]), "each map maintains its own pursuit roster and the inactive one stays frozen")
-	_check(arena.stage == BattleStage.Stage.MAP_B and first.clock == first_clock and soldier.position == soldier_position and soldier.hp == 45.0 and not first_bullets.visible, "arrival is inside the map and the inactive fight stays frozen")
+	_check(arena.stage == BattleStage.Stage.MAP_B and first.clock == first_clock and soldier.position == soldier_position and soldier.hp == 9.0 and not first_bullets.visible, "arrival is inside the map and the inactive fight stays frozen")
 	_cross_map_edge(arena)
 	_check(arena.battle == first and arena.bullets == first_bullets and first_bullets.visible and first.xp == 7.0, "return resumes the same battlefield and bullet simulation")
 	var remaining: float = arena.spells.ready[1] - arena.barriers.clock
@@ -2160,10 +2300,10 @@ func _test_stage_route(arena: Node2D) -> void:
 	_check(bonus_a == floori(6.0 * survivors / first.allied_deployed), "Map A records a survival bonus once on victory")
 	var second: BattalionBattle = arena.maps[1].battle
 	var enemy := second.squads[0].soldiers[0]
-	enemy.hp = 21.0
+	enemy.hp = 4.2
 	_cross_map_edge(arena)
 	_check(arena.battle == second and first.counts.x == 0 and second.counts.x == survivors and second.allied_deployed == survivors, "survivors move once into the existing Map B battlefield")
-	_check(enemy.hp == 21.0 and second.living_targets(0).any(func(target: CombatTarget) -> bool: return is_equal_approx(target.hp, survivor_health)), "transfer retains enemy state and surviving troop health")
+	_check(enemy.hp == 4.2 and second.living_targets(0).any(func(target: CombatTarget) -> bool: return is_equal_approx(target.hp, survivor_health)), "transfer retains enemy state and surviving troop health")
 	arena.field_boss = FieldBoss.new(Vector2(1800, 1000), 0)
 	arena.field_boss.hp = 0
 	arena._physics_process(1.0 / 120.0)
@@ -2190,7 +2330,7 @@ func _test_stage_route(arena: Node2D) -> void:
 	_check(not arena.pause_menu.visible and not paused, "confirming the retry restores gameplay")
 	_check(arena.battle != first and not arena.maps[0].cleared and arena.maps[1] == other and other.cleared and arena._practice, "Pause menu retry resets only the current map and marks the run as practice")
 	_stage_key(arena, KEY_R)
-	_check(arena.stage == BattleStage.Stage.MAP_A and arena.player_hp == 100.0 and arena.maps[1] == null and not arena._practice, "R starts a fresh run from Map A")
+	_check(arena.camp != null and arena.player_hp == 20.0 and arena.maps[0] == null and arena.maps[1] == null and not arena._practice, "R starts a fresh run at camp")
 	DirAccess.remove_absolute(arena.unlocks.path)
 	arena.unlocks = BattleUnlocks.new()
 
@@ -2266,21 +2406,23 @@ func _test_pursuit_mobile_fire(field: BulletField) -> void:
 	var dt := 1.0 / 120.0
 	var drawing_while_moving := false
 	var released := false
+	var mage_casting_while_moving := false
 	var mage_released := false
 	for tick in 360:
 		player += flight * dt
 		battle.advance(dt, field, player, null, 100.0, flight)
 		for member: PursuitDetachment.Member in battle.pursuit.members.values():
-			if member.order.role == BattalionBattle.Role.MAGE and member.unit.shot_flash_until > battle.clock:
-				mage_released = true
+			if member.order.role == BattalionBattle.Role.MAGE:
+				mage_casting_while_moving = mage_casting_while_moving or (member.unit.mobile_warning != null and member.unit.velocity.length() > 190.0)
+				mage_released = mage_released or member.unit.shot_flash_until > battle.clock
 			if member.order.role != BattalionBattle.Role.RANGED:
 				continue
-			if member.unit.mobile_warning != null and member.unit.velocity.length() > 120.0:
+			if member.unit.mobile_warning != null and member.unit.velocity.length() > 190.0:
 				drawing_while_moving = true
 			if member.unit.shot_flash_until > battle.clock:
 				released = true
 	_check(drawing_while_moving and released, "pursuit archers draw on the move and fire while the player flies continuously at full speed for three seconds")
-	_check(mage_released, "pursuit mages fire during the same continuous retreat")
+	_check(mage_casting_while_moving and mage_released, "pursuit mages maintain chase speed while casting and fire during the same continuous retreat")
 	field.clear()
 
 func _test_pursuit_extended_range(field: BulletField) -> void:
@@ -2319,7 +2461,7 @@ func _test_pursuit_extended_range(field: BulletField) -> void:
 				damage += field.advance(dt, clear_lane, PackedVector2Array([target, Vector2(500, 1500)]), false, PackedVector4Array(), BattalionBattle.FIELD).x
 				if damage > 0.0:
 					break
-			_check(is_equal_approx(damage, 10.0 if mage else 6.0), "pursuit shot reaches the retreating player and preserves its damage")
+			_check(is_equal_approx(damage, 2.0 if mage else 1.2), "pursuit shot reaches the retreating player and preserves its damage")
 			member.unit.pursuit_assigned = false
 			_check(SoldierFire.predict(member.unit, player, retreat, 0.12, mage, null) == null, "regular soldiers keep the original prediction limit")
 			break
@@ -2353,7 +2495,7 @@ func _test_pursuit_mobile_support(field: BulletField) -> void:
 			if soldier != mage and soldier != healer and soldier != wound:
 				soldier.hp = 0.0
 	wound.position = Vector2(2230, 1090)
-	wound.hp -= 40.0
+	wound.hp -= 8.0
 	healer.position = wound.position - Vector2.RIGHT * 130.0
 	mage.position = Vector2(2010, 1190)
 	var cleric_order := battle.squads[healer.squad_index]
@@ -2396,7 +2538,7 @@ func _test_pursuit_mobile_support(field: BulletField) -> void:
 	mage.position = Vector2(2200, 1120)
 	var origin := Vector2(1970, 1000)
 	var warning := VolleyWarning.new(0, origin, battle.clock, 1.0)
-	warning.add_ray(origin, Vector2.RIGHT * 730.0, 12.0)
+	warning.add_ray(origin, Vector2.RIGHT * 730.0, 2.4)
 	warning.released = true
 	var defenders: Array[CombatTarget] = [wound]
 	var forecast := battle.wards._crossings(battle, warning, defenders)
@@ -2580,7 +2722,7 @@ func _test_arcane_beam(arena: Node2D, field: BulletField) -> void:
 		beam.advance(0.010, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
 		_check(beam.impact_fx.size() == 1 and beam._contacts[0] == 1 and beam._contacts[1] == 1, "both beams terminate at contact while only one emits an impact")
 		beam.advance(0.089, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
-		_check(field.damage_by_body[1] == ArcaneBeam.DAMAGE_PER_TICK[rank], "overlapping rays inflict one hit per tick and wait for the next damage window")
+		_check(is_equal_approx(field.damage_by_body[1], ArcaneBeam.DAMAGE_PER_TICK[rank]), "overlapping rays inflict one hit per tick and wait for the next damage window")
 		for tick in range(1, ArcaneBeam.TICK_COUNTS[rank]):
 			beam.advance(0.010 + tick * ArcaneBeam.TICK_GAP, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
 			if rank == ArcaneBeam.PULSE or (rank == ArcaneBeam.FINAL and tick == 4):
@@ -2598,13 +2740,13 @@ func _test_arcane_beam(arena: Node2D, field: BulletField) -> void:
 			beam.advance(finished_at + 0.09, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
 			_check(not beam.origins.is_empty() and beam.impact_fx.is_empty(), "retraction persists without applying extra damage")
 		beam.advance(finished_at + fade_time + 0.001, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
-		_check(field.damage_by_body[1] == ArcaneBeam.DAMAGE_PER_TICK[rank] * ArcaneBeam.TICK_COUNTS[rank]
+		_check(is_equal_approx(field.damage_by_body[1], ArcaneBeam.DAMAGE_PER_TICK[rank] * ArcaneBeam.TICK_COUNTS[rank])
 			and field.damage_by_body[2] == 0.0 and beam.origins.is_empty(), "each beam rank stops at the first target and expires after its allotted damage ticks")
 
 	field.damage_by_body.fill(0.0)
 	barriers.cast_ward(1, Vector2(145, 0), Vector2.ZERO)
 	var wall := barriers.walls[0]
-	wall.hp = 14.0
+	wall.hp = 2.8
 	var staggered := PackedVector2Array([muzzle, Vector2(-150, 0)])
 	beam.start(2, Vector2.ZERO, target, staggered, 0.0, reach)
 	beam.advance(0.010, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
@@ -2614,13 +2756,13 @@ func _test_arcane_beam(arena: Node2D, field: BulletField) -> void:
 	_check(barriers.walls.is_empty() and beam._ticks[1] == 1 and field.damage_by_body[1] == 0.0,
 		"a slower ray in the same pulse stops at the recently broken ward")
 	beam.advance(0.090, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
-	_check(field.damage_by_body[1] == 14.0, "the next tick can reach the target after the ward has broken")
+	_check(is_equal_approx(field.damage_by_body[1], 2.8), "the next tick can reach the target after the ward has broken")
 
 	field.damage_by_body.fill(0.0)
 	battle.collision_units[1] = Vector4(1, -1, 0, BattalionBattle.SHIELD_REDUCTION)
 	beam.start(1, Vector2.ZERO, target, origins, 0.0, reach)
 	beam.advance(0.015, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
-	_check(is_equal_approx(field.damage_by_body[1], 11.0 * (1.0 - BattalionBattle.SHIELD_REDUCTION))
+	_check(is_equal_approx(field.damage_by_body[1], 2.2 * (1.0 - BattalionBattle.SHIELD_REDUCTION))
 		and field.damage_by_body[2] == 0.0, "the directional shield reduces beam damage and protects the unit behind it")
 
 	field.damage_by_body.fill(0.0)
@@ -2632,7 +2774,7 @@ func _test_arcane_beam(arena: Node2D, field: BulletField) -> void:
 		and beam._axes[0] == Vector2.RIGHT, "a single helix portal emits one straight ray from its center")
 	for time in [0.024, 0.104, 0.184]:
 		beam.advance(time, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
-	_check(field.damage_by_body == PackedFloat32Array([0, 51, 0, 0]), "the helix keeps a straight hit path and a shared three-tick cap")
+	_check(is_equal_approx(field.damage_by_body[1], 10.2) and field.damage_by_body[2] == 0.0 and field.damage_by_body[3] == 0.0, "the helix keeps a straight hit path and a shared three-tick cap")
 
 	var left := Vector2(64, -25)
 	var right := Vector2(64, 25)
@@ -2723,10 +2865,10 @@ func _test_arcane_beam_cadence(arena: Node2D, field: BulletField) -> void:
 	beams.fire(4, Vector2.ZERO, Vector2.RIGHT * 300.0, muzzle, 0.03, 760.0)
 	beams.fire(4, Vector2.ZERO, Vector2.DOWN * 300.0, muzzle, 0.03, 760.0)
 	beams.advance(0.046, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
-	_check(field.damage_by_body == PackedFloat32Array([0, 20, 20]) and beams.impact_fx.size() == 1,
+	_check(field.damage_by_body == PackedFloat32Array([0, 4, 4]) and beams.impact_fx.size() == 1,
 		"separate overlapping shots respect a shared target cooldown without blocking damage on other targets")
 	beams.advance(0.096, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
-	_check(field.damage_by_body == PackedFloat32Array([0, 40, 20]), "the target is eligible again after the shared tick delay")
+	_check(field.damage_by_body == PackedFloat32Array([0, 8, 4]), "the target is eligible again after the shared tick delay")
 
 
 func _test_arcane_ricochet(field: BulletField) -> void:
@@ -2833,14 +2975,14 @@ func _test_arcane_ricochet(field: BulletField) -> void:
 		weapons.beam.advance(barriers.clock, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
 		if field.damage_by_body[receiver_index] > previous:
 			relay_ticks += 1
-			_check(is_equal_approx(field.damage_by_body[receiver_index] - previous, 2.6), "each final relay tick shares the damage budget")
+			_check(is_equal_approx(field.damage_by_body[receiver_index] - previous, 0.52), "each final relay tick shares the damage budget")
 		beam_total += weapons.beam.chain_hits.size()
 		arrivals += weapons.beam.relay_arrivals.size()
 		for point in weapons.beam.relay_arrivals:
 			weapons.chain_fx.arrive(point, barriers.clock, true)
 		weapons.follow_chain(weapons.beam.chain_hits, true, battle, barriers, field)
-	_check(beam_total == 1 and relay_ticks == 5 and arrivals == 1 and is_equal_approx(field.damage_by_body[source_index], 100.0)
-		and is_equal_approx(field.damage_by_body[receiver_index], 13.0), "one final relay inherits five ticks and deals 13 total damage")
+	_check(beam_total == 1 and relay_ticks == 5 and arrivals == 1 and is_equal_approx(field.damage_by_body[source_index], 20.0)
+		and is_equal_approx(field.damage_by_body[receiver_index], 2.6), "one final relay inherits five ticks and deals 2.6 total damage")
 	_check(weapons.chain_fx._beam_departures.items.size() == 1 and weapons.chain_fx._departures.items.is_empty()
 		and weapons.chain_fx._arrivals.items.size() == 1 and weapons.chain_fx._arrivals.items[0].z == 1.0,
 		"a multi-tick beam triggers its distinct ricochet flash once per contact")
@@ -2861,9 +3003,9 @@ func _test_arcane_ricochet(field: BulletField) -> void:
 		beam_total += weapons.beam.chain_hits.size()
 		arrivals += weapons.beam.relay_arrivals.size()
 		weapons.follow_chain(weapons.beam.chain_hits, true, battle, barriers, field)
-	_check(beam_total == 8 and arrivals == 8 and is_equal_approx(field.damage_by_body[receiver_index], 8.0 * 13.0),
+	_check(beam_total == 8 and arrivals == 8 and is_equal_approx(field.damage_by_body[receiver_index], 8.0 * 2.6),
 		"eight rapidly fired beams each relay once despite the shared source damage cooldown")
-	_check(field.damage_by_body[source_index] < 8.0 * 100.0, "rapid relays preserve the original beam damage cooldown")
+	_check(field.damage_by_body[source_index] < 8.0 * 20.0, "rapid relays preserve the original beam damage cooldown")
 	field.clear()
 	for i in 8:
 		field.spawn(player, Vector2.RIGHT * 1200.0, 0, 20.0, 0.4, BattleWeapons.CHAIN_SOURCE_BOLT)
@@ -2924,7 +3066,7 @@ func _test_arcane_ricochet(field: BulletField) -> void:
 		field.impacts.clear()
 		weapons.beam.advance(barriers.clock, battle, barriers, field, 1.0, weapons.trace_arcane_beam)
 		weapons.follow_chain(weapons.beam.chain_hits, true, battle, barriers, field)
-	_check(is_equal_approx(field.damage_by_body[distant_index], 13.0), "a ricochet beam reaches the edge of the weapon's range with its original tick budget")
+	_check(is_equal_approx(field.damage_by_body[distant_index], 2.6), "a ricochet beam reaches the edge of the weapon's range with its original tick budget")
 
 	field.spawn(player, Vector2.RIGHT * 1200.0, 0, 20.0, 0.4, BattleWeapons.CHAIN_SOURCE_BOLT)
 	field.advance(0.10, barriers, battle.collision_positions, false, battle.collision_units, BattalionBattle.FIELD, BattalionBattle.FIELD,
@@ -2958,7 +3100,7 @@ func _test_arcane_shell(arena: Node2D) -> void:
 	var units := [source, neighbor, covered, newcomer]
 	var positions := [Vector2(1000, 500), Vector2(1000, 535), Vector2(1020, 462), Vector2(1140, 560)]
 	for i in units.size():
-		units[i].hp = 30.0
+		units[i].hp = 6.0
 		units[i].position = positions[i]
 	barriers.add_ruin(Vector2(930, 480), Vector2(1030, 480))
 	battle.collect_bodies(player)
@@ -2971,7 +3113,7 @@ func _test_arcane_shell(arena: Node2D) -> void:
 	field.advance(0.24, barriers, battle.collision_positions, false, battle.collision_units, BattalionBattle.FIELD, BattalionBattle.FIELD,
 		battle.collision_radii, null, Vector2.ZERO, Callable(), battle.collision_ids)
 	weapons.advance_shells(battle, barriers, field)
-	_check(field.shell_hits.size() == 1 and field.damage_by_body[source_id] == 10.0 and field.damage_by_body[neighbor_id] == 5.0
+	_check(field.shell_hits.size() == 1 and field.damage_by_body[source_id] == 2.0 and field.damage_by_body[neighbor_id] == 1.0
 		and field.damage_by_body[covered_id] == 0.0 and field.damage_by_body[newcomer_id] == 0.0,
 		"guidance and first shell blast apply direct and nearby damage while a wall shields the covered target")
 	battle.apply_arcane_sigil(field.arcane_direct_damage, null)
@@ -2986,8 +3128,8 @@ func _test_arcane_shell(arena: Node2D) -> void:
 	field.advance(0.01, barriers, battle.collision_positions, false, battle.collision_units, BattalionBattle.FIELD, BattalionBattle.FIELD,
 		battle.collision_radii, null, Vector2.ZERO, Callable(), battle.collision_ids)
 	weapons.advance_shells(battle, barriers, field)
-	_check(field.damage_by_body[newcomer_id] == 2.0 and field.damage_by_body[source_id] == 0.0
-		and field.damage_by_body[neighbor_id] == 2.0 and field.damage_by_body[covered_id] == 0.0 and weapons.shell.echoes.is_empty(),
+	_check(is_equal_approx(field.damage_by_body[newcomer_id], 0.4) and field.damage_by_body[source_id] == 0.0
+		and is_equal_approx(field.damage_by_body[neighbor_id], 0.4) and field.damage_by_body[covered_id] == 0.0 and weapons.shell.echoes.is_empty(),
 		"the second shell blast can rehit a neighbor, reach a newcomer, and still respects cover and the direct target exclusion")
 	neighbor.position = Vector2(1150, 500)
 	covered.hp = 0.0
@@ -3001,7 +3143,7 @@ func _test_arcane_shell(arena: Node2D) -> void:
 			battle.collision_radii, null, Vector2.ZERO, Callable(), battle.collision_ids)
 		weapons.advance_shells(battle, barriers, field)
 	_check(field.shell_hits.size() == 1 and int(field.shell_profiles[0].z) == ArcaneShell.RELAY_KIND + ArcaneShell.FINAL - 1
-		and is_equal_approx(field.damage_by_body[neighbor_id], 6.5) and is_zero_approx(field.arcane_direct_damage[neighbor_id]),
+		and is_equal_approx(field.damage_by_body[neighbor_id], 1.3) and is_zero_approx(field.arcane_direct_damage[neighbor_id]),
 		"the ricochet shell keeps its tier and damage factor and cannot apply direct-only sigil")
 	field.clear()
 	field.advance(0.01, barriers, battle.collision_positions, false, battle.collision_units, BattalionBattle.FIELD, BattalionBattle.FIELD)
@@ -3292,21 +3434,21 @@ func _test_external_healing(arena: Node2D) -> void:
 	var squad := battle.squads[14]
 	var player: CombatTarget = arena.player_target
 	player.position = Vector2(550, 500)
-	player.hp = 46.0
+	player.hp = 9.2
 	battle.player_target = player
 	var spells: BattleSpells = arena.spells
 	_check(spells.summon(Vector2(550, 570), 0.0, BattalionBattle.FIELD, battle.cover), "golem summons in the cleric fixture")
 	var old_golem := spells.golem_target
-	spells.hp = 180.0
+	spells.hp = 36.0
 	for index in squad.soldiers.size():
 		squad.soldiers[index].position = Vector2(435, 500 + index * 30)
 	var injured := squad.soldiers[2]
-	injured.hp = 8.0
+	injured.hp = 1.6
 	battle.clerics.advance(battle, squad)
 	_check(battle.clerics.reservations.has(player) and battle.clerics.reservations.has(old_golem) and battle.clerics.reservations.has(injured), "three separate clerics can treat player, golem and an injured cleric")
 	battle.clock = 0.9
 	battle.clerics.advance(battle, squad)
-	_check(arena.player_hp > 46.0 and spells.hp > 180.0 and injured.hp > 8.0, "healing reaches the authoritative HP for each target")
+	_check(arena.player_hp > 9.2 and spells.hp > 36.0 and injured.hp > 1.6, "healing reaches the authoritative HP for each target")
 	battle.release_player()
 	_check(not battle.clerics.reservations.has(player), "player departure detaches the heal reservation")
 	battle.advance(0.0, arena.bullets, player.position, null, player.hp, Vector2.ZERO, player)
@@ -3320,7 +3462,7 @@ func _test_external_healing(arena: Node2D) -> void:
 		soldier.heal_ready = 0.0
 		soldier.heal_plan_at = 0.0
 	player.hp = player.max_hp
-	injured.hp = 8.0
+	injured.hp = 1.6
 	for soldier in squad.soldiers:
 		if soldier != injured:
 			soldier.heal_ready = INF
@@ -3331,14 +3473,14 @@ func _test_external_healing(arena: Node2D) -> void:
 	var enemy_clerics := boss_battle.squads[15]
 	var boss := FieldBoss.new(Vector2(2500, 1500), 0.0)
 	boss.active = true
-	boss.hp = 3000.0
+	boss.hp = 600.0
 	boss_battle.boss_target = boss
 	for index in enemy_clerics.soldiers.size():
 		enemy_clerics.soldiers[index].position = Vector2(2420, 1500 + index * 20)
 	boss_battle.clerics.advance(boss_battle, enemy_clerics)
 	boss_battle.clock += 1.0
 	boss_battle.clerics.advance(boss_battle, enemy_clerics)
-	_check(boss.hp > 3000.0 and not boss_battle.living_targets(0).has(boss), "only same-team clerics can heal an active field boss")
+	_check(boss.hp > 600.0 and not boss_battle.living_targets(0).has(boss), "only same-team clerics can heal an active field boss")
 
 func _test_flight_dash(arena: Node2D) -> void:
 	_reset_royal_fixture(arena)
@@ -3348,7 +3490,7 @@ func _test_flight_dash(arena: Node2D) -> void:
 	arena.bullets.spawn(start + Vector2(52, 0), Vector2.LEFT * 300.0, 1, 9.0, 1.0)
 	for tick in 18:
 		arena._physics_process(0.01)
-	_check(is_equal_approx(arena.bodies[0].distance_to(start), 180.0) and arena.player_hp < 100.0, "dash reaches 180 px and can be hit when crossing a projectile")
+	_check(is_equal_approx(arena.bodies[0].distance_to(start), 180.0) and arena.player_hp < arena.player_target.max_hp, "dash reaches 180 px and can be hit when crossing a projectile")
 	_check(not arena.dash.try_start(Vector2.RIGHT, arena.bodies[0], arena.barriers.clock), "dash cannot be repeated while cooling down")
 	var remaining: float = arena.dash.ready_at - arena.barriers.clock
 	_cross_map_edge(arena)
@@ -3641,7 +3783,7 @@ func _test_knight_dodge(field: BulletField) -> void:
 		var away_player := Vector2(250, 230)
 		battle.clock = 1.0
 		knight._begin(BattleKnight.Attack.SLASH, start, Vector2.RIGHT, battle.clock)
-		field.spawn(start - Vector2.RIGHT * 97.0, Vector2.RIGHT * 720.0, 1 - team, 24.0, 1.0)
+		field.spawn(start - Vector2.RIGHT * 97.0, Vector2.RIGHT * 720.0, 1 - team, 4.8, 1.0)
 		var dt := 1.0 / 60.0
 		for i in 15:
 			battle.clock += dt
@@ -3653,12 +3795,12 @@ func _test_knight_dodge(field: BulletField) -> void:
 		var landing := unit.position
 		_check(is_equal_approx(knight.dodge.ready_at, knight.dodge.started_at + 2.0),
 			"the dodge starts a two second cooldown on successful evasions")
-		_check(knight.attack == BattleKnight.Attack.NONE and unit.hp == 480.0 and start.distance_to(landing) > 30.0
+		_check(knight.attack == BattleKnight.Attack.NONE and unit.hp == 96.0 and start.distance_to(landing) > 30.0
 			and start.distance_to(landing) <= KnightDodge.REACH, "both factions dodge the live projectile within 150px and interrupt attack windup")
 
 		field.clear()
 		var ready := knight.dodge.ready_at
-		field.spawn(landing - Vector2.RIGHT * 97.0, Vector2.RIGHT * 720.0, 1 - team, 24.0, 1.0)
+		field.spawn(landing - Vector2.RIGHT * 97.0, Vector2.RIGHT * 720.0, 1 - team, 4.8, 1.0)
 		for i in 15:
 			battle.clock += dt
 			knight.advance(battle, squad, dt, null, field)
@@ -3666,7 +3808,7 @@ func _test_knight_dodge(field: BulletField) -> void:
 			field.advance(dt, barriers, battle.collision_positions, false, battle.collision_units, battle.field,
 				battle.field, battle.collision_radii, null, away_player, Callable(), battle.collision_ids)
 			battle.apply_damage(field.damage_by_body, 0.0, away_player)
-		_check(unit.hp == 456.0 and knight.dodge.ready_at == ready, "a follow-up during cooldown can hit the knight")
+		_check(is_equal_approx(unit.hp, 91.2) and knight.dodge.ready_at == ready, "a follow-up during cooldown can hit the knight")
 
 		battle.clock = ready
 		field.clear()
@@ -3873,7 +4015,7 @@ func _test_battle_knights(arena: Node2D) -> void:
 		if tick == 119:
 			_check(battle.knights[0].soldiers[0].position.y < 1000 and battle.knights[1].soldiers[0].position.y > 1000, "knights approach by opposite flanks")
 	for squad in battle.knights:
-		_check(squad.soldiers[0].max_hp == 480.0 and squad.soldiers[0].hp > 0.0 and squad.knight.last_swing != BattleKnight.Attack.NONE, "each knight reaches the enemy rear and survives its first attacks")
+		_check(squad.soldiers[0].max_hp == 96.0 and squad.soldiers[0].hp > 0.0 and squad.knight.last_swing != BattleKnight.Attack.NONE, "each knight reaches the enemy rear and survives its first attacks")
 
 	_reset_royal_fixture(arena)
 	battle = arena.battle
@@ -3896,14 +4038,14 @@ func _test_battle_knights(arena: Node2D) -> void:
 	var first_sweep := knight.attack_resolves
 	battle.clock = knight.swing_end()
 	knight.advance(battle, enemy, 0.0, null)
-	_check(exposed[0].hp == 9.0 and exposed[1].hp == 9.0 and exposed[2].hp == 43.0, "whirl hits each remaining enemy once and misses the escaping soldier")
+	_check(is_equal_approx(exposed[0].hp, 1.8) and is_equal_approx(exposed[1].hp, 1.8) and exposed[2].hp == 8.6, "whirl hits each remaining enemy once and misses the escaping soldier")
 	_check(is_equal_approx(knight.whirl_ready, first_sweep + 8.0), "successful whirl starts the eight-second cooldown")
 	knight._begin(BattleKnight.Attack.WHIRL, unit.position, Vector2.RIGHT, battle.clock)
 	battle.collect_bodies(arena.bodies[0])
 	battle.hit_lightning(battle._body_owners.find(unit) + 1, battle.clock)
 	battle.clock += 0.70
 	knight.advance(battle, enemy, 0.0, null)
-	_check(knight.attack == BattleKnight.Attack.NONE and exposed[0].hp == 9.0, "lightning cancels a knight's pending attack")
+	_check(knight.attack == BattleKnight.Attack.NONE and is_equal_approx(exposed[0].hp, 1.8), "lightning cancels a knight's pending attack")
 	battle.clock = unit.stun_until
 	knight.advance(battle, enemy, 0.0, null)
 	_check(knight.attack == BattleKnight.Attack.SLASH, "enemy knight resumes attacking when the 1.4 second stun ends")
@@ -3937,13 +4079,13 @@ func _test_knight_short_route() -> void:
 	var guards := battle.squads[7]
 	for i in 6:
 		guards.soldiers[i].position = Vector2(1600, 1290 + i * 48)
-		guards.soldiers[i].hp = 72.0
+		guards.soldiers[i].hp = 14.4
 	var rear := battle.squads[9]
 	var nearby := rear.soldiers[0]
 	nearby.position = Vector2(1688, 1250)
-	nearby.hp = 43.0
+	nearby.hp = 8.6
 	rear.soldiers[1].position = Vector2(1810, 1250)
-	rear.soldiers[1].hp = 43.0
+	rear.soldiers[1].hp = 8.6
 	var defenders := knight._living_guards(battle, 0)
 	knight._plan_engagement(battle, squad, unit, defenders)
 	_check(knight.target == nearby and not knight.flank_path.is_empty(), "knight picks the nearest reachable unshielded target")
@@ -4127,7 +4269,7 @@ func _test_boss_projectile_damage(field: BulletField) -> void:
 			var multiplier := 0.18 if defense == "front" else 1.0
 			_check(is_equal_approx(damage, expected * multiplier), "boss projectile uses base damage and standard directional shield: %s / %s" % [pattern, defense])
 			if defense == "front":
-				_check(72.0 - damage > 0.0, "healthy shield survives the boss volley")
+				_check(14.4 - damage > 0.0, "healthy shield survives the boss volley")
 	field.clear()
 
 func _test_common_boss_charge() -> void:
@@ -4147,7 +4289,7 @@ func _test_common_boss_charge() -> void:
 	spells.hp = BattleSpells.GOLEM_HP
 	battle.collect_bodies(player, boss)
 	battle.apply_charge(boss, player)
-	_check(soldier.max_hp - soldier.hp == FieldBoss.CHARGE_DAMAGE and BattleSpells.GOLEM_HP - spells.hp == FieldBoss.CHARGE_DAMAGE and battle.charge_damage == FieldBoss.CHARGE_DAMAGE, "one charge damage applies to player, shield soldier and golem")
+	_check(is_equal_approx(soldier.max_hp - soldier.hp, FieldBoss.CHARGE_DAMAGE) and is_equal_approx(BattleSpells.GOLEM_HP - spells.hp, FieldBoss.CHARGE_DAMAGE) and battle.charge_damage == FieldBoss.CHARGE_DAMAGE, "one charge damage applies to player, shield soldier and golem")
 	boss.hit_lightning(1.0)
 	_check(not boss.dashing and not boss.dash_path_active and is_equal_approx(boss.stun_until - 1.0, BattleSpells.LIGHTNING_STUN), "boss takes the same lightning stun during a charge")
 
@@ -4191,7 +4333,7 @@ func _test_individual_wards(field: BulletField) -> void:
 		if case == "player_wall":
 			var guard := PackedVector2Array([impact + Vector2(-145, -110), impact + Vector2(-145, 110)])
 			_check(battle.cover.barriers.place_path(guard, BattalionBattle.FIELD), "player covers the scheduled lane")
-			battle.cover.barriers.walls[-1].hp = 200.0
+			battle.cover.barriers.walls[-1].hp = 40.0
 		boss._release(field)
 		battle.collect_bodies(Vector2(750, 1800))
 		var damage := _advance_ward_fixture(field, battle, 0.1, 0.49)
@@ -4320,10 +4462,10 @@ func _test_wards_protect_combatants(field: BulletField) -> void:
 		var origin := impact - Vector2.RIGHT * 450.0
 		var velocity := Vector2.RIGHT * 760.0
 		var warning := VolleyWarning.new(1, origin, 0.0, 1.0)
-		warning.add_ray(origin, velocity, 12.0)
+		warning.add_ray(origin, velocity, 2.4)
 		warning.released = true
 		battle.wards.watch(warning)
-		battle.wards.advance(battle, player, 100.0)
+		battle.wards.advance(battle, player, CombatTarget.PLAYER_STARTING_HP)
 		_check(not mage.ward_points.is_empty(), "%s alone is a ward candidate" % kind)
 		if kind == "knight" and not mage.ward_points.is_empty():
 			var direct_center := impact - Vector2.RIGHT * (42.0 + WardPlanner.WALL_DEPTH)
@@ -4341,11 +4483,11 @@ func _test_wards_protect_combatants(field: BulletField) -> void:
 		elif kind == "golem":
 			target_index = battle.golem_body
 		var damage := 0.0
-		field.spawn(origin, velocity, 1, 12.0, 1.0)
+		field.spawn(origin, velocity, 1, 2.4, 1.0)
 		for frame in 96:
 			battle.clock += 1.0 / 120.0
 			battle.cover.barriers.clock = battle.clock
-			battle.wards.advance(battle, player, 100.0)
+			battle.wards.advance(battle, player, CombatTarget.PLAYER_STARTING_HP)
 			field.advance(1.0 / 120.0, battle.cover.barriers, battle.collision_positions, false, battle.collision_units, BattalionBattle.FIELD)
 			battle.wards.observe_impacts(field.impacts, battle.collision_units, battle.clock, 1.0 / 120.0)
 			damage += field.damage_by_body[target_index]
@@ -4402,7 +4544,7 @@ func _test_wards_prioritize_both_outer_lanes(field: BulletField) -> void:
 	field.clear()
 
 func _test_ward_forecasts_remaining_wall_health(field: BulletField) -> void:
-	for remaining_hp in [4.0, 96.0]:
+	for remaining_hp in [0.8, 19.2]:
 		field.clear()
 		var battle := BattalionBattle.new()
 		battle.setup(false)
@@ -4420,12 +4562,12 @@ func _test_ward_forecasts_remaining_wall_health(field: BulletField) -> void:
 		var warning := VolleyWarning.new(1, Vector2(1000, 1510), 0.0, 1.0)
 		var glancing_origin := Vector2(1000, 1570)
 		var aimed_origin := warning.source
-		warning.add_ray(glancing_origin, Vector2.RIGHT * 1200.0, 8.0)
-		warning.add_ray(aimed_origin, Vector2.RIGHT * 930.0, 8.0)
+		warning.add_ray(glancing_origin, Vector2.RIGHT * 1200.0, 1.6)
+		warning.add_ray(aimed_origin, Vector2.RIGHT * 930.0, 1.6)
 		warning.released = true
 		battle.wards.watch(warning)
 		battle.wards.advance(battle)
-		var needs_reinforcement: bool = remaining_hp == 4.0
+		var needs_reinforcement: bool = remaining_hp == 0.8
 		_check((not mage.ward_points.is_empty()) == needs_reinforcement and old_wall.hp == remaining_hp, "the planner budgets existing wall HP without mutating it, including a grazing shot")
 		if not needs_reinforcement:
 			_check(mage.ward_status == WardPlanner.Status.COVERED, "tooltip distinguishes an already protected lane")

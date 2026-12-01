@@ -3,7 +3,7 @@ extends RefCounted
 
 const HEAL_WINDUP := 0.6
 const HEAL_COOLDOWN := 3.0
-const HEAL_PER_SECOND := 18.0
+const HEAL_PER_SECOND := 3.6
 const HEAL_APPROACH_TIMEOUT := 5.0
 const HEAL_NEARBY_SEARCH := 365.0
 const HEAL_RANGE := 405.0

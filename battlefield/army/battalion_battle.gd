@@ -214,7 +214,8 @@ func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpel
 	if not stress:
 		cover = FormationCover.new(system if system != null else BarrierSystem.new(), false, _map_b, _opening)
 	if _opening:
-		_add_squad(0, Role.SKELETON, Vector2(780, 720), Vector2.ZERO, 10)
+		if _local_allies:
+			_add_squad(0, Role.SKELETON, BattleStage.MAP_A_ALLY_START, Vector2.ZERO, BaseCamp.ARMY_SIZE)
 		_add_squad(1, Role.SHIELD, Vector2(1160, 720), Vector2.ZERO, 2)
 		_add_squad(1, Role.RANGED, Vector2(1280, 720), Vector2.ZERO, 2)
 		_add_squad(1, Role.MAGE, Vector2(1370, 650), Vector2.ZERO, 1)
@@ -306,7 +307,7 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 		if role == Role.SKELETON:
 			soldier.skeleton = SkeletonInfantry.new()
 			soldier.skeleton.facing = squad.facing
-		soldier.max_hp = [72.0, 43.0, 38.0, 38.0, BattleKnight.MAX_HP, BattleSentry.MAX_HP, SkeletonInfantry.MAX_HP][role]
+		soldier.max_hp = [14.4, 8.6, 7.6, 7.6, BattleKnight.MAX_HP, BattleSentry.MAX_HP, SkeletonInfantry.MAX_HP][role]
 		soldier.hp = soldier.max_hp
 		squad.soldiers.append(soldier)
 		if squad.knight != null:
@@ -320,7 +321,35 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 	if team == 0:
 		allied_deployed += size
 
-func send_survivors(destination_entry: Vector2) -> Array[SurvivorSquad]:
+func setup_camp(with_army := true) -> void:
+	field = BaseCamp.FIELD
+	if with_army:
+		_add_squad(0, Role.SKELETON, BaseCamp.ARMY_POST, Vector2.ZERO, BaseCamp.ARMY_SIZE)
+
+func restore_camp_roster() -> bool:
+	var changed := false
+	counts.x = 0
+	for squad in squads:
+		if squad.team != 0:
+			continue
+		for soldier in squad.soldiers:
+			changed = changed or not soldier.active or soldier.hp < soldier.max_hp
+			if soldier.hp <= 0.0 or not soldier.active:
+				soldier.velocity = Vector2.ZERO
+				soldier.previous = soldier.position
+				soldier.last_damage_at = -INF
+				if soldier.skeleton != null:
+					var facing := soldier.skeleton.facing
+					soldier.skeleton = SkeletonInfantry.new()
+					soldier.skeleton.facing = facing
+			soldier.hp = soldier.max_hp
+			soldier.active = true
+		squad.count = squad.soldiers.size()
+		counts.x += squad.count
+	_rising.clear()
+	return changed
+
+func send_survivors(destination_entry: Vector2, source_anchor := Vector2.INF) -> Array[SurvivorSquad]:
 	resurrection_sealed = true
 	var roster: Array[SurvivorSquad] = []
 	for squad in squads:
@@ -329,7 +358,7 @@ func send_survivors(destination_entry: Vector2) -> Array[SurvivorSquad]:
 		var group := SurvivorSquad.new()
 		group.role = squad.role
 		var lead := 280.0 if _opening else clampf(squad.home.x - 780.0, 170.0, 470.0)
-		group.entry = destination_entry + Vector2(lead, squad.home.y - field.get_center().y)
+		group.entry = destination_entry + (squad.home - source_anchor if source_anchor.is_finite() else Vector2(lead, squad.home.y - field.get_center().y))
 		for soldier in squad.soldiers:
 			if soldier.hp > 0.0 and (soldier.active or _rising.has(soldier)):
 				group.health.append(soldier.hp)
@@ -363,7 +392,7 @@ func _add_sentry(protected_squad: Squad, offset: Vector2) -> void:
 	sentries.append(squad)
 	rear_safety.register(squad.sentry.emit_close_pressure.bind(squad.soldiers[0]))
 
-func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss = null, player_hp := 100.0, player_velocity := Vector2.ZERO, player_body: CombatTarget = null) -> void:
+func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss = null, player_hp := CombatTarget.PLAYER_STARTING_HP, player_velocity := Vector2.ZERO, player_body: CombatTarget = null) -> void:
 	clock += delta
 	_finish_resurrections()
 	_player_velocity = player_velocity
@@ -866,7 +895,7 @@ func apply_damage(hits: PackedFloat32Array, absorbed: float, player: Vector2,
 		return
 	if golem_body >= 0:
 		spells.golem_target.take_damage(hits[golem_body], clock)
-	xp += absorbed * 0.08
+	xp += absorbed * 0.4
 	for i in _body_owners.size():
 		if hits[i + 1] <= 0.0:
 			continue

@@ -5,6 +5,11 @@ const HIT_DISPLAY_TIME := 1.5
 const WOUNDED_INK := Color("#ffb45e")
 const CRITICAL_INK := Color("#ff6961")
 
+static func format_amount(amount: float) -> String:
+	if amount > 0.0 and amount < 0.1:
+		return "<0.1"
+	return ("%.1f" % amount).trim_suffix(".0")
+
 static func is_visible(target: CombatTarget, clock: float) -> bool:
 	return target.active and target.hp > 0.0 and target.hp < target.max_hp and (
 		target.hp <= target.max_hp * 0.5 or clock - target.last_damage_at < HIT_DISPLAY_TIME)

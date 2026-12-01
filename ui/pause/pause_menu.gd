@@ -32,6 +32,7 @@ var _confirm := Button.new()
 var _back := Button.new()
 var _controls := Button.new()
 var _control_grid := GridContainer.new()
+var _upgrade_control: Label
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
@@ -88,6 +89,8 @@ func _ready() -> void:
 		for cell in row.size():
 			var label := Label.new()
 			label.text = row[cell]
+			if cell == 0 and row[0] == "Tab":
+				_upgrade_control = label
 			label.add_theme_font_size_override("font_size", 19)
 			label.add_theme_color_override("font_color", Color("#decaff") if cell == 0 else Color("#e0e8f6"))
 			_control_grid.add_child(label)
@@ -108,16 +111,17 @@ func _ready() -> void:
 	_back.pressed.connect(_back_to_menu)
 	hide()
 
-func open(can_restart: bool, campaign: bool) -> void:
+func open(can_restart: bool, campaign: bool, altar_upgrades := false) -> void:
 	_can_restart = can_restart
 	_campaign = campaign
+	_upgrade_control.text = "제단에서 G" if altar_upgrades else "Tab"
 	show()
 	_show_main()
 
 func _show_main() -> void:
 	_action = Action.NONE
 	_title.text = "일시정지"
-	_detail.text = "ESC를 눌러 전투로 돌아가기"
+	_detail.text = "ESC를 눌러 돌아가기"
 	_detail.show()
 	_control_grid.hide()
 	_resume.show()

@@ -19,7 +19,7 @@ const FINAL_RETRACTION_TIME := 0.10
 const FINAL_CORE := Color("#fff3d5")
 const FINAL_FLASH_CORE := Color("#fff9ef")
 const HALF_WIDTHS := [0.0, 6.0, 11.0, 15.0, 23.0]
-const DAMAGE_PER_TICK := [0.0, 11.0, 14.0, 17.0, 20.0]
+const DAMAGE_PER_TICK := [0.0, 2.2, 2.8, 3.4, 4.0]
 const TICK_COUNTS := [0, 1, 2, 3, 5]
 
 var origins := PackedVector2Array()

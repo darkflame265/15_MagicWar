@@ -49,7 +49,7 @@ var _golem: CombatTarget
 var _player_velocity := Vector2.ZERO
 
 func _init() -> void:
-	_player.max_hp = 100.0
+	_player.max_hp = CombatTarget.PLAYER_STARTING_HP
 
 func watch(warning: VolleyWarning) -> void:
 	if warning not in warnings:
@@ -112,6 +112,8 @@ func advance(battle: BattalionBattle, player := Vector2.ZERO, player_hp := 0.0) 
 	var clock := battle.clock
 	_player.position = player
 	_player.hp = player_hp
+	if battle.player_target != null:
+		_player.max_hp = battle.player_target.max_hp
 	_player_velocity = battle._player_velocity
 	_golem = battle.spells.golem_target if battle.spells != null else null
 	for wall in battle.cover.barriers.walls:
@@ -408,7 +410,7 @@ func _uncovered(paths: Array[Crossing], walls: Array[BarrierSystem.Wall], team: 
 		if blocked.has(hit.crossing) or remaining_hp[hit.wall] <= 0.0:
 			continue
 		blocked[hit.crossing] = true
-		remaining_hp[hit.wall] -= hit.crossing.power
+		remaining_hp[hit.wall] = CombatTarget.health_after_hit(remaining_hp[hit.wall], hit.crossing.power)
 	var remaining: Array[Crossing] = []
 	for path in paths:
 		if not blocked.has(path):
@@ -435,7 +437,7 @@ func _score(threats: Array[Crossing], points: PackedVector2Array, deploy_at: flo
 				placement.lane_hits += 1
 				if crossing.depth <= outer_limit:
 					placement.outer_hits += 1
-		hp -= crossing.power
+		hp = CombatTarget.health_after_hit(hp, crossing.power)
 		if hp <= 0.0:
 			break
 	for victim: CombatTarget in blocked_damage:
