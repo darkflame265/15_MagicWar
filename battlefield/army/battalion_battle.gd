@@ -33,17 +33,18 @@ const VICTORY_SETTLE_REACH := 105.0
 const VICTORY_GUARD_REACH := 270.0
 const VICTORY_SETTLE_SPEED := 92.0
 const VICTORY_SETTLE_ACCEL := 440.0
-enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, SENTRY }
+enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, SENTRY, SKELETON }
 
 enum State { ADVANCE, AIM, FIRE, FALL_BACK, WATCH }
 
 class Soldier extends CombatTarget:
 	var field_role: Role
+	var skeleton: SkeletonInfantry
 	var personal_target: WeakRef
 	var personal_plan_at := 0.0
 	var personal_goal := Vector2.INF
 	var personal_fallback := Vector2.INF
-	var personal_retreat_start := Vector2.INF
+	var personal_fallback_until := -INF
 	var guard_threat_facing := Vector2.ZERO
 	var squad_index := -1
 	var cleric_heal_at := -10.0
@@ -198,13 +199,30 @@ var golem_body := -1
 var _map_b := false
 var _local_allies := true
 
-func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpells = null, map_b := false, local_allies := true) -> void:
+var field := FIELD
+var _opening := false
+var resurrection_sealed := false
+var _rising: Array[Soldier] = []
+
+func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpells = null, map_b := false, local_allies := true, opening := false) -> void:
 	spells = battle_spells
 	_map_b = map_b and not stress
 	_local_allies = local_allies
-	if not stress:
-		cover = FormationCover.new(system if system != null else BarrierSystem.new(), false, _map_b)
 	_stress = stress
+	_opening = opening and not stress and not map_b
+	field = BattleStage.MAP_A_FIELD if _opening else FIELD
+	if not stress:
+		cover = FormationCover.new(system if system != null else BarrierSystem.new(), false, _map_b, _opening)
+	if _opening:
+		_add_squad(0, Role.SKELETON, Vector2(780, 720), Vector2.ZERO, 10)
+		_add_squad(1, Role.SHIELD, Vector2(1160, 720), Vector2.ZERO, 2)
+		_add_squad(1, Role.RANGED, Vector2(1280, 720), Vector2.ZERO, 2)
+		_add_squad(1, Role.MAGE, Vector2(1370, 650), Vector2.ZERO, 1)
+		_add_squad(1, Role.CLERIC, Vector2(1370, 790), Vector2.ZERO, 1)
+		_add_squad(1, Role.KNIGHT, Vector2(1090, 950), Vector2.ZERO, 1)
+		for squad in squads:
+			_pair(squad)
+		return
 	var enemy_mages: Squad
 	for team in 2:
 		if team == 0 and not _local_allies:
@@ -212,7 +230,7 @@ func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpel
 		var direction := 1.0 if team == 0 else -1.0
 		var origin := 1200.0 if team == 0 else 2000.0
 		if _map_b:
-			origin = 1280.0 if team == 0 else 1920.0
+			origin = 1280.0 if team == 0 else 1840.0
 		if stress:
 			for index in 25:
 				var lane := index % 5
@@ -275,7 +293,7 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 		if not _stress and role == Role.SHIELD:
 			soldier.slot = Vector2(0, (index - (size - 1) * 0.5) * SHIELD_SLOT_SPACING)
 			soldier.guard_facing = squad.facing
-		if role == Role.CLERIC:
+		if role == Role.CLERIC and size > 1:
 			var slots := [Vector2(19, 0), Vector2(-17, 24), Vector2(-17, -24)]
 			soldier.slot = slots[index]
 		soldier.position = center + _slot_offset(squad, soldier)
@@ -285,11 +303,16 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 			soldier.hit_radius = SHIELD_HIT_RADIUS
 		elif role == Role.KNIGHT:
 			soldier.hit_radius = BattleKnight.HIT_RADIUS
-		soldier.max_hp = [72.0, 43.0, 38.0, 38.0, BattleKnight.MAX_HP, BattleSentry.MAX_HP][role]
+		if role == Role.SKELETON:
+			soldier.skeleton = SkeletonInfantry.new()
+			soldier.skeleton.facing = squad.facing
+		soldier.max_hp = [72.0, 43.0, 38.0, 38.0, BattleKnight.MAX_HP, BattleSentry.MAX_HP, SkeletonInfantry.MAX_HP][role]
 		soldier.hp = soldier.max_hp
 		squad.soldiers.append(soldier)
 		if squad.knight != null:
 			rear_safety.register(squad.knight.emit_close_pressure.bind(soldier))
+		if soldier.skeleton != null:
+			rear_safety.register(SkeletonInfantry.emit_close_pressure.bind(soldier))
 	squad.next_plan = clock + (squads.size() % 5) * 0.035
 	squad.count = size
 	squads.append(squad)
@@ -297,16 +320,18 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 	if team == 0:
 		allied_deployed += size
 
-func send_survivors() -> Array[SurvivorSquad]:
+func send_survivors(destination_entry: Vector2) -> Array[SurvivorSquad]:
+	resurrection_sealed = true
 	var roster: Array[SurvivorSquad] = []
 	for squad in squads:
 		if squad.team != 0 or squad.count == 0:
 			continue
 		var group := SurvivorSquad.new()
 		group.role = squad.role
-		group.entry = Vector2(clampf(squad.home.x - 580.0, 370.0, 670.0), squad.home.y)
+		var lead := 280.0 if _opening else clampf(squad.home.x - 780.0, 170.0, 470.0)
+		group.entry = destination_entry + Vector2(lead, squad.home.y - field.get_center().y)
 		for soldier in squad.soldiers:
-			if soldier.hp > 0.0 and soldier.active:
+			if soldier.hp > 0.0 and (soldier.active or _rising.has(soldier)):
 				group.health.append(soldier.hp)
 				soldier.hp = 0.0
 				soldier.active = false
@@ -314,6 +339,7 @@ func send_survivors() -> Array[SurvivorSquad]:
 			roster.append(group)
 		squad.count = 0
 	counts.x = 0
+	_rising.clear()
 	_victory_posts.clear()
 	return roster
 
@@ -339,6 +365,7 @@ func _add_sentry(protected_squad: Squad, offset: Vector2) -> void:
 
 func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss = null, player_hp := 100.0, player_velocity := Vector2.ZERO, player_body: CombatTarget = null) -> void:
 	clock += delta
+	_finish_resurrections()
 	_player_velocity = player_velocity
 	player_target = player_body
 	boss_target = boss
@@ -377,7 +404,7 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		if order.count <= 0:
 			continue
 		if order.knight != null:
-			order.knight.advance(self, order, delta, boss)
+			order.knight.advance(self, order, delta, boss, bullets)
 			continue
 		if order.sentry != null:
 			continue
@@ -389,7 +416,10 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 				_move_soldier(order, soldier, delta, boss)
 			continue
 		for soldier in order.soldiers:
-			individual.advance(self, order, soldier, delta, bullets)
+			if soldier.skeleton != null:
+				soldier.skeleton.advance(self, soldier, delta)
+			else:
+				individual.advance(self, order, soldier, delta, bullets)
 		order.center = _live_center(order)
 	if not _stress:
 		if boss != null:
@@ -479,6 +509,8 @@ func _sentry_lured(order: Squad) -> bool:
 	return _rear_lure == order
 
 func _update_reinforcements() -> void:
+	if _opening:
+		return
 	if clock >= (15.0 if _map_b else 23.0) and _reinforcements.y == 0:
 		_reinforcements.y = 1
 		_add_squad(1, Role.RANGED, Vector2(2050, 550) if _map_b else Vector2(3000, 570), Vector2(1210, 550) if _map_b else Vector2(1860, 570))
@@ -513,6 +545,7 @@ func finish_battle() -> void:
 
 func advance_victory(delta: float) -> void:
 	clock += delta
+	_finish_resurrections()
 	var finish := VICTORY_BRAKE_TIME + VICTORY_SETTLE_TIME
 	if _victory_elapsed >= finish:
 		return
@@ -527,7 +560,7 @@ func advance_victory(delta: float) -> void:
 			if squad.team != 0:
 				continue
 			for soldier in squad.soldiers:
-				if soldier.hp > 0.0:
+				if soldier.hp > 0.0 and soldier.active:
 					soldier.velocity *= damping
 					_move_victory_soldier(soldier, brake_delta)
 		if _victory_elapsed < VICTORY_BRAKE_TIME:
@@ -573,7 +606,7 @@ func _plan_victory_posts() -> void:
 			if roster.team != 0:
 				continue
 			for soldier in roster.soldiers:
-				if soldier.hp <= 0.0:
+				if soldier.hp <= 0.0 or not soldier.active:
 					continue
 				var post := individual.settle_position(self, soldier)
 				var nearby := soldier.position + (post - soldier.position).limit_length(VICTORY_SETTLE_REACH)
@@ -709,6 +742,59 @@ func _rear_support_ready(guard: Squad, toward: Vector2) -> bool:
 			return true
 	return false
 
+func has_grave(soldier: Soldier) -> bool:
+	return not resurrection_sealed and soldier.team == 0 and soldier.skeleton != null and soldier.active and (
+		soldier.hp <= 0.0 and is_finite(soldier.last_damage_at) and clock >= soldier.last_damage_at + SkeletonInfantry.FALL_TIME)
+
+func resurrection_plan(center: Vector2, occupied: PackedVector3Array) -> Dictionary[Soldier, Vector2]:
+	var plan: Dictionary[Soldier, Vector2] = {}
+	if resurrection_sealed:
+		return plan
+	for squad in squads:
+		if squad.team != 0 or squad.role != Role.SKELETON:
+			continue
+		for soldier in squad.soldiers:
+			if not has_grave(soldier) or center.distance_squared_to(soldier.position) > BattleSpells.REVIVE_RADIUS ** 2:
+				continue
+			var landing := BattleSpells.nearby_landing(soldier.position, occupied, field, cover, soldier.hit_radius)
+			if landing.is_finite():
+				plan[soldier] = landing
+				occupied.append(Vector3(landing.x, landing.y, soldier.hit_radius))
+	return plan
+
+func resurrect(soldier: Soldier, landing: Vector2) -> bool:
+	if not has_grave(soldier):
+		return false
+	var facing := soldier.skeleton.facing
+	soldier.skeleton = SkeletonInfantry.new()
+	soldier.skeleton.facing = facing
+	soldier.skeleton.rise_until = clock + SkeletonInfantry.RISE_TIME
+	soldier.position = landing
+	soldier.previous = landing
+	soldier.velocity = Vector2.ZERO
+	soldier.hp = soldier.max_hp
+	soldier.active = false
+	soldier.last_damage_at = -INF
+	soldier.danger_until = -INF
+	soldier.slowed_until = -INF
+	soldier._burst_start = -INF
+	soldier._burst_loss = 0.0
+	soldier.stun_until = 0.0
+	soldier.blink_until = 0.0
+	soldier.hit_at = -INF
+	soldier.support = SupportStatus.new()
+	_rising.append(soldier)
+	squads[soldier.squad_index].count += 1
+	counts.x += 1
+	return true
+
+func _finish_resurrections() -> void:
+	for i in range(_rising.size() - 1, -1, -1):
+		var soldier := _rising[i]
+		if clock >= soldier.skeleton.rise_until:
+			soldier.active = true
+			_rising.remove_at(i)
+
 func collect_bodies(player: Vector2, boss: FieldBoss = null) -> void:
 	collision_positions = PackedVector2Array([player])
 	collision_units = PackedVector4Array([Vector4.ZERO])
@@ -720,7 +806,7 @@ func collect_bodies(player: Vector2, boss: FieldBoss = null) -> void:
 	_body_teams.clear()
 	for squad in squads:
 		for soldier in squad.soldiers:
-			if soldier.hp <= 0.0:
+			if soldier.hp <= 0.0 or not soldier.active:
 				continue
 			collision_positions.append(soldier.position)
 			collision_ids.append(soldier.get_instance_id())
@@ -762,6 +848,17 @@ func apply_charge(boss: FieldBoss, player: Vector2) -> void:
 	if boss.charge_hits(player, 0):
 		charge_direction = boss.aim
 		charge_damage += FieldBoss.CHARGE_DAMAGE
+
+func apply_arcane_sigil(direct: PackedFloat32Array, boss: FieldBoss) -> void:
+	for i in _body_owners.size():
+		if i + 1 >= direct.size() or direct[i + 1] <= 0.0:
+			continue
+		var soldier := _body_owners[i]
+		var shield := soldier.support.shield if soldier.support.shielded(clock) else 0.0
+		if soldier.team == 1 and soldier.hp > 0.0 and direct[i + 1] > shield:
+			soldier.apply_arcane_slow(clock)
+	if boss != null and boss_body >= 0 and boss_body < direct.size() and direct[boss_body] > 0.0:
+		boss.apply_arcane_slow(clock)
 
 func apply_damage(hits: PackedFloat32Array, absorbed: float, player: Vector2,
 		player_hits := PackedFloat32Array(), report_player_hit := Callable()) -> void:
@@ -809,7 +906,7 @@ func apply_damage(hits: PackedFloat32Array, absorbed: float, player: Vector2,
 				_shield_squads += 1
 
 func _pair(squad: Squad) -> void:
-	if squad.role == Role.SHIELD or squad.role == Role.KNIGHT or squad.role == Role.SENTRY:
+	if squad.role in [Role.SHIELD, Role.KNIGHT, Role.SENTRY, Role.SKELETON]:
 		return
 	if _broken_line[squad.team]:
 		squad.escort = -1
@@ -1304,8 +1401,7 @@ func _refresh_rear_pressure() -> void:
 			if soldier.close_hazard == Vector2.INF:
 				continue
 			soldier.close_escape_until = clock + RearSafety.REJOIN_DELAY
-			soldier.close_goal = rear_safety.retreat(self, squad, soldier.position, soldier.close_hazard)
-			soldier.close_action_blocked = soldier.close_action_blocked or soldier.close_goal == soldier.position
+			soldier.close_goal = rear_safety.retreat(self, squad, soldier.position, soldier.close_hazard, Callable(), soldier.travel.avoid_point(clock))
 			soldier.aim_lock_until = -INF
 			if soldier.mobile_warning == null:
 				soldier.response_fire_at = clock
@@ -1324,18 +1420,18 @@ func _refresh_rear_pressure() -> void:
 			for shot in squad.player_aim.shots:
 				SoldierFire.warn(squad.volley_warning, shot, squad.role == Role.MAGE, clock)
 
-func advance_mobile_fire(squad: Squad, unit: Soldier, aim: Vector2, reach: float, bullets: BulletField, lead_pursuit := true) -> void:
+func advance_mobile_fire(squad: Squad, unit: Soldier, target_point: Vector2, reach: float, bullets: BulletField, lead_player := false) -> void:
 	if unit.close_action_blocked or unit.hp <= 0.0 or clock < maxf(unit.stun_until, unit.blink_until) or not unit.ward_points.is_empty():
 		SoldierFire.cancel_mobile(unit)
 		return
 	var mage := squad.role == Role.MAGE
 	var shot: SoldierFire.Shot
-	if aim != Vector2.INF and aim != Vector2.ZERO and aim.distance_squared_to(unit.position) <= reach ** 2:
-		if unit.pursuit_assigned and lead_pursuit:
+	if target_point.is_finite() and unit.position.distance_squared_to(target_point) <= reach ** 2:
+		if lead_player:
 			var delay := windup(squad.role) if unit.mobile_warning == null else maxf(0.0, unit.mobile_warning.launch_at - clock)
-			shot = SoldierFire.predict(unit, aim, _player_velocity, delay, mage, cover)
-		else:
-			shot = SoldierFire.prepare(unit, aim, mage, cover)
+			shot = SoldierFire.predict(unit, target_point, _player_velocity, delay, mage, cover, field)
+		if shot == null or unit.position.distance_squared_to(shot.aim) > reach ** 2:
+			shot = SoldierFire.prepare(unit, target_point, mage, cover)
 	SoldierFire.advance_mobile(self, unit, shot, mage, windup(squad.role), bullets)
 
 func _move_soldier(squad: Squad, soldier: Soldier, delta: float, boss: FieldBoss) -> void:
@@ -1422,6 +1518,7 @@ func _move_soldier(squad: Squad, soldier: Soldier, delta: float, boss: FieldBoss
 	_steer_soldier(soldier, destination, speed, delta, soldier.push * 2.5)
 
 func _steer_soldier(soldier: Soldier, destination: Vector2, speed: float, delta: float, separation := Vector2.ZERO) -> void:
+	speed *= soldier.movement_factor(clock)
 	var desired := BattleSteering.seek(soldier.position, destination, speed, 21.0) + separation
 	soldier.velocity = BattleSteering.accelerate(soldier.velocity, desired.limit_length(speed + 25.0), 1150.0, delta)
 	var next := soldier.position + soldier.velocity * delta
@@ -1534,7 +1631,8 @@ func rally(player: Vector2) -> void:
 		_rally_heading = Vector2.RIGHT
 	available.sort_custom(func(a: Squad, b: Squad) -> bool:
 		return a.center.distance_squared_to(player) < b.center.distance_squared_to(player))
-	var ranks := PackedInt32Array([0, 0, 0, 0])
+	var ranks := PackedInt32Array()
+	ranks.resize(Role.size())
 	rally_count = mini(3, available.size())
 	for i in rally_count:
 		var squad := available[i]
@@ -1615,20 +1713,13 @@ func _is_screened(squad: Squad, point: Vector2, threat: Vector2) -> bool:
 				return true
 	return false
 
-func spell_targets(player: Vector2) -> Array:
-	var moving: Array[Soldier] = []
-	var from := PackedVector2Array()
-	var occupied := PackedVector2Array([spells.point]) if spells.hp > 0 else PackedVector2Array()
+func blink_obstacles() -> PackedVector3Array:
+	var occupied := PackedVector3Array()
 	for squad in squads:
 		for soldier in squad.soldiers:
-			if soldier.hp <= 0:
-				continue
-			if squad.team == 0 and player.distance_squared_to(soldier.position) <= BattleSpells.BLINK_REACH ** 2:
-				moving.append(soldier)
-				from.append(soldier.position)
-			else:
-				occupied.append(soldier.position)
-	return [moving, from, occupied]
+			if soldier.hp > 0.0:
+				occupied.append(Vector3(soldier.position.x, soldier.position.y, soldier.hit_radius))
+	return occupied
 
 func teleport(moving: Array, landing: PackedVector2Array, shift: Vector2) -> void:
 	for i in moving.size():
@@ -1669,8 +1760,13 @@ func teleport(moving: Array, landing: PackedVector2Array, shift: Vector2) -> voi
 func hit_lightning(body: int, now: float) -> void:
 	if body <= 0 or body > _body_owners.size() or _body_teams[body - 1] != 1:
 		return
-	var soldier := _body_owners[body - 1]
-	soldier.stun_until = now + BattleSpells.LIGHTNING_STUN
+	stun_lightning(_body_owners[body - 1], now)
+
+func stun_lightning(soldier: Soldier, now: float, duration := BattleSpells.LIGHTNING_STUN) -> void:
+	if not soldier.can_be_targeted_by(0):
+		return
+	soldier.stun_until = maxf(soldier.stun_until, now + duration)
+	SoldierFire.cancel_mobile(soldier)
 	wards.cancel(soldier)
 	if soldier.heal_patient != null:
 		clerics.clear_treatment(self, soldier)
@@ -1712,7 +1808,7 @@ func _rebuild_grid() -> void:
 	_grid.clear()
 	for squad in squads:
 		for soldier in squad.soldiers:
-			if soldier.hp > 0.0:
+			if soldier.hp > 0.0 and soldier.active:
 				soldier.previous = soldier.position
 				var cell := _cell(soldier.position)
 				if not _grid.has(cell):
@@ -1741,4 +1837,4 @@ func _cell(point: Vector2) -> Vector2i:
 	return Vector2i(point / GRID_SIZE)
 
 func _within_field(point: Vector2) -> Vector2:
-	return point.clamp(FIELD.position + Vector2.ONE * 24, FIELD.end - Vector2.ONE * 24)
+	return point.clamp(field.position + Vector2.ONE * 24, field.end - Vector2.ONE * 24)

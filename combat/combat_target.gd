@@ -2,6 +2,8 @@ class_name CombatTarget
 extends RefCounted
 
 const DEFAULT_HIT_RADIUS := 14.0
+const SLOW_FACTOR := 0.85
+const SLOW_TIME := 0.35
 
 var team := 0
 var position := Vector2.ZERO
@@ -10,12 +12,19 @@ var max_hp := 0.0
 var active := true
 var hit_radius := DEFAULT_HIT_RADIUS
 var last_damage_at := -INF
+var slowed_until := -INF
 var danger_until := -INF
 var _burst_start := -INF
 var _burst_loss := 0.0
 
 func can_be_targeted_by(attacker_team: int) -> bool:
 	return active and hp > 0.0 and team != attacker_team
+
+func apply_arcane_slow(clock: float) -> void:
+	slowed_until = clock + SLOW_TIME
+
+func movement_factor(clock: float) -> float:
+	return SLOW_FACTOR if clock < slowed_until else 1.0
 
 func take_damage(amount: float, clock: float) -> void:
 	if amount <= 0.0 or hp <= 0.0:

@@ -1,22 +1,58 @@
 class_name TroopPose
 extends RefCounted
 
-const MINIATURE_ATLAS := preload("res://art/troops/miniature_atlas.png")
+const MINIATURE_ATLAS := preload("res://art/troops/miniature_atlas.webp")
 const MINIATURE_REGION := Vector2(112, 80)
 const BODY_SCALE := 1.25
 const MINIATURE_BODY := Rect2(-23 * BODY_SCALE, -20 * BODY_SCALE, 56 * BODY_SCALE, 40 * BODY_SCALE)
+const ALLY_FOOT_RING := Color("#71c9abbf")
+const ENEMY_FOOT_RING := Color("#e87984bf")
+const RING_FLATTEN := 0.49
+const ENEMY_RING_GAP := 0.23
 const STATUS_OFFSET := BarrierCastFx.TIMER_OFFSET - Vector2(0, 4)
+const SHIELD_ATLAS := preload("res://art/troops/shield_infantry_atlas.webp")
+const DIRECTIONAL_CELL := Vector2(128, 128)
+const DIRECTIONAL_RECT := Rect2(-27, -27, 54, 54)
+const DIRECTIONAL_FACINGS := [2, 1, 0, 1, 2, 3, 4, 3]
+const SHIELD_POSE_COUNT := 4
 const SHIELD_READY_ROW := 0
-const SHIELD_BRACE_ROW := 1
+const SHIELD_LEFT_STEP_ROW := 1
+const SHIELD_RIGHT_STEP_ROW := 2
+const SHIELD_BRACE_ROW := 3
+const ROYAL_ARCHER_ATLAS := preload("res://art/troops/royal_archer_atlas.webp")
+enum ArcherPose { IDLE, STEP_LEFT, STEP_RIGHT, DRAW, FULL_DRAW, RELEASE }
 const ARCHER_IDLE_ROW := 2
 const ARCHER_RELEASE_ROW := 6
 const ARCHER_POWER_OFFSET := 6
 const MAGE_ROW := 14
+const ROYAL_MAGE_ATLAS := preload("res://art/troops/royal_mage_atlas.webp")
+enum MagePose { IDLE, STEP_LEFT, STEP_RIGHT, CHARGE, RELEASE, WARD }
+# Atlas pixel centers for the crystals in CHARGE and RELEASE, and the palm in WARD.
+const MAGE_ATTACK_TIPS := [
+	[Vector2(45.3, 66.3), Vector2(65.1, 72.9), Vector2(91.3, 62.7), Vector2(98.6, 54.6), Vector2(94.1, 49.9)],
+	[Vector2(50.5, 91.6), Vector2(80.6, 88.9), Vector2(100.9, 68.6), Vector2(105.0, 48.0), Vector2(95.0, 40.6)],
+]
+const MAGE_WARD_HAND := [
+	Vector2(88.7, 68.9), Vector2(91.4, 61.5), Vector2(94.1, 59.5), Vector2(94.6, 54.0), Vector2(35.1, 58.0),
+]
 const CLERIC_ROW := 15
+const ROYAL_CLERIC_ATLAS := preload("res://art/troops/royal_cleric_atlas.webp")
+enum ClericPose { IDLE, STEP_LEFT, STEP_RIGHT, RAISE, HEAL }
+# Amber gem centers in each atlas cell, indexed by ClericPose and facing column.
+const CLERIC_STAFF_TIPS := [
+	[Vector2(85.1, 41.4), Vector2(90.6, 41.5), Vector2(96.4, 40.3), Vector2(92.8, 37.2), Vector2(32.6, 31.5)],
+	[Vector2(84.5, 42.4), Vector2(91.1, 41.1), Vector2(96.5, 40.6), Vector2(95.7, 36.6), Vector2(33.3, 33.1)],
+	[Vector2(84.5, 40.5), Vector2(93.2, 42.0), Vector2(98.4, 39.5), Vector2(94.0, 35.4), Vector2(32.3, 31.3)],
+	[Vector2(96.6, 53.0), Vector2(95.9, 45.8), Vector2(103.5, 41.2), Vector2(90.5, 33.1), Vector2(29.8, 23.8)],
+	[Vector2(100.7, 70.9), Vector2(107.2, 57.0), Vector2(110.7, 54.9), Vector2(104.7, 33.6), Vector2(46.7, 18.4)],
+]
 
 static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier, position: Vector2, color: Color, clock: float, now: float, miniatures: bool) -> void:
-	var hit := clampf(1.0 - (now - soldier.hit_at) / 0.12, 0.0, 1.0)
-	var point := position + soldier.hit_direction * hit * (2.0 if soldier.shield_hit else 5.0)
+	if miniatures:
+		var foot_height := 10.0 if soldier.skeleton != null else 12.0
+		draw_team_ring(canvas, position + Vector2(0, foot_height), soldier.hit_radius + 1.5, soldier.team == 0)
+	var hit := _hit_strength(soldier, now)
+	var point := _hit_position(soldier, position, hit)
 	var ink := color.lerp(Color.WHITE, hit * 0.84)
 	if clock < soldier.stun_until:
 		BattleSpells.draw_stun(canvas, point, clock)
@@ -43,11 +79,12 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 	if locked == Vector2.ZERO:
 		locked = facing
 	match squad.role:
+		BattalionBattle.Role.SKELETON:
+			SkeletonPose.draw(canvas, soldier, point, clock, hit)
 		BattalionBattle.Role.SHIELD:
-			var front := soldier.guard_facing.rotated(glance) if soldier.guard_facing != Vector2.ZERO else facing
+			var front := soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else facing.rotated(-glance)
 			if miniatures:
-				var row := SHIELD_BRACE_ROW if soldier.shield_hit and hit > 0.30 else SHIELD_READY_ROW
-				_draw_miniature(canvas, soldier, point, front, clock, row, hit)
+				_draw_shield(canvas, soldier, point, front, clock, hit)
 			else:
 				canvas.draw_rect(Rect2(point - Vector2.ONE * 10, Vector2.ONE * 20), ink.darkened(0.27))
 				var side := front.orthogonal() * 17.0
@@ -56,7 +93,10 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 		BattalionBattle.Role.RANGED:
 			var front := locked if about_to_release or recoil > 0.0 else facing
 			var pull := clampf(1.0 - (fire_time - clock) / BattalionBattle.windup(squad.role), 0.0, 1.0) if about_to_release else 0.0
-			if miniatures:
+			if miniatures and soldier.team == 1:
+				var aiming := about_to_release and not soldier.firing_blocked
+				_draw_royal_archer(canvas, soldier, point, locked if aiming or recoil > 0.0 else facing, clock, aiming, pull, recoil, hit)
+			elif miniatures:
 				var row := ARCHER_IDLE_ROW
 				if about_to_release:
 					row += clampi(roundi(pull * 3.0), 1, 3)
@@ -76,48 +116,157 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 					canvas.draw_line(string, bow + front * 17.0, Color.WHITE, 1.6, true)
 		BattalionBattle.Role.MAGE:
 			var casting_ward := not soldier.ward_points.is_empty()
-			if miniatures:
-				var front := locked if about_to_release or recoil > 0.0 else facing
-				if casting_ward:
-					front = point.direction_to(soldier.ward_points[soldier.ward_points.size() >> 1])
-				_draw_miniature(canvas, soldier, point, front, clock, MAGE_ROW, hit)
+			if miniatures and soldier.team == 1:
+				_draw_royal_mage(canvas, soldier, point, facing, locked, clock, fire_time, about_to_release, recoil, hit)
 			else:
-				canvas.draw_colored_polygon(PackedVector2Array([point + Vector2.UP * 12, point + Vector2.RIGHT * 10, point + Vector2.DOWN * 12, point + Vector2.LEFT * 10]), ink)
-			canvas.draw_arc(point, 18.0 if miniatures else 15.0, 0, TAU, 18, Color("#d9a9ff"), 2.0, true)
-			if casting_ward:
-				var arc := soldier.ward_points
-				var glow := BarrierCastFx.ward_ink(squad.team)
-				var progress := clampf((clock - soldier.ward_cast_at) / WardPlanner.WINDUP, 0.0, 1.0)
-				var origin := point if soldier.pursuit_assigned else soldier.ward_cast_origin
-				BarrierCastFx.draw_seed(canvas, origin, arc[arc.size() >> 1], progress, glow)
-			elif about_to_release or recoil > 0.0:
-				var center := point + locked * 29.0
-				var charge := clampf(1.0 - (fire_time - clock) / BattalionBattle.windup(squad.role), 0.0, 1.0) if about_to_release else recoil
-				canvas.draw_arc(center, 14.0 + 4.0 * charge, 0, TAU, 22, power_color if powered else Color("#e0b3ff"), 3.0, true)
-				canvas.draw_arc(center, 9.0, clock * 5.0, clock * 5.0 + TAU * 0.72, 14, Color.WHITE, 1.6, true)
-				canvas.draw_circle(center, 2.0 + charge * 6.0, Color("#f4d9ff"))
+				if miniatures:
+					var front := locked if about_to_release or recoil > 0.0 else facing
+					if casting_ward:
+						front = point.direction_to(soldier.ward_points[soldier.ward_points.size() >> 1])
+					_draw_miniature(canvas, soldier, point, front, clock, MAGE_ROW, hit)
+				else:
+					canvas.draw_colored_polygon(PackedVector2Array([point + Vector2.UP * 12, point + Vector2.RIGHT * 10, point + Vector2.DOWN * 12, point + Vector2.LEFT * 10]), ink)
+				canvas.draw_arc(point, 18.0 if miniatures else 15.0, 0, TAU, 18, Color("#d9a9ff"), 2.0, true)
+				if casting_ward:
+					var arc := soldier.ward_points
+					var glow := BarrierCastFx.ward_ink(squad.team)
+					var progress := clampf((clock - soldier.ward_cast_at) / WardPlanner.WINDUP, 0.0, 1.0)
+					var origin := point if soldier.pursuit_assigned else soldier.ward_cast_origin
+					BarrierCastFx.draw_seed(canvas, origin, arc[arc.size() >> 1], progress, glow)
+				elif about_to_release or recoil > 0.0:
+					var charge := clampf(1.0 - (fire_time - clock) / BattalionBattle.windup(squad.role), 0.0, 1.0) if about_to_release else recoil
+					_draw_mage_attack(canvas, point + locked * 29.0, clock, charge, power_color if powered else Color("#e0b3ff"))
 			_draw_ward_timer(canvas, soldier, point, clock)
 
 		BattalionBattle.Role.CLERIC:
-			var head := cleric_staff(point, squad, soldier)
-			if miniatures:
-				var patient := soldier.heal_patient
-				var front := point.direction_to(patient.position) if soldier.heal_at >= 0.0 and patient != null and patient != soldier else facing
-				_draw_miniature(canvas, soldier, point, front, clock, CLERIC_ROW, hit)
+			var royal := miniatures and soldier.team == 1
+			var head: Vector2
+			if royal:
+				head = _royal_cleric_staff(squad, soldier, point, clock, hit, canvas)
 			else:
-				canvas.draw_colored_polygon(PackedVector2Array([point + Vector2(-5, -13), point + Vector2(5, -13), point + Vector2(9, 12), point + Vector2(-9, 12)]), ink.darkened(0.1))
-				canvas.draw_line(point + Vector2(0, -7), point + Vector2(0, 9), ink.lightened(0.35), 2.5, true)
-			canvas.draw_line(head + Vector2(0, 29), head, Color("#e3cda1"), 3, true)
-			_draw_cleric_status(canvas, soldier, head, point, clock)
+				head = cleric_staff(point, squad, soldier)
+				if miniatures:
+					var patient := soldier.heal_patient
+					var front := point.direction_to(patient.position) if soldier.heal_at >= 0.0 and patient != null and patient != soldier else facing
+					_draw_miniature(canvas, soldier, point, front, clock, CLERIC_ROW, hit)
+				else:
+					canvas.draw_colored_polygon(PackedVector2Array([point + Vector2(-5, -13), point + Vector2(5, -13), point + Vector2(9, 12), point + Vector2(-9, 12)]), ink.darkened(0.1))
+					canvas.draw_line(point + Vector2(0, -7), point + Vector2(0, 9), ink.lightened(0.35), 2.5, true)
+				canvas.draw_line(head + Vector2(0, 29), head, Color("#e3cda1"), 3, true)
+			_draw_cleric_status(canvas, soldier, head, point, clock, royal)
 
 		BattalionBattle.Role.KNIGHT:
-			squad.knight.draw(canvas, point, facing, ink, clock)
+			squad.knight.draw(canvas, point, facing, ink, clock, soldier, hit)
 		BattalionBattle.Role.SENTRY:
 			squad.sentry.draw(canvas, point, facing, ink)
 
 	if clock - soldier.cleric_heal_at < 0.48:
 		_draw_heal_burst(canvas, point, clock - soldier.cleric_heal_at)
 	soldier.support.draw_on(canvas, point, 20.0 if miniatures else 17.0, clock)
+
+static func draw_team_ring(canvas: CanvasItem, center: Vector2, radius: float, allied: bool) -> void:
+	canvas.draw_set_transform(center, 0.0, Vector2(1.0, RING_FLATTEN))
+	if allied:
+		canvas.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 24, ALLY_FOOT_RING, 2.6, true)
+	else:
+		canvas.draw_arc(Vector2.ZERO, radius, ENEMY_RING_GAP, PI - ENEMY_RING_GAP, 12, ENEMY_FOOT_RING, 2.6, true)
+		canvas.draw_arc(Vector2.ZERO, radius, PI + ENEMY_RING_GAP, TAU - ENEMY_RING_GAP, 12, ENEMY_FOOT_RING, 2.6, true)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+static func _draw_shield(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, front: Vector2, clock: float, hit: float) -> void:
+	var row := SHIELD_READY_ROW
+	var stride := 0.0
+	var moving := soldier.velocity.length_squared() > 16.0 ** 2 and clock >= soldier.stun_until
+	if moving:
+		var phase := sin(clock * 18.0 + soldier.formation_index * 1.7 + soldier.squad_index)
+		if soldier.velocity.dot(front) < 0.0:
+			phase = -phase
+		if phase > 0.35:
+			row = SHIELD_LEFT_STEP_ROW
+		elif phase < -0.35:
+			row = SHIELD_RIGHT_STEP_ROW
+		stride = absf(phase) * 1.1
+	if soldier.shield_hit and hit > 0.30:
+		row = SHIELD_BRACE_ROW
+		stride = 0.0
+
+	var brightness := 1.0 + hit * (0.22 if soldier.shield_hit else 0.48)
+	_draw_directional_miniature(canvas, SHIELD_ATLAS, point - Vector2(0, stride), front,
+		soldier.team * SHIELD_POSE_COUNT + row, brightness)
+
+static func _draw_royal_archer(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2,
+		front: Vector2, clock: float, aiming: bool, pull: float, recoil: float, hit: float) -> void:
+	var row := ArcherPose.IDLE
+	var stride := 0.0
+	if clock >= soldier.stun_until:
+		if soldier.velocity.length_squared() > 16.0 ** 2:
+			var phase := sin(clock * 18.0 + soldier.formation_index * 1.7 + soldier.squad_index)
+			if soldier.velocity.dot(front) < 0.0:
+				phase = -phase
+			if phase > 0.35:
+				row = ArcherPose.STEP_LEFT
+			elif phase < -0.35:
+				row = ArcherPose.STEP_RIGHT
+			stride = absf(phase) * 1.1
+		if recoil > 0.0:
+			row = ArcherPose.RELEASE
+		elif aiming:
+			row = ArcherPose.FULL_DRAW if pull >= 0.66 else ArcherPose.DRAW
+	_draw_directional_miniature(canvas, ROYAL_ARCHER_ATLAS, point - Vector2(0, stride), front, row, 1.0 + hit * 0.55)
+
+static func _draw_directional_miniature(canvas: CanvasItem, atlas: Texture2D, point: Vector2,
+		front: Vector2, row: int, brightness: float) -> void:
+	var facing_angle := front.angle()
+	var sector := _directional_sector(facing_angle)
+	_draw_directional_cell(canvas, atlas, _directional_transform(point, facing_angle, sector),
+		DIRECTIONAL_FACINGS[sector], row, brightness)
+
+static func _directional_sector(angle: float) -> int:
+	return posmod(roundi(angle / (PI / 4.0)), DIRECTIONAL_FACINGS.size())
+
+static func _directional_transform(point: Vector2, angle: float, sector: int) -> Transform2D:
+	var mirror := -1.0 if sector >= 3 and sector <= 5 else 1.0
+	var turn := angle_difference(sector * PI / 4.0, angle) * 0.40
+	return Transform2D(turn, Vector2(mirror, 1.0), 0.0, point)
+
+static func _draw_directional_cell(canvas: CanvasItem, atlas: Texture2D, transform: Transform2D,
+		column: int, row: int, brightness: float) -> void:
+	var region := Rect2(Vector2(column, row) * DIRECTIONAL_CELL, DIRECTIONAL_CELL)
+	canvas.draw_set_transform_matrix(transform)
+	canvas.draw_texture_rect_region(atlas, DIRECTIONAL_RECT, region, Color(brightness, brightness, brightness))
+	canvas.draw_set_transform(Vector2.ZERO)
+
+static func _hit_strength(soldier: BattalionBattle.Soldier, now: float) -> float:
+	return clampf(1.0 - (now - soldier.hit_at) / 0.12, 0.0, 1.0)
+
+static func _hit_position(soldier: BattalionBattle.Soldier, position: Vector2, strength: float) -> Vector2:
+	return position + soldier.hit_direction * strength * (2.0 if soldier.shield_hit else 5.0)
+
+static func _royal_cleric_staff(squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier,
+		point: Vector2, clock: float, hit: float, canvas: CanvasItem = null) -> Vector2:
+	var row := ClericPose.IDLE
+	var front := soldier.pursuit_heading if soldier.pursuit_heading != Vector2.ZERO else squad.facing
+	var stride := 0.0
+	var patient := soldier.heal_patient
+	var treating := soldier.heal_at >= 0.0 and patient != null
+	if soldier.velocity.length_squared() > 16.0 ** 2 and clock >= soldier.stun_until:
+		front = soldier.velocity.normalized()
+		var phase := sin(clock * 18.0 + soldier.formation_index * 1.7 + soldier.squad_index)
+		row = ClericPose.STEP_LEFT if phase > 0.0 else ClericPose.STEP_RIGHT
+		stride = absf(phase)
+	if treating:
+		if patient != soldier and not soldier.position.is_equal_approx(patient.position):
+			front = soldier.position.direction_to(patient.position)
+		row = ClericPose.RAISE if clock < soldier.heal_at else ClericPose.HEAL
+
+	var facing_angle := front.angle()
+	var sector := _directional_sector(facing_angle)
+	var column: int = DIRECTIONAL_FACINGS[sector]
+	var transform := _directional_transform(point - Vector2(0, stride), facing_angle, sector)
+	if canvas != null:
+		_draw_directional_cell(canvas, ROYAL_CLERIC_ATLAS, transform, column, row, 1.0 + hit * 0.55)
+	var tip: Vector2 = CLERIC_STAFF_TIPS[row][column]
+	return transform * (DIRECTIONAL_RECT.position + tip * DIRECTIONAL_RECT.size / DIRECTIONAL_CELL)
 
 static func _draw_miniature(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, front: Vector2, clock: float, row: int, hit: float) -> void:
 	# Each team's three columns contain the left step, standing pose, and right step.
@@ -130,20 +279,74 @@ static func _draw_miniature(canvas: CanvasItem, soldier: BattalionBattle.Soldier
 	canvas.draw_texture_rect_region(MINIATURE_ATLAS, MINIATURE_BODY, region, Color(brightness, brightness, brightness))
 	canvas.draw_set_transform(Vector2.ZERO)
 
-static func _draw_cleric_status(canvas: CanvasItem, soldier: BattalionBattle.Soldier, head: Vector2, point: Vector2, clock: float) -> void:
+static func _draw_royal_mage(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2,
+		facing: Vector2, locked: Vector2, clock: float, fire_time: float, aiming: bool, recoil: float, hit: float) -> void:
+	var row := MagePose.IDLE
+	var front := facing
+	var stride := 0.0
+	var ward_target := Vector2.ZERO
+	var valid_aim := aiming and not soldier.firing_blocked
+	if soldier.velocity.length_squared() > 16.0 ** 2 and clock >= soldier.stun_until:
+		var phase := sin(clock * 18.0 + soldier.formation_index * 1.7 + soldier.squad_index)
+		if soldier.velocity.dot(front) < 0.0:
+			phase = -phase
+		row = MagePose.STEP_LEFT if phase > 0.0 else MagePose.STEP_RIGHT
+		stride = absf(phase)
+	if not soldier.ward_points.is_empty():
+		row = MagePose.WARD
+		ward_target = soldier.ward_points[soldier.ward_points.size() >> 1]
+		front = point.direction_to(ward_target)
+	elif clock >= soldier.stun_until and (valid_aim or recoil > 0.0):
+		row = MagePose.RELEASE if recoil > 0.0 else MagePose.CHARGE
+		front = locked
+
+	var angle := front.angle()
+	var sector := _directional_sector(angle)
+	var column: int = DIRECTIONAL_FACINGS[sector]
+	var transform := _directional_transform(point - Vector2(0, stride), angle, sector)
+	canvas.draw_arc(point, 18.0, 0, TAU, 18, Color("#d9a9ff80"), 1.6, true)
+	_draw_directional_cell(canvas, ROYAL_MAGE_ATLAS, transform, column, row, 1.0 + hit * 0.55)
+	if row == MagePose.WARD:
+		var hand: Vector2 = MAGE_WARD_HAND[column]
+		var origin := transform * (DIRECTIONAL_RECT.position + hand * DIRECTIONAL_RECT.size / DIRECTIONAL_CELL)
+		var progress := clampf((clock - soldier.ward_cast_at) / WardPlanner.WINDUP, 0.0, 1.0)
+		BarrierCastFx.draw_seed(canvas, origin, ward_target, progress, BarrierCastFx.ward_ink(soldier.team), 0.0)
+	elif row == MagePose.CHARGE or row == MagePose.RELEASE:
+		var charge := recoil if row == MagePose.RELEASE else clampf(1.0 - (fire_time - clock) / BattalionBattle.windup(BattalionBattle.Role.MAGE), 0.0, 1.0)
+		var tip: Vector2 = MAGE_ATTACK_TIPS[row - MagePose.CHARGE][column]
+		var origin := transform * (DIRECTIONAL_RECT.position + tip * DIRECTIONAL_RECT.size / DIRECTIONAL_CELL)
+		canvas.draw_circle(origin, 2.5 + 2.4 * charge, Color(0.72, 0.44, 1.0, 0.18 + charge * 0.36), true, -1.0, true)
+		canvas.draw_circle(origin, 1.2 + charge, Color(0.95, 0.80, 1.0, 0.25 + charge * 0.66), true, -1.0, true)
+		var power_color: Color = SupportStatus.COLORS[SupportStatus.Skill.POWER]
+		var color := power_color if soldier.support.attack_multiplier(clock) > 1.0 else Color("#e0b3ff")
+		_draw_mage_attack(canvas, point + locked * 29.0, clock, charge, color)
+
+static func _draw_mage_attack(canvas: CanvasItem, center: Vector2, clock: float, charge: float, color: Color) -> void:
+	canvas.draw_arc(center, 14.0 + 4.0 * charge, 0, TAU, 22, color, 3.0, true)
+	canvas.draw_arc(center, 9.0, clock * 5.0, clock * 5.0 + TAU * 0.72, 14, Color.WHITE, 1.6, true)
+	canvas.draw_circle(center, 2.0 + charge * 6.0, Color("#f4d9ff"))
+
+static func _draw_cleric_status(canvas: CanvasItem, soldier: BattalionBattle.Soldier, head: Vector2, point: Vector2, clock: float, painted_staff: bool) -> void:
 	var gold := Color("#ffdf91")
 	if clock < soldier.heal_ready:
 		var progress := 1.0 - clampf((soldier.heal_ready - clock) / ClericAi.HEAL_COOLDOWN, 0.0, 1.0)
 		_draw_timer_ring(canvas, point + STATUS_OFFSET, progress, gold)
-		canvas.draw_arc(head, 5.5, 0, TAU, 12, Color("#907f66"), 1.8, true)
+		if not painted_staff:
+			canvas.draw_arc(head, 5.5, 0, TAU, 12, Color("#907f66"), 1.8, true)
 		return
 	if soldier.heal_at >= 0.0:
 		var progress := clampf(1.0 - (soldier.heal_at - clock) / ClericAi.HEAL_WINDUP, 0.0, 1.0)
-		canvas.draw_arc(head, 5.5 + progress * 3.0, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.02, progress), 16, gold, 2.4, true)
-		canvas.draw_circle(head, 1.8 + progress * 2.4, Color("#fff7d4"), true, -1.0, true)
+		if painted_staff:
+			var strength := 0.18 if soldier.heal_reconnect_until >= 0.0 else progress
+			canvas.draw_circle(head, 2.4 + strength * 2.5, Color(gold, strength * 0.40), true, -1.0, true)
+			canvas.draw_circle(head, 1.2 + strength * 1.5, Color("#fff7d4", 0.30 + strength * 0.66), true, -1.0, true)
+		else:
+			canvas.draw_arc(head, 5.5 + progress * 3.0, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.02, progress), 16, gold, 2.4, true)
+			canvas.draw_circle(head, 1.8 + progress * 2.4, Color("#fff7d4"), true, -1.0, true)
 	elif clock >= maxf(soldier.stun_until, soldier.blink_until):
-		canvas.draw_arc(head, 5.5, 0, TAU, 12, gold, 1.8, true)
-		canvas.draw_circle(head, 2.1, Color("#fff2bc"), true, -1.0, true)
+		if not painted_staff:
+			canvas.draw_arc(head, 5.5, 0, TAU, 12, gold, 1.8, true)
+			canvas.draw_circle(head, 2.1, Color("#fff2bc"), true, -1.0, true)
 		var ready_age := clock - soldier.heal_ready
 		if soldier.heal_ready > 0.0 and ready_age < 0.22:
 			canvas.draw_arc(point + STATUS_OFFSET, 5.7 + ready_age * 22.0, 0, TAU, 14, Color(gold, 1.0 - ready_age / 0.22), 1.6, true)
@@ -175,16 +378,23 @@ static func cleric_staff(point: Vector2, squad: BattalionBattle.Squad, soldier: 
 		return point + Vector2(side * 17, -18) + point.direction_to(patient.position) * 5
 	return point + Vector2(side * 17, -16)
 
-static func draw_heal(canvas: CanvasItem, squad: BattalionBattle.Squad, fraction: float, clock: float) -> void:
+static func draw_heal(canvas: CanvasItem, squad: BattalionBattle.Squad, fraction: float, clock: float, now: float, miniatures: bool) -> void:
 	for healer in squad.soldiers:
 		if healer.hp <= 0.0 or healer.heal_at < 0.0 or clock < healer.heal_at or healer.heal_reconnect_until >= 0.0:
 			continue
 		var patient := healer.heal_patient
 		if patient != null and patient.hp > 0.0:
-			_draw_heal_beam(canvas, squad, healer, patient, fraction, clock)
+			var position := healer.previous.lerp(healer.position, fraction)
+			var from: Vector2
+			if miniatures and healer.team == 1:
+				var hit := _hit_strength(healer, now)
+				from = _royal_cleric_staff(squad, healer, _hit_position(healer, position, hit), clock, hit)
+			else:
+				from = cleric_staff(position, squad, healer)
+			_draw_heal_beam(canvas, healer, patient, from, fraction, clock)
 
-static func _draw_heal_beam(canvas: CanvasItem, squad: BattalionBattle.Squad, healer: BattalionBattle.Soldier, patient: CombatTarget, fraction: float, clock: float) -> void:
-	var from := cleric_staff(healer.previous.lerp(healer.position, fraction), squad, healer)
+static func _draw_heal_beam(canvas: CanvasItem, healer: BattalionBattle.Soldier, patient: CombatTarget,
+		from: Vector2, fraction: float, clock: float) -> void:
 	var troop := patient as BattalionBattle.Soldier
 	var to := troop.previous.lerp(troop.position, fraction) if troop != null else patient.position
 	var gold := Color("#ffdd8e")

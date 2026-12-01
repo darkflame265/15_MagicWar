@@ -262,7 +262,7 @@ func _best_incoming_lane(battle: BattalionBattle, team: int, threats: Array[Cros
 				options.append(_curve(target.position, outward, 21.0))
 			for points in options:
 				var center := points[points.size() >> 1] + _velocity_of(target) * (deploy_at - battle.clock)
-				if not BattalionBattle.FIELD.grow(-8.0).has_point(center) or not battle.cover.outside_ruins(center, center).is_equal_approx(center):
+				if not battle.field.grow(-8.0).has_point(center) or not battle.cover.outside_ruins(center, center).is_equal_approx(center):
 					continue
 				var caster := _nearest_caster(ready, team, center)
 				if caster == null:

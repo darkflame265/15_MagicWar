@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cxb86svb1h5tt"
-path="res://.godot/imported/spell_icon_atlas.png-81aaae2db5d90d9ac1a5eae2e8f891d1.ctex"
+uid="uid://det0xddp5ivgw"
+path="res://.godot/imported/royal_mage_atlas.webp-a7b2cfc19a3df9367ced302c4e2c8069.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/skill_bar/spell_icon_atlas.png"
-dest_files=["res://.godot/imported/spell_icon_atlas.png-81aaae2db5d90d9ac1a5eae2e8f891d1.ctex"]
+source_file="res://art/troops/royal_mage_atlas.webp"
+dest_files=["res://.godot/imported/royal_mage_atlas.webp-a7b2cfc19a3df9367ced302c4e2c8069.ctex"]
 
 [params]
 

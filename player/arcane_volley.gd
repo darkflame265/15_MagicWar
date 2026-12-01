@@ -1,6 +1,8 @@
 class_name ArcaneVolley
 extends RefCounted
 
+enum Projectile { BOLT, BEAM, SHELL }
+
 const FRONT_INTERVAL := 0.36
 const SURROUNDING_INTERVAL := 0.075
 const WINDUP := 0.08
@@ -22,6 +24,8 @@ class Portal:
 
 var rank := 0
 var beam_rank := 0
+var shell_rank := 0
+var slow_sigil := false
 var auto_tracking := false
 var ricochet := false
 var regular_at := INF
@@ -29,6 +33,11 @@ var regular_offsets := PackedVector2Array()
 var pending: Array[Portal] = []
 var next_fire_at := 0.0
 var _portal_index := 0
+
+func projectile_type() -> Projectile:
+	if shell_rank > 0:
+		return Projectile.SHELL
+	return Projectile.BEAM if beam_rank > 0 else Projectile.BOLT
 
 func front_offsets() -> PackedVector2Array:
 	return _front_positions[rank]
@@ -92,6 +101,9 @@ static func portal_positions(caster: Vector2, target: Vector2, offsets: PackedVe
 	for offset in offsets:
 		positions.append(caster + (world_offset(heading, offset) if follows_aim else offset))
 	return positions
+
+static func range_circle(center: Vector2, radius: float) -> Vector3:
+	return Vector3(center.x, center.y, radius)
 
 static func distance_to_range(caster: Vector2, muzzle: Vector2, direction: Vector2, reach: float) -> float:
 	var offset := muzzle - caster

@@ -5,9 +5,15 @@ const PLAN_INTERVAL := 0.22
 const NEIGHBOR_REACH := 135.0
 const FORMATION_SPACING := 49.0
 const CHASE_SPEED := 238.0
-const TACTICAL_RETREAT_REACH := 90.0
+const EXPOSED_REACH := 315.0
+const FALLBACK_STEP := 145.0
+const FALLBACK_REVIEW := 1.5
+const FALLBACK_RESET_REACH := 400.0
+const SUPPORT_REACH := 230.0
+const CLERIC_ESCORT_GAP := 135.0
 
 var active := false
+var pursue_lone_player := false
 var _targets: Array[Array] = [[], []]
 var _fallback_player := CombatTarget.new()
 var _frontline := PackedInt32Array([0, 0])
@@ -23,6 +29,15 @@ func prepare(battle: BattalionBattle, player: Vector2, player_hp: float) -> void
 				_targets[unit.team].append(unit)
 				if unit.field_role == BattalionBattle.Role.SHIELD and not unit.pursuit_assigned:
 					_frontline[unit.team] += 1
+	var pursue := player_hp > 0.0 and _targets[0].is_empty()
+	if pursue != pursue_lone_player:
+		pursue_lone_player = pursue
+		for order in battle.squads:
+			if order.team == 1 and order.count > 0:
+				if order.knight != null:
+					order.knight.next_plan = battle.clock
+				for unit in order.soldiers:
+					unit.personal_plan_at = battle.clock
 	_fallback_player.position = player
 	_fallback_player.hp = player_hp
 	if player_hp > 0.0:
@@ -60,7 +75,8 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		var hazard := battle.rear_safety.threat(battle, unit.team, unit.position, unit.position)
 		battle.clerics.advance_member(battle, order, unit)
 		if hazard != Vector2.INF:
-			goal = battle.clerics.retreat(battle, order, unit.position, hazard, unit.heal_patient)
+			goal = battle.clerics.retreat(battle, order, unit.position, hazard, unit.heal_patient, unit.travel.avoid_point(battle.clock))
+			escaping = true
 		elif unit.heal_patient != null:
 			goal = battle.clerics.channel_goal(battle, order, unit, goal, false) if unit.heal_at >= 0.0 else unit.heal_position
 	elif unit.field_role == BattalionBattle.Role.SHIELD:
@@ -69,12 +85,7 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		elif target != null:
 			unit.guard_facing = unit.position.direction_to(target.position)
 	elif escaping:
-		if unit.personal_retreat_start == Vector2.INF:
-			unit.personal_retreat_start = unit.position
-		var has_room := unit.position.distance_squared_to(unit.personal_retreat_start) < TACTICAL_RETREAT_REACH ** 2
-		goal = unit.close_goal if has_room or unit.close_action_blocked else unit.position
-	elif battle.clock >= unit.close_escape_until + RearSafety.REJOIN_DELAY:
-		unit.personal_retreat_start = Vector2.INF
+		goal = unit.close_goal
 	if charge:
 		goal = unit.position + battle.boss_target.charge_escape(unit.position) * 160.0
 		unit.close_action_blocked = true
@@ -82,28 +93,24 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 	goal = battle._within_field(goal)
 	if battle.cover != null:
 		goal = battle.cover.travel_step(unit.travel, unit.position, goal, battle.clock, 12.0)
-	var speed := CHASE_SPEED if unit.pursuit_assigned else 145.0
+	var speed := CHASE_SPEED if unit.pursuit_assigned or (pursue_lone_player and unit.team == 1) else 145.0
 	if unit.field_role == BattalionBattle.Role.CLERIC and unit.heal_following:
 		speed = maxf(speed, ClericAi.HEAL_FOLLOW_SPEED)
 	battle._steer_soldier(unit, goal, speed, delta, Vector2.ZERO if escaping or charge else unit.push * 2.5)
 	if unit.velocity.length_squared() > 22.0 ** 2:
 		unit.pursuit_heading = unit.velocity.normalized()
 	if _ranged(unit) and target != null and target.can_be_targeted_by(unit.team):
-		var aim := target.position
-		if target == battle.player_target or target == _fallback_player:
-			aim = _lead_player(battle, unit, aim)
-		battle.advance_mobile_fire(order, unit, aim, _reach(unit), bullets, false)
+		var lead := target == battle.player_target or target == _fallback_player
+		battle.advance_mobile_fire(order, unit, target.position, _reach(unit), bullets, lead)
 	else:
 		SoldierFire.cancel_mobile(unit)
 
-func _lead_player(battle: BattalionBattle, unit: BattalionBattle.Soldier, aim: Vector2) -> Vector2:
-	var mage := unit.field_role == BattalionBattle.Role.MAGE
-	var delay := BattalionBattle.windup(unit.field_role) if unit.mobile_warning == null else maxf(0.0, unit.mobile_warning.launch_at - battle.clock)
-	return AimPrediction.intercept(unit.position, aim, battle._player_velocity, SoldierFire.speed(mage, unit.pursuit_assigned),
-		delay, SoldierFire.lifetime(mage, unit.pursuit_assigned), 0.0, BattalionBattle.FIELD.grow(-CombatTarget.DEFAULT_HIT_RADIUS))
-
 func _choose_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> CombatTarget:
 	var player := battle.player_target if battle.player_target != null else _fallback_player
+	if pursue_lone_player and player.can_be_targeted_by(unit.team):
+		if battle.spells != null and battle.spells.taunts(unit.position):
+			return battle.spells.golem_target
+		return player
 	if unit.pursuit_assigned and player in _targets[0] and player.can_be_targeted_by(unit.team):
 		return player
 	var best: CombatTarget
@@ -133,34 +140,97 @@ func _choose_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> C
 func _plan_position(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget) -> Vector2:
 	if target == null:
 		return unit.position
+	var hunting := pursue_lone_player and unit.team == 1
+	if hunting and unit.field_role == BattalionBattle.Role.CLERIC:
+		var player := battle.player_target if battle.player_target != null else _fallback_player
+		return _cleric_escort(unit, player.position)
 	var gap := unit.position.distance_to(target.position)
 	var forward := unit.position.direction_to(target.position)
 	if forward == Vector2.ZERO:
 		return unit.position
 	var reach := _reach(unit)
 	var desired := unit.position
-	var nearest := _neighbor_goal(battle, unit, forward)
 	if unit.field_role == BattalionBattle.Role.SHIELD:
-		var spacing := 200.0 if unit.pursuit_assigned else (155.0 if _frontline[1 - unit.team] > 0 else 290.0)
-		desired += forward * clampf(gap - spacing, -100.0, 105.0)
+		return _guard_post(battle, unit, forward, gap)
 	elif _ranged(unit):
-		if not unit.pursuit_assigned and _frontline[unit.team] == 0:
-			if gap < 315.0 and unit.personal_fallback == Vector2.INF:
-				unit.personal_fallback = battle._within_field(unit.position - forward * 145.0)
-			if unit.personal_fallback != Vector2.INF:
-				return unit.personal_fallback
+		if not hunting and not unit.pursuit_assigned and _frontline[unit.team] == 0:
+			var fallback := _exposed_post(battle, unit, target.position, gap)
+			if fallback.is_finite():
+				return fallback
 		else:
 			unit.personal_fallback = Vector2.INF
+			unit.personal_fallback_until = -INF
 		var spacing := reach * 0.66
-		if gap > reach * 0.90 or gap < 270.0:
+		if gap > reach * 0.90 or ((hunting or unit.pursuit_assigned) and gap < 270.0):
 			desired += forward * clampf(gap - spacing, -105.0, 105.0)
 		if battle.cover != null and gap < reach + 100.0:
 			var wall := battle.cover.firing_obstacle(unit.position, target.position)
 			if wall >= 0:
-				return _firing_post(battle, unit, target, wall)
+				var post := _firing_post(battle, unit, target, wall)
+				if not hunting or post != unit.position:
+					return post
+				if gap > 270.0 and desired.is_equal_approx(unit.position):
+					desired += forward * 105.0
+	var nearest := _neighbor_goal(battle, unit, forward)
 	if nearest != Vector2.INF and desired.distance_squared_to(unit.position) < 70.0 ** 2:
 		desired += (nearest - unit.position).limit_length(44.0) * 0.65
 	return desired
+
+func _guard_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, forward: Vector2, gap: float) -> Vector2:
+	if unit.pursuit_assigned:
+		return unit.position + forward * clampf(gap - 200.0, -100.0, 105.0)
+	var protected_unit: BattalionBattle.Soldier
+	var nearest := SUPPORT_REACH ** 2
+	for ally in _targets[unit.team]:
+		if not ally is BattalionBattle.Soldier or not (_ranged(ally) or ally.field_role == BattalionBattle.Role.CLERIC):
+			continue
+		var offset: Vector2 = ally.position - unit.position
+		if offset.dot(forward) <= 0.0 and offset.length_squared() < nearest:
+			protected_unit = ally
+			nearest = offset.length_squared()
+	var spacing := 155.0 if _frontline[1 - unit.team] > 0 else 290.0
+	var advance := clampf(gap - spacing, 0.0, 105.0)
+	if protected_unit != null and gap < spacing:
+		# Keep the guard between the threat and its ally when their gap gives room.
+		advance = maxf(gap - spacing, minf(0.0, (protected_unit.position - unit.position).dot(forward) + 70.0))
+	var post := unit.position + forward * advance
+	var neighbor := _neighbor_goal(battle, unit, forward)
+	if neighbor.is_finite() and absf(advance) < 70.0:
+		var side := forward.orthogonal()
+		post += side * clampf((neighbor - unit.position).dot(side) * 0.65, -28.0, 28.0)
+	return post
+
+func _exposed_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, hazard: Vector2, gap: float) -> Vector2:
+	if unit.personal_fallback.is_finite():
+		if battle.clock < unit.personal_fallback_until and unit.position.distance_squared_to(unit.personal_fallback) > 18.0 ** 2 and not unit.travel.avoids(unit.personal_fallback, battle.clock):
+			return unit.personal_fallback
+		unit.personal_fallback = Vector2.INF
+	if gap >= FALLBACK_RESET_REACH:
+		unit.personal_fallback_until = -INF
+	if unit.personal_fallback_until == -INF and gap < EXPOSED_REACH:
+		unit.personal_fallback_until = battle.clock + FALLBACK_REVIEW
+		var order := battle.squads[unit.squad_index]
+		var post := battle.rear_safety.retreat(battle, order, unit.position, hazard, Callable(), unit.travel.avoid_point(battle.clock), FALLBACK_STEP)
+		if post != unit.position:
+			unit.personal_fallback = post
+	return unit.personal_fallback
+
+func _cleric_escort(unit: BattalionBattle.Soldier, threat: Vector2) -> Vector2:
+	var escort: BattalionBattle.Soldier
+	var closest := INF
+	for ally in _targets[unit.team]:
+		if not ally is BattalionBattle.Soldier or ally.field_role not in [BattalionBattle.Role.SHIELD, BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE, BattalionBattle.Role.KNIGHT]:
+			continue
+		if ally.hp <= 0.0 or not ally.active:
+			continue
+		var gap := unit.position.distance_squared_to(ally.position)
+		if gap < closest:
+			escort = ally
+			closest = gap
+	if escort == null:
+		return unit.position
+	var post := escort.position + threat.direction_to(escort.position) * CLERIC_ESCORT_GAP
+	return unit.position if unit.position.distance_squared_to(post) < 28.0 ** 2 else post
 
 func _neighbor_goal(battle: BattalionBattle, unit: BattalionBattle.Soldier, forward: Vector2) -> Vector2:
 	var ally: BattalionBattle.Soldier

@@ -81,8 +81,15 @@ static func header_icon(canvas: CanvasItem, center: Vector2) -> void:
 static func tab_icon(canvas: CanvasItem, center: Vector2, tab: int, active: bool) -> void:
 	if active:
 		halo(canvas, center, 32.0, Color("#8968ff65"))
-	var cell := WEAPON_TAB_ICON if tab == 0 else SKILL_TAB_ICON
-	_atlas_icon(canvas, cell, center, 41.0, Color.WHITE if active else Color("#c3bdd8"))
+	var ink := Color.WHITE if active else Color("#c3bdd8")
+	if tab == 2:
+		canvas.draw_circle(center + Vector2(0, -7.0), 6.5, ink, true, -1.0, true)
+		canvas.draw_colored_polygon(PackedVector2Array([
+			center + Vector2(-13, 12), center + Vector2(-11, 5), center + Vector2(-6, 1),
+			center + Vector2(6, 1), center + Vector2(11, 5), center + Vector2(13, 12)]), ink)
+	else:
+		var cell := WEAPON_TAB_ICON if tab == 0 else SKILL_TAB_ICON
+		_atlas_icon(canvas, cell, center, 41.0, ink)
 
 static func points_crystal(canvas: CanvasItem, center: Vector2) -> void:
 	_atlas_icon(canvas, POINTS_ICON, center, 52.0)
@@ -147,6 +154,27 @@ static func tracking_icon(canvas: CanvasItem, center: Vector2, radius: float) ->
 		canvas.draw_line(center + axis * radius * 0.63, center + axis * radius * 1.12, Color("#d9f4ff"), 2.0, true)
 	gem(canvas, center, radius * 0.26, Color("#e7f5ff"))
 
+static func shell_icon(canvas: CanvasItem, center: Vector2, radius: float, rank: int, locked: bool) -> void:
+	var ink := Color("#ffbc72") if not locked else Color("#9f827b")
+	var edge := Color("#b874ed") if rank == ArcaneShell.FINAL else ink
+	halo(canvas, center, radius * 1.75, Color(edge, 0.25))
+	canvas.draw_arc(center, radius * 0.88, -0.82, 0.82, 14, edge, 2.2, true)
+	if rank >= 2:
+		canvas.draw_arc(center, radius * 0.78, 2.2, 4.1, 14, Color(edge, 0.83), 1.8, true)
+	if rank >= 3:
+		canvas.draw_arc(center, radius * 1.04, -0.94, 0.94, 16, Color(edge, 0.76), 1.5, true)
+	gem(canvas, center, radius * 0.49, ink)
+	if rank == ArcaneShell.FINAL:
+		gem(canvas, center + Vector2(-radius * 0.63, radius * 0.56), radius * 0.19, edge)
+
+static func slow_icon(canvas: CanvasItem, center: Vector2, radius: float) -> void:
+	var ink := Color("#a8dcff")
+	halo(canvas, center, radius * 1.6, Color(ink, 0.23))
+	canvas.draw_arc(center, radius * 0.72, -PI * 0.83, PI * 0.83, 20, ink, 2.1, true)
+	canvas.draw_polyline(PackedVector2Array([center - Vector2(0, radius * 0.47), center,
+		center + Vector2(radius * 0.37, radius * 0.13)]), ink, 2.6, true)
+	canvas.draw_line(center - Vector2(radius * 0.73, 0), center - Vector2(radius * 0.98, 0), ink, 2.0, true)
+
 static func projectile_type_icon(canvas: CanvasItem, center: Vector2, size: float, rank: int, locked: bool) -> void:
 	var index := rank - 1 if rank > 0 else 4
 	var cell := Vector2(index % 3, floori(index / 3.0))
@@ -190,6 +218,53 @@ static func ability_icon(canvas: CanvasItem, frame: Rect2, slot: int, ink: Color
 			BattleSkillBar.draw_icon(canvas, Rect2(-38.0, -38.0, 76.0, 76.0), slot)
 			canvas.draw_set_transform(Vector2.ZERO)
 
+static func player_stat_icon(canvas: CanvasItem, frame: Rect2, stat: StringName, ink: Color) -> void:
+	var center := frame.get_center()
+	var radius := minf(frame.size.x, frame.size.y) * 0.45
+	halo(canvas, center, radius * 1.45, Color(ink, 0.46))
+	if stat == &"mana":
+		gem(canvas, center, radius * 0.92, ink)
+		var edge := PackedVector2Array([center + Vector2.UP * radius * 0.89,
+			center + Vector2(0.59, 0.0) * radius, center + Vector2.DOWN * radius * 0.87,
+			center + Vector2(-0.59, 0.0) * radius, center + Vector2.UP * radius * 0.89])
+		canvas.draw_polyline(edge, Color(ink.lightened(0.62), 0.78), 1.45, true)
+		return
+
+	var outline := PackedVector2Array()
+	var shade := PackedColorArray()
+	var shape: PackedVector2Array
+	if stat == &"health":
+		shape = PackedVector2Array([Vector2(0, -0.36), Vector2(-0.25, -0.64), Vector2(-0.55, -0.68),
+			Vector2(-0.80, -0.48), Vector2(-0.88, -0.18), Vector2(-0.76, 0.17), Vector2(-0.45, 0.52),
+			Vector2(0, 0.91), Vector2(0.45, 0.52), Vector2(0.76, 0.17), Vector2(0.88, -0.18),
+			Vector2(0.80, -0.48), Vector2(0.55, -0.68), Vector2(0.25, -0.64)])
+	else:
+		shape = PackedVector2Array([Vector2(-0.90, -0.57), Vector2(-0.43, -0.41), Vector2(-0.42, -0.70),
+			Vector2(0.25, -0.60), Vector2(0.17, 0.07), Vector2(0.33, 0.27), Vector2(0.75, 0.35),
+			Vector2(0.91, 0.55), Vector2(0.87, 0.72), Vector2(-0.55, 0.72), Vector2(-0.63, 0.52),
+			Vector2(-0.50, 0.03), Vector2(-0.78, -0.12), Vector2(-0.68, -0.17)])
+	for point in shape:
+		outline.append(center + point * radius)
+		shade.append(ink.lerp(ink.lightened(0.72), clampf(0.36 - point.y * 0.72, 0.0, 1.0)))
+	canvas.draw_polygon(outline, shade)
+	outline.append(outline[0])
+	canvas.draw_polyline(outline, Color(ink.lightened(0.63), 0.78), 1.4, true)
+	if stat == &"utility":
+		canvas.draw_line(center + Vector2(-0.39, 0.49) * radius, center + Vector2(0.73, 0.49) * radius,
+			ink.darkened(0.38), 1.5, true)
+
+static func responsive_flight_icon(canvas: CanvasItem, frame: Rect2, ink: Color) -> void:
+	var center := frame.get_center()
+	var size := frame.size.x
+	var boot_size := size * 0.78
+	var boot := Rect2(center + Vector2(size * 0.15 - boot_size * 0.5, -boot_size * 0.5), Vector2.ONE * boot_size)
+	player_stat_icon(canvas, boot, &"utility", ink)
+	for i in 3:
+		var y := center.y + (i - 1) * size * 0.13
+		var start := center.x - size * (0.47 - i * 0.04)
+		canvas.draw_line(Vector2(start, y), Vector2(center.x - size * (0.12 + i * 0.05), y),
+			Color(ink, 0.67 + i * 0.12), maxf(1.0, size * 0.031), true)
+
 static func portal(canvas: CanvasItem, center: Vector2, direction: Vector2, radius: float, ink: Color) -> void:
 	canvas.draw_set_transform(center, direction.angle(), Vector2(0.50, 1.0))
 	canvas.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 28, ink, 2.0, true)
@@ -205,7 +280,9 @@ static func _flame(canvas: CanvasItem, origin: Vector2, direction: Vector2, reac
 	canvas.draw_line(origin + direction * reach * 0.20, origin + direction * reach * 0.73, Color("#fff0b4"), 1.35, true)
 
 static func preview(canvas: CanvasItem, box: Rect2, slot: int, ink: Color) -> void:
+	preview_backdrop(canvas, box, ink)
+	ability_icon(canvas, Rect2(box.get_center() - Vector2(43, 43), Vector2(86, 86)), slot, ink)
+
+static func preview_backdrop(canvas: CanvasItem, box: Rect2, ink: Color) -> void:
 	plate(canvas, box, Color("#070d20"), Color(ink, 0.32), 10.0)
-	var middle := box.get_center()
-	sigil(canvas, middle, minf(box.size.y * 0.40, 65.0), Color(ink, 0.28), false)
-	ability_icon(canvas, Rect2(middle - Vector2(43, 43), Vector2(86, 86)), slot, ink)
+	sigil(canvas, box.get_center(), minf(box.size.y * 0.40, 65.0), Color(ink, 0.28), false)

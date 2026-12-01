@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dptduv2qslm6a"
-path="res://.godot/imported/miniature_atlas.png-480150953fa3c49bbcfd22499e10a200.ctex"
+uid="uid://btfu7nhh63d10"
+path="res://.godot/imported/shield_infantry_atlas.webp-6919996af5391a2de01acc028616fb6e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/troops/miniature_atlas.png"
-dest_files=["res://.godot/imported/miniature_atlas.png-480150953fa3c49bbcfd22499e10a200.ctex"]
+source_file="res://art/troops/shield_infantry_atlas.webp"
+dest_files=["res://.godot/imported/shield_infantry_atlas.webp-6919996af5391a2de01acc028616fb6e.ctex"]
 
 [params]
 

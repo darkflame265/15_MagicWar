@@ -30,6 +30,13 @@ constexpr float guided_turn_speed = 8.73f;
 constexpr int arcane_bolt = 5;
 constexpr int arcane_chain_source = 6;
 constexpr int arcane_chain_bolt = 7;
+constexpr int arcane_shell = 11;
+constexpr int arcane_shell_relay = 19;
+constexpr int arcane_shell_end = 23;
+
+bool is_arcane_shell(int kind) {
+	return kind >= arcane_shell && kind < arcane_shell_end;
+}
 
 struct Bullet {
 	Vector2 position;
@@ -44,10 +51,29 @@ struct Bullet {
 	bool retarget_available = false;
 	int64_t excluded_body = 0;
 	bool player_owned = false;
+	Vector3 range_circle;
 	int target = -1;
 	float hit_fraction = 0.0f;
 	bool blocked = false;
 };
+
+float range_limited_duration(const Bullet &bullet, float duration) {
+	if (bullet.range_circle.z <= 0.0) {
+		return duration;
+	}
+	const Vector2 center(bullet.range_circle.x, bullet.range_circle.y);
+	const Vector2 offset = bullet.position - center;
+	const Vector2 step = bullet.velocity * duration;
+	const double radius_squared = bullet.range_circle.z * bullet.range_circle.z;
+	if ((offset + step).length_squared() <= radius_squared) {
+		return duration;
+	}
+	const double a = step.length_squared();
+	const double b = offset.dot(step);
+	const double c = offset.length_squared() - radius_squared;
+	const double exit = a > 0.0 && c <= 0.0 ? (std::sqrt(std::max(0.0, b * b - a * c)) - b) / a : 0.0;
+	return duration * std::clamp(exit, 0.0, 1.0);
+}
 
 struct WallSegment {
 	Vector2 start;
@@ -151,6 +177,14 @@ class BulletSimulation : public RefCounted {
 	PackedVector4Array chain_trails;
 	PackedVector2Array chain_arrivals;
 	PackedFloat32Array player_damage;
+	PackedFloat32Array arcane_direct_damage;
+	PackedVector4Array shell_hits;
+	PackedVector4Array shell_profiles;
+
+	void record_shell_hit(const Bullet &bullet, Vector2 point, int body) {
+		shell_hits.append(Vector4(point.x, point.y, body, bullet.damage));
+		shell_profiles.append(Vector4(bullet.velocity.x, bullet.velocity.y, bullet.kind, 0.0f));
+	}
 
 	void record_impact(Vector2 point, Vector2 axis, int kind, int target) {
 		if (impact_count < impacts.size()) {
@@ -175,9 +209,12 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("shield_contact", "from", "to", "center", "facing"), &BulletSimulation::shield_contact);
 		ClassDB::bind_method(D_METHOD("clear"), &BulletSimulation::clear);
 		ClassDB::bind_method(D_METHOD("get_count"), &BulletSimulation::get_count);
-		ClassDB::bind_method(D_METHOD("spawn", "position", "velocity", "team", "damage", "life", "kind", "guidance_target", "retarget", "excluded_body", "player_owned"), &BulletSimulation::spawn, DEFVAL(0), DEFVAL(false), DEFVAL(0), DEFVAL(false));
+		ClassDB::bind_method(D_METHOD("spawn", "position", "velocity", "team", "damage", "life", "kind", "guidance_target", "retarget", "excluded_body", "player_owned", "range_circle"), &BulletSimulation::spawn, DEFVAL(0), DEFVAL(false), DEFVAL(0), DEFVAL(false), DEFVAL(Vector3()));
 		ClassDB::bind_method(D_METHOD("advance", "delta", "bodies", "endpoints", "wall_data", "wall_half_width", "bounds", "units", "collect_impacts", "body_radii", "moving_shield", "guidance", "retargets", "body_ids"), &BulletSimulation::advance, DEFVAL(PackedVector4Array()), DEFVAL(Dictionary()), DEFVAL(Dictionary()), DEFVAL(PackedInt64Array()));
 		ClassDB::bind_method(D_METHOD("guidance_requests", "lost"), &BulletSimulation::guidance_requests);
+		ClassDB::bind_method(D_METHOD("get_arcane_direct_damage"), &BulletSimulation::get_arcane_direct_damage);
+		ClassDB::bind_method(D_METHOD("get_shell_hits"), &BulletSimulation::get_shell_hits);
+		ClassDB::bind_method(D_METHOD("get_shell_profiles"), &BulletSimulation::get_shell_profiles);
 		ClassDB::bind_method(D_METHOD("get_player_damage"), &BulletSimulation::get_player_damage);
 		ClassDB::bind_method(D_METHOD("get_impacts"), &BulletSimulation::get_impacts);
 		ClassDB::bind_method(D_METHOD("get_chain_hits"), &BulletSimulation::get_chain_hits);
@@ -185,6 +222,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("get_chain_trails"), &BulletSimulation::get_chain_trails);
 		ClassDB::bind_method(D_METHOD("get_chain_arrivals"), &BulletSimulation::get_chain_arrivals);
 		ClassDB::bind_method(D_METHOD("incoming_direction", "center", "team"), &BulletSimulation::incoming_direction);
+		ClassDB::bind_method(D_METHOD("nearby_projectile_tracks", "center", "radius", "team", "seconds", "body_id"), &BulletSimulation::nearby_projectile_tracks);
 		ClassDB::bind_method(D_METHOD("replenish_stress", "visible"), &BulletSimulation::replenish_stress);
 		ClassDB::bind_method(D_METHOD("render_buffers", "instance_capacity"), &BulletSimulation::render_buffers);
 	}
@@ -205,6 +243,9 @@ public:
 		chain_trails.clear();
 		chain_arrivals.clear();
 		player_damage.clear();
+		arcane_direct_damage.clear();
+		shell_hits.clear();
+		shell_profiles.clear();
 		next_serial = 0;
 		stress_sequence = 0;
 	}
@@ -213,9 +254,9 @@ public:
 		return static_cast<int>(bullets.size());
 	}
 
-	void spawn(Vector2 position, Vector2 velocity, int team, float damage, float life, int kind = 0, int64_t guidance_target = 0, bool retarget = false, int64_t excluded_body = 0, bool player_owned = false) {
+	void spawn(Vector2 position, Vector2 velocity, int team, float damage, float life, int kind = 0, int64_t guidance_target = 0, bool retarget = false, int64_t excluded_body = 0, bool player_owned = false, Vector3 range_circle = Vector3()) {
 		if (bullets.size() < capacity) {
-			bullets.push_back({position, position, velocity, life, damage, team, next_serial++, kind, guidance_target, retarget, excluded_body, player_owned});
+			bullets.push_back({position, position, velocity, life, damage, team, next_serial++, kind, guidance_target, retarget, excluded_body, player_owned, range_circle});
 		}
 	}
 
@@ -223,7 +264,15 @@ public:
 		Dictionary requests;
 		for (const Bullet &bullet : bullets) {
 			if (bullet.retarget_available && lost.has(bullet.guidance_target)) {
-				requests[bullet.serial] = Vector4(bullet.position.x, bullet.position.y, bullet.velocity.length(), 0.0f);
+				const Vector4 flight(bullet.position.x, bullet.position.y, bullet.velocity.length(), bullet.life);
+				if (bullet.range_circle.z > 0.0) {
+					Array bounded;
+					bounded.push_back(flight);
+					bounded.push_back(bullet.range_circle);
+					requests[bullet.serial] = bounded;
+				} else {
+					requests[bullet.serial] = flight;
+				}
 			}
 		}
 		return requests;
@@ -259,6 +308,9 @@ public:
 		chain_trails.clear();
 		chain_arrivals.clear();
 		player_damage.clear();
+		arcane_direct_damage.clear();
+		shell_hits.clear();
+		shell_profiles.clear();
 		for (int i = 0; i < endpoints.size(); ++i) {
 			const Vector4 edge = endpoints[i];
 			const Vector2 start(edge.x, edge.y);
@@ -318,7 +370,7 @@ public:
 			if (bullet.guidance_target != 0) {
 				Variant aim = guidance.get(bullet.guidance_target, Variant());
 				if (aim.get_type() != Variant::VECTOR2) {
-					if (bullet.kind == arcane_chain_bolt) {
+					if (bullet.kind == arcane_chain_bolt || (bullet.kind >= arcane_shell_relay && is_arcane_shell(bullet.kind))) {
 						bullet.target = -1;
 						bullet.life = 0.0f;
 						continue;
@@ -330,7 +382,9 @@ public:
 						if (replacement.get_type() == Variant::ARRAY) {
 							const Array next = replacement;
 							bullet.guidance_target = static_cast<int64_t>(next[0]);
-							bullet.life = std::max(bullet.life, static_cast<float>(next[1]));
+							if (bullet.range_circle.z <= 0.0 && !is_arcane_shell(bullet.kind)) {
+								bullet.life = std::max(bullet.life, static_cast<float>(next[1]));
+							}
 							aim = guidance.get(bullet.guidance_target, Variant());
 						}
 					}
@@ -342,7 +396,11 @@ public:
 					bullet.velocity = bullet.velocity.rotated(turn);
 				}
 			}
-			const float duration = std::min(delta, bullet.life);
+			const float available_time = std::min(delta, bullet.life);
+			const float duration = range_limited_duration(bullet, available_time);
+			if (duration < available_time) {
+				bullet.life = 0.0f;
+			}
 			const Vector2 travel = bullet.velocity * duration;
 			bullet.position += travel;
 			bullet.life -= delta;
@@ -459,6 +517,9 @@ public:
 				if (collect_impacts) {
 					const auto &segment = segments[contact.segment];
 					const Vector2 contact_center = bullet.previous + bullet.velocity * contact.time;
+					if (is_arcane_shell(bullet.kind)) {
+						record_shell_hit(bullet, contact_center, -1);
+					}
 					const float offset = std::clamp((contact_center - segment.start).dot(segment.axis), 0.0f, segment.length);
 					record_impact(segment.start + segment.axis * offset, segment.axis, bullet.kind == 4 ? 7 : (bullet.kind == 1 ? 3 : 1), -1);
 				}
@@ -486,10 +547,14 @@ public:
 			values[hit_count + walls.size() + i] = walls[i].marked_absorbed;
 		}
 		float *player_values = nullptr;
+		float *direct_values = nullptr;
 		if (collect_impacts) {
 			player_damage.resize(hit_count);
 			player_damage.fill(0.0f);
 			player_values = player_damage.ptrw();
+			arcane_direct_damage.resize(hit_count);
+			arcane_direct_damage.fill(0.0f);
+			direct_values = arcane_direct_damage.ptrw();
 		}
 		size_t slot = 0;
 		while (slot < bullets.size()) {
@@ -515,6 +580,14 @@ public:
 					// Arcane Volley focus needs to identify its own landed shots.
 					if (bullet.kind == arcane_bolt || bullet.kind == arcane_chain_source) {
 						kind = shielded ? 9 : 8;
+					}
+					const bool shell = is_arcane_shell(bullet.kind);
+					if (shell) {
+						record_shell_hit(bullet, point, bullet.target);
+						if (bullet.kind >= arcane_shell_relay && damage > 0.0f) chain_arrivals.append(point);
+					}
+					if (bullet.player_owned && (bullet.kind == arcane_bolt || bullet.kind == arcane_chain_source || (shell && bullet.kind < arcane_shell_relay))) {
+						direct_values[bullet.target] += damage;
 					}
 					if (bullet.kind == arcane_chain_source && damage > 0.0f) {
 						chain_hits.append(Vector4(point.x, point.y, bullet.target, bullet.damage));
@@ -552,6 +625,9 @@ public:
 	PackedVector4Array get_chain_trails() const { return chain_trails; }
 	PackedVector2Array get_chain_arrivals() const { return chain_arrivals; }
 	PackedFloat32Array get_player_damage() const { return player_damage; }
+	PackedFloat32Array get_arcane_direct_damage() const { return arcane_direct_damage; }
+	PackedVector4Array get_shell_hits() const { return shell_hits; }
+	PackedVector4Array get_shell_profiles() const { return shell_profiles; }
 
 	PackedFloat32Array get_impacts() const {
 		PackedFloat32Array result;
@@ -568,6 +644,31 @@ public:
 			data += 6;
 		}
 		return result;
+	}
+
+	// Copies only hostile trajectories that can reach the tested neighborhood.
+	PackedFloat32Array nearby_projectile_tracks(Vector2 center, float radius, int team, float seconds, int64_t body_id) const {
+		PackedFloat32Array tracks;
+		for (const Bullet &bullet : bullets) {
+			if (bullet.team == team || bullet.damage <= 0.0f || bullet.blocked || bullet.life <= 0.0f || bullet.excluded_body == body_id) {
+				continue;
+			}
+			const float duration = range_limited_duration(bullet, std::min(seconds, bullet.life));
+			const Vector2 travel = bullet.velocity * duration;
+			const Vector2 offset = bullet.position - center;
+			const float reach = radius + bullet_radius;
+			const float broad_radius = reach + travel.length();
+			if (offset.length_squared() > broad_radius * broad_radius ||
+					(offset.length_squared() > reach * reach && circle_contact(bullet.position, travel, center, reach) == infinity)) {
+				continue;
+			}
+			tracks.append(bullet.position.x);
+			tracks.append(bullet.position.y);
+			tracks.append(bullet.velocity.x);
+			tracks.append(bullet.velocity.y);
+			tracks.append(duration);
+		}
+		return tracks;
 	}
 
 	Vector2 incoming_direction(Vector2 center, int team) const {
@@ -614,11 +715,16 @@ public:
 			const float blue = friendly ? 1.0f : 0.40f;
 			const float size = kind == 2 ? 1.7f : (kind == 1 ? 1.3f : 1.0f);
 			const bool streak = kind == 3 || kind == 4;
-			const Vector2 axis = (streak || arcane) ? bullets[i].velocity.normalized() : Vector2(1, 0);
-			const float length = arcane ? 2.65f : (streak ? 1.8f : size);
-			const float width = arcane ? 1.02f : (streak ? 0.38f : size);
+			const bool shell = is_arcane_shell(kind);
+			const float shell_rank = shell ? static_cast<float>((kind - arcane_shell) % 4) : 0.0f;
+			const Vector2 axis = (streak || arcane || shell) ? bullets[i].velocity.normalized() : Vector2(1, 0);
+			const float length = shell ? 3.0f + 0.44f * shell_rank : (arcane ? 2.65f : (streak ? 1.8f : size));
+			const float width = shell ? 1.72f + 0.39f * shell_rank : (arcane ? 1.02f : (streak ? 0.38f : size));
+			const float atlas_tile = shell ? 2.0f + shell_rank : (arcane ? 1.0f : 0.0f);
 			const float values[stride] = {axis.x * length, -axis.y * width, 0, point.x, axis.y * length, axis.x * width, 0, point.y,
-				arcane ? 0.94f : (kind == 4 ? 1.0f : red), arcane ? 0.82f : (kind == 1 ? 0.50f : 0.85f), kind == 4 ? 0.18f : blue, arcane ? 0.5f : 1.0f};
+				shell ? 1.0f : (arcane ? 0.94f : (kind == 4 ? 1.0f : red)),
+				shell ? 1.0f : (arcane ? 0.82f : (kind == 1 ? 0.50f : 0.85f)),
+				shell ? 1.0f : (kind == 4 ? 0.18f : blue), 1.0f - atlas_tile * 0.125f};
 			std::copy_n(values, stride, out);
 			std::copy_n(values, stride, old);
 			old[3] = before.x;

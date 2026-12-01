@@ -14,6 +14,9 @@ const REGULAR_SLOTS := 112
 const TRAIL_SIZE := 15
 const BEAM_FLASH_SLOTS := 24
 const BEAM_FLASH_LIFE := 0.14
+const BEAM_FINISH_DELAY := 0.058
+const BEAM_FINISH_LIFE := 0.124
+const BEAM_FINISH_DEDUP := 0.21
 
 class Spark:
 	var point := Vector2.ZERO
@@ -28,6 +31,8 @@ class BeamFlash:
 	var axis := Vector2.RIGHT
 	var tangent := Vector2.ZERO
 	var ink := Color.WHITE
+	var core := Color.WHITE
+	var target_id := 0
 	var size := 0.0
 	var time := -INF
 
@@ -166,7 +171,8 @@ func emit_melee_impact(point: Vector2, axis: Vector2, blocked: bool, time: float
 	var ink := Color("#fff2b5") if blocked else Color("#ffd394")
 	_burst(point, spray, time, 6 if blocked else 4, ink, 170.0, blocked, false)
 
-func emit_beam_impact(point: Vector2, axis: Vector2, tangent: Vector2, style: int, rank: int, time: float) -> bool:
+func emit_beam_impact(point: Vector2, axis: Vector2, tangent: Vector2, style: int, signed_rank: int, time: float) -> bool:
+	var relay := signed_rank < 0
 	var blocked := tangent != Vector2.ZERO
 	var direction := tangent if blocked else axis
 	var ink := Color("#aee9ff") if blocked else Color("#bb70ff")
@@ -175,34 +181,45 @@ func emit_beam_impact(point: Vector2, axis: Vector2, tangent: Vector2, style: in
 	var flash_size := 0.0
 	match style:
 		ArcaneBeam.ImpactStyle.OPENING:
-			count = 7 if rank < ArcaneBeam.FINAL else 10
+			count = 7
 			speed = 208.0
-			flash_size = 15.0 if rank < ArcaneBeam.FINAL else 24.0
+			flash_size = 15.0
 		ArcaneBeam.ImpactStyle.PULSE:
 			count = 8
 			speed = 206.0
 			flash_size = 20.0
 			if not blocked:
 				ink = Color("#f69ddb")
-		ArcaneBeam.ImpactStyle.FINISHER:
-			count = 12
-			speed = 265.0
-			flash_size = 36.0
-			if not blocked:
-				ink = Color("#f3bbff")
+	if relay and not blocked:
+		ink = ArcaneBeam.RELAY_INK
 	_burst(point, direction, time, count, ink, speed, blocked, false)
 	if flash_size > 0.0:
-		_burst(point, direction, time, 2, Color("#fff4ff"), 105.0, blocked, true)
+		var core := ArcaneBeam.RELAY_FLASH_CORE if relay else Color("#fff4ff")
+		_burst(point, direction, time, 2, core, 105.0, blocked, true)
 		var flash := _beam_flashes[_beam_flash_head]
 		_beam_flash_head = (_beam_flash_head + 1) % BEAM_FLASH_SLOTS
 		flash.point = point
 		flash.axis = axis
 		flash.tangent = tangent
 		flash.ink = ink
+		flash.core = core if relay else Color("#fff3ff")
+		flash.target_id = 0
 		flash.size = flash_size
 		flash.time = time
 	return true
 
+
+func emit_final_beam_finish(id: int, point: Vector2, axis: Vector2, relay: bool, time: float) -> void:
+	for existing in _beam_flashes:
+		if existing.target_id == id and time - existing.time < BEAM_FINISH_DEDUP:
+			return
+	var flash := _beam_flashes[_beam_flash_head]
+	_beam_flash_head = (_beam_flash_head + 1) % BEAM_FLASH_SLOTS
+	flash.point = point
+	flash.axis = axis
+	flash.core = ArcaneBeam.RELAY_FLASH_CORE if relay else ArcaneBeam.FINAL_FLASH_CORE
+	flash.target_id = id
+	flash.time = time
 
 func _burst(point: Vector2, axis: Vector2, time: float, amount: int, ink: Color, speed: float, along_wall: bool, priority: bool) -> void:
 	for i in amount:
@@ -233,9 +250,15 @@ func draw_impacts(canvas: CanvasItem, time: float) -> void:
 		var elapsed := time - flash.time
 		if elapsed < 0.0 or elapsed >= BEAM_FLASH_LIFE:
 			continue
+		if flash.target_id != 0:
+			if elapsed >= BEAM_FINISH_DELAY and elapsed < BEAM_FINISH_LIFE:
+				var finish := 1.0 - smoothstep(BEAM_FINISH_DELAY, BEAM_FINISH_LIFE, elapsed)
+				canvas.draw_line(flash.point - flash.axis * (8.0 + 10.0 * finish), flash.point, Color(flash.core, finish * 0.82), 2.4, true)
+				canvas.draw_circle(flash.point, 4.2 * finish, Color(flash.core, finish), true, -1.0, true)
+			continue
 		var fade := 1.0 - elapsed / BEAM_FLASH_LIFE
 		var size := flash.size * lerpf(1.0, 0.24, fade)
-		var spark_ink := Color("#fff3ff", fade * 0.9)
+		var spark_ink := Color(flash.core, fade * 0.9)
 		if flash.tangent == Vector2.ZERO:
 			for angle in [-0.4, 0.4]:
 				var shard := flash.axis.rotated(angle) * size

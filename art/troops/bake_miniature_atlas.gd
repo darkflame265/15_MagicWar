@@ -1,7 +1,7 @@
 extends SceneTree
 
-# Run in graphical mode: godot --path . --script res://art/troops/bake_miniature_atlas.gd
-const ATLAS_PATH := "res://art/troops/miniature_atlas.png"
+# Run in graphical mode, then convert the staging PNG as described in art/style_guide.md.
+const STAGING_PNG := "res://.godot/miniature_atlas.png"
 const CELL := Vector2i(56, 40)
 const ANCHOR := Vector2i(23, 20)
 const COLUMNS := 6
@@ -136,7 +136,11 @@ func _bake() -> void:
 			var pixel := image.get_pixel(x, y)
 			if pixel.a > 0.0 and pixel.a < 1.0:
 				image.set_pixel(x, y, Color(pixel.r / pixel.a, pixel.g / pixel.a, pixel.b / pixel.a, pixel.a))
-	var path := OS.get_cmdline_user_args()[0] if not OS.get_cmdline_user_args().is_empty() else ATLAS_PATH
+	var path := OS.get_cmdline_user_args()[0] if not OS.get_cmdline_user_args().is_empty() else STAGING_PNG
+	if path.get_extension().to_lower() != "png":
+		push_error("The baker writes a staging PNG. Use the WebP converter for the game atlas.")
+		quit(ERR_INVALID_PARAMETER)
+		return
 	var result := image.save_png(path)
 	print("Miniature atlas saved to ", path, " (", image.get_size(), ")")
 	quit(result)

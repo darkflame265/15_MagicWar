@@ -217,12 +217,13 @@ func _heal_post(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: B
 			best_score = score
 	return best
 
-func retreat(battle: BattalionBattle, squad: BattalionBattle.Squad, position: Vector2, threat: Vector2, patient: CombatTarget = null) -> Vector2:
+func retreat(battle: BattalionBattle, squad: BattalionBattle.Squad, position: Vector2, threat: Vector2,
+		patient: CombatTarget = null, avoid := Vector2.INF) -> Vector2:
 	var keeps_link := Callable()
 	if patient != null:
 		keeps_link = func(waypoint: Vector2) -> bool:
 			return _in_heal_range(waypoint, patient) and _has_heal_link(battle, waypoint, patient)
-	return battle.rear_safety.retreat(battle, squad, position, threat, keeps_link)
+	return battle.rear_safety.retreat(battle, squad, position, threat, keeps_link, avoid)
 
 func _safe_to_treat(battle: BattalionBattle, squad: BattalionBattle.Squad, patient: CombatTarget, position: Vector2) -> bool:
 	var troop := patient as BattalionBattle.Soldier

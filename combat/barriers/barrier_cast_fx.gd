@@ -44,9 +44,9 @@ static func draw_shatter_cell(canvas: CanvasItem, point: Vector2, angle: float, 
 static func ward_ink(team: int) -> Color:
 	return Color("#8ceaff") if team == 0 else Color("#ff9aba")
 
-static func draw_seed(canvas: CanvasItem, caster: Vector2, target: Vector2, progress: float, ink: Color) -> void:
+static func draw_seed(canvas: CanvasItem, caster: Vector2, target: Vector2, progress: float, ink: Color, initial_offset := 13.0) -> void:
 	var direction := caster.direction_to(target)
-	var start := caster + direction * minf(13.0, caster.distance_to(target) * 0.24)
+	var start := caster + direction * minf(initial_offset, caster.distance_to(target) * 0.24)
 	var head := start.lerp(target, pow(clampf(progress, 0.0, 1.0), 1.20))
 	var tail := head.move_toward(start, 90.0)
 	var glint := clampf(1.0 - progress * 2.8, 0.0, 1.0)

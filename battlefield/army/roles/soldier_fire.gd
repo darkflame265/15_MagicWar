@@ -66,8 +66,8 @@ static func _shot_ray(origin: Vector2, aim: Vector2, mage: bool, pursuit: bool) 
 	var velocity := direction * speed(mage, pursuit)
 	return Vector4(muzzle.x, muzzle.y, velocity.x, velocity.y)
 
-static func predict(unit: BattalionBattle.Soldier, player: Vector2, velocity: Vector2, delay: float, mage: bool, cover: FormationCover) -> Shot:
-	var playable := BattalionBattle.FIELD.grow(-CombatTarget.DEFAULT_HIT_RADIUS)
+static func predict(unit: BattalionBattle.Soldier, player: Vector2, velocity: Vector2, delay: float, mage: bool, cover: FormationCover, field := BattalionBattle.FIELD) -> Shot:
+	var playable := field.grow(-CombatTarget.DEFAULT_HIT_RADIUS)
 	var pursuit := unit.pursuit_assigned
 	var aim := AimPrediction.intercept(unit.position, player, velocity, speed(mage, pursuit), delay, lifetime(mage, pursuit), _muzzle_offset(mage), playable)
 	if aim == Vector2.INF:

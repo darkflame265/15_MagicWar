@@ -65,7 +65,8 @@ class WallBreak:
 
 var walls: Array[Wall] = []
 var breaks: Array[WallBreak] = []
-var mana := PackedFloat32Array([100.0, 100.0])
+const MAX_MANA := 100.0
+var mana := PackedFloat32Array([MAX_MANA, MAX_MANA])
 var ready_at := PackedFloat32Array([0.0, 0.0])
 var clock := 0.0
 
@@ -77,7 +78,7 @@ func advance(delta: float, restore_player_mana := true) -> void:
 			breaks.pop_front()
 	for team in 2:
 		if team != 0 or restore_player_mana:
-			mana[team] = minf(100.0, mana[team] + delta * 14.0)
+			mana[team] = minf(MAX_MANA, mana[team] + delta * 14.0)
 	for i in range(walls.size() - 1, -1, -1):
 		if walls[i].hp <= 0.0 or walls[i].expires_at <= clock:
 			walls.remove_at(i)

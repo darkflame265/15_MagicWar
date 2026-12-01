@@ -57,7 +57,7 @@ func advance(delta: float, player: Vector2, front: Vector2, fire_line: Vector2, 
 		_fire_at = clock + 2.1
 	if dashing:
 		dash_path_active = true
-		position = position.move_toward(charge_end, CHARGE_SPEED * delta)
+		position = position.move_toward(charge_end, CHARGE_SPEED * movement_factor(clock) * delta)
 		if position == charge_end:
 			dashing = false
 			_recover(clock, 1.65)
@@ -88,9 +88,9 @@ func advance(delta: float, player: Vector2, front: Vector2, fire_line: Vector2, 
 	var destination := _entry if position.distance_to(_entry) > 32.0 and _attack_index == 0 else front
 	var offset := destination - position
 	if _attack_index == 0 or offset.length() > 510.0:
-		position = position.move_toward(destination, 160.0 * delta)
+		position = position.move_toward(destination, 160.0 * movement_factor(clock) * delta)
 
-func hit_lightning(clock: float) -> void:
+func hit_lightning(clock: float, duration := BattleSpells.LIGHTNING_STUN) -> void:
 	if not active or hp <= 0.0:
 		return
 	if dashing:
@@ -101,7 +101,7 @@ func hit_lightning(clock: float) -> void:
 			warning.cancelled = true
 		projectile_warnings.clear()
 	aiming = false
-	stun_until = clock + BattleSpells.LIGHTNING_STUN
+	stun_until = maxf(stun_until, clock + duration)
 	_fire_at = maxf(_fire_at, stun_until + 1.1)
 
 func _lock_attack(player: Vector2, front: Vector2, fire_line: Vector2, rallied: bool, taunted: bool = false) -> void:

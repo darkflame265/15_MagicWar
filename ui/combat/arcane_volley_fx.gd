@@ -74,7 +74,9 @@ func _draw_charge(canvas: CanvasItem, clock: float, origin: Vector2, aim: Vector
 	var progress := clampf(1.0 - (deadline - clock) / ArcaneVolley.WINDUP, 0.0, 1.0)
 	var gathered := smoothstep(0.43, 1.0, progress)
 	var angle_to_target := ArcaneVolley.axis(origin, aim).angle()
-	var charge_size := 1.20 if beam_rank == ArcaneBeam.FINAL else 1.0
+	var final_beam := beam_rank == ArcaneBeam.FINAL
+	var charge_size := 1.12 if final_beam else 1.0
+	var charge_core := ArcaneBeam.FINAL_CORE if final_beam else CORE
 	_draw_ring(canvas, origin, angle_to_target, lerpf(0.48, 1.09, progress) * charge_size, 0.64, lerpf(0.26, 0.96, progress), true)
 	for i in 6:
 		var angle := i * TAU / 6.0 + progress * 2.30
@@ -83,7 +85,7 @@ func _draw_charge(canvas: CanvasItem, clock: float, origin: Vector2, aim: Vector
 		var point := origin + (direction * Vector2(0.60, 1.0)).rotated(angle_to_target) * reach
 		canvas.draw_line(point, point.lerp(origin, 0.25), Color(INK, 0.24 + gathered * 0.65), 1.4 + gathered, true)
 	canvas.draw_circle(origin, (3.0 + gathered * 13.0) * charge_size, Color(INK, 0.16 + gathered * 0.17), true, -1.0, true)
-	canvas.draw_circle(origin, (1.7 + gathered * 5.5) * charge_size, Color(CORE, 0.32 + gathered * 0.68), true, -1.0, true)
+	canvas.draw_circle(origin, (1.7 + gathered * 5.5) * charge_size, Color(charge_core, 0.32 + gathered * 0.68), true, -1.0, true)
 
 
 func _draw_preview(canvas: CanvasItem, clock: float, origin: Vector2, aim: Vector2, deadline: float) -> void:
@@ -98,10 +100,13 @@ func draw_active_beam_portal(canvas: CanvasItem, origin: Vector2, axis: Vector2,
 		return
 	var impact := 1.0 - smoothstep(0.0, 0.055, impact_age)
 	var launch := 1.0 - smoothstep(0.0, 0.08, age)
-	var strength := maxf(impact, launch)
-	var radius := 1.20 if rank == ArcaneBeam.FINAL else 1.0
+	var final_beam := rank == ArcaneBeam.FINAL
+	var strength := launch if final_beam else maxf(impact, launch)
+	var radius := 1.12 if final_beam else 1.0
 	var ink := fade * lerpf(0.57, 0.97, strength)
 	_draw_ring(canvas, origin, axis.angle(), radius, 0.64, ink, true)
+	if final_beam and launch > 0.0:
+		canvas.draw_circle(origin, 4.6 * launch, Color(ArcaneBeam.FINAL_FLASH_CORE, fade * launch * 0.9), true, -1.0, true)
 
 func _draw_release(canvas: CanvasItem, muzzle: Muzzle, age: float) -> void:
 	var angle := muzzle.direction.angle()
@@ -161,19 +166,24 @@ class ChainFx:
 	const TRAIL_LIFE := 0.10
 	const ARRIVAL_LIFE := 0.10
 	var _departures := ChainRing.new(48)
+	var _beam_departures := ChainRing.new(48)
 	var _arrivals := ChainRing.new(48)
 	var _trails := ChainRing.new(128)
 
 	func clear() -> void:
 		_departures.clear()
+		_beam_departures.clear()
 		_arrivals.clear()
 		_trails.clear()
 
 	func depart(point: Vector2, incoming: Vector2, outgoing: Vector2, clock: float) -> void:
 		_departures.append(Vector4(point.x, point.y, incoming.angle(), outgoing.angle()), clock)
 
-	func arrive(point: Vector2, clock: float) -> void:
-		_arrivals.append(Vector4(point.x, point.y, 0.0, 0.0), clock)
+	func depart_beam(point: Vector2, incoming: Vector2, outgoing: Vector2, clock: float) -> void:
+		_beam_departures.append(Vector4(point.x, point.y, incoming.angle(), outgoing.angle()), clock)
+
+	func arrive(point: Vector2, clock: float, beam := false) -> void:
+		_arrivals.append(Vector4(point.x, point.y, float(beam), 0.0), clock)
 
 	func record_bolts(field: BulletField, clock: float) -> void:
 		for segment in field.chain_trails:
@@ -202,17 +212,42 @@ class ChainFx:
 			var point := Vector2(turn.x, turn.y)
 			if view.has_point(point):
 				_draw_turn(canvas, point, Vector2.from_angle(turn.z), Vector2.from_angle(turn.w), maxf(age, 0.0))
+		for index in _beam_departures.items.size():
+			var age := clock - _beam_departures.times[index]
+			if age >= ArcaneBeam.RELAY_FLASH_LIFE:
+				continue
+			var turn := _beam_departures.items[index]
+			var point := Vector2(turn.x, turn.y)
+			if view.has_point(point):
+				_draw_beam_turn(canvas, point, Vector2.from_angle(turn.z), turn.w, maxf(age, 0.0))
 		for index in _arrivals.items.size():
 			var age := clock - _arrivals.times[index]
-			if age >= ARRIVAL_LIFE:
-				continue
 			var impact := _arrivals.items[index]
+			var beam := impact.z > 0.0
+			var lifetime := 0.15 if beam else ARRIVAL_LIFE
+			if age >= lifetime:
+				continue
 			var point := Vector2(impact.x, impact.y)
 			if not view.has_point(point):
 				continue
-			var fade := 1.0 - maxf(age, 0.0) / ARRIVAL_LIFE
+			var fade := 1.0 - maxf(age, 0.0) / lifetime
+			if beam:
+				canvas.draw_circle(point, 6.0 + maxf(age, 0.0) * 85.0, Color(ArcaneBeam.RELAY_INK, fade), false, 2.4, true)
+				canvas.draw_circle(point, 6.0 * fade, Color(ArcaneBeam.RELAY_FLASH_CORE, fade), true, -1.0, true)
+				continue
 			canvas.draw_circle(point, 5.0 + age * 60.0, Color(0.91, 0.71, 1.0, fade * 0.84), false, 1.7, true)
 			canvas.draw_circle(point, 4.0 * fade, Color(1.0, 0.95, 1.0, fade), true, -1.0, true)
+
+	func _draw_beam_turn(canvas: CanvasItem, point: Vector2, incoming: Vector2, outgoing_angle: float, age: float) -> void:
+		var fade := 1.0 - smoothstep(0.0, ArcaneBeam.RELAY_FLASH_LIFE, age)
+		var radius := 10.0 + age * 92.0
+		var ink := Color(ArcaneBeam.RELAY_INK, fade)
+		var glow := Color(ArcaneBeam.RELAY_GLOW, fade * 0.64)
+		canvas.draw_line(point - incoming * 34.0, point, glow, 10.0, true)
+		canvas.draw_line(point - incoming * 28.0, point, ink, 2.8, true)
+		canvas.draw_circle(point, radius, glow, false, 3.0, true)
+		canvas.draw_arc(point, radius + 5.0, outgoing_angle - 0.84, outgoing_angle + 0.84, 12, ink, 2.4, true)
+		canvas.draw_circle(point, 8.0 * fade, Color(ArcaneBeam.RELAY_FLASH_CORE, fade), true, -1.0, true)
 
 	func _draw_turn(canvas: CanvasItem, point: Vector2, incoming: Vector2, outgoing: Vector2, age: float) -> void:
 		var fade := 1.0 - age / FLASH_LIFE

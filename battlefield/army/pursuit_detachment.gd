@@ -204,7 +204,7 @@ func advance(battle: BattalionBattle, delta: float, player: Vector2, boss: Field
 		if battle.clock < unit.close_escape_until:
 			_cancel(member)
 			_move(battle, unit, unit.close_goal, player, delta)
-			battle.advance_mobile_fire(member.order, unit, player, reach, bullets)
+			battle.advance_mobile_fire(member.order, unit, player, reach, bullets, true)
 			continue
 		var guard := _rear_guard(member)
 		var goal := _rear_station(battle, member, guard, player)
@@ -216,7 +216,7 @@ func advance(battle: BattalionBattle, delta: float, player: Vector2, boss: Field
 		_update_joining(member, goal)
 		if unit.mobile_warning != null:
 			_move(battle, unit, goal, player, delta)
-			battle.advance_mobile_fire(member.order, unit, player, reach, bullets)
+			battle.advance_mobile_fire(member.order, unit, player, reach, bullets, true)
 			continue
 		if member.order.role == BattalionBattle.Role.CLERIC:
 			goal = _cleric_goal(battle, member, goal)

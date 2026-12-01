@@ -13,6 +13,7 @@ static func draw_world(canvas: CanvasItem, trial: TacticalTrial, player: Vector2
 	for ally in trial.allies:
 		if ally.hp <= 0.0:
 			continue
+		TroopPose.draw_team_ring(canvas, ally.point + Vector2(0, 8.0), 14.0, true)
 		var ink := Color.WHITE if clock < ally.hit_until else MINT
 		if ally.group == 1:
 			canvas.draw_rect(Rect2(ally.point - Vector2.ONE * 9, Vector2.ONE * 18), ink)
@@ -39,6 +40,7 @@ static func draw_world(canvas: CanvasItem, trial: TacticalTrial, player: Vector2
 			continue
 		var ink := Color.WHITE if clock < enemy.flash_until else RED
 		var size := 23.0 if enemy.kind == TacticalTrial.AttackType.CHARGE else 15.0
+		TroopPose.draw_team_ring(canvas, enemy.point + Vector2(0, size * 0.75), size + 4.0, false)
 		canvas.draw_circle(enemy.point, size, ink)
 		if enemy.kind == TacticalTrial.AttackType.MAGIC:
 			canvas.draw_arc(enemy.point, 21, 0, TAU, 24, PURPLE, 3.0, true)

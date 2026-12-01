@@ -12,7 +12,6 @@ class Ally extends CombatTarget:
 	var group: int
 	var support := SupportStatus.new()
 	var fire_at := 0.0
-	var blink_until := 0.0
 	var goal := Vector2.ZERO
 	var facing := Vector2.RIGHT
 	var seat := 0
@@ -268,8 +267,6 @@ func _move_allies(delta: float) -> void:
 	for ally in allies:
 		if ally.hp <= 0:
 			continue
-		if _previous_clock < ally.blink_until:
-			continue
 		var goal := cover.walk_target(ally.point, ally.goal)
 		var next := ally.point.move_toward(goal, delta * 125.0)
 		ally.point = cover.outside_ruins(next, ally.point).clamp(FIELD.position + Vector2.ONE * 16, FIELD.end - Vector2.ONE * 16)
@@ -356,50 +353,26 @@ func _resolve(attack: Attack, player: Vector2, clock: float) -> void:
 	if attack.source.kind == AttackType.CHARGE:
 		attack.source.point = FIELD.grow(-15.0).get_center() if attack.target == Vector2.ZERO else (attack.target + attack.origin.direction_to(attack.target) * 90.0).clamp(FIELD.position + Vector2.ONE * 15.0, FIELD.end - Vector2.ONE * 15.0)
 
-func spell_targets(player: Vector2) -> Array:
-	var moving: Array[Ally] = []
-	var from := PackedVector2Array()
-	var occupied := PackedVector2Array([spells.point]) if spells.hp > 0 else PackedVector2Array()
+func blink_obstacles() -> PackedVector3Array:
+	var occupied := PackedVector3Array()
 	for enemy in enemies:
-		if enemy.hp > 0:
-			occupied.append(enemy.point)
+		if enemy.hp > 0.0:
+			occupied.append(Vector3(enemy.point.x, enemy.point.y, CombatTarget.DEFAULT_HIT_RADIUS))
 	for ally in allies:
-		if ally.hp <= 0:
-			continue
-		if ally.point.distance_squared_to(player) <= BattleSpells.BLINK_REACH ** 2:
-			moving.append(ally)
-			from.append(ally.point)
-		else:
-			occupied.append(ally.point)
-	return [moving, from, occupied]
-
-func teleport(moving: Array, landing: PackedVector2Array, shift: Vector2) -> void:
-	var rear_total := 0
-	var rear_moved := 0
-	for ally in allies:
-		if ally.group == 2 and ally.hp > 0:
-			rear_total += 1
-	for i in moving.size():
-		var ally: Ally = moving[i]
-		ally.point = landing[i]
-		ally.goal = landing[i]
-		cover.release(ally.cover_slot, ally.get_instance_id())
-		ally.cover_slot = -1
-		ally.blink_until = _previous_clock + 1.7
-		if ally.group == 2:
-			rear_moved += 1
-	if rear_moved > 0 and rear_moved * 2 >= rear_total:
-		rear_anchor = (rear_anchor + shift).clamp(FIELD.position + Vector2.ONE * 24, FIELD.end - Vector2.ONE * 24)
-	_next_plan = 0.0
+		if ally.hp > 0.0:
+			occupied.append(Vector3(ally.point.x, ally.point.y, ally.hit_radius))
+	return occupied
 
 func hit_lightning(body: int, clock: float) -> void:
 	if body <= 0 or body > _targets.size():
 		return
-	var enemy := _targets[body - 1]
-	if enemy.hp <= 0:
+	stun_lightning(_targets[body - 1], clock)
+
+func stun_lightning(enemy: Enemy, clock: float, duration := BattleSpells.LIGHTNING_STUN) -> void:
+	if enemy.hp <= 0.0:
 		return
-	enemy.stopped_until = clock + 1.4
-	enemy.next_at = maxf(enemy.next_at, clock + 1.55)
+	enemy.stopped_until = maxf(enemy.stopped_until, clock + duration)
+	enemy.next_at = maxf(enemy.next_at, enemy.stopped_until + 0.15)
 	var previous_count := attacks.size()
 	attacks = attacks.filter(func(attack: Attack) -> bool: return attack.source != enemy or attack.launched)
 	say("CAST INTERRUPTED" if previous_count > attacks.size() else "PARALYZED", clock)

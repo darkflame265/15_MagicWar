@@ -4,8 +4,14 @@ extends RefCounted
 const LIGHTNING := 4
 const LIGHTNING_IMPACT := 7
 const LIGHTNING_STUN := 1.4
-const BLINK_REACH := 250.0
-const BLINK_RANGE := 680.0
+const FIELD_STUN := 1.0
+const FIELD_RADIUS := 145.0
+const FIELD_REACH := 800.0
+const FIELD_COOLDOWN := 9.0
+const BLINK_LANDING_STEP := 16.0
+const BLINK_LANDING_RINGS := 4
+const REVIVE_RADIUS := 180.0
+const REVIVE_REACH := 800.0
 const GOLEM_HP := 520.0
 const GOLEM_HIT_RADIUS := 26.0
 const GOLEM_DAMAGE := 15.0
@@ -36,15 +42,11 @@ var _golem_retry_at := 0.0
 var _golem_travel := FormationCover.Travel.new()
 var slam_at := -10.0
 var slam_point := Vector2.ZERO
-var bolt_origin := Vector2.ZERO
-var bolt_direction := Vector2.ZERO
-var bolt_at := -10.0
-var bolt_until := -10.0
-var lightning_hit := Vector2.ZERO
-var lightning_hit_at := -10.0
+var lightning_fx := LightningFx.new()
+var resurrection_fx := ResurrectionFx.new()
+var lightning_cooldown_used: float = COOLDOWNS[1]
 var blink_from := Vector2.ZERO
 var blink_to := Vector2.ZERO
-var blink_echoes := PackedVector2Array()
 var blink_at := -10.0
 
 func emit_close_pressure(safety: RearSafety) -> void:
@@ -62,14 +64,31 @@ func _new_golem_target() -> CombatTarget:
 func shoot(from: Vector2, cursor: Vector2, clock: float, bullets: BulletField, tracker: WardPlanner = null) -> void:
 	if clock < ready[1] or from.distance_squared_to(cursor) < 1:
 		return
-	bolt_direction = from.direction_to(cursor)
-	bolt_origin = from + bolt_direction * 24
-	bolt_at = clock
-	bolt_until = clock + 0.5
-	ready[1] = clock + COOLDOWNS[1]
-	bullets.spawn(bolt_origin, bolt_direction * 1920, 0, 8, 0.5, LIGHTNING, true)
+	var direction := from.direction_to(cursor)
+	var origin := from + direction * 24.0
+	var velocity := direction * 1920.0
+	lightning_fx.cast(origin, direction, clock)
+	lightning_cooldown_used = COOLDOWNS[1]
+	ready[1] = clock + lightning_cooldown_used
+	bullets.spawn(origin, velocity, 0, 8, 0.5, LIGHTNING, true)
 	if tracker != null:
-		tracker.track_projectile(0, bolt_origin, bolt_direction * 1920, 8.0, 0.5, clock)
+		tracker.track_projectile(0, origin, velocity, 8.0, 0.5, clock)
+
+static func valid_field_target(player: Vector2, center: Vector2, bounds: Rect2) -> bool:
+	return valid_area_target(player, center, bounds, FIELD_REACH)
+
+static func valid_area_target(player: Vector2, center: Vector2, bounds: Rect2, reach: float) -> bool:
+	return center.is_finite() and bounds.has_point(center) and player.distance_squared_to(center) <= reach ** 2
+
+static func field_contains(center: Vector2, target: Vector2) -> bool:
+	return center.distance_squared_to(target) <= FIELD_RADIUS ** 2
+
+func cast_field(from: Vector2, center: Vector2, contacts: PackedVector2Array, clock: float) -> void:
+	var direction := from.direction_to(center)
+	lightning_fx.cast(from + direction * 24.0, direction, clock)
+	lightning_fx.place_field(center, contacts, clock)
+	lightning_cooldown_used = FIELD_COOLDOWN
+	ready[1] = clock + lightning_cooldown_used
 
 func summon(cursor: Vector2, clock: float, bounds: Rect2, cover: FormationCover) -> bool:
 	var area := bounds.grow(-GOLEM_HIT_RADIUS)
@@ -184,38 +203,30 @@ func _set_golem_route(cover: FormationCover, target: Vector2, attack: bool, cloc
 	_golem_step = 0
 	_golem_destination = target
 
-static func landing(player: Vector2, cursor: Vector2, from: PackedVector2Array, occupied: PackedVector2Array, bounds: Rect2, cover: FormationCover) -> PackedVector2Array:
-	var result := PackedVector2Array()
-	if player.distance_to(cursor) > BLINK_RANGE or not _free(cursor, occupied, bounds, cover):
-		return result
-	var taken := occupied.duplicate()
-	taken.append(cursor)
-	for point in from:
-		var desired := point + (cursor - player)
-		var chosen := desired
-		if not _free(desired, taken, bounds, cover):
-			var found := false
-			for radius in [30.0, 53.0]:
-				for i in 8:
-					var candidate := desired + Vector2.from_angle(i * TAU / 8) * float(radius)
-					if _free(candidate, taken, bounds, cover):
-						chosen = candidate
-						found = true
-						break
-				if found:
-					break
-			if not found:
-				return PackedVector2Array()
-		result.append(chosen)
-		taken.append(chosen)
-	result.append(cursor)
-	return result
+static func blink_landing(cursor: Vector2, occupied: PackedVector3Array, bounds: Rect2, cover: FormationCover) -> Vector2:
+	return nearby_landing(cursor, occupied, bounds, cover, CombatTarget.DEFAULT_HIT_RADIUS)
 
-static func _free(point: Vector2, occupied: PackedVector2Array, bounds: Rect2, cover: FormationCover) -> bool:
-	if not bounds.grow(-17).has_point(point) or not cover.outside_ruins(point, point).is_equal_approx(point):
+static func nearby_landing(cursor: Vector2, occupied: PackedVector3Array, bounds: Rect2,
+		cover: FormationCover, body_radius: float) -> Vector2:
+	if not cursor.is_finite() or not bounds.has_point(cursor):
+		return Vector2.INF
+	var playable := bounds.grow(-(body_radius + 3.0))
+	var desired := cursor.clamp(playable.position + Vector2.ONE, playable.end - Vector2.ONE)
+	if _landing_is_free(desired, occupied, playable, cover, body_radius):
+		return desired
+	for ring in range(1, BLINK_LANDING_RINGS + 1):
+		for sample in 16:
+			var candidate := desired + Vector2.from_angle(sample * TAU / 16) * (ring * BLINK_LANDING_STEP)
+			if _landing_is_free(candidate, occupied, playable, cover, body_radius):
+				return candidate
+	return Vector2.INF
+
+static func _landing_is_free(point: Vector2, occupied: PackedVector3Array, playable: Rect2, cover: FormationCover, body_radius: float) -> bool:
+	if not playable.has_point(point) or not cover.outside_ruins(point, point).is_equal_approx(point):
 		return false
 	for body in occupied:
-		if point.distance_squared_to(body) < 24.0 * 24.0:
+		var clearance := body_radius + body.z
+		if point.distance_squared_to(Vector2(body.x, body.y)) < clearance * clearance:
 			return false
 	return true
 
@@ -248,28 +259,13 @@ func draw_world(canvas: CanvasItem, clock: float) -> void:
 		for i in 6:
 			var fragment := slam_point + Vector2.from_angle(i * TAU / 6) * (7 + slam_age * (65 + i * 12))
 			canvas.draw_rect(Rect2(fragment, Vector2.ONE * 4.0 * fade), Color(Color("#a1aab3"), fade))
-	if clock < bolt_until:
-		var head := bolt_origin + bolt_direction * (maxf(0, clock - bolt_at) * 1920)
-		var line := PackedVector2Array([head])
-		for i in range(1, 6):
-			line.append(head - bolt_direction * minf(i * 10.0, head.distance_to(bolt_origin)) + bolt_direction.orthogonal() * (5 if i % 2 else -5))
-		canvas.draw_polyline(line, Color("#ffd84e66"), 7, true)
-		canvas.draw_polyline(line, Color("#fff380"), 2.4, true)
-		if clock - bolt_at < 0.16:
-			canvas.draw_arc(bolt_origin, 18, 0, TAU, 6, Color("#ffe558"), 2, true)
-	var hit_age := clock - lightning_hit_at
-	if hit_age < 0.20:
-		for i in 6:
-			var angle := (i + 0.4) * TAU / 6
-			var axis := Vector2.from_angle(angle)
-			var tip := lightning_hit + axis * (13 + hit_age * 116)
-			canvas.draw_polyline(PackedVector2Array([lightning_hit + axis * 3, tip - axis * 6 + axis.orthogonal() * 4, tip]), Color(Color.YELLOW, 1 - hit_age / 0.20), 2, true)
+	lightning_fx.draw(canvas, clock)
+	resurrection_fx.draw(canvas, clock)
 	var progress := (clock - blink_at) / 0.42
-	if progress < 1.0:
-		canvas.draw_arc(blink_from, maxf(8, (1.0 - progress) * BLINK_REACH), 0, TAU, 56, Color(cyan, 0.6 * (1 - progress)), 2, true)
-		canvas.draw_arc(blink_to, 25 + 80 * progress, 0, TAU, 48, Color(cyan, 1 - progress), 3, true)
-		for echo in blink_echoes:
-			canvas.draw_circle(echo, 12 + 8 * progress, Color(cyan, 0.45 * (1 - progress)))
+	if progress >= 0.0 and progress < 1.0:
+		var fade := 1.0 - progress
+		canvas.draw_arc(blink_from, lerpf(36.0, 16.0, progress), 0, TAU, 30, Color(cyan, 0.7 * fade), 2.0, true)
+		canvas.draw_arc(blink_to, lerpf(35.0, 58.0, progress), 0, TAU, 34, Color(cyan, fade), 3.0 * fade + 0.8, true)
 
 static func _draw_stone(canvas: CanvasItem, center: Vector2, axis: Vector2, radius: float, ink: Color) -> void:
 	var points := PackedVector2Array()
@@ -280,7 +276,4 @@ static func _draw_stone(canvas: CanvasItem, center: Vector2, axis: Vector2, radi
 	canvas.draw_polyline(points, Color("#293544"), 2.2, true)
 
 static func draw_stun(canvas: CanvasItem, center: Vector2, clock: float) -> void:
-	var path := PackedVector2Array()
-	for i in 6:
-		path.append(center + Vector2.from_angle(clock * 12 + i * 0.62) * (16 + i % 2 * 8))
-	canvas.draw_polyline(path, Color("#ffee54"), 2.6, true)
+	LightningFx.draw_stun(canvas, center, clock)

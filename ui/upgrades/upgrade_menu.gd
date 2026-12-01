@@ -4,12 +4,22 @@ extends Control
 signal close_requested
 signal arcane_rank_changed(rank: int)
 signal arcane_beam_rank_changed(rank: int)
+signal arcane_projectile_changed(type: int, rank: int)
+signal arcane_slow_changed(enabled: bool)
 signal arcane_tracking_changed(enabled: bool)
 signal arcane_ricochet_changed(enabled: bool)
+signal responsive_flight_changed(enabled: bool)
+signal lightning_field_changed(enabled: bool)
 
-const TABS := ["무기", "스킬"]
+enum Tab { WEAPONS, SPELLS, PLAYER }
+
+const TABS := ["무기", "스킬", "플레이어"]
 const BACKGROUND := preload("res://ui/upgrades/upgrade_background.gdshader")
-const ROOTS: Array[StringName] = [&"laser", &"arcane_volley", &"flame_fan", &"aegis", &"lightning", &"golem", &"blink"]
+const ROOTS_BY_TAB := [
+	[&"laser", &"arcane_volley", &"flame_fan"],
+	[&"aegis", &"lightning", &"resurrection", &"blink"],
+	[&"health", &"mana", &"utility"],
+]
 const HEADER_HEIGHT := 100.0
 const FOOTER_HEIGHT := 52.0
 const DETAIL_HEIGHT := 218.0
@@ -29,23 +39,40 @@ const NODES := {
 	&"arcane_flash_beam": {"slot": 1, "row": 1, "beam": true, "parent": &"arcane_volley", "name": "섬광 빔", "detail": "마법진에서 짧은 빔을 쏴 가장 먼저 닿은 대상을 즉시 타격한다."},
 	&"arcane_pulse_beam": {"slot": 1, "row": 2, "beam": true, "parent": &"arcane_flash_beam", "name": "맥동 빔", "detail": "같은 경로를 두 번 타격하고, 두 번째 타격에 강한 맥동이 일어난다."},
 	&"arcane_sweep_beam": {"slot": 1, "row": 3, "beam": true, "parent": &"arcane_pulse_beam", "name": "회전 빔", "detail": "마법진마다 직선 빔 한 줄을 쏜다. 나선형 마력이 감아 돌며 최대 세 번 타격한다."},
-	&"arcane_over_beam": {"slot": 1, "row": 4, "beam": true, "parent": &"arcane_sweep_beam", "name": "초과 빔", "detail": "백색 광주가 최대 다섯 번 타격하고, 마지막 타격 순간 강한 섬광이 터진다."},
-	&"arcane_tracking": {"slot": 1, "row": 1, "independent": &"tracking", "name": "자동 추적", "hint": "커서에 가장 가까운 적을 찾는다.", "detail": "커서와 가장 가까운 적을 겨눈다. 빔은 사거리 안의 적을 우선한다."},
-	&"arcane_ricochet": {"slot": 1, "row": 2, "independent": &"ricochet", "name": "튕기기", "hint": "사선이 열린 다른 적에게 무작위로 이어진다.", "detail": "피격 적을 중심으로 비전 연사의 사거리 안에서 사선이 열린 다른 적에게 한 번 이어진다."},
-	&"arcane_homing": {"slot": 1, "row": 1, "planned": true, "parent": &"arcane_volley", "name": "유도 포탄", "hint": "개발 예정", "detail": "적을 추적하는 포탄. 개발 예정."},
+	&"arcane_over_beam": {"slot": 1, "row": 4, "beam": true, "parent": &"arcane_sweep_beam", "name": "초과 빔", "detail": "가는 빔이 최대 다섯 번 타격한다. 마지막 타격이 닿으면 빔이 표적 쪽으로 모이며 사라진다."},
+	&"arcane_tracking": {"slot": 1, "row": 1, "independent": &"tracking", "name": "자동 추적", "hint": "커서에 가장 가까운 적을 찾는다.", "detail": "사거리 안에서 커서와 가장 가까운 적을 겨눈다. 날아가는 탄은 표적을 잃으면 남은 사거리 안에서 다시 찾는다."},
+	&"arcane_ricochet": {"slot": 1, "row": 2, "independent": &"ricochet", "name": "튕기기", "hint": "사선이 열린 다른 적에게 무작위로 이어진다.", "detail": "첫 피격 지점에서 사선이 열린 다른 적에게 무작위로 한 번 이어진다."},
+	&"arcane_focus_shell": {"slot": 1, "row": 1, "shell": true, "parent": &"arcane_volley", "name": "응집 포탄", "detail": "직격 지점에서 폭발해 곁에 있는 적을 한 명 더 공격한다."},
+	&"arcane_rupture_shell": {"slot": 1, "row": 2, "shell": true, "parent": &"arcane_focus_shell", "name": "파열 포탄", "detail": "폭발 범위가 넓어지고 주변의 적을 두 명까지 공격한다."},
+	&"arcane_nebula_shell": {"slot": 1, "row": 3, "shell": true, "parent": &"arcane_rupture_shell", "name": "성운 포탄", "detail": "넓은 폭발로 가까이 모인 적에게 더 큰 피해를 준다."},
+	&"arcane_twin_shell": {"slot": 1, "row": 4, "shell": true, "parent": &"arcane_nebula_shell", "name": "쌍성 파열", "detail": "0.18초 뒤 같은 자리에서 다시 폭발한다. 각 폭발은 주변 적 두 명까지 맞힐 수 있다."},
+	&"arcane_slow": {"slot": 1, "row": 3, "independent": &"slow", "name": "감속 각인", "hint": "직격한 적의 이동을 늦춘다.", "detail": "원본 공격에 직격한 적의 이동속도를 15% 낮춘다. 0.35초 동안 지속되며 다시 맞히면 갱신된다."},
 	&"flame_fan": {"slot": 2, "name": "부채꼴 화염", "hint": "가까운 범위의 적 여럿을 태운다.", "detail": "커서 방향으로 부채꼴 화염을 뿜어 가까이 모인 적을 공격한다. 방벽에 가려진 적은 피해를 피할 수 있다."},
 	&"aegis": {"slot": 3, "name": "원형 방패", "hint": "버튼을 누르는 동안 자신과 주변 아군을 보호한다.", "detail": "플레이어를 따라다니는 원형 방패를 펼친다. 바깥에서 들어오는 적 탄을 막으며, 유지와 차단에 마나를 쓴다."},
 	&"lightning": {"slot": 4, "name": "번개", "hint": "적을 마비시키고 준비 중인 공격을 끊는다.", "detail": "커서 방향으로 빠른 번개를 발사한다. 적에게 명중하면 잠시 마비시키고 진행 중인 공격을 취소한다."},
-	&"golem": {"slot": 5, "name": "골렘 소환", "hint": "골렘을 소환해 적의 공격을 끌어낸다.", "detail": "커서 위치에 골렘을 소환한다. 골렘은 가까운 적에게 접근해 공격하고, 주변 적의 주의를 끈다."},
-	&"blink": {"slot": 6, "name": "순간이동", "hint": "자신과 주변 아군을 목표 지점으로 옮긴다.", "detail": "F를 눌러 도착 지점을 조준하고, 떼면 자신과 가까운 아군이 함께 이동한다. 착지 가능한 위치를 골라야 한다."},
+	&"resurrection": {"slot": BattleSkillBar.RESURRECTION_SLOT, "name": "사자 소생", "hint": "범위 안에서 전사한 아군 스켈레톤을 되살린다.", "detail": "E를 누른 채 무덤을 조준하고 떼면 스켈레톤이 최대 체력으로 일어난다. 소생할 무덤이 없으면 주문을 사용하지 않는다."},
+	&"blink": {"slot": 6, "name": "순간이동", "hint": "현재 맵에서 커서 위치로 순간이동한다.", "detail": "F를 누르면 플레이어가 즉시 이동한다. 커서 위치가 막혀 있으면 주변의 빈 공간에 착지한다. 재사용 대기시간 10초."},
+	&"health": {"stat": &"health", "name": "체력", "hint": "플레이어가 버틸 수 있는 최대 체력.", "detail": "피격으로 체력이 줄어든다. 체력이 0이 되면 전투가 끝난다.", "stat_name": "최대 체력", "ink": Color("#ef849e")},
+	&"mana": {"stat": &"mana", "name": "마나", "hint": "마법에 사용하는 최대 마나.", "detail": "무기 공격과 원형 방패에 마나를 쓴다. 소모한 마나는 전투 중에 회복된다.", "stat_name": "최대 마나", "ink": Color("#88c8ff")},
+	&"utility": {"stat": &"utility", "name": "유틸", "hint": "플레이어의 기본 이동 속도.", "detail": "기본 이동 속도는 평상시에 이동할 때 적용되는 최대 속도다.", "stat_name": "기본 이동 속도", "ink": Color("#87dec1"), "unit": " px/s"},
+	&"responsive_flight": {"stat": &"utility", "row": 1, "independent": &"responsive_flight", "name": "즉응 이동", "hint": "이동 입력에 맞춰 즉시 가속·정지·반전한다.", "detail": "이동 입력을 누르면 즉시 최고속도에 도달하고, 떼면 바로 멈춘다. 반대 방향 입력도 즉시 반영한다.", "ink": Color("#a5ecd9")},
+	&"lightning_field": {"slot": BattleSkillBar.LIGHTNING_SLOT, "row": 1, "independent": &"lightning_field", "name": "뇌전 결계", "hint": "Q로 조준하고 떼면 원 안의 적을 마비시킨다.", "detail": "Q를 누른 채 지면을 조준하고 떼면 범위 안의 적을 동시에 마비시킨다. 피해 없이 준비 중인 공격을 끊는다."},
 }
 
-var active_tab := 0
+var active_tab: int = Tab.WEAPONS
 var arcane_rank := 0
 var arcane_beam_rank := 0
+var arcane_shell_rank := 0
+var arcane_slow := false
+var arcane_projectile := ArcaneVolley.Projectile.BOLT
 var arcane_tracking := false
 var arcane_ricochet := false
-var selected: Array[StringName] = [&"arcane_volley", &"aegis"]
+var selected: Array[StringName] = [&"arcane_volley", &"aegis", &"health"]
+var player_base_values: Dictionary[StringName, float] = {}
+var responsive_flight := false
+var lightning_field := false
+var flight_inertia := Vector3.ZERO
+var run_xp := 0
 var _font: Font
 var _preview_view: SubViewport
 var _preview: UpgradeSpellPreview
@@ -138,17 +165,25 @@ func _sync_preview() -> void:
 		return
 	var node: Dictionary = NODES[selected[active_tab]]
 	if _has_arcane_preview(node):
-		var beam := _is_beam(node)
-		var formation := arcane_rank if beam or _is_independent(node) else _arcane_rank_for(node)
-		var beam_rank := _arcane_rank_for(node) if beam else arcane_beam_rank
-		_preview.set_configuration(formation, beam_rank, arcane_tracking or node.get("independent") == &"tracking",
-			arcane_ricochet or node.get("independent") == &"ricochet")
+		var type := _projectile_for(node)
+		var preview_rank := _arcane_rank_for(node)
+		var independent := _is_independent(node)
+		var formation := arcane_rank if type != ArcaneVolley.Projectile.BOLT or independent else preview_rank
+		var beam_rank := preview_rank if _is_beam(node) else 0
+		var shell_rank := preview_rank if _is_shell(node) else 0
+		if independent:
+			beam_rank = arcane_beam_rank if arcane_projectile == ArcaneVolley.Projectile.BEAM else 0
+			shell_rank = arcane_shell_rank if arcane_projectile == ArcaneVolley.Projectile.SHELL else 0
+		_preview.set_configuration(formation, beam_rank,
+			independent and (arcane_tracking or node.get("independent") == &"tracking"),
+			independent and (arcane_ricochet or node.get("independent") == &"ricochet"), shell_rank,
+			independent and (arcane_slow or node.get("independent") == &"slow"))
 		_preview_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	else:
 		_preview_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 func _has_arcane_preview(node: Dictionary) -> bool:
-	return node.slot == BattleWeapons.Weapon.VOLLEY and not node.get("planned", false)
+	return node.get("slot", -1) == BattleWeapons.Weapon.VOLLEY and not node.get("planned", false)
 
 func _input(event: InputEvent) -> void:
 	if not visible:
@@ -175,9 +210,8 @@ func _select_at(point: Vector2) -> void:
 			active_tab = tab
 			return
 	var focused: Dictionary = NODES[selected[active_tab]]
-	var rank := _arcane_rank_for(focused)
-	if _unlock_steps(focused) > 0 and _action_rect(_detail_rect(panel)).has_point(point):
-		_update_rank(focused, rank)
+	if _action_rect(_detail_rect(panel)).has_point(point) and _can_apply(focused):
+		_apply_node(focused)
 		return
 	var root_id := _sidebar_at(point, panel)
 	if root_id != &"":
@@ -186,9 +220,8 @@ func _select_at(point: Vector2) -> void:
 	var id := _node_at(point, panel)
 	if id != &"":
 		var node: Dictionary = NODES[id]
-		var clicked_rank := _arcane_rank_for(node)
-		if selected[active_tab] == id and _unlock_steps(node) > 0:
-			_update_rank(node, clicked_rank)
+		if selected[active_tab] == id and _can_apply(node):
+			_apply_node(node)
 		selected[active_tab] = id
 
 func _cancel_at(point: Vector2) -> void:
@@ -201,20 +234,56 @@ func _cancel_at(point: Vector2) -> void:
 		selected[active_tab] = id
 		_update_rank(node, rank - 1)
 
+# Purchased ranks are kept when the player swaps projectile types.
+func _can_apply(node: Dictionary) -> bool:
+	return _unlock_steps(node) > 0 or _can_equip(node)
+
+func _can_equip(node: Dictionary) -> bool:
+	if node == NODES[&"arcane_volley"]:
+		return arcane_projectile != ArcaneVolley.Projectile.BOLT
+	var type := _projectile_for(node)
+	return type != ArcaneVolley.Projectile.BOLT and type != arcane_projectile and _arcane_rank_for(node) == _applied_rank(node)
+
+func _apply_node(node: Dictionary) -> void:
+	var rank := _arcane_rank_for(node)
+	if _unlock_steps(node) > 0:
+		_update_rank(node, rank)
+	else:
+		_equip(_projectile_for(node), rank)
+
+func _equip(type: ArcaneVolley.Projectile, rank: int) -> void:
+	arcane_projectile = type
+	arcane_projectile_changed.emit(type, rank)
+
 func _update_rank(node: Dictionary, rank: int) -> void:
-	var beam := _is_beam(node)
-	if rank > _applied_rank(node):
+	var unlocking := rank > _applied_rank(node)
+	if unlocking:
 		_burst_name = node.name
 		_burst_at = _elapsed
-	if node.get("independent") == &"ricochet":
+	if node.get("independent") == &"lightning_field":
+		lightning_field = rank > 0
+		lightning_field_changed.emit(lightning_field)
+	elif node.get("independent") == &"responsive_flight":
+		responsive_flight = rank > 0
+		responsive_flight_changed.emit(responsive_flight)
+	elif node.get("independent") == &"ricochet":
 		arcane_ricochet = rank > 0
 		arcane_ricochet_changed.emit(arcane_ricochet)
+	elif node.get("independent") == &"slow":
+		arcane_slow = rank > 0
+		arcane_slow_changed.emit(arcane_slow)
 	elif _is_independent(node):
 		arcane_tracking = rank > 0
 		arcane_tracking_changed.emit(arcane_tracking)
-	elif beam:
-		arcane_beam_rank = rank
-		arcane_beam_rank_changed.emit(rank)
+	elif _is_beam(node) or _is_shell(node):
+		var type := _projectile_for(node)
+		if _is_beam(node):
+			arcane_beam_rank = rank
+			arcane_beam_rank_changed.emit(rank)
+		else:
+			arcane_shell_rank = rank
+		if unlocking or arcane_projectile == type:
+			_equip(type if rank > 0 else ArcaneVolley.Projectile.BOLT, rank)
 	else:
 		arcane_rank = rank
 		arcane_rank_changed.emit(rank)
@@ -228,20 +297,36 @@ func _previews_unlock(node: Dictionary) -> bool:
 	var focused: Dictionary = NODES[selected[active_tab]]
 	if _is_independent(node) or _is_independent(focused):
 		return node == focused
-	return _has_arcane_preview(focused) and _is_beam(node) == _is_beam(focused) and (
+	return _has_arcane_preview(focused) and _projectile_for(node) == _projectile_for(focused) and (
 		_arcane_rank_for(node) <= _arcane_rank_for(focused))
 
 func _is_beam(node: Dictionary) -> bool:
 	return node.get("beam", false)
 
+func _is_shell(node: Dictionary) -> bool:
+	return node.get("shell", false)
+
+func _projectile_for(node: Dictionary) -> ArcaneVolley.Projectile:
+	if _is_shell(node):
+		return ArcaneVolley.Projectile.SHELL
+	return ArcaneVolley.Projectile.BEAM if _is_beam(node) else ArcaneVolley.Projectile.BOLT
+
 func _is_independent(node: Dictionary) -> bool:
 	return node.has("independent")
 
 func _applied_rank(node: Dictionary) -> int:
+	if node.get("independent") == &"lightning_field":
+		return int(lightning_field)
+	if node.get("independent") == &"responsive_flight":
+		return int(responsive_flight)
 	if node.get("independent") == &"ricochet":
 		return int(arcane_ricochet)
+	if node.get("independent") == &"slow":
+		return int(arcane_slow)
 	if _is_independent(node):
 		return int(arcane_tracking)
+	if _is_shell(node):
+		return arcane_shell_rank
 	return arcane_beam_rank if _is_beam(node) else arcane_rank
 
 func _arcane_rank_for(node: Dictionary) -> int:
@@ -253,8 +338,10 @@ func _panel_rect() -> Rect2:
 	return get_viewport_rect()
 
 func _tab_rect(panel: Rect2, tab: int) -> Rect2:
-	var width := clampf(panel.size.x * 0.135, 180.0, 260.0)
-	return Rect2(Vector2(panel.get_center().x - width - 5.0 + tab * (width + 10.0), 29.0), Vector2(width, 62.0))
+	var width := clampf(panel.size.x * 0.12, 165.0, 230.0)
+	var stride := width + 10.0
+	var left := panel.get_center().x - (stride * TABS.size() - 10.0) * 0.5
+	return Rect2(Vector2(left + tab * stride, 29.0), Vector2(width, 62.0))
 
 func _detail_rect(panel: Rect2) -> Rect2:
 	return Rect2(Vector2(24.0, panel.end.y - FOOTER_HEIGHT - DETAIL_HEIGHT - 18.0), Vector2(panel.size.x - 48.0, DETAIL_HEIGHT))
@@ -262,15 +349,14 @@ func _detail_rect(panel: Rect2) -> Rect2:
 func _sidebar_width(panel: Rect2) -> float:
 	return clampf(panel.size.x * 0.155, 270.0, 335.0)
 
-func _sidebar_rect(panel: Rect2, slot: int) -> Rect2:
-	var row := slot if active_tab == 0 else slot - BattleSkillBar.WALL
+func _sidebar_rect(panel: Rect2, row: int) -> Rect2:
 	return Rect2(Vector2(23.0, HEADER_HEIGHT + 47.0 + row * 98.0), Vector2(_sidebar_width(panel) - 46.0, 81.0))
 
 func _sidebar_at(point: Vector2, panel: Rect2) -> StringName:
-	for id in ROOTS:
-		var node: Dictionary = NODES[id]
-		if _is_active_tab(node) and _sidebar_rect(panel, node.slot).has_point(point):
-			return id
+	var roots: Array = ROOTS_BY_TAB[active_tab]
+	for row in roots.size():
+		if _sidebar_rect(panel, row).has_point(point):
+			return roots[row]
 	return &""
 
 func _tree_rect(panel: Rect2) -> Rect2:
@@ -281,10 +367,8 @@ func _node_rect(node: Dictionary, panel: Rect2) -> Rect2:
 	var tree := _tree_rect(panel)
 	var row := int(node.get("row", 0))
 	var column := 0.50
-	if row > 0:
-		column = 0.78 if node.get("planned", false) else (0.55 if _is_beam(node) else 0.23)
-	if _is_independent(node):
-		column = 0.085
+	if row > 0 and node.get("slot", -1) == BattleWeapons.Weapon.VOLLEY:
+		column = 0.085 if _is_independent(node) else (0.78 if _is_shell(node) else (0.55 if _is_beam(node) else 0.23))
 	var center_x := tree.position.x + tree.size.x * column
 	var width := 106.0 if row == 0 or row == ArcaneVolley.CONSTELLATION else 82.0
 	var start_y := tree.position.y + 43.0
@@ -298,11 +382,29 @@ func _node_at(point: Vector2, panel: Rect2) -> StringName:
 			return id
 	return &""
 
-func _is_active_tab(node: Dictionary) -> bool:
-	return (int(node.slot) < BattleSkillBar.WALL) == (active_tab == 0)
+func _root_id(node: Dictionary) -> StringName:
+	if node.has("stat"):
+		return node.stat
+	var slot: int = node.slot
+	if slot < BattleSkillBar.WALL:
+		return ROOTS_BY_TAB[Tab.WEAPONS][slot]
+	return ROOTS_BY_TAB[Tab.SPELLS][slot - BattleSkillBar.WALL]
+
+func _node_ink(node: Dictionary) -> Color:
+	return node.ink if node.has("stat") else BattleSkillBar.COLORS[node.slot]
+
+func _draw_item_icon(node: Dictionary, frame: Rect2, ink: Color) -> void:
+	if node.get("independent") == &"lightning_field":
+		LightningFx.draw_emblem(self, frame.get_center(), frame.size.x * 0.39)
+	elif node.get("independent") == &"responsive_flight":
+		UpgradeArt.responsive_flight_icon(self, frame, ink)
+	elif node.has("stat"):
+		UpgradeArt.player_stat_icon(self, frame, node.stat, ink)
+	else:
+		UpgradeArt.ability_icon(self, frame, node.slot, ink)
 
 func _is_visible_node(node: Dictionary) -> bool:
-	return node.slot == NODES[selected[active_tab]].slot
+	return _root_id(node) == _root_id(NODES[selected[active_tab]])
 
 func _draw() -> void:
 	var panel := _panel_rect()
@@ -322,7 +424,7 @@ func _draw() -> void:
 		var parent_id: StringName = node.get("parent", &"")
 		if _is_visible_node(node) and parent_id != &"arcane_volley" and NODES.has(parent_id):
 			_draw_link(_node_rect(NODES[parent_id], panel), _node_rect(node, panel), node)
-	if focused.slot == BattleWeapons.Weapon.VOLLEY:
+	if _has_arcane_preview(focused):
 		_draw_arcane_branches(panel, tree)
 	for id: StringName in NODES:
 		var node: Dictionary = NODES[id]
@@ -337,7 +439,7 @@ func _draw_arcane_branches(panel: Rect2, tree: Rect2) -> void:
 	var root := _node_rect(NODES[&"arcane_volley"], panel)
 	var formation := _node_rect(NODES[&"arcane_double"], panel)
 	var beam := _node_rect(NODES[&"arcane_flash_beam"], panel)
-	var homing := _node_rect(NODES[&"arcane_homing"], panel)
+	var homing := _node_rect(NODES[&"arcane_focus_shell"], panel)
 	var y := formation.position.y - 43.0
 	var formation_heading := Vector2(formation.get_center().x, y)
 	var type_x := (beam.get_center().x + homing.get_center().x) * 0.5
@@ -349,9 +451,10 @@ func _draw_arcane_branches(panel: Rect2, tree: Rect2) -> void:
 	var formation_node: Dictionary = NODES[&"arcane_double"]
 	var beam_node: Dictionary = NODES[&"arcane_flash_beam"]
 	_draw_link_path(left_stem, formation_node)
-	_draw_link_path(right_stem, beam_node)
+	var shell_node: Dictionary = NODES[&"arcane_focus_shell"]
+	_draw_link_path(right_stem, shell_node if arcane_projectile == ArcaneVolley.Projectile.SHELL or _previews_unlock(shell_node) else beam_node)
 	_draw_heading_link(formation_heading, formation, formation_node)
-	_draw_heading_link(type_heading, homing, NODES[&"arcane_homing"])
+	_draw_heading_link(type_heading, homing, NODES[&"arcane_focus_shell"])
 	_draw_heading_link(type_heading, beam, beam_node)
 	var independent := _node_rect(NODES[&"arcane_tracking"], panel)
 	var independent_heading := Vector2(independent.get_center().x, y)
@@ -360,6 +463,10 @@ func _draw_arcane_branches(panel: Rect2, tree: Rect2) -> void:
 	var rail_x := independent.position.x - 15.0
 	_draw_link_path(PackedVector2Array([Vector2(rail_x, y), Vector2(rail_x, ricochet.get_center().y),
 		Vector2(ricochet.position.x, ricochet.get_center().y)]), NODES[&"arcane_ricochet"])
+	var slow_node: Dictionary = NODES[&"arcane_slow"]
+	var slow := _node_rect(slow_node, panel)
+	_draw_link_path(PackedVector2Array([Vector2(rail_x, ricochet.get_center().y), Vector2(rail_x, slow.get_center().y),
+		Vector2(slow.position.x, slow.get_center().y)]), slow_node)
 	_draw_branch_heading(independent_heading, "독립 테크", 156.0)
 	_draw_branch_heading(formation_heading, "발사 방식")
 	_draw_branch_heading(type_heading, "투사체 유형")
@@ -427,29 +534,30 @@ func _draw_sidebar(panel: Rect2, cursor: Vector2, focused: Dictionary) -> void:
 	var bottom := _detail_rect(panel).position.y
 	draw_rect(Rect2(0.0, HEADER_HEIGHT, width, bottom - HEADER_HEIGHT), Color("#090e1cde"))
 	draw_line(Vector2(width, HEADER_HEIGHT), Vector2(width, bottom - 8.0), Color("#4b386a"), 1.2, true)
-	for id in ROOTS:
+	var roots: Array = ROOTS_BY_TAB[active_tab]
+	for row in roots.size():
+		var id: StringName = roots[row]
 		var node: Dictionary = NODES[id]
-		if not _is_active_tab(node):
-			continue
-		var slot: int = node.slot
-		var frame := _sidebar_rect(panel, slot)
-		var current: bool = focused.slot == slot
-		var ink: Color = BattleSkillBar.COLORS[slot]
+		var frame := _sidebar_rect(panel, row)
+		var current := _root_id(focused) == id
+		var ink := _node_ink(node)
 		var edge := ink if current else (Color("#8580ad") if frame.has_point(cursor) else Color("#3e4165"))
 		UpgradeArt.plate(self, frame, Color("#272044") if current else Color("#12192c"), edge, 14.0, current)
 		if current:
 			UpgradeArt.corners(self, frame, Color(ink, 0.48), 12.0)
-		UpgradeArt.ability_icon(self, Rect2(frame.position + Vector2(14.0, 9.0), Vector2(63, 63)), slot, ink)
-		draw_string(_font, frame.position + Vector2(82.0, 49.0), BattleSkillBar.KEY_LABELS[slot], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, MUTED)
-		var label_x := 127.0 if slot == BattleSkillBar.WALL else 103.0
+		_draw_item_icon(node, Rect2(frame.position + Vector2(14.0, 9.0), Vector2(63, 63)), ink)
+		var label_x := 88.0
+		if node.has("slot"):
+			var slot: int = node.slot
+			draw_string(_font, frame.position + Vector2(82.0, 49.0), BattleSkillBar.KEY_LABELS[slot], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, MUTED)
+			label_x = 127.0 if slot == BattleSkillBar.WALL else 103.0
 		draw_string(_font, frame.position + Vector2(label_x, 50.0), node.name, HORIZONTAL_ALIGNMENT_LEFT, frame.size.x - label_x - 8.0, 22, PAPER)
 
 func _draw_tree_title(tree: Rect2, focused: Dictionary) -> void:
-	var slot: int = focused.slot
-	var root: Dictionary = NODES[ROOTS[slot]]
-	var ink: Color = BattleSkillBar.COLORS[slot]
+	var root: Dictionary = NODES[_root_id(focused)]
+	var ink := _node_ink(root)
 	var icon := Rect2(tree.position + Vector2(37.0, 31.0), Vector2(83.0, 83.0))
-	UpgradeArt.ability_icon(self, icon, slot, ink)
+	_draw_item_icon(root, icon, ink)
 	var title := icon.position + Vector2(105.0, 34.0)
 	draw_string_outline(_font, title, root.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 39, 4, Color("#080b16"))
 	draw_string(_font, title, root.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 39, PAPER)
@@ -457,8 +565,7 @@ func _draw_tree_title(tree: Rect2, focused: Dictionary) -> void:
 		draw_string(_font, title + Vector2(0.0, 38.0), root.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, MUTED)
 
 func _draw_node(node: Dictionary, frame: Rect2, pinned: bool, hover: float) -> void:
-	var slot: int = node.slot
-	var ink: Color = BattleSkillBar.COLORS[slot]
+	var ink := _node_ink(node)
 	var rank := _arcane_rank_for(node)
 	var rise := smoothstep(0.0, 1.0, hover)
 	var visual := frame.grow(4.5 * rise)
@@ -478,8 +585,14 @@ func _draw_node(node: Dictionary, frame: Rect2, pinned: bool, hover: float) -> v
 		UpgradeArt.corners(self, visual, Color(edge, 0.86 if owned or pinned else 0.55), 16.0 if ultimate else 11.0)
 		if node.get("independent") == &"ricochet":
 			UpgradeArt.ricochet_icon(self, visual.get_center(), visual.size.x * 0.33)
+		elif node.get("independent") == &"slow":
+			UpgradeArt.slow_icon(self, visual.get_center(), visual.size.x * 0.33)
+		elif node.has("stat") or node.get("independent") == &"lightning_field":
+			_draw_item_icon(node, visual.grow(-11.0), ink)
 		elif _is_independent(node):
 			UpgradeArt.tracking_icon(self, visual.get_center(), visual.size.x * 0.31)
+		elif _is_shell(node):
+			UpgradeArt.shell_icon(self, visual.get_center(), visual.size.x * 0.34, rank, not (owned or on_path))
 		elif _is_beam(node):
 			UpgradeArt.projectile_type_icon(self, visual.get_center(), visual.size.x * 0.94, rank, not (owned or on_path))
 		else:
@@ -504,7 +617,7 @@ func _draw_node(node: Dictionary, frame: Rect2, pinned: bool, hover: float) -> v
 	var edge := Color("#a6d6ff") if pinned or rise > 0.32 else ink
 	UpgradeArt.plate(self, visual, Color("#1a203d"), edge, 14.0, true)
 	UpgradeArt.corners(self, visual, edge, 15.0)
-	UpgradeArt.ability_icon(self, visual.grow(-11.0), slot, ink)
+	_draw_item_icon(node, visual.grow(-11.0), ink)
 	var label_width := frame.size.x + 200.0
 	draw_string(_font, frame.position + Vector2(-100.0, frame.size.y + 30.0), node.name, HORIZONTAL_ALIGNMENT_CENTER, label_width, 26, PAPER)
 	draw_string(_font, frame.position + Vector2(0, frame.size.y + 49.0), "기본", HORIZONTAL_ALIGNMENT_CENTER, frame.size.x, 15, MUTED)
@@ -522,9 +635,8 @@ func _draw_upgrade_burst(center: Vector2, ink: Color) -> void:
 		UpgradeArt.gem(self, center + axis * distance, (3.8 - age * 2.8), Color(ink, fade))
 
 func _draw_detail(node: Dictionary, box: Rect2) -> void:
-	var slot: int = node.slot
 	var rank := _arcane_rank_for(node)
-	var ink: Color = BattleSkillBar.COLORS[slot]
+	var ink := _node_ink(node)
 	var final_rank := rank == ArcaneVolley.CONSTELLATION
 	var accent := GOLD if final_rank else ink
 	UpgradeArt.plate(self, box, Color("#151c34"), Color("#79669b"), 15.0)
@@ -538,10 +650,15 @@ func _draw_detail(node: Dictionary, box: Rect2) -> void:
 	elif node.get("planned", false):
 		UpgradeArt.plate(self, preview, Color("#080b1a"), Color("#535473"), 10.0)
 		UpgradeArt.projectile_type_icon(self, preview.get_center(), 114.0, 0, true)
+	elif node.has("stat") or node.get("independent") == &"lightning_field":
+		UpgradeArt.preview_backdrop(self, preview, ink)
+		var extent := Vector2.ONE * 118.0
+		_draw_item_icon(node, Rect2(preview.get_center() - extent * 0.5, extent), ink)
 	else:
-		UpgradeArt.preview(self, preview, slot, ink)
+		UpgradeArt.preview(self, preview, node.slot, ink)
 	var info_x := preview.end.x + 32.0
-	var stats := _comparison_rect(box, rank)
+	var has_action := rank > 0 or _can_equip(node)
+	var stats := _comparison_rect(box, int(has_action))
 	var label: String = node.name
 	var title_y := box.position.y + 57.0 if node.has("detail") else box.get_center().y + 13.0
 	draw_string(_font, Vector2(info_x, title_y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, accent.lerp(PAPER, 0.28))
@@ -553,7 +670,7 @@ func _draw_detail(node: Dictionary, box: Rect2) -> void:
 		paragraph.draw(get_canvas_item(), Vector2(info_x, box.position.y + 74.0), Color("#d9e5f5"))
 	if not node.get("planned", false):
 		_draw_comparison(stats, node, ink)
-	if rank > 0:
+	if has_action:
 		_draw_unlock_action(_action_rect(box), node)
 
 func _comparison_rect(box: Rect2, rank: int) -> Rect2:
@@ -569,27 +686,39 @@ func _action_rect(box: Rect2) -> Rect2:
 	return Rect2(Vector2(box.end.x - width - 24.0, box.get_center().y - 43.0), Vector2(width, 64.0))
 
 func _draw_comparison(box: Rect2, node: Dictionary, ink: Color) -> void:
-	var slot: int = node.slot
+	var slot: int = node.get("slot", -1)
 	var rank := _arcane_rank_for(node)
 	UpgradeArt.plate(self, box, Color("#181f35"), Color("#4e4974"), 10.0)
-	if node.get("independent") == &"ricochet":
+	if node.get("independent") == &"lightning_field":
+		_draw_lightning_comparison(box, ink)
+	elif node.get("independent") == &"responsive_flight":
+		_draw_flight_comparison(box, ink)
+	elif node.get("independent") == &"ricochet":
 		var cadence := "연쇄  1회"
-		if arcane_beam_rank > 0:
+		if arcane_projectile == ArcaneVolley.Projectile.BEAM:
 			cadence += "  ·  후속 빔 %d틱" % ArcaneBeam.TICK_COUNTS[arcane_beam_rank]
 		draw_string(_font, box.position + Vector2(20.0, 55.0), cadence, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, PAPER)
-		draw_string(_font, box.position + Vector2(20.0, 98.0), "피격 적 주변 %dpx · 무작위" % BattleWeapons.VOLLEY_REACH, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, GOLD)
+		draw_string(_font, box.position + Vector2(20.0, 98.0), "첫 피격점 기준 %dpx · 무작위" % BattleWeapons.ARCANE_CHAIN_REACH, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, GOLD)
 		draw_string(_font, box.position + Vector2(20.0, 143.0), "총 추가 피해  ·  발동한 1발 또는 1틱의 %d%%" % roundi(BattleWeapons.CHAIN_DAMAGE_FACTOR * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, MUTED)
+	elif node.get("independent") == &"slow":
+		draw_string(_font, box.position + Vector2(20.0, 62.0), "이동속도 −15%", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, GOLD)
+		draw_string(_font, box.position + Vector2(20.0, 115.0), "지속 0.35초", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, PAPER)
 	elif _is_independent(node):
 		draw_string(_font, box.position + Vector2(20.0, 56.0), "표적 탐색 범위", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, PAPER)
-		draw_string(_font, box.position + Vector2(20.0, 99.0), "현재 전장 전체", HORIZONTAL_ALIGNMENT_LEFT, -1, 29, GOLD)
-		draw_string(_font, box.position + Vector2(20.0, 143.0), "빔 사거리 %dpx" % BattleWeapons.VOLLEY_REACH, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, MUTED)
+		draw_string(_font, box.position + Vector2(20.0, 99.0), "공격 사거리 안", HORIZONTAL_ALIGNMENT_LEFT, -1, 29, GOLD)
+		draw_string(_font, box.position + Vector2(20.0, 143.0), "커서 가까운 적 우선", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, MUTED)
+	elif _is_shell(node):
+		_draw_shell_comparison(box, rank)
 	elif _is_beam(node):
 		_draw_beam_comparison(box, rank, arcane_beam_rank)
 	elif slot == BattleWeapons.Weapon.VOLLEY:
 		_draw_arcane_rate(box, rank, arcane_rank)
+		if node == NODES[&"arcane_volley"]:
+			draw_string(_font, box.position + Vector2(20.0, 156.0), "공통 공격 사거리 %dpx" % BattleWeapons.VOLLEY_REACH,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 22, PAPER)
 	else:
 		draw_string(_font, box.position + Vector2(19.0, 32.0), "기본 정보", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
-		var data := _detail_values(slot)
+		var data := _detail_values(node)
 		for i in data.size():
 			var row: Array = data[i]
 			var y := box.position.y + 68.0 + i * 37.0
@@ -598,20 +727,62 @@ func _draw_comparison(box: Rect2, node: Dictionary, ink: Color) -> void:
 			if i == 0 and data.size() > 1:
 				draw_line(Vector2(box.position.x + 16.0, y + 12.0), Vector2(box.end.x - 16.0, y + 12.0), Color("#302e49"), 1.0)
 
+func _draw_lightning_comparison(box: Rect2, ink: Color) -> void:
+	var rows := [
+		["마비", "%.1f초 → %.1f초" % [BattleSpells.LIGHTNING_STUN, BattleSpells.FIELD_STUN]],
+		["재사용 대기", "%.0f초 → %.0f초" % [BattleSpells.COOLDOWNS[1], BattleSpells.FIELD_COOLDOWN]],
+		["효과 반경", "%.0f px" % BattleSpells.FIELD_RADIUS],
+		["최대 지정 거리", "%.0f px" % BattleSpells.FIELD_REACH],
+	]
+	for i in rows.size():
+		var y := box.position.y + 37.0 + i * 37.0
+		draw_string(_font, Vector2(box.position.x + 18.0, y), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, PAPER)
+		draw_string(_font, Vector2(box.position.x + 160.0, y), rows[i][1], HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 177.0, 22, ink)
+
+func _draw_flight_comparison(box: Rect2, ink: Color) -> void:
+	var labels := ["최고속도 도달", "완전 정지", "정지 전 밀림"]
+	var before := ["%.0f ms" % flight_inertia.x, "%.0f ms" % flight_inertia.y, "%.1f px" % flight_inertia.z]
+	var after := ["즉시", "즉시", "0 px"]
+	for row in labels.size():
+		var y := box.position.y + 45.0 + row * 45.0
+		draw_string(_font, Vector2(box.position.x + 18.0, y), labels[row], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, PAPER)
+		var value_x := box.position.x + box.size.x * 0.49
+		draw_string(_font, Vector2(value_x, y), "%s  →  %s" % [before[row], after[row]],
+			HORIZONTAL_ALIGNMENT_RIGHT, box.end.x - value_x - 18.0, 22, ink)
+
 func _draw_unlock_action(box: Rect2, node: Dictionary) -> void:
 	var steps := _unlock_steps(node)
-	if steps > 0:
+	if steps > 0 or _can_equip(node):
 		var hovered := box.has_point(get_local_mouse_position())
 		var fill := Color("#61449b") if hovered else Color("#4c337a")
 		UpgradeArt.plate(self, box, fill, Color("#b498ff"), 10.0, true)
-		var label := "해금하기" if steps == 1 else "%d단계 일괄 해금" % steps
+		var label := "장착하기" if steps == 0 else ("해금하기" if steps == 1 else "%d단계 일괄 해금" % steps)
 		draw_string(_font, box.position + Vector2(0.0, 42.0), label, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 27, PAPER)
 		draw_string(_font, Vector2(box.position.x, box.end.y + 25.0), "무료", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 18, MUTED)
 		return
 	var cancel_steps := _applied_rank(node) - _arcane_rank_for(node) + 1
 	var hint := "노드 우클릭으로 취소" if cancel_steps == 1 else "노드 우클릭 · %d단계 취소" % cancel_steps
-	draw_string(_font, box.position + Vector2(0.0, 42.0), "적용됨", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 24, PAPER)
+	var type := _projectile_for(node)
+	var status := "해금됨" if type != ArcaneVolley.Projectile.BOLT and type != arcane_projectile else "적용됨"
+	draw_string(_font, box.position + Vector2(0.0, 42.0), status, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 24, PAPER)
 	draw_string(_font, Vector2(box.position.x, box.end.y + 25.0), hint, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 18, MUTED)
+
+func _draw_shell_comparison(box: Rect2, rank: int) -> void:
+	var rows := [["직격 피해", ArcaneShell.DIRECT], ["첫 폭발 피해", ArcaneShell.SPLASH], ["폭발 반경", ArcaneShell.RADII]]
+	if rank == ArcaneShell.FINAL:
+		rows.append(["두 번째 폭발", [0.0, 0.0, 0.0, 0.0, ArcaneShell.ECHO_DAMAGE]])
+	for i in rows.size():
+		var values: Array = rows[i][1]
+		var y := box.position.y + (40.0 + 34.0 * i if rows.size() == 4 else 50.0 + 48.0 * i)
+		var current: float = values[arcane_shell_rank]
+		var suffix := "px" if i == 2 else ""
+		var value := "%d%s" % [values[rank], suffix]
+		if arcane_shell_rank > 0 and rank > arcane_shell_rank and current != values[rank]:
+			value = "%d → %s" % [current, value]
+		elif i == 0 and arcane_shell_rank == 0 and arcane_projectile == ArcaneVolley.Projectile.BOLT:
+			value = "%d → %s" % [BattleWeapons.VOLLEY_BOLT_DAMAGE, value]
+		draw_string(_font, Vector2(box.position.x + 18.0, y), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, PAPER)
+		draw_string(_font, Vector2(box.position.x, y), value, HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 22.0, 25, GOLD)
 
 func _draw_beam_comparison(box: Rect2, rank: int, current_rank: int) -> void:
 	var current_damage := int(ArcaneBeam.DAMAGE_PER_TICK[current_rank]) if current_rank > 0 else BattleWeapons.VOLLEY_BOLT_DAMAGE
@@ -652,23 +823,35 @@ func _arcane_rate_text(rank: int) -> String:
 		return "%.1f" % (1.0 / ArcaneVolley.SURROUNDING_INTERVAL)
 	return "%.1f" % (ArcaneVolley.front_bolt_count(rank) / ArcaneVolley.FRONT_INTERVAL)
 
-func _detail_values(slot: int) -> Array:
+func _detail_values(node: Dictionary) -> Array:
+	if node.has("stat"):
+		var value := "%.0f%s" % [player_base_values.get(node.stat, 0.0), node.get("unit", "")]
+		return [[node.stat_name, value]]
+	var slot: int = node.slot
 	match slot:
 		BattleWeapons.Weapon.LASER: return [["기본 사거리", "%dpx" % BattleWeapons.LASER_REACH], ["마나", "%d / 발" % BattleWeapons.COSTS[slot]]]
 		BattleWeapons.Weapon.FLAME: return [["기본 사거리", "%dpx" % BattleWeapons.FLAME_REACH], ["마나", "%d / 발" % BattleWeapons.COSTS[slot]]]
 		BattleSkillBar.WALL: return [["방패 반경", "%dpx" % PlayerShield.RADIUS], ["유지 마나", "초당 %d" % PlayerShield.DRAIN_PER_SECOND]]
+		BattleSkillBar.RESURRECTION_SLOT: return [["효과 반경", "%d px" % BattleSpells.REVIVE_RADIUS], ["최대 지정 거리", "%d px" % BattleSpells.REVIVE_REACH], ["재사용 대기시간", "%.0f초" % BattleSpells.COOLDOWNS[2]]]
 	return [["재사용 대기시간", "%.0f초" % BattleSpells.COOLDOWNS[slot - BattleSkillBar.WALL]]]
 
 func _draw_footer(panel: Rect2) -> void:
 	var y := panel.end.y - FOOTER_HEIGHT
 	draw_rect(Rect2(0.0, y, panel.size.x, FOOTER_HEIGHT), Color("#090e1c"))
 	draw_line(Vector2(0.0, y), Vector2(panel.end.x, y), Color("#4c3b6e"), 1.5, true)
-	draw_string(_font, Vector2(25.0, y + 33.0), "좌클릭  선택 · 적용     우클릭  취소", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
+	var player_root_only := active_tab == Tab.PLAYER and _root_id(NODES[selected[active_tab]]) != &"utility"
+	var controls := "좌클릭  선택" if player_root_only else "좌클릭  선택 · 적용     우클릭  취소"
+	draw_string(_font, Vector2(25.0, y + 33.0), controls, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
+	draw_string(_font, Vector2(panel.get_center().x - 100.0, y + 33.0), "런 XP  %d" % run_xp,
+		HORIZONTAL_ALIGNMENT_CENTER, 200.0, 19, GOLD)
 	draw_string(_font, Vector2(panel.end.x - 259.0, y + 33.0), "TAB / ESC   전장으로 돌아가기", HORIZONTAL_ALIGNMENT_RIGHT, 232.0, 17, PAPER)
 
 func _draw_tooltip(node: Dictionary, panel: Rect2) -> void:
 	var hint: String = node.get("hint", "")
-	if _is_beam(node):
+	if _is_shell(node):
+		var rank := _arcane_rank_for(node)
+		hint = "직격 %d · 주변 %d · 반경 %dpx" % [ArcaneShell.DIRECT[rank], ArcaneShell.SPLASH[rank], ArcaneShell.RADII[rank]]
+	elif _is_beam(node):
 		var rank := _arcane_rank_for(node)
 		hint = "틱당 %d 피해 · 최대 %d회" % [ArcaneBeam.DAMAGE_PER_TICK[rank], ArcaneBeam.TICK_COUNTS[rank]]
 	elif _has_arcane_preview(node) and not _is_independent(node):
@@ -681,6 +864,6 @@ func _draw_tooltip(node: Dictionary, panel: Rect2) -> void:
 	var tree := _tree_rect(panel)
 	var origin := Vector2(frame.position.x - width - 24.0, minf(frame.position.y + 4.0, tree.end.y - 94.0))
 	var box := Rect2(origin, Vector2(width, 82.0))
-	UpgradeArt.plate(self, box, Color("#161e34"), Color(BattleSkillBar.COLORS[node.slot], 0.87), 9.0, true)
+	UpgradeArt.plate(self, box, Color("#161e34"), Color(_node_ink(node), 0.87), 9.0, true)
 	draw_string(_font, box.position + Vector2(18, 33), node.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, PAPER)
 	draw_string(_font, box.position + Vector2(18, 61), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#dae6f5"))

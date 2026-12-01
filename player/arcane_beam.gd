@@ -4,11 +4,20 @@ extends RefCounted
 const EXTENSION := 0.05
 const TICK_GAP := 0.08
 const EPSILON := 0.00001
+const RELAY_FLASH_LIFE := 0.18
+const RELAY_CORE := Color("#cdeaff")
+const RELAY_INK := Color("#8cc9f6")
+const RELAY_GLOW := Color("#6253bd")
+const RELAY_FLASH_CORE := Color("#f1fbff")
 enum ImpactStyle { SUSTAIN, OPENING, PULSE, FINISHER }
 
 const PULSE := 2
 const HELIX := 3
 const FINAL := 4
+const FINAL_GLOW_WIDTH := 30.0
+const FINAL_RETRACTION_TIME := 0.10
+const FINAL_CORE := Color("#fff3d5")
+const FINAL_FLASH_CORE := Color("#fff9ef")
 const HALF_WIDTHS := [0.0, 6.0, 11.0, 15.0, 23.0]
 const DAMAGE_PER_TICK := [0.0, 11.0, 14.0, 17.0, 20.0]
 const TICK_COUNTS := [0, 1, 2, 3, 5]
@@ -26,6 +35,7 @@ var _chain_used := PackedByteArray()
 var _axes := PackedVector2Array()
 var _lengths := PackedFloat32Array()
 var _contacts := PackedByteArray()
+var _final_target_contacts := PackedByteArray()
 var _ranges := PackedFloat32Array()
 var _next_tick_at := PackedFloat64Array()
 var _last_pulse_at := PackedFloat64Array()
@@ -56,6 +66,8 @@ func start(rank: int, caster: Vector2, target: Vector2, portals: PackedVector2Ar
 	_lengths.fill(0.0)
 	_contacts.resize(count)
 	_contacts.fill(0)
+	_final_target_contacts.resize(count if rank == FINAL else 0)
+	_final_target_contacts.fill(0)
 	_ranges.resize(count)
 	_next_tick_at.resize(count)
 	_next_tick_at.fill(clock)
@@ -92,6 +104,8 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 			alive = true
 			continue
 		if tick >= tick_limit:
+			if _ends_on_target(i) and clock < _last_pulse_at[i] + FINAL_RETRACTION_TIME:
+				alive = true
 			continue
 		alive = true
 		var extension := clampf((clock - _started_at) / EXTENSION, 0.0, 1.0) if tick == 0 else 1.0
@@ -100,16 +114,21 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 		var first_impact := bullets.impacts.size()
 		var contact: Vector4 = trace.call(origins[i], _axes[i], _ranges[i] * extension, HALF_WIDTHS[_rank],
 			power, battle, barriers, bullets, _hit_bodies[tick], _hit_walls[tick])
+		# The trace reports the body index, 0 for a miss, or -1 for a blocked ray.
+		var contact_body := int(contact.y)
 		_lengths[i] = contact.x
-		_contacts[i] = int(contact.y)
-		if tick == 0 and contact.y == 0.0 and extension < 1.0 - EPSILON:
+		_contacts[i] = int(contact_body != 0)
+		if _rank == FINAL:
+			_final_target_contacts[i] = int(contact_body > 0)
+		if tick == 0 and contact_body == 0 and extension < 1.0 - EPSILON:
 			continue
 		_ticks[i] += 1
 		_next_tick_at[i] = clock + TICK_GAP if relay or tick == 0 else _next_tick_at[i] + TICK_GAP
 		_last_pulse_at[i] = clock
 		if bullets.impacts.size() > first_impact:
 			_last_impact_at[i] = clock
-			impact_fx[first_impact] = Vector4(contact.z, contact.w, impact_style(_rank, tick), _rank)
+			# A negative rank selects the relay impact palette while keeping the tick style.
+			impact_fx[first_impact] = Vector4(contact.z, contact.w, impact_style(_rank, tick), -_rank if relay else _rank)
 			var body := int(bullets.impacts[first_impact + 5])
 			var point := Vector2(bullets.impacts[first_impact], bullets.impacts[first_impact + 1])
 			if relay:
@@ -118,10 +137,12 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 				elif not _relay_arrived and body > 0:
 					_relay_arrived = true
 					relay_arrivals.append(point)
-			elif _chain_enabled and _chain_used[i] == 0 and body > 0:
-				_chain_used[i] = 1
-				chain_hits.append(Vector4(point.x, point.y, body, power))
-				chain_profiles.append(Vector4(_axes[i].x, _axes[i].y, _rank, 0.0))
+		if _chain_enabled and _chain_used[i] == 0 and contact_body > 0:
+			# Each ray can relay even when another ray already applied this damage tick.
+			_chain_used[i] = 1
+			var point := origins[i] + _axes[i] * contact.x
+			chain_hits.append(Vector4(point.x, point.y, contact_body, power))
+			chain_profiles.append(Vector4(_axes[i].x, _axes[i].y, _rank, 0.0))
 	if not alive:
 		origins.clear()
 
@@ -129,19 +150,34 @@ func draw(canvas: CanvasItem, clock: float, draw_portal: Callable, scale := 1.0)
 	for i in origins.size():
 		var pulse_age := clock - _last_pulse_at[i]
 		var ending: bool = _ticks[i] == TICK_COUNTS[_rank]
-		var fade := 1.0 - smoothstep(0.037, TICK_GAP, pulse_age) if ending else 1.0
+		var retracting := ending and _ends_on_target(i)
+		var fade_end := FINAL_RETRACTION_TIME if retracting else TICK_GAP
+		var fade := 1.0 - smoothstep(0.037, fade_end, pulse_age) if ending else 1.0
 		if fade <= 0.0:
 			continue
 		var age := clock - _started_at
 		if _lengths[i] > EPSILON:
 			_draw_ray(canvas, i, age, pulse_age, fade, ending, scale)
 		if relay_source == 0:
-			draw_portal.call(canvas, origins[i], _axes[i], _rank, fade, age, clock - _last_impact_at[i])
+			var portal_fade := fade * (1.0 - smoothstep(0.0, 0.052, pulse_age)) if retracting else fade
+			if portal_fade > 0.0:
+				draw_portal.call(canvas, origins[i], _axes[i], _rank, portal_fade, age, clock - _last_impact_at[i])
+
+func _ends_on_target(index: int) -> bool:
+	return _rank == FINAL and _final_target_contacts[index] != 0
+
+func _retracted_distance(index: int, pulse_age: float, ending: bool) -> float:
+	if ending and _ends_on_target(index):
+		return _lengths[index] * smoothstep(0.0, FINAL_RETRACTION_TIME, pulse_age)
+	return 0.0
 
 func _draw_ray(canvas: CanvasItem, index: int, age: float, pulse_age: float, fade: float, ending: bool, scale: float) -> void:
-	var origin := origins[index]
 	var axis := _axes[index]
-	var length := _lengths[index]
+	var retracted := _retracted_distance(index, pulse_age, ending)
+	var origin := origins[index] + axis * retracted
+	var length := _lengths[index] - retracted
+	if length <= EPSILON:
+		return
 	var tip := origin + axis * length
 	var width: float = HALF_WIDTHS[_rank] * 2.0 * scale
 	var pulse := 1.0 - smoothstep(0.0, 0.052, pulse_age)
@@ -156,11 +192,22 @@ func _draw_ray(canvas: CanvasItem, index: int, age: float, pulse_age: float, fad
 		HELIX:
 			rim = Color("#926dff")
 		FINAL:
-			var collapse := smoothstep(0.015, TICK_GAP, pulse_age) if ending else 0.0
-			width *= lerpf(1.0, 0.24, collapse)
-			core_width = width * (0.35 + pulse * (0.24 if ending else 0.13))
-			core = Color("#fff7e4")
-			rim = Color("#bd65ff")
+			var collapse := 1.0
+			if ending:
+				collapse = lerpf(1.0, 0.72, smoothstep(0.0, FINAL_RETRACTION_TIME, pulse_age)) if _ends_on_target(index) \
+					else 1.0 - smoothstep(0.020, TICK_GAP, pulse_age)
+			width = FINAL_GLOW_WIDTH * scale * collapse
+			pulse = 1.0 - smoothstep(0.0, 0.070, age)
+			core_width = (7.0 + pulse * 2.5) * scale * collapse
+			core = FINAL_CORE
+			rim = Color("#ac71ed")
+	var relay := relay_source != 0
+	var middle := rim.lightened(0.22)
+	if relay:
+		core = RELAY_CORE
+		middle = RELAY_INK
+		rim = RELAY_GLOW
+		fade *= 0.87
 	var bright := fade * (0.56 + pulse * 0.44)
 	var extending := _ticks[index] == 0
 	var contact := _contacts[index] != 0
@@ -169,14 +216,17 @@ func _draw_ray(canvas: CanvasItem, index: int, age: float, pulse_age: float, fad
 	if contact:
 		cap *= 0.63
 	var tip_ink := Color(core, (0.92 if extending else 0.64) * fade) if extending or contact else Color(core, 0.0)
-	_draw_taper(canvas, origin, axis, length, cap, width, Color(rim, fade * 0.21), Color(rim, 0.0), soft_end)
+	var glow_alpha := 0.12 if _rank == FINAL else 0.21
+	var middle_alpha := 0.23 if _rank == FINAL else 0.44
+	_draw_taper(canvas, origin, axis, length, cap, width, Color(rim, fade * glow_alpha), Color(rim, 0.0), soft_end)
 	_draw_taper(canvas, origin, axis, length, cap * (0.88 if soft_end else 1.0), maxf(2.0, width * 0.57),
-		Color(rim.lightened(0.22), fade * (0.44 + pulse * 0.15)), Color(rim, 0.0), soft_end)
+		Color(middle, fade * (middle_alpha + pulse * 0.15)), Color(middle if relay else rim, 0.0), soft_end)
 	_draw_taper(canvas, origin, axis, length, cap * (0.76 if soft_end else 1.0), maxf(1.5, core_width),
 		Color(core, bright), tip_ink, soft_end)
 	if extending:
 		var nose := minf(cap * 1.3, length)
-		_draw_taper(canvas, tip - axis * nose, axis, nose, nose, maxf(2.0, width * 0.33), Color(core, fade * 0.36), tip_ink)
+		var front_glow := 0.68 if _rank == FINAL else 0.36
+		_draw_taper(canvas, tip - axis * nose, axis, nose, nose, maxf(2.0, width * 0.33), Color(core, fade * front_glow), tip_ink)
 	match _rank:
 		PULSE:
 			if pulse_age >= 0.0 and pulse_age < 0.062:
@@ -186,16 +236,6 @@ func _draw_ray(canvas: CanvasItem, index: int, age: float, pulse_age: float, fad
 					maxf(2.0, width * 0.40), Color(core, bright * 0.68), Color(core, 0.0), soft_end)
 		HELIX:
 			_draw_helix(canvas, origin, axis, length, age, width, fade, cap)
-		FINAL:
-			var edge := axis.orthogonal() * width * 0.31
-			var shoulder := tip - axis * cap
-			var rail_ink := Color("#d8aeff", bright * 0.61)
-			var rail_colors := PackedColorArray([rail_ink, rail_ink, Color(rail_ink, 0.0)])
-			for side in [-edge, edge]:
-				if length > cap:
-					var rail_end: Vector2 = tip + side * 0.74 if soft_end else tip
-					var rail := PackedVector2Array([origin + side, shoulder + side * 0.82, rail_end])
-					canvas.draw_polyline_colors(rail, rail_colors, maxf(1.0, width * 0.038), true)
 
 func _draw_taper(canvas: CanvasItem, origin: Vector2, axis: Vector2, length: float, cap: float,
 		width: float, ink: Color, tip_ink: Color, soft_end := false) -> void:
@@ -223,8 +263,9 @@ func _draw_helix(canvas: CanvasItem, origin: Vector2, axis: Vector2, length: flo
 	_strand.resize(pieces + 1)
 	_strand_colors.resize(pieces + 1)
 	var side := axis.orthogonal() * width * 0.44
-	var far_ink := Color("#663cbe", fade * 0.39)
-	var near_ink := Color("#f7d3ff", fade * 0.98)
+	var relay := relay_source != 0
+	var far_ink := Color(RELAY_GLOW if relay else Color("#663cbe"), fade * 0.39)
+	var near_ink := Color(RELAY_INK if relay else Color("#f7d3ff"), fade * 0.98)
 	for strand in 2:
 		for i in range(pieces + 1):
 			var distance := length * i / pieces

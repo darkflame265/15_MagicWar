@@ -2,15 +2,15 @@ class_name BattleSkillBar
 extends RefCounted
 
 const KEY_LABELS := ["1", "2", "3", "RMB", "Q", "E", "F"]
-const SPELL_NAMES := ["Piercing Laser", "Arcane Volley", "Flame Fan", "Aegis", "Lightning", "Summon Golem", "Blink"]
+const SPELL_NAMES := ["Piercing Laser", "Arcane Volley", "Flame Fan", "Aegis", "Lightning", "Raise Dead", "Blink"]
 const DESCRIPTIONS := [
 	"Pierce lined-up enemies. Frontal shields stop the beam.",
 	"Fire from a circle directly in front of you.",
 	"Scorch enemies in a short, forward arc.",
 	"Hold RMB to block incoming projectiles for you and nearby allies.",
 	"Fire a bolt that interrupts enemy casts.",
-	"Summon a stone guardian that draws nearby enemy fire.",
-	"Hold to aim, release to blink with nearby allies."
+	"Hold E to aim. Release to raise fallen skeletons at full health.",
+	"Press to blink to the cursor on this map."
 ]
 const COLORS := [BattleWeapons.LASER_COLOR, Color("#bda6ff"), BattleWeapons.FLAME_COLOR, Color("#83fff2"), Color("#ffe17c"), Color("#91e7d4"), Color("#be9afa")]
 const SLOT := 86.0
@@ -18,19 +18,22 @@ const GAP := 9.0
 const WIDTH := SLOT * 7.0 + GAP * 6.0
 const FOOTPRINT := 150.0
 const WALL := 3
+const LIGHTNING_SLOT := WALL + 1
+const RESURRECTION_SLOT := WALL + 2
 const BRASS := Color("#ae9162")
 const ALERT := Color("#ff777b")
 const MANA_INK := Color("#72ccff")
+const HEALTH_INK := Color("#e88b9b")
 
-const ICONS := preload("res://ui/skill_bar/spell_icon_atlas.png")
+const ICONS := preload("res://ui/skill_bar/spell_icon_atlas.webp")
 
 static func screen_rect(size: Vector2) -> Rect2:
 	return Rect2(Vector2((size.x - WIDTH) * 0.5 - 8.0, size.y - FOOTPRINT), Vector2(WIDTH + 16.0, FOOTPRINT))
 
-func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapons: BattleWeapons, spells: BattleSpells, barriers: BarrierSystem, shield: PlayerShield, playing: bool) -> void:
+func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapons: BattleWeapons, spells: BattleSpells, barriers: BarrierSystem, shield: PlayerShield, playing: bool, health: Vector2, dash_seconds: float, field_lightning := false, resurrection_available := false) -> void:
 	var row := Vector2((size.x - WIDTH) * 0.5, size.y - 112.0)
 	var mana := barriers.mana[0]
-	_draw_mana(canvas, font, row, mana, shield.active)
+	_draw_resources(canvas, font, row, health, mana, shield.active, dash_seconds)
 	var hovered := -1
 	for i in KEY_LABELS.size():
 		var frame := Rect2(row + Vector2(i * (SLOT + GAP), 0), Vector2.ONE * SLOT)
@@ -39,21 +42,21 @@ func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapon
 			hovered = i
 		var remaining := 0.0
 		var duration := 1.0
-		var available := playing
+		var available := resurrection_available if i == RESURRECTION_SLOT else playing
 		var selected := i < WALL and i == weapons.selected
 		if i == WALL:
 			available = playing and mana > 0.0
 		elif i < WALL:
 			available = selected and playing and barriers.mana[0] >= BattleWeapons.COSTS[i]
 		else:
-			duration = BattleSpells.COOLDOWNS[i - WALL]
+			duration = spells.lightning_cooldown_used if i == LIGHTNING_SLOT else BattleSpells.COOLDOWNS[i - WALL]
 			remaining = maxf(0.0, spells.ready[i - WALL] - barriers.clock)
 		var warn: bool = (i == WALL and mana <= 0.0) or (selected and mana < BattleWeapons.COSTS[i])
-		_draw_slot(canvas, font, frame, i, remaining, duration, available, warn, pointer_over or selected or (i == WALL and shield.active))
+		_draw_slot(canvas, font, frame, i, remaining, duration, available, warn, pointer_over or selected or (i == WALL and shield.active), field_lightning and i == LIGHTNING_SLOT)
 	if hovered >= 0:
-		_draw_tooltip(canvas, font, size, row + Vector2(hovered * (SLOT + GAP) + SLOT * 0.5, 0), hovered, weapons)
+		_draw_tooltip(canvas, font, size, row + Vector2(hovered * (SLOT + GAP) + SLOT * 0.5, -10.0), hovered, weapons, field_lightning)
 
-func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remaining: float, duration: float, available: bool, shortage: bool, hovered: bool) -> void:
+func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remaining: float, duration: float, available: bool, shortage: bool, hovered: bool, field_lightning: bool) -> void:
 	var border: Color = COLORS[index] if hovered else BRASS
 	if shortage:
 		border = ALERT
@@ -65,7 +68,10 @@ func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remain
 	canvas.draw_polyline(outer, border, 2.5, true)
 	var inner := frame.grow(-5.0)
 	var dim := 1.0 if available and remaining <= 0.0 else 0.58
-	draw_icon(canvas, inner, index, dim)
+	if field_lightning:
+		LightningFx.draw_emblem(canvas, inner.get_center(), inner.size.x * 0.32, dim)
+	else:
+		draw_icon(canvas, inner, index, dim)
 	canvas.draw_rect(inner, Color(border, 0.63), false, 1.0)
 	if remaining > 0.0:
 		_draw_cooldown(canvas, font, frame.get_center(), remaining, duration)
@@ -78,7 +84,9 @@ func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remain
 	canvas.draw_string(font, key.position + Vector2(0, 17), key_label, HORIZONTAL_ALIGNMENT_CENTER, key_width, 15, Color("#f4ead4"))
 
 static func draw_icon(canvas: CanvasItem, frame: Rect2, index: int, dim := 1.0) -> void:
-	if index < WALL:
+	if index == RESURRECTION_SLOT:
+		ResurrectionFx.draw_emblem(canvas, frame.get_center(), frame.size.x * 0.36, dim)
+	elif index < WALL:
 		_draw_weapon_icon(canvas, frame, index, dim)
 	elif index == WALL:
 		var center := frame.get_center()
@@ -138,20 +146,36 @@ func _draw_cooldown(canvas: CanvasItem, font: Font, center: Vector2, remaining: 
 	canvas.draw_string_outline(font, offset, label, HORIZONTAL_ALIGNMENT_CENTER, 76, 26, 5, Color("#080912"))
 	canvas.draw_string(font, offset, label, HORIZONTAL_ALIGNMENT_CENTER, 76, 26, Color("#fff4e5"))
 
-func _draw_mana(canvas: CanvasItem, font: Font, row: Vector2, mana: float, shielding: bool) -> void:
-	var track := Rect2(row + Vector2(1, -16), Vector2(WIDTH - 2, 9))
-	var fill := clampf(mana / 100.0, 0.0, 1.0)
-	canvas.draw_rect(track.grow(2), Color("#080c16ea"))
-	canvas.draw_rect(Rect2(track.position, Vector2(track.size.x * fill, track.size.y)), PlayerShield.INK if shielding else MANA_INK)
-	var ink := ALERT if mana <= 0.0 else Color("#e4f6ff")
-	if shielding:
-		var amount := "SHIELD ACTIVE   -%d MP/s" % PlayerShield.DRAIN_PER_SECOND
-		canvas.draw_string(font, row + Vector2(0, -22), amount, HORIZONTAL_ALIGNMENT_CENTER, WIDTH, 17, PlayerShield.INK)
-	canvas.draw_rect(track.grow(1), ALERT if mana <= 0.0 else Color("#819ebb"), false, 1.2)
-	canvas.draw_string(font, row + Vector2(0, -22), "MANA", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ink)
-	canvas.draw_string(font, row + Vector2(0, -22), "%d / 100" % floori(mana), HORIZONTAL_ALIGNMENT_RIGHT, WIDTH, 15, ink)
+func _draw_resources(canvas: CanvasItem, font: Font, row: Vector2, health: Vector2, mana: float,
+		shielding: bool, dash_seconds: float) -> void:
+	var gap := 16.0
+	var width := (WIDTH - gap) * 0.5
+	var dash_hint := "SHIFT %.1fs" % dash_seconds if dash_seconds > 0.0 else ""
+	var health_color := ALERT if health.x < health.y * 0.25 else HEALTH_INK
+	_draw_resource(canvas, font, row, width, "HP", health, health_color, dash_hint)
+	var mana_color := PlayerShield.INK if shielding else (ALERT if mana <= 0.0 else MANA_INK)
+	var mana_hint := "SHIELD ACTIVE" if shielding else ""
+	_draw_resource(canvas, font, row + Vector2(width + gap, 0.0), width, "MANA", Vector2(mana, BarrierSystem.MAX_MANA), mana_color, mana_hint)
 
-func _draw_tooltip(canvas: CanvasItem, font: Font, viewport: Vector2, anchor: Vector2, index: int, weapons: BattleWeapons) -> void:
+func _draw_resource(canvas: CanvasItem, font: Font, position: Vector2, width: float, label: String,
+		values: Vector2, ink: Color, hint: String) -> void:
+	var track := Rect2(position + Vector2(0.0, -15.0), Vector2(width, 8.0))
+	var fill := clampf(values.x / maxf(1.0, values.y), 0.0, 1.0)
+	canvas.draw_rect(track.grow(2.0), Color("#080c16e8"))
+	canvas.draw_rect(Rect2(track.position, Vector2(track.size.x * fill, track.size.y)), ink)
+	canvas.draw_rect(track.grow(1.0), Color(ink, 0.67), false, 1.0)
+	var baseline := position + Vector2(0.0, -22.0)
+	var text := Color("#e4ecfb")
+	canvas.draw_string_outline(font, baseline, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 3, Color("#0b1120"))
+	canvas.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, text)
+	var amount := "%d / %d" % [ceili(values.x) if label == "HP" else floori(values.x), roundi(values.y)]
+	canvas.draw_string_outline(font, baseline, amount, HORIZONTAL_ALIGNMENT_RIGHT, width, 15, 3, Color("#0b1120"))
+	canvas.draw_string(font, baseline, amount, HORIZONTAL_ALIGNMENT_RIGHT, width, 15, text)
+	if not hint.is_empty():
+		canvas.draw_string_outline(font, baseline, hint, HORIZONTAL_ALIGNMENT_CENTER, width, 15, 3, Color("#0b1120"))
+		canvas.draw_string(font, baseline, hint, HORIZONTAL_ALIGNMENT_CENTER, width, 15, ink)
+
+func _draw_tooltip(canvas: CanvasItem, font: Font, viewport: Vector2, anchor: Vector2, index: int, weapons: BattleWeapons, field_lightning: bool) -> void:
 	var detail: String = DESCRIPTIONS[index]
 	var title: String = SPELL_NAMES[index]
 	var extra := ""
@@ -163,8 +187,14 @@ func _draw_tooltip(canvas: CanvasItem, font: Font, viewport: Vector2, anchor: Ve
 			detail = BattleGrowth.DETAILS[evolution]
 		if index == BattleWeapons.Weapon.VOLLEY and weapons.volley.rank > 0:
 			detail = ["", "Fire from two circles at once.", "Fire from four circles at once.", "Fire rapidly from circles around you.", "Open circles behind you that fire in staggered bursts."][weapons.volley.rank]
+	elif index == LIGHTNING_SLOT and field_lightning:
+		title = "Lightning Field"
+		detail = "Hold Q to aim. Release to stun enemies inside the ring."
+		extra = "%.1fs stun  /  %.0fs cooldown" % [BattleSpells.FIELD_STUN, BattleSpells.FIELD_COOLDOWN]
 	elif index == WALL:
 		extra = "%d MP/s plus 1–3 MP per blocked shot. Mana recovery pauses." % PlayerShield.DRAIN_PER_SECOND
+	elif index == RESURRECTION_SLOT:
+		extra = "%.0f px radius  /  %.0fs cooldown" % [BattleSpells.REVIVE_RADIUS, BattleSpells.COOLDOWNS[2]]
 	elif index == 6:
 		extra = "Holding to trigger slow motion uses %d MP." % BarrierSystem.FOCUS_COST
 	var width := maxf(font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x, font.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x) + 32.0

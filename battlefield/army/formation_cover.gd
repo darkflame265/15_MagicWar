@@ -43,11 +43,14 @@ var barriers: BarrierSystem
 var ruins: Array[BarrierSystem.Wall] = []
 var occupied := {}
 
-func _init(system: BarrierSystem, small_field: bool, map_b := false) -> void:
+func _init(system: BarrierSystem, small_field: bool, map_b := false, opening := false) -> void:
 	barriers = system
 	if map_b:
 		for edge in BattleStage.MAP_B_COVER:
 			ruins.append(system.add_ruin(Vector2(edge.x, edge.y), Vector2(edge.z, edge.w)))
+	elif opening:
+		ruins.append(system.add_ruin(Vector2(960, 545), Vector2(983, 625)))
+		ruins.append(system.add_ruin(Vector2(965, 877), Vector2(942, 957)))
 	elif small_field:
 		ruins.append(system.add_ruin(Vector2(706, 671), Vector2(749, 719)))
 		ruins.append(system.add_ruin(Vector2(1050, 405), Vector2(1065, 493)))

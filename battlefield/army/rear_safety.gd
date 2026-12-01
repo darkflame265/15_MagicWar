@@ -5,6 +5,8 @@ const LOOKAHEAD := 0.30
 const REJOIN_DELAY := 0.35
 const RETREAT_STEP := 110.0
 const RETREAT_ANGLES := [0.0, -0.65, 0.65, -1.35, 1.35]
+const EDGE_RETREAT_ANGLES := [0.0, -0.65, 0.65, -1.35, 1.35, -1.85, 1.85, -2.35, 2.35, PI]
+const EDGE_CLEARANCE := 130.0
 const PLAYER_REACH := 150.0
 const PLAYER_HALF_WIDTH := 42.0
 const PLAYER_PRESSURE_TIME := 0.16
@@ -58,7 +60,8 @@ func _sample(battle: BattalionBattle) -> void:
 	if battle.player_target != null and battle.clock < _player_press_until:
 		add_pressure(battle.player_target, _player_attack_origin, _player_attack_end, PLAYER_HALF_WIDTH)
 
-func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2, escaping := false, imminent_only := false) -> Vector2:
+func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
+		escaping := false, imminent_only := false, allow_partial_exit := false) -> Vector2:
 	_sample(battle)
 	var closest := Vector2.INF
 	var best := INF
@@ -66,7 +69,7 @@ func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2, esca
 		if (imminent_only and not area.imminent) or not area.source.can_be_targeted_by(team):
 			continue
 		var point := _closest_on_segment(from, area.start, area.end)
-		if escaping and _leaves_area(from, to, area, point):
+		if escaping and _leaves_area(from, to, area, point, allow_partial_exit):
 			continue
 		var distance := _path_distance_squared(from, to, area, point)
 		if distance >= area.radius ** 2:
@@ -78,7 +81,7 @@ func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2, esca
 	return closest
 
 func retreat(battle: BattalionBattle, squad: BattalionBattle.Squad, origin: Vector2, hazard: Vector2,
-		keeps_link := Callable()) -> Vector2:
+		keeps_link := Callable(), avoid := Vector2.INF, step := RETREAT_STEP) -> Vector2:
 	var away := hazard.direction_to(origin)
 	if away == Vector2.ZERO:
 		away = -squad.facing
@@ -87,19 +90,29 @@ func retreat(battle: BattalionBattle, squad: BattalionBattle.Squad, origin: Vect
 	var connected := origin
 	var connected_score := -INF
 	var start_gap := origin.distance_to(hazard)
+	var edge_distance := _edge_distance(battle.field, origin)
+	var near_edge := battle.individual.active and edge_distance < EDGE_CLEARANCE
 	var shelter := Vector2.ZERO if battle.individual.active else squad.shelter
 	if not battle.individual.active and shelter == Vector2.ZERO and squad.escort >= 0:
 		var escort := battle.squads[squad.escort]
 		if escort.count > 0:
 			shelter = escort.center - escort.facing * squad.rear_depth
-	for angle in RETREAT_ANGLES:
-		var waypoint := battle._within_field(origin + away.rotated(angle) * RETREAT_STEP)
+	var angles := EDGE_RETREAT_ANGLES if near_edge else RETREAT_ANGLES
+	for angle: float in angles:
+		var waypoint := battle._within_field(origin + away.rotated(angle) * step)
 		if battle.cover != null:
-			waypoint = battle._within_field(battle.cover.walk_target(origin, waypoint))
+			waypoint = battle._within_field(battle.cover.walk_target(origin, waypoint, avoid))
 		var gain := waypoint.distance_to(hazard) - start_gap
-		if gain <= 1.0 or threat(battle, squad.team, origin, waypoint, true) != Vector2.INF:
+		if gain <= 1.0 or waypoint.distance_squared_to(avoid) <= 22.0 ** 2:
 			continue
 		var score := gain
+		if threat(battle, squad.team, origin, waypoint, true) != Vector2.INF:
+			if not near_edge or threat(battle, squad.team, origin, waypoint, true, false, true) != Vector2.INF:
+				continue
+			# Going around a pursuer can require a brief step across its approach area.
+			score -= 18.0
+		if near_edge:
+			score += (minf(EDGE_CLEARANCE, _edge_distance(battle.field, waypoint)) - edge_distance) * 1.20
 		if shelter != Vector2.ZERO:
 			score -= waypoint.distance_to(shelter) * 0.3
 		if battle.cover != null:
@@ -114,11 +127,18 @@ func retreat(battle: BattalionBattle, squad: BattalionBattle.Squad, origin: Vect
 			connected_score = score
 	return connected if connected_score > -INF and connected_score >= best_score - 35.0 else best
 
-func _leaves_area(from: Vector2, to: Vector2, area: Pressure, nearest: Vector2) -> bool:
+func _edge_distance(field: Rect2, point: Vector2) -> float:
+	var before := point - field.position
+	var after := field.end - point
+	return minf(minf(before.x, before.y), minf(after.x, after.y))
+
+func _leaves_area(from: Vector2, to: Vector2, area: Pressure, nearest: Vector2, allow_partial_exit: bool) -> bool:
 	var distance := from.distance_squared_to(nearest)
 	if distance >= area.radius ** 2:
 		return false
 	var end_gap := to.distance_squared_to(_closest_on_segment(to, area.start, area.end))
+	if allow_partial_exit and not area.imminent and end_gap >= area.radius ** 2:
+		return true
 	# Distance to a segment is convex. An outward step cannot enter it again.
 	return end_gap > distance and (to - from).dot(from - nearest) >= 0.0
 

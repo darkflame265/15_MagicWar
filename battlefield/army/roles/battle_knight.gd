@@ -1,7 +1,7 @@
 class_name BattleKnight
 extends RefCounted
 
-const MAX_HP := 1440.0
+const MAX_HP := 480.0
 const HIT_RADIUS := 20.0
 const MOVE_SPEED := 171.0
 const SLASH_RANGE := 55.0
@@ -26,6 +26,7 @@ const SHIELD_TARGET_PENALTY := 750.0
 
 enum Attack { NONE, SLASH, WHIRL }
 
+var dodge := KnightDodge.new()
 var target: CombatTarget
 var flank_path := PackedVector2Array()
 var path_index := 0
@@ -61,13 +62,24 @@ func emit_close_pressure(safety: RearSafety, clock: float, unit: BattalionBattle
 func interrupt() -> void:
 	attack = Attack.NONE
 
-func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float, boss: FieldBoss) -> void:
+func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float, boss: FieldBoss, bullets: BulletField = null) -> void:
 	var unit := squad.soldiers[0]
 	var clock := battle.clock
 	if unit.hp <= 0.0 or clock < unit.stun_until or clock < unit.blink_until:
 		interrupt()
+		dodge.remaining = 0.0
 		unit.travel.progress_at = -INF
 		unit.velocity = Vector2.ZERO
+		return
+	if dodge.remaining > 0.0:
+		dodge.move(battle, squad, unit, delta)
+		return
+	if dodge.try_start(battle, unit, bullets, boss):
+		interrupt()
+		_sweep_progress = -1.0
+		unit.travel.progress_at = -INF
+		next_plan = clock
+		dodge.move(battle, squad, unit, delta)
 		return
 	var hostile_boss := boss != null and boss.can_be_targeted_by(unit.team)
 	if hostile_boss and boss.charge_threatens(unit.position):
@@ -153,7 +165,7 @@ func _target_cost(battle: BattalionBattle, victim: CombatTarget) -> float:
 		return 150.0 if victim == battle.player_target else 0.0
 	match battle.squads[soldier.squad_index].role:
 		BattalionBattle.Role.SHIELD: return SHIELD_TARGET_PENALTY
-		BattalionBattle.Role.KNIGHT: return BattalionBattle.FIELD.size.length() * 2.0
+		BattalionBattle.Role.KNIGHT: return battle.field.size.length() * 2.0
 	return 0.0
 
 func _living_guards(battle: BattalionBattle, team: int) -> PackedVector2Array:
@@ -210,8 +222,11 @@ func _plan_engagement(battle: BattalionBattle, order: BattalionBattle.Squad, uni
 	var candidates := battle.living_targets(1 - unit.team, false)
 	if boss != null and boss.can_be_targeted_by(unit.team):
 		candidates.push_front(boss)
+	var hunting := unit.team == 1 and battle.individual.pursue_lone_player
 	for enemy in candidates:
-		if enemy == battle.player_target and unit.position.distance_squared_to(enemy.position) > PLAYER_PURSUIT_REACH ** 2:
+		if enemy == battle.player_target and not hunting and unit.position.distance_squared_to(enemy.position) > PLAYER_PURSUIT_REACH ** 2:
+			continue
+		if hunting and battle.spells != null and enemy == battle.spells.golem_target and not battle.spells.taunts(unit.position):
 			continue
 		var shield := _is_shield(battle, enemy)
 		var flank := not guards.is_empty() and enemy is BattalionBattle.Soldier and not shield
@@ -402,7 +417,7 @@ func _test_blade(battle: BattalionBattle, unit: BattalionBattle.Soldier, victims
 		# A body whose hit circle overlaps the wall still needs an open path to the blade.
 		if _swing_cover != null and _swing_cover.firing_obstacle(attack_origin, center) >= 0:
 			continue
-		var guarded := _is_guarding(battle, enemy, attack_origin.direction_to(center))
+		var guarded := BattleMelee.is_guarding(battle, enemy, attack_origin.direction_to(center))
 		if attack == Attack.SLASH:
 			if touch < closest:
 				first = enemy
@@ -419,32 +434,10 @@ func _test_blade(battle: BattalionBattle, unit: BattalionBattle.Soldier, victims
 		if detail.x <= shield_stop and not _hit_ids.has(enemy.get_instance_id()):
 			_land_hit(battle, unit, enemy, WHIRL_POWER, root.lerp(tip, detail.x), direction, detail.y > 0.0)
 
-func _is_guarding(battle: BattalionBattle, enemy: CombatTarget, direction: Vector2) -> bool:
-	if not _is_shield(battle, enemy):
-		return false
-	var soldier := enemy as BattalionBattle.Soldier
-	var order := battle.squads[soldier.squad_index]
-	var facing := soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else order.facing
-	return facing.dot(-direction) > BattalionBattle.SHIELD_FACING_DOT
-
 func _land_hit(battle: BattalionBattle, unit: BattalionBattle.Soldier, enemy: CombatTarget,
 		power: float, contact: Vector2, direction: Vector2, guarded: bool) -> void:
 	_hit_ids[enemy.get_instance_id()] = true
-	var damage := power * unit.support.attack_multiplier(battle.clock)
-	if enemy == battle.player_target:
-		battle.charge_damage += damage
-		battle.charge_direction = direction
-		return
-	battle.melee_impacts.append(Vector4(contact.x, contact.y, direction.x, direction.y))
-	battle.melee_blocks.append(1 if guarded else 0)
-	var soldier := enemy as BattalionBattle.Soldier
-	if soldier == null:
-		enemy.take_damage(damage, battle.clock)
-		return
-	if guarded:
-		damage *= 1.0 - BattalionBattle.SHIELD_REDUCTION
-	soldier.take_damage(soldier.support.remaining_damage(damage, battle.clock), battle.clock)
-	battle._mark_hit(soldier, direction, guarded, CombatEffects.now())
+	BattleMelee.apply_contact(battle, unit, enemy, power, contact, direction, guarded)
 
 func _move(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2, delta: float, guards := PackedVector2Array()) -> void:
 	var unit := squad.soldiers[0]
@@ -462,12 +455,15 @@ func _move(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2,
 		squad.facing = unit.velocity.normalized()
 		squad.side = squad.facing.orthogonal()
 
-func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, clock: float) -> void:
+func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, clock: float, unit: BattalionBattle.Soldier, hit: float) -> void:
+	var pose := KnightPose.Pose.IDLE
+	var rotation := 0.0
 	var forward := heading
 	var sword_axis := heading.rotated(0.42)
 	var tip := point + sword_axis * 45.0
 	var hand := point + sword_axis * BLADE_ROOT
 	if attack != Attack.NONE:
+		pose = KnightPose.Pose.BRACE
 		var phase := clampf((clock - attack_resolves) / _active_time(attack), 0.0, 1.0)
 		var start_angle := _blade_angle(attack, attack_axis, 0.0)
 		if clock < attack_resolves:
@@ -481,10 +477,15 @@ func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, cl
 			sword_axis = Vector2.from_angle(_blade_angle(attack, attack_axis, phase))
 			hand = attack_origin + sword_axis * BLADE_ROOT
 			tip = _blade_tip(attack_origin, sword_axis, _swing_reach(attack))
-		forward = attack_axis.lerp(sword_axis, 0.72 if attack == Attack.WHIRL else 0.56).normalized()
+		forward = sword_axis if attack == Attack.WHIRL else attack_axis.lerp(sword_axis, 0.56).normalized()
+		if clock >= attack_resolves:
+			rotation = sin(phase * PI) * 0.18 * sword_axis.x
 	elif _sweep_progress >= 0.0 and clock < recovery_until:
 		var duration := 0.52 if last_swing == Attack.WHIRL else 0.22
 		var blend := smoothstep(recovery_until - duration, recovery_until, clock)
+		if blend < 0.55:
+			pose = KnightPose.Pose.BRACE
+			rotation = 0.11 * swing_axis.x * (1.0 - blend)
 		var finish := _blade_angle(last_swing, swing_axis, _sweep_progress)
 		sword_axis = Vector2.from_angle(lerp_angle(finish, heading.angle() + 0.42, blend))
 		hand = point + sword_axis * BLADE_ROOT
@@ -495,19 +496,22 @@ func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, cl
 		trail_phase = clampf((clock - attack_resolves) / _active_time(attack), 0.0, 1.0)
 	if trail_phase > 0.0:
 		_draw_sword_trail(canvas, color, clock, trail_phase)
-	var side := forward.orthogonal()
-	forward *= 1.20
-	side *= 1.20
-	var armor := PackedVector2Array([point + forward * 23, point + forward * 3 + side * 16,
-		point - forward * 15 + side * 10, point - forward * 20, point - forward * 15 - side * 10,
-		point + forward * 3 - side * 16])
-	canvas.draw_colored_polygon(armor, color.darkened(0.35))
-	armor.append(armor[0])
-	canvas.draw_polyline(armor, Color("#f8dc99"), 2.6, true)
-	canvas.draw_line(point - side * 12, point + side * 12, color.lightened(0.28), 4.0, true)
-	canvas.draw_circle(point + forward * 6.0, 8.0, Color("#f7ecd4"), true, -1.0, true)
+	if dodge.remaining > 0.0 or (attack == Attack.NONE and clock - dodge.started_at < 0.14):
+		pose = KnightPose.Pose.EVADE
+		forward = dodge.axis
+		sword_axis = forward.rotated(0.62)
+		hand = point + sword_axis * BLADE_ROOT
+		tip = hand + sword_axis * 34.0
+		rotation = forward.x * 0.15
+	elif pose == KnightPose.Pose.IDLE and unit.velocity.length_squared() > 35.0 ** 2:
+		pose = KnightPose.Pose.STEP if sin(clock * 17.0) >= 0.0 else KnightPose.Pose.IDLE
+		rotation = sin(clock * 17.0) * 0.033
+	KnightPose.draw_dodge(canvas, point, dodge, unit.team, clock)
+	KnightPose.draw_body(canvas, point, forward, pose, unit.team, rotation, hit)
+	hand = KnightPose.grip_point(point, forward, pose, rotation)
+	if not hand.is_equal_approx(tip):
+		sword_axis = hand.direction_to(tip)
 	var crossguard := sword_axis.orthogonal()
-	canvas.draw_line(point + side * 10.0, hand, color.darkened(0.25), 8.0, true)
 	canvas.draw_line(hand - sword_axis * 6.0, hand + sword_axis * 3.0, Color("#7c4f3f"), 4.5, true)
 	if (tip - hand).dot(sword_axis) > 0.0:
 		var blade := PackedVector2Array([hand - crossguard * 2.0, hand + crossguard * 2.0,
@@ -515,6 +519,7 @@ func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, cl
 		canvas.draw_colored_polygon(blade, Color("#e1e6ef"))
 		canvas.draw_line(hand, tip, Color("#fff9e6"), 1.8, true)
 	canvas.draw_line(hand - crossguard * 5.0, hand + crossguard * 5.0, Color("#ffc86c"), 2.5, true)
+	KnightPose.draw_cooldown(canvas, point, dodge, clock)
 
 func _draw_sword_trail(canvas: CanvasItem, color: Color, clock: float, phase: float) -> void:
 	var duration := _active_time(last_swing)

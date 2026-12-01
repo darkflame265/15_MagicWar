@@ -10,7 +10,8 @@ const DEEP_DAMAGE := [36.0, 30.0, 24.0, 18.0, 15.0, 12.0]
 const TWIN_DAMAGE := [36.0, 30.0, 24.0]
 const LASER_REACH := 850.0
 const LASER_HALF_WIDTH := 6.0
-const VOLLEY_REACH := 760.0
+const VOLLEY_REACH := 1000.0
+const ARCANE_CHAIN_REACH := 760.0
 const VOLLEY_BOLT_DAMAGE := 11
 const FLAME_DAMAGE := 18.0
 const FLAME_REACH := 200.0
@@ -29,6 +30,7 @@ const PLAYER_BOLT_GUARDED := 9
 var selected := Weapon.VOLLEY
 var volley := ArcaneVolley.new()
 var beam := ArcaneBeamField.new()
+var shell := ArcaneShell.new()
 var growth := BattleGrowth.new()
 var _effect: Weapon
 var _effect_points := PackedVector2Array()
@@ -46,6 +48,7 @@ func seed_chain(value: int) -> void:
 
 func clear_effect() -> void:
 	beam.clear()
+	shell.clear()
 	chain_fx.clear()
 	_effect_points.clear()
 	_contacts.clear()
@@ -134,7 +137,7 @@ func _laser(origin: Vector2, axis: Vector2, battle: BattalionBattle, barriers: B
 
 func trace_arcane_beam(origin: Vector2, axis: Vector2, reach: float, half_width: float, damage: float,
 		battle: BattalionBattle, barriers: BarrierSystem, bullets: BulletField, hit_bodies: Dictionary, hit_walls: Dictionary,
-		next_damage: Dictionary[int, float] = {}, clock := -INF, excluded_body := -1) -> Vector4:
+		next_damage: Dictionary[int, float] = {}, clock := -INF, excluded_body := -1, original := true) -> Vector4:
 	var end := origin + axis * reach
 	var screen := _first_wall(origin, end, half_width, barriers, hit_walls)
 	var stop := screen.y if screen.x >= 0 else INF
@@ -147,11 +150,14 @@ func trace_arcane_beam(origin: Vector2, axis: Vector2, reach: float, half_width:
 	stop = body_contact.y
 	var tip := origin.lerp(end, minf(1.0, stop))
 	var tangent := Vector2.ZERO
+	var contact_body := 0 if stop == INF else -1
 	if first_body >= 0:
 		var unit := battle.collision_units[first_body]
 		var facing := Vector2(unit.y, unit.z)
 		if unit.w > 0.0 and -axis.dot(facing) > BattalionBattle.SHIELD_FACING_DOT:
 			tangent = facing.orthogonal()
+		if tangent == Vector2.ZERO or unit.w < 1.0:
+			contact_body = first_body
 		var target_id := battle.target_id_at(first_body, null)
 		var hit_key := 0 if first_body == battle.boss_body else (target_id if target_id != 0 else -first_body - 1)
 		if not hit_bodies.has(hit_key):
@@ -159,7 +165,10 @@ func trace_arcane_beam(origin: Vector2, axis: Vector2, reach: float, half_width:
 			if clock + ArcaneBeam.EPSILON >= next_damage.get(hit_key, -INF):
 				if clock > -INF:
 					next_damage[hit_key] = clock + ArcaneBeam.TICK_GAP
+				var before := bullets.damage_by_body[first_body]
 				_hit(first_body, tip, axis, damage, battle, bullets, false)
+				if original and volley.slow_sigil and first_body < bullets.arcane_direct_damage.size():
+					bullets.arcane_direct_damage[first_body] += bullets.damage_by_body[first_body] - before
 	elif screen.x >= 0 and stop == screen.y:
 		var wall := barriers.walls[int(screen.x)]
 		if not hit_walls.has(wall):
@@ -167,7 +176,7 @@ func trace_arcane_beam(origin: Vector2, axis: Vector2, reach: float, half_width:
 			var impact := _closest_wall_segment(wall, tip)
 			tangent = wall.points[impact - 1].direction_to(wall.points[impact]) if impact > 0 else axis.orthogonal()
 			_hit_wall(wall, tip, axis, damage, barriers, bullets, false)
-	return Vector4(reach * minf(1.0, stop), 1.0 if stop < INF else 0.0, tangent.x, tangent.y)
+	return Vector4(reach * minf(1.0, stop), contact_body, tangent.x, tangent.y)
 
 func follow_chain(hits: PackedVector4Array, as_beam: bool, battle: BattalionBattle, barriers: BarrierSystem, bullets: BulletField) -> void:
 	if hits.is_empty():
@@ -197,24 +206,86 @@ func follow_chain(hits: PackedVector4Array, as_beam: bool, battle: BattalionBatt
 		var clock := barriers.clock
 		if as_beam:
 			beam.fire_relay(rank, origin, target.position, clock, damage, source_id)
+			chain_fx.depart_beam(origin, velocity, axis, clock)
 		else:
 			var speed := velocity.length()
-			var life := ArcaneTargeting.guided_lifetime(origin, target.position, speed, BattalionBattle.FIELD)
-			bullets.spawn_guided(origin, axis * speed, 0, damage, life, CHAIN_FOLLOWUP_BOLT, target, clock, false, source_id, true)
+			var life := ArcaneTargeting.guided_lifetime(origin, target.position, speed, battle.field)
+			bullets.spawn_guided(origin, axis * speed, 0, damage, life, CHAIN_FOLLOWUP_BOLT, target, clock, false, source_id, true,
+				ArcaneVolley.range_circle(origin, ARCANE_CHAIN_REACH))
 			battle.wards.track_projectile(0, origin, axis * speed, damage, life, clock)
-		chain_fx.depart(origin, velocity.normalized(), axis, clock)
+			chain_fx.depart(origin, velocity.normalized(), axis, clock)
+
+func advance_shells(battle: BattalionBattle, barriers: BarrierSystem, bullets: BulletField) -> void:
+	var clock := barriers.clock
+	for i in range(shell.echoes.size() - 1, -1, -1):
+		var echo := shell.echoes[i]
+		if clock >= echo.due:
+			_shell_splash(echo, ArcaneShell.FINAL, ArcaneShell.ECHO_DAMAGE, ArcaneShell.ECHO_TARGETS, battle, barriers, bullets)
+			shell.flash(echo.point, ArcaneShell.FINAL, clock, true)
+			shell.echoes.remove_at(i)
+	if bullets.shell_hits.is_empty():
+		return
+	var candidates: Array[CombatTarget] = []
+	for i in bullets.shell_hits.size():
+		var hit := bullets.shell_hits[i]
+		var profile := bullets.shell_profiles[i]
+		var kind := int(profile.z)
+		var rank := ArcaneShell.rank_of(kind)
+		var source := int(hit.z)
+		var blast := ArcaneShell.Echo.new()
+		blast.point = Vector2(hit.x, hit.y)
+		blast.scale = hit.w / ArcaneShell.DIRECT[rank]
+		blast.direct_id = battle.collision_ids[source] if source > 0 else 0
+		_shell_splash(blast, rank, ArcaneShell.SPLASH[rank], ArcaneShell.EXTRA_TARGETS[rank], battle, barriers, bullets)
+		shell.flash(blast.point, rank, clock)
+		if rank == ArcaneShell.FINAL:
+			blast.due = clock + ArcaneShell.ECHO_DELAY
+			shell.echoes.append(blast)
+		if source <= 0 or kind < ArcaneShell.CHAIN_KIND or kind >= ArcaneShell.RELAY_KIND:
+			continue
+		if candidates.is_empty():
+			candidates = battle.living_targets(1)
+		var target := _chain_target(source, blast.point, battle, barriers, candidates)
+		if target != null:
+			var axis := blast.point.direction_to(target.position)
+			var life := (blast.point.distance_to(target.position) + target.hit_radius) / ArcaneShell.SPEED
+			ArcaneShell.spawn(bullets, rank, blast.point, axis, hit.w * CHAIN_DAMAGE_FACTOR, life,
+				ArcaneShell.RELAY_KIND, clock, target, battle.collision_ids[source], ArcaneShell.SPEED,
+				ArcaneVolley.range_circle(blast.point, ARCANE_CHAIN_REACH))
+			battle.wards.track_projectile(0, blast.point, axis * ArcaneShell.SPEED, hit.w * CHAIN_DAMAGE_FACTOR, life, clock)
+			chain_fx.depart(blast.point, Vector2(profile.x, profile.y).normalized(), axis, clock)
+
+func _shell_splash(blast: ArcaneShell.Echo, rank: int, damage: float, target_limit: int,
+		battle: BattalionBattle, barriers: BarrierSystem, bullets: BulletField) -> void:
+	var hit_bodies := PackedInt32Array()
+	for _slot in target_limit:
+		var nearest := -1
+		var distance: float = ArcaneShell.RADII[rank] ** 2
+		for i in range(1, battle.collision_positions.size()):
+			if battle.collision_units[i].x != 1.0:
+				continue
+			var target := battle.collision_positions[i]
+			var gap := blast.point.distance_squared_to(target)
+			if gap <= distance and battle.collision_ids[i] != blast.direct_id and not hit_bodies.has(i) \
+					and _first_wall(blast.point, target, 0.0, barriers).x < 0.0:
+				nearest = i
+				distance = gap
+		if nearest < 0:
+			return
+		var point := battle.collision_positions[nearest]
+		_hit(nearest, point, blast.point.direction_to(point), damage * blast.scale, battle, bullets)
+		hit_bodies.append(nearest)
 
 func _chain_target(source: int, origin: Vector2, battle: BattalionBattle, barriers: BarrierSystem,
 		candidates: Array[CombatTarget], width := CHAIN_BOLT_WIDTH) -> CombatTarget:
 	if source <= 0 or source >= battle.collision_ids.size() or battle.collision_units[source].x != 1.0:
 		return null
-	var center := battle.collision_positions[source]
 	var source_id := battle.collision_ids[source]
 	var pool: Array[CombatTarget] = []
 	for candidate in candidates:
 		if candidate.get_instance_id() == source_id or not candidate.can_be_targeted_by(0) or origin.is_equal_approx(candidate.position):
 			continue
-		if center.distance_squared_to(candidate.position) <= VOLLEY_REACH ** 2:
+		if origin.distance_squared_to(candidate.position) <= ARCANE_CHAIN_REACH ** 2:
 			pool.append(candidate)
 	# Drawing without replacement is uniform over the candidates that pass the path check.
 	while not pool.is_empty():

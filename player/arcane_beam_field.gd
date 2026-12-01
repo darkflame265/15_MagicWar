@@ -53,7 +53,7 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 		if beam.relay_source != 0:
 			var excluded := battle.collision_ids.find(beam.relay_source) if battle != null else beam.relay_source
 			var relay_ready: Dictionary[int, float] = {}
-			pulse_trace = trace.bind(relay_ready, clock, excluded)
+			pulse_trace = trace.bind(relay_ready, clock, excluded, false)
 		beam.advance(clock, battle, barriers, bullets, multiplier, pulse_trace)
 		impact_fx.merge(beam.impact_fx)
 		chain_hits.append_array(beam.chain_hits)

@@ -11,6 +11,9 @@ static var _bullet_material: ShaderMaterial
 var count := 0
 var damage_by_body := PackedFloat32Array()
 var player_damage_by_body := PackedFloat32Array()
+var arcane_direct_damage := PackedFloat32Array()
+var shell_hits := PackedVector4Array()
+var shell_profiles := PackedVector4Array()
 var absorbed := 0.0
 var impacts := PackedFloat32Array()
 var chain_hits := PackedVector4Array()
@@ -56,6 +59,9 @@ func clear() -> void:
 	count = 0
 	damage_by_body.clear()
 	player_damage_by_body.clear()
+	arcane_direct_damage.clear()
+	shell_hits.clear()
+	shell_profiles.clear()
 	impacts.clear()
 	chain_hits.clear()
 	chain_velocities.clear()
@@ -64,13 +70,14 @@ func clear() -> void:
 	absorbed = 0.0
 	_mesh.visible_instance_count = 0
 
-func spawn(position: Vector2, velocity: Vector2, team: int, power: float, life: float, kind: int = 0, player_owned := false) -> void:
-	_simulation.spawn(position, velocity, team, power, life, kind, 0, false, 0, player_owned)
+func spawn(position: Vector2, velocity: Vector2, team: int, power: float, life: float, kind: int = 0,
+		player_owned := false, range_circle := Vector3.ZERO) -> void:
+	_simulation.spawn(position, velocity, team, power, life, kind, 0, false, 0, player_owned, range_circle)
 
 func spawn_guided(position: Vector2, velocity: Vector2, team: int, power: float, life: float,
-		kind: int, target: CombatTarget, clock: float, retarget := false, excluded_body := 0, player_owned := false) -> void:
+		kind: int, target: CombatTarget, clock: float, retarget := false, excluded_body := 0, player_owned := false, range_circle := Vector3.ZERO) -> void:
 	var id := _register_guidance(target, clock + life)
-	_simulation.spawn(position, velocity, team, power, life, kind, id, retarget, excluded_body, player_owned)
+	_simulation.spawn(position, velocity, team, power, life, kind, id, retarget, excluded_body, player_owned, range_circle)
 
 func add_player_hit(index: int, damage: float) -> void:
 	damage_by_body[index] += damage
@@ -120,6 +127,9 @@ func _update_guidance(clock: float, retarget: Callable) -> void:
 func incoming_direction(center: Vector2, team: int) -> Vector2:
 	return _simulation.incoming_direction(center, team)
 
+func nearby_projectile_tracks(center: Vector2, radius: float, team: int, seconds: float, body_id: int) -> PackedFloat32Array:
+	return _simulation.nearby_projectile_tracks(center, radius, team, seconds, body_id)
+
 func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), body_radii := PackedFloat32Array(), shield: PlayerShield = null, previous_player := Vector2.ZERO, retarget := Callable(), body_ids := PackedInt64Array()) -> Vector2:
 	var active: Array[BarrierSystem.Wall] = []
 	var endpoints := PackedVector4Array()
@@ -150,6 +160,9 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 	chain_hits = _simulation.get_chain_hits() if not stress else PackedVector4Array()
 	if not stress:
 		player_damage_by_body = _simulation.get_player_damage()
+		arcane_direct_damage = _simulation.get_arcane_direct_damage()
+		shell_hits = _simulation.get_shell_hits()
+		shell_profiles = _simulation.get_shell_profiles()
 		chain_velocities = _simulation.get_chain_velocities()
 		chain_trails = _simulation.get_chain_trails()
 		chain_arrivals = _simulation.get_chain_arrivals()
@@ -177,7 +190,7 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 
 static func _make_bullet_atlas() -> ImageTexture:
 	const SIZE := 64
-	var image := Image.create_empty(SIZE * 2, SIZE, false, Image.FORMAT_RGBA8)
+	var image := Image.create_empty(SIZE * 6, SIZE, false, Image.FORMAT_RGBA8)
 	const CORE := 7.0 / DISPLAY_DIAMETER
 	for y in SIZE:
 		for x in SIZE:
@@ -193,4 +206,49 @@ static func _make_bullet_atlas() -> ImageTexture:
 			var white := maxf(head, tail * 0.35)
 			var ink := Color("#9d66ff").lerp(Color.WHITE, white)
 			image.set_pixel(x + SIZE, y, Color(ink, maxf(head, maxf(tail * 0.83, glow * 0.46))))
+			for rank in range(1, 5):
+				image.set_pixel(x + SIZE * (rank + 1), y, _shell_pixel(uv, rank))
 	return ImageTexture.create_from_image(image)
+
+static func _shell_pixel(uv: Vector2, rank: int) -> Color:
+	var tail := smoothstep(0.015, 0.56, uv.x) * (1.0 - smoothstep(0.63, 0.92, uv.x))
+	var tail_width := lerpf(0.016, 0.17, smoothstep(0.04, 0.66, uv.x))
+	tail *= 1.0 - smoothstep(tail_width * 0.20, tail_width, absf(uv.y - 0.5))
+	match rank:
+		1:
+			var gold := Color("#ffb853")
+			return Color(gold, tail * 0.78).blend(_shell_crystal(uv, Vector2(0.64, 0.5), Vector2(0.27, 0.34), gold))
+		2:
+			var ember := Color("#ff682b")
+			var ink := Color(ember, tail * 0.78)
+			var wake := _shell_crystal(uv, Vector2(0.38, 0.24), Vector2(0.19, 0.11), Color("#ff984d"))
+			var lower := _shell_crystal(uv, Vector2(0.37, 0.76), Vector2(0.22, 0.11), Color("#ff984d"))
+			var crystal := _shell_crystal(uv, Vector2(0.64, 0.5), Vector2(0.30, 0.40), ember)
+			if crystal.a > 0.8:
+				var crack := absf(uv.x - 0.61 - (uv.y - 0.5) * 0.42 + absf(uv.y - 0.46) * 0.62)
+				crystal = crystal.lerp(Color("#9f281a"), (1.0 - smoothstep(0.020, 0.043, crack)) * 0.76)
+			return ink.blend(wake).blend(lower).blend(crystal)
+		3:
+			var origin := Vector2(0.62, 0.5)
+			var orbit_uv := (uv - origin).rotated(-0.46) / Vector2(0.33, 0.41)
+			var orbit := 1.0 - smoothstep(0.09, 0.25, absf(orbit_uv.length() - 0.80))
+			var far := Color("#903aff", orbit * (0.60 + smoothstep(-0.35, 0.32, orbit_uv.y) * 0.36))
+			var ribbon := Color("#e7a0ff", orbit * smoothstep(-0.08, 0.64, orbit_uv.x) * 0.95)
+			var core_uv := (uv - origin) / Vector2(0.20, 0.24)
+			var core := Color("#fff3ff", 1.0 - smoothstep(0.51, 1.0, core_uv.length()))
+			return Color("#aa65f8", tail * 0.72).blend(far).blend(ribbon).blend(core)
+		_:
+			var main := _shell_crystal(uv, Vector2(0.71, 0.43), Vector2(0.24, 0.35), Color("#ffd485"))
+			var second := _shell_crystal(uv, Vector2(0.32, 0.59), Vector2(0.18, 0.23), Color("#bc79ff"))
+			var orbit_uv := (uv - Vector2(0.55, 0.50)).rotated(0.23) / Vector2(0.37, 0.36)
+			var rim := 1.0 - smoothstep(0.045, 0.18, absf(orbit_uv.length() - 0.87))
+			var ink := Color("#c687ff", rim * (0.24 + maxf(0.0, orbit_uv.y) * 0.63))
+			var wake := Color("#e0a5ff", tail * 0.62)
+			return wake.blend(ink).blend(second).blend(main)
+
+static func _shell_crystal(uv: Vector2, center: Vector2, size: Vector2, ink: Color) -> Color:
+	var local := (uv - center) / size
+	var diamond := absf(local.x) * 0.83 + absf(local.y)
+	var opaque := 1.0 - smoothstep(0.82, 1.04, diamond)
+	var inner := (1.0 - smoothstep(0.24, 0.91, diamond)) * (0.68 + 0.32 * (1.0 - smoothstep(-0.45, 0.28, local.y)))
+	return Color(ink.lerp(Color("#fff9ef"), inner), opaque)
