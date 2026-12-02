@@ -43,10 +43,13 @@ func _approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: C
 		if not battle.cover.screened(candidate, target.position, target.team):
 			candidates.append(candidate)
 	var area := battle.field.grow(-unit.movement_clearance)
-	_route = battle.cover.route_to(unit.position, candidates, unit.movement_clearance + 2.0, area, _travel.avoid_point(battle.clock))
+	var origin := battle.cover.outside_ruins(unit.position, unit.position, unit.movement_clearance + 3.0)
+	_route = battle.cover.route_to(origin, candidates, unit.movement_clearance + 2.0, area, _travel.avoid_point(battle.clock))
 	return _route[-1] if not _route.is_empty() else unit.position
 
-func _waypoint(_battle: BattalionBattle, unit: BattalionBattle.Soldier, _clock: float) -> Vector2:
+func _waypoint(battle: BattalionBattle, unit: BattalionBattle.Soldier, clock: float) -> Vector2:
 	if _route.size() > 1 and unit.position.distance_squared_to(_route[0]) < 13.0 ** 2:
 		_route.remove_at(0)
+	if not battle.cover.solid_footprints.is_empty() and not _route.is_empty() and _travel.advance(unit.position, _route[0], clock, 11.0):
+		_next_plan = clock
 	return _route[0] if not _route.is_empty() else unit.position

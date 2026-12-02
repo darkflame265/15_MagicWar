@@ -15,6 +15,9 @@ class Travel:
 	var progress_at := -INF
 	var blocked := Vector2.INF
 	var retry_at := -INF
+	var path := PackedVector2Array()
+	var path_goal := Vector2.INF
+	var plan_at := -INF
 
 	func avoid_point(clock: float) -> Vector2:
 		return blocked if clock < retry_at else Vector2.INF
@@ -46,6 +49,8 @@ var occupied := {}
 var solid_footprints: Array[PackedVector2Array] = []
 var _solid_bounds: Array[Rect2] = []
 var _solid_edges := {}
+var _route_tick := -INF
+var _route_requests := 0
 
 func add_footprint(polygon: PackedVector2Array) -> void:
 	if polygon.size() < 3:
@@ -254,6 +259,40 @@ func travel_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, a
 		step = walk_target(origin, goal, travel.blocked)
 	return origin if travel.avoids(step, clock) else step
 
+func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, clearance: float, area: Rect2) -> Vector2:
+	var destination := goal.clamp(area.position + Vector2.ONE, area.end - Vector2.ONE)
+	destination = outside_ruins(destination, origin, clearance + 3.0)
+	var sweep_radius := clearance - 0.2
+	# Open battlefields can take the existing single-corner shortcut. If that
+	# stops making progress, keep a full route instead of picking corners again.
+	if solid_footprints.is_empty() and travel.path.is_empty() and not travel.avoid_point(clock).is_finite():
+		var shortcut := travel_step(travel, origin, goal, clock, 12.0)
+		if not travel.avoid_point(clock).is_finite() and (shortcut != goal or clear_travel(origin, goal, sweep_radius)):
+			return shortcut
+	if area.has_point(destination) and clear_travel(origin, destination, sweep_radius):
+		travel.path.clear()
+		travel.progress_at = -INF
+		return destination
+	while not travel.path.is_empty() and origin.distance_squared_to(travel.path[0]) < 9.0 ** 2:
+		travel.path.remove_at(0)
+	if not travel.path.is_empty() and travel.advance(origin, travel.path[0], clock, 9.0):
+		travel.path.clear()
+		travel.plan_at = clock
+	if clock == _route_tick and _route_requests >= 2:
+		return origin if travel.path.is_empty() else travel.path[0]
+	if clock >= travel.plan_at and (travel.path.is_empty() or travel.path_goal.distance_squared_to(destination) > 44.0 ** 2):
+		if _route_tick != clock:
+			_route_tick = clock
+			_route_requests = 0
+		_route_requests += 1
+		travel.plan_at = clock + 0.38
+		travel.path_goal = destination
+		var start := outside_ruins(origin, origin, clearance + 1.0)
+		var path := route_to(start, PackedVector2Array([destination]), clearance, area, travel.avoid_point(clock))
+		if not path.is_empty():
+			travel.path = path
+	return origin if travel.path.is_empty() else travel.path[0]
+
 func firing_positions(origin: Vector2, station: Vector2, aim: Vector2, obstacle: int) -> PackedVector2Array:
 	var side := station.direction_to(aim).orthogonal()
 	var points := PackedVector2Array([station, origin])
@@ -280,11 +319,19 @@ func guard_station(station: Vector2, facing: Vector2) -> Vector2:
 	return station
 
 func clear_travel(from: Vector2, to: Vector2, clearance: float) -> bool:
+	var sweep := Rect2(from, Vector2.ZERO).expand(to).grow(clearance + 0.1)
 	for i in solid_footprints.size():
+		if not sweep.intersects(_solid_bounds[i]):
+			continue
 		var polygon := solid_footprints[i]
 		if (_solid_bounds[i].has_point(from) and Geometry2D.is_point_in_polygon(from, polygon)) or (_solid_bounds[i].has_point(to) and Geometry2D.is_point_in_polygon(to, polygon)):
 			return false
+		for edge in polygon.size():
+			if BulletSimulation.screen_contact(from, to, polygon[edge], polygon[(edge + 1) % polygon.size()], clearance) < INF:
+				return false
 	for wall in ruins:
+		if _solid_edges.has(wall):
+			continue
 		if BulletSimulation.screen_contact(from, to, wall.points[0], wall.points[1], clearance) < INF:
 			return false
 	return true

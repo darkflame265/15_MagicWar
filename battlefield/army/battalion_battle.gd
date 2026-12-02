@@ -530,13 +530,14 @@ func advance_preparation(delta: float, player: Vector2, player_body: CombatTarge
 			if unit.hp <= 0.0 or not unit.active:
 				continue
 			unit.previous = unit.position
-			if order.team != 0 or not follow_allies:
+			if order.team != 0:
 				unit.velocity = Vector2.ZERO
+				continue
+			if not follow_allies:
 				continue
 			var goal := preparation_slot(player, index)
 			goal = cover.outside_ruins(goal, unit.position, unit.movement_clearance + 2.0)
-			var next := cover.travel_step(unit.travel, unit.position, goal, clock, 12.0)
-			_steer_soldier(unit, next, 150.0, delta)
+			_steer_soldier(unit, goal, 150.0, delta)
 			if unit.skeleton != null and unit.velocity.length_squared() > 4.0:
 				unit.skeleton.facing = unit.velocity.normalized()
 			index += 1
@@ -766,9 +767,7 @@ func advance_victory(delta: float) -> void:
 	_victory_elapsed += settle_delta
 	var speed := minf(VICTORY_SETTLE_SPEED, (finish - _victory_elapsed) * VICTORY_SETTLE_ACCEL)
 	for soldier in _victory_posts:
-		var post := _victory_posts[soldier]
-		if cover != null:
-			post = cover.walk_target(soldier.position, post)
+		var post := navigation_target(soldier, _victory_posts[soldier])
 		var motion := BattleSteering.seek(soldier.position, post, speed, 17.0)
 		if soldier.position.distance_squared_to(_victory_posts[soldier]) <= 5.0 ** 2:
 			motion = Vector2.ZERO
@@ -1826,8 +1825,6 @@ func _move_soldier(squad: Squad, soldier: Soldier, delta: float, boss: FieldBoss
 		speed = 355.0
 	elif squad.role == Role.CLERIC and soldier.heal_following and cleric_threat == Vector2.INF and not evades_charge and not _withdrawing(squad):
 		speed = ClericAi.HEAL_FOLLOW_SPEED
-	if cover != null:
-		destination = cover.travel_step(soldier.travel, soldier.position, destination, clock, 12.0)
 	if squad.role == Role.CLERIC and not evades_charge:
 		if cleric_threat != Vector2.INF:
 			destination = clerics.retreat(self, squad, soldier.position, cleric_threat, soldier.heal_patient)
@@ -1836,10 +1833,25 @@ func _move_soldier(squad: Squad, soldier: Soldier, delta: float, boss: FieldBoss
 	_steer_soldier(soldier, destination, speed, delta, soldier.push * 2.5)
 
 func _steer_soldier(soldier: Soldier, destination: Vector2, speed: float, delta: float, separation := Vector2.ZERO) -> void:
+	_steer_toward(soldier, navigation_target(soldier, destination), speed, delta, separation)
+
+func navigation_target(soldier: Soldier, destination: Vector2) -> Vector2:
+	if cover == null or not destination.is_finite() or destination.is_equal_approx(soldier.position):
+		return soldier.position if not destination.is_finite() else destination
+	return cover.routed_step(soldier.travel, soldier.position, destination, clock, soldier.movement_clearance, field.grow(-maxf(24.0, soldier.movement_clearance)))
+
+func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: float, separation := Vector2.ZERO) -> void:
 	speed *= soldier.movement_factor(clock)
-	var desired := BattleSteering.seek(soldier.position, destination, speed, 21.0) + separation
+	var desired := BattleSteering.seek(soldier.position, waypoint, speed, 21.0) + separation
 	soldier.velocity = BattleSteering.accelerate(soldier.velocity, desired.limit_length(speed + 25.0), 1150.0, delta)
-	_constrain_soldier_step(soldier, soldier.position + soldier.velocity * delta)
+	move_unit_step(soldier, delta)
+
+func move_unit_step(soldier: Soldier, delta: float) -> void:
+	var proposed := soldier.position + soldier.velocity * delta
+	_constrain_soldier_step(soldier, proposed)
+	if not soldier.position.is_equal_approx(proposed):
+		var normal := proposed.direction_to(soldier.position)
+		soldier.velocity -= normal * minf(0.0, soldier.velocity.dot(normal))
 
 func _constrain_soldier_step(soldier: Soldier, next: Vector2) -> void:
 	var clearance := soldier.movement_clearance

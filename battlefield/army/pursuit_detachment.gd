@@ -425,7 +425,7 @@ func _cleric_goal(battle: BattalionBattle, member: Member, station: Vector2) -> 
 
 func _move(battle: BattalionBattle, unit: BattalionBattle.Soldier, goal: Vector2, player: Vector2, delta: float, releasing := false, shield := false) -> void:
 	var point := battle._within_field(goal)
-	var waypoint := battle.cover.travel_step(unit.travel, unit.position, point, battle.clock, 15.0)
+	var waypoint := battle.navigation_target(unit, point)
 	var speed := SPEED * RELEASE_SPEED_FACTOR if releasing else SPEED
 	var velocity := BattleSteering.seek(unit.position, waypoint, speed, GUARD_ARRIVAL_RADIUS if shield else 35.0)
 	var outward := player.direction_to(unit.position)
@@ -436,8 +436,7 @@ func _move(battle: BattalionBattle, unit: BattalionBattle.Soldier, goal: Vector2
 	unit.velocity = BattleSteering.accelerate(unit.velocity, velocity, 3000.0 if releasing else 1600.0, delta).limit_length(SPEED)
 	if shield and too_close and unit.velocity.dot(outward) < 0.0:
 		unit.velocity = unit.velocity.slide(outward)
-	var next := unit.position + unit.velocity * delta
-	unit.position = battle._within_field(battle.cover.outside_ruins(next, unit.position))
+	battle.move_unit_step(unit, delta)
 	if unit.velocity.length_squared() > 22.0 ** 2:
 		unit.pursuit_heading = unit.velocity.normalized()
 

@@ -171,7 +171,7 @@ func advance(delta: float, clock: float, cover: FormationCover, targets: PackedV
 		_golem_retry_at = clock
 		return -1
 	facing = point.direction_to(step)
-	point = cover.outside_ruins(point.move_toward(step, delta * 110.0), point, GOLEM_HIT_RADIUS)
+	point = cover.constrain_step(point, point.move_toward(step, delta * 110.0), GOLEM_HIT_RADIUS)
 	return -1
 
 func _pick_golem_target(cover: FormationCover, targets: PackedVector2Array, clock: float) -> int:
@@ -199,7 +199,8 @@ func _set_golem_route(cover: FormationCover, target: Vector2, attack: bool, cloc
 			var post := target + outward.rotated(angle) * (STRIKE_START_REACH - 4.0)
 			if not cover.screened(target, post, 0):
 				destinations.append(post)
-	_golem_route = cover.route_to(point, destinations, GOLEM_HIT_RADIUS, _golem_area, _golem_travel.avoid_point(clock))
+	var origin := cover.outside_ruins(point, point, GOLEM_HIT_RADIUS + 1.0)
+	_golem_route = cover.route_to(origin, destinations, GOLEM_HIT_RADIUS, _golem_area, _golem_travel.avoid_point(clock))
 	_golem_step = 0
 	_golem_destination = target
 

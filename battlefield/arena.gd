@@ -1545,14 +1545,14 @@ func _play_impact_feedback() -> void:
 func _advance_battle(delta: float) -> void:
 	_check_entry_boundary()
 	if _entry_preparing():
-		battle.advance_preparation(delta, bodies[0], player_target, true)
+		battle.advance_preparation(delta, bodies[0], player_target, not _village_active)
 		if field_boss != null and not field_boss.active:
 			field_boss.arrives_at += delta
 		if forest_start:
 			forest.advance_preparation(battle, delta)
 			_chopping_tree.rotation = forest.tree_sway(battle.clock)
 		elif _village_active:
-			village.advance_preparation(delta)
+			village.advance_preparation(delta, bodies[0])
 		battle.collect_bodies(bodies[0])
 		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
 		return
@@ -1582,7 +1582,8 @@ func _advance_battle(delta: float) -> void:
 		if boss_taunted:
 			front = spells.point
 			fire_line = spells.point
-		live_boss.advance(delta, bodies[0], front, fire_line, barriers, bullets, battle.collision_positions, battle.rally_count > 0, boss_taunted)
+		live_boss.advance(delta, bodies[0], front, fire_line, barriers, bullets, battle.collision_positions,
+			battle.rally_count > 0, boss_taunted, battle.cover, battle.field)
 	battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
 	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
 	if _village_active:

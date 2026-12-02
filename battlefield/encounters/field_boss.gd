@@ -34,6 +34,7 @@ var _defend_at := 0.0
 var _recover_until := 0.0
 var _hit_ids := {}
 var _entry: Vector2
+var _travel := FormationCover.Travel.new()
 
 func _init(spawn_point: Vector2, arrival_time: float) -> void:
 	team = 1
@@ -46,7 +47,8 @@ func _init(spawn_point: Vector2, arrival_time: float) -> void:
 	arrives_at = arrival_time
 	_entry = Vector2(minf(spawn_point.x, 1760.0), clampf(spawn_point.y, 570.0, 1430.0))
 
-func advance(delta: float, player: Vector2, front: Vector2, fire_line: Vector2, barriers: BarrierSystem, bullets: BulletField, bodies: PackedVector2Array, rallied: bool = false, taunted: bool = false) -> void:
+func advance(delta: float, player: Vector2, front: Vector2, fire_line: Vector2, barriers: BarrierSystem, bullets: BulletField,
+		bodies: PackedVector2Array, rallied := false, taunted := false, cover: FormationCover = null, field := Rect2()) -> void:
 	previous = position
 	dash_path_active = false
 	var clock := barriers.clock
@@ -88,7 +90,9 @@ func advance(delta: float, player: Vector2, front: Vector2, fire_line: Vector2, 
 	var destination := _entry if position.distance_to(_entry) > 32.0 and _attack_index == 0 else front
 	var offset := destination - position
 	if _attack_index == 0 or offset.length() > 510.0:
-		position = position.move_toward(destination, 160.0 * movement_factor(clock) * delta)
+		var waypoint := destination if cover == null else cover.routed_step(_travel, position, destination, clock, hit_radius, field.grow(-hit_radius))
+		var next := position.move_toward(waypoint, 160.0 * movement_factor(clock) * delta)
+		position = next if cover == null else cover.constrain_step(position, next, hit_radius)
 
 func hit_lightning(clock: float, duration := BattleSpells.LIGHTNING_STUN) -> void:
 	if not active or hp <= 0.0:

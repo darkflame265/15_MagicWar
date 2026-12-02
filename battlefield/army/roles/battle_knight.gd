@@ -29,6 +29,7 @@ enum Attack { NONE, SLASH, WHIRL }
 var dodge := KnightDodge.new()
 var target: CombatTarget
 var flank_path := PackedVector2Array()
+var _flank_travel := FormationCover.Travel.new()
 var path_index := 0
 var next_plan := 0.0
 var whirl_ready := 0.0
@@ -68,7 +69,7 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 	if unit.hp <= 0.0 or clock < unit.stun_until or clock < unit.blink_until:
 		interrupt()
 		dodge.remaining = 0.0
-		unit.travel.progress_at = -INF
+		_flank_travel.progress_at = -INF
 		unit.velocity = Vector2.ZERO
 		return
 	if dodge.remaining > 0.0:
@@ -77,7 +78,7 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 	if dodge.try_start(battle, unit, bullets, boss):
 		interrupt()
 		_sweep_progress = -1.0
-		unit.travel.progress_at = -INF
+		_flank_travel.progress_at = -INF
 		next_plan = clock
 		dodge.move(battle, squad, unit, delta)
 		return
@@ -110,7 +111,7 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 			in_range = true
 	if in_range:
 		unit.velocity = Vector2.ZERO
-		unit.travel.progress_at = -INF
+		_flank_travel.progress_at = -INF
 		next_plan = clock
 		if clock >= attack_ready:
 			if clock >= whirl_ready and _cluster_size(battle, unit.team, unit.position) >= 3:
@@ -123,10 +124,10 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 		_plan_engagement(battle, squad, unit, guards, boss)
 	if target == null or path_index >= flank_path.size():
 		_move(battle, squad, unit.position, delta)
-		unit.travel.progress_at = -INF
+		_flank_travel.progress_at = -INF
 		return
 	var goal := flank_path[path_index]
-	if unit.travel.advance(unit.position, goal, clock, WAYPOINT_TOLERANCE):
+	if _flank_travel.advance(unit.position, goal, clock, WAYPOINT_TOLERANCE):
 		next_plan = clock
 		return
 	if not _safe_path(guards, unit.position, goal, GUARD_CLEARANCE):
@@ -210,7 +211,7 @@ func _plan_engagement(battle: BattalionBattle, order: BattalionBattle.Squad, uni
 			break
 		visited[nearest] = 1
 		for i in nodes.size():
-			if visited[i] != 0 or (nearest == 0 and unit.travel.avoids(nodes[i], battle.clock)):
+			if visited[i] != 0 or (nearest == 0 and _flank_travel.avoids(nodes[i], battle.clock)):
 				continue
 			var length := shortest + nodes[nearest].distance_to(nodes[i])
 			if length < distance[i] and _route_clear(battle, guards, nodes[nearest], nodes[i]):
@@ -243,7 +244,7 @@ func _plan_engagement(battle: BattalionBattle, order: BattalionBattle.Squad, uni
 				var point := battle._within_field(enemy.position + approach.rotated(angle))
 				if flank and (point - guard).dot(outward) > -12.0:
 					continue
-				if i == 0 and unit.travel.avoids(point, battle.clock):
+				if i == 0 and _flank_travel.avoids(point, battle.clock):
 					continue
 				var length := distance[i] + nodes[i].distance_to(point) + penalty
 				if length >= best or not _can_slash(battle, guards, point, enemy) or not _route_clear(battle, guards, nodes[i], point):
@@ -299,7 +300,11 @@ func _route_nodes(battle: BattalionBattle, origin: Vector2, guards: PackedVector
 	return nodes
 
 func _route_clear(battle: BattalionBattle, guards: PackedVector2Array, from: Vector2, to: Vector2) -> bool:
-	return _safe_path(guards, from, to, GUARD_CLEARANCE) and battle.cover.walk_target(from, to).is_equal_approx(to)
+	if not _safe_path(guards, from, to, GUARD_CLEARANCE):
+		return false
+	if battle.cover.solid_footprints.is_empty():
+		return battle.cover.walk_target(from, to).is_equal_approx(to)
+	return battle.cover.clear_travel(from, to, FormationCover.BODY_CLEARANCE - 1.0)
 
 func _can_slash(battle: BattalionBattle, guards: PackedVector2Array, from: Vector2, enemy: CombatTarget) -> bool:
 	var ignored := enemy.position if _is_shield(battle, enemy) else Vector2.INF
@@ -441,14 +446,13 @@ func _land_hit(battle: BattalionBattle, unit: BattalionBattle.Soldier, enemy: Co
 
 func _move(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2, delta: float, guards := PackedVector2Array()) -> void:
 	var unit := squad.soldiers[0]
-	var destination := battle.cover.walk_target(unit.position, battle._within_field(goal))
+	var destination := battle.navigation_target(unit, goal)
 	var motion := BattleSteering.seek(unit.position, destination, MOVE_SPEED, 12.0)
 	unit.velocity = BattleSteering.accelerate(unit.velocity, motion, 1000.0, delta)
-	var next := unit.position + unit.velocity * delta
-	next = battle._within_field(battle.cover.outside_ruins(next, unit.position))
-	if _safe_path(guards, unit.position, next, GUARD_CLEARANCE):
-		unit.position = next
-	else:
+	var origin := unit.position
+	battle.move_unit_step(unit, delta)
+	if not _safe_path(guards, origin, unit.position, GUARD_CLEARANCE):
+		unit.position = origin
 		unit.velocity = Vector2.ZERO
 	squad.center = unit.position
 	if unit.velocity.length_squared() > 25.0:

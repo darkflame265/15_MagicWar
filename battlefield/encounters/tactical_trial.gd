@@ -6,6 +6,7 @@ const PHASES := ["BREAK THE MAGE CAST", "SPLIT THE VOLLEYS", "EVADE THE VANGUARD
 enum AttackType { MAGIC, ARROW, CHARGE }
 
 class Ally extends CombatTarget:
+	var travel := FormationCover.Travel.new()
 	var point: Vector2:
 		get: return position
 		set(value): position = value
@@ -267,9 +268,9 @@ func _move_allies(delta: float) -> void:
 	for ally in allies:
 		if ally.hp <= 0:
 			continue
-		var goal := cover.walk_target(ally.point, ally.goal)
+		var goal := cover.routed_step(ally.travel, ally.point, ally.goal, _previous_clock, 18.0, FIELD.grow(-18.0))
 		var next := ally.point.move_toward(goal, delta * 125.0)
-		ally.point = cover.outside_ruins(next, ally.point).clamp(FIELD.position + Vector2.ONE * 16, FIELD.end - Vector2.ONE * 16)
+		ally.point = cover.constrain_step(ally.point, next, 18.0).clamp(FIELD.position + Vector2.ONE * 16, FIELD.end - Vector2.ONE * 16)
 
 func advance(clock: float, player: Vector2, bullets: BulletField) -> void:
 	var delta := maxf(0, clock - _previous_clock)

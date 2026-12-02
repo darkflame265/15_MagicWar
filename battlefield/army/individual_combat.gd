@@ -95,8 +95,6 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		unit.close_action_blocked = true
 		battle.wards.cancel(unit)
 	goal = battle._within_field(goal)
-	if battle.cover != null:
-		goal = battle.cover.travel_step(unit.travel, unit.position, goal, battle.clock, 12.0)
 	var speed := CHASE_SPEED if unit.pursuit_assigned or (pursue_lone_player and unit.team == 1) else 145.0
 	if unit.field_role == BattalionBattle.Role.CLERIC and unit.heal_following:
 		speed = maxf(speed, ClericAi.HEAL_FOLLOW_SPEED)

@@ -94,16 +94,12 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 	elif state != State.AIM:
 		var goal := post if state != State.PURSUE else post + (target + velocity * 0.25 - post).limit_length(LEASH - 12.0)
 		goal = battle._within_field(goal)
-		var waypoint: Vector2
 		if state == State.RETURN and unit.velocity.dot(unit.position.direction_to(goal)) < -40.0:
-			# Let the remaining dash momentum brake before measuring return progress.
 			unit.travel.progress_at = -INF
-			waypoint = battle.cover.walk_target(unit.position, goal)
-		else:
-			waypoint = battle.cover.travel_step(unit.travel, unit.position, goal, battle.clock, 24.0)
+		var waypoint := battle.navigation_target(unit, goal)
 		var motion := BattleSteering.seek(unit.position, waypoint, SPEED if state == State.PURSUE else 218.0, 24.0)
 		unit.velocity = BattleSteering.accelerate(unit.velocity, motion, 1050.0, delta)
-		unit.position = battle._within_field(battle.cover.outside_ruins(unit.position + unit.velocity * delta, unit.position))
+		battle.move_unit_step(unit, delta)
 		if unit.velocity.length_squared() > 28.0 ** 2:
 			squad.facing = unit.velocity.normalized()
 		if state == State.RETURN and unit.position.distance_squared_to(post) < 18.0 ** 2:

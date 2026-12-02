@@ -65,7 +65,7 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 			if _lunging and target != null and target.can_be_targeted_by(unit.team) and swing_at - clock > windup_time - lunge_time:
 				var offset := target.position - unit.position
 				if facing.dot(offset.normalized()) >= contact_dot and offset.length() > unit.hit_radius + target.hit_radius - 5.0:
-					battle._steer_soldier(unit, target.position, speed, delta)
+					battle._steer_toward(unit, target.position, speed, delta)
 					return
 				_lunging = false
 			_stop(unit)
@@ -95,7 +95,7 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 			var closing_speed := clampf(unit.velocity.dot(aim), 0.0, speed)
 			var projected_gap := unit.position.distance_to(target.position) + fleeing_speed * windup_time - closing_speed * lunge_time
 			if clock < ready_at or projected_gap > _contact_reach(unit, target):
-				battle._steer_soldier(unit, target.position - aim * (unit.hit_radius + target.hit_radius - 6.0), speed, delta)
+				battle._steer_toward(unit, target.position - aim * (unit.hit_radius + target.hit_radius - 6.0), speed, delta)
 				return
 			_lunging = true
 		else:
@@ -108,7 +108,7 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 		return
 
 	var waypoint := _waypoint(battle, unit, clock)
-	if _travel.advance(unit.position, waypoint, clock, 11.0):
+	if battle.cover.solid_footprints.is_empty() and _travel.advance(unit.position, waypoint, clock, 11.0):
 		_next_plan = clock
 	var separation := Vector2.ZERO
 	for ally in battle.squads[unit.squad_index].soldiers:
@@ -117,7 +117,7 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 		var gap := unit.position.distance_to(ally.position)
 		if gap > 0.0 and gap < spacing:
 			separation += ally.position.direction_to(unit.position) * ((spacing - gap) * 5.0)
-	battle._steer_soldier(unit, waypoint, speed, delta, separation.limit_length(62.0))
+	battle._steer_toward(unit, waypoint, speed, delta, separation.limit_length(62.0))
 	if unit.velocity.length_squared() > 30.0 ** 2:
 		facing = unit.velocity.normalized()
 
@@ -127,7 +127,9 @@ func interrupt_attack() -> void:
 	_lunging = false
 
 func _waypoint(battle: BattalionBattle, unit: BattalionBattle.Soldier, clock: float) -> Vector2:
-	return battle.cover.walk_target(unit.position, _goal, _travel.avoid_point(clock))
+	if battle.cover.solid_footprints.is_empty() and not _travel.avoid_point(clock).is_finite():
+		return battle.navigation_target(unit, battle.cover.walk_target(unit.position, _goal))
+	return battle.navigation_target(unit, _goal)
 
 func _resolve_swing(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget) -> void:
 	_strike_in_reach(battle, unit, target, POWER + unit.army_rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.WEAK]))

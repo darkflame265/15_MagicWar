@@ -35,18 +35,12 @@ class Traveler:
 	var notice_at := INF
 	var strike_at := INF
 
-class Detour:
-	var goal := Vector2.INF
-	var points := PackedVector2Array()
-	var retry_at := 0.0
-
 var area: BattleStage
 var travelers: Array[Traveler] = []
 var alerted := false
 var recruited := false
 var recruited_at := -INF
 var tree_hit_at := -INF
-var _detours: Dictionary[BattalionBattle.Soldier, Detour] = {}
 
 static func at_gateway(point: Vector2) -> bool:
 	return point.distance_squared_to(GATEWAY) <= 120.0 ** 2
@@ -182,26 +176,7 @@ func tree_sway(clock: float) -> float:
 	return sin(age * 35.0) * (1.0 - age / 0.44) * 0.037
 
 func _move(battle: BattalionBattle, unit: BattalionBattle.Soldier, goal: Vector2, speed: float, delta: float) -> void:
-	var cover := battle.cover
-	var clearance := unit.movement_clearance
-	var walkable_goal := cover.outside_ruins(goal, unit.position, clearance + 3.0)
-	var next := walkable_goal
-	if cover.clear_travel(unit.position, walkable_goal, clearance - 0.25):
-		_detours.erase(unit)
-	else:
-		var route: Detour = _detours.get(unit)
-		if route == null:
-			route = Detour.new()
-			_detours[unit] = route
-		while not route.points.is_empty() and unit.position.distance_squared_to(route.points[0]) <= 8.0 ** 2:
-			route.points.remove_at(0)
-		if battle.clock >= route.retry_at and (route.points.is_empty() or route.goal.distance_squared_to(walkable_goal) > 34.0 ** 2):
-			route.goal = walkable_goal
-			route.retry_at = battle.clock + 0.24
-			var origin := cover.outside_ruins(unit.position, unit.position, clearance + 1.0)
-			route.points = cover.route_to(origin, PackedVector2Array([walkable_goal]), clearance, FIELD.grow(-24.0))
-		next = unit.position if route.points.is_empty() else route.points[0]
-	battle._steer_soldier(unit, next, speed, delta)
+	battle._steer_soldier(unit, goal, speed, delta)
 	var step := unit.position - unit.previous
 	if step.length_squared() > 0.03:
 		unit.attack_direction = step.normalized()
@@ -238,7 +213,6 @@ func raise_party(player: Vector2) -> Vector2:
 		occupied.append(Vector3(landing.x, landing.y, BattalionBattle.INFANTRY_HIT_RADIUS))
 		center += landing
 	battle.raise_forest_party(landings)
-	_detours.clear()
 	recruited = true
 	recruited_at = battle.clock
 	return center / landings.size()

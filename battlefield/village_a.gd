@@ -6,7 +6,7 @@ const ENTRY := Vector2(170, 610)
 const EXIT_GATE := Vector2(1810, 510)
 const FOREST_GATE := Vector2(1130, 580)
 const REACH := 105.0
-const GROUND := preload("res://art/environment/village_a/village_ground.webp")
+const GROUND := preload("res://art/environment/village_a/village_ground_districts.webp")
 const BUILDINGS := preload("res://art/environment/village_a/village_buildings.webp")
 const PROPS := preload("res://art/environment/village_a/village_props.webp")
 const ATLAS := preload("res://art/environment/forest_path/travelers.webp")
@@ -16,33 +16,40 @@ const WORK_CELL := Vector2(160, 160)
 
 # Positions are foot anchors; widths and footprints are in world units.
 const HOUSES := [
-	[Vector2(325, 270), 0, Vector2(250, 225)],
-	[Vector2(665, 260), 1, Vector2(255, 230)],
-	[Vector2(1270, 285), 2, Vector2(300, 245)],
-	[Vector2(1580, 280), 0, Vector2(250, 225)],
-	[Vector2(465, 920), 1, Vector2(250, 225)],
-	[Vector2(795, 930), 0, Vector2(255, 230)],
+	# Houses share a yard and a lane on either side of the main road.
+	[Vector2(302, 277), 0, Vector2(250, 225)],
+	[Vector2(511, 295), 1, Vector2(255, 230)],
+	[Vector2(671, 295), 1, Vector2(184, 171)],
+	[Vector2(318, 867), 1, Vector2(250, 225)],
+	[Vector2(533, 898), 0, Vector2(255, 230)],
+	[Vector2(771, 826), 0, Vector2(188, 174)],
+	# The smithy and the adjoining house face the same workyard.
+	[Vector2(1340, 313), 2, Vector2(300, 245)],
+	[Vector2(1565, 272), 0, Vector2(250, 225)],
 ]
 const DECOR := [
-	[Vector2(960, 465), 0, Vector2(88, 92)],
-	[Vector2(790, 415), 1, Vector2(130, 106)],
-	[Vector2(1160, 430), 1, Vector2(125, 102)],
-	[Vector2(1380, 330), 2, Vector2(105, 85)],
-	[Vector2(1450, 360), 3, Vector2(75, 65)],
-	[Vector2(370, 320), 4, Vector2(87, 65)],
-	[Vector2(675, 310), 5, Vector2(82, 60)],
-	[Vector2(1520, 328), 4, Vector2(88, 66)],
-	[Vector2(400, 975), 5, Vector2(83, 61)],
-	[Vector2(860, 970), 4, Vector2(85, 64)],
-	[Vector2(1430, 915), 6, Vector2(120, 85)],
-	[Vector2(1695, 915), 6, Vector2(120, 85)],
-	[Vector2(260, 780), 6, Vector2(100, 75)],
+	# Keep the market furniture on the north lip of the shared square.
+	[Vector2(962, 477), 0, Vector2(88, 92)],
+	[Vector2(833, 472), 1, Vector2(130, 106)],
+	[Vector2(1100, 494), 1, Vector2(125, 102)],
+	# Workstations adjoin the smithy. Residential storage sits in small groups.
+	[Vector2(1407, 367), 2, Vector2(105, 85)],
+	[Vector2(1294, 357), 3, Vector2(75, 65)],
+	[Vector2(1529, 327), 4, Vector2(88, 66)],
+	[Vector2(351, 322), 4, Vector2(87, 65)],
+	[Vector2(496, 334), 5, Vector2(82, 60)],
+	[Vector2(281, 905), 5, Vector2(83, 61)],
+	[Vector2(573, 936), 4, Vector2(85, 64)],
+	[Vector2(1345, 902), 6, Vector2(120, 85)],
+	[Vector2(1659, 954), 6, Vector2(120, 85)],
+	[Vector2(207, 1004), 6, Vector2(100, 75)],
 ]
 # Collision masks share the source atlas layout, but contain only ground contact.
 const BUILDING_COLLISION := preload("res://art/environment/village_a/village_buildings_collision.png")
 const PROP_COLLISION := preload("res://art/environment/village_a/village_props_collision.png")
 static var _building_shapes: Array[PackedVector2Array] = []
 static var _prop_shapes: Array[PackedVector2Array] = []
+static var _contact_shadow := _make_contact_shadow()
 var prop_alpha := {}
 var building_pixels: Image
 var prop_pixels: Image
@@ -149,7 +156,7 @@ const NOTICE_RANGE := 250.0
 const ALERT_RANGE := 200.0
 const SPACING := 45.0
 const SAFE_FIELD := Rect2(100, 100, 1720, 880)
-const SHELTERS := [Vector2(515, 320), Vector2(1080, 290), Vector2(1770, 690)]
+const SHELTERS := [Vector2(397, 389), Vector2(1530, 410), Vector2(665, 920)]
 const HEALTH := [6.0, 4.0, 12.0, 8.0, 5.0, 7.0]
 const ATTACK := [1.5, 0.0, 3.0, 2.0, 0.5, 1.0]
 const INTERVAL := [1.6, 0.0, 2.0, 1.8, 2.0, 1.7]
@@ -166,9 +173,6 @@ class Civilian:
 	var shelter_slot := -1
 	var target: BattalionBattle.Soldier
 	var target_player := true
-	var route := PackedVector2Array()
-	var route_retry := 0.0
-	var route_goal := Vector2.INF
 
 var area: BattleStage
 var civilians: Array[Civilian] = []
@@ -177,6 +181,11 @@ var alerted := false
 var raised := false
 var cleared_at := -INF
 var scenery: Array = []
+var contact_shadows: Array[Rect2] = []
+var _follow_goals := PackedVector2Array()
+var _follow_anchor := Vector2.INF
+var _follow_heading := Vector2.RIGHT
+var _follow_at := -INF
 var shelter_owners: Array[int] = [-1, -1, -1, -1, -1, -1]
 
 func setup(map: BattleStage) -> void:
@@ -188,24 +197,34 @@ func setup(map: BattleStage) -> void:
 	prop_pixels = PROPS.get_image()
 	for h in HOUSES:
 		var item := [h[0], h[1], h[2], true]
-		battle.cover.add_footprint(prop_footprint(item))
-		scenery.append(item)
+		_add_scenery(item)
 	for prop in DECOR:
 		var item := [prop[0], prop[1], prop[2], false]
-		battle.cover.add_footprint(prop_footprint(item))
-		scenery.append(item)
+		_add_scenery(item)
 	scenery.sort_custom(func(a, b): return a[0].y < b[0].y)
-	for p in [Vector2(230, 365), Vector2(285, 440), Vector2(345, 385), Vector2(1370, 795), Vector2(1490, 825), Vector2(1650, 840)]:
+	for p in [Vector2(275, 980), Vector2(336, 975), Vector2(215, 364), Vector2(175, 435), Vector2(1405, 831), Vector2(1540, 873)]:
 		_spawn(p, Job.FARMER)
-	for p in [Vector2(530, 395), Vector2(710, 550), Vector2(1000, 590), Vector2(1160, 650), Vector2(540, 760), Vector2(1570, 450)]:
+	for p in [Vector2(277, 382), Vector2(508, 390), Vector2(701, 525), Vector2(1050, 553), Vector2(586, 933), Vector2(1540, 374)]:
 		_spawn(p, Job.RESIDENT)
-	_spawn(Vector2(1330, 348), Job.SMITH)
-	for p in [Vector2(600, 990), Vector2(705, 810)]:
+	_spawn(Vector2(1393, 403), Job.SMITH)
+	for p in [Vector2(401, 945), Vector2(574, 805)]:
 		_spawn(p, Job.CARPENTER)
-	for p in [Vector2(790, 455), Vector2(1160, 480)]:
+	for p in [Vector2(833, 516), Vector2(1100, 537)]:
 		_spawn(p, Job.MERCHANT)
-	for p in [Vector2(1020, 765), Vector2(1550, 680), Vector2(880, 340)]:
+	for p in [Vector2(672, 693), Vector2(1455, 438), Vector2(919, 420)]:
 		_spawn(p, Job.PORTER)
+
+func _add_scenery(item: Array) -> void:
+	var footprint := prop_footprint(item)
+	area.battle.cover.add_footprint(footprint)
+	scenery.append(item)
+	if footprint.is_empty():
+		return
+	var bounds := Rect2(footprint[0], Vector2.ZERO)
+	for point in footprint:
+		bounds = bounds.expand(point)
+	var size := Vector2(maxf(bounds.size.x * 1.48, 35.0), maxf(bounds.size.y * 1.95, 25.0))
+	contact_shadows.append(Rect2(bounds.get_center() - size * 0.5 + Vector2(2, 5), size))
 
 func _spawn(point: Vector2, job: Job) -> void:
 	var person := Civilian.new()
@@ -226,8 +245,9 @@ func can_raise() -> bool:
 func ready_to_leave() -> bool:
 	return raised and area.battle.clock >= cleared_at + SkeletonInfantry.RISE_TIME
 
-func advance_preparation(delta: float) -> void:
+func advance_preparation(delta: float, player: Vector2) -> void:
 	var battle := area.battle
+	_follow_party(_living_allies(), player, delta)
 	for person in civilians:
 		var unit := person.body
 		if unit.hp <= 0.0:
@@ -238,23 +258,21 @@ func advance_preparation(delta: float) -> void:
 		else:
 			unit.velocity = Vector2.ZERO
 
-func advance(player: Vector2, delta: float) -> float:
-	var battle := area.battle
+func _living_allies() -> Array[BattalionBattle.Soldier]:
 	var allies: Array[BattalionBattle.Soldier] = []
-	for squad in battle.squads:
+	for squad in area.battle.squads:
 		if squad.team != 0:
 			continue
 		for unit in squad.soldiers:
 			if unit.active and unit.hp > 0.0:
 				allies.append(unit)
+	return allies
+
+func advance(player: Vector2, delta: float) -> float:
+	var battle := area.battle
+	var allies := _living_allies()
 	if raised or not alerted:
-		for i in allies.size():
-			var unit := allies[i]
-			unit.previous = unit.position
-			var offset := Vector2(-65.0 - floori(i / 4.0) * 36.0, (i % 4 - 1.5) * 36.0)
-			_move(unit, player + offset, 175.0, delta)
-			if unit.skeleton != null and unit.velocity.length_squared() > 4.0:
-				unit.skeleton.facing = unit.attack_direction
+		_follow_party(allies, player, delta)
 		if raised:
 			return 0.0
 	_update_alerts(player, allies)
@@ -312,6 +330,70 @@ func advance(player: Vector2, delta: float) -> float:
 		damage += _resist(person, player, allies, delta)
 	_separate_civilians(delta)
 	return damage
+
+func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delta: float) -> void:
+	var battle := area.battle
+	if _follow_goals.size() != allies.size() or (battle.clock >= _follow_at and _follow_anchor.distance_squared_to(player) >= 12.0 ** 2):
+		if _follow_anchor.is_finite() and _follow_anchor.distance_squared_to(player) >= 28.0 ** 2:
+			_follow_heading = _follow_anchor.direction_to(player)
+		_follow_anchor = player
+		_follow_at = battle.clock + 0.16
+		_assign_follow_goals(allies, player)
+	for i in allies.size():
+		var unit := allies[i]
+		unit.previous = unit.position
+		var goal := _follow_goals[i]
+		var next := battle.navigation_target(unit, goal)
+		var forward := unit.position.direction_to(next)
+		var speed := 175.0
+		var separation := Vector2.ZERO
+		for other in allies:
+			if unit == other:
+				continue
+			var gap := other.position - unit.position
+			var distance := gap.length()
+			if distance < 31.0:
+				var escape := -gap.normalized() if distance > 0.05 else Vector2.from_angle(i * 2.4)
+				separation += escape * (31.0 - distance) * 4.0
+			if distance > 0.05 and distance < 38.0 and gap.dot(forward) > distance * 0.9 and other.velocity.dot(forward) > 12.0:
+				speed = minf(speed, maxf(0.0, other.velocity.dot(forward) * 0.76))
+		battle._steer_toward(unit, next, speed, delta, separation.limit_length(66.0))
+		if unit.position.distance_squared_to(unit.previous) > 0.03:
+			unit.attack_direction = unit.previous.direction_to(unit.position)
+			if unit.skeleton != null:
+				unit.skeleton.facing = unit.attack_direction
+
+func _assign_follow_goals(allies: Array[BattalionBattle.Soldier], player: Vector2) -> void:
+	var cover := area.battle.cover
+	var side := _follow_heading.orthogonal()
+	var narrow := not cover.clear_travel(player - side * 63.0, player + side * 63.0, 18.0)
+	_follow_goals.clear()
+	for i in allies.size():
+		var row := floori(i / 4.0)
+		var lane := (i % 4 - 1.5) * 40.0
+		var preferred := player - _follow_heading * (68.0 + row * 43.0) + side * lane
+		if narrow and i < 5:
+			preferred = player - _follow_heading * (53.0 + i * 40.0)
+		var goal := _open_follow_goal(preferred, player, allies[i].movement_clearance)
+		_follow_goals.append(goal if goal.is_finite() else allies[i].position)
+
+func _open_follow_goal(preferred: Vector2, player: Vector2, clearance: float) -> Vector2:
+	var cover := area.battle.cover
+	var bounds := FIELD.grow(-maxf(clearance + 3.0, 24.0))
+	var center := preferred.clamp(bounds.position + Vector2.ONE, bounds.end - Vector2.ONE)
+	for ring in range(7):
+		for sample in (1 if ring == 0 else 8):
+			var point := center + Vector2.from_angle(sample * TAU / 8.0) * 32.0 * ring
+			if not bounds.has_point(point) or point.distance_squared_to(player) < 38.0 ** 2 or not cover.outside_ruins(point, point, clearance + 3.0).is_equal_approx(point):
+				continue
+			var occupied := false
+			for used in _follow_goals:
+				if used.distance_squared_to(point) < 35.0 ** 2:
+					occupied = true
+					break
+			if not occupied:
+				return point
+	return Vector2.INF
 
 func _update_alerts(player: Vector2, allies: Array[BattalionBattle.Soldier]) -> void:
 	var battle := area.battle
@@ -458,21 +540,6 @@ func _resist(person: Civilian, player: Vector2, allies: Array[BattalionBattle.So
 func _move_person(person: Civilian, goal: Vector2, speed: float, delta: float) -> void:
 	var unit := person.body
 	var battle := area.battle
-	var next := goal
-	var clearance := unit.movement_clearance
-	if battle.cover.clear_travel(unit.position, goal, clearance):
-		person.route.clear()
-	else:
-		while not person.route.is_empty() and unit.position.distance_squared_to(person.route[0]) < 12.0 ** 2:
-			person.route.remove_at(0)
-		if battle.clock >= person.route_retry and (person.route.is_empty() or person.route_goal.distance_to(goal) > 40.0):
-			person.route_retry = battle.clock + 0.4
-			person.route_goal = goal
-			person.route = battle.cover.route_to(unit.position, PackedVector2Array([goal]), clearance, FIELD.grow(-24.0))
-		if not person.route.is_empty():
-			next = person.route[0]
-		else:
-			next = battle.cover.travel_step(unit.travel, unit.position, goal, battle.clock, 12.0)
 	var separation := Vector2.ZERO
 	for other in civilians:
 		if other == person or other.body.hp <= 0.0:
@@ -481,7 +548,7 @@ func _move_person(person: Civilian, goal: Vector2, speed: float, delta: float) -
 		var gap := offset.length()
 		if gap < SPACING and gap > 0.01:
 			separation += offset / gap * (SPACING - gap) * 3.0
-	battle._steer_soldier(unit, next, speed, delta, separation.limit_length(85.0))
+	battle._steer_soldier(unit, goal, speed, delta, separation.limit_length(85.0))
 	if unit.position.distance_squared_to(unit.previous) > 0.03:
 		unit.attack_direction = unit.previous.direction_to(unit.position)
 
@@ -510,8 +577,7 @@ func _separate_civilians(delta: float) -> void:
 				battle._constrain_soldier_step(b.body, b.body.position - push)
 func _move(unit: BattalionBattle.Soldier, goal: Vector2, speed: float, delta: float) -> void:
 	var battle := area.battle
-	var next := battle.cover.travel_step(unit.travel, unit.position, battle._within_field(goal), battle.clock, unit.movement_clearance)
-	battle._steer_soldier(unit, next, speed, delta)
+	battle._steer_soldier(unit, goal, speed, delta)
 	if unit.position.distance_squared_to(unit.previous) > 0.03:
 		unit.attack_direction = unit.previous.direction_to(unit.position)
 
@@ -539,8 +605,21 @@ func raise_party(player: Vector2) -> Vector2:
 	return player
 
 func draw_ground(canvas: CanvasItem) -> void:
-	canvas.draw_rect(FIELD.grow(3000), Color("#252d24"))
+	canvas.draw_rect(FIELD.grow(3000), Color("#252b27"))
 	canvas.draw_texture_rect(GROUND, FIELD, false)
+	for shadow in contact_shadows:
+		canvas.draw_texture_rect(_contact_shadow, shadow, false, Color("#242522", 0.78))
+
+static func _make_contact_shadow() -> GradientTexture2D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
+	gradient.colors = PackedColorArray([Color(1, 1, 1, 0.63), Color(1, 1, 1, 0.27), Color(1, 1, 1, 0)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	return texture
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var foot: Vector2 = item[0]
