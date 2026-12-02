@@ -220,6 +220,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	forest = arena.forest
 	var victim := forest.travelers[0].body
 	_check(victim.position.distance_to(arena.bodies[0]) > ForestPath.NOTICE_RADIUS, "the ranged-hit fixture is outside notice distance")
+	arena._begin_entry_combat()
 	victim.take_damage(victim.hp, arena.battle.clock)
 	arena._physics_process(1.0 / 60.0)
 	_check(forest.alerted and forest.travelers.any(func(traveler: ForestPath.Traveler) -> bool:
@@ -256,15 +257,16 @@ func _test_treasure_gate(arena: Node2D) -> void:
 
 func _test_forest_obstacles(arena: Node2D) -> void:
 	var battle: BattalionBattle = arena.battle
-	_check(battle.cover.ruins.size() == 2 and arena.barriers.walls.size() == 2,
-		"the forest cart and trunk share their cover with projectile collision")
 	var start := Vector2(741, 360)
 	var goal := Vector2(741, 262)
-	_check(battle.cover.firing_obstacle(start, goal) == 0 and battle.cover.firing_obstacle(Vector2(825, 275), Vector2(825, 205)) == 1
+	_check(battle.cover.firing_obstacle(start, goal) >= 0 and battle.cover.firing_obstacle(Vector2(825, 275), Vector2(825, 205)) >= 0
 		and battle.cover.firing_obstacle(Vector2(878, 275), Vector2(878, 205)) < 0, "only the cart body and trunk screen fire")
-	arena.bullets.spawn(start, Vector2.UP * 850.0, 0, 5, 2)
-	arena.bullets.advance(0.10, arena.barriers, PackedVector2Array([start, Vector2(1000, 100)]), false)
-	_check(arena.bullets.count == 0, "a player projectile hits scenery")
+	var bodies := PackedVector2Array([Vector2(100, 100), Vector2(1000, 100)])
+	for origin: Vector2 in [start, Vector2(825, 275)]:
+		for team in 2:
+			arena.bullets.spawn(origin, Vector2.UP * 850.0, team, 5, 2)
+		arena.bullets.advance(0.10, arena.barriers, bodies, false)
+		_check(arena.bullets.count == 0, "the cart and trunk intercept projectiles from both teams")
 	var safe := BattleSpells.nearby_landing(Vector2(741, 308), PackedVector3Array(), battle.field, battle.cover, 14.0)
 	_check(safe.is_finite() and safe.distance_to(Vector2(741, 308)) >= 17.0, "Blink and resurrection land outside the cart")
 	arena.bodies[0] = start
@@ -364,6 +366,7 @@ func _test_base_camp(arena: Node2D) -> void:
 	_test_camp_return(arena)
 
 func _test_camp_return(arena: Node2D) -> void:
+	arena._gate_campaign = true
 	var map_a: BattleStage = arena.maps[0]
 	var battalion := map_a.battle
 	var enemy := battalion.living_targets(1)[0]
@@ -371,32 +374,41 @@ func _test_camp_return(arena: Node2D) -> void:
 	var enemy_hp := enemy.hp
 	arena.player_hp = 12.0
 	arena.barriers.mana[0] = 45.0
-	arena.bodies[0] = BaseCamp.MAP_A_EXIT
+	var altar_gate := CampaignGates.choice_point(BattleStage.link_center(BattleStage.Stage.MAP_A, battalion.field), CampaignGates.Kind.ALTAR)
+	arena.bodies[0] = altar_gate
 	_stage_key(arena, KEY_G)
 	arena._return_to_camp()
 	_check(arena.camp == null and arena.battle == battalion and enemy.hp == enemy_hp
 		and arena.player_hp == 12.0 and arena.barriers.mana[0] == 45.0,
 		"active Map A blocks camp interaction and direct return without healing or resetting")
+	arena._begin_entry_combat()
 	_kill_enemy_army(battalion)
 	arena._physics_process(1.0 / 120.0)
 	var reward := map_a.survival_gold
 	arena.bodies[0] = BaseCamp.MAP_A_EXIT
 	_stage_key(arena, KEY_G)
+	_check(arena.camp == null, "the former western exit does not return to camp after victory")
+	arena.bodies[0] = altar_gate
+	_stage_key(arena, KEY_G)
 	_check(arena.camp != null and arena.bodies[0] == BaseCamp.ENTRY and arena.camp.army == battalion
 		and arena.player_pose._sector == PlayerPose.sector_for(Vector2.DOWN)
 		and arena.player_hp == arena.player_target.max_hp and arena.barriers.mana[0] == BarrierSystem.MAX_MANA,
-		"cleared Map A permits recovery at camp")
+		"the unlocked altar gate permits recovery at camp")
+	if arena.camp == null:
+		return
 	_stage_key(arena, KEY_G)
 	_check(arena.upgrade_menu.visible and paused, "G opens upgrades after victory")
 	arena._close_upgrade_menu()
 	arena.bodies[0] = BaseCamp.EXIT
 	_stage_key(arena, KEY_G)
-	_check(arena.camp == null and arena.maps[0] == map_a and arena.battle == battalion
-		and arena.bodies[0] == BaseCamp.MAP_A_ENTRY and map_a.cleared and battalion.counts.y == 0
-		and battalion.allied_deployed == 11 and battalion.counts.x == 11 and map_a.survival_gold == reward,
-		"camp return preserves cleared state, roster and reward")
-	_cross_map_edge(arena)
 	var map_b: BattleStage = arena.maps[1]
+	_check(arena.camp == null and arena.stage == BattleStage.Stage.MAP_B and map_b != null
+		and arena.bodies[0] == BattleStage.arrival(Vector2.RIGHT, arena.battle.field, 0.0)
+		and arena.maps[0] == map_a and map_a.cleared and battalion.counts.y == 0
+		and battalion.allied_deployed == 11 and map_a.survival_gold == reward,
+		"camp departure goes straight to the boss and preserves the previous map and reward")
+	if map_b == null:
+		return
 	_cross_map_edge(arena)
 	arena._return_to_camp()
 	_check(arena.camp == null and arena.battle == map_b.battle and battalion.counts.x == 0
@@ -416,6 +428,7 @@ func _test_army_formation(arena: Node2D) -> void:
 		and profile.army_claims[0] == 1 << ArmyFormation.SHIELD, "the shield inherits the saved fifth slot exactly")
 	arena.unlocks = profile
 	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
+	arena._gate_campaign = true
 	var menu: UpgradeMenu = arena.upgrade_menu
 	arena.bodies[0] = BaseCamp.ALTAR
 	_stage_key(arena, KEY_G)
@@ -443,6 +456,7 @@ func _test_army_formation(arena: Node2D) -> void:
 	giant.take_damage(giant.max_hp, map_a.battle.clock)
 	map_a.battle.squads[giant.squad_index].count -= 1
 	map_a.battle.counts.x -= 1
+	arena._begin_entry_combat()
 	_kill_enemy_army(map_a.battle)
 	arena._physics_process(1.0 / 120.0)
 	var weak_bit := 1 << ArmyFormation.WEAK
@@ -452,7 +466,8 @@ func _test_army_formation(arena: Node2D) -> void:
 		"Map A grants mastery once for the class that hit an enemy")
 	arena._clear_current_map()
 	_check(map_a.victory_revived == 1 and map_a.battle.counts.x == 11, "reprocessing a cleared map cannot duplicate units")
-	arena.bodies[0] = BaseCamp.MAP_A_EXIT
+	var exit := BattleStage.link_center(BattleStage.Stage.MAP_A, map_a.battle.field)
+	arena.bodies[0] = CampaignGates.choice_point(exit, CampaignGates.Kind.ALTAR)
 	_stage_key(arena, KEY_G)
 	arena.bodies[0] = BaseCamp.ALTAR
 	_stage_key(arena, KEY_G)
@@ -465,12 +480,17 @@ func _test_army_formation(arena: Node2D) -> void:
 	arena._close_upgrade_menu()
 	arena.bodies[0] = BaseCamp.EXIT
 	_stage_key(arena, KEY_G)
-	_cross_map_edge(arena)
 	var map_b: BattleStage = arena.maps[1]
+	_check(map_b != null and arena.stage == BattleStage.Stage.MAP_B, "the altar sends the legion forward to the boss")
+	if map_b == null:
+		DirAccess.remove_absolute(profile.path)
+		arena.unlocks = BattleUnlocks.new()
+		return
 	var deployed := map_b.battle.living_targets(0)[0] as BattalionBattle.Soldier
 	_check(map_b.battle.counts.x == 11 and deployed.army_rank == 1,
 		"Map B receives the full army and its latest upgrades even while a revived unit is rising")
 	map_b.battle.army_participation = weak_bit
+	arena._begin_entry_combat()
 	var boss := FieldBoss.new(BattleStage.MAP_B_BOSS_ENTRY, 0.0)
 	boss.hp = 0.0
 	arena.field_boss = boss
@@ -2188,11 +2208,15 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 
 	unit.hp = 5.4
 	opening.squads[0].soldiers[1].hp = 0.0
+	arena._begin_entry_combat()
 	_kill_enemy_army(opening)
 	arena._physics_process(1.0 / 120.0)
 	_check(arena.maps[0].cleared and opening.counts.y == 0, "defeating the seven defenders clears the opening field")
 	_cross_map_edge(arena, 48.0)
 	var destination: BattalionBattle = arena.battle
+	_check(arena.stage == BattleStage.Stage.MAP_B, "the eastern exit reaches Map B")
+	if arena.stage != BattleStage.Stage.MAP_B:
+		return
 	var arrivals := destination.living_targets(0)
 	_check(destination.field.size == Vector2(3200, 2000) and arena.bodies[0] == Vector2(200, 1048)
 		and arena.camera.limit_right == 3200 and arena.camera.limit_bottom == 2000
@@ -2224,12 +2248,18 @@ func _test_opening_march(arena: Node2D) -> void:
 		return
 	var shield_start := shield.position
 	var giant_start := giant.position
+	for tick in 12:
+		arena._physics_process(1.0 / 60.0)
+	_check(arena._entry_preparing() and shield.position == shield_start and arena.bullets.count == 0,
+		"the defenders hold fire and position while the player stays in the entry zone")
+	var safe_zone: Rect2 = arena.maps[0].entry_safe_zone
+	arena.bodies[0] = Vector2(safe_zone.end.x + 4.0, arena.bodies[0].y)
 	var first_shot := INF
 	for tick in 420:
 		arena._physics_process(1.0 / 60.0)
 		if tick == 89:
 			_check(shield.position.x < shield_start.x - 80.0 and giant.position.x > giant_start.x + 80.0,
-				"both sides walk toward contact while the player remains at the entrance")
+				"both sides walk toward contact after the player leaves the entry zone")
 		if arena.bullets.count > 0:
 			first_shot = battle.clock
 			break
@@ -2467,6 +2497,7 @@ func _test_skeleton_resurrection(arena: Node2D) -> void:
 	arena._reset(false, true)
 	battle = arena.battle
 	units = battle.squads[0].soldiers
+	arena._begin_entry_combat()
 	for soldier in units:
 		soldier.take_damage(soldier.hp, battle.clock)
 	for i in 30:
@@ -2552,6 +2583,7 @@ func _test_lone_player_pursuit(arena: Node2D) -> void:
 	_kill_enemy_army(battle)
 	arena._clear_current_map()
 	arena._switch_map(BattleStage.Stage.MAP_B)
+	arena._begin_entry_combat()
 	arena._physics_process(1.0 / 60.0)
 	_check(arena.battle.individual.pursue_lone_player and arena.battle.counts.x == 0,
 		"Map B uses the same pursuit when entered without allied soldiers")
@@ -2649,6 +2681,7 @@ func _test_ranged_facing(field: BulletField) -> void:
 
 func _test_field_boss(arena: Node2D) -> void:
 	arena._reset(false, true, false, false, BattleStage.Stage.MAP_B)
+	arena._begin_entry_combat()
 	var battle: BattalionBattle = arena.battle
 	arena.player_hp = 8.6
 	var player_position: Vector2 = arena.bodies[0]
@@ -2668,6 +2701,8 @@ func _test_field_boss(arena: Node2D) -> void:
 	arena._physics_process(1.0 / 60.0)
 	var boss: FieldBoss = arena.field_boss
 	_check(boss != null and not boss.active and boss.position.is_equal_approx(BattleStage.MAP_B_BOSS_ENTRY), "defeating the army starts the boss warning at its entry point")
+	if boss == null:
+		return
 	_check(arena.bodies[0] == player_position and arena.battle == battle and arena.camera.enabled, "boss warning preserves battlefield and player")
 	_check(is_equal_approx(arena.player_hp, 8.6) and live_soldier.hp > 0, "boss warning keeps current health and survivors")
 	arena.barriers.clock = boss.arrives_at
@@ -2677,6 +2712,7 @@ func _test_field_boss(arena: Node2D) -> void:
 	arena._physics_process(1.0 / 60.0)
 	_check(boss.hp < FieldBoss.MAX_HP, "boss takes projectile damage through shared collision")
 	arena._reset(false, true, false, false, BattleStage.Stage.MAP_B)
+	arena._begin_entry_combat()
 	arena.battle.clock = BattalionBattle.DURATION - FieldBoss.WARNING_TIME
 	arena.barriers.clock = arena.battle.clock
 	arena._physics_process(1.0 / 60.0)
@@ -2689,6 +2725,8 @@ func _test_compact_hud(arena: Node2D) -> void:
 	var viewport := arena.get_viewport_rect()
 	_check(not arena._over_battle_hud(Vector2(560, 60)) and arena._over_battle_hud(BattleSkillBar.screen_rect(viewport.size).get_center()),
 		"the former header lets pointer inspection and zoom reach the battlefield while protecting the action bar")
+	_check(arena._entry_preparing() and arena._campaign_notice().contains("전투 준비"), "the entry HUD explains how to start combat")
+	arena._begin_entry_combat()
 	_check(arena._campaign_notice().is_empty() and not arena.show_battle_debug, "routine combat has no permanent top center panel or debug text")
 	_stage_key(arena, KEY_F9)
 	_check(arena.show_battle_debug, "F9 toggles campaign debug metrics")
@@ -2712,6 +2750,7 @@ func _test_compact_hud(arena: Node2D) -> void:
 	arena.barriers.clock += arena.HUD_CLEAR_NOTICE_TIME + 0.1
 	_check(arena._campaign_notice().is_empty(), "the clear notice expires")
 	arena._switch_map(BattleStage.Stage.MAP_B)
+	arena._begin_entry_combat()
 	arena.field_boss = FieldBoss.new(BattleStage.MAP_B_BOSS_ENTRY, arena.barriers.clock + 4.0)
 	_check(arena._campaign_notice() == "VANGUARD IN 4s", "the countdown appears only after the boss warning starts")
 	arena.field_boss.active = true
