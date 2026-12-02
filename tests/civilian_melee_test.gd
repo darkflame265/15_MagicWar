@@ -119,7 +119,7 @@ func _run() -> void:
 		var job := person.job
 		resist += int(person.melee.power > 0.0)
 		correct = correct and person.melee.power==VillageA.ATTACK[job] and person.melee.interval==VillageA.INTERVAL[job] and person.body.hp==VillageA.HEALTH[job]
-	check(resist==14 and correct,"village professions retain HP, damage and cooldowns")
+	check(resist==16 and correct,"village professions retain HP, damage and cooldowns")
 	var forest := ForestPath.new()
 	var field := BattalionBattle.new()
 	field.setup_gate_room(ForestPath.FIELD,BarrierSystem.new(),BattleSpells.new())

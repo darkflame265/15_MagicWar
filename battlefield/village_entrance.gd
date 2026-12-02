@@ -5,6 +5,7 @@ const START := Vector2(170, 420)
 const GATE := Vector2(1180, 350)
 const ENTRANCE_FIELD := Rect2(0, 0, 1280, 720)
 const ENTRANCE_GROUND := preload("res://art/environment/village_entrance/ground.webp")
+const STRAW_GROUND := preload("res://art/environment/village_entrance/straw_ground.webp")
 const PALISADE := preload("res://art/environment/village_entrance/palisade.webp")
 const PALISADE_MASK := preload("res://art/environment/village_entrance/palisade_collision.png")
 const FENCE_INDEX := 8
@@ -47,10 +48,9 @@ func setup(map: BattleStage) -> void:
 		_add_scenery(item)
 	scenery.sort_custom(func(a,b): return a[0].y < b[0].y)
 	_spawn(Vector2(589,352), Job.GATEKEEPER)
-	_spawn(Vector2(615,240), Job.STONEMASON)
-	_spawn(Vector2(620,176), Job.STONEMASON, 1)
-	_spawn(Vector2(901,582), Job.STABLEHAND)
-	_spawn(Vector2(1084,622), Job.STABLEHAND, 1)
+	# Pitchfork work is performed beside each hay pile, never while walking.
+	_spawn_worker(Vector2(889,621), Job.STABLEHAND, 0, CivilianPose.STRAW_CONTACT)
+	_spawn_worker(Vector2(1108,636), Job.STABLEHAND, 1, CivilianPose.STRAW_CONTACT)
 	_spawn(Vector2(1135,448), Job.SHEPHERD)
 	_spawn(Vector2(838,347), Job.PORTER)
 	_spawn(Vector2(1030,316), Job.MERCHANT)
@@ -89,6 +89,9 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000),Color("#252b27"))
 	canvas.draw_texture_rect(ENTRANCE_GROUND,map_field,false)
+	for person in civilians:
+		if person.job == Job.STABLEHAND and person.work_target.is_finite():
+			canvas.draw_texture_rect(STRAW_GROUND,Rect2(person.work_target-Vector2(16,6),Vector2(32,13)),false)
 	for shadow in contact_shadows:
 		canvas.draw_texture_rect(_contact_shadow,shadow,false,Color("#242522",0.78))
 

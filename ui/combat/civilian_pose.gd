@@ -6,6 +6,14 @@ const CELL := Vector2(192, 192)
 const ENTRANCE_ATLAS := preload("res://art/environment/village_entrance/civilian_variants.webp")
 const ENTRANCE_PROFESSIONS := preload("res://art/environment/village_entrance/entrance_professions.webp")
 const BODY := Rect2(-24, -30, 48, 48)
+const PROFESSION_WORK := preload("res://art/environment/village_entrance/profession_work.webp")
+const STABLEHAND_B_TRAVEL := preload("res://art/environment/village_entrance/stablehand_b_travel.webp")
+const WORK_CELL := Vector2(256,192)
+const WORK_BODY := Rect2(-24,-30,64,48)
+# The two original hammer faces have different strike pixels. Keep them
+# aligned with the anvil independently, without stretching the original tool.
+const SMITH_CONTACTS := [Vector2(6.25,7.5),Vector2(4.75,7.0)]
+const STRAW_CONTACT := Vector2(24,14)
 const VILLAGE_STYLE := [0, 3, 1, 2, 3, 4, 5, 1, 3, 5]
 const FOREST_STYLE := [3, 4, 5, 2]
 
@@ -63,5 +71,30 @@ static func draw_entrance(canvas: CanvasItem, melee: CivilianMelee, style: int,
 		column = int(facing.y < -0.24)*3 + (1+int(sin(clock*11.0+offset)<0.0) if moving else 0)
 	canvas.draw_set_transform(point+lean,0.0,Vector2(-1.0 if facing.x < 0.0 else 1.0,0.83 if sheltering else 1.0))
 	var row := entrance_profession_row(style, appearance_variant)
-	canvas.draw_texture_rect_region(entrance_texture(style),BODY,Rect2(Vector2(column,style if row < 0 else row)*CELL,CELL),tint)
+	if style == 2 and appearance_variant == 1 and column < 6:
+		canvas.draw_texture_rect_region(STABLEHAND_B_TRAVEL,BODY,Rect2(Vector2(column,0)*CELL,CELL),tint)
+	else:
+		canvas.draw_texture_rect_region(entrance_texture(style),BODY,Rect2(Vector2(column,style if row < 0 else row)*CELL,CELL),tint)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+static func profession_work_frame(style: int, clock: float, offset: float) -> int:
+	var cycle := fposmod(clock+offset,2.1 if style == 1 else 2.4)
+	if style == 1:
+		# Windup, contact, follow-through, then reset. The contact is brief.
+		if cycle < 0.82:
+			return 0
+		if cycle < 1.02:
+			return 1
+		if cycle < 1.35:
+			return 2
+		return 3
+	return mini(3,int(cycle/0.6))
+
+static func draw_profession_work(canvas: CanvasItem, style: int, variant: int,
+		point: Vector2, clock: float, offset: float, tint: Color) -> void:
+	var row := entrance_profession_row(style,variant)
+	var column := profession_work_frame(style,clock,offset)
+	canvas.draw_set_transform(point,0.0,Vector2.ONE)
+	canvas.draw_texture_rect_region(PROFESSION_WORK,WORK_BODY,
+		Rect2(Vector2(column,row)*WORK_CELL,WORK_CELL),tint)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)

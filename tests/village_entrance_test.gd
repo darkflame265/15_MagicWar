@@ -46,6 +46,26 @@ func roster() -> Vector2i:
 					count.y += 1
 	return count
 
+func check_worker(v: VillageA, person: VillageA.Civilian, contact_offset: Vector2) -> void:
+	var unit := person.body
+	check(person.work_target.is_finite() and person.work_target.is_equal_approx(person.home+contact_offset)
+		and v.area.battle.cover.outside_ruins(person.home,person.home,unit.movement_clearance).is_equal_approx(person.home),
+		"work contact aligned at a clear standing position")
+	check(v.work_ready(person,person.home) and not v.work_ready(person,person.home+Vector2(8,0)),
+		"work animation only at the assigned station")
+	var old_velocity := unit.velocity
+	unit.velocity = Vector2(20,0)
+	check(not v.work_ready(person,person.home),"walking suppresses work animation")
+	unit.velocity = old_velocity
+	var old_state := person.state
+	person.state = VillageA.State.STARTLED
+	check(not v.work_ready(person,person.home),"alert interrupts work animation")
+	person.state = old_state
+	var old_stun := unit.stun_until
+	unit.stun_until = v.area.battle.clock+1.0
+	check(not v.work_ready(person,person.home),"stun interrupts work animation")
+	unit.stun_until = old_stun
+
 func _run() -> void:
 	arena = load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)
@@ -60,8 +80,8 @@ func _run() -> void:
 	press(KEY_G)
 	check(arena._village_active and arena.village is VillageEntrance and not arena.forest_start,"actual forest G gate enters village entrance")
 	var entrance: VillageEntrance = arena.village
-	check(arena.battle.field == Rect2(0,0,1280,720) and arena.battle.counts == Vector2i(5,9),"compact map with five allies and nine opponents")
-	check(entrance.civilians.size()==8 and entrance.archer.field_role==BattalionBattle.Role.RANGED,"eight civilians plus exactly one royal archer")
+	check(arena.battle.field == Rect2(0,0,1280,720) and arena.battle.counts == Vector2i(5,7),"compact map with five allies and seven opponents")
+	check(entrance.civilians.size()==6 and entrance.archer.field_role==BattalionBattle.Role.RANGED,"six civilians plus exactly one royal archer")
 	var professions := {}
 	var soldiers := 0
 	var spawn_clear := true
@@ -71,7 +91,7 @@ func _run() -> void:
 	for squad in arena.battle.squads:
 		if squad.team==1 and squad.role!=BattalionBattle.Role.TRAVELER:
 			soldiers += squad.count
-	check(professions.get(VillageA.Job.GATEKEEPER)==1 and professions.get(VillageA.Job.STONEMASON)==2 and professions.get(VillageA.Job.STABLEHAND)==2 and professions.get(VillageA.Job.SHEPHERD)==1 and soldiers==1,"new profession counts and only one soldier")
+	check(professions.get(VillageA.Job.GATEKEEPER)==1 and professions.get(VillageA.Job.STONEMASON,0)==0 and professions.get(VillageA.Job.STABLEHAND)==2 and professions.get(VillageA.Job.SHEPHERD)==1 and soldiers==1,"new profession counts and only one soldier")
 	check(spawn_clear and arena.battle.cover.outside_ruins(entrance.archer.position,entrance.archer.position,entrance.archer.movement_clearance).is_equal_approx(entrance.archer.position),"all new spawns outside terrain")
 	var appearance_rows: Array[int] = []
 	for person in entrance.civilians:
@@ -80,7 +100,23 @@ func _run() -> void:
 			appearance_rows.append(CivilianPose.entrance_profession_row(style,person.appearance_variant))
 			check(CivilianPose.entrance_texture(style)==CivilianPose.ENTRANCE_PROFESSIONS,"new profession uses dedicated art")
 	appearance_rows.sort()
-	check(appearance_rows == [0,1,2,3],"four independently assigned profession appearances")
+	check(appearance_rows == [2,3],"two independently assigned stablehand appearances")
+	for person in entrance.civilians:
+		if person.job == VillageA.Job.STABLEHAND:
+			check_worker(entrance,person,CivilianPose.STRAW_CONTACT)
+			check(person.melee.power == 0.0,"stablehand retains noncombatant behavior")
+	var work_image := CivilianPose.PROFESSION_WORK.get_image()
+	check(work_image.get_size()==Vector2i(1024,768),"dedicated workstation atlas has sixteen 256 by 192 cells")
+	for y in 4:
+		var valid := true
+		var previous := PackedByteArray()
+		for x in 4:
+			var tile := work_image.get_region(Rect2i(x*256,y*192,256,192))
+			var bounds := tile.get_used_rect()
+			valid = valid and bounds.size.y>80 and bounds.position.x>0 and bounds.position.y>0 and bounds.end.x<256 and bounds.end.y<192 and tile.get_data()!=previous
+			previous = tile.get_data()
+		check(valid,"four distinct complete work frames for row "+str(y))
+	check(CivilianPose.STABLEHAND_B_TRAVEL.get_size()==Vector2(1152,192) and VillageEntrance.STRAW_GROUND.get_size()==Vector2(192,80),"consistent pitchfork walk frames and persistent straw art")
 	check(CivilianPose.entrance_texture(0)==CivilianPose.ENTRANCE_ATLAS and CivilianPose.entrance_texture(3)==CivilianPose.ENTRANCE_ATLAS,"other entrance professions retain existing art")
 	var new_art := CivilianPose.ENTRANCE_PROFESSIONS.get_image()
 	check(new_art.get_size()==Vector2i(2880,768),"new profession atlas 15 by 4 cells")
@@ -102,7 +138,7 @@ func _run() -> void:
 	var start: Vector2 = entrance.archer.position
 	for i in 180:
 		arena._physics_process(1.0/60.0)
-	check(arena._entry_preparing() and arena.battle.counts==Vector2i(5,9) and arena.player_hp==hp and arena.bullets.count==0,"preparation prevents all enemy attacks")
+	check(arena._entry_preparing() and arena.battle.counts==Vector2i(5,7) and arena.player_hp==hp and arena.bullets.count==0,"preparation prevents all enemy attacks")
 	check(entrance.archer.position.distance_to(start)>1.0,"archer patrols during preparation")
 	arena.bodies[0]=entrance.exit_point
 	press(KEY_G)
@@ -123,19 +159,46 @@ func _run() -> void:
 	press(KEY_G)
 	check(arena.village==entrance and entrance.can_raise(),"clear still requires E resurrection")
 	raise_all()
-	check(roster()==Vector2i(13,1) and arena.battle.counts==Vector2i(14,0),"eight civilians and one undead archer raised exactly once")
+	check(roster()==Vector2i(11,1) and arena.battle.counts==Vector2i(12,0),"six civilians and one undead archer raised exactly once")
 	raise_all()
-	check(roster()==Vector2i(13,1),"repeated resurrection cannot duplicate recruits")
+	check(roster()==Vector2i(11,1),"repeated resurrection cannot duplicate recruits")
 	arena.bodies[0]=entrance.entry_point
 	press(KEY_G)
 	check(arena.village==entrance,"entry cannot return to forest")
 	arena.bodies[0]=entrance.exit_point
 	press(KEY_G)
-	check(arena.village is VillageA and not arena.village is VillageEntrance and arena.battle.counts==Vector2i(14,20) and roster()==Vector2i(13,1),"entrance to Village A preserves both unit roles")
+	check(arena.village is VillageA and not arena.village is VillageEntrance and arena.battle.counts==Vector2i(12,22) and roster()==Vector2i(11,1),"entrance to Village A preserves both unit roles")
 	check(arena._entry_preparing() and arena.bullets.count==0,"Village A has fresh preparation and no old projectiles")
+	var smiths := 0
+	var custom_rows: Array[int] = []
+	var anvil_count := 0
+	for item in arena.village.scenery:
+		if not item[3] and item[1]==2:
+			anvil_count += 1
+	for person in arena.village.civilians:
+		if person.job != VillageA.Job.SMITH:
+			continue
+		smiths += 1
+		if person.appearance_variant <= 0:
+			continue
+		custom_rows.append(CivilianPose.entrance_profession_row(1,person.appearance_variant-1))
+		check_worker(arena.village,person,CivilianPose.SMITH_CONTACTS[person.appearance_variant-1])
+		var meets_anvil := false
+		for item in arena.village.scenery:
+			if item[3] or item[1]!=2:
+				continue
+			var rect := VillageA.prop_rect(item)
+			if not rect.has_point(person.work_target):
+				continue
+			var uv: Vector2 = (person.work_target-rect.position)/rect.size
+			meets_anvil = meets_anvil or (uv.x>0.12 and uv.x<0.25 and uv.y>0.32 and uv.y<0.48
+				and arena.village.prop_pixels.get_pixelv(Vector2i(512,0)+Vector2i(uv*256.0)).a>0.5)
+		check(meets_anvil,"hammer impact is on visible anvil top")
+	custom_rows.sort()
+	check(smiths==3 and custom_rows==[0,1] and anvil_count==2,"both former masons are distinct smiths at separate anvils")
 	eliminate()
 	raise_all()
-	check(roster()==Vector2i(33,1) and arena.battle.counts.x==34,"Village A adds twenty weak skeletons without changing archer")
+	check(roster()==Vector2i(33,1) and arena.battle.counts.x==34,"Village A adds twenty-two weak skeletons without changing archer")
 	arena.bodies[0]=VillageA.EXIT_GATE
 	press(KEY_G)
 	check(not arena._village_active and arena.battle.counts.x==34 and roster()==Vector2i(33,1),"forward battlefield receives all thirty-four allies")

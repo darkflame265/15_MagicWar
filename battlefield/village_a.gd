@@ -35,7 +35,8 @@ const DECOR := [
 	[Vector2(833, 472), 1, Vector2(130, 106)],
 	[Vector2(1100, 494), 1, Vector2(125, 102)],
 	# Workstations adjoin the smithy. Residential storage sits in small groups.
-	[Vector2(1407, 367), 2, Vector2(105, 85)],
+	[Vector2(1407, 367), 2, Vector2(68, 55)],
+	[Vector2(1505, 369), 2, Vector2(68, 55)],
 	[Vector2(1294, 357), 3, Vector2(75, 65)],
 	[Vector2(1529, 327), 4, Vector2(88, 66)],
 	[Vector2(351, 322), 4, Vector2(87, 65)],
@@ -145,6 +146,7 @@ class Civilian:
 	var body: BattalionBattle.Soldier
 	var job: Job
 	var appearance_variant := 0
+	var work_target := Vector2.INF
 	var home: Vector2
 	var offset: float
 	var notice_at := INF
@@ -195,12 +197,16 @@ func setup(map: BattleStage) -> void:
 		_spawn(p, Job.FARMER)
 	for p in [Vector2(277, 382), Vector2(508, 390), Vector2(701, 525), Vector2(1050, 553), Vector2(586, 933), Vector2(1540, 374)]:
 		_spawn(p, Job.RESIDENT)
-	_spawn(Vector2(1393, 403), Job.SMITH)
+	# The former masons are now smiths, with individual anvil workstations.
+	# Each contact point is the left horn's top in the shared anvil sprite.
+	_spawn(Vector2(1294, 394), Job.SMITH)
+	_spawn_worker(Vector2(1385,342), Job.SMITH, 1, CivilianPose.SMITH_CONTACTS[0])
+	_spawn_worker(Vector2(1483,344), Job.SMITH, 2, CivilianPose.SMITH_CONTACTS[1])
 	for p in [Vector2(401, 945), Vector2(574, 805)]:
 		_spawn(p, Job.CARPENTER)
 	for p in [Vector2(833, 516), Vector2(1100, 537)]:
 		_spawn(p, Job.MERCHANT)
-	for p in [Vector2(672, 693), Vector2(1455, 438), Vector2(919, 420)]:
+	for p in [Vector2(672, 693), Vector2(1600, 453), Vector2(919, 420)]:
 		_spawn(p, Job.PORTER)
 
 func scenery_footprint(item: Array) -> PackedVector2Array:
@@ -233,6 +239,19 @@ func _spawn(point: Vector2, job: Job, appearance_variant := 0) -> void:
 	civilians.append(person)
 	bodies_to_raise.append(person.body)
 
+# The work target is a visual point on an anvil or in the loose straw.
+# It is not a navigation destination or an additional collision obstacle.
+func _spawn_worker(contact: Vector2, job: Job, variant: int, offset: Vector2) -> void:
+	_spawn(contact - offset, job, variant)
+	civilians[-1].work_target = contact
+
+func work_ready(person: Civilian, point: Vector2) -> bool:
+	return person.work_target.is_finite() and person.state == State.WORK \
+		and point.distance_squared_to(person.home) <= 4.0 \
+		and person.body.active and person.body.hp > 0.0 \
+		and area.battle.clock >= maxf(person.body.stun_until,person.body.blink_until) \
+		and person.body.velocity.length_squared() <= 9.0
+
 func can_raise() -> bool:
 	return not raised and area.battle.counts.y == 0
 
@@ -252,6 +271,13 @@ func advance_preparation(delta: float, player: Vector2) -> void:
 func _advance_idle(person: Civilian, delta: float) -> void:
 	var unit := person.body
 	var clock := area.battle.clock + person.offset
+	if person.work_target.is_finite():
+		if unit.position.distance_squared_to(person.home) > 1.0:
+			_move(unit,person.home,48.0,delta)
+		else:
+			unit.velocity = Vector2.ZERO
+			unit.attack_direction = Vector2.RIGHT
+		return
 	match person.job:
 		Job.RESIDENT:
 			_move(unit, person.home + Vector2(48,22) * sin(area.battle.clock*0.55+person.offset),55.0,delta)
@@ -655,7 +681,7 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 		var column := kind * 2 + int(facing.y < -0.24)
 		var atlas := ATLAS
 		var cell := CELL
-		if not noticed and person.job in [Job.FARMER, Job.SMITH, Job.CARPENTER, Job.PORTER, Job.MERCHANT, Job.STONEMASON]:
+		if not noticed and person.job in [Job.FARMER, Job.CARPENTER, Job.PORTER, Job.MERCHANT, Job.STONEMASON]:
 			atlas = WORK
 			cell = WORK_CELL
 			row = 4 if person.job == Job.MERCHANT else (1 if person.job in [Job.SMITH, Job.CARPENTER, Job.STONEMASON] else 0)
@@ -663,21 +689,27 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 		var tint := Color.WHITE
 		if person.job == Job.FARMER:
 			tint = Color("#d3debb")
-		elif person.job == Job.SMITH:
+		elif person.job == Job.SMITH and person.appearance_variant == 0:
 			tint = Color("#d5c2b2")
 		if CombatEffects.now() - unit.hit_at < 0.12:
 			tint *= 1.25
 		if noticed:
 			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
-		if person.job >= Job.GATEKEEPER:
-			CivilianPose.draw_entrance(canvas,person.melee,int(person.job)-int(Job.GATEKEEPER),
-				point,facing,clock,person.offset,moving,not noticed,person.state == State.SHELTER,tint,person.appearance_variant)
+		var custom_smith := person.job == Job.SMITH and person.appearance_variant > 0
+		if custom_smith or person.job >= Job.GATEKEEPER:
+			var style := 1 if custom_smith else int(person.job)-int(Job.GATEKEEPER)
+			var variant := person.appearance_variant-1 if custom_smith else person.appearance_variant
+			if work_ready(person,point) and person.melee.pose(clock) < 0:
+				CivilianPose.draw_profession_work(canvas,style,variant,point,clock,person.offset,tint)
+			else:
+				CivilianPose.draw_entrance(canvas,person.melee,style,
+					point,facing,clock,person.offset,moving,false,person.state == State.SHELTER,tint,variant)
 			if noticed and clock-person.notice_at < 0.55:
 				ForestPath._draw_notice(canvas,point,clock-person.notice_at)
 			continue
 		var attacking := noticed and CivilianPose.draw_attack(canvas, person.melee, CivilianPose.VILLAGE_STYLE[person.job], point, clock, tint)
 		if not attacking:
-			if noticed and person.job in [Job.SMITH, Job.CARPENTER, Job.STONEMASON]:
+			if person.job == Job.SMITH or (noticed and person.job in [Job.CARPENTER, Job.STONEMASON]):
 				atlas = WORK
 				cell = WORK_CELL
 				row = 2 + int(facing.y < -0.24)

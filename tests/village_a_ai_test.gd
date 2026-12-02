@@ -25,7 +25,7 @@ func create_village() -> void:
 
 func _run() -> void:
 	create_village()
-	check(battle.counts.y == 20, "20 civilians")
+	check(battle.counts.y == 22, "22 civilians")
 	var all_civilians := true
 	for squad in battle.squads:
 		all_civilians = all_civilians and squad.role == BattalionBattle.Role.TRAVELER
@@ -35,7 +35,7 @@ func _run() -> void:
 	for person in village.civilians:
 		if person.state != VillageA.State.WORK:
 			alerted += 1
-	check(alerted > 0 and alerted < 20, "local alert: %d/20" % alerted)
+	check(alerted > 0 and alerted < 22, "local alert: %d/22" % alerted)
 	# Force all six residents to detect danger, with the player fixed on the left.
 	for person in village.civilians:
 		person.state = VillageA.State.STARTLED
@@ -69,7 +69,7 @@ func _run() -> void:
 	check(slots.size() == 6 and not slots.has(-1), "six unique shelter slots")
 	check(residents == 6, "all six residents arrive: %d" % residents)
 	check(shelter_min_gap >= 44.0, "shelter min gap: %.2f" % shelter_min_gap)
-	check(resist == 14 and not overdue, "14 resist, retreat terminates")
+	check(resist == 16 and not overdue, "16 resist, retreat terminates")
 	check(not escaped, "evacuation remains inside safe field")
 	# Force a nearby skeleton to be the closest threat and test a completed attack.
 	create_village()
