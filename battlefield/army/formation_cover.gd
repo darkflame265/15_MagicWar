@@ -123,6 +123,12 @@ func draw_footprint(canvas: CanvasItem, polygon: PackedVector2Array, player: Vec
 	if debug:
 		canvas.draw_colored_polygon(polygon, Color(0.95, 0.57, 0.27, 0.15))
 		canvas.draw_polyline(closed, Color(1.0, 0.72, 0.39, 0.95), 2.0, true)
+		# The body center stops one clearance radius outside the actual terrain.
+		for outline in Geometry2D.offset_polygon(polygon, BODY_CLEARANCE, Geometry2D.JOIN_ROUND):
+			if outline.size() < 3:
+				continue
+			outline.append(outline[0])
+			canvas.draw_polyline(outline, Color(0.40, 0.86, 0.95, 0.8), 1.4, true)
 	else:
 		canvas.draw_polyline(closed, Color(0.16, 0.12, 0.16, opacity * 0.48), 4.0, true)
 		canvas.draw_polyline(closed, Color(0.87, 0.79, 0.68, opacity * 0.8), 1.5, true)

@@ -66,6 +66,14 @@ func _run() -> void:
 	var polygon := VillageA.prop_footprint(house)
 	var center := center_of(polygon)
 	var origin := center + Vector2(0,-125)
+	# Drive the actual player dash from the front of the building.
+	var dash_start := center + Vector2(0,125)
+	arena.bodies[0] = dash_start
+	arena.player_target.position = dash_start
+	arena.dash.ready_at = arena.barriers.clock - 1.0
+	arena.dash.try_start(Vector2.UP, dash_start, arena.barriers.clock)
+	arena._move_player(Vector2.UP, 0.18, VillageA.FIELD)
+	check(arena.bodies[0].y > center.y and not Geometry2D.is_point_in_polygon(arena.bodies[0], polygon), "actual dash cannot pass through house")
 	var end := center + Vector2(0,125)
 	var route := cover.route_to(origin, PackedVector2Array([end]), 18.0, VillageA.FIELD)
 	var previous := origin

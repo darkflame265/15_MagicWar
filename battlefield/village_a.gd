@@ -40,22 +40,11 @@ const DECOR := [
 	[Vector2(1050, 825), 7, Vector2(135, 95)],
 	[Vector2(1540, 745), 7, Vector2(135, 95)],
 ]
-# Normalized sprite-cell coordinates: only the actual ground base, not roofs or shadows.
-const HOUSE_BASES := [
-	[Vector2(0.17,0.65),Vector2(0.60,0.48),Vector2(0.87,0.66),Vector2(0.48,0.88),Vector2(0.30,0.85)],
-	[Vector2(0.12,0.70),Vector2(0.53,0.50),Vector2(0.89,0.67),Vector2(0.63,0.88),Vector2(0.29,0.86)],
-	[Vector2(0.17,0.68),Vector2(0.57,0.45),Vector2(0.94,0.69),Vector2(0.49,0.88),Vector2(0.32,0.85)],
-]
-const PROP_BASES := [
-	[Vector2(0.24,0.62),Vector2(0.72,0.62),Vector2(0.80,0.79),Vector2(0.58,0.88),Vector2(0.29,0.85),Vector2(0.20,0.74)],
-	[Vector2(0.12,0.62),Vector2(0.54,0.53),Vector2(0.89,0.69),Vector2(0.69,0.88),Vector2(0.24,0.78)],
-	[Vector2(0.27,0.66),Vector2(0.67,0.62),Vector2(0.72,0.78),Vector2(0.54,0.87),Vector2(0.28,0.82)],
-	[Vector2(0.13,0.56),Vector2(0.78,0.60),Vector2(0.90,0.79),Vector2(0.68,0.88),Vector2(0.19,0.77)],
-	[Vector2(0.11,0.63),Vector2(0.78,0.57),Vector2(0.89,0.80),Vector2(0.58,0.88),Vector2(0.14,0.83)],
-	[Vector2(0.12,0.59),Vector2(0.60,0.53),Vector2(0.89,0.68),Vector2(0.76,0.88),Vector2(0.23,0.80)],
-	[Vector2(0.20,0.68),Vector2(0.48,0.58),Vector2(0.82,0.72),Vector2(0.68,0.88),Vector2(0.29,0.85)],
-	[Vector2(0.20,0.56),Vector2(0.66,0.55),Vector2(0.86,0.72),Vector2(0.69,0.87),Vector2(0.27,0.82)],
-]
+# Collision masks share the source atlas layout, but contain only ground contact.
+const BUILDING_COLLISION := preload("res://art/environment/village_a/village_buildings_collision.png")
+const PROP_COLLISION := preload("res://art/environment/village_a/village_props_collision.png")
+static var _building_shapes: Array[PackedVector2Array] = []
+static var _prop_shapes: Array[PackedVector2Array] = []
 var prop_alpha := {}
 var building_pixels: Image
 var prop_pixels: Image
@@ -64,11 +53,51 @@ static func prop_rect(item: Array) -> Rect2:
 	var size: Vector2 = item[2]
 	return Rect2(item[0] - Vector2(size.x * 0.5, size.y * 0.88), size)
 
+static func mask_shapes(texture: Texture2D, cell: int, columns: int, count: int) -> Array[PackedVector2Array]:
+	var image := texture.get_image()
+	var shapes: Array[PackedVector2Array] = []
+	for index in count:
+		var region := Rect2i(Vector2i(index % columns, index / columns) * cell, Vector2i(cell, cell))
+		var tile := image.get_region(region)
+		var bitmap := BitMap.new()
+		bitmap.create_from_image_alpha(tile, 0.5)
+		var contours := bitmap.opaque_to_polygons(Rect2i(0, 0, cell, cell), 2.0)
+		var vertices := PackedVector2Array()
+		for contour in contours:
+			vertices.append_array(contour)
+		var hull := Geometry2D.convex_hull(vertices)
+		if hull.size() > 1 and hull[0].is_equal_approx(hull[-1]):
+			hull.remove_at(hull.size() - 1)
+		# Keep a compact convex shape for fast movement and projectile tests.
+		# Remove the least significant vertex until the boundary is simple.
+		while hull.size() > 4:
+			var best := INF
+			var remove := -1
+			for i in hull.size():
+				var a := hull[posmod(i - 1, hull.size())]
+				var b := hull[(i + 1) % hull.size()]
+				var distance := hull[i].distance_to(Geometry2D.get_closest_point_to_segment(hull[i], a, b))
+				if distance < best:
+					best = distance
+					remove = i
+			if hull.size() <= 10 and best > cell * 0.004:
+				break
+			hull.remove_at(remove)
+		for i in hull.size():
+			hull[i] /= float(cell)
+		if hull.size() < 3:
+			push_error("Empty collision mask cell %d" % index)
+		shapes.append(hull)
+	return shapes
+
 static func prop_footprint(item: Array) -> PackedVector2Array:
-	var shape: Array = HOUSE_BASES[item[1]] if item[3] else PROP_BASES[item[1]]
+	if _building_shapes.is_empty():
+		_building_shapes = mask_shapes(BUILDING_COLLISION, 640, 3, 3)
+		_prop_shapes = mask_shapes(PROP_COLLISION, 256, 4, 8)
+	var shape: PackedVector2Array = _building_shapes[item[1]] if item[3] else _prop_shapes[item[1]]
 	var bounds := prop_rect(item)
 	var points := PackedVector2Array()
-	for uv: Vector2 in shape:
+	for uv in shape:
 		points.append(bounds.position + uv * bounds.size)
 	return points
 
