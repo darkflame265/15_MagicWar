@@ -64,7 +64,7 @@ func _run() -> void:
 	arena._handle_resurrection_input(true, arena.bodies[0])
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
-	arena._enter_village()
+	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
 	var village: VillageA = arena.village
 	var cover: FormationCover = arena.battle.cover
 	check(cover.solid_footprints.size() == 21 and village.scenery.size() == 21, "eight houses and thirteen props registered")

@@ -8,7 +8,14 @@ ASSETS = ROOT / "art" / "environment" / "village_a"
 GROUPS = [
     ("buildings", 640, 3, ("Timber house", "Thatched house", "Forge")),
     ("props", 256, 4, ("Well", "Market stall", "Anvil", "Hearth", "Barrels", "Crates", "Haystack", "Firewood")),
+    ("palisade", 512, 3, ("Entrance palisade", "Entrance gate pier", "Stable rail")),
 ]
+
+def asset_paths(name):
+    if name == "palisade":
+        root = ASSETS.parent / "village_entrance"
+        return root / "palisade.webp", root / "palisade_collision.png"
+    return ASSETS / f"village_{name}.webp", ASSETS / f"village_{name}_collision.png"
 
 def hull(points):
     points = sorted(set(points))
@@ -58,8 +65,7 @@ class Asset:
         self.group, self.cell, self.columns, names = group
         self.index = index
         self.name = names[index]
-        self.art_path = ASSETS / f"village_{self.group}.webp"
-        self.mask_path = ASSETS / f"village_{self.group}_collision.png"
+        self.art_path, self.mask_path = asset_paths(self.group)
         x,y = index%self.columns*self.cell, index//self.columns*self.cell
         self.box = (x,y,x+self.cell,y+self.cell)
         self.art = Image.open(self.art_path).convert("RGBA").crop(self.box)
@@ -101,8 +107,9 @@ def validate():
     total = 0
     for group in GROUPS:
         name, cell, cols, names = group
-        art = Image.open(ASSETS / f"village_{name}.webp")
-        mask = Image.open(ASSETS / f"village_{name}_collision.png")
+        art_path, mask_path = asset_paths(name)
+        art = Image.open(art_path)
+        mask = Image.open(mask_path)
         assert art.size == mask.size, f"Atlas layout mismatch: {name}"
         for index in range(len(names)):
             asset = Asset(group,index)

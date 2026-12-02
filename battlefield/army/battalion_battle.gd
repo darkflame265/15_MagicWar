@@ -54,6 +54,7 @@ class Soldier extends CombatTarget:
 	var personal_target: WeakRef
 	var personal_plan_at := 0.0
 	var personal_goal := Vector2.INF
+	var personal_move_bounds := Rect2()
 	var personal_fallback := Vector2.INF
 	var personal_fallback_until := -INF
 	var guard_threat_facing := Vector2.ZERO
@@ -388,7 +389,12 @@ func spawn_traveler(point: Vector2) -> Soldier:
 	return squads[-1].soldiers[0]
 
 func raise_forest_party(landings: PackedVector2Array) -> void:
-	_add_squad(0, Role.SKELETON, BaseCamp.ARMY_POST, Vector2.ZERO, landings.size(), true)
+	raise_role_party(Role.SKELETON, landings)
+
+func raise_role_party(role: Role, landings: PackedVector2Array) -> void:
+	if landings.is_empty():
+		return
+	_add_squad(0, role, BaseCamp.ARMY_POST, Vector2.ZERO, landings.size(), true)
 	var squad := squads[-1]
 	counts.x -= squad.count
 	squad.count = 0

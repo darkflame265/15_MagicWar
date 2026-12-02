@@ -94,6 +94,8 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		goal = unit.position + battle.boss_target.charge_escape(unit.position) * 160.0
 		unit.close_action_blocked = true
 		battle.wards.cancel(unit)
+	if unit.personal_move_bounds.has_area():
+		goal = goal.clamp(unit.personal_move_bounds.position, unit.personal_move_bounds.end)
 	goal = battle._within_field(goal)
 	var speed := CHASE_SPEED if unit.pursuit_assigned or (pursue_lone_player and unit.team == 1) else 145.0
 	if unit.field_role == BattalionBattle.Role.CLERIC and unit.heal_following:

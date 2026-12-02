@@ -128,19 +128,19 @@ func update_prop_alpha(item: Array, actors: PackedVector2Array, delta: float) ->
 	prop_alpha[key] = alpha
 	return alpha
 
-enum Job { FARMER, RESIDENT, SMITH, CARPENTER, MERCHANT, PORTER }
+enum Job { FARMER, RESIDENT, SMITH, CARPENTER, MERCHANT, PORTER, GATEKEEPER, STONEMASON, STABLEHAND, SHEPHERD }
 enum State { WORK, STARTLED, RETREAT, EVACUATE, SHELTER, RESIST }
 const NOTICE_RANGE := 250.0
 const ALERT_RANGE := 200.0
 const SPACING := 45.0
 const SAFE_FIELD := Rect2(100, 100, 1720, 880)
 const SHELTERS := [Vector2(397, 389), Vector2(1530, 410), Vector2(665, 920)]
-const HEALTH := [6.0, 4.0, 12.0, 8.0, 5.0, 7.0]
-const ATTACK := [1.5, 0.0, 3.0, 2.0, 0.5, 1.0]
-const INTERVAL := [1.6, 0.0, 2.0, 1.8, 2.0, 1.7]
-const WINDUP := [0.32, 0.0, 0.42, 0.35, 0.30, 0.30]
-const RECOVERY := [0.20, 0.0, 0.28, 0.24, 0.22, 0.20]
-const HAND_REACH := [12.0, 0.0, 16.0, 14.0, 6.0, 12.0]
+const HEALTH := [6.0, 4.0, 12.0, 8.0, 5.0, 7.0, 10.0, 9.0, 5.0, 6.0]
+const ATTACK := [1.5, 0.0, 3.0, 2.0, 0.5, 1.0, 2.0, 2.0, 0.0, 1.0]
+const INTERVAL := [1.6, 0.0, 2.0, 1.8, 2.0, 1.7, 1.8, 1.9, 0.0, 1.8]
+const WINDUP := [0.32, 0.0, 0.42, 0.35, 0.30, 0.30, 0.33, 0.38, 0.0, 0.35]
+const RECOVERY := [0.20, 0.0, 0.28, 0.24, 0.22, 0.20, 0.23, 0.26, 0.0, 0.22]
+const HAND_REACH := [12.0, 0.0, 16.0, 14.0, 6.0, 12.0, 14.0, 14.0, 0.0, 19.0]
 class Civilian:
 	var body: BattalionBattle.Soldier
 	var job: Job
@@ -154,6 +154,14 @@ class Civilian:
 	var shelter_slot := -1
 
 var area: BattleStage
+var map_field := FIELD
+var entry_point := ENTRY
+var exit_point := EXIT_GATE
+var safe_field := SAFE_FIELD
+var shelter_centers: Array = SHELTERS.duplicate()
+var map_title := "마을 A"
+var exit_label := "[G] 왕국군 전장"
+var compact_camera := false
 var civilians: Array[Civilian] = []
 var bodies_to_raise: Array[BattalionBattle.Soldier] = []
 var alerted := false
@@ -171,7 +179,7 @@ var shelter_owners: Array[int] = [-1, -1, -1, -1, -1, -1]
 func setup(map: BattleStage) -> void:
 	area = map
 	var battle := map.battle
-	battle.setup_gate_room(FIELD, map.barriers, map.spells)
+	battle.setup_gate_room(map_field, map.barriers, map.spells)
 	battle._prologue = true
 	building_pixels = BUILDINGS.get_image()
 	prop_pixels = PROPS.get_image()
@@ -194,8 +202,11 @@ func setup(map: BattleStage) -> void:
 	for p in [Vector2(672, 693), Vector2(1455, 438), Vector2(919, 420)]:
 		_spawn(p, Job.PORTER)
 
+func scenery_footprint(item: Array) -> PackedVector2Array:
+	return prop_footprint(item)
+
 func _add_scenery(item: Array) -> void:
-	var footprint := prop_footprint(item)
+	var footprint := scenery_footprint(item)
 	area.battle.cover.add_footprint(footprint)
 	scenery.append(item)
 	if footprint.is_empty():
@@ -234,9 +245,28 @@ func advance_preparation(delta: float, player: Vector2) -> void:
 		if unit.hp <= 0.0:
 			continue
 		unit.previous = unit.position
-		if person.job == Job.RESIDENT:
-			_move(unit, person.home + Vector2(48, 22) * sin(battle.clock * 0.55 + person.offset), 55.0, delta)
-		else:
+		_advance_idle(person,delta)
+
+func _advance_idle(person: Civilian, delta: float) -> void:
+	var unit := person.body
+	var clock := area.battle.clock + person.offset
+	match person.job:
+		Job.RESIDENT:
+			_move(unit, person.home + Vector2(48,22) * sin(area.battle.clock*0.55+person.offset),55.0,delta)
+		Job.GATEKEEPER:
+			_move(unit,person.home+Vector2(0,38)*sin(clock*0.7),52.0,delta)
+		Job.SHEPHERD:
+			_move(unit,person.home+Vector2(-48,54)*sin(clock*0.4),44.0,delta)
+		Job.STABLEHAND:
+			# Alternate a short walk across the yard with a stationary work cycle.
+			var phase := fposmod(clock,6.0)
+			if phase < 2.0:
+				_move(unit,person.home+Vector2(26,10),42.0,delta)
+			elif phase < 4.0:
+				unit.velocity = Vector2.ZERO
+			else:
+				_move(unit,person.home,42.0,delta)
+		_:
 			unit.velocity = Vector2.ZERO
 
 func _living_allies() -> Array[BattalionBattle.Soldier]:
@@ -269,10 +299,7 @@ func advance(player: Vector2, delta: float) -> float:
 			person.melee.cancel()
 			continue
 		if person.state == State.WORK:
-			if person.job == Job.RESIDENT:
-				_move(unit, person.home + Vector2(48, 22) * sin(battle.clock * 0.55 + person.offset), 55.0, delta)
-			else:
-				unit.velocity = Vector2.ZERO
+			_advance_idle(person,delta)
 			continue
 		var threat := _nearest_threat(unit.position, player, allies)
 		if person.state == State.STARTLED:
@@ -280,7 +307,7 @@ func advance(player: Vector2, delta: float) -> float:
 			unit.attack_direction = unit.position.direction_to(threat)
 			if battle.clock < person.notice_at + 0.35 + fposmod(person.offset, 0.45):
 				continue
-			if person.job == Job.RESIDENT:
+			if person.job in [Job.RESIDENT, Job.STABLEHAND]:
 				_choose_shelter(person, threat)
 				person.state = State.EVACUATE
 			elif person.job in [Job.MERCHANT, Job.PORTER]:
@@ -370,7 +397,7 @@ func _assign_follow_goals(allies: Array[BattalionBattle.Soldier], player: Vector
 
 func _open_follow_goal(preferred: Vector2, player: Vector2, clearance: float) -> Vector2:
 	var cover := area.battle.cover
-	var bounds := FIELD.grow(-maxf(clearance + 3.0, 24.0))
+	var bounds := map_field.grow(-maxf(clearance + 3.0, 24.0))
 	var center := preferred.clamp(bounds.position + Vector2.ONE, bounds.end - Vector2.ONE)
 	for ring in range(7):
 		for sample in (1 if ring == 0 else 8):
@@ -426,7 +453,7 @@ func _nearest_threat(point: Vector2, player: Vector2, allies: Array[BattalionBat
 	return nearest
 
 func _shelter_point(index: int) -> Vector2:
-	var center: Vector2 = SHELTERS[floori(index / 2.0)]
+	var center: Vector2 = shelter_centers[floori(index / 2.0)]
 	return center + Vector2(-28.0 if index % 2 == 0 else 28.0, 0)
 
 func _choose_shelter(person: Civilian, threat: Vector2) -> void:
@@ -437,7 +464,7 @@ func _choose_shelter(person: Civilian, threat: Vector2) -> void:
 		if shelter_owners[i] >= 0:
 			continue
 		var point := _shelter_point(i)
-		var path := cover.route_to(person.body.position, PackedVector2Array([point]), person.body.movement_clearance, SAFE_FIELD)
+		var path := cover.route_to(person.body.position, PackedVector2Array([point]), person.body.movement_clearance, safe_field)
 		if path.is_empty():
 			continue
 		var score := point.distance_to(threat) * 0.7 - point.distance_to(person.body.position)
@@ -451,7 +478,7 @@ func _choose_shelter(person: Civilian, threat: Vector2) -> void:
 				chosen = i
 				break
 	if chosen < 0:
-		person.goal = person.body.position.clamp(SAFE_FIELD.position, SAFE_FIELD.end)
+		person.goal = person.body.position.clamp(safe_field.position, safe_field.end)
 		return
 	person.shelter_slot = chosen
 	shelter_owners[chosen] = civilians.find(person)
@@ -465,8 +492,8 @@ func _retreat_goal(person: Civilian, threat: Vector2) -> Vector2:
 	var best := -INF
 	var result := unit.position
 	for angle in [0.0, 0.6, -0.6, 1.2, -1.2]:
-		var point := (unit.position + away.rotated(angle) * 220.0).clamp(SAFE_FIELD.position, SAFE_FIELD.end)
-		var path := area.battle.cover.route_to(unit.position, PackedVector2Array([point]), unit.movement_clearance, SAFE_FIELD)
+		var point := (unit.position + away.rotated(angle) * 220.0).clamp(safe_field.position, safe_field.end)
+		var path := area.battle.cover.route_to(unit.position, PackedVector2Array([point]), unit.movement_clearance, safe_field)
 		if path.is_empty():
 			continue
 		var score := point.distance_to(threat) - unit.position.distance_to(point) * 0.15
@@ -566,7 +593,7 @@ func raise_party(player: Vector2) -> Vector2:
 	battle.revive_victory_losses(occupied)
 	var landings := PackedVector2Array()
 	for unit in bodies_to_raise:
-		var p := BattleSpells.nearby_landing(unit.position, occupied, FIELD, battle.cover, BattalionBattle.INFANTRY_HIT_RADIUS)
+		var p := BattleSpells.nearby_landing(unit.position, occupied, map_field, battle.cover, BattalionBattle.INFANTRY_HIT_RADIUS)
 		if not p.is_finite():
 			p = unit.position
 		landings.append(p)
@@ -579,8 +606,8 @@ func raise_party(player: Vector2) -> Vector2:
 	return player
 
 func draw_ground(canvas: CanvasItem) -> void:
-	canvas.draw_rect(FIELD.grow(3000), Color("#252b27"))
-	canvas.draw_texture_rect(GROUND, FIELD, false)
+	canvas.draw_rect(map_field.grow(3000), Color("#252b27"))
+	canvas.draw_texture_rect(GROUND, map_field, false)
 	for shadow in contact_shadows:
 		canvas.draw_texture_rect(_contact_shadow, shadow, false, Color("#242522", 0.78))
 
@@ -622,14 +649,14 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 		var moving := unit.velocity.length_squared() > 144.0
 		var facing := unit.attack_direction
 		var row := 1 + int(sin(clock * 11.0 + person.offset) < 0.0) if moving else 0
-		var kind := 0 if person.job == Job.MERCHANT else (1 if person.job in [Job.FARMER, Job.PORTER, Job.CARPENTER] else 2)
+		var kind := 0 if person.job in [Job.MERCHANT, Job.STABLEHAND] else (1 if person.job in [Job.FARMER, Job.PORTER, Job.CARPENTER, Job.STONEMASON] else 2)
 		var column := kind * 2 + int(facing.y < -0.24)
 		var atlas := ATLAS
 		var cell := CELL
-		if not noticed and person.job in [Job.FARMER, Job.SMITH, Job.CARPENTER, Job.PORTER, Job.MERCHANT]:
+		if not noticed and person.job in [Job.FARMER, Job.SMITH, Job.CARPENTER, Job.PORTER, Job.MERCHANT, Job.STONEMASON]:
 			atlas = WORK
 			cell = WORK_CELL
-			row = 4 if person.job == Job.MERCHANT else (1 if person.job in [Job.SMITH, Job.CARPENTER] else 0)
+			row = 4 if person.job == Job.MERCHANT else (1 if person.job in [Job.SMITH, Job.CARPENTER, Job.STONEMASON] else 0)
 			column = mini(2 if row == 4 else 3, int(fposmod(clock + person.offset, 2.0) * 2.0))
 		var tint := Color.WHITE
 		if person.job == Job.FARMER:
@@ -640,9 +667,15 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 			tint *= 1.25
 		if noticed:
 			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
+		if person.job >= Job.GATEKEEPER:
+			CivilianPose.draw_entrance(canvas,person.melee,int(person.job)-int(Job.GATEKEEPER),
+				point,facing,clock,person.offset,moving,not noticed,person.state == State.SHELTER,tint)
+			if noticed and clock-person.notice_at < 0.55:
+				ForestPath._draw_notice(canvas,point,clock-person.notice_at)
+			continue
 		var attacking := noticed and CivilianPose.draw_attack(canvas, person.melee, CivilianPose.VILLAGE_STYLE[person.job], point, clock, tint)
 		if not attacking:
-			if noticed and person.job in [Job.SMITH, Job.CARPENTER]:
+			if noticed and person.job in [Job.SMITH, Job.CARPENTER, Job.STONEMASON]:
 				atlas = WORK
 				cell = WORK_CELL
 				row = 2 + int(facing.y < -0.24)

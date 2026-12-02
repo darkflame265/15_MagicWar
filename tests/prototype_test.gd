@@ -209,10 +209,27 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena._close_upgrade_menu()
 	arena.bodies[0] = BaseCamp.EXIT
 	_stage_key(arena, KEY_G)
-	_check(arena.camp == null and not arena.forest_start and arena.maps[0].battle == arena.battle
-		and arena.bodies[0] == BattleStage.STARTS[0] and arena.battle.counts == Vector2i(5, 7)
-		and battle.resurrection_sealed and battle.counts == Vector2i.ZERO,
-		"camp departure transfers the five recruits once into the genuine Map A")
+	_check(arena.camp == null and not arena.forest_start and arena.village is VillageEntrance
+		and arena.battle.counts == Vector2i(5, 9) and battle.resurrection_sealed and battle.counts == Vector2i.ZERO,
+		"camp departure transfers the five recruits once into the village entrance")
+	_kill_enemy_army(arena.battle)
+	arena.battle.counts.y = 0
+	_stage_key(arena, KEY_E)
+	arena.battle.clock += 1.0
+	arena.battle._finish_resurrections()
+	arena.bodies[0] = VillageEntrance.GATE
+	_stage_key(arena, KEY_G)
+	_check(arena.village is VillageA and not arena.village is VillageEntrance
+		and arena.battle.counts == Vector2i(14,20), "entrance forwards fourteen recruits to Village A")
+	_kill_enemy_army(arena.battle)
+	arena.battle.counts.y = 0
+	_stage_key(arena, KEY_E)
+	arena.battle.clock += 1.0
+	arena.battle._finish_resurrections()
+	arena.bodies[0] = VillageA.EXIT_GATE
+	_stage_key(arena, KEY_G)
+	_check(arena.maps[0].battle == arena.battle and arena.battle.counts == Vector2i(34,7),
+		"Village A forwards the expanded army to the genuine Map A")
 	_test_treasure_gate(arena)
 	_stage_key(arena, KEY_R)
 	_check(arena.forest_start and arena.bodies[0] == ForestPath.START
@@ -228,6 +245,7 @@ func _test_forest_start(arena: Node2D) -> void:
 		"a fatal long-range hit alerts a living witness")
 
 func _test_treasure_gate(arena: Node2D) -> void:
+	var army_count: int = arena.battle.counts.x
 	var original_profile: BattleUnlocks = arena.unlocks
 	var profile := BattleUnlocks.new()
 	profile.path = "user://treasure_gate_test_%d.cfg" % Time.get_ticks_usec()
@@ -239,7 +257,7 @@ func _test_treasure_gate(arena: Node2D) -> void:
 	_kill_enemy_army(arena.battle)
 	arena._physics_process(1.0 / 120.0)
 	_stage_key(arena, KEY_G)
-	_check(arena._route_choice == CampaignGates.Kind.TREASURE and arena.battle.counts == Vector2i(5, 0),
+	_check(arena._route_choice == CampaignGates.Kind.TREASURE and arena.battle.counts == Vector2i(army_count, 0),
 		"the treasure gate transfers the legion into a safe room")
 	arena.bodies[0] = BattleStage.link_center(BattleStage.Stage.MAP_A, arena.battle.field)
 	_stage_key(arena, KEY_G)
@@ -250,7 +268,7 @@ func _test_treasure_gate(arena: Node2D) -> void:
 	_check(profile.gold == CampaignGates.TREASURE_GOLD, "the treasure chest only pays out once")
 	arena.bodies[0] = BattleStage.link_center(BattleStage.Stage.MAP_A, arena.battle.field)
 	_stage_key(arena, KEY_G)
-	_check(arena.stage == BattleStage.Stage.MAP_B and arena.field_boss != null and arena.battle.counts == Vector2i(5, 0),
+	_check(arena.stage == BattleStage.Stage.MAP_B and arena.field_boss != null and arena.battle.counts == Vector2i(army_count, 0),
 		"the boss gate transfers the surviving legion and starts the boss encounter")
 	arena.unlocks = original_profile
 	DirAccess.remove_absolute(profile.path)

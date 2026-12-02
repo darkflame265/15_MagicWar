@@ -32,7 +32,7 @@ func _run() -> void:
 	arena._handle_resurrection_input(true, arena.bodies[0])
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
-	arena._enter_village()
+	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
 	var map: BattleStage = arena.village.area
 	var start: Vector2 = arena.bodies[0]
 	check(map.entry_safe_zone.size == Vector2(250,300), "exact preparation zone")

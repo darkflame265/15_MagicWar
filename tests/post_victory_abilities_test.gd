@@ -120,7 +120,7 @@ func _run() -> void:
 	arena._handle_resurrection_input(true, arena.bodies[0])
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
-	arena._enter_village()
+	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
 	check(arena.battle.counts.y == 20 and arena.bullets.count == 0, "forest to village no old bullets")
 	eliminate_enemies()
 	weapons_test("village")
@@ -145,7 +145,7 @@ func _run() -> void:
 	arena._handle_resurrection_input(true, arena.bodies[0])
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
-	arena._enter_village()
+	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
 	eliminate_enemies()
 	arena._handle_resurrection_input(true, arena.bodies[0])
 	arena.battle.clock += 2.0

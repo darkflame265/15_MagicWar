@@ -18,7 +18,7 @@ func _run() -> void:
 	forest.raise_party(arena.bodies[0])
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
-	arena._enter_village()
+	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
 	if not arena._village_active or arena.battle.counts != Vector2i(5,20):
 		printerr("FAIL enter: ", arena.battle.counts)
 		quit(1)

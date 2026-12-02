@@ -4,7 +4,7 @@
 
 Double-click `tools/open_collision_editor.bat`, or run `python tools/collision_editor.py` from the project root. Python, Pillow and Tkinter are required.
 
-- Select one of 11 village sprite types.
+- Select one of 14 village and entrance sprite types.
 - Drag a vertex; click near an edge to insert a vertex; right-click a vertex to remove it.
 - Estimate from alpha offers a **proposal** based on the lower opaque part of the sprite. The slider changes the band depth. Inspect hidden rear corners manually before saving.
 - Save writes only the selected tile of its collision PNG atlas. Reload saved mask discards unsaved changes. The shape is convex and simplified for collision performance; the editor preview and runtime bitmap contour may differ by a few source pixels.
@@ -17,3 +17,5 @@ Double-click `tools/open_collision_editor.bat`, or run `python tools/collision_e
 VillageA extracts normalized convex polygons once using Godot BitMap, simplifies them, and transforms them using the exact sprite draw rect. All repeated assets use the same mask; movement, projectile edges, blink landing and AI routing use that footprint. Keep the atlas dimensions and cell layout consistent when replacing sprites. For other maps/assets, supply their own masks and register them with the same footprint system.
 
 Run `python tools/collision_editor.py --validate` to validate atlas dimensions and nonempty convex cells.
+
+The village entrance adds art/environment/village_entrance/palisade_collision.png, a 1536x512 atlas with three 512px cells: palisade, gate pier and stable rail. The same editor supports these masks. The procedural art bake regenerates the default mask, so preserve reviewed custom masks before rebaking.

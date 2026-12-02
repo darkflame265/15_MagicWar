@@ -31,7 +31,7 @@ func enter_village() -> void:
 	arena._handle_resurrection_input(true, arena.bodies[0])
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
-	arena._enter_village()
+	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
 
 func _run() -> void:
 	arena = load("res://battlefield/arena.tscn").instantiate()

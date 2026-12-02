@@ -34,6 +34,7 @@ var forest_start := false
 const FOREST := preload("res://battlefield/forest_path.gd")
 var forest: ForestPath
 const VILLAGE := preload("res://battlefield/village_a.gd")
+const ENTRANCE := preload("res://battlefield/village_entrance.gd")
 const OCCLUSION := preload("res://battlefield/scenery_occlusion.gd")
 var village: VillageA
 var _village_active := false
@@ -329,7 +330,7 @@ func _input(event: InputEvent) -> void:
 			_interact_with_camp()
 			return
 		if _village_active:
-			if village.ready_to_leave() and bodies[0].distance_squared_to(VILLAGE.EXIT_GATE) <= VILLAGE.REACH ** 2:
+			if village.ready_to_leave() and bodies[0].distance_squared_to(village.exit_point) <= VILLAGE.REACH ** 2:
 				_leave_village()
 			get_viewport().set_input_as_handled()
 			return
@@ -337,7 +338,7 @@ func _input(event: InputEvent) -> void:
 			if bodies[0].distance_squared_to(VILLAGE.FOREST_GATE) <= VILLAGE.REACH ** 2:
 				get_viewport().set_input_as_handled()
 				if forest.recruited:
-					_enter_village()
+					_enter_village_entrance()
 				return
 			if FOREST.at_gateway(bodies[0]):
 				get_viewport().set_input_as_handled()
@@ -927,6 +928,12 @@ func _interact_with_camp() -> void:
 		player_velocity = Vector2.ZERO
 		_open_upgrade_menu()
 	elif camp.at_exit(bodies[0]):
+		if forest_start and _gate_campaign and forest != null and forest.recruited:
+			var refuge_bullets := bullets
+			camp = null
+			_activate_village_from(forest.area, ENTRANCE.new(), ENTRANCE.START)
+			refuge_bullets.queue_free()
+			return
 		if _gate_campaign and _route_choice == CampaignGates.Kind.ALTAR and maps[BattleStage.Stage.MAP_A] != null and maps[BattleStage.Stage.MAP_A].cleared:
 			_depart_altar_forward()
 			return
@@ -979,22 +986,27 @@ func _can_switch_map(index: BattleStage.Stage) -> bool:
 	var map := _active_map()
 	return camp == null and not stress and _playing() and int(index) == int(stage) + 1 and map != null and map.cleared
 
-func _enter_village() -> void:
+func _enter_village_entrance() -> void:
 	if not forest_start or camp != null or not forest.recruited:
 		return
-	var source := forest.area
-	_store_current_battle(source)
-	if village == null:
-		village = VILLAGE.new()
-		village.setup(_new_area())
-	_move_village_army(source, village.area, VILLAGE.ENTRY - Vector2(60, 0))
-	village.area.battle.place_preparation_allies(VILLAGE.ENTRY)
+	_activate_village_from(forest.area, ENTRANCE.new(), ENTRANCE.START)
+
+func _activate_village_from(source: BattleStage, destination: VillageA, entry: Vector2) -> void:
+	if battle == source.battle:
+		_store_current_battle(source)
+	destination.setup(_new_area())
+	_move_village_army(source, destination.area, entry - Vector2(60, 0))
+	destination.area.battle.place_preparation_allies(entry)
+	var previous := village
+	village = destination
 	forest_start = false
 	_village_active = true
 	camera.zoom = Vector2.ONE
 	_zoom_target = 1.0
 	_zoom_elapsed = CAMERA_ZOOM_TIME
-	_activate_area(village.area, VILLAGE.ENTRY, Vector2.RIGHT)
+	_activate_area(village.area, entry, Vector2.RIGHT)
+	if previous != null:
+		previous.area.bullets.queue_free()
 
 func _move_village_army(source: BattleStage, target: BattleStage, entry: Vector2) -> void:
 	var roster := source.battle.send_survivors(entry)
@@ -1008,6 +1020,9 @@ func _move_village_army(source: BattleStage, target: BattleStage, entry: Vector2
 
 func _leave_village() -> void:
 	if not _village_active or not village.ready_to_leave():
+		return
+	if village is VillageEntrance:
+		_activate_village_from(village.area, VILLAGE.new(), VILLAGE.ENTRY)
 		return
 	_store_current_battle(village.area)
 	_village_active = false
@@ -1190,8 +1205,8 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	_blink_camera_elapsed = BLINK_CAMERA_TIME
 	_blink_camera_offset = Vector2.ZERO
 	_set_camera_limits(battle.field)
-	if forest_start and camp == null:
-		_set_camera_limits(FOREST.FIELD.grow(3000.0))
+	if _compact_map_camera():
+		_set_camera_limits(battle.field.grow(3000.0))
 		_fit_forest_camera()
 	else:
 		if forest_start:
@@ -1299,20 +1314,24 @@ func _wall_bounds() -> Rect2:
 func _render_fraction() -> float:
 	return 1.0 if shop_open or get_tree().paused else Engine.get_physics_interpolation_fraction()
 
+func _compact_map_camera() -> bool:
+	return camp == null and (forest_start or (_village_active and village.compact_camera))
+
 func _fit_forest_camera() -> void:
 	var size := get_viewport_rect().size
-	var fit := minf(size.x / FOREST.FIELD.size.x, size.y / FOREST.FIELD.size.y)
+	var bounds := battle.field
+	var fit := minf(size.x / bounds.size.x, size.y / bounds.size.y)
 	camera.zoom = Vector2.ONE * fit
-	camera.position = FOREST.FIELD.get_center()
+	camera.position = bounds.get_center()
 	_zoom_target = fit
 
 func _resize_forest_camera() -> void:
-	if forest_start and camp == null:
+	if _compact_map_camera():
 		_fit_forest_camera()
 		camera.force_update_scroll()
 
 func _camera_zoom_input(event: InputEvent) -> bool:
-	if forest_start and camp == null:
+	if _compact_map_camera():
 		return false
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_HOME:
 		_set_camera_zoom(1.0)
@@ -1346,7 +1365,7 @@ func _advance_camera_zoom(delta: float) -> void:
 func _process(delta: float) -> void:
 	if forest_start and camp == null and forest.recruited:
 		_altar_gate.present(true, battle.clock - forest.recruited_at)
-	if battle != null and not (forest_start and camp == null):
+	if battle != null and not _compact_map_camera():
 		_advance_camera_zoom(delta)
 		_blink_camera_elapsed = minf(_blink_camera_elapsed + delta, BLINK_CAMERA_TIME)
 		var pan_weight := 1.0 - smoothstep(0.0, BLINK_CAMERA_TIME, _blink_camera_elapsed)
@@ -1920,11 +1939,11 @@ func _draw_field() -> void:
 	if _village_active:
 		village.draw_ground(self)
 		var ready := village.ready_to_leave()
-		PassageView.draw_exit(self, _font, VILLAGE.EXIT_GATE, VILLAGE.FIELD.end.x, ready, bodies[0].distance_squared_to(VILLAGE.EXIT_GATE) <= VILLAGE.REACH ** 2, "[G] 왕국군 전장", "마을 전투와 소생 완료 후 열림")
+		PassageView.draw_exit(self, _font, village.exit_point, village.map_field.end.x, ready, bodies[0].distance_squared_to(village.exit_point) <= VILLAGE.REACH ** 2, village.exit_label, "적 전멸 및 소생 완료 후 열림")
 		return
 	if forest_start:
 		forest.draw_arrival(self, barriers.clock)
-		PassageView.draw_exit(self, _font, VILLAGE.FOREST_GATE, FOREST.FIELD.end.x, forest.recruited, bodies[0].distance_squared_to(VILLAGE.FOREST_GATE) <= VILLAGE.REACH ** 2, "[G] 마을 A로 이동", "해골을 소생시키면 열림")
+		PassageView.draw_exit(self, _font, VILLAGE.FOREST_GATE, FOREST.FIELD.end.x, forest.recruited, bodies[0].distance_squared_to(VILLAGE.FOREST_GATE) <= VILLAGE.REACH ** 2, "[G] 마을 입구로 이동", "해골을 소생시키면 열림")
 		if FOREST.at_gateway(bodies[0]):
 			PassageView.draw_altar_prompt(self, _font, FOREST.GATEWAY, FOREST.FIELD.end.x, forest.recruited)
 		return
@@ -2297,7 +2316,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 		if view.intersects(VillageA.prop_rect(item)):
 			var opacity := village.update_prop_alpha(item, actors, get_process_delta_time())
 			village.draw_prop(self, item, opacity)
-			battle.cover.draw_footprint(self, VillageA.prop_footprint(item), player, show_battle_debug, village.prop_occludes(item, player))
+			battle.cover.draw_footprint(self, village.scenery_footprint(item), player, show_battle_debug, village.prop_occludes(item, player))
 		else:
 			village.prop_alpha.erase(item[0])
 		back = front
@@ -2563,7 +2582,7 @@ func _draw_campaign_hud() -> void:
 		Vector2(player_hp, player_target.max_hp), dash_seconds, lightning_field_enabled, _resurrection_available())
 	var stage_text := "숲길" if forest_start else "%d / 2   %s" % [stage + 1, BattleStage.TITLES[stage]]
 	if _village_active:
-		stage_text = "마을 A"
+		stage_text = village.map_title
 	elif _side_room != null and stage == BattleStage.Stage.MAP_A:
 		stage_text = CampaignGates.TITLES[_route_choice]
 	elif _gate_campaign and stage == BattleStage.Stage.MAP_B:
@@ -2611,7 +2630,7 @@ func _campaign_notice() -> String:
 		if not _playing():
 			return "패배  /  [R] 다시 시작"
 		if village.ready_to_leave():
-			return "[G] 왕국군 전장 진입"
+			return village.exit_label
 		if village.can_raise():
 			return "[E] 마을의 쓰러진 유닛 소생"
 		if village.raised:
