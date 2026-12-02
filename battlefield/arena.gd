@@ -34,6 +34,7 @@ var forest_start := false
 const FOREST := preload("res://battlefield/forest_path.gd")
 var forest: ForestPath
 const VILLAGE := preload("res://battlefield/village_a.gd")
+const OCCLUSION := preload("res://battlefield/scenery_occlusion.gd")
 var village: VillageA
 var _village_active := false
 var _gate_campaign := false
@@ -106,6 +107,7 @@ var stress := false
 var benchmark := false
 var show_battle_debug := false
 var _forest_prop_alpha := {}
+var _forest_prop_pixels := {}
 var frame_times := PackedFloat64Array()
 var benchmark_start := 0
 var last_frame := 0
@@ -2285,29 +2287,19 @@ func _draw_graves() -> void:
 
 func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	village.draw_graves(self)
-	var players := PackedVector2Array([player])
-	var allies := PackedVector2Array()
-	var enemies := PackedVector2Array()
-	var preparing := _entry_preparing()
-	for squad in battle.squads:
-		if squad.count <= 0 or preparing:
-			continue
-		for unit in squad.soldiers:
-			if unit.hp <= 0.0 or not unit.active:
-				continue
-			var point := unit.previous.lerp(unit.position, fraction)
-			if squad.team == 0:
-				allies.append(point)
-			else:
-				enemies.append(point)
+	var actors := _scenery_actor_points(player, fraction)
+	var view := _view_bounds().grow(30.0)
 	var back := -INF
 	for item in village.scenery:
 		var front: float = item[0].y
 		if front > back:
 			_draw_village_slice(fraction, player, back, front)
-		var opacity := village.update_prop_alpha(item, players, get_process_delta_time(), allies, enemies, preparing)
-		village.draw_prop(self, item, opacity)
-		battle.cover.draw_footprint(self, VillageA.prop_footprint(item), player, show_battle_debug, village.prop_occludes(item, player))
+		if view.intersects(VillageA.prop_rect(item)):
+			var opacity := village.update_prop_alpha(item, actors, get_process_delta_time())
+			village.draw_prop(self, item, opacity)
+			battle.cover.draw_footprint(self, VillageA.prop_footprint(item), player, show_battle_debug, village.prop_occludes(item, player))
+		else:
+			village.prop_alpha.erase(item[0])
 		back = front
 	_draw_village_slice(fraction, player, back, INF)
 
@@ -2320,10 +2312,9 @@ func _draw_village_slice(fraction: float, player: Vector2, back: float, front: f
 func _scenery_actor_points(player: Vector2, fraction: float) -> PackedVector2Array:
 	var points := PackedVector2Array([player])
 	for squad in battle.squads:
-		if squad.count <= 0:
-			continue
 		for unit in squad.soldiers:
-			if unit.hp > 0.0 and unit.active:
+			# Include visible resurrection animations and living civilian sprites.
+			if unit.hp > 0.0 and (unit.active or unit.undead or squad.role == BattalionBattle.Role.TRAVELER):
 				points.append(unit.previous.lerp(unit.position, fraction))
 	return points
 
@@ -2343,13 +2334,28 @@ func _draw_forest_slice(fraction: float, player: Vector2, back: float, front: fl
 	if FOREST.in_depth_slice(player, back, front):
 		_draw_player(player)
 
+func _forest_prop_image(sprite: Sprite2D) -> Image:
+	if not _forest_prop_pixels.has(sprite.texture):
+		var pixels: Image
+		if sprite.texture is AtlasTexture:
+			var atlas := sprite.texture as AtlasTexture
+			pixels = atlas.atlas.get_image().get_region(Rect2i(atlas.region))
+		else:
+			pixels = sprite.texture.get_image()
+		_forest_prop_pixels[sprite.texture] = pixels
+	return _forest_prop_pixels[sprite.texture]
+
+func _forest_prop_target_alpha(sprite: Sprite2D, actors: PackedVector2Array, depth: float) -> float:
+	var pixels := _forest_prop_image(sprite)
+	return OCCLUSION.target_alpha(actors, depth, sprite.get_rect(), pixels,
+		Rect2i(Vector2i.ZERO, pixels.get_size()), sprite.transform.affine_inverse())
+
 func _draw_forest_prop(sprite: Sprite2D, actors: PackedVector2Array, depth: float) -> void:
-	var hidden := false
-	for point in actors:
-		if point.y < depth and sprite.get_rect().has_point(sprite.transform.affine_inverse() * (point - Vector2(0, 12))):
-			hidden = true
-			break
-	var alpha := move_toward(float(_forest_prop_alpha.get(sprite, 1.0)), 0.38 if hidden else 1.0, get_process_delta_time() * 4.0)
+	if not _view_bounds().grow(30.0).intersects(sprite.transform * sprite.get_rect()):
+		_forest_prop_alpha.erase(sprite)
+		return
+	var target := _forest_prop_target_alpha(sprite, actors, depth)
+	var alpha := OCCLUSION.fade(float(_forest_prop_alpha.get(sprite, OCCLUSION.NORMAL_ALPHA)), target, get_process_delta_time())
 	_forest_prop_alpha[sprite] = alpha
 	draw_set_transform_matrix(sprite.transform)
 	draw_texture_rect(sprite.texture, sprite.get_rect(), false, Color(1.0, 1.0, 1.0, alpha))

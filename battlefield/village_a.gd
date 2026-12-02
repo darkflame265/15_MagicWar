@@ -1,6 +1,8 @@
 class_name VillageA
 extends RefCounted
 
+const OCCLUSION := preload("res://battlefield/scenery_occlusion.gd")
+
 const FIELD := Rect2(0, 0, 1920, 1080)
 const ENTRY := Vector2(170, 610)
 const EXIT_GATE := Vector2(1810, 510)
@@ -106,47 +108,23 @@ static func prop_footprint(item: Array) -> PackedVector2Array:
 		points.append(bounds.position + uv * bounds.size)
 	return points
 
-func prop_occludes(item: Array, point: Vector2) -> bool:
-	if point.y >= item[0].y:
-		return false
-	var bounds := prop_rect(item)
-	var image := building_pixels if item[3] else prop_pixels
-	if image == null:
-		return false
+func _prop_source(item: Array) -> Rect2i:
 	var cell := 640 if item[3] else 256
 	var columns := 3 if item[3] else 4
 	var tile := Vector2i(int(item[1]) % columns, floori(float(item[1]) / columns)) * cell
-	# Test the body and head; do not react to transparent padding or ground shadows.
-	for offset in [Vector2(0,-12), Vector2(0,-22), Vector2(-9,-8), Vector2(9,-8)]:
-		var sample: Vector2 = point + offset
-		if not bounds.has_point(sample):
-			continue
-		var uv := (sample - bounds.position) / bounds.size
-		var pixel := tile + Vector2i(uv * cell)
-		if image.get_pixelv(pixel).a > 0.55:
-			return true
-	return false
+	return Rect2i(tile, Vector2i(cell, cell))
 
-func desired_prop_alpha(item: Array, players: PackedVector2Array, allies: PackedVector2Array, enemies: PackedVector2Array, preparing: bool) -> float:
-	for point in players:
-		if prop_occludes(item, point):
-			return 0.38
-	# Preserve the village appearance while the player is planning.
-	# In combat keep other units visible, without fading scenery as strongly as for the player.
-	if not preparing:
-		for point in allies:
-			if prop_occludes(item, point):
-				return 0.80
-		for point in enemies:
-			if prop_occludes(item, point):
-				return 0.85
-	return 1.0
+func prop_occludes(item: Array, point: Vector2) -> bool:
+	return OCCLUSION.occludes(point, item[0].y, prop_rect(item),
+		building_pixels if item[3] else prop_pixels, _prop_source(item))
 
-func update_prop_alpha(item: Array, players: PackedVector2Array, delta: float, allies := PackedVector2Array(),
-		enemies := PackedVector2Array(), preparing := false) -> float:
-	var target := desired_prop_alpha(item, players, allies, enemies, preparing)
+func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
+	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item),
+		building_pixels if item[3] else prop_pixels, _prop_source(item))
+
+func update_prop_alpha(item: Array, actors: PackedVector2Array, delta: float) -> float:
 	var key: Vector2 = item[0]
-	var alpha := move_toward(float(prop_alpha.get(key, 1.0)), target, delta * 4.0)
+	var alpha := OCCLUSION.fade(float(prop_alpha.get(key, OCCLUSION.NORMAL_ALPHA)), desired_prop_alpha(item, actors), delta)
 	prop_alpha[key] = alpha
 	return alpha
 

@@ -25,6 +25,32 @@ func _run() -> void:
 	arena.set_physics_process(false)
 	arena._reset_forest()
 	var forest_cover: FormationCover = arena.battle.cover
+	for item in [[arena._chopping_tree, ForestPath.TREE_DEPTH], [arena._trade_cart, ForestPath.CART_DEPTH]]:
+		var sprite: Sprite2D = item[0]
+		var depth: float = item[1]
+		var bounds: Rect2 = sprite.transform * sprite.get_rect()
+		var found := Vector2.INF
+		for y in range(floori(bounds.position.y), ceili(minf(bounds.end.y, depth)), 4):
+			for x in range(floori(bounds.position.x), ceili(bounds.end.x), 4):
+				var candidate := Vector2(x,y)
+				if is_equal_approx(arena._forest_prop_target_alpha(sprite,PackedVector2Array([candidate]),depth),0.38):
+					found = candidate
+					break
+			if found.is_finite():
+				break
+		check(found.is_finite(), "forest opaque sprite pixels trigger shared alpha")
+		check(is_equal_approx(arena._forest_prop_target_alpha(sprite,PackedVector2Array([Vector2(bounds.get_center().x,depth+1)]),depth),1.0), "foreground actor never fades forest prop")
+		check(is_equal_approx(arena._forest_prop_target_alpha(sprite,PackedVector2Array(),depth),1.0), "forest prop restores without actors")
+		check(arena._forest_prop_image(sprite) == arena._forest_prop_image(sprite), "forest pixel cache reused")
+	var occlusion := preload("res://battlefield/scenery_occlusion.gd")
+	var pixel_test := Image.create_empty(64,64,false,Image.FORMAT_RGBA8)
+	pixel_test.fill(Color.TRANSPARENT)
+	var sample_bounds := Rect2(0,0,64,64)
+	var sample_region := Rect2i(0,0,64,64)
+	var sample_actors := PackedVector2Array([Vector2(32,48)])
+	check(is_equal_approx(occlusion.target_alpha(sample_actors,64.0,sample_bounds,pixel_test,sample_region),1.0), "transparent padding does not trigger fade")
+	pixel_test.fill(Color.WHITE)
+	check(is_equal_approx(occlusion.target_alpha(sample_actors,64.0,sample_bounds,pixel_test,sample_region),0.38), "opaque pixels trigger fade")
 	check(forest_cover.solid_footprints.size() == 2, "forest cart and trunk footprints")
 	for poly in forest_cover.solid_footprints:
 		var middle := center_of(poly)
@@ -105,16 +131,56 @@ func _run() -> void:
 		check(is_equal_approx(alpha,1.0), "building becomes opaque after actor leaves")
 		var empty := PackedVector2Array()
 		var behind := PackedVector2Array([occluded])
-		check(is_equal_approx(village.desired_prop_alpha(house,empty,empty,behind,true),1.0), "civilian during preparation does not fade building")
-		check(is_equal_approx(village.desired_prop_alpha(house,empty,empty,behind,false),0.85), "enemy during battle fades building to 85 percent")
-		check(is_equal_approx(village.desired_prop_alpha(house,empty,behind,empty,true),1.0), "ally during preparation does not fade building")
-		check(is_equal_approx(village.desired_prop_alpha(house,empty,behind,empty,false),0.80), "ally during battle fades building to 80 percent")
-		check(is_equal_approx(village.desired_prop_alpha(house,behind,behind,behind,true),0.38), "player occlusion has priority during preparation")
-		check(is_equal_approx(village.desired_prop_alpha(house,behind,behind,behind,false),0.38), "player occlusion has priority")
-		alpha = village.update_prop_alpha(house,empty,0.5,empty,behind,false)
-		check(is_equal_approx(alpha,0.85), "enemy alpha interpolation reaches target")
-		alpha = village.update_prop_alpha(house,empty,0.5,empty,behind,true)
-		check(is_equal_approx(alpha,1.0), "preparation restores opaque scenery")
+		var far := Vector2(170,610)
+		var civilian = village.civilians[0].body
+		var ally: BattalionBattle.Soldier
+		for squad in arena.battle.squads:
+			if squad.team == 0:
+				for unit in squad.soldiers:
+					if unit.hp > 0.0:
+						ally = unit
+						break
+			if ally != null:
+				break
+		check(ally != null, "live ally available for unified occlusion")
+		var saved_civilian: Vector2 = civilian.position
+		var saved_civilian_previous: Vector2 = civilian.previous
+		civilian.position = occluded
+		civilian.previous = occluded
+		var preparing_map: BattleStage = village.area
+		var was_started := preparing_map.combat_started
+		preparing_map.combat_started = false
+		check(arena._entry_preparing(), "preparation state for occlusion")
+		check(is_equal_approx(village.desired_prop_alpha(house,arena._scenery_actor_points(far,1.0)),0.38), "civilian in preparation fades to player alpha")
+		preparing_map.combat_started = true
+		check(is_equal_approx(village.desired_prop_alpha(house,arena._scenery_actor_points(far,1.0)),0.38), "enemy in combat fades to player alpha")
+		var hp: float = civilian.hp
+		civilian.hp = 0.0
+		check(not arena._scenery_actor_points(far,1.0).has(occluded), "dead unit excluded from occlusion")
+		civilian.hp = hp
+		civilian.position = saved_civilian
+		civilian.previous = saved_civilian_previous
+		if ally != null:
+			var old: Vector2 = ally.position
+			var prev: Vector2 = ally.previous
+			ally.position = occluded
+			ally.previous = occluded
+			preparing_map.combat_started = false
+			check(is_equal_approx(village.desired_prop_alpha(house,arena._scenery_actor_points(far,1.0)),0.38), "ally in preparation fades to player alpha")
+			preparing_map.combat_started = true
+			check(is_equal_approx(village.desired_prop_alpha(house,arena._scenery_actor_points(far,1.0)),0.38), "ally in combat fades to player alpha")
+			ally.position = old
+			ally.previous = prev
+		preparing_map.combat_started = was_started
+		check(is_equal_approx(village.desired_prop_alpha(house,PackedVector2Array([occluded,occluded,occluded])),0.38), "multiple actors do not stack alpha")
+		check(is_equal_approx(village.desired_prop_alpha(house,empty),1.0), "empty actor set restores full alpha")
+		alpha = village.update_prop_alpha(house,behind,0.0775)
+		check(is_equal_approx(alpha,0.69), "fade progresses smoothly")
+		alpha = village.update_prop_alpha(house,behind,0.0775)
+		check(is_equal_approx(alpha,0.38), "fade reaches shared target")
+		alpha = village.update_prop_alpha(house,empty,0.155)
+		check(is_equal_approx(alpha,1.0), "last actor leaving restores opacity")
+
 	var field: BulletField = arena.bullets
 	field.clear()
 	field.spawn(origin,origin.direction_to(center)*500.0,0,3.0,2.0)
