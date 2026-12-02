@@ -105,6 +105,7 @@ var _font: Font
 var _battle_skill_bar := BattleSkillBar.new()
 var upgrade_menu := UpgradeMenu.new()
 var pause_menu := preload("res://ui/pause/pause_menu.gd").new()
+@onready var _camp_scenery: Node2D = $CampScenery
 
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
@@ -134,6 +135,7 @@ func _ready() -> void:
 	upgrade_menu.arcane_ricochet_changed.connect(_set_arcane_ricochet)
 	upgrade_menu.responsive_flight_changed.connect(_set_responsive_flight)
 	upgrade_menu.lightning_field_changed.connect(_set_lightning_field)
+	upgrade_menu.army_upgrade_requested.connect(_upgrade_army_role)
 	pause_menu.name = "PauseMenu"
 	menu_layer.add_child(pause_menu)
 	pause_menu.resume_requested.connect(_close_pause_menu)
@@ -170,6 +172,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	counter_feedback.stop()
 	stress = use_stress
 	camp = BaseCamp.new() if start_in_camp else null
+	_camp_scenery.visible = camp != null
 	_altar_access_only = start_in_camp
 	battle = null
 	field_boss = null
@@ -197,7 +200,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		if camp != null:
 			battle.setup_camp()
 			camp.army = battle
-			bodies[0] = BaseCamp.START
+			bodies[0] = BaseCamp.ENTRY
 		else:
 			battle.setup(stress, barriers, spells, stage == BattleStage.Stage.MAP_B, true, stage == BattleStage.Stage.MAP_A)
 			battle.pursuit_enabled = not stress
@@ -424,7 +427,7 @@ func _try_lightning_field(center: Vector2) -> bool:
 	return true
 
 func _resurrection_available() -> bool:
-	return battle != null and camp == null and not stress and _playing() and not battle.resurrection_sealed
+	return battle != null and camp == null and not stress and _combat_active() and not battle.resurrection_sealed
 
 func _handle_resurrection_input(pressed: bool, cursor: Vector2) -> void:
 	if pressed:
@@ -607,8 +610,38 @@ func _open_upgrade_menu() -> void:
 	upgrade_menu.flight_inertia = _base_flight_inertia()
 	upgrade_menu.run_xp = floori(_run_xp())
 	upgrade_menu.return_to_camp = camp != null
+	if camp != null:
+		upgrade_menu.active_tab = UpgradeMenu.Tab.ARMY
+		upgrade_menu.army_page = UpgradeMenu.ARMY_OVERVIEW
+	elif upgrade_menu.active_tab == UpgradeMenu.Tab.ARMY:
+		upgrade_menu.active_tab = UpgradeMenu.Tab.WEAPONS
+	_sync_army_menu()
 	upgrade_menu.show()
 	_pause_combat()
+
+func _sync_army_menu() -> void:
+	var army := camp.army if camp != null else battle
+	var map_a := maps[BattleStage.Stage.MAP_A]
+	var map_b := maps[BattleStage.Stage.MAP_B]
+	upgrade_menu.army_location = "Map A에 배치 중" if map_a != null else "베이스 캠프 대기 중"
+	if (camp == null and stage == BattleStage.Stage.MAP_B) or (army == null and map_b != null):
+		army = map_b.battle if map_b != null else army
+		upgrade_menu.army_location = "Map B에 배치 중"
+	var living := PackedInt32Array()
+	living.resize(ArmyFormation.BATTLE_ROLES.size())
+	if army != null:
+		for squad in army.squads:
+			var role := ArmyFormation.BATTLE_ROLES.find(squad.role)
+			if squad.team == 0 and squad.count > 0 and role >= 0 and squad.soldiers[0].undead:
+				living[role] += squad.count
+	upgrade_menu.army_live_by_role = living
+	upgrade_menu.army_profile = unlocks
+	upgrade_menu.queue_redraw()
+
+func _upgrade_army_role(role: int) -> void:
+	if camp != null and upgrade_menu.visible and upgrade_menu.active_tab == UpgradeMenu.Tab.ARMY:
+		unlocks.invest_army_role(role)
+		_sync_army_menu()
 
 func _base_flight_inertia() -> Vector3:
 	var tick := 1.0 / Engine.physics_ticks_per_second
@@ -755,7 +788,7 @@ func _interact_with_camp() -> void:
 			destination = _new_map(BattleStage.Stage.MAP_A, false, false)
 			destination.received_survivors = true
 			destination.deployed_roster = battle.send_survivors(BattleStage.MAP_A_ALLY_START, BaseCamp.ARMY_POST)
-			destination.battle.deploy_survivors(destination.deployed_roster)
+			_deploy_campaign_army(destination)
 			maps[BattleStage.Stage.MAP_A] = destination
 			entry = BattleStage.STARTS[BattleStage.Stage.MAP_A]
 		var camp_bullets := bullets
@@ -772,7 +805,8 @@ func _return_to_camp() -> void:
 	var refuge := _new_area()
 	refuge.battle.setup_camp(false)
 	_set_camera_zoom(maxf(1.0, camera.zoom.x))
-	_activate_area(refuge, BaseCamp.RETURN_ENTRY)
+	_activate_area(refuge, BaseCamp.ENTRY)
+	camp.advance(player_target, barriers)
 
 func _store_current_battle(map: BattleStage) -> void:
 	battle.invalidate_player_aim()
@@ -796,14 +830,22 @@ func _switch_map(index: BattleStage.Stage) -> void:
 	_activate_area(maps[index], BattleStage.arrival(index, maps[index].battle.field, offset_y))
 
 func _transfer_survivors(source: BattleStage, destination: BattleStage) -> void:
-	if not source.cleared or destination.cleared or destination.standalone_allies or destination.received_survivors:
+	if not source.cleared or not _army_transfer_available(destination):
 		return
 	destination.received_survivors = true
 	var entry := BattleStage.arrival(BattleStage.Stage.MAP_B, destination.battle.field, 0.0)
 	destination.deployed_roster = source.battle.send_survivors(entry)
-	destination.battle.deploy_survivors(destination.deployed_roster)
+	_deploy_campaign_army(destination)
+
+func _army_transfer_available(destination: BattleStage) -> bool:
+	return destination == null or not (destination.cleared or destination.standalone_allies or destination.received_survivors)
+
+func _deploy_campaign_army(destination: BattleStage) -> void:
+	destination.deployment_ranks = unlocks.army_ranks.duplicate()
+	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
 func _activate_area(map: BattleStage, inside_point: Vector2) -> void:
+	_camp_scenery.visible = camp != null
 	_cancel_focus()
 	pending_path.clear()
 	# Player deadlines travel with the player. Each battlefield keeps its own frozen clock.
@@ -851,7 +893,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2) -> void:
 	player_target.position = inside_point
 	player_velocity = Vector2.ZERO
 	combat_fx.reset(inside_point)
-	player_pose.settle()
+	player_pose.settle(Vector2.DOWN if camp != null else Vector2.ZERO)
 	damage_numbers.clear()
 	battle.collect_bodies(inside_point, field_boss)
 	_blink_camera_elapsed = BLINK_CAMERA_TIME
@@ -867,7 +909,8 @@ func _restart_current_map() -> void:
 	var replacement := _new_map(stage, previous.standalone_allies, not previous.received_survivors)
 	replacement.received_survivors = previous.received_survivors
 	replacement.deployed_roster = previous.deployed_roster
-	replacement.battle.deploy_survivors(replacement.deployed_roster)
+	replacement.deployment_ranks = previous.deployment_ranks
+	replacement.battle.deploy_survivors(replacement.deployed_roster, replacement.deployment_ranks)
 	maps[stage] = replacement
 	_practice = true
 	rng.seed = 43120 + stage
@@ -877,13 +920,23 @@ func _restart_current_map() -> void:
 
 func _clear_current_map() -> void:
 	var map := maps[stage]
-	if map.cleared:
+	if map.cleared or player_hp <= 0.0:
 		return
 	map.cleared = true
 	map.cleared_at = barriers.clock
+	if _altar_access_only and not _practice:
+		map.army_rewards = unlocks.reward_army_clear(stage, battle.army_participation)
 	if battle.allied_deployed > 0:
 		map.survival_gold = floori(BattleStage.MAX_SURVIVAL_GOLD * float(battle.counts.x) / battle.allied_deployed)
-	battle.finish_battle()
+	var exit_center := Vector2.INF
+	if stage == BattleStage.Stage.MAP_A and _army_transfer_available(maps[BattleStage.Stage.MAP_B]):
+		exit_center = BattleStage.link_center(stage, battle.field)
+	battle.finish_battle(exit_center)
+	var occupied := _spell_occupants()
+	var player := bodies[0]
+	occupied.append(Vector3(player.x, player.y, BODY_RADIUS))
+	map.victory_revived = battle.revive_victory_losses(occupied)
+	battle.heal_victory_survivors()
 	_cancel_focus()
 	pending_path.clear()
 	bullets.clear()
@@ -1184,9 +1237,10 @@ func _advance_battle(delta: float) -> void:
 		_advance_arcane_attack(attack_requested, get_global_mouse_position())
 	else:
 		weapons.volley.cancel_pending()
-	var hits := bullets.advance(delta, barriers, battle.collision_positions, stress, battle.collision_units, battle.field.grow(180), _view_bounds(), battle.collision_radii, player_shield, old_player, _retarget_arcane_bolts, battle.collision_ids)
+	var hits := bullets.advance(delta, barriers, battle.collision_positions, stress, battle.collision_units, battle.field.grow(180), _view_bounds(), battle.collision_radii, player_shield, old_player, _retarget_arcane_bolts, battle.collision_ids, battle.collision_defensive_contributions)
 	if stress:
 		return
+	battle.army_participation |= bullets.army_participation
 	battle.wards.observe_impacts(bullets.impacts, battle.collision_units, barriers.clock, delta)
 	var focused := weapons.growth.evolution == BattleGrowth.Card.FOCUSED_BARRAGE
 	for impact in range(0, bullets.impacts.size(), 6):
@@ -1454,14 +1508,14 @@ func _stress_volley() -> void:
 		bullets.spawn(center + offset, Vector2(-1200, 0), 1, 0.8, 1.0)
 	boss_fire_at = barriers.clock + 1.25
 
-func _draw() -> void:
+func _draw_field() -> void:
 	if encounter != null or tactics != null:
 		draw_rect(get_viewport_rect(), Color("#101624"))
 	var field := _wall_bounds()
 	if battle != null:
 		draw_rect(_view_bounds(), Color("#101624"))
 	draw_rect(field, Color("#151f30"))
-	if battle != null and camp == null:
+	if battle != null:
 		var center := field.get_center()
 		var lane_offsets := [0.0] if battle.field == BattleStage.MAP_A_FIELD else [-430.0, 0.0, 430.0]
 		for offset: float in lane_offsets:
@@ -1471,18 +1525,22 @@ func _draw() -> void:
 		draw_line(Vector2(x, field.position.y), Vector2(x, field.end.y), Color("#1d2a40"))
 	for y in range(160, int(field.end.y), 80):
 		draw_line(Vector2(field.position.x, y), Vector2(field.end.x, y), Color("#1d2a40"))
-	if camp != null:
-		camp.draw(self, _font, old_player.lerp(bodies[0], _render_fraction()), barriers.clock, maps[BattleStage.Stage.MAP_A] != null)
-	elif battle != null and not stress:
+	if battle != null and not stress:
 		BattleStage.draw_link(self, _font, stage, field)
 		if stage == BattleStage.Stage.MAP_A:
 			BaseCamp.draw_map_a_exit(self, _font, bodies[0])
 	draw_rect(field, Color("#314764"), false, 2.0)
+
+func _draw() -> void:
+	var fraction := _render_fraction()
+	var player := old_player.lerp(bodies[0], fraction)
+	if camp != null:
+		camp.draw(self, _font, player, barriers.clock, maps[BattleStage.Stage.MAP_A] != null)
+	else:
+		_draw_field()
 	for wall in barriers.walls:
 		if wall.terrain:
 			_draw_wall(wall)
-	var fraction := _render_fraction()
-	var player := old_player.lerp(bodies[0], fraction)
 	var boss := old_boss.lerp(bodies[1], fraction)
 	player_shield.draw(self, player, CombatEffects.now())
 	if tactics != null:
@@ -1490,7 +1548,7 @@ func _draw() -> void:
 	elif encounter != null:
 		_draw_encounter()
 	elif camp != null:
-		camp.draw_army(self, CombatEffects.now())
+		camp.draw_army(self)
 	elif battle != null:
 		_draw_graves()
 		var soldier := _inspected_target as BattalionBattle.Soldier
@@ -1723,7 +1781,7 @@ func _draw_graves() -> void:
 		selected = _resurrection_plan(cursor)
 	var view := _view_bounds().grow(30.0)
 	for squad in battle.squads:
-		if squad.team != 0 or squad.role != BattalionBattle.Role.SKELETON:
+		if squad.team != 0:
 			continue
 		for soldier in squad.soldiers:
 			if view.has_point(soldier.position) and battle.has_grave(soldier):
@@ -1737,25 +1795,49 @@ func _draw_battalions(fraction: float, player: Vector2) -> void:
 	var view := _view_bounds().grow(30)
 	var health_bars: Array[BattalionBattle.Soldier] = []
 	var warning_lines: Array[BattalionBattle.Soldier] = []
+	var giants: Array[BattalionBattle.Squad] = []
 	for squad in battle.squads:
-		if squad.count == 0 and squad.role != BattalionBattle.Role.SKELETON:
+		if squad.role == BattalionBattle.Role.GIANT_SKELETON:
+			giants.append(squad)
+	var draw_order := battle.squads
+	if not giants.is_empty():
+		draw_order = giants
+		for squad in battle.squads:
+			if squad.role != BattalionBattle.Role.GIANT_SKELETON:
+				draw_order.append(squad)
+	for squad in draw_order:
+		if squad.count == 0 and not BattalionBattle.is_skeleton_melee(squad.role):
 			continue
 		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
 		if squad.state == BattalionBattle.State.AIM and squad.player_aim == null:
 			draw_dashed_line(squad.center, squad.aiming_at, Color(color, 0.35), 2.0, 12.0)
+		var giant := squad.role == BattalionBattle.Role.GIANT_SKELETON
+		var draw_bounds := view.grow(GiantSkeletonPose.CULL_MARGIN) if giant else view
 		for soldier in squad.soldiers:
 			if soldier.hp <= 0.0:
-				if soldier.skeleton != null and soldier.active and view.has_point(soldier.position):
-					SkeletonPose.draw_death(self, soldier, battle.clock - soldier.last_damage_at)
+				if soldier.skeleton != null and soldier.active and draw_bounds.has_point(soldier.position):
+					var age := battle.clock - soldier.last_damage_at
+					if giant:
+						GiantSkeletonPose.draw_death(self, soldier, age)
+					else:
+						SkeletonPose.draw_death(self, soldier, age)
 				continue
 			var point := soldier.previous.lerp(soldier.position, fraction)
-			if not view.has_point(point):
+			if not draw_bounds.has_point(point):
 				continue
-			if not soldier.active and soldier.skeleton != null:
-				SkeletonPose.draw_rise(self, soldier, point, battle.clock)
+			if not soldier.active and soldier.undead:
+				if giant:
+					GiantSkeletonPose.draw_rise(self, soldier, point, battle.clock)
+				elif soldier.skeleton != null:
+					SkeletonPose.draw_rise(self, soldier, point, battle.clock)
+				else:
+					ResurrectionFx.draw_rise(self, point, clampf(1.0 - (soldier.rise_until - battle.clock) / SkeletonInfantry.RISE_TIME, 0.0, 1.0))
 				continue
 			if squad.team == 0 and player_shield.protects(player, point):
 				PlayerShield.draw_protected(self, point)
+			if soldier.victory_healed_at > battle.clock - ResurrectionFx.RECOVERY_DURATION:
+				var foot := point + Vector2(0, GiantSkeletonPose.FOOT_OFFSET if giant else 10.0)
+				ResurrectionFx.draw_recovery(self, foot, soldier.hit_radius, battle.clock - soldier.victory_healed_at)
 			TroopPose.draw(self, squad, soldier, point, color, battle.clock, now, not stress)
 			if soldier.slowed_until > battle.clock:
 				_draw_slow_mark(point, soldier, battle.clock)
@@ -1766,10 +1848,11 @@ func _draw_battalions(fraction: float, player: Vector2) -> void:
 		if squad.role == BattalionBattle.Role.CLERIC:
 			TroopPose.draw_heal(self, squad, fraction, battle.clock, now, not stress)
 	for soldier in health_bars:
-		var knight := battle.squads[soldier.squad_index].role == BattalionBattle.Role.KNIGHT
+		var knight := soldier.field_role == BattalionBattle.Role.KNIGHT
+		var giant := soldier.field_role == BattalionBattle.Role.GIANT_SKELETON
 		var point := soldier.previous.lerp(soldier.position, fraction)
-		var offset := Vector2(0, 38.0 if knight else 19.0)
-		var size := Vector2(40, 4) if knight else Vector2(23, 3.5)
+		var offset := GiantSkeletonPose.HEALTH_OFFSET if giant else Vector2(0, 38.0 if knight else 19.0)
+		var size := GiantSkeletonPose.HEALTH_SIZE if giant else (Vector2(40, 4) if knight else Vector2(23, 3.5))
 		var ink := BattalionBattle.ALLY_COLOR if soldier.team == 0 else BattalionBattle.ENEMY_COLOR
 		CombatHealthView.draw(self, soldier, point + offset, size, ink, battle.clock)
 	if not warning_lines.is_empty():
@@ -1936,13 +2019,21 @@ func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -
 	hud.draw_string(_font, origin + Vector2(14.0, 24.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(ink, opacity))
 
 func _campaign_notice() -> String:
+	var map := maps[stage]
+	var labels := PackedStringArray()
+	if map.army_rewards != 0 and barriers.clock - map.cleared_at < HUD_CLEAR_NOTICE_TIME:
+		for role in ArmyFormation.ROLE_NAMES.size():
+			if (map.army_rewards & (1 << role)) != 0:
+				labels.append(ArmyFormation.SHORT_NAMES[role])
+	var rewards := "   /   %s 숙련도 +%d" % [", ".join(labels), BattleUnlocks.ARMY_CLEAR_XP] if not labels.is_empty() else ""
+	if map.victory_revived > 0 and barriers.clock - map.cleared_at < HUD_CLEAR_NOTICE_TIME:
+		rewards += "   /   아군 %d기 부활" % map.victory_revived
 	if _run_won() or not _playing():
 		var status := "VICTORY" if player_hp > 0.0 else "DEFEAT"
 		var hint := "F7  PRACTICE MAP B  /  R  NEW RUN" if _practice else "G  FIELD ARSENAL  /  R  NEW RUN"
-		return "%s   /   %s" % [status, hint]
-	var map := maps[stage]
+		return "%s   /   %s%s" % [status, hint, rewards]
 	if map.cleared and barriers.clock - map.cleared_at < HUD_CLEAR_NOTICE_TIME:
-		return "MAP CLEARED" if _practice else "MAP CLEARED   /   SURVIVORS +%d GOLD" % map.survival_gold
+		return "MAP CLEARED%s" % rewards if _practice else "MAP CLEARED   /   SURVIVORS +%d GOLD%s" % [map.survival_gold, rewards]
 	if field_boss != null and field_boss.hp > 0.0 and not field_boss.active:
 		return "VANGUARD IN %ds" % maxi(0, ceili(field_boss.arrives_at - barriers.clock))
 	return ""
@@ -2025,8 +2116,12 @@ func _troop_status_label(soldier: BattalionBattle.Soldier) -> String:
 	var role := battle.squads[soldier.squad_index].role
 	if role == BattalionBattle.Role.SENTRY:
 		return "Rear Guard"
+	if role == BattalionBattle.Role.SHIELD and soldier.undead:
+		return ArmyFormation.ROLE_NAMES[ArmyFormation.SHIELD]
 	if role == BattalionBattle.Role.SKELETON:
 		return "Skeleton Infantry"
+	if role == BattalionBattle.Role.GIANT_SKELETON:
+		return ArmyFormation.ROLE_NAMES[ArmyFormation.GIANT]
 	if role == BattalionBattle.Role.CLERIC and soldier.heal_ready > battle.clock:
 		return "Heal ready in %.1fs" % maxf(0.1, soldier.heal_ready - battle.clock)
 	if role != BattalionBattle.Role.MAGE:

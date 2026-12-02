@@ -1,0 +1,315 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Texture2D" path="res://art/environment/base_camp/village_ground.webp" id="1_ground"]
+[ext_resource type="Texture2D" path="res://art/environment/base_camp/village_ruins.webp" id="2_ruins"]
+[ext_resource type="Texture2D" path="res://art/environment/base_camp/recovery_altar.webp" id="3_altar"]
+
+[sub_resource type="Gradient" id="Gradient_shadow"]
+colors = PackedColorArray(0.0627451, 0.0666667, 0.0901961, 0.76, 0.0627451, 0.0666667, 0.0901961, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_shadow"]
+gradient = SubResource("Gradient_shadow")
+width = 128
+height = 128
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_cottage"]
+atlas = ExtResource("2_ruins")
+region = Rect2(18, 39, 390, 363)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_stone_house"]
+atlas = ExtResource("2_ruins")
+region = Rect2(434, 101, 387, 283)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_workshop"]
+atlas = ExtResource("2_ruins")
+region = Rect2(849, 52, 391, 341)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_wall"]
+atlas = ExtResource("2_ruins")
+region = Rect2(14, 565, 392, 175)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_cart"]
+atlas = ExtResource("2_ruins")
+region = Rect2(446, 496, 361, 282)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_jars"]
+atlas = ExtResource("2_ruins")
+region = Rect2(893, 517, 299, 244)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_timber"]
+atlas = ExtResource("2_ruins")
+region = Rect2(23, 931, 377, 259)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rubble"]
+atlas = ExtResource("2_ruins")
+region = Rect2(436, 936, 381, 246)
+filter_clip = true
+
+[node name="CampScenery" type="Node2D"]
+texture_filter = 4
+
+[node name="OuterGround" type="Polygon2D" parent="."]
+color = Color(0.105882, 0.113725, 0.145098, 1)
+polygon = PackedVector2Array(-1920, -1080, 3840, -1080, 3840, 2160, -1920, 2160)
+
+[node name="VillageGround" type="Sprite2D" parent="."]
+scale = Vector2(1.14832536, 1.20535714)
+texture = ExtResource("1_ground")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 0, 1672, 896)
+
+[node name="ContactShadows" type="Node2D" parent="."]
+
+[node name="NorthWestHouse" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(290, 295.40)
+scale = Vector2(3.23395, 0.89844)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="NorthHouse" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(665, 226.40)
+scale = Vector2(2.76645, 0.89844)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="NorthEastWorkshop" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(1200, 294.40)
+scale = Vector2(3.05591, 0.89844)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="EastHouse" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(1658, 297.40)
+scale = Vector2(3.13530, 0.89844)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="SouthWestWorkshop" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(180, 1009.40)
+scale = Vector2(2.83231, 0.89844)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="SouthEastHouse" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(1743, 1012.40)
+scale = Vector2(2.86223, 0.89844)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="WestBackWall" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(89, 359.40)
+scale = Vector2(2.27911, 0.47537)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="WestWall" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(329, 391.11)
+scale = Vector2(2.16702, 0.45199)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="EastWall" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(1715, 389.72)
+scale = Vector2(2.54065, 0.52992)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="SouthWestWall" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(357, 792.96)
+scale = Vector2(2.50329, 0.52213)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="SouthEastWall" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(1560, 827.76)
+scale = Vector2(2.69010, 0.56109)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="WestCart" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(489, 674.73)
+scale = Vector2(1.27309, 0.46464)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="WorkshopCart" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(1343, 399.66)
+scale = Vector2(1.10105, 0.40185)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="Altar" type="Sprite2D" parent="ContactShadows"]
+position = Vector2(960, 563.60)
+scale = Vector2(1.62500, 0.66406)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="Ruins" type="Node2D" parent="."]
+
+[node name="NorthHouse" type="Sprite2D" parent="Ruins"]
+position = Vector2(665, 254)
+scale = Vector2(0.75, 0.75)
+texture = SubResource("AtlasTexture_stone_house")
+offset = Vector2(0, -141.5)
+
+[node name="CottageJars" type="Sprite2D" parent="Ruins"]
+position = Vector2(443, 316)
+scale = Vector2(0.21, 0.21)
+texture = SubResource("AtlasTexture_jars")
+offset = Vector2(0, -122)
+
+[node name="NorthTimber" type="Sprite2D" parent="Ruins"]
+position = Vector2(802, 318)
+scale = Vector2(0.24, 0.24)
+texture = SubResource("AtlasTexture_timber")
+offset = Vector2(0, -129.5)
+
+[node name="NorthEastWorkshop" type="Sprite2D" parent="Ruins"]
+position = Vector2(1200, 322)
+scale = Vector2(0.82, 0.82)
+texture = SubResource("AtlasTexture_workshop")
+offset = Vector2(0, -170.5)
+
+[node name="NorthWestHouse" type="Sprite2D" parent="Ruins"]
+position = Vector2(290, 323)
+scale = Vector2(0.87, 0.87)
+texture = SubResource("AtlasTexture_cottage")
+offset = Vector2(0, -181.5)
+
+[node name="EastHouse" type="Sprite2D" parent="Ruins"]
+modulate = Color(0.87, 0.86, 0.87, 1)
+position = Vector2(1658, 325)
+scale = Vector2(0.85, 0.85)
+texture = SubResource("AtlasTexture_stone_house")
+offset = Vector2(0, -141.5)
+flip_h = true
+
+[node name="WorkshopJars" type="Sprite2D" parent="Ruins"]
+position = Vector2(1400, 333)
+scale = Vector2(0.2, 0.2)
+texture = SubResource("AtlasTexture_jars")
+offset = Vector2(0, -122)
+
+[node name="NorthRubble" type="Sprite2D" parent="Ruins"]
+position = Vector2(553, 356)
+scale = Vector2(0.24, 0.24)
+texture = SubResource("AtlasTexture_rubble")
+offset = Vector2(0, -123)
+
+[node name="WestBackWall" type="Sprite2D" parent="Ruins"]
+position = Vector2(89, 374)
+scale = Vector2(0.61, 0.61)
+texture = SubResource("AtlasTexture_wall")
+offset = Vector2(0, -87.5)
+
+[node name="EastTimber" type="Sprite2D" parent="Ruins"]
+position = Vector2(1840, 381)
+scale = Vector2(0.26, 0.26)
+texture = SubResource("AtlasTexture_timber")
+offset = Vector2(0, -129.5)
+
+[node name="EastRubble" type="Sprite2D" parent="Ruins"]
+position = Vector2(1559, 387)
+scale = Vector2(0.24, 0.24)
+texture = SubResource("AtlasTexture_rubble")
+offset = Vector2(0, -123)
+
+[node name="WestWall" type="Sprite2D" parent="Ruins"]
+position = Vector2(329, 405)
+scale = Vector2(0.58, 0.58)
+texture = SubResource("AtlasTexture_wall")
+offset = Vector2(0, -87.5)
+
+[node name="EastWall" type="Sprite2D" parent="Ruins"]
+position = Vector2(1715, 406)
+scale = Vector2(0.68, 0.68)
+texture = SubResource("AtlasTexture_wall")
+offset = Vector2(0, -87.5)
+
+[node name="WorkshopCart" type="Sprite2D" parent="Ruins"]
+position = Vector2(1343, 412)
+scale = Vector2(0.32, 0.32)
+texture = SubResource("AtlasTexture_cart")
+offset = Vector2(0, -141)
+
+[node name="WestTimber" type="Sprite2D" parent="Ruins"]
+position = Vector2(210, 425)
+scale = Vector2(0.28, 0.28)
+texture = SubResource("AtlasTexture_timber")
+offset = Vector2(0, -129.5)
+
+[node name="WestRubble" type="Sprite2D" parent="Ruins"]
+position = Vector2(227, 671)
+scale = Vector2(0.22, 0.22)
+texture = SubResource("AtlasTexture_rubble")
+offset = Vector2(0, -123)
+
+[node name="WestCart" type="Sprite2D" parent="Ruins"]
+position = Vector2(489, 689)
+scale = Vector2(0.37, 0.37)
+texture = SubResource("AtlasTexture_cart")
+offset = Vector2(0, -141)
+
+[node name="SouthWestWall" type="Sprite2D" parent="Ruins"]
+position = Vector2(357, 809)
+scale = Vector2(0.67, 0.67)
+texture = SubResource("AtlasTexture_wall")
+offset = Vector2(0, -87.5)
+
+[node name="SouthEastWall" type="Sprite2D" parent="Ruins"]
+position = Vector2(1560, 845)
+scale = Vector2(0.72, 0.72)
+texture = SubResource("AtlasTexture_wall")
+offset = Vector2(0, -87.5)
+
+[node name="YardRubble" type="Sprite2D" parent="Ruins"]
+position = Vector2(1262, 873)
+scale = Vector2(0.24, 0.24)
+texture = SubResource("AtlasTexture_rubble")
+offset = Vector2(0, -123)
+
+[node name="SouthRubble" type="Sprite2D" parent="Ruins"]
+position = Vector2(455, 937)
+scale = Vector2(0.31, 0.31)
+texture = SubResource("AtlasTexture_rubble")
+offset = Vector2(0, -123)
+
+[node name="SouthJars" type="Sprite2D" parent="Ruins"]
+position = Vector2(1600, 1025)
+scale = Vector2(0.25, 0.25)
+texture = SubResource("AtlasTexture_jars")
+offset = Vector2(0, -122)
+
+[node name="SoutheastRubble" type="Sprite2D" parent="Ruins"]
+position = Vector2(1375, 1026)
+scale = Vector2(0.31, 0.31)
+texture = SubResource("AtlasTexture_rubble")
+offset = Vector2(0, -123)
+
+[node name="SouthTimber" type="Sprite2D" parent="Ruins"]
+position = Vector2(357, 1033)
+scale = Vector2(0.33, 0.33)
+texture = SubResource("AtlasTexture_timber")
+offset = Vector2(0, -129.5)
+
+[node name="SouthWestWorkshop" type="Sprite2D" parent="Ruins"]
+modulate = Color(0.91, 0.9, 0.92, 1)
+position = Vector2(180, 1037)
+scale = Vector2(0.76, 0.76)
+texture = SubResource("AtlasTexture_workshop")
+offset = Vector2(0, -170.5)
+flip_h = true
+
+[node name="SouthEastHouse" type="Sprite2D" parent="Ruins"]
+modulate = Color(0.93, 0.91, 0.93, 1)
+position = Vector2(1743, 1040)
+scale = Vector2(0.77, 0.77)
+texture = SubResource("AtlasTexture_cottage")
+offset = Vector2(0, -181.5)
+flip_h = true
+
+[node name="RecoveryAltar" type="Sprite2D" parent="."]
+position = Vector2(960, 590)
+scale = Vector2(0.152, 0.152)
+texture = ExtResource("3_altar")
+offset = Vector2(0, -573)
+region_enabled = true
+region_filter_clip_enabled = true
+region_rect = Rect2(162, 13, 988, 1146)

@@ -12,6 +12,9 @@ const FALLBACK_REVIEW := 1.5
 const FALLBACK_RESET_REACH := 400.0
 const SUPPORT_REACH := 230.0
 const CLERIC_ESCORT_GAP := 135.0
+const MOTION_FACING_SPEED := 22.0
+const FACING_STEP := PI / 4.0
+const FACING_TURN_DOT := cos(FACING_STEP * 0.5 + 0.08)
 
 var active := false
 var pursue_lone_player := false
@@ -103,13 +106,36 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 	if retreat_fire:
 		speed *= RETREAT_FIRE_SPEED_FACTOR
 	battle._steer_soldier(unit, goal, speed, delta, Vector2.ZERO if escaping or charge or retreat_fire else unit.push * 2.5)
-	if unit.velocity.length_squared() > 22.0 ** 2:
+	if unit.velocity.length_squared() > MOTION_FACING_SPEED ** 2:
 		unit.pursuit_heading = unit.velocity.normalized()
-	if _ranged(unit) and target != null and target.can_be_targeted_by(unit.team):
+	var ranged := _ranged(unit)
+	var has_target := ranged and target != null and target.can_be_targeted_by(unit.team)
+	if has_target:
 		var lead := target == battle.player_target or target == _fallback_player
 		battle.advance_mobile_fire(order, unit, target.position, _reach(unit), bullets, lead)
 	else:
 		SoldierFire.cancel_mobile(unit)
+	if ranged:
+		update_ranged_facing(unit, target if has_target else null, battle.clock)
+
+static func update_ranged_facing(unit: BattalionBattle.Soldier, target: CombatTarget, clock: float) -> void:
+	var heading := Vector2.ZERO
+	var acting := true
+	if not unit.ward_points.is_empty():
+		heading = unit.position.direction_to(unit.ward_points[unit.ward_points.size() >> 1])
+	elif unit.mobile_warning != null or clock < unit.shot_flash_until:
+		heading = unit.attack_direction
+	else:
+		acting = false
+		if target != null:
+			heading = unit.position.direction_to(target.position)
+		if heading == Vector2.ZERO and unit.velocity.length_squared() > MOTION_FACING_SPEED ** 2:
+			heading = unit.velocity.normalized()
+	if heading == Vector2.ZERO:
+		return
+	if acting or unit.ranged_facing.dot(heading) < FACING_TURN_DOT:
+		var sector_angle := roundf(heading.angle() / FACING_STEP) * FACING_STEP
+		unit.ranged_facing = Vector2.from_angle(sector_angle)
 
 func _choose_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> CombatTarget:
 	var player := battle.player_target if battle.player_target != null else _fallback_player

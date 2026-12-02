@@ -20,14 +20,23 @@ const INTERCEPT_COHORT_REACH := 210.0
 const INTERCEPT_DETOUR_LIMIT := 85.0
 const SCREEN_REACH := 150.0
 
+var speed := SPEED
+var hand_reach := HAND_REACH
+var windup_time := WINDUP
+var recovery_time := FOLLOW_THROUGH
+var attack_interval := ATTACK_INTERVAL
+var contact_dot := CONTACT_DOT
+var lunge_time := LUNGE_TIME
+var spacing := 34.0
+
 var facing := Vector2.RIGHT
-var rise_until := -INF
 var swing_at := -INF
 var ready_at := 0.0
 var strike_until := -INF
 var _target: WeakRef
 var _next_plan := 0.0
 var _goal := Vector2.INF
+var _route := PackedVector2Array()
 var _travel := FormationCover.Travel.new()
 var _lunging := false
 
@@ -35,10 +44,10 @@ static func emit_close_pressure(safety: RearSafety, clock: float, unit: Battalio
 	if not unit.can_be_targeted_by(1 - unit.team) or clock < maxf(unit.stun_until, unit.blink_until):
 		return
 	var projected := unit.position + unit.velocity * RearSafety.LOOKAHEAD
-	safety.add_pressure(unit, unit.position, projected, unit.hit_radius + HAND_REACH + 46.0)
+	safety.add_pressure(unit, unit.position, projected, unit.hit_radius + unit.skeleton.hand_reach + 46.0)
 	if unit.skeleton.swing_at != -INF:
-		var contact_reach := unit.hit_radius + HAND_REACH + BattalionBattle.INFANTRY_HIT_RADIUS
-		safety.add_pressure(unit, unit.position, unit.position + unit.skeleton.facing * HAND_REACH, contact_reach, true)
+		var contact_reach := unit.hit_radius + unit.skeleton.hand_reach + BattalionBattle.INFANTRY_HIT_RADIUS
+		safety.add_pressure(unit, unit.position, unit.position + unit.skeleton.facing * unit.skeleton.hand_reach, contact_reach, true)
 
 func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: float) -> void:
 	if unit.hp <= 0.0 or not unit.active:
@@ -46,35 +55,26 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 	unit.previous = unit.position
 	var clock := battle.clock
 	if clock < maxf(unit.stun_until, unit.blink_until):
-		swing_at = -INF
-		strike_until = -INF
-		_lunging = false
+		interrupt_attack()
 		unit.velocity = Vector2.ZERO
 		return
 
 	var target := _target.get_ref() as CombatTarget if _target != null else null
 	if swing_at != -INF:
 		if clock < swing_at:
-			if _lunging and target != null and target.can_be_targeted_by(unit.team) and swing_at - clock > WINDUP - LUNGE_TIME:
+			if _lunging and target != null and target.can_be_targeted_by(unit.team) and swing_at - clock > windup_time - lunge_time:
 				var offset := target.position - unit.position
-				if facing.dot(offset.normalized()) >= CONTACT_DOT and offset.length() > unit.hit_radius + target.hit_radius - 5.0:
-					battle._steer_soldier(unit, target.position, SPEED, delta)
+				if facing.dot(offset.normalized()) >= contact_dot and offset.length() > unit.hit_radius + target.hit_radius - 5.0:
+					battle._steer_soldier(unit, target.position, speed, delta)
 					return
 				_lunging = false
 			_stop(unit)
 			return
 		_stop(unit)
-		if target != null and target.can_be_targeted_by(unit.team):
-			var axis := unit.position.direction_to(target.position)
-			if axis == Vector2.ZERO:
-				axis = facing
-			if facing.dot(axis) >= CONTACT_DOT and _can_touch(battle, unit, target):
-				var point := target.position - axis * target.hit_radius
-				var blocked := BattleMelee.is_guarding(battle, target, axis)
-				BattleMelee.apply_contact(battle, unit, target, POWER, point, axis, blocked)
+		_resolve_swing(battle, unit, target)
 		swing_at = -INF
 		_lunging = false
-		strike_until = clock + FOLLOW_THROUGH
+		strike_until = clock + recovery_time
 		return
 	if clock < strike_until:
 		return
@@ -92,10 +92,10 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 		var aim := unit.position.direction_to(target.position)
 		var fleeing_speed := _fleeing_speed(target, aim)
 		if fleeing_speed >= MIN_FLEE_SPEED:
-			var closing_speed := clampf(unit.velocity.dot(aim), 0.0, SPEED)
-			var projected_gap := unit.position.distance_to(target.position) + fleeing_speed * WINDUP - closing_speed * LUNGE_TIME
+			var closing_speed := clampf(unit.velocity.dot(aim), 0.0, speed)
+			var projected_gap := unit.position.distance_to(target.position) + fleeing_speed * windup_time - closing_speed * lunge_time
 			if clock < ready_at or projected_gap > _contact_reach(unit, target):
-				battle._steer_soldier(unit, target.position - aim * (unit.hit_radius + target.hit_radius - 6.0), SPEED, delta)
+				battle._steer_soldier(unit, target.position - aim * (unit.hit_radius + target.hit_radius - 6.0), speed, delta)
 				return
 			_lunging = true
 		else:
@@ -103,11 +103,11 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 		if aim != Vector2.ZERO:
 			facing = aim
 		if clock >= ready_at:
-			swing_at = clock + WINDUP
-			ready_at = clock + ATTACK_INTERVAL
+			swing_at = clock + windup_time
+			ready_at = clock + attack_interval
 		return
 
-	var waypoint := battle.cover.walk_target(unit.position, _goal, _travel.avoid_point(clock))
+	var waypoint := _waypoint(battle, unit, clock)
 	if _travel.advance(unit.position, waypoint, clock, 11.0):
 		_next_plan = clock
 	var separation := Vector2.ZERO
@@ -115,11 +115,33 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 		if ally == unit or ally.hp <= 0.0:
 			continue
 		var gap := unit.position.distance_to(ally.position)
-		if gap > 0.0 and gap < 34.0:
-			separation += ally.position.direction_to(unit.position) * ((34.0 - gap) * 5.0)
-	battle._steer_soldier(unit, waypoint, SPEED, delta, separation.limit_length(62.0))
+		if gap > 0.0 and gap < spacing:
+			separation += ally.position.direction_to(unit.position) * ((spacing - gap) * 5.0)
+	battle._steer_soldier(unit, waypoint, speed, delta, separation.limit_length(62.0))
 	if unit.velocity.length_squared() > 30.0 ** 2:
 		facing = unit.velocity.normalized()
+
+func interrupt_attack() -> void:
+	swing_at = -INF
+	strike_until = -INF
+	_lunging = false
+
+func _waypoint(battle: BattalionBattle, unit: BattalionBattle.Soldier, clock: float) -> Vector2:
+	return battle.cover.walk_target(unit.position, _goal, _travel.avoid_point(clock))
+
+func _resolve_swing(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget) -> void:
+	_strike_in_reach(battle, unit, target, POWER + unit.army_rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.WEAK]))
+
+func _strike_in_reach(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget, damage: float) -> void:
+	if target == null or not target.can_be_targeted_by(unit.team):
+		return
+	var axis := unit.position.direction_to(target.position)
+	if axis == Vector2.ZERO:
+		axis = facing
+	if facing.dot(axis) < contact_dot or not _can_touch(battle, unit, target):
+		return
+	var point := target.position - axis * target.hit_radius
+	BattleMelee.apply_contact(battle, unit, target, damage, point, axis, BattleMelee.is_guarding(battle, target, axis))
 
 func _choose_target(unit: BattalionBattle.Soldier, enemies: Array[CombatTarget]) -> CombatTarget:
 	var best: CombatTarget
@@ -132,7 +154,7 @@ func _choose_target(unit: BattalionBattle.Soldier, enemies: Array[CombatTarget])
 	return best
 
 func _approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget, enemies: Array[CombatTarget]) -> Vector2:
-	var radius := unit.hit_radius + target.hit_radius + HAND_REACH * 0.5
+	var radius := unit.hit_radius + target.hit_radius + hand_reach * 0.5
 	var outward := target.position.direction_to(unit.position)
 	if outward == Vector2.ZERO:
 		outward = -facing
@@ -202,7 +224,7 @@ func _fleeing_speed(target: CombatTarget, direction: Vector2) -> float:
 	return soldier.velocity.dot(direction) if soldier != null else 0.0
 
 func _contact_reach(attacker: CombatTarget, target: CombatTarget) -> float:
-	return attacker.hit_radius + target.hit_radius + HAND_REACH
+	return attacker.hit_radius + target.hit_radius + hand_reach
 
 func _can_touch(battle: BattalionBattle, attacker: CombatTarget, target: CombatTarget) -> bool:
 	var reach := _contact_reach(attacker, target)

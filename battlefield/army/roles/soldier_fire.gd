@@ -47,7 +47,11 @@ static func interval(mage: bool) -> float:
 	return 2.4 if mage else 1.35
 
 static func power(unit: BattalionBattle.Soldier, mage: bool, clock: float) -> float:
-	return (2.0 if mage else 1.2) * unit.support.attack_multiplier(clock)
+	var role := ArmyFormation.MAGE if mage else ArmyFormation.ARCHER
+	return (base_power(mage) + unit.army_rank * float(ArmyFormation.UPGRADE_STEP[role])) * unit.support.attack_multiplier(clock)
+
+static func base_power(mage: bool) -> float:
+	return 2.0 if mage else 1.2
 
 static func prepare(unit: BattalionBattle.Soldier, aim: Vector2, mage: bool, cover: FormationCover) -> Shot:
 	if aim == Vector2.INF or unit.position.is_equal_approx(aim) or (cover != null and cover.firing_obstacle(unit.position, aim) >= 0):
@@ -91,7 +95,10 @@ static func launch(shot: Shot, mage: bool, clock: float, bullets: BulletField, w
 	unit.attack_direction = velocity.normalized()
 	if warning != null:
 		warn(warning, shot, mage, clock)
-	bullets.spawn(muzzle, velocity, unit.team, power(unit, mage, clock), lifetime(mage, unit.pursuit_assigned), CounterEncounter.CHARGE_KIND if mage else CounterEncounter.ARROW_KIND)
+	var contribution := 0
+	if unit.team == 0 and unit.undead:
+		contribution = 1 << (ArmyFormation.MAGE if mage else ArmyFormation.ARCHER)
+	bullets.spawn(muzzle, velocity, unit.team, power(unit, mage, clock), lifetime(mage, unit.pursuit_assigned), CounterEncounter.CHARGE_KIND if mage else CounterEncounter.ARROW_KIND, false, Vector3.ZERO, contribution)
 
 static func cancel_mobile(unit: BattalionBattle.Soldier) -> void:
 	if unit.mobile_warning != null:

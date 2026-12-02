@@ -47,13 +47,14 @@ func reset() -> void:
 	_phase = 0.0
 	settle()
 
-func settle() -> void:
+func settle(facing := Vector2.ZERO) -> void:
 	_motion = Vector2.ZERO
 	_lean = Vector2.ZERO
 	_dash_blend = 0.0
 	_dashing = false
 	_cast_at = -INF
 	_cast_direction = Vector2.ZERO
+	_face(facing, true)
 
 func advance(delta: float, movement: Vector2, aim: Vector2, dashing: bool, clock: float) -> void:
 	_dashing = dashing

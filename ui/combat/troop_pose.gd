@@ -11,6 +11,7 @@ const RING_FLATTEN := 0.49
 const ENEMY_RING_GAP := 0.23
 const STATUS_OFFSET := BarrierCastFx.TIMER_OFFSET - Vector2(0, 4)
 const SHIELD_ATLAS := preload("res://art/troops/shield_infantry_atlas.webp")
+const SKELETON_SHIELD_ATLAS := preload("res://art/troops/skeleton_shield_atlas.webp")
 const DIRECTIONAL_CELL := Vector2(128, 128)
 const DIRECTIONAL_RECT := Rect2(-27, -27, 54, 54)
 const DIRECTIONAL_FACINGS := [2, 1, 0, 1, 2, 3, 4, 3]
@@ -20,6 +21,7 @@ const SHIELD_LEFT_STEP_ROW := 1
 const SHIELD_RIGHT_STEP_ROW := 2
 const SHIELD_BRACE_ROW := 3
 const ROYAL_ARCHER_ATLAS := preload("res://art/troops/royal_archer_atlas.webp")
+const SKELETON_ARCHER_ATLAS := preload("res://art/troops/skeleton_archer_atlas.webp")
 enum ArcherPose { IDLE, STEP_LEFT, STEP_RIGHT, DRAW, FULL_DRAW, RELEASE }
 const ARCHER_IDLE_ROW := 2
 const ARCHER_RELEASE_ROW := 6
@@ -49,8 +51,7 @@ const CLERIC_STAFF_TIPS := [
 
 static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier, position: Vector2, color: Color, clock: float, now: float, miniatures: bool) -> void:
 	if miniatures:
-		var foot_height := 10.0 if soldier.skeleton != null else 12.0
-		draw_team_ring(canvas, position + Vector2(0, foot_height), soldier.hit_radius + 1.5, soldier.team == 0)
+		_draw_soldier_ring(canvas, soldier, position, squad.role)
 	var hit := _hit_strength(soldier, now)
 	var point := _hit_position(soldier, position, hit)
 	var ink := color.lerp(Color.WHITE, hit * 0.84)
@@ -70,15 +71,20 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 		var turn := sin(phase)
 		glance = turn * turn * turn * 0.14
 		facing = facing.rotated(glance)
+	if soldier.ranged_facing != Vector2.ZERO:
+		facing = soldier.ranged_facing
 	var formation_aim := not soldier.pursuit_assigned and squad.state == BattalionBattle.State.AIM and not soldier.firing_blocked and (soldier.cover_slot < 0 or soldier.peeking)
-	var pursuit_aim := (soldier.pursuit_assigned and soldier.responding) or soldier.mobile_warning != null
-	var about_to_release := clock >= soldier.stun_until and (soldier.lead_aim != Vector2.INF or formation_aim or pursuit_aim) and soldier.ward_points.is_empty() and soldier.evade_point == Vector2.ZERO
+	var pursuit_aim := soldier.pursuit_assigned and soldier.responding
+	var planted_aim := soldier.evade_point == Vector2.ZERO and (soldier.lead_aim != Vector2.INF or formation_aim or pursuit_aim)
+	var about_to_release := clock >= soldier.stun_until and soldier.ward_points.is_empty() and (soldier.mobile_warning != null or planted_aim)
 	var fire_time := soldier.response_fire_at if soldier.responding or soldier.mobile_warning != null else squad.volley_at
 	var recoil := clampf((soldier.shot_flash_until - clock) / 0.12, 0.0, 1.0)
 	var locked := soldier.attack_direction
 	if locked == Vector2.ZERO:
 		locked = facing
 	match squad.role:
+		BattalionBattle.Role.GIANT_SKELETON:
+			GiantSkeletonPose.draw(canvas, soldier, point, clock, hit)
 		BattalionBattle.Role.SKELETON:
 			SkeletonPose.draw(canvas, soldier, point, clock, hit)
 		BattalionBattle.Role.SHIELD:
@@ -93,9 +99,9 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 		BattalionBattle.Role.RANGED:
 			var front := locked if about_to_release or recoil > 0.0 else facing
 			var pull := clampf(1.0 - (fire_time - clock) / BattalionBattle.windup(squad.role), 0.0, 1.0) if about_to_release else 0.0
-			if miniatures and soldier.team == 1:
+			if miniatures and (soldier.undead or soldier.team == 1):
 				var aiming := about_to_release and not soldier.firing_blocked
-				_draw_royal_archer(canvas, soldier, point, locked if aiming or recoil > 0.0 else facing, clock, aiming, pull, recoil, hit)
+				_draw_archer(canvas, soldier, point, locked if aiming or recoil > 0.0 else facing, clock, aiming, pull, recoil, hit)
 			elif miniatures:
 				var row := ARCHER_IDLE_ROW
 				if about_to_release:
@@ -164,6 +170,25 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 		_draw_heal_burst(canvas, point, clock - soldier.cleric_heal_at)
 	soldier.support.draw_on(canvas, point, 20.0 if miniatures else 17.0, clock)
 
+static func draw_camp_idle(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, facing: Vector2) -> void:
+	_draw_soldier_ring(canvas, soldier, point, soldier.field_role)
+	match soldier.field_role:
+		BattalionBattle.Role.SKELETON:
+			SkeletonPose.draw_idle(canvas, point, facing)
+		BattalionBattle.Role.GIANT_SKELETON:
+			GiantSkeletonPose.draw_idle(canvas, point, facing)
+		BattalionBattle.Role.SHIELD:
+			_draw_directional_miniature(canvas, SKELETON_SHIELD_ATLAS, point, facing, SHIELD_READY_ROW, 1.0)
+		BattalionBattle.Role.RANGED:
+			_draw_directional_miniature(canvas, SKELETON_ARCHER_ATLAS, point, facing, ArcherPose.IDLE, 1.0)
+		BattalionBattle.Role.MAGE:
+			_draw_miniature_frame(canvas, point, facing, 1, MAGE_ROW, 1.0)
+			canvas.draw_arc(point, 18.0, 0, TAU, 18, Color("#d9a9ff"), 2.0, true)
+
+static func _draw_soldier_ring(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, role: int) -> void:
+	var foot_height := GiantSkeletonPose.FOOT_OFFSET if role == BattalionBattle.Role.GIANT_SKELETON else (10.0 if soldier.skeleton != null else 12.0)
+	draw_team_ring(canvas, point + Vector2(0, foot_height), soldier.hit_radius + 1.5, soldier.team == 0)
+
 static func draw_team_ring(canvas: CanvasItem, center: Vector2, radius: float, allied: bool) -> void:
 	canvas.draw_set_transform(center, 0.0, Vector2(1.0, RING_FLATTEN))
 	if allied:
@@ -191,10 +216,11 @@ static func _draw_shield(canvas: CanvasItem, soldier: BattalionBattle.Soldier, p
 		stride = 0.0
 
 	var brightness := 1.0 + hit * (0.22 if soldier.shield_hit else 0.48)
-	_draw_directional_miniature(canvas, SHIELD_ATLAS, point - Vector2(0, stride), front,
-		soldier.team * SHIELD_POSE_COUNT + row, brightness)
+	var atlas := SKELETON_SHIELD_ATLAS if soldier.undead else SHIELD_ATLAS
+	var atlas_row := row if soldier.undead else soldier.team * SHIELD_POSE_COUNT + row
+	_draw_directional_miniature(canvas, atlas, point - Vector2(0, stride), front, atlas_row, brightness)
 
-static func _draw_royal_archer(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2,
+static func _draw_archer(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2,
 		front: Vector2, clock: float, aiming: bool, pull: float, recoil: float, hit: float) -> void:
 	var row := ArcherPose.IDLE
 	var stride := 0.0
@@ -212,7 +238,8 @@ static func _draw_royal_archer(canvas: CanvasItem, soldier: BattalionBattle.Sold
 			row = ArcherPose.RELEASE
 		elif aiming:
 			row = ArcherPose.FULL_DRAW if pull >= 0.66 else ArcherPose.DRAW
-	_draw_directional_miniature(canvas, ROYAL_ARCHER_ATLAS, point - Vector2(0, stride), front, row, 1.0 + hit * 0.55)
+	var atlas := SKELETON_ARCHER_ATLAS if soldier.undead else ROYAL_ARCHER_ATLAS
+	_draw_directional_miniature(canvas, atlas, point - Vector2(0, stride), front, row, 1.0 + hit * 0.55)
 
 static func _draw_directional_miniature(canvas: CanvasItem, atlas: Texture2D, point: Vector2,
 		front: Vector2, row: int, brightness: float) -> void:
@@ -273,8 +300,10 @@ static func _draw_miniature(canvas: CanvasItem, soldier: BattalionBattle.Soldier
 	var column := soldier.team * 3 + 1
 	if soldier.velocity.length_squared() > 16.0 ** 2:
 		column += roundi(sin(clock * 21.0 + soldier.formation_index * 1.7))
+	_draw_miniature_frame(canvas, point, front, column, row, 1.0 + hit * 0.55)
+
+static func _draw_miniature_frame(canvas: CanvasItem, point: Vector2, front: Vector2, column: int, row: int, brightness: float) -> void:
 	var region := Rect2(Vector2(column, row) * MINIATURE_REGION, MINIATURE_REGION)
-	var brightness := 1.0 + hit * 0.55
 	canvas.draw_set_transform(point, front.angle())
 	canvas.draw_texture_rect_region(MINIATURE_ATLAS, MINIATURE_BODY, region, Color(brightness, brightness, brightness))
 	canvas.draw_set_transform(Vector2.ZERO)

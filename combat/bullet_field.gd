@@ -14,6 +14,7 @@ var player_damage_by_body := PackedFloat32Array()
 var arcane_direct_damage := PackedFloat32Array()
 var shell_hits := PackedVector4Array()
 var shell_profiles := PackedVector4Array()
+var army_participation := 0
 var absorbed := 0.0
 var impacts := PackedFloat32Array()
 var chain_hits := PackedVector4Array()
@@ -71,8 +72,8 @@ func clear() -> void:
 	_mesh.visible_instance_count = 0
 
 func spawn(position: Vector2, velocity: Vector2, team: int, power: float, life: float, kind: int = 0,
-		player_owned := false, range_circle := Vector3.ZERO) -> void:
-	_simulation.spawn(position, velocity, team, power, life, kind, 0, false, 0, player_owned, range_circle)
+		player_owned := false, range_circle := Vector3.ZERO, army_contribution := 0) -> void:
+	_simulation.spawn(position, velocity, team, power, life, kind, 0, false, 0, player_owned, range_circle, army_contribution)
 
 func spawn_guided(position: Vector2, velocity: Vector2, team: int, power: float, life: float,
 		kind: int, target: CombatTarget, clock: float, retarget := false, excluded_body := 0, player_owned := false, range_circle := Vector3.ZERO) -> void:
@@ -130,7 +131,7 @@ func incoming_direction(center: Vector2, team: int) -> Vector2:
 func nearby_projectile_tracks(center: Vector2, radius: float, team: int, seconds: float, body_id: int) -> PackedFloat32Array:
 	return _simulation.nearby_projectile_tracks(center, radius, team, seconds, body_id)
 
-func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), body_radii := PackedFloat32Array(), shield: PlayerShield = null, previous_player := Vector2.ZERO, retarget := Callable(), body_ids := PackedInt64Array()) -> Vector2:
+func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), body_radii := PackedFloat32Array(), shield: PlayerShield = null, previous_player := Vector2.ZERO, retarget := Callable(), body_ids := PackedInt64Array(), defensive_contributions := PackedInt32Array()) -> Vector2:
 	var active: Array[BarrierSystem.Wall] = []
 	var endpoints := PackedVector4Array()
 	var wall_data := PackedVector4Array()
@@ -151,7 +152,7 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 			moving_shield.append(Vector4(previous_player.x, previous_player.y, bodies[0].x, bodies[0].y))
 			moving_shield.append(Vector4(PlayerShield.RADIUS, barriers.mana[0], 0.0, 0.0))
 	_update_guidance(barriers.clock, retarget)
-	var results := _simulation.advance(delta, bodies, endpoints, wall_data, BarrierSystem.HALF_WIDTH, visible if stress else bounds, units, not stress, body_radii, moving_shield, _guidance_points, _retargets, body_ids)
+	var results := _simulation.advance(delta, bodies, endpoints, wall_data, BarrierSystem.HALF_WIDTH, visible if stress else bounds, units, not stress, body_radii, moving_shield, _guidance_points, _retargets, body_ids, defensive_contributions)
 	if not moving_shield.is_empty():
 		barriers.mana[0] = results[-2]
 		if barriers.mana[0] <= 0.0:
@@ -166,12 +167,15 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 		chain_velocities = _simulation.get_chain_velocities()
 		chain_trails = _simulation.get_chain_trails()
 		chain_arrivals = _simulation.get_chain_arrivals()
+	army_participation = _simulation.get_army_participation() if not stress else 0
 	var hit_count := bodies.size() if not units.is_empty() else 2
 	damage_by_body = results.slice(0, hit_count)
 	absorbed = results[-1]
 	for i in active.size():
 		if active[i].squad_ward and active[i].team == 0:
 			absorbed -= active[i].hp - maxf(0.0, results[hit_count + i])
+		if active[i].undead_ward and results[hit_count + i] < active[i].hp:
+			army_participation |= 1 << ArmyFormation.MAGE
 		active[i].hp = results[hit_count + i]
 		if not stress and not active[i].terrain and active[i].hp <= 0.0:
 			barriers.record_break(active[i], impacts)

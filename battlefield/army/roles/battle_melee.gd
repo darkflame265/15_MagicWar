@@ -17,11 +17,18 @@ static func apply_contact(battle: BattalionBattle, attacker: BattalionBattle.Sol
 		return
 	battle.melee_impacts.append(Vector4(contact.x, contact.y, direction.x, direction.y))
 	battle.melee_blocks.append(1 if guarded else 0)
+	var previous_hp := target.hp
 	var soldier := target as BattalionBattle.Soldier
 	if soldier == null:
 		target.take_damage(damage, battle.clock)
-		return
-	if guarded:
+	elif guarded:
 		damage *= 1.0 - BattalionBattle.SHIELD_REDUCTION
-	soldier.take_damage(soldier.support.remaining_damage(damage, battle.clock), battle.clock)
-	battle._mark_hit(soldier, direction, guarded, CombatEffects.now())
+	if soldier != null:
+		soldier.take_damage(soldier.support.remaining_damage(damage, battle.clock), battle.clock)
+		battle._mark_hit(soldier, direction, guarded, CombatEffects.now())
+	if attacker.team == 0 and attacker.undead and target.hp < previous_hp:
+		match attacker.field_role:
+			BattalionBattle.Role.SKELETON:
+				battle.army_participation |= 1 << ArmyFormation.WEAK
+			BattalionBattle.Role.GIANT_SKELETON:
+				battle.army_participation |= 1 << ArmyFormation.GIANT

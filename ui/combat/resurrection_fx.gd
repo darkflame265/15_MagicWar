@@ -5,6 +5,7 @@ const VIOLET := Color("#b686f5")
 const JADE := Color("#93f5cd")
 const PALE := Color("#ebdfff")
 const RING_DURATION := 0.56
+const RECOVERY_DURATION := 0.62
 
 var _from := Vector2.ZERO
 var _center := Vector2.ZERO
@@ -60,6 +61,20 @@ static func draw_rise(canvas: CanvasItem, point: Vector2, progress: float) -> vo
 	for i in 3:
 		var spark := y + Vector2(-12.0 + i * 12.0, -progress * (22.0 + i * 8.0))
 		canvas.draw_line(spark, spark + Vector2(1.0, -6.0), Color(JADE, fade * 0.85), 1.75, true)
+
+static func draw_recovery(canvas: CanvasItem, foot: Vector2, body_radius: float, age: float) -> void:
+	if age < 0.0 or age >= RECOVERY_DURATION:
+		return
+	var progress := age / RECOVERY_DURATION
+	var fade := 1.0 - progress
+	var radius := body_radius * lerpf(0.75, 1.95, ease(progress, 0.50))
+	canvas.draw_set_transform(foot, 0.0, Vector2(1.0, 0.51))
+	canvas.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 24, Color(VIOLET, fade * 0.82), 3.3, true)
+	canvas.draw_arc(Vector2.ZERO, radius - 3.0, 0.0, TAU, 24, Color(PALE, fade * 0.66), 1.4, true)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+	for index in 4:
+		var point := foot + Vector2((float(index) - 1.5) * body_radius * 0.52, -progress * (28.0 + 5.0 * index))
+		canvas.draw_circle(point, lerpf(2.5, 0.8, progress), Color(PALE, fade * 0.80), true)
 
 static func draw_emblem(canvas: CanvasItem, center: Vector2, radius: float, opacity := 1.0) -> void:
 	var ring := Color(VIOLET, opacity * 0.74)

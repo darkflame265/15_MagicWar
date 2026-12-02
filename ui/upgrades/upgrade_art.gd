@@ -82,7 +82,12 @@ static func tab_icon(canvas: CanvasItem, center: Vector2, tab: int, active: bool
 	if active:
 		halo(canvas, center, 32.0, Color("#8968ff65"))
 	var ink := Color.WHITE if active else Color("#c3bdd8")
-	if tab == 2:
+	if tab == 3:
+		for offset in [Vector2(-11, 1), Vector2(11, 1), Vector2(0, -4)]:
+			var person: Vector2 = center + offset
+			canvas.draw_circle(person - Vector2(0, 4), 4.0, ink, true, -1.0, true)
+			canvas.draw_line(person + Vector2(-4, 4), person + Vector2(4, 4), ink, 4.0, true)
+	elif tab == 2:
 		canvas.draw_circle(center + Vector2(0, -7.0), 6.5, ink, true, -1.0, true)
 		canvas.draw_colored_polygon(PackedVector2Array([
 			center + Vector2(-13, 12), center + Vector2(-11, 5), center + Vector2(-6, 1),

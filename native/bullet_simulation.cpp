@@ -52,6 +52,7 @@ struct Bullet {
 	int64_t excluded_body = 0;
 	bool player_owned = false;
 	Vector3 range_circle;
+	int army_contribution = 0;
 	int target = -1;
 	float hit_fraction = 0.0f;
 	bool blocked = false;
@@ -209,8 +210,9 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("shield_contact", "from", "to", "center", "facing"), &BulletSimulation::shield_contact);
 		ClassDB::bind_method(D_METHOD("clear"), &BulletSimulation::clear);
 		ClassDB::bind_method(D_METHOD("get_count"), &BulletSimulation::get_count);
-		ClassDB::bind_method(D_METHOD("spawn", "position", "velocity", "team", "damage", "life", "kind", "guidance_target", "retarget", "excluded_body", "player_owned", "range_circle"), &BulletSimulation::spawn, DEFVAL(0), DEFVAL(false), DEFVAL(0), DEFVAL(false), DEFVAL(Vector3()));
-		ClassDB::bind_method(D_METHOD("advance", "delta", "bodies", "endpoints", "wall_data", "wall_half_width", "bounds", "units", "collect_impacts", "body_radii", "moving_shield", "guidance", "retargets", "body_ids"), &BulletSimulation::advance, DEFVAL(PackedVector4Array()), DEFVAL(Dictionary()), DEFVAL(Dictionary()), DEFVAL(PackedInt64Array()));
+		ClassDB::bind_method(D_METHOD("spawn", "position", "velocity", "team", "damage", "life", "kind", "guidance_target", "retarget", "excluded_body", "player_owned", "range_circle", "army_contribution"), &BulletSimulation::spawn, DEFVAL(0), DEFVAL(false), DEFVAL(0), DEFVAL(false), DEFVAL(Vector3()), DEFVAL(0));
+		ClassDB::bind_method(D_METHOD("get_army_participation"), &BulletSimulation::get_army_participation);
+		ClassDB::bind_method(D_METHOD("advance", "delta", "bodies", "endpoints", "wall_data", "wall_half_width", "bounds", "units", "collect_impacts", "body_radii", "moving_shield", "guidance", "retargets", "body_ids", "defensive_contributions"), &BulletSimulation::advance, DEFVAL(PackedVector4Array()), DEFVAL(Dictionary()), DEFVAL(Dictionary()), DEFVAL(PackedInt64Array()), DEFVAL(PackedInt32Array()));
 		ClassDB::bind_method(D_METHOD("guidance_requests", "lost"), &BulletSimulation::guidance_requests);
 		ClassDB::bind_method(D_METHOD("get_arcane_direct_damage"), &BulletSimulation::get_arcane_direct_damage);
 		ClassDB::bind_method(D_METHOD("get_shell_hits"), &BulletSimulation::get_shell_hits);
@@ -235,6 +237,9 @@ public:
 		contacts.reserve(capacity);
 	}
 
+	int army_participation = 0;
+	int get_army_participation() const { return army_participation; }
+
 	void clear() {
 		bullets.clear();
 		impact_count = 0;
@@ -254,9 +259,9 @@ public:
 		return static_cast<int>(bullets.size());
 	}
 
-	void spawn(Vector2 position, Vector2 velocity, int team, float damage, float life, int kind = 0, int64_t guidance_target = 0, bool retarget = false, int64_t excluded_body = 0, bool player_owned = false, Vector3 range_circle = Vector3()) {
+	void spawn(Vector2 position, Vector2 velocity, int team, float damage, float life, int kind = 0, int64_t guidance_target = 0, bool retarget = false, int64_t excluded_body = 0, bool player_owned = false, Vector3 range_circle = Vector3(), int army_contribution = 0) {
 		if (bullets.size() < capacity) {
-			bullets.push_back({position, position, velocity, life, damage, team, next_serial++, kind, guidance_target, retarget, excluded_body, player_owned, range_circle});
+			bullets.push_back({position, position, velocity, life, damage, team, next_serial++, kind, guidance_target, retarget, excluded_body, player_owned, range_circle, army_contribution});
 		}
 	}
 
@@ -298,7 +303,8 @@ public:
 
 	PackedFloat32Array advance(float delta, const PackedVector2Array &bodies, const PackedVector4Array &endpoints,
 			const PackedVector4Array &wall_data, float wall_half_width, Rect2 bounds, const PackedVector4Array &units, bool collect_impacts, const PackedFloat32Array &body_radii,
-			const PackedVector4Array &moving_shield, const Dictionary &guidance, const Dictionary &retargets, const PackedInt64Array &body_ids) {
+			const PackedVector4Array &moving_shield, const Dictionary &guidance, const Dictionary &retargets, const PackedInt64Array &body_ids, const PackedInt32Array &defensive_contributions) {
+		army_participation = 0;
 		walls.clear();
 		segments.clear();
 		contacts.clear();
@@ -341,6 +347,7 @@ public:
 		float shield_mana = shield.y;
 		const int shield_index = static_cast<int>(walls.size());
 		const auto *body_positions = bodies.ptr();
+		const auto *shield_contributions = defensive_contributions.size() == bodies.size() ? defensive_contributions.ptr() : nullptr;
 		const auto *body_keys = body_ids.size() == bodies.size() ? body_ids.ptr() : nullptr;
 		const bool mixed_teams = !units.is_empty();
 		const auto *unit_data = units.ptr();
@@ -418,7 +425,7 @@ public:
 					return;
 				}
 				float hit = body_contact(bullet.previous, bullet.position, center, radius_for(target));
-				if (mixed_teams && unit_data[target].w > 0) {
+				if (mixed_teams && unit_data[target].w > 0.0f) {
 					const Vector2 facing(unit_data[target].y, unit_data[target].z);
 					hit = std::min(hit, shield_contact(bullet.previous, bullet.position, center, facing));
 				}
@@ -566,11 +573,15 @@ public:
 				if (mixed_teams) {
 					const Vector4 unit = unit_data[bullet.target];
 					const Vector2 facing(unit.y, unit.z);
-					if (unit.w > 0 && -bullet.velocity.normalized().dot(facing) > 0.58f) {
+					if (unit.w > 0.0f && -bullet.velocity.normalized().dot(facing) > 0.58f) {
 						shielded = true;
 						damage *= 1.0f - unit.w;
+						if (shield_contributions != nullptr && bullet.damage > 0.0f) {
+							army_participation |= shield_contributions[bullet.target];
+						}
 					}
 				}
+				if (damage > 0.0f) army_participation |= bullet.army_contribution;
 				values[bullet.target] += damage;
 				if (collect_impacts) {
 					if (bullet.player_owned) player_values[bullet.target] += damage;

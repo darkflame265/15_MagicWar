@@ -5,8 +5,9 @@ enum Stage { MAP_A, MAP_B }
 
 const TITLES := ["MAP A", "MAP B"]
 const MAP_A_FIELD := Rect2(0, 0, 2400, 1440)
-const MAP_A_ALLY_START := Vector2(780, 720)
-const STARTS := [Vector2(650, 720), Vector2(1240, 1000)]
+const MAP_A_ALLY_START := Vector2(320, 720)
+const MAP_A_ENEMY_START := Vector2(1970, 720)
+const STARTS := [Vector2(150, 585), Vector2(1240, 1000)]
 const MAP_B_BOSS_ENTRY := Vector2(2240, 1000)
 const MAX_SURVIVAL_GOLD := 6
 const LINK_HALF_HEIGHT := 135.0
@@ -24,6 +25,9 @@ var boss: FieldBoss
 var cleared := false
 var cleared_at := -INF
 var survival_gold := 0
+var army_rewards := 0
+var victory_revived := 0
+var deployment_ranks := PackedInt32Array()
 var standalone_allies := false
 var received_survivors := false
 var deployed_roster: Array[BattalionBattle.SurvivorSquad] = []

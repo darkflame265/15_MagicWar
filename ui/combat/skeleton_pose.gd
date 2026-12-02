@@ -12,6 +12,9 @@ const TRAILING_CLAW_END := 0.12
 
 enum Pose { IDLE, STEP, WINDUP, LEADING_CLAW, TRAILING_CLAW, RECOVER, RISE_HANDS, RISE_TORSO, RISE_CROUCH }
 
+static func draw_idle(canvas: CanvasItem, point: Vector2, facing: Vector2) -> void:
+	_draw_cell(canvas, facing, Pose.IDLE, point, 0.0, Vector2.ONE, Color.WHITE)
+
 static func draw(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, flash: float) -> void:
 	var brain := soldier.skeleton
 	var moving := soldier.velocity.length_squared() > 38.0 ** 2
@@ -68,7 +71,7 @@ static func draw_grave(canvas: CanvasItem, point: Vector2, highlighted: bool) ->
 
 static func draw_rise(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float) -> void:
 	var duration := SkeletonInfantry.RISE_TIME
-	var progress := clampf(1.0 - (soldier.skeleton.rise_until - clock) / duration, 0.0, 1.0)
+	var progress := clampf(1.0 - (soldier.rise_until - clock) / duration, 0.0, 1.0)
 	var stage := mini(int(progress * 3.0), 2)
 	var pose := (Pose.RISE_HANDS + stage) as Pose
 	ResurrectionFx.draw_rise(canvas, point, progress)

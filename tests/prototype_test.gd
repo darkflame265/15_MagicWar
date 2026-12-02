@@ -61,6 +61,7 @@ func _run() -> void:
 	root.add_child(arena)
 	arena.unlocks = BattleUnlocks.new()
 	_test_base_camp(arena)
+	_test_army_formation(arena)
 	_check(arena.player_hp == 20.0 and arena.player_target.max_hp == 20.0, "the campaign starts with twenty player health")
 	_check(DamageNumbers._format(2.2, false) == "2.2" and DamageNumbers._format(2.4, false) == "2.4"
 		and DamageNumbers._format(2.0, false) == "2" and DamageNumbers._format(0.08, false) == "<0.1", "damage labels keep meaningful decimals without showing zero for real damage")
@@ -102,11 +103,15 @@ func _run() -> void:
 	_test_battle_growth(arena, field)
 	_test_battle_unlocks()
 	_test_opening_skeletons(arena)
+	_test_opening_march(arena)
 	_test_skeleton_skirmish(arena)
+	_test_giant_skeleton()
+	_test_skeleton_shield(field)
 	_test_skeleton_resurrection(arena)
 	_test_lone_player_pursuit(arena)
 	_test_battle(arena)
 	_test_individual_targeting(field)
+	_test_ranged_facing(field)
 	_test_stage_route(arena)
 	_test_compact_hud(arena)
 	_test_pursuit_detachment(field)
@@ -116,6 +121,7 @@ func _run() -> void:
 	_test_pursuit_wards_against_player_fire(arena)
 	_test_range_defense()
 	_test_victory_regroup(arena)
+	_test_victory_exit_march(arena)
 	_test_player_response(field)
 	_test_boss_response_readability()
 	_test_rear_sentries()
@@ -147,18 +153,25 @@ func _run() -> void:
 	quit(failures)
 
 func _test_base_camp(arena: Node2D) -> void:
+	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
 	var camp_battle: BattalionBattle = arena.battle
 	_check(arena.camp != null and arena.maps[0] == null and arena.maps[1] == null
-		and camp_battle.field == BaseCamp.FIELD and camp_battle.counts == Vector2i(10, 0)
-		and arena.bodies[0] == BaseCamp.START, "normal startup opens a safe camp with its ten starting skeletons")
+		and camp_battle.field == BaseCamp.FIELD and camp_battle.counts == Vector2i(11, 0)
+		and arena.bodies[0] == BaseCamp.ENTRY and arena.player_pose._sector == PlayerPose.sector_for(Vector2.DOWN),
+		"normal startup opens a safe camp below the altar, facing the fixed eleven-unit legion")
+	_stage_key(arena, KEY_G)
+	_check(arena.upgrade_menu.visible and paused, "G opens upgrades immediately from the camp entry")
+	arena._close_upgrade_menu()
+	var far_from_altar := BaseCamp.ALTAR + Vector2.LEFT * (BaseCamp.REACH + 60.0)
+	arena.bodies[0] = far_from_altar
 	var units := camp_battle.squads[0].soldiers
 	arena.player_hp = 12.0
 	arena.barriers.mana[0] = 40.0
 	units[0].hp = 3.0
 	units[1].hp = 0.0
 	units[1].active = false
-	camp_battle.squads[0].count = 9
-	camp_battle.counts.x = 9
+	camp_battle.squads[0].count = ArmyFormation.SIZES[ArmyFormation.WEAK] - 1
+	camp_battle.counts.x = 10
 	_stage_key(arena, KEY_G)
 	_stage_key(arena, KEY_TAB)
 	arena._physics_process(1.0 / 120.0)
@@ -168,17 +181,27 @@ func _test_base_camp(arena: Node2D) -> void:
 	arena.bodies[0] = altar_entry
 	arena._physics_process(1.0 / 120.0)
 	_check(arena.player_hp == arena.player_target.max_hp and arena.barriers.mana[0] == BarrierSystem.MAX_MANA
-		and camp_battle.counts.x == 10 and units[0].hp == units[0].max_hp and units[1].active,
+		and camp_battle.counts.x == 11 and units[0].hp == units[0].max_hp and units[1].active,
 		"entering the altar restores health, mana, wounded soldiers and fallen roster slots")
 	var recovered_at: float = arena.camp._recovered_at
-	arena.bodies[0] = BaseCamp.START
+	arena.bodies[0] = far_from_altar
 	arena._physics_process(1.0 / 120.0)
 	arena.bodies[0] = altar_entry
 	arena._physics_process(1.0 / 120.0)
-	_check(camp_battle.counts.x == 10 and camp_battle.squads.size() == 1 and arena.camp._recovered_at == recovered_at,
+	_check(camp_battle.counts.x == 11 and camp_battle.squads.size() == ArmyFormation.SIZES.size() and arena.camp._recovered_at == recovered_at,
 		"repeat altar visits do not duplicate units or replay the recovery effect at full resources")
 	_stage_key(arena, KEY_G)
 	_check(arena.upgrade_menu.visible and arena.upgrade_menu.return_to_camp and paused, "G opens the upgrade menu at the altar")
+	var menu: UpgradeMenu = arena.upgrade_menu
+	_check(menu.active_tab == UpgradeMenu.Tab.ARMY and menu.army_page == UpgradeMenu.ARMY_OVERVIEW
+		and menu.army_live_by_role == PackedInt32Array(ArmyFormation.SIZES) and menu._preview_view.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		"the altar opens on the read-only army tab and shows the fixed army by class")
+	var tab_click := InputEventMouseButton.new()
+	tab_click.button_index = MOUSE_BUTTON_LEFT
+	tab_click.pressed = true
+	tab_click.position = menu._tab_rect(menu._panel_rect(), UpgradeMenu.Tab.WEAPONS).get_center()
+	root.push_input(tab_click, true)
+	_check(menu.active_tab == UpgradeMenu.Tab.WEAPONS, "the weapon tab is still accessible from the army tab")
 	arena._set_arcane_rank(1)
 	var escape := InputEventKey.new()
 	escape.physical_keycode = KEY_ESCAPE
@@ -186,6 +209,14 @@ func _test_base_camp(arena: Node2D) -> void:
 	root.push_input(escape, true)
 	_check(not arena.upgrade_menu.visible and not paused and arena.bodies[0] == altar_entry,
 		"Escape returns to the exact position beside the altar")
+	_stage_key(arena, KEY_G)
+	_check(menu.active_tab == UpgradeMenu.Tab.ARMY, "reopening the altar returns to the army tab")
+	menu._select_at(menu._sidebar_rect(menu._panel_rect(), 4).get_center())
+	_check(menu.army_page == 3 and menu._army_stats(3).has(["보호 방벽 내구도", "19.2"]), "the mage root is available on the first visit")
+	root.push_input(escape, true)
+	_stage_key(arena, KEY_G)
+	_check(menu.army_page == UpgradeMenu.ARMY_OVERVIEW, "reopening after viewing a class returns to the roster overview")
+	root.push_input(escape, true)
 	arena.bodies[0] = BaseCamp.EXIT
 	arena._physics_process(1.0 / 120.0)
 	_check(arena.camp != null, "the camp exit waits for an interaction")
@@ -194,12 +225,12 @@ func _test_base_camp(arena: Node2D) -> void:
 	_stage_key(arena, KEY_G)
 	_stage_key(arena, KEY_TAB)
 	_check(arena.camp == null and arena.battle == opening.battle and camp_battle.counts.x == 0
-		and arena.battle.counts == Vector2i(10, 7) and arena.battle.allied_deployed == 10 and arena.weapons.volley.rank == 1
+		and arena.battle.counts == Vector2i(11, 7) and arena.battle.allied_deployed == 11 and arena.weapons.volley.rank == 1
 		and not arena.upgrade_menu.visible, "the exit transfers the roster once and keeps the chosen upgrade without enabling Tab in battle")
 	_check(arena.bodies[0] == BattleStage.STARTS[0] and opening.deployed_roster[0].entry == BattleStage.MAP_A_ALLY_START,
 		"the first battle keeps its entry and allied starting positions")
 	arena._restart_current_map()
-	_check(arena.battle.counts == Vector2i(10, 7) and arena.battle.allied_deployed == 10, "retry uses the camp roster without spawning a second army")
+	_check(arena.battle.counts == Vector2i(11, 7) and arena.battle.allied_deployed == 11, "retry uses the camp roster without spawning a second army")
 	_test_camp_return(arena)
 
 func _test_camp_return(arena: Node2D) -> void:
@@ -221,20 +252,22 @@ func _test_camp_return(arena: Node2D) -> void:
 	_stage_key(arena, KEY_G)
 	_check(arena.camp == null, "G away from the Map A exit does not leave the battle")
 	arena.bodies[0] = BaseCamp.MAP_A_EXIT
+	arena.player_pose.settle(Vector2.LEFT)
 	_stage_key(arena, KEY_G)
-	_check(arena.camp != null and arena.bodies[0] == BaseCamp.RETURN_ENTRY and arena.camp.army == battalion
-		and arena.player_hp == 12.0 and arena.barriers.mana[0] == 45.0, "Map A exit reaches the camp without restoring until the altar")
+	_check(arena.camp != null and arena.bodies[0] == BaseCamp.ENTRY and arena.camp.army == battalion
+		and arena.player_pose._sector == PlayerPose.sector_for(Vector2.DOWN)
+		and arena.player_hp == arena.player_target.max_hp and arena.barriers.mana[0] == BarrierSystem.MAX_MANA,
+		"Map A exit returns below the camp altar facing down, within immediate recovery range")
 	_stage_key(arena, KEY_G)
-	_check(arena.camp != null, "arriving beside an exit does not immediately send the player back")
-	arena.bodies[0] = BaseCamp.ALTAR
-	arena._physics_process(1.0 / 120.0)
+	_check(arena.upgrade_menu.visible and paused, "G opens upgrades immediately after returning to camp")
+	arena._close_upgrade_menu()
 	_check(battalion.clock == round_clock and enemy.hp == enemy_hp and soldier.hp == soldier.max_hp
-		and soldier.active and soldier.position == soldier_pos and battalion.counts.x == 10,
+		and soldier.active and soldier.position == soldier_pos and battalion.counts.x == 11,
 		"the altar restores the same squad while the existing battlefield stays frozen")
 	arena.bodies[0] = BaseCamp.EXIT
 	_stage_key(arena, KEY_G)
 	_check(arena.camp == null and arena.maps[0] == map_a and arena.battle == battalion and arena.bodies[0] == BaseCamp.MAP_A_ENTRY
-		and battalion.allied_deployed == 10 and battalion.counts.x == 10 and enemy.hp == enemy_hp, "returning resumes Map A at the left exit without redeploying any units")
+		and battalion.allied_deployed == 11 and battalion.counts.x == 11 and enemy.hp == enemy_hp, "returning resumes Map A at the left exit without redeploying any units")
 	_kill_enemy_army(battalion)
 	arena._physics_process(1.0 / 120.0)
 	var reward := map_a.survival_gold
@@ -246,10 +279,114 @@ func _test_camp_return(arena: Node2D) -> void:
 	_check(arena.camp != null and arena.camp.army == null, "the camp cannot duplicate an army already transferred to Map B")
 	arena.bodies[0] = BaseCamp.ALTAR
 	arena._physics_process(1.0 / 120.0)
+	_stage_key(arena, KEY_G)
+	var menu: UpgradeMenu = arena.upgrade_menu
+	_check(menu.visible and menu.active_tab == UpgradeMenu.Tab.ARMY
+		and menu.army_live_by_role == PackedInt32Array(ArmyFormation.SIZES) and menu.army_location == "Map B에 배치 중", "the army tab reports the existing Map B deployment")
+	var escape := InputEventKey.new()
+	escape.physical_keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape, true)
 	arena.bodies[0] = BaseCamp.EXIT
 	_stage_key(arena, KEY_G)
 	_check(arena.maps[0] == map_a and map_a.cleared and map_a.survival_gold == reward and map_a.battle.counts == Vector2i.ZERO
-		and arena.maps[1] == map_b and map_b.battle.counts.x == 10, "both maps keep their cleared state, rewards and deployed army across a camp visit")
+		and arena.maps[1] == map_b and map_b.battle.counts.x == 11, "both maps keep their cleared state, rewards and deployed army across a camp visit")
+
+func _test_army_formation(arena: Node2D) -> void:
+	var old_profile := BattleUnlocks.new()
+	old_profile.path = "user://formation_test_%d.cfg" % Time.get_ticks_usec()
+	old_profile.army_xp[4] = 3
+	old_profile.army_ranks[4] = 1
+	old_profile.army_claims[0] = 1 << 4
+	old_profile.save_profile()
+	var profile := BattleUnlocks.new()
+	profile.path = old_profile.path
+	profile.load_profile()
+	_check(profile.army_ranks[ArmyFormation.SHIELD] == 1 and profile.army_xp[ArmyFormation.SHIELD] == 3
+		and profile.army_claims[0] == 1 << ArmyFormation.SHIELD, "the shield inherits the saved fifth slot exactly")
+	arena.unlocks = profile
+	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
+	var menu: UpgradeMenu = arena.upgrade_menu
+	arena.bodies[0] = BaseCamp.ALTAR
+	_stage_key(arena, KEY_G)
+	var panel := menu._panel_rect()
+	_check(menu.army_live_by_role == PackedInt32Array([6, 1, 2, 1, 1]), "the first altar visit displays the fixed mixed legion")
+	arena._close_upgrade_menu()
+	arena.bodies[0] = BaseCamp.EXIT
+	_stage_key(arena, KEY_G)
+	var map_a: BattleStage = arena.maps[0]
+	var roster := map_a.deployed_roster
+	_check(map_a.battle.counts == Vector2i(11, 7) and roster.size() == 5, "Map A deploys all five classes on a fresh profile")
+	if roster.size() == 5:
+		for role in roster.size():
+			_check(roster[role].health.size() == ArmyFormation.SIZES[role]
+				and roster[role].entry == BattleStage.MAP_A_ALLY_START + ArmyFormation.OFFSETS[role],
+				"the fixed roster has the expected role, size and entry")
+	var shield := map_a.battle.squads[-1].soldiers[0]
+	_check(shield.field_role == BattalionBattle.Role.SHIELD and shield.undead and is_equal_approx(shield.max_hp, 15.6),
+		"the inherited rank uses shield health scaling during campaign deployment")
+	var skeleton := map_a.battle.living_targets(0)[0] as BattalionBattle.Soldier
+	var target := map_a.battle.living_targets(1)[0]
+	BattleMelee.apply_contact(map_a.battle, skeleton, target, SkeletonInfantry.POWER, target.position, Vector2.RIGHT, false)
+	var giant := map_a.battle.squads.filter(func(squad: BattalionBattle.Squad) -> bool:
+		return squad.role == BattalionBattle.Role.GIANT_SKELETON)[0].soldiers[0] as BattalionBattle.Soldier
+	giant.take_damage(giant.max_hp, map_a.battle.clock)
+	map_a.battle.squads[giant.squad_index].count -= 1
+	map_a.battle.counts.x -= 1
+	_kill_enemy_army(map_a.battle)
+	arena._physics_process(1.0 / 120.0)
+	var weak_bit := 1 << ArmyFormation.WEAK
+	_check(map_a.victory_revived == 1 and map_a.battle.counts.x == 11 and giant.hp == giant.max_hp and not giant.active
+		and map_a.survival_gold == 5, "victory restores a just-fallen giant before its grave matures and records pre-revival gold")
+	_check(profile.army_xp[0] == 3 and map_a.army_rewards == weak_bit and profile.reward_army_clear(0, weak_bit) == 0,
+		"Map A grants mastery once for the class that hit an enemy")
+	arena._clear_current_map()
+	_check(map_a.victory_revived == 1 and map_a.battle.counts.x == 11, "reprocessing a cleared map cannot duplicate units")
+	arena.bodies[0] = BaseCamp.MAP_A_EXIT
+	_stage_key(arena, KEY_G)
+	arena.bodies[0] = BaseCamp.ALTAR
+	_stage_key(arena, KEY_G)
+	menu._select_at(menu._sidebar_rect(panel, 1).get_center())
+	var upgrade_button := menu._action_rect(menu._detail_rect(panel)).get_center()
+	menu._select_at(upgrade_button)
+	menu._select_at(upgrade_button)
+	_check(profile.army_ranks[ArmyFormation.WEAK] == 1 and menu.army_live_by_role == PackedInt32Array([6, 1, 2, 1, 1]),
+		"unit upgrades still consume their own mastery and keep the roster size fixed")
+	arena._close_upgrade_menu()
+	arena.bodies[0] = BaseCamp.EXIT
+	_stage_key(arena, KEY_G)
+	_cross_map_edge(arena)
+	var map_b: BattleStage = arena.maps[1]
+	var deployed := map_b.battle.living_targets(0)[0] as BattalionBattle.Soldier
+	_check(map_b.battle.counts.x == 11 and deployed.army_rank == 1,
+		"Map B receives the full army and its latest upgrades even while a revived unit is rising")
+	map_b.battle.army_participation = weak_bit
+	var boss := FieldBoss.new(BattleStage.MAP_B_BOSS_ENTRY, 0.0)
+	boss.hp = 0.0
+	arena.field_boss = boss
+	_kill_enemy_army(map_b.battle)
+	arena._physics_process(1.0 / 120.0)
+	_check(map_b.army_rewards == weak_bit and map_b.victory_revived == 0 and profile.army_xp[0] == 6,
+		"the second victory pays mastery without reviving anyone if the army is intact")
+	var reloaded := BattleUnlocks.new()
+	reloaded.path = profile.path
+	reloaded.load_profile()
+	_check(reloaded.army_ranks[ArmyFormation.WEAK] == 1 and reloaded.reward_army_clear(0, weak_bit) == 0,
+		"purchased upgrades and clear claims survive saving")
+	DirAccess.remove_absolute(profile.path)
+	arena.unlocks = BattleUnlocks.new()
+	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
+	arena.bodies[0] = BaseCamp.EXIT
+	_stage_key(arena, KEY_G)
+	var defeat: BattleStage = arena.maps[0]
+	var fallen := defeat.battle.living_targets(0)[0] as BattalionBattle.Soldier
+	fallen.take_damage(fallen.max_hp, defeat.battle.clock)
+	arena.player_hp = 0.0
+	_kill_enemy_army(defeat.battle)
+	arena._clear_current_map()
+	_check(not defeat.cleared and defeat.victory_revived == 0 and fallen.hp == 0.0,
+		"simultaneous defeat cannot trigger victory resurrection")
+	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
 
 func _test_upgrade_menu(arena: Node2D) -> void:
 	_reset_royal_fixture(arena)
@@ -591,13 +728,22 @@ func _test_mixed_teams(field: BulletField) -> void:
 	var units := PackedVector4Array([Vector4.ZERO, Vector4(0, 1, 0, 0.82), Vector4(1, -1, 0, 0)])
 	var bounds := BattalionBattle.FIELD
 	field.spawn(Vector2(3000, 600), Vector2(-1000, 0), 1, 10.0, 1.0)
-	field.spawn(Vector2(2800, 600), Vector2(1500, 0), 0, 10.0, 1.0)
+	field.spawn(Vector2(2800, 600), Vector2(1500, 0), 0, 10.0, 1.0, 0, false, Vector3.ZERO, 1 << ArmyFormation.ARCHER)
 	field.advance(0.20, BarrierSystem.new(), positions, false, units, bounds)
 	_check(is_equal_approx(field.damage_by_body[1], 1.8), "shield reduces frontal enemy damage")
 	_check(is_equal_approx(field.damage_by_body[2], 10.0), "friendly shot passes through shield beyond duel bounds")
+	_check(field.army_participation == 1 << ArmyFormation.ARCHER, "royal shield mechanics cannot credit giant mastery")
 	field.spawn(Vector2(2800, 600), Vector2(1000, 0), 1, 10.0, 1.0)
 	field.advance(0.15, BarrierSystem.new(), positions, false, units, bounds)
 	_check(is_equal_approx(field.damage_by_body[1], 10.0), "rear shot bypasses directional protection")
+	_check(field.army_participation == 0, "a rear hit does not award shield credit or carry over prior hits")
+	var wards := BarrierSystem.new()
+	wards.cast_curved_ward(0, PackedVector2Array([Vector2(2980, 550), Vector2(2980, 650)]), Vector2.INF, null, true)
+	field.spawn(Vector2(3010, 600), Vector2(-1000, 0), 1, 3.0, 1.0)
+	field.spawn(Vector2(2940, 600), Vector2(500, -500), 0, 2.0, 1.0, 0, false, Vector3.ZERO, 1 << ArmyFormation.ARCHER)
+	field.advance(0.14, wards, positions, false, units, bounds)
+	_check(field.army_participation == 1 << ArmyFormation.MAGE and field.damage_by_body[1] == 0.0,
+		"a wall block credits the mage while a missed arrow grants nothing")
 
 func _test_battle_hit_radii(field: BulletField) -> void:
 	var battle := BattalionBattle.new()
@@ -617,11 +763,12 @@ func _test_battle_hit_radii(field: BulletField) -> void:
 	shield.position = Vector2(1500, 560)
 	archer.position = Vector2(1500, 780)
 	knight.position = Vector2(1500, 1000)
+	battle._add_squad(0, BattalionBattle.Role.GIANT_SKELETON, Vector2(1500, 1660), Vector2.ZERO, 1)
 	spells.point = Vector2(1500, 1240)
 	spells.hp = BattleSpells.GOLEM_HP
 	var player := Vector2(1500, 350)
 	battle.collect_bodies(player, boss)
-	_check(battle.collision_radii == PackedFloat32Array([14.0, 17.0, 16.0, 20.0, 25.0, 26.0]), "battle collision data keeps the radius for each body")
+	_check(battle.collision_radii == PackedFloat32Array([14.0, 17.0, 16.0, 20.0, 26.0, 25.0, 26.0]), "battle collision data keeps the radius for each body")
 	for index in battle.collision_positions.size():
 		var center := battle.collision_positions[index]
 		var radius := battle.collision_radii[index]
@@ -1865,15 +2012,15 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	arena._reset(false, true)
 	var opening: BattalionBattle = arena.battle
 	_check(opening.counts == Vector2i(10, 7) and opening.allied_deployed == 10, "Map A starts with ten skeletons and seven defenders")
-	_check(opening.field == Rect2(0, 0, 2400, 1440) and arena.bodies[0] == Vector2(650, 720)
+	_check(opening.field == Rect2(0, 0, 2400, 1440) and arena.bodies[0] == Vector2(150, 585)
 		and arena.camera.limit_right == 2400 and arena.camera.limit_bottom == 1440, "Map A uses the compact field and its own camera bounds")
 	var homes: Array[Vector2] = []
 	for squad in opening.squads:
 		homes.append(squad.home)
-		_check(arena._view_bounds().has_point(squad.home), "the opening lineup is inside the first camera view")
-	_check(homes == [Vector2(780, 720), Vector2(1160, 720), Vector2(1280, 720), Vector2(1370, 650), Vector2(1370, 790), Vector2(1090, 950)]
+	_check(arena._view_bounds().has_point(homes[0]), "the allied muster point is in the first camera view")
+	_check(homes == [Vector2(320, 720), Vector2(1970, 720), Vector2(2090, 720), Vector2(2180, 650), Vector2(2180, 790), Vector2(1900, 950)]
 		and opening.cover.ruins.size() == 2
-		and opening.cover.firing_obstacle(Vector2(780, 720), Vector2(1160, 720)) == -1, "the compact layout leaves the main line open between two ruins")
+		and opening.cover.firing_obstacle(homes[0], homes[1]) == -1, "opposing starting lines have an open central lane between the ruins")
 	_check(not arena._try_blink(Vector2(2410, 720)) and opening._within_field(Vector2(3000, 2000)) == Vector2(2376, 1416),
 		"blink and AI are both limited to the active field")
 	var link := BattleStage.link_center(BattleStage.Stage.MAP_A, opening.field)
@@ -1934,14 +2081,172 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 		and destination.squads[-1].home == Vector2(480, 1000), "entering Map B preserves lane offset and deploys survivors ahead")
 	_check(arena._view_bounds().grow(-32.0).has_point(destination.squads[0].home), "Map B entry frames the royal shield line inside the right screen edge")
 	_check(destination.counts == Vector2i(9, 61) and arrivals.size() == 9, "Map B keeps its royal army and receives only the nine living skeletons")
-	_check(arrivals.any(func(survivor: CombatTarget) -> bool:
-		return (survivor as BattalionBattle.Soldier).skeleton != null and is_equal_approx(survivor.hp, 5.4)),
-		"surviving skeletons keep their role and remaining health")
+	_check(arrivals.all(func(survivor: CombatTarget) -> bool:
+		return (survivor as BattalionBattle.Soldier).skeleton != null and is_equal_approx(survivor.hp, survivor.max_hp)),
+		"surviving skeletons keep their role and arrive with full health")
 	_cross_map_edge(arena, -40.0)
 	_check(arena.battle == opening and arena.bodies[0] == Vector2(2200, 680)
 		and arena.camera.limit_right == 2400, "returning restores the smaller camera bounds and live map state")
 	_cross_map_edge(arena)
 	_check(destination.counts.x == 9, "revisiting Map B does not clone the skeletons")
+
+func _test_opening_march(arena: Node2D) -> void:
+	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
+	arena.bodies[0] = BaseCamp.EXIT
+	_stage_key(arena, KEY_G)
+	var battle: BattalionBattle = arena.battle
+	var shield := battle.squads[0].soldiers[0]
+	var giant: BattalionBattle.Soldier
+	var homes: Array[Vector2] = []
+	for squad in battle.squads:
+		homes.append(squad.home)
+		if squad.role == BattalionBattle.Role.GIANT_SKELETON:
+			giant = squad.soldiers[0]
+	if giant == null:
+		_check(false, "the camp deploys its giant on Map A")
+		return
+	var shield_start := shield.position
+	var giant_start := giant.position
+	var first_shot := INF
+	for tick in 420:
+		arena._physics_process(1.0 / 60.0)
+		if tick == 89:
+			_check(shield.position.x < shield_start.x - 80.0 and giant.position.x > giant_start.x + 80.0,
+				"both sides walk toward contact while the player remains at the entrance")
+		if arena.bullets.count > 0:
+			first_shot = battle.clock
+			break
+	_check(first_shot >= 2.0 and is_finite(first_shot), "the first ranged volley follows a visible approach")
+	arena._restart_current_map()
+	var retry_homes: Array[Vector2] = []
+	for squad in arena.battle.squads:
+		retry_homes.append(squad.home)
+	_check(arena.bodies[0] == Vector2(150, 585) and homes == retry_homes, "retry reproduces both original deployment lines")
+
+func _test_skeleton_shield(field: BulletField) -> void:
+	field.clear()
+	var barriers := BarrierSystem.new()
+	var battle := BattalionBattle.new()
+	battle.setup(false, barriers, BattleSpells.new(), false, false, true)
+	battle.squads.clear()
+	battle.cover.ruins.clear()
+	barriers.walls.clear()
+	battle.counts = Vector2i.ZERO
+	var point := Vector2(800, 720)
+	var royal_point := point + Vector2(250, 0)
+	battle._add_squad(0, BattalionBattle.Role.SHIELD, point, Vector2.ZERO, 1, true)
+	battle._add_squad(1, BattalionBattle.Role.SHIELD, royal_point, Vector2.ZERO, 1)
+	battle._add_squad(0, BattalionBattle.Role.RANGED, point - Vector2(95, 0), Vector2.ZERO, 1, true)
+	battle._pair(battle.squads[2])
+	var skeleton := battle.squads[0].soldiers[0]
+	var royal := battle.squads[1].soldiers[0]
+	var player := Vector2(500, 400)
+	_check(skeleton.undead and not royal.undead and skeleton.hit_radius == royal.hit_radius
+		and skeleton.movement_clearance == royal.movement_clearance and skeleton.max_hp == royal.max_hp
+		and battle.squads[2].escort == 0, "undead shield uses the shared shield role and is assigned to cover its rear line")
+	battle.collect_bodies(player)
+	field.spawn(point + Vector2(80, 12), Vector2(-640, 0), 1, 10.0, 1.0)
+	field.spawn(royal_point + Vector2(-80, 12), Vector2(640, 0), 0, 10.0, 1.0)
+	field.advance(0.19, barriers, battle.collision_positions, false, battle.collision_units, battle.field, battle.field,
+		battle.collision_radii, null, Vector2.ZERO, Callable(), battle.collision_ids, battle.collision_defensive_contributions)
+	_check(is_equal_approx(field.damage_by_body[1], 1.8) and is_equal_approx(field.damage_by_body[2], 1.8)
+		and field.damage_by_body[3] == 0.0 and field.army_participation == 1 << ArmyFormation.SHIELD,
+		"both shields apply the same frontal damage reduction and only the skeleton earns mastery")
+	field.spawn(point - Vector2(55, 0), Vector2(640, 0), 1, 10.0, 1.0)
+	field.spawn(royal_point + Vector2(55, 0), Vector2(-640, 0), 0, 10.0, 1.0)
+	field.advance(0.14, barriers, battle.collision_positions, false, battle.collision_units, battle.field, battle.field,
+		battle.collision_radii, null, Vector2.ZERO, Callable(), battle.collision_ids, battle.collision_defensive_contributions)
+	_check(is_equal_approx(field.damage_by_body[1], 10.0) and is_equal_approx(field.damage_by_body[2], 10.0)
+		and field.army_participation == 0, "both sides take full rear damage")
+	skeleton.take_damage(skeleton.max_hp, battle.clock)
+	battle.squads[0].count = 0
+	battle.counts.x -= 1
+	battle.clock += SkeletonInfantry.FALL_TIME
+	_check(battle.resurrect(skeleton, skeleton.position) and skeleton.field_role == BattalionBattle.Role.SHIELD
+		and skeleton.undead and is_equal_approx(skeleton.hp, 14.4), "E preserves the shield role and undead skin")
+	battle.clock += SkeletonInfantry.RISE_TIME
+	battle._finish_resurrections()
+	skeleton.take_damage(skeleton.max_hp, battle.clock)
+	battle.squads[0].count = 0
+	battle.counts.x -= 1
+	_check(battle.revive_victory_losses(PackedVector3Array()) == 1 and skeleton.field_role == BattalionBattle.Role.SHIELD
+		and is_equal_approx(skeleton.hp, 14.4), "victory resurrection restores the same shield unit again")
+	field.clear()
+
+func _test_giant_skeleton() -> void:
+	var battle := BattalionBattle.new()
+	battle.setup(false, BarrierSystem.new(), BattleSpells.new(), false, false, true)
+	battle.squads.clear()
+	battle.counts = Vector2i.ZERO
+	battle.allied_deployed = 0
+	var point := Vector2(1100, 720)
+	battle._add_squad(0, BattalionBattle.Role.GIANT_SKELETON, point, Vector2.ZERO, 1)
+	var giant := battle.squads[0].soldiers[0]
+	_check(giant.skeleton is GiantSkeleton and giant.max_hp == 80.0 and giant.hit_radius == GiantSkeleton.HIT_RADIUS
+		and giant.movement_clearance == 24.0, "the giant has independent movement, hit and health sizes")
+	for offset: Vector2 in [Vector2(56, 0), Vector2(54, 27), Vector2(-55, 0), Vector2(65, 0)]:
+		battle._add_squad(1, BattalionBattle.Role.RANGED, point + offset, Vector2.ZERO, 1)
+	var primary := battle.squads[1].soldiers[0]
+	var flank := battle.squads[2].soldiers[0]
+	var behind := battle.squads[3].soldiers[0]
+	var out_of_reach := battle.squads[4].soldiers[0]
+	# Start the strike toward the front, then expose a second target and one behind.
+	behind.active = false
+	giant.skeleton.advance(battle, giant, 1.0 / 120.0)
+	_check(is_finite(giant.skeleton.swing_at) and primary.hp == primary.max_hp, "giant announces its sweep before impact")
+	behind.active = true
+	battle.clock = giant.skeleton.swing_at
+	giant.skeleton.advance(battle, giant, 1.0 / 120.0)
+	_check(is_equal_approx(primary.max_hp - primary.hp, GiantSkeleton.SWEEP_DAMAGE)
+		and is_equal_approx(flank.max_hp - flank.hp, GiantSkeleton.SWEEP_DAMAGE) and behind.hp == behind.max_hp
+		and out_of_reach.hp == out_of_reach.max_hp,
+		"the resized sweep hits front targets once and leaves back and out-of-reach targets safe")
+	_check(battle.army_participation == 1 << ArmyFormation.GIANT and battle.melee_blocks == PackedByteArray([0, 0]),
+		"giant mastery comes from its own sweep")
+	giant.take_damage(giant.max_hp, battle.clock)
+	battle.squads[0].count = 0
+	battle.counts.x = 0
+	battle.clock += SkeletonInfantry.FALL_TIME
+	_check(battle.resurrect(giant, point) and giant.skeleton is GiantSkeleton and giant.hp == 80.0,
+		"resurrection preserves giant size, brain and full health")
+
+	var route_battle := BattalionBattle.new()
+	var barriers := BarrierSystem.new()
+	route_battle.setup(false, barriers, BattleSpells.new(), false, false, true)
+	route_battle.squads.clear()
+	route_battle.cover.ruins.clear()
+	barriers.walls.clear()
+	var start := Vector2(800, 720)
+	var finish := start + Vector2(228, 0)
+	var wall_top := start + Vector2(106, -60)
+	var wall_bottom := start + Vector2(106, 60)
+	route_battle.cover.ruins.append(barriers.add_ruin(wall_top, wall_bottom))
+	route_battle._add_squad(0, BattalionBattle.Role.GIANT_SKELETON, start, Vector2.ZERO, 1)
+	route_battle._add_squad(1, BattalionBattle.Role.RANGED, finish, Vector2.ZERO, 1)
+	var pursuer := route_battle.squads[0].soldiers[0]
+	var victim := route_battle.squads[1].soldiers[0]
+	var closest_wall_gap := INF
+	var distance_traveled := 0.0
+	var poses := {}
+	var giant_brain := pursuer.skeleton as GiantSkeleton
+	for frame in 600:
+		route_battle.clock += 1.0 / 120.0
+		pursuer.skeleton.advance(route_battle, pursuer, 1.0 / 120.0)
+		var step := pursuer.previous.distance_to(pursuer.position)
+		distance_traveled += step
+		var pose := GiantSkeletonPose.locomotion_pose(step, giant_brain.walk_distance)
+		if pose != GiantSkeletonPose.Pose.IDLE:
+			poses[pose] = true
+		var nearest := Geometry2D.get_closest_point_to_segment(pursuer.position, wall_top, wall_bottom)
+		closest_wall_gap = minf(closest_wall_gap, pursuer.position.distance_to(nearest))
+		if victim.hp < victim.max_hp:
+			break
+	_check(victim.hp < victim.max_hp and closest_wall_gap >= GiantSkeleton.MOVEMENT_CLEARANCE - 0.01,
+		"the giant takes a wide route around a ruin and arrives in melee range")
+	_check(is_equal_approx(distance_traveled, giant_brain.walk_distance) and poses.size() == 4,
+		"actual displacement advances all four walk poses during the obstacle detour")
+	_check(GiantSkeletonPose.locomotion_pose(0.0, giant_brain.walk_distance) == GiantSkeletonPose.Pose.IDLE,
+		"hard stops and blocked movement use the idle frame")
 
 func _test_skeleton_skirmish(arena: Node2D) -> void:
 	for role in [BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE]:
@@ -1983,6 +2288,8 @@ func _test_skeleton_resurrection(arena: Node2D) -> void:
 	var distant := units[2]
 	var blocker := battle.squads[1].soldiers[0]
 	var center := Vector2(990, 720)
+	arena.bodies[0] = center + Vector2.LEFT * 340.0
+	arena.old_player = arena.bodies[0]
 	first.position = center
 	second.position = center + Vector2(0, BattleSpells.REVIVE_RADIUS)
 	distant.position = center + Vector2(0, -BattleSpells.REVIVE_RADIUS - 1.0)
@@ -2028,9 +2335,9 @@ func _test_skeleton_resurrection(arena: Node2D) -> void:
 	arena._physics_process(1.0 / 60.0)
 	var gold: int = arena.maps[0].survival_gold
 	arena.spells.ready[2] = arena.barriers.clock
-	_check(arena.maps[0].cleared and gold == 5 and arena._try_resurrection(distant.position),
-		"resurrection remains available after victory and before the survivor transfer")
-	_check(arena.maps[0].survival_gold == gold, "post-victory resurrection leaves the recorded bonus intact")
+	_check(arena.maps[0].cleared and gold == 5 and arena.maps[0].victory_revived == 1
+		and distant.hp == distant.max_hp and not distant.active and not arena._try_resurrection(distant.position),
+		"victory raises distant allies automatically, with the survivor bonus recorded beforehand")
 	arena._switch_map(BattleStage.Stage.MAP_B)
 	var next: BattalionBattle = arena.battle
 	_check(next.counts.x == 10 and battle.resurrection_sealed and battle.counts.x == 0,
@@ -2066,7 +2373,7 @@ func _test_lone_player_pursuit(arena: Node2D) -> void:
 	var cleric := battle.squads[4].soldiers[0]
 	var knight := battle.squads[5].knight
 	var knight_unit := battle.squads[5].soldiers[0]
-	var player := Vector2(2240, 720)
+	var player := Vector2(900, 720)
 	arena.bodies[0] = player
 	arena.old_player = player
 	battle.advance(1.0 / 60.0, arena.bullets, player, null, 100.0, Vector2.ZERO, arena.player_target)
@@ -2083,14 +2390,14 @@ func _test_lone_player_pursuit(arena: Node2D) -> void:
 	_check(archer.mobile_warning == null, "acquiring the player at map-wide range does not grant unlimited fire range")
 	var guard_start := guard.position
 	var knight_start := knight_unit.position
-	for i in 180:
+	for i in 240:
 		arena._physics_process(1.0 / 60.0)
 	_check(guard.position.distance_to(player) < guard_start.distance_to(player) - 100.0
 		and knight_unit.position.distance_to(player) < knight_start.distance_to(player) - 100.0
 		and archer.shot_ready_at > 0.0 and mage.shot_ready_at > 0.0,
 		"royal fighters close the gap, then archers and mages fire within range")
 
-	player = Vector2(2200, 1290)
+	player = Vector2(230, 1280)
 	arena.bodies[0] = player
 	arena.old_player = player
 	var old_gap := guard.position.distance_to(player)
@@ -2176,6 +2483,50 @@ func _test_individual_targeting(field: BulletField) -> void:
 	battle.advance(1.0 / 60.0, field, Vector2(600, 390), null, 0.0)
 	_check(first.personal_target != null and first.personal_target.get_ref() == enemy_b
 		and aim != null and second.mobile_warning == aim, "one archer retargets without resetting its former roster mate's shot")
+	field.clear()
+
+func _test_ranged_facing(field: BulletField) -> void:
+	var battle := BattalionBattle.new()
+	battle.setup(false, BarrierSystem.new(), BattleSpells.new())
+	battle.clock = 3.0
+	for role in [BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE]:
+		var team := int(role == BattalionBattle.Role.MAGE)
+		battle._add_squad(team, role, Vector2(1450, 1450), Vector2.ZERO, 1)
+		var order := battle.squads[-1]
+		var unit := order.soldiers[0]
+		var target := CombatTarget.new()
+		target.team = 1 - team
+		target.hp = 10
+		target.position = unit.position + Vector2.UP * 300.0
+		unit.personal_target = weakref(target)
+		unit.personal_plan_at = INF
+		unit.shot_ready_at = INF
+		unit.velocity = Vector2.LEFT * 80.0
+		battle.individual.advance(battle, order, unit, 0.0, field)
+		_check(unit.ranged_facing.is_equal_approx(Vector2.UP) and unit.pursuit_heading.is_equal_approx(Vector2.LEFT)
+			and unit.mobile_warning == null, "a ranged unit on cooldown faces its own target while strafing")
+		target.position = unit.position + Vector2.UP.rotated(PI / 8.0 + 0.03) * 300.0
+		battle.individual.advance(battle, order, unit, 0.0, field)
+		_check(unit.ranged_facing.is_equal_approx(Vector2.UP), "a small crossing at the sprite sector boundary holds the previous direction")
+		target.position = unit.position + Vector2.UP.rotated(PI / 8.0 + 0.14) * 300.0
+		battle.individual.advance(battle, order, unit, 0.0, field)
+		_check(unit.ranged_facing.is_equal_approx(Vector2(1, -1).normalized()), "the sprite changes sector once the target clears the turn margin")
+		unit.attack_direction = Vector2.DOWN
+		unit.shot_flash_until = 4.0
+		battle.individual.advance(battle, order, unit, 0.0, field)
+		_check(unit.ranged_facing.is_equal_approx(Vector2.DOWN), "release uses the actual shot direction")
+		if role == BattalionBattle.Role.MAGE:
+			unit.ward_points = PackedVector2Array([unit.position + Vector2.RIGHT * 50.0])
+			battle.individual.advance(battle, order, unit, 0.0, field)
+			_check(unit.ranged_facing.is_equal_approx(Vector2.RIGHT), "a defensive cast faces the wall placement")
+			unit.ward_points.clear()
+		unit.shot_flash_until = 0.0
+		target.hp = 0.0
+		battle.individual.advance(battle, order, unit, 0.0, field)
+		_check(unit.personal_target == null and unit.ranged_facing.is_equal_approx(Vector2.LEFT), "after losing a target a moving ranged unit looks along its movement")
+		unit.velocity = Vector2.ZERO
+		battle.individual.advance(battle, order, unit, 0.0, field)
+		_check(unit.ranged_facing.is_equal_approx(Vector2.LEFT), "a stopped ranged unit keeps its last direction without a target")
 	field.clear()
 
 func _test_field_boss(arena: Node2D) -> void:
@@ -3565,6 +3916,38 @@ func _test_victory_regroup(arena: Node2D) -> void:
 		arena._physics_process(1.0 / 60.0)
 	_check(battle.squads[0].state == BattalionBattle.State.WATCH and guard.velocity == Vector2.ZERO, "the guard settles into watch with no residual movement")
 	_check(guard.position.x < at_exit.x and guard.position.distance_to(start) < 105.0 and guard.previous == guard.position, "the guard regroups locally and the final pose renders without sliding")
+
+func _test_victory_exit_march(arena: Node2D) -> void:
+	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
+	arena.bodies[0] = BaseCamp.EXIT
+	_stage_key(arena, KEY_G)
+	var battle: BattalionBattle = arena.battle
+	var legion := battle.living_targets(0).filter(func(unit: CombatTarget) -> bool: return unit is BattalionBattle.Soldier)
+	var wounded := legion[1] as BattalionBattle.Soldier
+	var fallen := legion[0] as BattalionBattle.Soldier
+	wounded.take_damage(2.0, battle.clock)
+	fallen.take_damage(fallen.hp, battle.clock)
+	battle.squads[fallen.squad_index].count -= 1
+	battle.counts.x -= 1
+	_kill_enemy_army(battle)
+	arena._clear_current_map()
+	_check(wounded.hp == wounded.max_hp and wounded.victory_healed_at == battle.clock
+		and fallen.hp == fallen.max_hp and not fallen.active and arena.maps[0].survival_gold == 5,
+		"victory heals existing wounded units, revives fallen units and retains the pre-revival score")
+	var exit := BattleStage.link_center(BattleStage.Stage.MAP_A, battle.field)
+	for tick in 600:
+		arena._physics_process(1.0 / 60.0)
+	_check(legion.all(func(unit: CombatTarget) -> bool:
+		return (unit.active and absf(unit.position.y - exit.y) >= BattleStage.LINK_HALF_HEIGHT + 45.0
+			and unit.position.x < exit.x and unit.position.x > exit.x - 480.0
+			and (unit as BattalionBattle.Soldier).velocity == Vector2.ZERO)),
+		"the entire revived legion settles into two rows on either side of the exit")
+	var giant := legion.filter(func(unit: CombatTarget) -> bool:
+		return (unit as BattalionBattle.Soldier).field_role == BattalionBattle.Role.GIANT_SKELETON)[0] as BattalionBattle.Soldier
+	var archer := legion.filter(func(unit: CombatTarget) -> bool:
+		return (unit as BattalionBattle.Soldier).field_role == BattalionBattle.Role.RANGED)[0] as BattalionBattle.Soldier
+	_check(giant.position.x > archer.position.x and giant.skeleton.facing == Vector2.RIGHT and battle._victory_routes.is_empty(),
+		"the giant leads the assembled legion and faces the exit")
 
 func _test_player_response(field: BulletField) -> void:
 	var barriers := BarrierSystem.new()

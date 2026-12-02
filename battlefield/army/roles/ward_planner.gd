@@ -330,7 +330,7 @@ func _advance_cast(battle: BattalionBattle, mage: BattalionBattle.Soldier) -> vo
 	var placement := _score(_collect_threats(battle, mage.team), mage.ward_points, clock, clock, target)
 	if placement.risk > 0.0:
 		mage.ward_cast_origin = mage.position
-		battle.cover.barriers.cast_curved_ward(mage.team, mage.ward_points, mage.ward_cast_origin, target)
+		battle.cover.barriers.cast_curved_ward(mage.team, mage.ward_points, mage.ward_cast_origin, target, mage.team == 0 and mage.undead)
 		mage.ward_ready = clock + COOLDOWN
 	cancel(mage)
 

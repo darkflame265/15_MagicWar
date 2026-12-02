@@ -27,6 +27,7 @@ class Wall:
 	var deploy_at: float
 	var expires_at: float
 	var cast_origin := Vector2.INF
+	var undead_ward := false
 	var ward_anchor: WeakRef
 	var ward_offsets := PackedVector2Array()
 	var ward_hits: Array[Vector3] = []
@@ -187,10 +188,11 @@ func cast_ward(team: int, center: Vector2, threat: Vector2) -> void:
 	var wall := _add_wall(team, PackedVector2Array([center - side, center + side]), 9.6, 0.0, WARD_DURATION)
 	wall.squad_ward = true
 
-func cast_curved_ward(team: int, points: PackedVector2Array, cast_origin := Vector2.INF, target: CombatTarget = null) -> void:
+func cast_curved_ward(team: int, points: PackedVector2Array, cast_origin := Vector2.INF, target: CombatTarget = null, undead_ward := false) -> void:
 	var wall := _add_wall(team, points, CURVED_WARD_HP, 0.0, CURVED_WARD_DURATION)
 	wall.squad_ward = true
 	wall.cast_origin = cast_origin
+	wall.undead_ward = undead_ward
 	if target != null:
 		wall.follow(target)
 
