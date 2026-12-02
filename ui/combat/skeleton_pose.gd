@@ -3,7 +3,11 @@ extends RefCounted
 
 const ATLAS := preload("res://art/troops/skeleton_infantry_atlas.webp")
 const CELL := Vector2(128, 128)
-const BODY := Rect2(-25.5, -36.0, 51.0, 51.0)
+# Match the standing traveler silhouette while keeping the ground/foot anchor aligned.
+const BODY := Rect2(-20.5, -25.0, 41.0, 41.0)
+const MOTION_SCALE := 41.0 / 51.0
+# Grave markers are independent of living-unit scale.
+const GRAVE_BODY := Rect2(-25.5, -36.0, 51.0, 51.0)
 const COLUMNS := [2, 1, 0, 1, 2, 3, 3, 3]
 const GRAVE_CELL := Rect2(0, 1152, 128, 128)
 
@@ -45,7 +49,7 @@ static func draw(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Ve
 		pose = Pose.STEP if sin(phase) > 0.06 else Pose.IDLE
 		bob = absf(sin(phase)) * 2.4
 	var brightness := 1.0 + flash * 0.55
-	_draw_cell(canvas, brain.facing, pose, point + lean - Vector2(0, bob), rotation, Vector2.ONE, Color(brightness, brightness, brightness))
+	_draw_cell(canvas, brain.facing, pose, point + (lean - Vector2(0, bob)) * MOTION_SCALE, rotation, Vector2.ONE, Color(brightness, brightness, brightness))
 
 static func draw_death(canvas: CanvasItem, soldier: BattalionBattle.Soldier, age: float) -> void:
 	if age < 0.0 or age >= SkeletonInfantry.FALL_TIME:
@@ -53,16 +57,16 @@ static func draw_death(canvas: CanvasItem, soldier: BattalionBattle.Soldier, age
 	var progress := age / SkeletonInfantry.FALL_TIME
 	var fall := ease(progress, 0.55)
 	var facing := soldier.skeleton.facing
-	var point := soldier.position - facing * fall * 13.0 + Vector2(0, fall * 7.0)
+	var point := soldier.position + (-facing * fall * 13.0 + Vector2(0, fall * 7.0)) * MOTION_SCALE
 	var color := Color(0.84, 0.78, 0.69, 1.0 - progress * progress)
 	_draw_cell(canvas, facing, Pose.IDLE, point, -signf(facing.x) * fall * 1.0, Vector2(1.0, 1.0 - fall * 0.72), color)
 	for chip in 5:
 		var axis := Vector2.from_angle(chip * TAU / 5.0 + 0.7)
-		var fleck := soldier.position + axis * (5.0 + 17.0 * fall) - Vector2(0, sin(progress * PI) * 12.0)
-		canvas.draw_line(fleck, fleck + axis.orthogonal() * (5.0 - 2.0 * progress), Color("#e3c692", 1.0 - progress), 2.1, true)
+		var fleck := soldier.position + (axis * (5.0 + 17.0 * fall) - Vector2(0, sin(progress * PI) * 12.0)) * MOTION_SCALE
+		canvas.draw_line(fleck, fleck + axis.orthogonal() * (5.0 - 2.0 * progress) * MOTION_SCALE, Color("#e3c692", 1.0 - progress), 2.1 * MOTION_SCALE, true)
 
 static func draw_grave(canvas: CanvasItem, point: Vector2, highlighted: bool) -> void:
-	canvas.draw_texture_rect_region(ATLAS, Rect2(point + BODY.position, BODY.size), GRAVE_CELL)
+	canvas.draw_texture_rect_region(ATLAS, Rect2(point + GRAVE_BODY.position, GRAVE_BODY.size), GRAVE_CELL)
 	if highlighted:
 		var notch := point + Vector2(0.0, -10.5)
 		canvas.draw_circle(notch, 7.5, Color(ResurrectionFx.JADE, 0.16), true, -1.0, true)
