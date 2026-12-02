@@ -87,6 +87,7 @@ func _run() -> void:
 	check(skeleton.hp < hp, "civilian attacks skeleton: %.2f -> %.2f" % [hp, skeleton.hp])
 	_test_legion_detour()
 	_test_common_navigation()
+	_test_route_cache()
 	quit(1 if failures > 0 else 0)
 
 func _test_legion_detour() -> void:
@@ -145,3 +146,30 @@ func _test_common_navigation() -> void:
 	var arrivals := units.filter(func(unit): return unit.position.x > 510.0)
 	check(arrivals.size() == units.size() and no_penetration,
 		"both teams and six classes can share one route around terrain: %d/%d" % [arrivals.size(), units.size()])
+
+func _test_route_cache() -> void:
+	var cover := FormationCover.new(BarrierSystem.new(), false, false, false, true)
+	var field := Rect2(0, 0, 800, 600)
+	var start := Vector2(160, 300)
+	var goal := Vector2(640, 300)
+	var end_points := PackedVector2Array([goal])
+	var wall := cover.barriers.add_ruin(Vector2(350, 210), Vector2(350, 390))
+	cover.ruins.append(wall)
+	var first := cover.route_to(start, end_points, 18.0, field)
+	var graph := cover._route_graph(18.0, field)
+	check(first.size() > 1 and graph.links.has(2) and cover._route_graph(18.0, field) == graph
+		and cover._route_graph(26.0, field) != graph and cover._route_graph(18.0, field.grow(-20.0)) != graph,
+		"static links are reused per clearance and map bounds")
+
+	var travel := FormationCover.Travel.new()
+	travel.path = first
+	travel.path_goal = goal
+	travel.plan_at = 15.0
+	cover._route_tick = 1.0
+	cover._route_requests = 2
+	wall.points = PackedVector2Array([Vector2(250, -100), Vector2(250, 700)])
+	var step := cover.routed_step(travel, start, goal, 1.0, 18.0, field)
+	check(step == start and travel.path.is_empty() and travel.route_state == FormationCover.RouteState.WAITING,
+		"a newly blocked waypoint is discarded even when this tick's routing budget is exhausted")
+	check(cover.route_to(start, end_points, 18.0, field).is_empty() and cover._route_graph(18.0, field) != graph,
+		"a moved wall invalidates the old links and seals the route")

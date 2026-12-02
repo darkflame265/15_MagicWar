@@ -6,6 +6,13 @@ const REAR_GAP := 92.0
 const BODY_CLEARANCE := 18.0
 const SHOT_CLEARANCE := BarrierSystem.HALF_WIDTH + 3.5
 
+enum RouteState { DIRECT, DETOUR, WAITING, NO_ROUTE, QUEUE }
+
+class RouteGraph:
+	var points := PackedVector2Array()
+	# 0 = unchecked, 1 = blocked, 2 = clear.
+	var links := PackedByteArray()
+
 # Tracks progress toward an actual waypoint while the unit has a movement order.
 class Travel:
 	const STALL_TIME := 0.40
@@ -18,6 +25,17 @@ class Travel:
 	var path := PackedVector2Array()
 	var path_goal := Vector2.INF
 	var plan_at := -INF
+	var destination := Vector2.INF
+	var next_step := Vector2.INF
+	var route_state := RouteState.DIRECT
+	var checked_at := -INF
+	var contact := Vector2.INF
+	var contact_at := -INF
+
+	func record_step(point: Vector2, state: RouteState) -> Vector2:
+		next_step = point
+		route_state = state
+		return point
 
 	func avoid_point(clock: float) -> Vector2:
 		return blocked if clock < retry_at else Vector2.INF
@@ -51,10 +69,13 @@ var _solid_bounds: Array[Rect2] = []
 var _solid_edges := {}
 var _route_tick := -INF
 var _route_requests := 0
+var _route_graphs := {}
+var _graph_wall_points := PackedVector2Array()
 
 func add_footprint(polygon: PackedVector2Array) -> void:
 	if polygon.size() < 3:
 		return
+	_route_graphs.clear()
 	solid_footprints.append(polygon)
 	var bounds := Rect2(polygon[0], Vector2.ZERO)
 	for vertex in polygon:
@@ -263,23 +284,35 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 	var destination := goal.clamp(area.position + Vector2.ONE, area.end - Vector2.ONE)
 	destination = outside_ruins(destination, origin, clearance + 3.0)
 	var sweep_radius := clearance - 0.2
-	# Open battlefields can take the existing single-corner shortcut. If that
-	# stops making progress, keep a full route instead of picking corners again.
-	if solid_footprints.is_empty() and travel.path.is_empty() and not travel.avoid_point(clock).is_finite():
-		var shortcut := travel_step(travel, origin, goal, clock, 12.0)
-		if not travel.avoid_point(clock).is_finite() and (shortcut != goal or clear_travel(origin, goal, sweep_radius)):
-			return shortcut
+	travel.destination = destination
+	travel.checked_at = clock
 	if area.has_point(destination) and clear_travel(origin, destination, sweep_radius):
 		travel.path.clear()
 		travel.progress_at = -INF
-		return destination
+		return travel.record_step(destination, RouteState.DIRECT)
+
+	# A unit can start inside the planning radius after being displaced.
+	# Check the route from the same corrected position used by the solver.
+	var start := outside_ruins(origin, origin, clearance + 1.0)
+	if solid_footprints.is_empty() and travel.path.is_empty() and not travel.avoid_point(clock).is_finite():
+		var shortcut := travel_step(travel, origin, destination, clock, 12.0)
+		if shortcut != origin and area.has_point(shortcut) and not travel.avoid_point(clock).is_finite() and clear_travel(start, shortcut, sweep_radius):
+			return travel.record_step(shortcut, RouteState.DETOUR)
+
 	while not travel.path.is_empty() and origin.distance_squared_to(travel.path[0]) < 9.0 ** 2:
+		if travel.path.size() > 1 and not clear_travel(start, travel.path[1], sweep_radius):
+			break
 		travel.path.remove_at(0)
-	if not travel.path.is_empty() and travel.advance(origin, travel.path[0], clock, 9.0):
-		travel.path.clear()
-		travel.plan_at = clock
+	if not travel.path.is_empty():
+		if not area.has_point(travel.path[0]) or not clear_travel(start, travel.path[0], sweep_radius) or travel.advance(origin, travel.path[0], clock, 9.0):
+			travel.path.clear()
+			travel.plan_at = clock
+			travel.progress_at = -INF
 	if clock == _route_tick and _route_requests >= 2:
-		return origin if travel.path.is_empty() else travel.path[0]
+		if travel.path.is_empty():
+			return travel.record_step(origin, RouteState.WAITING)
+		return travel.record_step(travel.path[0], RouteState.DETOUR)
+
 	if clock >= travel.plan_at and (travel.path.is_empty() or travel.path_goal.distance_squared_to(destination) > 44.0 ** 2):
 		if _route_tick != clock:
 			_route_tick = clock
@@ -287,11 +320,12 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 		_route_requests += 1
 		travel.plan_at = clock + 0.38
 		travel.path_goal = destination
-		var start := outside_ruins(origin, origin, clearance + 1.0)
 		var path := route_to(start, PackedVector2Array([destination]), clearance, area, travel.avoid_point(clock))
 		if not path.is_empty():
 			travel.path = path
-	return origin if travel.path.is_empty() else travel.path[0]
+	if travel.path.is_empty():
+		return travel.record_step(origin, RouteState.NO_ROUTE)
+	return travel.record_step(travel.path[0], RouteState.DETOUR)
 
 func firing_positions(origin: Vector2, station: Vector2, aim: Vector2, obstacle: int) -> PackedVector2Array:
 	var side := station.direction_to(aim).orthogonal()
@@ -354,29 +388,8 @@ func route_to(from: Vector2, destinations: PackedVector2Array, clearance: float,
 			best_gap = gap
 	if direct != Vector2.INF:
 		return PackedVector2Array([direct])
-	for wall in ruins:
-		if _solid_edges.has(wall):
-			continue
-		var a := wall.points[0]
-		var b := wall.points[1]
-		var axis := a.direction_to(b)
-		var offset := axis * (clearance + 7.0)
-		var flank := axis.orthogonal() * (clearance + 7.0)
-		for tip in [a - offset, b + offset]:
-			for point: Vector2 in [tip + flank, tip - flank]:
-				if _valid_route_point(point, area, clearance, avoid):
-					nodes.append(point)
-	# One outward routing node per vertex avoids four duplicate nodes per wall segment.
-	for polygon in solid_footprints:
-		var center := Vector2.ZERO
-		for vertex in polygon:
-			center += vertex
-		center /= polygon.size()
-		for vertex in polygon:
-			var point := vertex + center.direction_to(vertex) * (clearance * 1.8 + 9.0)
-			point = outside_ruins(point, point, clearance + 3.0)
-			if _valid_route_point(point, area, clearance, avoid):
-				nodes.append(point)
+	var graph := _route_graph(clearance, area)
+	nodes.append_array(graph.points)
 	var costs := PackedFloat32Array()
 	var parents := PackedInt32Array()
 	var visited := PackedByteArray()
@@ -385,6 +398,10 @@ func route_to(from: Vector2, destinations: PackedVector2Array, clearance: float,
 	parents.resize(nodes.size())
 	parents.fill(-1)
 	visited.resize(nodes.size())
+	if avoid.is_finite():
+		for index in range(goal_count, nodes.size()):
+			if nodes[index].distance_squared_to(avoid) <= 22.0 ** 2:
+				visited[index] = 1
 	costs[0] = 0.0
 	for pass_index in nodes.size():
 		var current := -1
@@ -407,10 +424,64 @@ func route_to(from: Vector2, destinations: PackedVector2Array, clearance: float,
 			if visited[index] != 0:
 				continue
 			var cost := best + nodes[current].distance_to(nodes[index])
-			if cost < costs[index] and clear_travel(nodes[current], nodes[index], clearance):
+			if cost >= costs[index]:
+				continue
+			var clear: bool
+			if current >= goal_count and index >= goal_count:
+				clear = _static_route_link(graph, current - goal_count, index - goal_count, clearance)
+			else:
+				clear = clear_travel(nodes[current], nodes[index], clearance)
+			if clear:
 				costs[index] = cost
 				parents[index] = current
 	return PackedVector2Array()
+
+func _route_graph(clearance: float, area: Rect2) -> RouteGraph:
+	# Standalone walls can be updated directly; footprints change through add_footprint.
+	var wall_points := PackedVector2Array()
+	for wall in ruins:
+		if not _solid_edges.has(wall):
+			wall_points.append_array(wall.points)
+	if wall_points != _graph_wall_points:
+		_route_graphs.clear()
+		_graph_wall_points = wall_points
+	var key := [clearance, area]
+	if _route_graphs.has(key):
+		return _route_graphs[key]
+	var graph := RouteGraph.new()
+	for i in range(0, wall_points.size(), 2):
+		var a := wall_points[i]
+		var b := wall_points[i + 1]
+		var axis := a.direction_to(b)
+		var offset := axis * (clearance + 7.0)
+		var flank := axis.orthogonal() * (clearance + 7.0)
+		for tip in [a - offset, b + offset]:
+			for point: Vector2 in [tip + flank, tip - flank]:
+				if _valid_route_point(point, area, clearance, Vector2.INF):
+					graph.points.append(point)
+	# One outward routing node per vertex avoids four duplicate nodes per wall segment.
+	for polygon in solid_footprints:
+		var center := Vector2.ZERO
+		for vertex in polygon:
+			center += vertex
+		center /= polygon.size()
+		for vertex in polygon:
+			var point := vertex + center.direction_to(vertex) * (clearance * 1.8 + 9.0)
+			point = outside_ruins(point, point, clearance + 3.0)
+			if _valid_route_point(point, area, clearance, Vector2.INF):
+				graph.points.append(point)
+	graph.links.resize(graph.points.size() * graph.points.size())
+	_route_graphs[key] = graph
+	return graph
+
+func _static_route_link(graph: RouteGraph, from: int, to: int, clearance: float) -> bool:
+	var count := graph.points.size()
+	var index := from * count + to
+	if graph.links[index] == 0:
+		var state := 2 if clear_travel(graph.points[from], graph.points[to], clearance) else 1
+		graph.links[index] = state
+		graph.links[to * count + from] = state
+	return graph.links[index] == 2
 
 func _valid_route_point(point: Vector2, area: Rect2, clearance: float, avoid: Vector2) -> bool:
 	return area.has_point(point) and point.distance_squared_to(avoid) > 22.0 ** 2 and outside_ruins(point, point, clearance).is_equal_approx(point)

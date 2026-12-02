@@ -185,6 +185,7 @@ var contact_shadows: Array[Rect2] = []
 var _follow_goals := PackedVector2Array()
 var _follow_anchor := Vector2.INF
 var _follow_heading := Vector2.RIGHT
+var _follow_narrow := false
 var _follow_at := -INF
 var shelter_owners: Array[int] = [-1, -1, -1, -1, -1, -1]
 
@@ -347,16 +348,25 @@ func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delt
 		var forward := unit.position.direction_to(next)
 		var speed := 175.0
 		var separation := Vector2.ZERO
-		for other in allies:
-			if unit == other:
+		for j in allies.size():
+			if i == j:
 				continue
+			var other := allies[j]
 			var gap := other.position - unit.position
 			var distance := gap.length()
 			if distance < 31.0:
 				var escape := -gap.normalized() if distance > 0.05 else Vector2.from_angle(i * 2.4)
 				separation += escape * (31.0 - distance) * 4.0
-			if distance > 0.05 and distance < 38.0 and gap.dot(forward) > distance * 0.9 and other.velocity.dot(forward) > 12.0:
-				speed = minf(speed, maxf(0.0, other.velocity.dot(forward) * 0.76))
+			if distance <= 0.05 or distance >= 42.0 or gap.dot(forward) <= distance * 0.91:
+				continue
+			var ahead_speed := other.velocity.dot(forward)
+			var passing := (_follow_narrow or not unit.travel.path.is_empty()) and other.position.distance_squared_to(_follow_goals[j]) > 30.0 ** 2
+			# Only queue behind an ally still travelling in the same direction.
+			if ahead_speed > 12.0 or (passing and other.position.direction_to(_follow_goals[j]).dot(forward) > 0.35):
+				speed = minf(speed, maxf(0.0, ahead_speed) + maxf(0.0, distance - 28.0) * 4.0)
+		if speed < 175.0 and forward != Vector2.ZERO:
+			unit.travel.route_state = FormationCover.RouteState.QUEUE
+			unit.travel.progress_at = -INF
 		battle._steer_toward(unit, next, speed, delta, separation.limit_length(66.0))
 		if unit.position.distance_squared_to(unit.previous) > 0.03:
 			unit.attack_direction = unit.previous.direction_to(unit.position)
@@ -366,13 +376,13 @@ func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delt
 func _assign_follow_goals(allies: Array[BattalionBattle.Soldier], player: Vector2) -> void:
 	var cover := area.battle.cover
 	var side := _follow_heading.orthogonal()
-	var narrow := not cover.clear_travel(player - side * 63.0, player + side * 63.0, 18.0)
+	_follow_narrow = not cover.clear_travel(player - side * 63.0, player + side * 63.0, 18.0)
 	_follow_goals.clear()
 	for i in allies.size():
 		var row := floori(i / 4.0)
 		var lane := (i % 4 - 1.5) * 40.0
 		var preferred := player - _follow_heading * (68.0 + row * 43.0) + side * lane
-		if narrow and i < 5:
+		if _follow_narrow and i < 5:
 			preferred = player - _follow_heading * (53.0 + i * 40.0)
 		var goal := _open_follow_goal(preferred, player, allies[i].movement_clearance)
 		_follow_goals.append(goal if goal.is_finite() else allies[i].position)

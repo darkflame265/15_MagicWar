@@ -1850,6 +1850,8 @@ func move_unit_step(soldier: Soldier, delta: float) -> void:
 	var proposed := soldier.position + soldier.velocity * delta
 	_constrain_soldier_step(soldier, proposed)
 	if not soldier.position.is_equal_approx(proposed):
+		soldier.travel.contact = soldier.position
+		soldier.travel.contact_at = clock
 		var normal := proposed.direction_to(soldier.position)
 		soldier.velocity -= normal * minf(0.0, soldier.velocity.dot(normal))
 

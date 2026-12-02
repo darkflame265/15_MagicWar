@@ -1993,6 +1993,28 @@ func _draw_entry_boundary(player: Vector2) -> void:
 	draw_polyline(points, Color(0.76, 0.63, 0.90, opacity * 0.42), 3.0, true)
 	draw_polyline(points, Color(0.91, 0.83, 1.0, opacity * 0.74), 1.0, true)
 
+func _draw_navigation_debug(soldier: BattalionBattle.Soldier, center: Vector2) -> void:
+	var travel := soldier.travel
+	var clock := battle.clock
+	if clock - travel.checked_at > 0.25:
+		return
+	var goal_color := Color("#edc480")
+	var route_color := Color("#67d6f2")
+	draw_line(center, travel.destination, Color(goal_color, 0.4), 1.0, true)
+	draw_circle(travel.destination, 5.0, goal_color, false, 1.5, true)
+	var start := center
+	for point in travel.path:
+		draw_line(start, point, route_color, 1.5, true)
+		start = point
+	if travel.next_step != soldier.position:
+		draw_circle(travel.next_step, 4.0, route_color, true, -1.0, true)
+	if clock - travel.contact_at < 0.65:
+		draw_circle(travel.contact, 5.0, Color("#ff8b7a"), false, 2.0, true)
+	var label := str(FormationCover.RouteState.keys()[travel.route_state])
+	if travel.progress_at != -INF:
+		label += " %.2fs" % (clock - travel.progress_at)
+	draw_string(_font, center + Vector2(22.0, -23.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, route_color)
+
 func _draw() -> void:
 	var fraction := _render_fraction()
 	var player := old_player.lerp(bodies[0], fraction)
@@ -2025,6 +2047,8 @@ func _draw() -> void:
 		else:
 			_draw_battalions(fraction, player)
 		_draw_field_objectives(fraction)
+		if show_battle_debug and soldier != null:
+			_draw_navigation_debug(soldier, soldier.previous.lerp(soldier.position, fraction))
 		if field_boss != null and barriers.clock < field_boss.stun_until:
 			BattleSpells.draw_stun(self, field_boss.position, barriers.clock)
 	else:
