@@ -52,8 +52,17 @@ func draw(canvas: CanvasItem, font: Font, player: Vector2, clock: float, returni
 	canvas.draw_polyline(arrow, ink, 3.0, true)
 	_label(canvas, font, EXIT + Vector2(0, -45), prompt if near else title, ink)
 
-static func draw_map_a_exit(canvas: CanvasItem, font: Font, player: Vector2) -> void:
+static func draw_map_a_exit(canvas: CanvasItem, font: Font, player: Vector2, unlocked := true) -> void:
 	var near := at_map_a_exit(player)
+	if not unlocked:
+		var gate := Rect2(MAP_A_EXIT - Vector2(46, 66), Vector2(92, 132))
+		var ink := Color("#ff697f")
+		canvas.draw_rect(gate, Color(ink, 0.18))
+		canvas.draw_rect(gate, ink, false, 2.0)
+		for x in range(-32, 33, 16):
+			canvas.draw_line(MAP_A_EXIT + Vector2(x, -62), MAP_A_EXIT + Vector2(x, 62), ink, 2.0)
+		_label(canvas, font, MAP_A_EXIT + Vector2(0, -92), "전투 클리어 후 개방", ink)
+		return
 	_draw_exit(canvas, font, MAP_A_EXIT, -1.0, "[G]  캠프로 복귀" if near else "베이스 캠프", near)
 
 func draw_army(canvas: CanvasItem) -> void:

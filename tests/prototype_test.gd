@@ -236,61 +236,41 @@ func _test_base_camp(arena: Node2D) -> void:
 func _test_camp_return(arena: Node2D) -> void:
 	var map_a: BattleStage = arena.maps[0]
 	var battalion := map_a.battle
-	var soldier := battalion.living_targets(0)[0] as BattalionBattle.Soldier
 	var enemy := battalion.living_targets(1)[0]
-	var soldier_pos := soldier.position
-	soldier.hp = 0.0
-	soldier.active = false
-	var owner := battalion.squads[soldier.squad_index]
-	owner.count -= 1
-	battalion.counts.x -= 1
 	enemy.hp *= 0.5
 	var enemy_hp := enemy.hp
-	var round_clock := battalion.clock
 	arena.player_hp = 12.0
 	arena.barriers.mana[0] = 45.0
-	_stage_key(arena, KEY_G)
-	_check(arena.camp == null, "G away from the Map A exit does not leave the battle")
 	arena.bodies[0] = BaseCamp.MAP_A_EXIT
-	arena.player_pose.settle(Vector2.LEFT)
+	_stage_key(arena, KEY_G)
+	arena._return_to_camp()
+	_check(arena.camp == null and arena.battle == battalion and enemy.hp == enemy_hp
+		and arena.player_hp == 12.0 and arena.barriers.mana[0] == 45.0,
+		"active Map A blocks camp interaction and direct return without healing or resetting")
+	_kill_enemy_army(battalion)
+	arena._physics_process(1.0 / 120.0)
+	var reward := map_a.survival_gold
+	arena.bodies[0] = BaseCamp.MAP_A_EXIT
 	_stage_key(arena, KEY_G)
 	_check(arena.camp != null and arena.bodies[0] == BaseCamp.ENTRY and arena.camp.army == battalion
 		and arena.player_pose._sector == PlayerPose.sector_for(Vector2.DOWN)
 		and arena.player_hp == arena.player_target.max_hp and arena.barriers.mana[0] == BarrierSystem.MAX_MANA,
-		"Map A exit returns below the camp altar facing down, within immediate recovery range")
+		"cleared Map A permits recovery at camp")
 	_stage_key(arena, KEY_G)
-	_check(arena.upgrade_menu.visible and paused, "G opens upgrades immediately after returning to camp")
+	_check(arena.upgrade_menu.visible and paused, "G opens upgrades after victory")
 	arena._close_upgrade_menu()
-	_check(battalion.clock == round_clock and enemy.hp == enemy_hp and soldier.hp == soldier.max_hp
-		and soldier.active and soldier.position == soldier_pos and battalion.counts.x == 11,
-		"the altar restores the same squad while the existing battlefield stays frozen")
 	arena.bodies[0] = BaseCamp.EXIT
 	_stage_key(arena, KEY_G)
-	_check(arena.camp == null and arena.maps[0] == map_a and arena.battle == battalion and arena.bodies[0] == BaseCamp.MAP_A_ENTRY
-		and battalion.allied_deployed == 11 and battalion.counts.x == 11 and enemy.hp == enemy_hp, "returning resumes Map A at the left exit without redeploying any units")
-	_kill_enemy_army(battalion)
-	arena._physics_process(1.0 / 120.0)
-	var reward := map_a.survival_gold
+	_check(arena.camp == null and arena.maps[0] == map_a and arena.battle == battalion
+		and arena.bodies[0] == BaseCamp.MAP_A_ENTRY and map_a.cleared and battalion.counts.y == 0
+		and battalion.allied_deployed == 11 and battalion.counts.x == 11 and map_a.survival_gold == reward,
+		"camp return preserves cleared state, roster and reward")
 	_cross_map_edge(arena)
 	var map_b: BattleStage = arena.maps[1]
 	_cross_map_edge(arena)
-	arena.bodies[0] = BaseCamp.MAP_A_EXIT
-	_stage_key(arena, KEY_G)
-	_check(arena.camp != null and arena.camp.army == null, "the camp cannot duplicate an army already transferred to Map B")
-	arena.bodies[0] = BaseCamp.ALTAR
-	arena._physics_process(1.0 / 120.0)
-	_stage_key(arena, KEY_G)
-	var menu: UpgradeMenu = arena.upgrade_menu
-	_check(menu.visible and menu.active_tab == UpgradeMenu.Tab.ARMY
-		and menu.army_live_by_role == PackedInt32Array(ArmyFormation.SIZES) and menu.army_location == "Map B에 배치 중", "the army tab reports the existing Map B deployment")
-	var escape := InputEventKey.new()
-	escape.physical_keycode = KEY_ESCAPE
-	escape.pressed = true
-	root.push_input(escape, true)
-	arena.bodies[0] = BaseCamp.EXIT
-	_stage_key(arena, KEY_G)
-	_check(arena.maps[0] == map_a and map_a.cleared and map_a.survival_gold == reward and map_a.battle.counts == Vector2i.ZERO
-		and arena.maps[1] == map_b and map_b.battle.counts.x == 11, "both maps keep their cleared state, rewards and deployed army across a camp visit")
+	arena._return_to_camp()
+	_check(arena.camp == null and arena.battle == map_b.battle and battalion.counts.x == 0
+		and map_b.battle.counts.x == 11, "Map B prevents returning to Map A or camp and keeps the transferred army")
 
 func _test_army_formation(arena: Node2D) -> void:
 	var old_profile := BattleUnlocks.new()
@@ -696,6 +676,7 @@ func _test_player_shield_input(arena: Node2D) -> void:
 	arena._input(mouse)
 	arena._lose_focus()
 	_check(not arena.player_shield.active, "losing window focus ends the shield")
+	arena._clear_current_map()
 	arena._input(mouse)
 	_cross_map_edge(arena)
 	_check(not arena.player_shield.active and arena.stage == BattleStage.Stage.MAP_B, "crossing into another map clears the held shield")
@@ -1391,6 +1372,7 @@ func _test_lightning_field(arena: Node2D) -> void:
 	arena._handle_lightning_input(true, point)
 	_check(arena.spells.ready[1] == BattleSpells.FIELD_COOLDOWN, "turning the field off cannot bypass the cooldown")
 	arena._set_lightning_field(true)
+	arena._clear_current_map()
 	arena._switch_map(BattleStage.Stage.MAP_B)
 	_check(arena.lightning_field_enabled and is_equal_approx(arena.spells.ready[1] - arena.barriers.clock, BattleSpells.FIELD_COOLDOWN),
 		"field evolution and cooldown both travel with the player")
@@ -2085,10 +2067,8 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 		return (survivor as BattalionBattle.Soldier).skeleton != null and is_equal_approx(survivor.hp, survivor.max_hp)),
 		"surviving skeletons keep their role and arrive with full health")
 	_cross_map_edge(arena, -40.0)
-	_check(arena.battle == opening and arena.bodies[0] == Vector2(2200, 680)
-		and arena.camera.limit_right == 2400, "returning restores the smaller camera bounds and live map state")
-	_cross_map_edge(arena)
-	_check(destination.counts.x == 9, "revisiting Map B does not clone the skeletons")
+	_check(arena.battle == destination and arena.camera.limit_right == 3200
+		and destination.counts.x == 9 and opening.counts.x == 0, "returning is blocked and cannot clone the skeletons")
 
 func _test_opening_march(arena: Node2D) -> void:
 	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
@@ -2343,10 +2323,9 @@ func _test_skeleton_resurrection(arena: Node2D) -> void:
 	_check(next.counts.x == 10 and battle.resurrection_sealed and battle.counts.x == 0,
 		"survivor transfer includes a skeleton still rising and closes its source graves")
 	arena._switch_map(BattleStage.Stage.MAP_A)
-	_check(not arena._resurrection_available() and not arena._try_resurrection(center),
-		"returning to the transferred map cannot reopen resurrection")
-	arena._switch_map(BattleStage.Stage.MAP_B)
-	_check(next.counts.x == 10, "round trips never clone the restored troops")
+	_check(arena.battle == next and battle.resurrection_sealed and battle.counts.x == 0,
+		"returning to the transferred map is blocked and its graves stay sealed")
+	_check(next.counts.x == 10, "blocked return never clones the restored troops")
 
 	arena._reset(false, true)
 	battle = arena.battle
@@ -2433,6 +2412,8 @@ func _test_lone_player_pursuit(arena: Node2D) -> void:
 	archer.position = Vector2(2350, 1300)
 	_check(battle.individual._choose_target(battle, archer) == arena.player_target,
 		"the golem does not draw royal soldiers across the map")
+	_kill_enemy_army(battle)
+	arena._clear_current_map()
 	arena._switch_map(BattleStage.Stage.MAP_B)
 	arena._physics_process(1.0 / 60.0)
 	_check(arena.battle.individual.pursue_lone_player and arena.battle.counts.x == 0,
@@ -2604,40 +2585,21 @@ func _test_stage_route(arena: Node2D) -> void:
 	arena.unlocks = BattleUnlocks.new()
 	arena.unlocks.path = "user://route_test_%d.cfg" % Time.get_ticks_usec()
 	var first: BattalionBattle = arena.battle
-	first.pursuit.sync(first, arena.bodies[0])
-	var first_members := first.pursuit.members.keys()
 	var first_bullets: BulletField = arena.bullets
-	var first_clock := first.clock
 	var soldier := first.squads[0].soldiers[0]
-	var soldier_position := soldier.position
 	soldier.hp = 9.0
 	arena.player_hp = 12.4
 	arena.weapons.selected = BattleWeapons.Weapon.FLAME
 	arena.barriers.mana[0] = 36.0
 	arena.spells.ready[1] = 4.0
-	arena.barriers.ready_at[0] = 0.25
 	arena.fire_at = 0.35
 	first.xp = 7.0
 	first_bullets.spawn(Vector2(500, 450), Vector2.RIGHT, 0, 3, 2)
 	_check(not BattleStage.crossed_link(BattleStage.Stage.MAP_A, BattalionBattle.FIELD, Vector2(3100, 800), Vector2(3180, 800)), "only the marked part of the map edge links to the other map")
 	_cross_map_edge(arena)
-	_check(arena.stage == BattleStage.Stage.MAP_B and arena.battle != first and not arena.maps[0].cleared, "leaving an active fight opens the other map")
-	_check(arena.player_hp == 12.4 and arena.weapons.selected == BattleWeapons.Weapon.FLAME and is_equal_approx(arena.barriers.mana[0], 36.0 + 14.0 / 120.0), "health, equipped weapon and current mana travel with the player")
-	_check(is_equal_approx(arena.spells.ready[1] - arena.barriers.clock, 4.0 - 1.0 / 120.0) and is_equal_approx(arena.fire_at - arena.barriers.clock, 0.35 - 1.0 / 120.0), "spell and attack cooldowns do not reset when clocks differ")
-	_check(arena.battle.counts == Vector2i(0, 61) and arena.battle.cover.ruins.size() == BattleStage.MAP_B_COVER.size(), "entering Map B early does not create an allied army")
-	var old_clock: float = arena.battle.clock
-	arena.battle.clock = 31.0
-	arena.battle._update_reinforcements()
-	arena.battle.clock = old_clock
-	_check(arena.battle.counts.x == 0, "campaign Map B does not spawn automatic allied replacements")
-	arena._physics_process(1.0 / 120.0)
-	var second_members: Array = arena.battle.pursuit.members.keys()
-	_check(first_members.size() == 30 and first.pursuit.members.keys() == first_members and not second_members.is_empty() and not first_members.has(second_members[0]), "each map maintains its own pursuit roster and the inactive one stays frozen")
-	_check(arena.stage == BattleStage.Stage.MAP_B and first.clock == first_clock and soldier.position == soldier_position and soldier.hp == 9.0 and not first_bullets.visible, "arrival is inside the map and the inactive fight stays frozen")
-	_cross_map_edge(arena)
-	_check(arena.battle == first and arena.bullets == first_bullets and first_bullets.visible and first.xp == 7.0, "return resumes the same battlefield and bullet simulation")
-	var remaining: float = arena.spells.ready[1] - arena.barriers.clock
-	_check(remaining < 4.0 and remaining > 3.9, "remaining spell time follows the player back")
+	arena._switch_map(BattleStage.Stage.MAP_B)
+	_check(arena.stage == BattleStage.Stage.MAP_A and arena.battle == first and arena.maps[1] == null
+		and not arena.maps[0].cleared and arena.battle.clock > 0.0, "active fight blocks both edge and direct forward transition without pausing combat")
 	for unit in first.squads[13].soldiers:
 		unit.hp = 0.0
 	arena._physics_process(1.0 / 120.0)
@@ -2649,39 +2611,59 @@ func _test_stage_route(arena: Node2D) -> void:
 	var survivor_health := soldier.hp
 	var bonus_a: int = arena.maps[0].survival_gold
 	_check(bonus_a == floori(6.0 * survivors / first.allied_deployed), "Map A records a survival bonus once on victory")
-	var second: BattalionBattle = arena.maps[1].battle
-	var enemy := second.squads[0].soldiers[0]
-	enemy.hp = 4.2
+	# Simulate stale data from the former bidirectional system.
+	var stale: BattleStage = arena._new_map(BattleStage.Stage.MAP_B)
+	arena.maps[1] = stale
+	stale.battle.living_targets(1)[0].hp = 4.2
+	stale.battle.clock = 12.0
+	stale.battle.xp = 99.0
+	stale.bullets.spawn(Vector2(500, 450), Vector2.RIGHT, 0, 3, 2)
+	var hp: float = arena.player_hp
+	var mana: float = arena.barriers.mana[0]
+	var cooldown: float = arena.spells.ready[1] - arena.barriers.clock
 	_cross_map_edge(arena)
-	_check(arena.battle == second and first.counts.x == 0 and second.counts.x == survivors and second.allied_deployed == survivors, "survivors move once into the existing Map B battlefield")
-	_check(enemy.hp == 4.2 and second.living_targets(0).any(func(target: CombatTarget) -> bool: return is_equal_approx(target.hp, survivor_health)), "transfer retains enemy state and surviving troop health")
+	var second: BattalionBattle = arena.battle
+	_check(arena.stage == BattleStage.Stage.MAP_B and second != stale.battle and first.counts.x == 0
+		and second.counts.x == survivors and second.allied_deployed == survivors, "clearing A opens B with a fresh battlefield and transfers survivors once")
+	var enemy := second.living_targets(1)[0]
+	_check(second.clock == 0.0 and second.xp == 0.0 and arena.bullets.count == 0 and enemy.hp == enemy.max_hp
+		and stale.bullets.is_queued_for_deletion(), "stale unfinished enemy health, clock, XP and bullets are discarded")
+	_check(arena.player_hp == hp and arena.weapons.selected == BattleWeapons.Weapon.FLAME
+		and is_equal_approx(arena.barriers.mana[0], mana + 14.0 / 120.0)
+		and is_equal_approx(arena.spells.ready[1] - arena.barriers.clock, cooldown - 1.0 / 120.0)
+		and second.living_targets(0).any(func(target: CombatTarget) -> bool: return is_equal_approx(target.hp, survivor_health)),
+		"forward transition preserves player resources, cooldown and surviving troop health")
+	_cross_map_edge(arena)
+	arena._switch_map(BattleStage.Stage.MAP_A)
+	_check(arena.battle == second and first.counts.x == 0 and second.counts.x == survivors, "backtracking cannot duplicate troops")
 	arena.field_boss = FieldBoss.new(Vector2(1800, 1000), 0)
 	arena.field_boss.hp = 0
 	arena._physics_process(1.0 / 120.0)
 	_check(not arena.maps[1].cleared and arena.battle.counts.y > 0, "defeating the boss does not remove other enemy troops")
-	_kill_enemy_army(arena.battle)
+	_kill_enemy_army(second)
 	arena._physics_process(1.0 / 120.0)
 	var gold: int = arena.unlocks.gold
 	var expected := floori(arena._run_xp() / 4.0) + 20 + bonus_a + int(arena.maps[1].survival_gold)
 	_check(arena._run_won() and arena._playing() and gold == expected, "finishing both maps pays each recorded survival bonus once")
 	_cross_map_edge(arena)
-	arena._physics_process(1.0 / 120.0)
-	_check(arena.battle == first and first.counts.y == 0 and arena.unlocks.gold == gold, "revisiting the cleared map does not spawn enemies or reward again")
-	_cross_map_edge(arena)
-	_check(arena.battle == second and arena.battle.allied_deployed == survivors, "revisiting Map B never duplicates transferred troops")
-	_cross_map_edge(arena)
-	var other: BattleStage = arena.maps[1]
+	arena._restart_current_map()
+	arena._clear_current_map()
+	_check(arena.battle == second and arena.maps[1].cleared and arena.unlocks.gold == gold
+		and not arena._can_restart_current_map(), "cleared final map cannot be revisited, restarted or rewarded again")
 	_stage_key(arena, KEY_F8)
-	_check(arena.battle == first, "F8 is reserved for Godot editor stop")
+	_check(arena.battle == second, "F8 is reserved for Godot editor stop")
+	_stage_key(arena, KEY_R)
+	_check(arena.camp != null and arena.player_hp == 20.0 and arena.maps[0] == null and arena.maps[1] == null and not arena._practice, "R starts a fresh run at camp")
+	arena.bodies[0] = BaseCamp.EXIT
+	_stage_key(arena, KEY_G)
+	var old_map: BattleStage = arena.maps[0]
 	_stage_key(arena, KEY_ESCAPE)
 	_check(arena.pause_menu.visible and paused, "Escape opens the pause menu and pauses the scene tree")
 	arena.pause_menu._restart.pressed.emit()
-	_check(arena.battle == first and paused, "requesting a retry waits for confirmation")
+	_check(arena.battle == old_map.battle and paused, "requesting a retry waits for confirmation")
 	arena.pause_menu._confirm.pressed.emit()
-	_check(not arena.pause_menu.visible and not paused, "confirming the retry restores gameplay")
-	_check(arena.battle != first and not arena.maps[0].cleared and arena.maps[1] == other and other.cleared and arena._practice, "Pause menu retry resets only the current map and marks the run as practice")
-	_stage_key(arena, KEY_R)
-	_check(arena.camp != null and arena.player_hp == 20.0 and arena.maps[0] == null and arena.maps[1] == null and not arena._practice, "R starts a fresh run at camp")
+	_check(not arena.pause_menu.visible and not paused and arena.maps[0] != old_map
+		and not arena.maps[0].cleared and arena._practice, "confirming retry restarts the active map in practice mode")
 	DirAccess.remove_absolute(arena.unlocks.path)
 	arena.unlocks = BattleUnlocks.new()
 
@@ -3844,6 +3826,7 @@ func _test_flight_dash(arena: Node2D) -> void:
 	_check(is_equal_approx(arena.bodies[0].distance_to(start), 180.0) and arena.player_hp < arena.player_target.max_hp, "dash reaches 180 px and can be hit when crossing a projectile")
 	_check(not arena.dash.try_start(Vector2.RIGHT, arena.bodies[0], arena.barriers.clock), "dash cannot be repeated while cooling down")
 	var remaining: float = arena.dash.ready_at - arena.barriers.clock
+	arena._clear_current_map()
 	_cross_map_edge(arena)
 	_check(arena.stage == BattleStage.Stage.MAP_B and is_equal_approx(arena.dash.ready_at - arena.barriers.clock, remaining - 1.0 / 120.0), "map transition preserves dash cooldown")
 	arena.barriers.clock = arena.dash.ready_at
@@ -3885,10 +3868,11 @@ func _test_responsive_flight(arena: Node2D) -> void:
 	arena._move_player(Vector2.ZERO, FlightDash.DURATION + delta, field)
 	_check(arena.bodies[0].is_equal_approx(stopped_at + Vector2.RIGHT * FlightDash.SPEED * FlightDash.DURATION)
 		and arena.player_velocity == Vector2.ZERO, "releasing during a dash stops at the end without drift")
+	arena._clear_current_map()
 	arena._switch_map(BattleStage.Stage.MAP_B)
 	_check(arena.stage == BattleStage.Stage.MAP_B and arena.responsive_flight, "responsive flight remains active on Map B")
 	arena._switch_map(BattleStage.Stage.MAP_A)
-	_check(arena.stage == BattleStage.Stage.MAP_A and arena.responsive_flight, "responsive flight survives returning to Map A")
+	_check(arena.stage == BattleStage.Stage.MAP_B and arena.responsive_flight, "blocked return preserves responsive flight")
 	arena._reset(false, true)
 	_check(not arena.responsive_flight and not arena.upgrade_menu.responsive_flight, "a fresh run clears the responsive flight upgrade")
 
@@ -3910,8 +3894,7 @@ func _test_victory_regroup(arena: Node2D) -> void:
 	var elapsed := battle._victory_elapsed
 	_cross_map_edge(arena)
 	arena._physics_process(0.20)
-	_check(guard.position == at_exit and battle._victory_elapsed == elapsed, "regrouping stays paused while the player visits another map")
-	_cross_map_edge(arena)
+	_check(arena.battle == battle and battle._victory_elapsed > elapsed, "blocked return keeps victory regrouping active")
 	for tick in 144:
 		arena._physics_process(1.0 / 60.0)
 	_check(battle.squads[0].state == BattalionBattle.State.WATCH and guard.velocity == Vector2.ZERO, "the guard settles into watch with no residual movement")

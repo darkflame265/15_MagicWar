@@ -136,7 +136,7 @@ func _show_confirmation(action: Action) -> void:
 	_action = action
 	var restarting := action == Action.RESTART
 	_title.text = "현재 맵 다시 시작" if restarting else "게임 종료"
-	_detail.text = "현재 맵의 전투를 처음부터 다시 시작합니다." if restarting else "게임을 종료하시겠습니까?"
+	_detail.text = "연습 모드로 전환하여 전투를 다시 시작합니다.\n이번 회차의 보상은 지급되지 않습니다." if restarting else "게임을 종료하시겠습니까?"
 	_confirm.text = "다시 시작" if restarting else "종료"
 	_resume.hide()
 	_controls.hide()

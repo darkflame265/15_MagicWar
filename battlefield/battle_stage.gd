@@ -58,17 +58,21 @@ static func crossed_link(stage: Stage, field: Rect2, from: Vector2, to: Vector2)
 	var y := lerpf(from.y, to.y, (x - from.x) / (to.x - from.x))
 	return y >= link_top and y <= link_bottom
 
-static func draw_link(canvas: CanvasItem, font: Font, stage: Stage, field: Rect2) -> void:
+static func draw_link(canvas: CanvasItem, font: Font, stage: Stage, field: Rect2, unlocked := true) -> void:
 	var x := boundary(stage, field)
 	var sign_x := 1.0 if stage == Stage.MAP_A else -1.0
-	var ink := Color("#84d9ff")
+	var ink := Color("#84d9ff") if unlocked else Color("#ff697f")
 	var link_top := field.get_center().y - LINK_HALF_HEIGHT
 	var link_bottom := field.get_center().y + LINK_HALF_HEIGHT
 	var area := Rect2(x if sign_x > 0.0 else x - LINK_MARGIN, link_top, LINK_MARGIN, link_bottom - link_top)
-	canvas.draw_rect(area, Color("#224963"))
+	canvas.draw_rect(area, Color("#224963") if unlocked else Color("#542a39"))
 	canvas.draw_dashed_line(Vector2(x, link_top), Vector2(x, link_bottom), ink, 3.0, 13.0)
 	for y in [link_top + 45.0, (link_top + link_bottom) * 0.5, link_bottom - 45.0]:
 		var p := Vector2(x + sign_x * 30.0, y)
-		canvas.draw_polyline(PackedVector2Array([p + Vector2(-10.0 * sign_x, -10), p + Vector2(9.0 * sign_x, 0), p + Vector2(-10.0 * sign_x, 10)]), ink, 3.0, true)
+		if unlocked:
+			canvas.draw_polyline(PackedVector2Array([p + Vector2(-10.0 * sign_x, -10), p + Vector2(9.0 * sign_x, 0), p + Vector2(-10.0 * sign_x, 10)]), ink, 3.0, true)
+		else:
+			canvas.draw_line(p + Vector2(-10, -10), p + Vector2(10, 10), ink, 3.0, true)
+			canvas.draw_line(p + Vector2(-10, 10), p + Vector2(10, -10), ink, 3.0, true)
 	var label_x := x - 175.0 if sign_x > 0.0 else x - 15.0
-	canvas.draw_string(font, Vector2(label_x, link_top - 15.0), "TO " + TITLES[1 - stage], HORIZONTAL_ALIGNMENT_CENTER, 190, 22, ink)
+	canvas.draw_string(font, Vector2(label_x, link_top - 15.0), "TO MAP B" if unlocked else ("CLEAR TO OPEN" if stage == Stage.MAP_A else "NO RETURN"), HORIZONTAL_ALIGNMENT_CENTER, 190, 22, ink)

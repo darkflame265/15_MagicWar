@@ -680,7 +680,7 @@ func _restart_from_pause() -> void:
 	_close_pause_menu()
 
 func _can_restart_current_map() -> bool:
-	return battle != null and camp == null and not stress and player_hp > 0.0
+	return battle != null and camp == null and not stress and player_hp > 0.0 and maps[stage] != null and not maps[stage].cleared
 
 func _pause_combat() -> void:
 	lightning_aiming = false
@@ -784,6 +784,13 @@ func _interact_with_camp() -> void:
 	elif camp.at_exit(bodies[0]):
 		var destination := maps[BattleStage.Stage.MAP_A]
 		var entry := BaseCamp.MAP_A_ENTRY
+		if destination != null and not destination.cleared:
+			var stale := destination
+			destination = _fresh_attempt(BattleStage.Stage.MAP_A, stale)
+			maps[BattleStage.Stage.MAP_A] = destination
+			stale.bullets.queue_free()
+			_practice = true
+			entry = BattleStage.STARTS[BattleStage.Stage.MAP_A]
 		if destination == null:
 			destination = _new_map(BattleStage.Stage.MAP_A, false, false)
 			destination.received_survivors = true
@@ -796,7 +803,15 @@ func _interact_with_camp() -> void:
 		_activate_area(destination, entry)
 		camp_bullets.queue_free()
 
+func _can_return_to_camp() -> bool:
+	return camp == null and not stress and _playing() and stage == BattleStage.Stage.MAP_A and maps[stage] != null and maps[stage].cleared
+
+func _can_switch_map(index: BattleStage.Stage) -> bool:
+	return camp == null and not stress and _playing() and int(index) == int(stage) + 1 and maps[stage] != null and maps[stage].cleared
+
 func _return_to_camp() -> void:
+	if not _can_return_to_camp():
+		return
 	var origin := maps[BattleStage.Stage.MAP_A]
 	_store_current_battle(origin)
 	camp = BaseCamp.new()
@@ -819,10 +834,18 @@ func _store_current_battle(map: BattleStage) -> void:
 	map.next_counter = field_next_counter
 
 func _switch_map(index: BattleStage.Stage) -> void:
+	if not _can_switch_map(index):
+		return
 	var from := maps[stage]
 	_store_current_battle(from)
 	if maps[index] == null:
 		maps[index] = _new_map(index)
+	elif not maps[index].cleared:
+		var stale := maps[index]
+		maps[index] = _fresh_attempt(index, stale)
+		stale.bullets.queue_free()
+		if stale.received_survivors:
+			_practice = true
 	if index == BattleStage.Stage.MAP_B:
 		_transfer_survivors(from, maps[index])
 	var offset_y := bodies[0].y - from.battle.field.get_center().y
@@ -903,14 +926,19 @@ func _activate_area(map: BattleStage, inside_point: Vector2) -> void:
 	camera.force_update_scroll()
 	_wait_for_attack_release = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
-func _restart_current_map() -> void:
-	var old_bullets := bullets
-	var previous := maps[stage]
-	var replacement := _new_map(stage, previous.standalone_allies, not previous.received_survivors)
+func _fresh_attempt(index: BattleStage.Stage, previous: BattleStage) -> BattleStage:
+	var replacement := _new_map(index, previous.standalone_allies, not previous.received_survivors)
 	replacement.received_survivors = previous.received_survivors
 	replacement.deployed_roster = previous.deployed_roster
 	replacement.deployment_ranks = previous.deployment_ranks
 	replacement.battle.deploy_survivors(replacement.deployed_roster, replacement.deployment_ranks)
+	return replacement
+
+func _restart_current_map() -> void:
+	if not _can_restart_current_map():
+		return
+	var old_bullets := bullets
+	var replacement := _fresh_attempt(stage, maps[stage])
 	maps[stage] = replacement
 	_practice = true
 	rng.seed = 43120 + stage
@@ -1064,8 +1092,8 @@ func _physics_process(delta: float) -> void:
 		camp.advance(player_target, barriers)
 		return
 	if battle != null and not stress:
-		if BattleStage.crossed_link(stage, bounds, old_player, bodies[0]):
-			_switch_map((1 - stage) as BattleStage.Stage)
+		if stage == BattleStage.Stage.MAP_A and _can_switch_map(BattleStage.Stage.MAP_B) and BattleStage.crossed_link(stage, bounds, old_player, bodies[0]):
+			_switch_map(BattleStage.Stage.MAP_B)
 			return
 		if maps[stage].cleared:
 			battle.advance_victory(delta)
@@ -1526,9 +1554,9 @@ func _draw_field() -> void:
 	for y in range(160, int(field.end.y), 80):
 		draw_line(Vector2(field.position.x, y), Vector2(field.end.x, y), Color("#1d2a40"))
 	if battle != null and not stress:
-		BattleStage.draw_link(self, _font, stage, field)
+		BattleStage.draw_link(self, _font, stage, field, stage == BattleStage.Stage.MAP_A and _can_switch_map(BattleStage.Stage.MAP_B))
 		if stage == BattleStage.Stage.MAP_A:
-			BaseCamp.draw_map_a_exit(self, _font, bodies[0])
+			BaseCamp.draw_map_a_exit(self, _font, bodies[0], _can_return_to_camp())
 	draw_rect(field, Color("#314764"), false, 2.0)
 
 func _draw() -> void:
