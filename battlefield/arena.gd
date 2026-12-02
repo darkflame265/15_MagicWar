@@ -33,6 +33,9 @@ var camp: BaseCamp
 var forest_start := false
 const FOREST := preload("res://battlefield/forest_path.gd")
 var forest: ForestPath
+const VILLAGE := preload("res://battlefield/village_a.gd")
+var village: VillageA
+var _village_active := false
 var _gate_campaign := false
 var _route_choice := -1
 var _side_room: BattleStage
@@ -188,6 +191,10 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		start_stage := BattleStage.Stage.MAP_A, start_in_camp := false, start_in_forest := false) -> void:
 	if forest != null and forest.area.bullets != bullets:
 		forest.area.bullets.queue_free()
+	if village != null and village.area.bullets != bullets:
+		village.area.bullets.queue_free()
+	village = null
+	_village_active = false
 	forest = FOREST.new() if start_in_forest else null
 	forest_start = start_in_forest
 	_gate_campaign = start_in_forest
@@ -247,8 +254,10 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		battle.collect_bodies(bodies[0])
 		if forest_start:
 			forest.area = _map_from_current()
+			forest.area.prepare_entry(bodies[0])
 		elif not stress and camp == null:
 			maps[stage] = _map_from_current()
+			maps[stage].prepare_entry(bodies[0])
 	old_player = bodies[0]
 	combat_fx.reset(bodies[0])
 	player_pose.reset()
@@ -316,17 +325,23 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_interact_with_camp()
 			return
+		if _village_active:
+			if village.ready_to_leave() and bodies[0].distance_squared_to(VILLAGE.EXIT_GATE) <= VILLAGE.REACH ** 2:
+				_leave_village()
+			get_viewport().set_input_as_handled()
+			return
 		if forest_start:
+			if bodies[0].distance_squared_to(VILLAGE.FOREST_GATE) <= VILLAGE.REACH ** 2:
+				get_viewport().set_input_as_handled()
+				if forest.recruited:
+					_enter_village()
+				return
 			if FOREST.at_gateway(bodies[0]):
 				get_viewport().set_input_as_handled()
 				_return_to_camp()
 			return
 		if _interact_with_gate():
 			get_viewport().set_input_as_handled()
-			return
-		if not _gate_campaign and stage == BattleStage.Stage.MAP_A and BaseCamp.at_map_a_exit(bodies[0]):
-			get_viewport().set_input_as_handled()
-			_return_to_camp()
 			return
 	if battle != null and not stress and _arsenal_input(event):
 		return
@@ -368,7 +383,7 @@ func _input(event: InputEvent) -> void:
 				else:
 					_cast_support(slot as SupportStatus.Skill)
 			KEY_SHIFT:
-				if not stress and _playing():
+				if not stress and _playing() and not shop_open:
 					dash.try_start(_move_direction(), bodies[0], barriers.clock)
 			KEY_R:
 				if forest != null:
@@ -413,7 +428,7 @@ func _input(event: InputEvent) -> void:
 		if battle != null and not stress:
 			if not event.pressed:
 				player_shield.release()
-			elif _combat_active():
+			elif _can_use_abilities():
 				player_shield.press(barriers.mana[0])
 			return
 		var cursor: Vector2 = get_canvas_transform().affine_inverse() * event.position
@@ -445,7 +460,7 @@ func _handle_lightning_input(pressed: bool, cursor: Vector2) -> void:
 			lightning_aiming = false
 			_try_lightning_field(cursor)
 		return
-	if not _combat_active() or barriers.clock < spells.ready[1]:
+	if not _can_use_abilities() or barriers.clock < spells.ready[1]:
 		return
 	if lightning_field_enabled:
 		resurrection_aiming = false
@@ -455,11 +470,13 @@ func _handle_lightning_input(pressed: bool, cursor: Vector2) -> void:
 	var ready_before := spells.ready[1]
 	spells.shoot(bodies[0], cursor, barriers.clock, bullets, tracker)
 	if spells.ready[1] > ready_before:
+		_begin_entry_combat()
 		player_pose.cast(cursor - bodies[0], barriers.clock)
 
 func _try_lightning_field(center: Vector2) -> bool:
-	if not _combat_active() or barriers.clock < spells.ready[1] or not BattleSpells.valid_field_target(bodies[0], center, _wall_bounds()):
+	if not _can_use_abilities() or barriers.clock < spells.ready[1] or not BattleSpells.valid_field_target(bodies[0], center, _wall_bounds()):
 		return false
+	_begin_entry_combat()
 	var now := barriers.clock
 	var contacts := PackedVector2Array()
 	if tactics != null:
@@ -480,11 +497,31 @@ func _try_lightning_field(center: Vector2) -> bool:
 	return true
 
 func _resurrection_available() -> bool:
+	if not _can_use_abilities():
+		return false
+	if _village_active:
+		return _playing() and village.can_raise()
 	if forest_start:
 		return camp == null and _playing() and forest.can_raise()
-	return battle != null and camp == null and not stress and _combat_active() and not battle.resurrection_sealed
+	if battle == null or stress or battle.resurrection_sealed:
+		return false
+	if _combat_active():
+		return true
+	for squad in battle.squads:
+		if squad.team != 0:
+			continue
+		for soldier in squad.soldiers:
+			if battle.has_grave(soldier):
+				return true
+	return false
 
 func _handle_resurrection_input(pressed: bool, cursor: Vector2) -> void:
+	if _village_active:
+		if pressed and _resurrection_available():
+			var center := village.raise_party(bodies[0])
+			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
+			player_pose.cast(Vector2.RIGHT, barriers.clock)
+		return
 	if forest_start:
 		if pressed and _resurrection_available():
 			var center := forest.raise_party(bodies[0])
@@ -534,7 +571,7 @@ func _spell_occupants() -> PackedVector3Array:
 
 func _try_blink(cursor: Vector2) -> bool:
 	var cover := _spell_cover()
-	if cover == null or player_hp <= 0.0 or barriers.clock < spells.ready[3] or stroke != null:
+	if cover == null or not _can_use_abilities() or barriers.clock < spells.ready[3] or stroke != null:
 		return false
 	var occupied := _spell_occupants()
 	var landing := BattleSpells.blink_landing(cursor, occupied, _wall_bounds(), cover)
@@ -547,6 +584,7 @@ func _try_blink(cursor: Vector2) -> bool:
 	spells.blink_at = barriers.clock
 	spells.ready[3] = barriers.clock + BattleSpells.COOLDOWNS[3]
 	bodies[0] = landing
+	_check_entry_boundary()
 	old_player = landing
 	player_target.position = landing
 	player_velocity = Vector2.ZERO
@@ -651,13 +689,43 @@ func _playing() -> bool:
 		return player_hp > 0.0
 	return stress or (player_hp > 0.0 and (field_boss.hp > 0.0 if field_boss != null else boss_hp > 0.0))
 
+# Victory controls the encounter lifecycle, not the player's ability to act.
+func _can_use_abilities() -> bool:
+	return camp == null and _playing() and not shop_open and not upgrade_menu.visible and not pause_menu.visible
+
+func _entry_map() -> BattleStage:
+	if battle == null or stress or camp != null:
+		return null
+	if forest_start:
+		return forest.area
+	return _active_map()
+
+func _entry_preparing() -> bool:
+	var map := _entry_map()
+	return map != null and map.entry_initialized and not map.combat_started and not map.cleared and (
+		battle.counts.y > 0 or (field_boss != null and field_boss.hp > 0.0))
+
+func _begin_entry_combat() -> void:
+	if _entry_preparing():
+		_entry_map().begin_combat(bodies[0])
+
+func _check_entry_boundary() -> void:
+	if _entry_preparing() and not _entry_map().entry_safe_zone.has_point(bodies[0]):
+		_begin_entry_combat()
+
 func _combat_active() -> bool:
+	if _entry_preparing():
+		return false
+	if _village_active:
+		return _playing() and battle.counts.y > 0
 	if forest_start:
 		return camp == null and _playing() and battle.counts.y > 0
 	var map := _active_map()
 	return camp == null and _playing() and (map == null or not map.cleared)
 
 func _active_map() -> BattleStage:
+	if _village_active:
+		return village.area
 	return _side_room if stage == BattleStage.Stage.MAP_A and _side_room != null else maps[stage]
 
 func _run_won() -> bool:
@@ -749,7 +817,7 @@ func _restart_from_pause() -> void:
 
 func _can_restart_current_map() -> bool:
 	var map := _active_map()
-	return not forest_start and battle != null and camp == null and not stress and player_hp > 0.0 and map != null and not map.cleared
+	return not forest_start and not _village_active and battle != null and camp == null and not stress and player_hp > 0.0 and map != null and not map.cleared
 
 func _pause_combat() -> void:
 	lightning_aiming = false
@@ -856,6 +924,9 @@ func _interact_with_camp() -> void:
 		player_velocity = Vector2.ZERO
 		_open_upgrade_menu()
 	elif camp.at_exit(bodies[0]):
+		if _gate_campaign and _route_choice == CampaignGates.Kind.ALTAR and maps[BattleStage.Stage.MAP_A] != null and maps[BattleStage.Stage.MAP_A].cleared:
+			_depart_altar_forward()
+			return
 		var destination := maps[BattleStage.Stage.MAP_A]
 		var entry := BaseCamp.MAP_A_ENTRY
 		if destination != null and not destination.cleared:
@@ -873,21 +944,77 @@ func _interact_with_camp() -> void:
 			maps[BattleStage.Stage.MAP_A] = destination
 			entry = BattleStage.STARTS[BattleStage.Stage.MAP_A]
 		var camp_bullets := bullets
-		if _gate_campaign and _route_choice == CampaignGates.Kind.ALTAR and destination.cleared:
-			entry = BattleStage.link_center(BattleStage.Stage.MAP_A, destination.battle.field) - Vector2(220, 0)
 		camp = null
 		forest_start = false
 		_activate_area(destination, entry, Vector2.RIGHT)
 		camp_bullets.queue_free()
 
+func _depart_altar_forward() -> void:
+	var source := maps[BattleStage.Stage.MAP_A]
+	var destination := maps[BattleStage.Stage.MAP_B]
+	if destination == null:
+		destination = _new_map(BattleStage.Stage.MAP_B)
+		maps[BattleStage.Stage.MAP_B] = destination
+	_transfer_survivors(source, destination, Vector2.RIGHT)
+	var camp_bullets := bullets
+	camp = null
+	forest_start = false
+	stage = BattleStage.Stage.MAP_B
+	_activate_area(destination, BattleStage.arrival(Vector2.RIGHT, destination.battle.field, 0.0), Vector2.RIGHT)
+	camp_bullets.queue_free()
+
 func _can_return_to_camp() -> bool:
+	if _village_active:
+		return false
 	if forest_start:
 		return camp == null and _playing() and forest.recruited
-	return camp == null and not stress and _playing() and stage == BattleStage.Stage.MAP_A and _side_room == null and maps[stage] != null and maps[stage].cleared
+	return _gate_campaign and _route_choice == CampaignGates.Kind.ALTAR and camp == null and not stress and _playing() and stage == BattleStage.Stage.MAP_A and _side_room == null and maps[stage] != null and maps[stage].cleared
 
 func _can_switch_map(index: BattleStage.Stage) -> bool:
+	if _village_active:
+		return false
 	var map := _active_map()
 	return camp == null and not stress and _playing() and int(index) == int(stage) + 1 and map != null and map.cleared
+
+func _enter_village() -> void:
+	if not forest_start or camp != null or not forest.recruited:
+		return
+	var source := forest.area
+	_store_current_battle(source)
+	if village == null:
+		village = VILLAGE.new()
+		village.setup(_new_area())
+	_move_village_army(source, village.area, VILLAGE.ENTRY - Vector2(60, 0))
+	village.area.battle.place_preparation_allies(VILLAGE.ENTRY)
+	forest_start = false
+	_village_active = true
+	camera.zoom = Vector2.ONE
+	_zoom_target = 1.0
+	_zoom_elapsed = CAMERA_ZOOM_TIME
+	_activate_area(village.area, VILLAGE.ENTRY, Vector2.RIGHT)
+
+func _move_village_army(source: BattleStage, target: BattleStage, entry: Vector2) -> void:
+	var roster := source.battle.send_survivors(entry)
+	for i in roster.size():
+		roster[i].entry = target.battle._within_field(entry + Vector2(0, (i % 5 - 2) * 45))
+	target.battle.resurrection_sealed = false
+	target.battle.deploy_survivors(roster, unlocks.army_ranks)
+	target.received_survivors = true
+	target.deployed_roster = roster
+	target.deployment_ranks = unlocks.army_ranks.duplicate()
+
+func _leave_village() -> void:
+	if not _village_active or not village.ready_to_leave():
+		return
+	_store_current_battle(village.area)
+	_village_active = false
+	var destination := maps[BattleStage.Stage.MAP_A]
+	if destination == null:
+		destination = _new_map(BattleStage.Stage.MAP_A, false, false)
+		maps[BattleStage.Stage.MAP_A] = destination
+	_move_village_army(village.area, destination, BattleStage.MAP_A_ALLY_START)
+	forest_start = false
+	_activate_area(destination, BattleStage.STARTS[BattleStage.Stage.MAP_A], Vector2.RIGHT)
 
 func _interact_with_gate() -> bool:
 	if not _gate_campaign or stage != BattleStage.Stage.MAP_A:
@@ -949,6 +1076,8 @@ func _return_to_camp() -> void:
 	camp.advance(player_target, barriers)
 
 func _store_current_battle(map: BattleStage) -> void:
+	if not _combat_active():
+		bullets.clear()
 	battle.invalidate_player_aim()
 	battle.release_player()
 	battle.wards.leave_player(battle)
@@ -1000,6 +1129,10 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	_forest_scenery.visible = forest_start and camp == null
 	_altar_gate.present(_forest_scenery.visible)
 	_cancel_focus()
+	lightning_aiming = false
+	resurrection_aiming = false
+	if camp != null:
+		player_shield.release()
 	pending_path.clear()
 	# Player deadlines travel with the player. Each battlefield keeps its own frozen clock.
 	var shift := map.barriers.clock - barriers.clock
@@ -1042,6 +1175,8 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	field_counter_until = map.counter_until
 	field_next_counter = map.next_counter
 	bodies[0] = inside_point
+	if camp == null and not stress:
+		map.prepare_entry(inside_point)
 	old_player = inside_point
 	player_target.position = inside_point
 	player_velocity = Vector2.ZERO
@@ -1127,6 +1262,8 @@ func _clear_current_map() -> void:
 
 func _run_xp() -> float:
 	var total := _side_room.battle.xp if _side_room != null else 0.0
+	if village != null:
+		total += village.area.battle.xp
 	for map in maps:
 		if map != null:
 			total += map.battle.xp
@@ -1253,6 +1390,7 @@ func _physics_process(delta: float) -> void:
 	var bounds := _wall_bounds()
 	var movement := _move_direction()
 	var dash_time := _move_player(movement, delta, bounds)
+	_check_entry_boundary()
 	var aiming := _attack_requested()
 	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
 	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock)
@@ -1263,10 +1401,6 @@ func _physics_process(delta: float) -> void:
 	if battle != null and not stress:
 		if not _gate_campaign and stage == BattleStage.Stage.MAP_A and _can_switch_map(BattleStage.Stage.MAP_B) and BattleStage.crossed_link(BattleStage.exit_direction(stage), bounds, old_player, bodies[0]):
 			_switch_map(BattleStage.Stage.MAP_B)
-			return
-		var map := _active_map()
-		if map != null and map.cleared:
-			battle.advance_victory(delta)
 			return
 	if (battle == null or stress) and _attack_held():
 		_fire_player(get_global_mouse_position())
@@ -1405,6 +1539,31 @@ func _play_impact_feedback() -> void:
 		counter_feedback.light()
 
 func _advance_battle(delta: float) -> void:
+	_check_entry_boundary()
+	if _entry_preparing():
+		battle.advance_preparation(delta, bodies[0], player_target, true)
+		if field_boss != null and not field_boss.active:
+			field_boss.arrives_at += delta
+		if forest_start:
+			forest.advance_preparation(battle, delta)
+			_chopping_tree.rotation = forest.tree_sway(battle.clock)
+		elif _village_active:
+			village.advance_preparation(delta)
+		battle.collect_bodies(bodies[0])
+		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
+		return
+	var map := _active_map()
+	var victory := not stress and not forest_start and not _village_active and map != null and map.cleared
+	var peaceful := not stress and not _combat_active()
+	if victory:
+		battle.advance_victory(delta)
+		battle.charge_impacts.clear()
+		battle.melee_impacts.clear()
+		battle.melee_blocks.clear()
+		battle.charge_damage = 0.0
+		battle.collect_bodies(bodies[0])
+		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
+		return
 	if not stress and unlocks.aura >= 0:
 		var pulse := unlocks.aura == SupportStatus.Skill.SHIELD and barriers.clock >= _shield_pulse_at
 		if pulse:
@@ -1422,26 +1581,51 @@ func _advance_battle(delta: float) -> void:
 		live_boss.advance(delta, bodies[0], front, fire_line, barriers, bullets, battle.collision_positions, battle.rally_count > 0, boss_taunted)
 	battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
 	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
+	if _village_active:
+		traveler_damage += village.advance(bodies[0], delta)
 	if forest_start:
 		_chopping_tree.rotation = forest.tree_sway(battle.clock)
 	battle.collect_bodies(bodies[0], live_boss)
 	battle.apply_charge(live_boss, bodies[0])
 	if stress:
 		_stress_volley()
-	var attack_requested := not stress and _attack_requested()
+	_advance_battle_weapons(delta, not stress and _attack_requested(), get_global_mouse_position(), live_boss, traveler_damage, peaceful)
+	if stress:
+		return
+	if forest_start:
+		return
+	if _village_active:
+		if battle.counts.y > 0:
+			battle.xp += delta * 0.45
+		return
+	battle.xp += delta * 0.45
+	if player_hp <= 0.0:
+		return
+	if stage == BattleStage.Stage.MAP_A or field_boss != null:
+		if battle.counts.y == 0 and (field_boss == null or field_boss.hp <= 0.0):
+			_clear_current_map()
+	elif battle.counts.y == 0 or battle.combat_elapsed() + FieldBoss.WARNING_TIME >= BattalionBattle.DURATION:
+		field_boss = FieldBoss.new(BattleStage.MAP_B_BOSS_ENTRY, minf(battle.preparation_time + BattalionBattle.DURATION, barriers.clock + FieldBoss.WARNING_TIME))
+
+func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2, live_boss: FieldBoss, traveler_damage: float, peaceful: bool) -> void:
+	var was_preparing := _entry_preparing()
 	var arcane := weapons.selected == BattleWeapons.Weapon.VOLLEY
 	var fire_weapon: bool = attack_requested and not arcane and barriers.clock >= fire_at and barriers.mana[0] >= BattleWeapons.COSTS[weapons.selected]
 	if fire_weapon:
+		_begin_entry_combat()
 		barriers.mana[0] -= BattleWeapons.COSTS[weapons.selected]
 		fire_at = barriers.clock + weapons.attack_interval()
 	if arcane and not stress:
-		_advance_arcane_attack(attack_requested, get_global_mouse_position())
+		_advance_arcane_attack(attack_requested, aim)
 	else:
 		weapons.volley.cancel_pending()
+	if was_preparing and not _entry_preparing():
+		peaceful = false
 	var hits := bullets.advance(delta, barriers, battle.collision_positions, stress, battle.collision_units, battle.field.grow(180), _view_bounds(), battle.collision_radii, player_shield, old_player, _retarget_arcane_bolts, battle.collision_ids, battle.collision_defensive_contributions)
 	if stress:
 		return
-	battle.army_participation |= bullets.army_participation
+	if not peaceful:
+		battle.army_participation |= bullets.army_participation
 	battle.wards.observe_impacts(bullets.impacts, battle.collision_units, barriers.clock, delta)
 	var focused := weapons.growth.evolution == BattleGrowth.Card.FOCUSED_BARRAGE
 	for impact in range(0, bullets.impacts.size(), 6):
@@ -1464,13 +1648,18 @@ func _advance_battle(delta: float) -> void:
 	weapons.follow_chain(bullets.chain_hits, false, battle, barriers, bullets)
 	weapons.follow_chain(weapons.beam.chain_hits, true, battle, barriers, bullets)
 	if fire_weapon and weapons.selected != BattleWeapons.Weapon.VOLLEY:
-		var axis := bodies[0].direction_to(get_global_mouse_position())
-		battle.rear_safety.note_player_attack(bodies[0], get_global_mouse_position(), battle.clock)
+		var axis := bodies[0].direction_to(aim)
+		battle.rear_safety.note_player_attack(bodies[0], aim, battle.clock)
 		weapons.strike(bodies[0], axis if axis != Vector2.ZERO else Vector2.RIGHT, battle, barriers, bullets, multiplier)
 		counter_feedback.weapon(weapons.selected)
 	for impact in range(first_contact, bullets.impacts.size(), 6):
 		battle.note_player_attack(int(bullets.impacts[impact + 5]), bodies[0])
 	barriers.record_ward_impacts(bullets.impacts)
+	if peaceful:
+		# Victory movement does not tick the ward planner; avoid accumulating obsolete projectile warnings.
+		battle.wards.warnings.clear()
+		_player_damaged_targets.clear()
+		return
 	_hurt_player(hits.x + battle.charge_damage + traveler_damage)
 	_player_damaged_targets.clear()
 	battle.apply_damage(bullets.damage_by_body, bullets.absorbed, bodies[0], bullets.player_damage_by_body, _show_player_hit)
@@ -1489,16 +1678,6 @@ func _advance_battle(delta: float) -> void:
 		var loss := BulletField.player_loss(before - field_boss.hp, bullets.damage_by_body[index], bullets.player_damage_by_body[index])
 		_show_player_hit(field_boss.get_instance_id(), field_boss.position, field_boss.hit_radius, loss)
 	_record_final_beam_finishes()
-	if forest_start:
-		return
-	battle.xp += delta * 0.45
-	if player_hp <= 0.0:
-		return
-	if stage == BattleStage.Stage.MAP_A or field_boss != null:
-		if battle.counts.y == 0 and (field_boss == null or field_boss.hp <= 0.0):
-			_clear_current_map()
-	elif battle.counts.y == 0 or battle.clock + FieldBoss.WARNING_TIME >= BattalionBattle.DURATION:
-		field_boss = FieldBoss.new(BattleStage.MAP_B_BOSS_ENTRY, minf(BattalionBattle.DURATION, barriers.clock + FieldBoss.WARNING_TIME))
 
 func _record_final_beam_finishes() -> void:
 	if _player_damaged_targets.is_empty():
@@ -1533,7 +1712,7 @@ func _move_player(movement: Vector2, delta: float, bounds: Rect2) -> float:
 		var acceleration := FLIGHT_BRAKING if movement == Vector2.ZERO else FLIGHT_ACCELERATION
 		player_velocity = player_velocity.move_toward(movement * FLIGHT_SPEED, acceleration * normal_time)
 	destination += player_velocity * normal_time
-	if forest_start and camp == null:
+	if (forest_start or _village_active) and camp == null:
 		var origin := bodies[0]
 		var step_count := maxi(1, ceili(origin.distance_to(destination) / 8.0))
 		var step := (destination - origin) / step_count
@@ -1568,7 +1747,7 @@ func _attack_held() -> bool:
 	return barriers.clock >= fire_at and _attack_requested()
 
 func _attack_requested() -> bool:
-	return camp == null and (not forest_start or _combat_active()) and not _wait_for_attack_release \
+	return _can_use_abilities() and not _wait_for_attack_release \
 		and get_window().has_focus() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
 func _roll_muzzle_offset(reach: float) -> Vector2:
@@ -1611,6 +1790,8 @@ func _advance_arcane_attack(requested: bool, target: Vector2) -> void:
 
 
 func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
+	if not portals.is_empty():
+		_begin_entry_combat()
 	var volley := weapons.volley
 	var locked: CombatTarget
 	if volley.auto_tracking:
@@ -1729,8 +1910,14 @@ func _stress_volley() -> void:
 	boss_fire_at = barriers.clock + 1.25
 
 func _draw_field() -> void:
+	if _village_active:
+		village.draw_ground(self)
+		var ready := village.ready_to_leave()
+		PassageView.draw_exit(self, _font, VILLAGE.EXIT_GATE, VILLAGE.FIELD.end.x, ready, bodies[0].distance_squared_to(VILLAGE.EXIT_GATE) <= VILLAGE.REACH ** 2, "[G] 왕국군 전장", "마을 전투와 소생 완료 후 열림")
+		return
 	if forest_start:
 		forest.draw_arrival(self, barriers.clock)
+		PassageView.draw_exit(self, _font, VILLAGE.FOREST_GATE, FOREST.FIELD.end.x, forest.recruited, bodies[0].distance_squared_to(VILLAGE.FOREST_GATE) <= VILLAGE.REACH ** 2, "[G] 마을 A로 이동", "해골을 소생시키면 열림")
 		if FOREST.at_gateway(bodies[0]):
 			PassageView.draw_altar_prompt(self, _font, FOREST.GATEWAY, FOREST.FIELD.end.x, forest.recruited)
 		return
@@ -1759,16 +1946,11 @@ func _draw_field() -> void:
 	if battle != null and not stress:
 		if stage == BattleStage.Stage.MAP_A:
 			var exit := BattleStage.link_center(stage, field)
-			var start: Vector2 = BattleStage.arrival(Vector2.RIGHT, field, 0.0) if _side_room != null else BattleStage.STARTS[stage]
-			PassageView.draw_entrance(self, start + Vector2(0, 12))
 			if _gate_campaign:
 				_draw_campaign_gates(exit, field.end.x)
 			else:
 				PassageView.draw_exit(self, _font, exit, field.end.x, _can_switch_map(BattleStage.Stage.MAP_B),
 					bodies[0].distance_squared_to(exit) <= 235.0 ** 2, "Map B로 이동", "전투를 마치면 열림")
-		else:
-			var direction := BattleStage.exit_direction(BattleStage.Stage.MAP_A)
-			PassageView.draw_entrance(self, BattleStage.arrival(direction, field, 0.0) + Vector2(0, 12))
 
 func _draw_campaign_gates(exit: Vector2, right_edge: float) -> void:
 	if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE:
@@ -1787,15 +1969,35 @@ func _draw_campaign_gates(exit: Vector2, right_edge: float) -> void:
 		PassageView.draw_room_gate(self, _font, exit, right_edge, CampaignGates.Kind.BOSS,
 			bodies[0].distance_squared_to(exit) <= CampaignGates.REACH ** 2, age)
 
+# Render the exact activation rectangle, under units, without tinting the interior.
+func _draw_entry_boundary(player: Vector2) -> void:
+	var map := _entry_map()
+	if map == null or map.cleared or not _playing():
+		return
+	if not _entry_preparing() and not map.combat_started:
+		return
+	var opacity := map.entry_opacity(player)
+	if opacity <= 0.015:
+		return
+	var zone := map.entry_safe_zone
+	var points := PackedVector2Array([zone.position, Vector2(zone.end.x, zone.position.y), zone.end,
+		Vector2(zone.position.x, zone.end.y), zone.position])
+	# Broad faint feathering plus a narrow readable core; no opaque fence or filled rectangle.
+	for width in [28.0, 16.0, 8.0]:
+		draw_polyline(points, Color(0.48, 0.32, 0.70, opacity * (0.025 if width > 20.0 else 0.045)), width, true)
+	draw_polyline(points, Color(0.76, 0.63, 0.90, opacity * 0.42), 3.0, true)
+	draw_polyline(points, Color(0.91, 0.83, 1.0, opacity * 0.74), 1.0, true)
+
 func _draw() -> void:
 	var fraction := _render_fraction()
 	var player := old_player.lerp(bodies[0], fraction)
 	if camp != null:
-		camp.draw(self, _font, player, barriers.clock)
+		camp.draw(self, _font, player, barriers.clock, _gate_campaign and _route_choice == CampaignGates.Kind.ALTAR and maps[BattleStage.Stage.MAP_A] != null and maps[BattleStage.Stage.MAP_A].cleared)
 	else:
 		_draw_field()
+		_draw_entry_boundary(player)
 	for wall in barriers.walls:
-		if wall.terrain and not forest_start:
+		if wall.terrain and not forest_start and not _village_active:
 			_draw_wall(wall)
 	var boss := old_boss.lerp(bodies[1], fraction)
 	player_shield.draw(self, player, CombatEffects.now())
@@ -1813,6 +2015,8 @@ func _draw() -> void:
 			TroopRangeView.draw(self, battle.squads[soldier.squad_index], soldier, center)
 		if forest_start:
 			_draw_forest_actors(fraction, player)
+		elif _village_active:
+			_draw_village_actors(fraction, player)
 		else:
 			_draw_battalions(fraction, player)
 		_draw_field_objectives(fraction)
@@ -1825,7 +2029,7 @@ func _draw() -> void:
 	combat_fx.draw_trail(self, player, player_velocity.length(), PLAYER_COLOR)
 	dash.draw(self, barriers.clock)
 	player_pose.draw_dash_echoes(self, player, dash, barriers.clock)
-	if not forest_start or camp != null:
+	if not (forest_start or _village_active) or camp != null:
 		_draw_player(player)
 	player_support.draw_on(self, player, 36.0, barriers.clock)
 	if battle != null and not stress and unlocks.aura >= 0:
@@ -2050,6 +2254,23 @@ func _draw_graves() -> void:
 		var valid := BattleSpells.valid_area_target(bodies[0], cursor, _wall_bounds(), BattleSpells.REVIVE_REACH)
 		ResurrectionFx.draw_reticle(self, _font, cursor, selected.size(), valid)
 
+func _draw_village_actors(fraction: float, player: Vector2) -> void:
+	village.draw_graves(self)
+	var back := -INF
+	for item in village.scenery:
+		var front: float = item[0].y
+		if front > back:
+			_draw_village_slice(fraction, player, back, front)
+		village.draw_prop(self, item)
+		back = front
+	_draw_village_slice(fraction, player, back, INF)
+
+func _draw_village_slice(fraction: float, player: Vector2, back: float, front: float) -> void:
+	village.draw_people(self, fraction, back, front)
+	_draw_battalions(fraction, player, back, front)
+	if FOREST.in_depth_slice(player, back, front):
+		_draw_player(player)
+
 func _draw_forest_actors(fraction: float, player: Vector2) -> void:
 	_draw_forest_slice(fraction, player, -INF, FOREST.TREE_DEPTH)
 	_draw_forest_prop(_chopping_tree)
@@ -2095,7 +2316,7 @@ func _draw_battalions(fraction: float, player: Vector2, back := -INF, front := I
 		var draw_bounds := view.grow(GiantSkeletonPose.CULL_MARGIN) if giant else view
 		for soldier in squad.soldiers:
 			if soldier.hp <= 0.0:
-				if soldier.skeleton != null and soldier.active and draw_bounds.has_point(soldier.position) and (not forest_start or FOREST.in_depth_slice(soldier.position, back, front)):
+				if soldier.skeleton != null and soldier.active and draw_bounds.has_point(soldier.position) and (not (forest_start or _village_active) or FOREST.in_depth_slice(soldier.position, back, front)):
 					var age := battle.clock - soldier.last_damage_at
 					if giant:
 						GiantSkeletonPose.draw_death(self, soldier, age)
@@ -2103,7 +2324,7 @@ func _draw_battalions(fraction: float, player: Vector2, back := -INF, front := I
 						SkeletonPose.draw_death(self, soldier, age)
 				continue
 			var point := soldier.previous.lerp(soldier.position, fraction)
-			if not draw_bounds.has_point(point) or (forest_start and not FOREST.in_depth_slice(point, back, front)):
+			if not draw_bounds.has_point(point) or ((forest_start or _village_active) and not FOREST.in_depth_slice(point, back, front)):
 				continue
 			if not soldier.active and soldier.undead:
 				if giant:
@@ -2153,7 +2374,7 @@ func _warning_is_sooner(a: BattalionBattle.Soldier, b: BattalionBattle.Soldier) 
 	return a_hit < b_hit
 
 func _draw_field_objectives(fraction: float) -> void:
-	if stress or forest_start or _active_map().cleared:
+	if stress or forest_start or _village_active or _active_map().cleared:
 		return
 	if battle.rally_count > 0:
 		draw_arc(battle.rally_point, 30, 0, TAU, 24, BattalionBattle.ALLY_COLOR, 2.0, true)
@@ -2266,10 +2487,12 @@ func _draw_campaign_hud() -> void:
 	var size := get_viewport_rect().size
 	var cursor := get_viewport().get_mouse_position()
 	var dash_seconds := maxf(0.0, dash.ready_at - barriers.clock)
-	_battle_skill_bar.draw(hud, _font, size, cursor, weapons, spells, barriers, player_shield, _combat_active(),
+	_battle_skill_bar.draw(hud, _font, size, cursor, weapons, spells, barriers, player_shield, _can_use_abilities(),
 		Vector2(player_hp, player_target.max_hp), dash_seconds, lightning_field_enabled, _resurrection_available())
 	var stage_text := "숲길" if forest_start else "%d / 2   %s" % [stage + 1, BattleStage.TITLES[stage]]
-	if _side_room != null and stage == BattleStage.Stage.MAP_A:
+	if _village_active:
+		stage_text = "마을 A"
+	elif _side_room != null and stage == BattleStage.Stage.MAP_A:
 		stage_text = CampaignGates.TITLES[_route_choice]
 	elif _gate_campaign and stage == BattleStage.Stage.MAP_B:
 		stage_text = "보스 결투장"
@@ -2303,6 +2526,20 @@ func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -
 	hud.draw_string(_font, origin + Vector2(14.0, 24.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(ink, opacity))
 
 func _campaign_notice() -> String:
+	if _playing() and _entry_preparing():
+		if _entry_map().entry_edge_distance(bodies[0]) <= 20.0:
+			return "경계 이탈 시 전투 시작"
+		return "전투 준비 중  /  안전구역 이탈 또는 공격 시 전투 시작"
+	if _village_active:
+		if not _playing():
+			return "패배  /  [R] 다시 시작"
+		if village.ready_to_leave():
+			return "[G] 왕국군 전장 진입"
+		if village.can_raise():
+			return "[E] 마을의 쓰러진 유닛 소생"
+		if village.raised:
+			return "해골 군대 소생 중"
+		return "마을 탐색" if not village.alerted else "마을 전투  /  남은 유닛 %d" % battle.counts.y
 	if forest_start:
 		if not _playing():
 			return "쓰러짐   /   [R] 다시 시작"
@@ -2494,7 +2731,7 @@ func _draw_counter_hud() -> void:
 	hud.draw_string(_font, Vector2(48, 108), controls, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#a3bdd8"))
 
 func _draw_threats() -> void:
-	if stress or forest_start:
+	if stress or forest_start or _village_active:
 		return
 	var screen := get_viewport_rect()
 	var safe := Rect2(Vector2(35, 80), screen.size - Vector2(70, 115))

@@ -40,9 +40,9 @@ func advance(player: CombatTarget, barriers: BarrierSystem) -> void:
 			_recovered_at = barriers.clock
 	_at_altar = here
 
-func draw(canvas: CanvasItem, font: Font, player: Vector2, clock: float) -> void:
+func draw(canvas: CanvasItem, font: Font, player: Vector2, clock: float, next_boss := false) -> void:
 	_draw_altar(canvas, font, player, clock)
-	PassageView.draw_exit(canvas, font, EXIT, FIELD.end.x, true, at_exit(player), "[G] Map A로 출전", "")
+	PassageView.draw_exit(canvas, font, EXIT, FIELD.end.x, true, at_exit(player), ("[G] 보스 전장 진입" if next_boss else "[G] Map A로 출전"), "")
 
 func draw_army(canvas: CanvasItem) -> void:
 	if army == null:

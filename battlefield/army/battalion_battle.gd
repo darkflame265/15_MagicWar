@@ -174,6 +174,7 @@ var _rally_heading := Vector2.RIGHT
 var _shield_squads := 0
 var boss_body := -1
 var clock := 0.0
+var preparation_time := 0.0
 var xp := 0.0
 var charge_damage := 0.0
 var charge_direction := Vector2.ZERO
@@ -480,6 +481,68 @@ func _add_sentry(protected_squad: Squad, offset: Vector2) -> void:
 	sentries.append(squad)
 	rear_safety.register(squad.sentry.emit_close_pressure.bind(squad.soldiers[0]))
 
+func preparation_slot(player: Vector2, index: int) -> Vector2:
+	var columns := 3 if counts.x <= 6 else 5
+	var rows := maxi(1, ceili(float(counts.x) / columns))
+	var row := floori(float(index) / columns)
+	var in_row := mini(columns, maxi(1, counts.x - row * columns))
+	var lane := (index % columns - (in_row - 1) * 0.5) * 38.0
+	var facing := 1.0 if player.x < field.get_center().x else -1.0
+	var span := minf((rows - 1) * 40.0, maxf(0.0, field.size.x - 60.0))
+	var anchor_x := clampf(player.x - facing * 64.0, field.position.x + 30.0 + (span if facing > 0.0 else 0.0), field.end.x - 30.0 - (span if facing < 0.0 else 0.0))
+	var anchor_y := clampf(player.y, field.position.y + 105.0, field.end.y - 105.0)
+	return _within_field(Vector2(anchor_x - facing * row * 40.0, anchor_y + lane))
+
+func place_preparation_allies(player: Vector2) -> void:
+	var index := 0
+	for order in squads:
+		if order.team != 0:
+			continue
+		for unit in order.soldiers:
+			if unit.hp <= 0.0:
+				continue
+			var goal := preparation_slot(player, index)
+			unit.position = cover.outside_ruins(goal, unit.position, unit.movement_clearance + 2.0)
+			unit.previous = unit.position
+			unit.velocity = Vector2.ZERO
+			index += 1
+		if order.count > 0:
+			order.center = _live_center(order)
+
+func combat_elapsed() -> float:
+	return maxf(0.0, clock - preparation_time)
+
+# The world clock still runs for animation, cooldowns and resurrection.
+# No target acquisition, ranged windups, attacks or reinforcements run here.
+func advance_preparation(delta: float, player: Vector2, player_body: CombatTarget, follow_allies: bool) -> void:
+	clock += delta
+	preparation_time += delta
+	_finish_resurrections()
+	player_target = player_body
+	player_target.position = player
+	charge_damage = 0.0
+	charge_impacts.clear()
+	melee_impacts.clear()
+	melee_blocks.clear()
+	var index := 0
+	for order in squads:
+		for unit in order.soldiers:
+			if unit.hp <= 0.0 or not unit.active:
+				continue
+			unit.previous = unit.position
+			if order.team != 0 or not follow_allies:
+				unit.velocity = Vector2.ZERO
+				continue
+			var goal := preparation_slot(player, index)
+			goal = cover.outside_ruins(goal, unit.position, unit.movement_clearance + 2.0)
+			var next := cover.travel_step(unit.travel, unit.position, goal, clock, 12.0)
+			_steer_soldier(unit, next, 150.0, delta)
+			if unit.skeleton != null and unit.velocity.length_squared() > 4.0:
+				unit.skeleton.facing = unit.velocity.normalized()
+			index += 1
+		if order.count > 0:
+			order.center = _live_center(order)
+
 func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss = null, player_hp := CombatTarget.PLAYER_STARTING_HP, player_velocity := Vector2.ZERO, player_body: CombatTarget = null) -> void:
 	clock += delta
 	_finish_resurrections()
@@ -523,7 +586,7 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		if order.knight != null:
 			order.knight.advance(self, order, delta, boss, bullets)
 			continue
-		if order.sentry != null or _prologue:
+		if order.sentry != null or _prologue or order.role == Role.TRAVELER:
 			continue
 		if _stress:
 			if index % TARGET_GROUPS == target_group:
@@ -628,10 +691,10 @@ func _sentry_lured(order: Squad) -> bool:
 func _update_reinforcements() -> void:
 	if _opening:
 		return
-	if clock >= (15.0 if _map_b else 23.0) and _reinforcements.y == 0:
+	if combat_elapsed() >= (15.0 if _map_b else 23.0) and _reinforcements.y == 0:
 		_reinforcements.y = 1
 		_add_squad(1, Role.RANGED, Vector2(2050, 550) if _map_b else Vector2(3000, 570), Vector2(1210, 550) if _map_b else Vector2(1860, 570))
-	if _local_allies and clock >= 31.0 and _reinforcements.x == 0:
+	if _local_allies and combat_elapsed() >= 31.0 and _reinforcements.x == 0:
 		_reinforcements.x = 1
 		_add_squad(0, Role.SHIELD, Vector2(180, 1430), Vector2(1350, 1430), 5)
 

@@ -22,6 +22,42 @@ var barriers: BarrierSystem
 var spells: BattleSpells
 var bullets: BulletField
 var boss: FieldBoss
+# Entry preparation is per battlefield and is never restored by returning to the spawn.
+const ENTRY_SAFE_SIZE := Vector2(250, 300)
+var entry_initialized := false
+var combat_started := false
+var entry_safe_zone := Rect2()
+var entry_shown_at := -INF
+var entry_ended_at := -INF
+var entry_end_opacity := 0.0
+
+func prepare_entry(point: Vector2) -> void:
+	if entry_initialized:
+		return
+	entry_initialized = true
+	entry_shown_at = barriers.clock
+	entry_safe_zone = Rect2(point - ENTRY_SAFE_SIZE * 0.5, ENTRY_SAFE_SIZE).intersection(battle.field)
+
+func entry_edge_distance(point: Vector2) -> float:
+	return maxf(0.0, minf(minf(point.x - entry_safe_zone.position.x, entry_safe_zone.end.x - point.x),
+		minf(point.y - entry_safe_zone.position.y, entry_safe_zone.end.y - point.y)))
+
+func entry_opacity(point: Vector2) -> float:
+	if not entry_initialized:
+		return 0.0
+	if combat_started:
+		return entry_end_opacity * (1.0 - smoothstep(0.0, 0.5, barriers.clock - entry_ended_at))
+	var reveal := 1.0 - smoothstep(1.4, 2.0, barriers.clock - entry_shown_at)
+	var proximity := 1.0 - smoothstep(20.0, 80.0, entry_edge_distance(point))
+	return maxf(0.12 + 0.76 * proximity, 0.72 * reveal)
+
+func begin_combat(point: Vector2) -> void:
+	if combat_started:
+		return
+	entry_end_opacity = entry_opacity(point)
+	entry_ended_at = barriers.clock
+	combat_started = true
+
 var cleared := false
 var cleared_at := -INF
 var survival_gold := 0

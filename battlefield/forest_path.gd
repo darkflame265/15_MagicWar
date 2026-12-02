@@ -65,6 +65,13 @@ func deploy_travelers(battle: BattalionBattle) -> void:
 		traveler.body.attack_direction = Vector2.LEFT if traveler.trade == Trade.MERCHANT else Vector2.RIGHT
 		travelers.append(traveler)
 
+func advance_preparation(battle: BattalionBattle, delta: float) -> void:
+	for traveler in travelers:
+		if traveler.body.hp <= 0.0:
+			continue
+		traveler.body.previous = traveler.body.position
+		_work(battle, traveler, delta)
+
 func advance(battle: BattalionBattle, player: Vector2, delta: float) -> float:
 	if recruited:
 		_follow_player(battle, player, delta)
@@ -197,6 +204,7 @@ func _move(battle: BattalionBattle, unit: BattalionBattle.Soldier, goal: Vector2
 		unit.attack_direction = step.normalized()
 
 func _follow_player(battle: BattalionBattle, player: Vector2, delta: float) -> void:
+	var follower_index := 0
 	for squad in battle.squads:
 		if squad.team != 0:
 			continue
@@ -204,7 +212,8 @@ func _follow_player(battle: BattalionBattle, player: Vector2, delta: float) -> v
 			if not unit.active or unit.hp <= 0.0:
 				continue
 			unit.previous = unit.position
-			var offset := Vector2(-78.0 - floori(unit.formation_index / 2.0) * 44.0, -24.0 if unit.formation_index % 2 == 0 else 24.0)
+			var offset := Vector2(-78.0 - floori(follower_index / 4.0) * 44.0, (follower_index % 4 - 1.5) * 34.0) if battle.counts.x > 5 else Vector2(-78.0 - floori(follower_index / 2.0) * 44.0, -24.0 if follower_index % 2 == 0 else 24.0)
+			follower_index += 1
 			_move(battle, unit, battle._within_field(player + offset), 165.0, delta)
 			if unit.position.distance_squared_to(unit.previous) > 0.03:
 				unit.skeleton.facing = unit.attack_direction
