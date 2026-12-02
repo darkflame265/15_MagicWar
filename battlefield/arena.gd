@@ -2265,7 +2265,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	var enemies := PackedVector2Array()
 	var preparing := _entry_preparing()
 	for squad in battle.squads:
-		if squad.count <= 0 or (preparing and squad.team != 0):
+		if squad.count <= 0 or preparing:
 			continue
 		for unit in squad.soldiers:
 			if unit.hp <= 0.0 or not unit.active:

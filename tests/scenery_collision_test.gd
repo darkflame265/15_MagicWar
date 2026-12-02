@@ -41,7 +41,15 @@ func _run() -> void:
 	arena._enter_village()
 	var village: VillageA = arena.village
 	var cover: FormationCover = arena.battle.cover
-	check(cover.solid_footprints.size() == 21, "six houses and fifteen props registered")
+	check(cover.solid_footprints.size() == 19 and village.scenery.size() == 19, "six houses and thirteen props registered")
+	var no_firewood := true
+	for item in village.scenery:
+		no_firewood = no_firewood and (item[3] or item[1] != 7)
+	check(no_firewood, "both firewood props removed from scenery")
+	for anchor in [Vector2(1050,825), Vector2(1540,745)]:
+		var center: Vector2 = center_of(VillageA.prop_footprint([anchor,7,Vector2(135,95),false]))
+		check(cover.outside_ruins(center,center,18.0).is_equal_approx(center), "removed prop no longer blocks movement " + str(anchor))
+		check(cover.firing_obstacle(center-Vector2(45,0),center+Vector2(45,0)) < 0, "removed prop no longer blocks projectile " + str(anchor))
 	var all_spawn_clear := true
 	for person in village.civilians:
 		for poly in cover.solid_footprints:
@@ -98,11 +106,13 @@ func _run() -> void:
 		var empty := PackedVector2Array()
 		var behind := PackedVector2Array([occluded])
 		check(is_equal_approx(village.desired_prop_alpha(house,empty,empty,behind,true),1.0), "civilian during preparation does not fade building")
-		check(is_equal_approx(village.desired_prop_alpha(house,empty,empty,behind,false),0.70), "enemy during battle fades building to 70 percent")
-		check(is_equal_approx(village.desired_prop_alpha(house,empty,behind,empty,true),0.65), "ally fades building to 65 percent during preparation")
+		check(is_equal_approx(village.desired_prop_alpha(house,empty,empty,behind,false),0.85), "enemy during battle fades building to 85 percent")
+		check(is_equal_approx(village.desired_prop_alpha(house,empty,behind,empty,true),1.0), "ally during preparation does not fade building")
+		check(is_equal_approx(village.desired_prop_alpha(house,empty,behind,empty,false),0.80), "ally during battle fades building to 80 percent")
+		check(is_equal_approx(village.desired_prop_alpha(house,behind,behind,behind,true),0.38), "player occlusion has priority during preparation")
 		check(is_equal_approx(village.desired_prop_alpha(house,behind,behind,behind,false),0.38), "player occlusion has priority")
 		alpha = village.update_prop_alpha(house,empty,0.5,empty,behind,false)
-		check(is_equal_approx(alpha,0.70), "enemy alpha interpolation reaches target")
+		check(is_equal_approx(alpha,0.85), "enemy alpha interpolation reaches target")
 		alpha = village.update_prop_alpha(house,empty,0.5,empty,behind,true)
 		check(is_equal_approx(alpha,1.0), "preparation restores opaque scenery")
 	var field: BulletField = arena.bullets

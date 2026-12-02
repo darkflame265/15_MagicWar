@@ -37,8 +37,6 @@ const DECOR := [
 	[Vector2(1430, 915), 6, Vector2(120, 85)],
 	[Vector2(1695, 915), 6, Vector2(120, 85)],
 	[Vector2(260, 780), 6, Vector2(100, 75)],
-	[Vector2(1050, 825), 7, Vector2(135, 95)],
-	[Vector2(1540, 745), 7, Vector2(135, 95)],
 ]
 # Collision masks share the source atlas layout, but contain only ground contact.
 const BUILDING_COLLISION := preload("res://art/environment/village_a/village_buildings_collision.png")
@@ -126,13 +124,15 @@ func desired_prop_alpha(item: Array, players: PackedVector2Array, allies: Packed
 	for point in players:
 		if prop_occludes(item, point):
 			return 0.38
-	for point in allies:
-		if prop_occludes(item, point):
-			return 0.65
+	# Preserve the village appearance while the player is planning.
+	# In combat keep other units visible, without fading scenery as strongly as for the player.
 	if not preparing:
+		for point in allies:
+			if prop_occludes(item, point):
+				return 0.80
 		for point in enemies:
 			if prop_occludes(item, point):
-				return 0.70
+				return 0.85
 	return 1.0
 
 func update_prop_alpha(item: Array, players: PackedVector2Array, delta: float, allies := PackedVector2Array(),
