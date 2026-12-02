@@ -60,6 +60,7 @@ func _run() -> void:
 	var arena := preload("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)
 	arena.unlocks = BattleUnlocks.new()
+	_test_forest_start(arena)
 	_test_base_camp(arena)
 	_test_army_formation(arena)
 	_check(arena.player_hp == 20.0 and arena.player_target.max_hp == 20.0, "the campaign starts with twenty player health")
@@ -151,6 +152,135 @@ func _run() -> void:
 	await _test_upgrade_menu(arena)
 	print("MagicWar: %d failed checks" % failures)
 	quit(failures)
+
+func _test_forest_start(arena: Node2D) -> void:
+	arena._reset_forest()
+	var battle: BattalionBattle = arena.battle
+	_check(arena.forest_start and arena.camp == null and battle.field == ForestPath.FIELD
+		and arena.bodies[0] == ForestPath.START and battle.counts == Vector2i(0, 5)
+		and arena.maps[0] == null and arena.maps[1] == null,
+		"forest starts the player alone with five travelers in a separate area")
+	_check(arena.camera.position.is_equal_approx(battle.field.get_center()) and arena.camera.enabled
+		and arena.get_node("ForestScenery").visible, "forest camera frames the static scenery")
+	var forest := arena.forest as ForestPath
+	_test_forest_obstacles(arena)
+	var porter := forest.travelers[1]
+	var guide := forest.travelers[3]
+	var guide_start := guide.body.position
+	for tick in 105:
+		arena._physics_process(1.0 / 60.0)
+	_check(porter.body.position == porter.station and is_finite(porter.work_hit_at)
+		and guide.body.position.x > guide_start.x and is_finite(forest.tree_hit_at)
+		and not forest.alerted and battle.xp == 0.0, "digging, woodcutting and patrol run before discovery")
+	arena.bodies[0] = porter.body.position - Vector2(170, 0)
+	arena._physics_process(1.0 / 60.0)
+	_check(forest.alerted and porter.notice_at == battle.clock and forest.travelers[0].notice_at > battle.clock,
+		"the closest witness notices first and the others react after a delay")
+	var last_dig := porter.work_hit_at
+	for tick in 30:
+		arena._physics_process(1.0 / 60.0)
+	_check(porter.work_hit_at == last_dig and forest.travelers.all(func(traveler: ForestPath.Traveler) -> bool:
+		return traveler.notice_at <= battle.clock), "noticed travelers stop work and enter the encounter")
+	arena.bodies[0] = ForestPath.GATEWAY
+	_stage_key(arena, KEY_G)
+	arena._switch_map(BattleStage.Stage.MAP_B)
+	_check(arena.camp == null and arena.battle == battle and arena.maps[1] == null,
+		"the forest exit stays closed until recruitment")
+	_stage_key(arena, KEY_E)
+	_check(battle.counts.x == 0 and not arena.forest.recruited, "the first ritual is unavailable during the encounter")
+	for traveler in arena.forest.travelers:
+		traveler.body.take_damage(traveler.body.hp, battle.clock)
+	arena._physics_process(1.0 / 60.0)
+	_check(battle.counts == Vector2i.ZERO and arena._resurrection_available() and arena.maps[0] == null,
+		"the first ritual becomes available without recording a Map A clear")
+	_stage_key(arena, KEY_G)
+	_check(arena.camp == null, "defeating the travelers alone does not open the forest exit")
+	_stage_key(arena, KEY_E)
+	_stage_key(arena, KEY_E)
+	_check(battle.counts == Vector2i(5, 0) and arena.forest.recruited and not arena._resurrection_available(),
+		"the ritual creates exactly five recruits once")
+	_stage_key(arena, KEY_G)
+	_check(arena.camp != null and arena.camp.army == battle and arena.bodies[0] == BaseCamp.ENTRY
+		and not arena.get_node("ForestScenery").visible, "the recruited skeletons move to the altar even during their rise animation")
+	_stage_key(arena, KEY_G)
+	_check(arena.upgrade_menu.army_live_by_role == PackedInt32Array([5, 0, 0, 0, 0])
+		and arena.upgrade_menu.army_capacity_by_role == PackedInt32Array([5, 0, 0, 0, 0]),
+		"the altar roster and its preview show the five earned skeletons")
+	arena._close_upgrade_menu()
+	arena.bodies[0] = BaseCamp.EXIT
+	_stage_key(arena, KEY_G)
+	_check(arena.camp == null and not arena.forest_start and arena.maps[0].battle == arena.battle
+		and arena.bodies[0] == BattleStage.STARTS[0] and arena.battle.counts == Vector2i(5, 7)
+		and battle.resurrection_sealed and battle.counts == Vector2i.ZERO,
+		"camp departure transfers the five recruits once into the genuine Map A")
+	_test_treasure_gate(arena)
+	_stage_key(arena, KEY_R)
+	_check(arena.forest_start and arena.bodies[0] == ForestPath.START
+		and arena.battle.counts == Vector2i(0, 5) and not arena.forest.recruited, "a new run resets prologue progress")
+	forest = arena.forest
+	var victim := forest.travelers[0].body
+	_check(victim.position.distance_to(arena.bodies[0]) > ForestPath.NOTICE_RADIUS, "the ranged-hit fixture is outside notice distance")
+	victim.take_damage(victim.hp, arena.battle.clock)
+	arena._physics_process(1.0 / 60.0)
+	_check(forest.alerted and forest.travelers.any(func(traveler: ForestPath.Traveler) -> bool:
+		return traveler.body.hp > 0 and traveler.notice_at == arena.battle.clock),
+		"a fatal long-range hit alerts a living witness")
+
+func _test_treasure_gate(arena: Node2D) -> void:
+	var original_profile: BattleUnlocks = arena.unlocks
+	var profile := BattleUnlocks.new()
+	profile.path = "user://treasure_gate_test_%d.cfg" % Time.get_ticks_usec()
+	arena.unlocks = profile
+	var exit := BattleStage.link_center(BattleStage.Stage.MAP_A, arena.battle.field)
+	arena.bodies[0] = CampaignGates.choice_point(exit, CampaignGates.Kind.TREASURE)
+	_stage_key(arena, KEY_G)
+	_check(arena._route_choice == -1, "campaign gates wait until the field is clear")
+	_kill_enemy_army(arena.battle)
+	arena._physics_process(1.0 / 120.0)
+	_stage_key(arena, KEY_G)
+	_check(arena._route_choice == CampaignGates.Kind.TREASURE and arena.battle.counts == Vector2i(5, 0),
+		"the treasure gate transfers the legion into a safe room")
+	arena.bodies[0] = BattleStage.link_center(BattleStage.Stage.MAP_A, arena.battle.field)
+	_stage_key(arena, KEY_G)
+	_check(arena.maps[1] == null, "the boss gate waits for the chest to be claimed")
+	arena.bodies[0] = CampaignGates.CHEST
+	_stage_key(arena, KEY_G)
+	_stage_key(arena, KEY_G)
+	_check(profile.gold == CampaignGates.TREASURE_GOLD, "the treasure chest only pays out once")
+	arena.bodies[0] = BattleStage.link_center(BattleStage.Stage.MAP_A, arena.battle.field)
+	_stage_key(arena, KEY_G)
+	_check(arena.stage == BattleStage.Stage.MAP_B and arena.field_boss != null and arena.battle.counts == Vector2i(5, 0),
+		"the boss gate transfers the surviving legion and starts the boss encounter")
+	arena.unlocks = original_profile
+	DirAccess.remove_absolute(profile.path)
+
+func _test_forest_obstacles(arena: Node2D) -> void:
+	var battle: BattalionBattle = arena.battle
+	_check(battle.cover.ruins.size() == 2 and arena.barriers.walls.size() == 2,
+		"the forest cart and trunk share their cover with projectile collision")
+	var start := Vector2(741, 360)
+	var goal := Vector2(741, 262)
+	_check(battle.cover.firing_obstacle(start, goal) == 0 and battle.cover.firing_obstacle(Vector2(825, 275), Vector2(825, 205)) == 1
+		and battle.cover.firing_obstacle(Vector2(878, 275), Vector2(878, 205)) < 0, "only the cart body and trunk screen fire")
+	arena.bullets.spawn(start, Vector2.UP * 850.0, 0, 5, 2)
+	arena.bullets.advance(0.10, arena.barriers, PackedVector2Array([start, Vector2(1000, 100)]), false)
+	_check(arena.bullets.count == 0, "a player projectile hits scenery")
+	var safe := BattleSpells.nearby_landing(Vector2(741, 308), PackedVector3Array(), battle.field, battle.cover, 14.0)
+	_check(safe.is_finite() and safe.distance_to(Vector2(741, 308)) >= 17.0, "Blink and resurrection land outside the cart")
+	arena.bodies[0] = start
+	arena.dash.try_start(Vector2.UP, start, arena.barriers.clock)
+	arena._move_player(Vector2.UP, 0.12, battle.field)
+	_check(arena.bodies[0].y > 313.0 and arena.dash.remaining == 0.0, "dash stops at the cart rather than crossing it")
+	arena.bodies[0] = ForestPath.START
+	arena.player_target.position = ForestPath.START
+	arena.player_velocity = Vector2.ZERO
+	arena.dash.ready_at = 0.0
+	var unit := BattalionBattle.Soldier.new()
+	unit.position = start
+	for i in 260:
+		unit.previous = unit.position
+		arena.forest._move(battle, unit, goal, 165.0, 1.0 / 120.0)
+	_check(unit.position.distance_to(goal) < 20.0, "forest soldiers route around the cart")
 
 func _test_base_camp(arena: Node2D) -> void:
 	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
@@ -2006,8 +2136,14 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	_check(not arena._try_blink(Vector2(2410, 720)) and opening._within_field(Vector2(3000, 2000)) == Vector2(2376, 1416),
 		"blink and AI are both limited to the active field")
 	var link := BattleStage.link_center(BattleStage.Stage.MAP_A, opening.field)
-	_check(link == Vector2(2328, 720) and not BattleStage.crossed_link(BattleStage.Stage.MAP_A, opening.field,
+	_check(link == Vector2(2328, 720) and not BattleStage.crossed_link(Vector2.RIGHT, opening.field,
 		link + Vector2(-3, -160), link + Vector2(3, -160)), "the compact map exit only triggers inside its marked opening")
+	var north_link := Vector2(opening.field.get_center().x, opening.field.position.y + BattleStage.LINK_MARGIN)
+	_check(BattleStage.crossed_link(Vector2.UP, opening.field, north_link + Vector2(39, 3), north_link + Vector2(41, -3))
+		and not BattleStage.crossed_link(Vector2.UP, opening.field, north_link + Vector2(160, 3), north_link + Vector2(160, -3))
+		and BattleStage.arrival(Vector2.UP, opening.field, 40.0) == Vector2(1240, 1240)
+		and BattleStage.arrival(Vector2.LEFT, opening.field, 40.0) == Vector2(2200, 680),
+		"north and west passages spawn on the opposite edge and preserve the crossing lane")
 	var defenders: Array[int] = []
 	for unit in opening.living_targets(1):
 		defenders.append((unit as BattalionBattle.Soldier).field_role)
@@ -2060,6 +2196,7 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	var arrivals := destination.living_targets(0)
 	_check(destination.field.size == Vector2(3200, 2000) and arena.bodies[0] == Vector2(200, 1048)
 		and arena.camera.limit_right == 3200 and arena.camera.limit_bottom == 2000
+		and arena.player_pose._sector == PlayerPose.sector_for(Vector2.RIGHT)
 		and destination.squads[-1].home == Vector2(480, 1000), "entering Map B preserves lane offset and deploys survivors ahead")
 	_check(arena._view_bounds().grow(-32.0).has_point(destination.squads[0].home), "Map B entry frames the royal shield line inside the right screen edge")
 	_check(destination.counts == Vector2i(9, 61) and arrivals.size() == 9, "Map B keeps its royal army and receives only the nine living skeletons")
@@ -2595,7 +2732,7 @@ func _test_stage_route(arena: Node2D) -> void:
 	arena.fire_at = 0.35
 	first.xp = 7.0
 	first_bullets.spawn(Vector2(500, 450), Vector2.RIGHT, 0, 3, 2)
-	_check(not BattleStage.crossed_link(BattleStage.Stage.MAP_A, BattalionBattle.FIELD, Vector2(3100, 800), Vector2(3180, 800)), "only the marked part of the map edge links to the other map")
+	_check(not BattleStage.crossed_link(Vector2.RIGHT, BattalionBattle.FIELD, Vector2(3100, 800), Vector2(3180, 800)), "only the marked part of the map edge links to the other map")
 	_cross_map_edge(arena)
 	arena._switch_map(BattleStage.Stage.MAP_B)
 	_check(arena.stage == BattleStage.Stage.MAP_A and arena.battle == first and arena.maps[1] == null
@@ -3921,7 +4058,7 @@ func _test_victory_exit_march(arena: Node2D) -> void:
 	for tick in 600:
 		arena._physics_process(1.0 / 60.0)
 	_check(legion.all(func(unit: CombatTarget) -> bool:
-		return (unit.active and absf(unit.position.y - exit.y) >= BattleStage.LINK_HALF_HEIGHT + 45.0
+		return (unit.active and absf(unit.position.y - exit.y) >= BattleStage.LINK_HALF_SPAN + 45.0
 			and unit.position.x < exit.x and unit.position.x > exit.x - 480.0
 			and (unit as BattalionBattle.Soldier).velocity == Vector2.ZERO)),
 		"the entire revived legion settles into two rows on either side of the exit")

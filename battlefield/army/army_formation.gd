@@ -13,9 +13,3 @@ const UPGRADE_STEP := [0.4, 8.0, 0.2, 0.3, 1.2]
 const SIZES := [6, 1, 2, 1, 1]
 # Positive X advances toward the enemy. Y spreads the two sides of the group.
 const OFFSETS := [Vector2(0, 0), Vector2(104, 0), Vector2(-112, -39), Vector2(-116, 90), Vector2(51, 65)]
-
-static func total_size() -> int:
-	var total := 0
-	for size in SIZES:
-		total += size
-	return total

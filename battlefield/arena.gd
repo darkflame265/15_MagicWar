@@ -30,6 +30,13 @@ var field_boss: FieldBoss
 var stage := BattleStage.Stage.MAP_A
 var maps: Array[BattleStage] = [null, null]
 var camp: BaseCamp
+var forest_start := false
+const FOREST := preload("res://battlefield/forest_path.gd")
+var forest: ForestPath
+var _gate_campaign := false
+var _route_choice := -1
+var _side_room: BattleStage
+var _chest_opened := false
 var _altar_access_only := false
 var _practice := false
 var field_counter_point := Vector2.ZERO
@@ -106,9 +113,14 @@ var _battle_skill_bar := BattleSkillBar.new()
 var upgrade_menu := UpgradeMenu.new()
 var pause_menu := preload("res://ui/pause/pause_menu.gd").new()
 @onready var _camp_scenery: Node2D = $CampScenery
+@onready var _forest_scenery: Node2D = $ForestScenery
+@onready var _chopping_tree: Sprite2D = $ForestScenery/ChoppingTree
+@onready var _trade_cart: Sprite2D = $ForestScenery/TradeCart
+@onready var _altar_gate: AltarGate = $AltarGate
 
 func _ready() -> void:
 	_font = ThemeDB.fallback_font
+	_altar_gate.position = FOREST.GATEWAY
 	add_child(bullets)
 	add_child(counter_feedback)
 	camera.name = "BattleCamera"
@@ -150,13 +162,21 @@ func _ready() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		DisplayServer.window_set_size(Vector2i(1920, 1080))
 	get_window().focus_exited.connect(_lose_focus)
+	get_viewport().size_changed.connect(_resize_forest_camera)
 	var use_stress := "--stress" in args or benchmark
 	var use_counter := "--counter" in args and not use_stress
 	var use_tactics := "--tactics" in args and not use_stress and not use_counter and not "--duel" in args and not "--battle" in args
 	var use_battle := not use_counter and not use_tactics and not "--duel" in args
 	var start_stage := BattleStage.Stage.MAP_B if "--stage-2" in args else BattleStage.Stage.MAP_A
 	var start_in_camp := use_battle and not use_stress and start_stage == BattleStage.Stage.MAP_A and not "--battle" in args
-	_reset(use_stress, use_battle, use_counter, use_tactics, start_stage, start_in_camp)
+	# Normal F5 startup plays the prologue; explicit debug modes retain their fixtures.
+	if start_in_camp and not "--camp" in args:
+		_reset_forest()
+	else:
+		_reset(use_stress, use_battle, use_counter, use_tactics, start_stage, start_in_camp)
+
+func _reset_forest() -> void:
+	_reset(false, true, false, false, BattleStage.Stage.MAP_A, false, true)
 
 func _exit_tree() -> void:
 	if upgrade_menu.visible or pause_menu.visible:
@@ -165,7 +185,17 @@ func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
-		start_stage := BattleStage.Stage.MAP_A, start_in_camp := false) -> void:
+		start_stage := BattleStage.Stage.MAP_A, start_in_camp := false, start_in_forest := false) -> void:
+	if forest != null and forest.area.bullets != bullets:
+		forest.area.bullets.queue_free()
+	forest = FOREST.new() if start_in_forest else null
+	forest_start = start_in_forest
+	_gate_campaign = start_in_forest
+	_route_choice = -1
+	_chest_opened = false
+	if _side_room != null and _side_room.bullets != bullets:
+		_side_room.bullets.queue_free()
+	_side_room = null
 	_close_upgrade_menu()
 	_inspected_target = null
 	_cancel_focus()
@@ -173,7 +203,10 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	stress = use_stress
 	camp = BaseCamp.new() if start_in_camp else null
 	_camp_scenery.visible = camp != null
-	_altar_access_only = start_in_camp
+	_forest_scenery.visible = forest_start
+	_altar_gate.present(forest_start)
+	_chopping_tree.rotation = 0.0
+	_altar_access_only = start_in_camp or forest_start
 	battle = null
 	field_boss = null
 	stage = start_stage
@@ -197,7 +230,11 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		encounter.collect(bodies[0])
 	if use_battle or stress:
 		battle = BattalionBattle.new()
-		if camp != null:
+		if forest_start:
+			battle.setup_prologue(FOREST.FIELD, barriers, spells)
+			forest.deploy_travelers(battle)
+			bodies[0] = FOREST.START
+		elif camp != null:
 			battle.setup_camp()
 			camp.army = battle
 			bodies[0] = BaseCamp.ENTRY
@@ -208,7 +245,9 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		if not stress:
 			rng.seed = 43120 + stage
 		battle.collect_bodies(bodies[0])
-		if not stress and camp == null:
+		if forest_start:
+			forest.area = _map_from_current()
+		elif not stress and camp == null:
 			maps[stage] = _map_from_current()
 	old_player = bodies[0]
 	combat_fx.reset(bodies[0])
@@ -217,13 +256,15 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	old_boss = bodies[1]
 	camera.enabled = battle != null
 	if camera.enabled:
-		_set_camera_limits(battle.field)
+		_set_camera_limits(FOREST.FIELD.grow(3000.0) if forest_start else battle.field)
 	_zoom_target = 1.0
 	_zoom_elapsed = CAMERA_ZOOM_TIME
 	camera.zoom = Vector2.ONE
 	_blink_camera_elapsed = BLINK_CAMERA_TIME
 	_blink_camera_offset = Vector2.ZERO
-	camera.position = bodies[0]
+	camera.position = FOREST.FIELD.get_center() if forest_start else bodies[0]
+	if forest_start:
+		_fit_forest_camera()
 	camera.force_update_scroll()
 	player_target.max_hp = CombatTarget.PLAYER_STARTING_HP
 	player_hp = player_target.max_hp
@@ -275,7 +316,15 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_interact_with_camp()
 			return
-		if stage == BattleStage.Stage.MAP_A and BaseCamp.at_map_a_exit(bodies[0]):
+		if forest_start:
+			if FOREST.at_gateway(bodies[0]):
+				get_viewport().set_input_as_handled()
+				_return_to_camp()
+			return
+		if _interact_with_gate():
+			get_viewport().set_input_as_handled()
+			return
+		if not _gate_campaign and stage == BattleStage.Stage.MAP_A and BaseCamp.at_map_a_exit(bodies[0]):
 			get_viewport().set_input_as_handled()
 			_return_to_camp()
 			return
@@ -321,7 +370,11 @@ func _input(event: InputEvent) -> void:
 			KEY_SHIFT:
 				if not stress and _playing():
 					dash.try_start(_move_direction(), bodies[0], barriers.clock)
-			KEY_R: _reset(stress, battle != null, encounter != null, tactics != null, BattleStage.Stage.MAP_A, battle != null and not stress)
+			KEY_R:
+				if forest != null:
+					_reset_forest()
+				else:
+					_reset(stress, battle != null, encounter != null, tactics != null, BattleStage.Stage.MAP_A, battle != null and not stress)
 			KEY_E:
 				if tactics != null and _combat_active():
 					var cursor := get_global_mouse_position()
@@ -427,9 +480,17 @@ func _try_lightning_field(center: Vector2) -> bool:
 	return true
 
 func _resurrection_available() -> bool:
+	if forest_start:
+		return camp == null and _playing() and forest.can_raise()
 	return battle != null and camp == null and not stress and _combat_active() and not battle.resurrection_sealed
 
 func _handle_resurrection_input(pressed: bool, cursor: Vector2) -> void:
+	if forest_start:
+		if pressed and _resurrection_available():
+			var center := forest.raise_party(bodies[0])
+			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
+			player_pose.cast(center - bodies[0], barriers.clock)
+		return
 	if pressed:
 		resurrection_aiming = _resurrection_available() and barriers.clock >= spells.ready[2]
 		if resurrection_aiming:
@@ -591,7 +652,13 @@ func _playing() -> bool:
 	return stress or (player_hp > 0.0 and (field_boss.hp > 0.0 if field_boss != null else boss_hp > 0.0))
 
 func _combat_active() -> bool:
-	return camp == null and _playing() and (maps[stage] == null or not maps[stage].cleared)
+	if forest_start:
+		return camp == null and _playing() and battle.counts.y > 0
+	var map := _active_map()
+	return camp == null and _playing() and (map == null or not map.cleared)
+
+func _active_map() -> BattleStage:
+	return _side_room if stage == BattleStage.Stage.MAP_A and _side_room != null else maps[stage]
 
 func _run_won() -> bool:
 	return maps[0] != null and maps[1] != null and maps[0].cleared and maps[1].cleared
@@ -635,6 +702,7 @@ func _sync_army_menu() -> void:
 			if squad.team == 0 and squad.count > 0 and role >= 0 and squad.soldiers[0].undead:
 				living[role] += squad.count
 	upgrade_menu.army_live_by_role = living
+	upgrade_menu.army_capacity_by_role = PackedInt32Array([FOREST.RECRUIT_COUNT, 0, 0, 0, 0]) if forest != null else PackedInt32Array(ArmyFormation.SIZES)
 	upgrade_menu.army_profile = unlocks
 	upgrade_menu.queue_redraw()
 
@@ -680,7 +748,8 @@ func _restart_from_pause() -> void:
 	_close_pause_menu()
 
 func _can_restart_current_map() -> bool:
-	return battle != null and camp == null and not stress and player_hp > 0.0 and maps[stage] != null and not maps[stage].cleared
+	var map := _active_map()
+	return not forest_start and battle != null and camp == null and not stress and player_hp > 0.0 and map != null and not map.cleared
 
 func _pause_combat() -> void:
 	lightning_aiming = false
@@ -772,6 +841,11 @@ func _new_map(index: BattleStage.Stage, standalone_allies := false, opening_alli
 	var map := _new_area()
 	map.standalone_allies = standalone_allies
 	var opening := index == BattleStage.Stage.MAP_A
+	if _gate_campaign and not opening:
+		var bounds := Rect2(0, 0, 1920, 1120)
+		map.battle.setup_gate_room(bounds, map.barriers, map.spells)
+		map.boss = FieldBoss.new(Vector2(1490, 560), 2.0)
+		return map
 	map.battle.setup(false, map.barriers, map.spells, not opening, opening_allies if opening else standalone_allies, opening)
 	map.battle.pursuit_enabled = true
 	return map
@@ -794,25 +868,76 @@ func _interact_with_camp() -> void:
 		if destination == null:
 			destination = _new_map(BattleStage.Stage.MAP_A, false, false)
 			destination.received_survivors = true
-			destination.deployed_roster = battle.send_survivors(BattleStage.MAP_A_ALLY_START, BaseCamp.ARMY_POST)
+			destination.deployed_roster = camp.army.send_survivors(BattleStage.MAP_A_ALLY_START, BaseCamp.ARMY_POST)
 			_deploy_campaign_army(destination)
 			maps[BattleStage.Stage.MAP_A] = destination
 			entry = BattleStage.STARTS[BattleStage.Stage.MAP_A]
 		var camp_bullets := bullets
+		if _gate_campaign and _route_choice == CampaignGates.Kind.ALTAR and destination.cleared:
+			entry = BattleStage.link_center(BattleStage.Stage.MAP_A, destination.battle.field) - Vector2(220, 0)
 		camp = null
-		_activate_area(destination, entry)
+		forest_start = false
+		_activate_area(destination, entry, Vector2.RIGHT)
 		camp_bullets.queue_free()
 
 func _can_return_to_camp() -> bool:
-	return camp == null and not stress and _playing() and stage == BattleStage.Stage.MAP_A and maps[stage] != null and maps[stage].cleared
+	if forest_start:
+		return camp == null and _playing() and forest.recruited
+	return camp == null and not stress and _playing() and stage == BattleStage.Stage.MAP_A and _side_room == null and maps[stage] != null and maps[stage].cleared
 
 func _can_switch_map(index: BattleStage.Stage) -> bool:
-	return camp == null and not stress and _playing() and int(index) == int(stage) + 1 and maps[stage] != null and maps[stage].cleared
+	var map := _active_map()
+	return camp == null and not stress and _playing() and int(index) == int(stage) + 1 and map != null and map.cleared
+
+func _interact_with_gate() -> bool:
+	if not _gate_campaign or stage != BattleStage.Stage.MAP_A:
+		return false
+	if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened:
+		if bodies[0].distance_squared_to(CampaignGates.CHEST) > CampaignGates.REACH ** 2:
+			return false
+		_chest_opened = true
+		_side_room.cleared_at = barriers.clock
+		unlocks.gold += CampaignGates.TREASURE_GOLD
+		if not unlocks.save_profile():
+			push_warning("Treasure gold could not be saved.")
+		return true
+	if not _can_switch_map(BattleStage.Stage.MAP_B):
+		return false
+	var center := BattleStage.link_center(stage, battle.field)
+	if _route_choice >= 0:
+		if bodies[0].distance_squared_to(center) > CampaignGates.REACH ** 2:
+			return false
+		_switch_map(BattleStage.Stage.MAP_B)
+		return true
+	var choice := CampaignGates.nearby_choice(center, bodies[0])
+	if choice < 0:
+		return false
+	_route_choice = choice
+	if choice == CampaignGates.Kind.ALTAR:
+		_return_to_camp()
+	else:
+		_enter_side_room()
+	return true
+
+func _new_side_room() -> BattleStage:
+	var room := _new_area()
+	var elite := _route_choice == CampaignGates.Kind.ELITE
+	room.battle.setup_gate_room(CampaignGates.ROOM_FIELD, room.barriers, room.spells, elite)
+	return room
+
+func _enter_side_room() -> void:
+	var source := maps[BattleStage.Stage.MAP_A]
+	_store_current_battle(source)
+	_side_room = _new_side_room()
+	_transfer_survivors(source, _side_room, Vector2.RIGHT)
+	_side_room.cleared = _route_choice == CampaignGates.Kind.TREASURE
+	var entry := BattleStage.arrival(Vector2.RIGHT, _side_room.battle.field, 0.0)
+	_activate_area(_side_room, entry, Vector2.RIGHT)
 
 func _return_to_camp() -> void:
 	if not _can_return_to_camp():
 		return
-	var origin := maps[BattleStage.Stage.MAP_A]
+	var origin := forest.area if forest_start else maps[BattleStage.Stage.MAP_A]
 	_store_current_battle(origin)
 	camp = BaseCamp.new()
 	if not origin.battle.resurrection_sealed:
@@ -836,7 +961,9 @@ func _store_current_battle(map: BattleStage) -> void:
 func _switch_map(index: BattleStage.Stage) -> void:
 	if not _can_switch_map(index):
 		return
-	var from := maps[stage]
+	if _gate_campaign and (_route_choice < 0 or (_route_choice == CampaignGates.Kind.TREASURE and not _chest_opened)):
+		return
+	var from := _active_map()
 	_store_current_battle(from)
 	if maps[index] == null:
 		maps[index] = _new_map(index)
@@ -846,18 +973,19 @@ func _switch_map(index: BattleStage.Stage) -> void:
 		stale.bullets.queue_free()
 		if stale.received_survivors:
 			_practice = true
+	var direction := BattleStage.exit_direction(stage)
 	if index == BattleStage.Stage.MAP_B:
-		_transfer_survivors(from, maps[index])
-	var offset_y := bodies[0].y - from.battle.field.get_center().y
+		_transfer_survivors(from, maps[index], direction)
+	var lane_offset := (bodies[0] - from.battle.field.get_center()).dot(BattleStage.lane_axis(direction))
 	stage = index
-	_activate_area(maps[index], BattleStage.arrival(index, maps[index].battle.field, offset_y))
+	_activate_area(maps[index], BattleStage.arrival(direction, maps[index].battle.field, lane_offset), direction)
 
-func _transfer_survivors(source: BattleStage, destination: BattleStage) -> void:
+func _transfer_survivors(source: BattleStage, destination: BattleStage, direction: Vector2) -> void:
 	if not source.cleared or not _army_transfer_available(destination):
 		return
 	destination.received_survivors = true
-	var entry := BattleStage.arrival(BattleStage.Stage.MAP_B, destination.battle.field, 0.0)
-	destination.deployed_roster = source.battle.send_survivors(entry)
+	var entry := BattleStage.arrival(direction, destination.battle.field, 0.0)
+	destination.deployed_roster = source.battle.send_survivors(entry, Vector2.INF, direction)
 	_deploy_campaign_army(destination)
 
 func _army_transfer_available(destination: BattleStage) -> bool:
@@ -867,8 +995,10 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 	destination.deployment_ranks = unlocks.army_ranks.duplicate()
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
-func _activate_area(map: BattleStage, inside_point: Vector2) -> void:
+func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
 	_camp_scenery.visible = camp != null
+	_forest_scenery.visible = forest_start and camp == null
+	_altar_gate.present(_forest_scenery.visible)
 	_cancel_focus()
 	pending_path.clear()
 	# Player deadlines travel with the player. Each battlefield keeps its own frozen clock.
@@ -916,13 +1046,21 @@ func _activate_area(map: BattleStage, inside_point: Vector2) -> void:
 	player_target.position = inside_point
 	player_velocity = Vector2.ZERO
 	combat_fx.reset(inside_point)
-	player_pose.settle(Vector2.DOWN if camp != null else Vector2.ZERO)
+	player_pose.settle(Vector2.DOWN if camp != null else facing)
 	damage_numbers.clear()
 	battle.collect_bodies(inside_point, field_boss)
 	_blink_camera_elapsed = BLINK_CAMERA_TIME
 	_blink_camera_offset = Vector2.ZERO
 	_set_camera_limits(battle.field)
-	camera.position = inside_point
+	if forest_start and camp == null:
+		_set_camera_limits(FOREST.FIELD.grow(3000.0))
+		_fit_forest_camera()
+	else:
+		if forest_start:
+			camera.zoom = Vector2.ONE
+			_zoom_target = 1.0
+			_zoom_elapsed = CAMERA_ZOOM_TIME
+		camera.position = inside_point
 	camera.force_update_scroll()
 	_wait_for_attack_release = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
@@ -938,28 +1076,41 @@ func _restart_current_map() -> void:
 	if not _can_restart_current_map():
 		return
 	var old_bullets := bullets
+	if stage == BattleStage.Stage.MAP_A and _side_room != null:
+		var previous := _side_room
+		_side_room = _new_side_room()
+		_side_room.received_survivors = true
+		_side_room.deployed_roster = previous.deployed_roster
+		_side_room.deployment_ranks = previous.deployment_ranks
+		_side_room.battle.deploy_survivors(_side_room.deployed_roster, _side_room.deployment_ranks)
+		_practice = true
+		_activate_area(_side_room, BattleStage.arrival(Vector2.RIGHT, _side_room.battle.field, 0.0), Vector2.RIGHT)
+		old_bullets.queue_free()
+		return
 	var replacement := _fresh_attempt(stage, maps[stage])
 	maps[stage] = replacement
 	_practice = true
 	rng.seed = 43120 + stage
 	weapons.seed_chain(43120 + stage)
-	_activate_area(replacement, BattleStage.STARTS[stage])
+	var gate_arrival := _gate_campaign and stage == BattleStage.Stage.MAP_B
+	var entry: Vector2 = BattleStage.arrival(Vector2.RIGHT, replacement.battle.field, 0.0) if gate_arrival else BattleStage.STARTS[stage]
+	_activate_area(replacement, entry, Vector2.RIGHT if gate_arrival else Vector2.ZERO)
 	old_bullets.queue_free()
 
 func _clear_current_map() -> void:
-	var map := maps[stage]
+	var map := _active_map()
 	if map.cleared or player_hp <= 0.0:
 		return
 	map.cleared = true
 	map.cleared_at = barriers.clock
-	if _altar_access_only and not _practice:
+	if _altar_access_only and not _practice and map != _side_room:
 		map.army_rewards = unlocks.reward_army_clear(stage, battle.army_participation)
 	if battle.allied_deployed > 0:
 		map.survival_gold = floori(BattleStage.MAX_SURVIVAL_GOLD * float(battle.counts.x) / battle.allied_deployed)
 	var exit_center := Vector2.INF
 	if stage == BattleStage.Stage.MAP_A and _army_transfer_available(maps[BattleStage.Stage.MAP_B]):
 		exit_center = BattleStage.link_center(stage, battle.field)
-	battle.finish_battle(exit_center)
+	battle.finish_battle(exit_center, BattleStage.exit_direction(stage))
 	var occupied := _spell_occupants()
 	var player := bodies[0]
 	occupied.append(Vector3(player.x, player.y, BODY_RADIUS))
@@ -975,7 +1126,7 @@ func _clear_current_map() -> void:
 		_reward_battle()
 
 func _run_xp() -> float:
-	var total := 0.0
+	var total := _side_room.battle.xp if _side_room != null else 0.0
 	for map in maps:
 		if map != null:
 			total += map.battle.xp
@@ -989,6 +1140,8 @@ func _reward_battle() -> void:
 	for map in maps:
 		if map != null:
 			reward += map.survival_gold
+	if _side_room != null:
+		reward += _side_room.survival_gold
 	unlocks.gold += reward
 	if reward > 0 and not unlocks.save_profile():
 		# Keep this session's reward available so a later purchase can retry saving it.
@@ -1006,7 +1159,21 @@ func _wall_bounds() -> Rect2:
 func _render_fraction() -> float:
 	return 1.0 if shop_open or get_tree().paused else Engine.get_physics_interpolation_fraction()
 
+func _fit_forest_camera() -> void:
+	var size := get_viewport_rect().size
+	var fit := minf(size.x / FOREST.FIELD.size.x, size.y / FOREST.FIELD.size.y)
+	camera.zoom = Vector2.ONE * fit
+	camera.position = FOREST.FIELD.get_center()
+	_zoom_target = fit
+
+func _resize_forest_camera() -> void:
+	if forest_start and camp == null:
+		_fit_forest_camera()
+		camera.force_update_scroll()
+
 func _camera_zoom_input(event: InputEvent) -> bool:
+	if forest_start and camp == null:
+		return false
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_HOME:
 		_set_camera_zoom(1.0)
 		return true
@@ -1037,7 +1204,9 @@ func _advance_camera_zoom(delta: float) -> void:
 	camera.zoom = Vector2.ONE * lerpf(_zoom_origin, _zoom_target, blend)
 
 func _process(delta: float) -> void:
-	if battle != null:
+	if forest_start and camp == null and forest.recruited:
+		_altar_gate.present(true, battle.clock - forest.recruited_at)
+	if battle != null and not (forest_start and camp == null):
 		_advance_camera_zoom(delta)
 		_blink_camera_elapsed = minf(_blink_camera_elapsed + delta, BLINK_CAMERA_TIME)
 		var pan_weight := 1.0 - smoothstep(0.0, BLINK_CAMERA_TIME, _blink_camera_elapsed)
@@ -1092,10 +1261,11 @@ func _physics_process(delta: float) -> void:
 		camp.advance(player_target, barriers)
 		return
 	if battle != null and not stress:
-		if stage == BattleStage.Stage.MAP_A and _can_switch_map(BattleStage.Stage.MAP_B) and BattleStage.crossed_link(stage, bounds, old_player, bodies[0]):
+		if not _gate_campaign and stage == BattleStage.Stage.MAP_A and _can_switch_map(BattleStage.Stage.MAP_B) and BattleStage.crossed_link(BattleStage.exit_direction(stage), bounds, old_player, bodies[0]):
 			_switch_map(BattleStage.Stage.MAP_B)
 			return
-		if maps[stage].cleared:
+		var map := _active_map()
+		if map != null and map.cleared:
 			battle.advance_victory(delta)
 			return
 	if (battle == null or stress) and _attack_held():
@@ -1251,6 +1421,9 @@ func _advance_battle(delta: float) -> void:
 			fire_line = spells.point
 		live_boss.advance(delta, bodies[0], front, fire_line, barriers, bullets, battle.collision_positions, battle.rally_count > 0, boss_taunted)
 	battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
+	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
+	if forest_start:
+		_chopping_tree.rotation = forest.tree_sway(battle.clock)
 	battle.collect_bodies(bodies[0], live_boss)
 	battle.apply_charge(live_boss, bodies[0])
 	if stress:
@@ -1298,7 +1471,7 @@ func _advance_battle(delta: float) -> void:
 	for impact in range(first_contact, bullets.impacts.size(), 6):
 		battle.note_player_attack(int(bullets.impacts[impact + 5]), bodies[0])
 	barriers.record_ward_impacts(bullets.impacts)
-	_hurt_player(hits.x + battle.charge_damage)
+	_hurt_player(hits.x + battle.charge_damage + traveler_damage)
 	_player_damaged_targets.clear()
 	battle.apply_damage(bullets.damage_by_body, bullets.absorbed, bodies[0], bullets.player_damage_by_body, _show_player_hit)
 	if barriers.clock >= field_next_counter:
@@ -1316,6 +1489,8 @@ func _advance_battle(delta: float) -> void:
 		var loss := BulletField.player_loss(before - field_boss.hp, bullets.damage_by_body[index], bullets.player_damage_by_body[index])
 		_show_player_hit(field_boss.get_instance_id(), field_boss.position, field_boss.hit_radius, loss)
 	_record_final_beam_finishes()
+	if forest_start:
+		return
 	battle.xp += delta * 0.45
 	if player_hp <= 0.0:
 		return
@@ -1358,6 +1533,22 @@ func _move_player(movement: Vector2, delta: float, bounds: Rect2) -> float:
 		var acceleration := FLIGHT_BRAKING if movement == Vector2.ZERO else FLIGHT_ACCELERATION
 		player_velocity = player_velocity.move_toward(movement * FLIGHT_SPEED, acceleration * normal_time)
 	destination += player_velocity * normal_time
+	if forest_start and camp == null:
+		var origin := bodies[0]
+		var step_count := maxi(1, ceili(origin.distance_to(destination) / 8.0))
+		var step := (destination - origin) / step_count
+		var result := origin
+		for index in step_count:
+			var proposed := result + step
+			result = battle.cover.outside_ruins(proposed, result)
+			if dash_time > 0.0 and not result.is_equal_approx(proposed):
+				dash.cancel()
+				break
+		var correction := result - destination
+		if correction.length_squared() > 0.01:
+			var normal := correction.normalized()
+			player_velocity -= normal * minf(0.0, player_velocity.dot(normal))
+		destination = result
 	bodies[0] = destination.clamp(bounds.position + Vector2.ONE * BODY_RADIUS, bounds.end - Vector2.ONE * BODY_RADIUS)
 	player_target.position = bodies[0]
 	if bodies[0].x != destination.x:
@@ -1377,7 +1568,8 @@ func _attack_held() -> bool:
 	return barriers.clock >= fire_at and _attack_requested()
 
 func _attack_requested() -> bool:
-	return camp == null and not _wait_for_attack_release and get_window().has_focus() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	return camp == null and (not forest_start or _combat_active()) and not _wait_for_attack_release \
+		and get_window().has_focus() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
 func _roll_muzzle_offset(reach: float) -> Vector2:
 	return ArcaneVolley.random_offset(reach, rng)
@@ -1537,37 +1729,73 @@ func _stress_volley() -> void:
 	boss_fire_at = barriers.clock + 1.25
 
 func _draw_field() -> void:
+	if forest_start:
+		forest.draw_arrival(self, barriers.clock)
+		if FOREST.at_gateway(bodies[0]):
+			PassageView.draw_altar_prompt(self, _font, FOREST.GATEWAY, FOREST.FIELD.end.x, forest.recruited)
+		return
 	if encounter != null or tactics != null:
 		draw_rect(get_viewport_rect(), Color("#101624"))
 	var field := _wall_bounds()
 	if battle != null:
 		draw_rect(_view_bounds(), Color("#101624"))
 	draw_rect(field, Color("#151f30"))
-	if battle != null:
+	var special_room := _gate_campaign and (stage == BattleStage.Stage.MAP_B or _side_room != null)
+	if special_room:
+		var room_kind := CampaignGates.Kind.BOSS if stage == BattleStage.Stage.MAP_B else _route_choice as CampaignGates.Kind
+		PassageView.draw_room_floor(self, field, room_kind)
+	elif battle != null:
 		var center := field.get_center()
 		var lane_offsets := [0.0] if battle.field == BattleStage.MAP_A_FIELD else [-430.0, 0.0, 430.0]
 		for offset: float in lane_offsets:
 			draw_rect(Rect2(field.position.x + 150.0, center.y + offset - 96.0, field.size.x - 300.0, 192.0), Color("#19283a"))
 		draw_line(Vector2(center.x, field.position.y + 80.0), Vector2(center.x, field.end.y - 80.0), Color("#364862"), 2.0)
-	for x in range(80, int(field.end.x), 80):
-		draw_line(Vector2(x, field.position.y), Vector2(x, field.end.y), Color("#1d2a40"))
-	for y in range(160, int(field.end.y), 80):
-		draw_line(Vector2(field.position.x, y), Vector2(field.end.x, y), Color("#1d2a40"))
-	if battle != null and not stress:
-		BattleStage.draw_link(self, _font, stage, field, stage == BattleStage.Stage.MAP_A and _can_switch_map(BattleStage.Stage.MAP_B))
-		if stage == BattleStage.Stage.MAP_A:
-			BaseCamp.draw_map_a_exit(self, _font, bodies[0], _can_return_to_camp())
+	if not special_room:
+		for x in range(80, int(field.end.x), 80):
+			draw_line(Vector2(x, field.position.y), Vector2(x, field.end.y), Color("#1d2a40"))
+		for y in range(160, int(field.end.y), 80):
+			draw_line(Vector2(field.position.x, y), Vector2(field.end.x, y), Color("#1d2a40"))
 	draw_rect(field, Color("#314764"), false, 2.0)
+	if battle != null and not stress:
+		if stage == BattleStage.Stage.MAP_A:
+			var exit := BattleStage.link_center(stage, field)
+			var start: Vector2 = BattleStage.arrival(Vector2.RIGHT, field, 0.0) if _side_room != null else BattleStage.STARTS[stage]
+			PassageView.draw_entrance(self, start + Vector2(0, 12))
+			if _gate_campaign:
+				_draw_campaign_gates(exit, field.end.x)
+			else:
+				PassageView.draw_exit(self, _font, exit, field.end.x, _can_switch_map(BattleStage.Stage.MAP_B),
+					bodies[0].distance_squared_to(exit) <= 235.0 ** 2, "Map B로 이동", "전투를 마치면 열림")
+		else:
+			var direction := BattleStage.exit_direction(BattleStage.Stage.MAP_A)
+			PassageView.draw_entrance(self, BattleStage.arrival(direction, field, 0.0) + Vector2(0, 12))
+
+func _draw_campaign_gates(exit: Vector2, right_edge: float) -> void:
+	if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE:
+		PassageView.draw_chest(self, _font, CampaignGates.CHEST, _chest_opened, bodies[0].distance_squared_to(CampaignGates.CHEST) <= CampaignGates.REACH ** 2)
+		if not _chest_opened:
+			return
+	if not _can_switch_map(BattleStage.Stage.MAP_B):
+		return
+	if _route_choice < 0:
+		var selected := CampaignGates.nearby_choice(exit, bodies[0])
+		for kind: CampaignGates.Kind in CampaignGates.CHOICES:
+			PassageView.draw_room_gate(self, _font, CampaignGates.choice_point(exit, kind), right_edge, kind, selected == kind)
+	else:
+		var map := _active_map()
+		var age := barriers.clock - map.cleared_at
+		PassageView.draw_room_gate(self, _font, exit, right_edge, CampaignGates.Kind.BOSS,
+			bodies[0].distance_squared_to(exit) <= CampaignGates.REACH ** 2, age)
 
 func _draw() -> void:
 	var fraction := _render_fraction()
 	var player := old_player.lerp(bodies[0], fraction)
 	if camp != null:
-		camp.draw(self, _font, player, barriers.clock, maps[BattleStage.Stage.MAP_A] != null)
+		camp.draw(self, _font, player, barriers.clock)
 	else:
 		_draw_field()
 	for wall in barriers.walls:
-		if wall.terrain:
+		if wall.terrain and not forest_start:
 			_draw_wall(wall)
 	var boss := old_boss.lerp(bodies[1], fraction)
 	player_shield.draw(self, player, CombatEffects.now())
@@ -1583,7 +1811,10 @@ func _draw() -> void:
 		if soldier != null:
 			var center := soldier.previous.lerp(soldier.position, fraction)
 			TroopRangeView.draw(self, battle.squads[soldier.squad_index], soldier, center)
-		_draw_battalions(fraction, player)
+		if forest_start:
+			_draw_forest_actors(fraction, player)
+		else:
+			_draw_battalions(fraction, player)
 		_draw_field_objectives(fraction)
 		if field_boss != null and barriers.clock < field_boss.stun_until:
 			BattleSpells.draw_stun(self, field_boss.position, barriers.clock)
@@ -1594,7 +1825,8 @@ func _draw() -> void:
 	combat_fx.draw_trail(self, player, player_velocity.length(), PLAYER_COLOR)
 	dash.draw(self, barriers.clock)
 	player_pose.draw_dash_echoes(self, player, dash, barriers.clock)
-	_draw_player(player)
+	if not forest_start or camp != null:
+		_draw_player(player)
 	player_support.draw_on(self, player, 36.0, barriers.clock)
 	if battle != null and not stress and unlocks.aura >= 0:
 		draw_arc(player, SupportStatus.REACH, 0.0, TAU, 48, Color(SupportStatus.COLORS[unlocks.aura], 0.32), 1.6, true)
@@ -1818,7 +2050,25 @@ func _draw_graves() -> void:
 		var valid := BattleSpells.valid_area_target(bodies[0], cursor, _wall_bounds(), BattleSpells.REVIVE_REACH)
 		ResurrectionFx.draw_reticle(self, _font, cursor, selected.size(), valid)
 
-func _draw_battalions(fraction: float, player: Vector2) -> void:
+func _draw_forest_actors(fraction: float, player: Vector2) -> void:
+	_draw_forest_slice(fraction, player, -INF, FOREST.TREE_DEPTH)
+	_draw_forest_prop(_chopping_tree)
+	_draw_forest_slice(fraction, player, FOREST.TREE_DEPTH, FOREST.CART_DEPTH)
+	_draw_forest_prop(_trade_cart)
+	_draw_forest_slice(fraction, player, FOREST.CART_DEPTH, INF)
+
+func _draw_forest_slice(fraction: float, player: Vector2, back: float, front: float) -> void:
+	forest.draw_party(self, battle.clock, fraction, back, front)
+	_draw_battalions(fraction, player, back, front)
+	if FOREST.in_depth_slice(player, back, front):
+		_draw_player(player)
+
+func _draw_forest_prop(sprite: Sprite2D) -> void:
+	draw_set_transform_matrix(sprite.transform)
+	draw_texture_rect(sprite.texture, sprite.get_rect(), false)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+func _draw_battalions(fraction: float, player: Vector2, back := -INF, front := INF) -> void:
 	var now := CombatEffects.now()
 	var view := _view_bounds().grow(30)
 	var health_bars: Array[BattalionBattle.Soldier] = []
@@ -1834,6 +2084,8 @@ func _draw_battalions(fraction: float, player: Vector2) -> void:
 			if squad.role != BattalionBattle.Role.GIANT_SKELETON:
 				draw_order.append(squad)
 	for squad in draw_order:
+		if squad.role == BattalionBattle.Role.TRAVELER:
+			continue
 		if squad.count == 0 and not BattalionBattle.is_skeleton_melee(squad.role):
 			continue
 		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
@@ -1843,7 +2095,7 @@ func _draw_battalions(fraction: float, player: Vector2) -> void:
 		var draw_bounds := view.grow(GiantSkeletonPose.CULL_MARGIN) if giant else view
 		for soldier in squad.soldiers:
 			if soldier.hp <= 0.0:
-				if soldier.skeleton != null and soldier.active and draw_bounds.has_point(soldier.position):
+				if soldier.skeleton != null and soldier.active and draw_bounds.has_point(soldier.position) and (not forest_start or FOREST.in_depth_slice(soldier.position, back, front)):
 					var age := battle.clock - soldier.last_damage_at
 					if giant:
 						GiantSkeletonPose.draw_death(self, soldier, age)
@@ -1851,7 +2103,7 @@ func _draw_battalions(fraction: float, player: Vector2) -> void:
 						SkeletonPose.draw_death(self, soldier, age)
 				continue
 			var point := soldier.previous.lerp(soldier.position, fraction)
-			if not draw_bounds.has_point(point):
+			if not draw_bounds.has_point(point) or (forest_start and not FOREST.in_depth_slice(point, back, front)):
 				continue
 			if not soldier.active and soldier.undead:
 				if giant:
@@ -1901,7 +2153,7 @@ func _warning_is_sooner(a: BattalionBattle.Soldier, b: BattalionBattle.Soldier) 
 	return a_hit < b_hit
 
 func _draw_field_objectives(fraction: float) -> void:
-	if stress or maps[stage].cleared:
+	if stress or forest_start or _active_map().cleared:
 		return
 	if battle.rally_count > 0:
 		draw_arc(battle.rally_point, 30, 0, TAU, 24, BattalionBattle.ALLY_COLOR, 2.0, true)
@@ -2016,7 +2268,11 @@ func _draw_campaign_hud() -> void:
 	var dash_seconds := maxf(0.0, dash.ready_at - barriers.clock)
 	_battle_skill_bar.draw(hud, _font, size, cursor, weapons, spells, barriers, player_shield, _combat_active(),
 		Vector2(player_hp, player_target.max_hp), dash_seconds, lightning_field_enabled, _resurrection_available())
-	var stage_text := "%d / 2   %s" % [stage + 1, BattleStage.TITLES[stage]]
+	var stage_text := "숲길" if forest_start else "%d / 2   %s" % [stage + 1, BattleStage.TITLES[stage]]
+	if _side_room != null and stage == BattleStage.Stage.MAP_A:
+		stage_text = CampaignGates.TITLES[_route_choice]
+	elif _gate_campaign and stage == BattleStage.Stage.MAP_B:
+		stage_text = "보스 결투장"
 	if _practice:
 		stage_text += "   PRACTICE"
 	_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN), stage_text, Color("#d6e2f6"))
@@ -2047,7 +2303,15 @@ func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -
 	hud.draw_string(_font, origin + Vector2(14.0, 24.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(ink, opacity))
 
 func _campaign_notice() -> String:
-	var map := maps[stage]
+	if forest_start:
+		if not _playing():
+			return "쓰러짐   /   [R] 다시 시작"
+		if forest.can_raise():
+			return "[E] 쓰러진 일행을 소생시키기"
+		if forest.recruited:
+			return "해골 군단을 이끌고 제단으로 이동"
+		return "[WASD] 숲길의 일행에 접근" if not forest.alerted else "[좌클릭] 숲길의 일행을 쓰러뜨리기"
+	var map := _active_map()
 	var labels := PackedStringArray()
 	if map.army_rewards != 0 and barriers.clock - map.cleared_at < HUD_CLEAR_NOTICE_TIME:
 		for role in ArmyFormation.ROLE_NAMES.size():
@@ -2060,6 +2324,10 @@ func _campaign_notice() -> String:
 		var status := "VICTORY" if player_hp > 0.0 else "DEFEAT"
 		var hint := "F7  PRACTICE MAP B  /  R  NEW RUN" if _practice else "G  FIELD ARSENAL  /  R  NEW RUN"
 		return "%s   /   %s%s" % [status, hint, rewards]
+	if map.cleared and _gate_campaign and stage == BattleStage.Stage.MAP_A:
+		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE:
+			return "금화 +%d  /  보스 방으로 이동" % CampaignGates.TREASURE_GOLD if _chest_opened else "보물상자 열기"
+		return "출구를 선택하세요" if _route_choice < 0 else "보스 방으로 이동"
 	if map.cleared and barriers.clock - map.cleared_at < HUD_CLEAR_NOTICE_TIME:
 		return "MAP CLEARED%s" % rewards if _practice else "MAP CLEARED   /   SURVIVORS +%d GOLD%s" % [map.survival_gold, rewards]
 	if field_boss != null and field_boss.hp > 0.0 and not field_boss.active:
@@ -2070,8 +2338,8 @@ func _draw_campaign_notice(size: Vector2) -> void:
 	var label := _campaign_notice()
 	if not label.is_empty():
 		var opacity := 1.0
-		var map := maps[stage]
-		if map.cleared and not _run_won() and _playing():
+		var map := _active_map()
+		if map != null and map.cleared and not _run_won() and _playing() and not _gate_campaign:
 			opacity = clampf((HUD_CLEAR_NOTICE_TIME - (barriers.clock - map.cleared_at)) / 0.35, 0.0, 1.0)
 		_draw_hud_tag(Vector2((size.x - _hud_label_width(label)) * 0.5, HUD_MARGIN), label, Color("#ffce84"), opacity)
 	elif field_boss != null and field_boss.active and field_boss.hp > 0.0:
@@ -2226,18 +2494,19 @@ func _draw_counter_hud() -> void:
 	hud.draw_string(_font, Vector2(48, 108), controls, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#a3bdd8"))
 
 func _draw_threats() -> void:
-	if stress:
+	if stress or forest_start:
 		return
 	var screen := get_viewport_rect()
 	var safe := Rect2(Vector2(35, 80), screen.size - Vector2(70, 115))
-	var link := BattleStage.link_center(stage, battle.field)
-	var link_screen := get_canvas_transform() * link
-	var link_ink := Color("#84d9ff")
-	_draw_threat_arrow(link_screen, screen, safe, link_ink)
-	if not screen.has_point(link_screen):
-		var label := link_screen.clamp(safe.position + Vector2(65, 0), safe.end - Vector2(65, 0))
-		hud.draw_string(_font, label + Vector2(-60, -18), "TO " + BattleStage.TITLES[1 - stage], HORIZONTAL_ALIGNMENT_CENTER, 120, 17, link_ink)
-	if maps[stage].cleared:
+	if stage == BattleStage.Stage.MAP_A and _can_switch_map(BattleStage.Stage.MAP_B) and not (_side_room != null and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened):
+		var link := BattleStage.link_center(stage, battle.field)
+		var link_screen := get_canvas_transform() * link
+		_draw_threat_arrow(link_screen, screen, safe, PassageView.OPEN_INK)
+		if not screen.has_point(link_screen):
+			var label := link_screen.clamp(safe.position + Vector2(65, 0), safe.end - Vector2(65, 0))
+			var title := ("출구 선택" if _route_choice < 0 else "보스") if _gate_campaign else "Map B"
+			hud.draw_string(_font, label + Vector2(-60, -18), title, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, PassageView.OPEN_INK)
+	if _active_map().cleared:
 		return
 	var objective := field_boss.position if field_boss != null and field_boss.hp > 0.0 else battle.nearest_threat(bodies[0])
 	_draw_threat_arrow(get_canvas_transform() * objective, screen, safe, Color("#ffcd79"))

@@ -92,6 +92,7 @@ var return_to_camp := false
 var army_page := ARMY_OVERVIEW
 var army_location := ""
 var army_live_by_role := PackedInt32Array([0, 0, 0, 0, 0])
+var army_capacity_by_role := PackedInt32Array(ArmyFormation.SIZES)
 var army_profile: BattleUnlocks
 var _font: Font
 var _preview_view: SubViewport
@@ -512,7 +513,7 @@ func _draw_army_formation(box: Rect2) -> void:
 	draw_string(_font, box.position + Vector2(26, box.size.y * 0.84), "후방", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, MUTED)
 	for role: int in [ArmyFormation.GIANT, ArmyFormation.SHIELD, ArmyFormation.WEAK, ArmyFormation.ARCHER, ArmyFormation.MAGE]:
 		var anchor: Vector2 = ArmyFormation.OFFSETS[role]
-		var slots: int = ArmyFormation.SIZES[role]
+		var slots := army_capacity_by_role[role]
 		var selected := army_page == role
 		var ink := Color.WHITE if army_page == ARMY_OVERVIEW or selected else Color("#8b86a3")
 		for index in slots:
@@ -532,7 +533,10 @@ func _draw_army_roster(box: Rect2) -> void:
 	var living := 0
 	for count in army_live_by_role:
 		living += count
-	draw_string(_font, box.position + Vector2(24, 125), "전체  %d / %d기" % [living, ArmyFormation.total_size()],
+	var capacity_total := 0
+	for count in army_capacity_by_role:
+		capacity_total += count
+	draw_string(_font, box.position + Vector2(24, 125), "전체  %d / %d기" % [living, capacity_total],
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 29, GOLD)
 	draw_string(_font, box.position + Vector2(24, 155), "생존 수 / 출전 정원", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, MUTED)
 	var row_height := minf(100.0, (box.size.y - 187.0) / ArmyFormation.SIZES.size())
@@ -546,7 +550,7 @@ func _draw_army_roster(box: Rect2) -> void:
 		var text_origin := row.position + Vector2(18.0 + icon_size, row.size.y * 0.5 + 8.0)
 		draw_string(_font, text_origin, ArmyFormation.ROLE_NAMES[role], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, PAPER)
 		var count := army_live_by_role[role]
-		var capacity: int = ArmyFormation.SIZES[role]
+		var capacity := army_capacity_by_role[role]
 		draw_string(_font, text_origin, "%d / %d기" % [count, capacity], HORIZONTAL_ALIGNMENT_RIGHT,
 			row.end.x - text_origin.x - 15.0, 23, GOLD if count == capacity else Color("#f4a8aa"))
 

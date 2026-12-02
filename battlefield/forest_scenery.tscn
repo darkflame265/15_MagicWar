@@ -1,0 +1,98 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Texture2D" path="res://art/environment/forest_path/forest_ground.webp" id="1_ground"]
+[ext_resource type="Texture2D" path="res://art/environment/forest_path/forest_props.webp" id="2_props"]
+[ext_resource type="Texture2D" path="res://art/environment/forest_path/chopping_tree.webp" id="3_tree"]
+
+[sub_resource type="Gradient" id="Gradient_shadow"]
+colors = PackedColorArray(0.025, 0.04, 0.035, 0.78, 0.025, 0.04, 0.035, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_shadow"]
+gradient = SubResource("Gradient_shadow")
+width = 128
+height = 128
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_grave"]
+atlas = ExtResource("2_props")
+region = Rect2(50, 109, 555, 441)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_cart"]
+atlas = ExtResource("2_props")
+region = Rect2(655, 118, 556, 440)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ferns"]
+atlas = ExtResource("2_props")
+region = Rect2(666, 767, 542, 354)
+filter_clip = true
+
+[node name="ForestScenery" type="Node2D"]
+texture_filter = 4
+
+[node name="ForestEdge" type="Polygon2D" parent="."]
+color = Color(0.075, 0.105, 0.117, 1)
+polygon = PackedVector2Array(-1280, -720, 2560, -720, 2560, 1440, -1280, 1440)
+
+[node name="ForestGround" type="Sprite2D" parent="."]
+centered = false
+scale = Vector2(0.76555024, 0.76514346)
+texture = ExtResource("1_ground")
+
+[node name="GraveShadow" type="Sprite2D" parent="."]
+position = Vector2(147, 379)
+scale = Vector2(1.04, 0.42)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="CartShadow" type="Sprite2D" parent="."]
+position = Vector2(740, 321)
+scale = Vector2(0.96, 0.42)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="WakeGrave" type="Sprite2D" parent="."]
+position = Vector2(147, 398)
+scale = Vector2(0.22, 0.22)
+texture = SubResource("AtlasTexture_grave")
+offset = Vector2(0, -220.5)
+
+[node name="TradeCart" type="Sprite2D" parent="."]
+visible = false
+position = Vector2(740, 337)
+scale = Vector2(0.19, 0.19)
+texture = SubResource("AtlasTexture_cart")
+offset = Vector2(0, -220)
+
+[node name="RoadsideFern" type="Sprite2D" parent="."]
+position = Vector2(333, 484)
+scale = Vector2(0.18, 0.18)
+texture = SubResource("AtlasTexture_ferns")
+offset = Vector2(0, -177)
+
+[node name="NorthFern" type="Sprite2D" parent="."]
+position = Vector2(493, 240)
+scale = Vector2(0.19, 0.19)
+texture = SubResource("AtlasTexture_ferns")
+offset = Vector2(0, -177)
+flip_h = true
+
+[node name="EastFern" type="Sprite2D" parent="."]
+position = Vector2(999, 455)
+scale = Vector2(0.22, 0.22)
+texture = SubResource("AtlasTexture_ferns")
+offset = Vector2(0, -177)
+
+[node name="ChoppingTreeShadow" type="Sprite2D" parent="."]
+position = Vector2(825, 242)
+scale = Vector2(1.07, 0.49)
+texture = SubResource("GradientTexture2D_shadow")
+
+[node name="ChoppingTree" type="Sprite2D" parent="."]
+visible = false
+position = Vector2(825, 272)
+scale = Vector2(0.131, 0.131)
+texture = ExtResource("3_tree")
+centered = false
+offset = Vector2(-530, -1207)

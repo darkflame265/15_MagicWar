@@ -39,7 +39,7 @@ const EXIT_MARCH_SPACING := 70.0
 const EXIT_MARCH_INSET := 122.0
 const EXIT_MARCH_SIDE := 54.0
 const EXIT_MARCH_ARRIVAL := 4.0
-enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, SENTRY, SKELETON, GIANT_SKELETON }
+enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, SENTRY, SKELETON, GIANT_SKELETON, TRAVELER }
 
 enum State { ADVANCE, AIM, FIRE, FALL_BACK, WATCH }
 
@@ -191,6 +191,7 @@ var _tick := 0
 var _victory_elapsed := 0.0
 var _victory_posts: Dictionary[Soldier, Vector2] = {}
 var _victory_exit := Vector2.INF
+var _victory_exit_direction := Vector2.RIGHT
 var _victory_routes: Dictionary[Soldier, PackedVector2Array] = {}
 var rear_response := RearResponse.new()
 var pursuit := PursuitDetachment.new()
@@ -219,6 +220,7 @@ var _local_allies := true
 
 var field := FIELD
 var _opening := false
+var _prologue := false
 var resurrection_sealed := false
 var _rising: Array[Soldier] = []
 
@@ -290,6 +292,8 @@ func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpel
 static func role_health(role: Role, rank := 0) -> float:
 	if role == Role.GIANT_SKELETON:
 		return GiantSkeleton.MAX_HEALTH + rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.GIANT])
+	if role == Role.TRAVELER:
+		return 6.0
 	var base: float = [14.4, 8.6, 7.6, 7.6, BattleKnight.MAX_HP, BattleSentry.MAX_HP, SkeletonInfantry.MAX_HP][role]
 	return base + rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.SHIELD]) if role == Role.SHIELD else base
 
@@ -358,6 +362,38 @@ static func is_skeleton_melee(role: Role) -> bool:
 static func _new_skeleton_brain(role: Role) -> SkeletonInfantry:
 	return GiantSkeleton.new() if role == Role.GIANT_SKELETON else SkeletonInfantry.new()
 
+func setup_prologue(bounds: Rect2, system: BarrierSystem, battle_spells: BattleSpells) -> void:
+	field = bounds
+	spells = battle_spells
+	_opening = true
+	_prologue = true
+	_local_allies = false
+	cover = FormationCover.new(system, false, false, false, true)
+
+func setup_gate_room(bounds: Rect2, system: BarrierSystem, battle_spells: BattleSpells, elite := false) -> void:
+	setup_prologue(bounds, system, battle_spells)
+	_prologue = false
+	individual.active = true
+	if elite:
+		var center := bounds.get_center()
+		cover.ruins.append(system.add_ruin(center + Vector2(-30, -115), center + Vector2(36, -71)))
+		cover.ruins.append(system.add_ruin(center + Vector2(30, 105), center + Vector2(96, 142)))
+		_add_squad(1, Role.KNIGHT, center + Vector2(242, -20), Vector2.ZERO, 1)
+		_add_squad(1, Role.SHIELD, center + Vector2(258, 55), Vector2.ZERO, 2)
+		_add_squad(1, Role.RANGED, center + Vector2(386, -18), Vector2.ZERO, 2)
+
+func spawn_traveler(point: Vector2) -> Soldier:
+	_add_squad(1, Role.TRAVELER, point, Vector2.ZERO, 1)
+	return squads[-1].soldiers[0]
+
+func raise_forest_party(landings: PackedVector2Array) -> void:
+	_add_squad(0, Role.SKELETON, BaseCamp.ARMY_POST, Vector2.ZERO, landings.size(), true)
+	var squad := squads[-1]
+	counts.x -= squad.count
+	squad.count = 0
+	for index in landings.size():
+		_raise_soldier(squad.soldiers[index], landings[index])
+
 func setup_camp(with_army := true) -> void:
 	field = BaseCamp.FIELD
 	if not with_army:
@@ -390,7 +426,7 @@ func restore_camp_roster() -> bool:
 	_rising.clear()
 	return changed
 
-func send_survivors(destination_entry: Vector2, source_anchor := Vector2.INF) -> Array[SurvivorSquad]:
+func send_survivors(destination_entry: Vector2, source_anchor := Vector2.INF, direction := Vector2.RIGHT) -> Array[SurvivorSquad]:
 	resurrection_sealed = true
 	var roster: Array[SurvivorSquad] = []
 	for squad in squads:
@@ -401,7 +437,9 @@ func send_survivors(destination_entry: Vector2, source_anchor := Vector2.INF) ->
 		group.undead = squad.soldiers[0].undead
 		group.rank = squad.soldiers[0].army_rank
 		var lead := 280.0 + squad.home.x - BattleStage.MAP_A_ALLY_START.x if _opening else clampf(squad.home.x - 780.0, 170.0, 470.0)
-		group.entry = destination_entry + (squad.home - source_anchor if source_anchor.is_finite() else Vector2(lead, squad.home.y - field.get_center().y))
+		var lane_offset := squad.home.y - field.get_center().y
+		var offset := direction * lead + BattleStage.lane_axis(direction) * lane_offset
+		group.entry = destination_entry + (squad.home - source_anchor if source_anchor.is_finite() else offset)
 		for soldier in squad.soldiers:
 			if soldier.hp > 0.0 and (soldier.active or _rising.has(soldier)):
 				group.health.append(soldier.hp)
@@ -485,7 +523,7 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		if order.knight != null:
 			order.knight.advance(self, order, delta, boss, bullets)
 			continue
-		if order.sentry != null:
+		if order.sentry != null or _prologue:
 			continue
 		if _stress:
 			if index % TARGET_GROUPS == target_group:
@@ -597,7 +635,7 @@ func _update_reinforcements() -> void:
 		_reinforcements.x = 1
 		_add_squad(0, Role.SHIELD, Vector2(180, 1430), Vector2(1350, 1430), 5)
 
-func finish_battle(exit_center := Vector2.INF) -> void:
+func finish_battle(exit_center := Vector2.INF, exit_direction := Vector2.RIGHT) -> void:
 	invalidate_player_aim()
 	pursuit.clear()
 	range_defense.clear()
@@ -605,6 +643,7 @@ func finish_battle(exit_center := Vector2.INF) -> void:
 	_victory_posts.clear()
 	_victory_routes.clear()
 	_victory_exit = exit_center
+	_victory_exit_direction = exit_direction
 	charge_impacts.clear()
 	melee_impacts.clear()
 	melee_blocks.clear()
@@ -712,8 +751,9 @@ func _plan_exit_march() -> void:
 	for index in legion.size():
 		var soldier := legion[index]
 		var side := 1.0 if index % 2 == 0 else -1.0
-		var post := _victory_exit + Vector2(-EXIT_MARCH_INSET - floori(index / 2.0) * EXIT_MARCH_SPACING,
-			side * (BattleStage.LINK_HALF_HEIGHT + EXIT_MARCH_SIDE))
+		var depth := EXIT_MARCH_INSET + floori(index / 2.0) * EXIT_MARCH_SPACING
+		var across := BattleStage.lane_axis(_victory_exit_direction)
+		var post := _victory_exit - _victory_exit_direction * depth + across * side * (BattleStage.LINK_HALF_SPAN + EXIT_MARCH_SIDE)
 		var clearance := soldier.movement_clearance
 		var walkable := field.grow(-maxf(24.0, clearance))
 		post = post.clamp(walkable.position, walkable.end)
@@ -761,7 +801,7 @@ func _advance_exit_march(delta: float) -> void:
 			continue
 		soldier.velocity = Vector2.ZERO
 		soldier.previous = soldier.position
-		_face_exit_march(soldier, Vector2.RIGHT)
+		_face_exit_march(soldier, _victory_exit_direction)
 		_victory_routes.erase(soldier)
 
 static func _face_exit_march(soldier: Soldier, heading: Vector2) -> void:
