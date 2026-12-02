@@ -73,6 +73,26 @@ func _run() -> void:
 			soldiers += squad.count
 	check(professions.get(VillageA.Job.GATEKEEPER)==1 and professions.get(VillageA.Job.STONEMASON)==2 and professions.get(VillageA.Job.STABLEHAND)==2 and professions.get(VillageA.Job.SHEPHERD)==1 and soldiers==1,"new profession counts and only one soldier")
 	check(spawn_clear and arena.battle.cover.outside_ruins(entrance.archer.position,entrance.archer.position,entrance.archer.movement_clearance).is_equal_approx(entrance.archer.position),"all new spawns outside terrain")
+	var appearance_rows: Array[int] = []
+	for person in entrance.civilians:
+		if person.job in [VillageA.Job.STONEMASON, VillageA.Job.STABLEHAND]:
+			var style := int(person.job)-int(VillageA.Job.GATEKEEPER)
+			appearance_rows.append(CivilianPose.entrance_profession_row(style,person.appearance_variant))
+			check(CivilianPose.entrance_texture(style)==CivilianPose.ENTRANCE_PROFESSIONS,"new profession uses dedicated art")
+	appearance_rows.sort()
+	check(appearance_rows == [0,1,2,3],"four independently assigned profession appearances")
+	check(CivilianPose.entrance_texture(0)==CivilianPose.ENTRANCE_ATLAS and CivilianPose.entrance_texture(3)==CivilianPose.ENTRANCE_ATLAS,"other entrance professions retain existing art")
+	var new_art := CivilianPose.ENTRANCE_PROFESSIONS.get_image()
+	check(new_art.get_size()==Vector2i(2880,768),"new profession atlas 15 by 4 cells")
+	var frames_valid := true
+	for y in 4:
+		for x in 15:
+			var tile := new_art.get_region(Rect2i(x*192,y*192,192,192))
+			var bounds := tile.get_used_rect()
+			frames_valid = frames_valid and bounds.size.x>20 and bounds.size.y>80 and bounds.position.x>0 and bounds.position.y>0 and bounds.end.x<192 and bounds.end.y<192
+	check(frames_valid,"all new profession frames have complete silhouettes and transparent margins")
+	for y in [0,2]:
+		check(new_art.get_region(Rect2i(0,y*192,192,192)).get_data()!=new_art.get_region(Rect2i(0,(y+1)*192,192,192)).get_data(),"same profession has different original art per NPC")
 	var cover: FormationCover = arena.battle.cover
 	check(cover.firing_obstacle(Vector2(420,190),Vector2(640,190))>=0 and cover.firing_obstacle(Vector2(420,380),Vector2(640,380))<0,"wooden wall blocks fire; entrance passage is open")
 	check(not cover.route_to(Vector2(420,190),PackedVector2Array([Vector2(640,190)]),18.0,entrance.map_field).is_empty(),"navigation detours through open entrance")

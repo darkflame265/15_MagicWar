@@ -4,6 +4,7 @@ extends RefCounted
 const ATLAS := preload("res://art/environment/forest_path/civilian_attack.webp")
 const CELL := Vector2(192, 192)
 const ENTRANCE_ATLAS := preload("res://art/environment/village_entrance/civilian_variants.webp")
+const ENTRANCE_PROFESSIONS := preload("res://art/environment/village_entrance/entrance_professions.webp")
 const BODY := Rect2(-24, -30, 48, 48)
 const VILLAGE_STYLE := [0, 3, 1, 2, 3, 4, 5, 1, 3, 5]
 const FOREST_STYLE := [3, 4, 5, 2]
@@ -28,10 +29,22 @@ static func draw_attack(canvas: CanvasItem, melee: CivilianMelee, style: int, po
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 	return true
 
-# Additional professions use a shared atlas of source-art variants.
+# Stone masons and stablehands use entirely new art, with two distinct people per job.
+# The old entrance atlas remains for gatekeepers and shepherds only.
+static func entrance_profession_row(style: int, appearance_variant: int) -> int:
+	if style == 1:
+		return clampi(appearance_variant, 0, 1)
+	if style == 2:
+		return 2 + clampi(appearance_variant, 0, 1)
+	return -1
+
+static func entrance_texture(style: int) -> Texture2D:
+	return ENTRANCE_PROFESSIONS if style in [1,2] else ENTRANCE_ATLAS
+
+# Both atlases retain the same 15 columns and 192px cell contract.
 static func draw_entrance(canvas: CanvasItem, melee: CivilianMelee, style: int,
 		point: Vector2, facing: Vector2, clock: float, offset: float, moving: bool,
-		working: bool, sheltering: bool, tint: Color) -> void:
+		working: bool, sheltering: bool, tint: Color, appearance_variant := 0) -> void:
 	var phase := melee.pose(clock)
 	var lean := Vector2.ZERO
 	var column := 0
@@ -49,5 +62,6 @@ static func draw_entrance(canvas: CanvasItem, melee: CivilianMelee, style: int,
 	else:
 		column = int(facing.y < -0.24)*3 + (1+int(sin(clock*11.0+offset)<0.0) if moving else 0)
 	canvas.draw_set_transform(point+lean,0.0,Vector2(-1.0 if facing.x < 0.0 else 1.0,0.83 if sheltering else 1.0))
-	canvas.draw_texture_rect_region(ENTRANCE_ATLAS,BODY,Rect2(Vector2(column,style)*CELL,CELL),tint)
+	var row := entrance_profession_row(style, appearance_variant)
+	canvas.draw_texture_rect_region(entrance_texture(style),BODY,Rect2(Vector2(column,style if row < 0 else row)*CELL,CELL),tint)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)

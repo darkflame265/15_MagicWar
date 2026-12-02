@@ -144,6 +144,7 @@ const HAND_REACH := [12.0, 0.0, 16.0, 14.0, 6.0, 12.0, 14.0, 14.0, 0.0, 19.0]
 class Civilian:
 	var body: BattalionBattle.Soldier
 	var job: Job
+	var appearance_variant := 0
 	var home: Vector2
 	var offset: float
 	var notice_at := INF
@@ -217,11 +218,12 @@ func _add_scenery(item: Array) -> void:
 	var size := Vector2(maxf(bounds.size.x * 1.48, 35.0), maxf(bounds.size.y * 1.95, 25.0))
 	contact_shadows.append(Rect2(bounds.get_center() - size * 0.5 + Vector2(2, 5), size))
 
-func _spawn(point: Vector2, job: Job) -> void:
+func _spawn(point: Vector2, job: Job, appearance_variant := 0) -> void:
 	var person := Civilian.new()
 	point = area.battle.cover.outside_ruins(point, point, 18.0)
 	person.body = area.battle.spawn_traveler(point)
 	person.job = job
+	person.appearance_variant = appearance_variant
 	person.melee.configure(ATTACK[job], INTERVAL[job], WINDUP[job], RECOVERY[job], HAND_REACH[job])
 	person.home = point
 	person.offset = civilians.size() * 0.69
@@ -669,7 +671,7 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
 		if person.job >= Job.GATEKEEPER:
 			CivilianPose.draw_entrance(canvas,person.melee,int(person.job)-int(Job.GATEKEEPER),
-				point,facing,clock,person.offset,moving,not noticed,person.state == State.SHELTER,tint)
+				point,facing,clock,person.offset,moving,not noticed,person.state == State.SHELTER,tint,person.appearance_variant)
 			if noticed and clock-person.notice_at < 0.55:
 				ForestPath._draw_notice(canvas,point,clock-person.notice_at)
 			continue

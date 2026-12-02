@@ -62,6 +62,8 @@ def variant(im,job,column):
  arr[:,:,:3]=np.rint(np.clip(rgb+shift*scale[:,:,None],0,255))
  return Image.fromarray(arr.astype(np.uint8),'RGBA')
 
+# Legacy palette atlas: only gatekeeper and shepherd rows are used at runtime.
+# Masons and stablehands use the independent entrance_professions.webp asset.
 atlas=Image.new('RGBA',(15*S,4*S))
 for job in range(4):
  for back in range(2):
