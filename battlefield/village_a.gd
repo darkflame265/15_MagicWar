@@ -40,6 +40,70 @@ const DECOR := [
 	[Vector2(1050, 825), 7, Vector2(135, 95)],
 	[Vector2(1540, 745), 7, Vector2(135, 95)],
 ]
+# Normalized sprite-cell coordinates: only the actual ground base, not roofs or shadows.
+const HOUSE_BASES := [
+	[Vector2(0.17,0.65),Vector2(0.60,0.48),Vector2(0.87,0.66),Vector2(0.48,0.88),Vector2(0.30,0.85)],
+	[Vector2(0.12,0.70),Vector2(0.53,0.50),Vector2(0.89,0.67),Vector2(0.63,0.88),Vector2(0.29,0.86)],
+	[Vector2(0.17,0.68),Vector2(0.57,0.45),Vector2(0.94,0.69),Vector2(0.49,0.88),Vector2(0.32,0.85)],
+]
+const PROP_BASES := [
+	[Vector2(0.24,0.62),Vector2(0.72,0.62),Vector2(0.80,0.79),Vector2(0.58,0.88),Vector2(0.29,0.85),Vector2(0.20,0.74)],
+	[Vector2(0.12,0.62),Vector2(0.54,0.53),Vector2(0.89,0.69),Vector2(0.69,0.88),Vector2(0.24,0.78)],
+	[Vector2(0.27,0.66),Vector2(0.67,0.62),Vector2(0.72,0.78),Vector2(0.54,0.87),Vector2(0.28,0.82)],
+	[Vector2(0.13,0.56),Vector2(0.78,0.60),Vector2(0.90,0.79),Vector2(0.68,0.88),Vector2(0.19,0.77)],
+	[Vector2(0.11,0.63),Vector2(0.78,0.57),Vector2(0.89,0.80),Vector2(0.58,0.88),Vector2(0.14,0.83)],
+	[Vector2(0.12,0.59),Vector2(0.60,0.53),Vector2(0.89,0.68),Vector2(0.76,0.88),Vector2(0.23,0.80)],
+	[Vector2(0.20,0.68),Vector2(0.48,0.58),Vector2(0.82,0.72),Vector2(0.68,0.88),Vector2(0.29,0.85)],
+	[Vector2(0.20,0.56),Vector2(0.66,0.55),Vector2(0.86,0.72),Vector2(0.69,0.87),Vector2(0.27,0.82)],
+]
+var prop_alpha := {}
+var building_pixels: Image
+var prop_pixels: Image
+
+static func prop_rect(item: Array) -> Rect2:
+	var size: Vector2 = item[2]
+	return Rect2(item[0] - Vector2(size.x * 0.5, size.y * 0.88), size)
+
+static func prop_footprint(item: Array) -> PackedVector2Array:
+	var shape: Array = HOUSE_BASES[item[1]] if item[3] else PROP_BASES[item[1]]
+	var bounds := prop_rect(item)
+	var points := PackedVector2Array()
+	for uv: Vector2 in shape:
+		points.append(bounds.position + uv * bounds.size)
+	return points
+
+func prop_occludes(item: Array, point: Vector2) -> bool:
+	if point.y >= item[0].y:
+		return false
+	var bounds := prop_rect(item)
+	var image := building_pixels if item[3] else prop_pixels
+	if image == null:
+		return false
+	var cell := 640 if item[3] else 256
+	var columns := 3 if item[3] else 4
+	var tile := Vector2i(int(item[1]) % columns, floori(float(item[1]) / columns)) * cell
+	# Test the body and head; do not react to transparent padding or ground shadows.
+	for offset in [Vector2(0,-12), Vector2(0,-22), Vector2(-9,-8), Vector2(9,-8)]:
+		var sample: Vector2 = point + offset
+		if not bounds.has_point(sample):
+			continue
+		var uv := (sample - bounds.position) / bounds.size
+		var pixel := tile + Vector2i(uv * cell)
+		if image.get_pixelv(pixel).a > 0.55:
+			return true
+	return false
+
+func update_prop_alpha(item: Array, actors: PackedVector2Array, delta: float) -> float:
+	var hidden := false
+	for point in actors:
+		if prop_occludes(item, point):
+			hidden = true
+			break
+	var key: Vector2 = item[0]
+	var alpha := move_toward(float(prop_alpha.get(key, 1.0)), 0.38 if hidden else 1.0, delta * 4.0)
+	prop_alpha[key] = alpha
+	return alpha
+
 enum Job { FARMER, RESIDENT, SMITH, CARPENTER, MERCHANT, PORTER }
 enum State { WORK, STARTLED, RETREAT, EVACUATE, SHELTER, RESIST }
 const NOTICE_RANGE := 250.0
@@ -81,21 +145,16 @@ func setup(map: BattleStage) -> void:
 	var battle := map.battle
 	battle.setup_gate_room(FIELD, map.barriers, map.spells)
 	battle._prologue = true
+	building_pixels = BUILDINGS.get_image()
+	prop_pixels = PROPS.get_image()
 	for h in HOUSES:
-		var p: Vector2 = h[0]
-		var w: float = h[2].x * 0.35
-		var a := p + Vector2(-w, -26)
-		var b := p + Vector2(w, -26)
-		var c := b - Vector2(0, 76)
-		var d := a - Vector2(0, 76)
-		for edge in [[a,b],[b,c],[c,d],[d,a]]:
-			battle.cover.ruins.append(map.barriers.add_ruin(edge[0], edge[1]))
-		scenery.append([p, h[1], h[2], true])
+		var item := [h[0], h[1], h[2], true]
+		battle.cover.add_footprint(prop_footprint(item))
+		scenery.append(item)
 	for prop in DECOR:
-		var p: Vector2 = prop[0]
-		scenery.append([p, prop[1], prop[2], false])
-		if prop[1] in [0, 1, 2, 7]:
-			battle.cover.ruins.append(map.barriers.add_ruin(p + Vector2(-22, -12), p + Vector2(22, -12)))
+		var item := [prop[0], prop[1], prop[2], false]
+		battle.cover.add_footprint(prop_footprint(item))
+		scenery.append(item)
 	scenery.sort_custom(func(a, b): return a[0].y < b[0].y)
 	for p in [Vector2(230, 365), Vector2(285, 440), Vector2(345, 385), Vector2(1370, 795), Vector2(1490, 825), Vector2(1650, 840)]:
 		_spawn(p, Job.FARMER)
@@ -111,6 +170,7 @@ func setup(map: BattleStage) -> void:
 
 func _spawn(point: Vector2, job: Job) -> void:
 	var person := Civilian.new()
+	point = area.battle.cover.outside_ruins(point, point, 18.0)
 	person.body = area.battle.spawn_traveler(point)
 	person.job = job
 	person.home = point
@@ -443,19 +503,19 @@ func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(FIELD.grow(3000), Color("#252d24"))
 	canvas.draw_texture_rect(GROUND, FIELD, false)
 
-func draw_prop(canvas: CanvasItem, item: Array) -> void:
+func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var foot: Vector2 = item[0]
 	var size: Vector2 = item[2]
 	var building: bool = item[3]
 	var index: int = item[1]
 	var cell := Vector2(640, 640) if building else Vector2(256, 256)
 	var source := Rect2(Vector2(index % (3 if building else 4), floori(float(index) / (3.0 if building else 4.0))) * cell, cell)
-	canvas.draw_texture_rect_region(BUILDINGS if building else PROPS, Rect2(foot - Vector2(size.x * 0.5, size.y * 0.88), size), source)
+	canvas.draw_texture_rect_region(BUILDINGS if building else PROPS, prop_rect(item), source, Color(1.0, 1.0, 1.0, opacity))
 	if building and index == 2:
 		var t := area.battle.clock
 		for i in 3:
 			var age := fposmod(t * 0.7 + i * 0.33, 1.0)
-			canvas.draw_circle(foot + Vector2(49 + age * 12.0, -size.y * 0.78 - age * 44.0), 5.0 + age * 9.0, Color(0.45, 0.45, 0.42, 0.18 * (1.0 - age)))
+			canvas.draw_circle(foot + Vector2(49 + age * 12.0, -size.y * 0.78 - age * 44.0), 5.0 + age * 9.0, Color(0.45, 0.45, 0.42, 0.18 * (1.0 - age) * opacity))
 
 func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float) -> void:
 	var clock := area.battle.clock

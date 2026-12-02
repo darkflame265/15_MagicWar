@@ -222,7 +222,7 @@ static func nearby_landing(cursor: Vector2, occupied: PackedVector3Array, bounds
 	return Vector2.INF
 
 static func _landing_is_free(point: Vector2, occupied: PackedVector3Array, playable: Rect2, cover: FormationCover, body_radius: float) -> bool:
-	if not playable.has_point(point) or not cover.outside_ruins(point, point).is_equal_approx(point):
+	if not playable.has_point(point) or not cover.outside_ruins(point, point, maxf(FormationCover.BODY_CLEARANCE, body_radius)).is_equal_approx(point):
 		return false
 	for body in occupied:
 		var clearance := body_radius + body.z

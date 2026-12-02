@@ -53,7 +53,10 @@ static func at_gateway(point: Vector2) -> bool:
 
 func deploy_travelers(battle: BattalionBattle) -> void:
 	for edge in [CART_BODY, TREE_TRUNK]:
-		battle.cover.ruins.append(battle.cover.barriers.add_ruin(edge[0], edge[1]))
+		var a: Vector2 = edge[0]
+		var b: Vector2 = edge[1]
+		var offset := a.direction_to(b).orthogonal() * (8.0 if edge == CART_BODY else 5.0)
+		battle.cover.add_footprint(PackedVector2Array([a + offset, b + offset, b - offset, a - offset]))
 	var stations := [CART + Vector2(53, 12), Vector2(582, 475), Vector2(663, 482), Vector2(855, 362), Vector2(786, 236)]
 	var trades: Array[Trade] = [Trade.MERCHANT, Trade.PORTER, Trade.PORTER, Trade.GUIDE, Trade.WOODCUTTER]
 	for index in stations.size():

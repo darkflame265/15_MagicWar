@@ -105,6 +105,7 @@ var _arcane_charge_aim := Vector2.INF
 var stress := false
 var benchmark := false
 var show_battle_debug := false
+var _forest_prop_alpha := {}
 var frame_times := PackedFloat64Array()
 var benchmark_start := 0
 var last_frame := 0
@@ -1473,6 +1474,9 @@ func _play_impact_feedback() -> void:
 		var axis := Vector2(bullets.impacts[index + 2], bullets.impacts[index + 3])
 		var kind := int(bullets.impacts[index + 4])
 		var body := int(bullets.impacts[index + 5])
+		if kind == CombatEffects.WALL and battle != null and battle.cover != null and battle.cover.is_terrain_contact(point):
+			ordinary = combat_fx.emit_terrain_impact(point, axis, time) or ordinary
+			continue
 		if kind == CombatEffects.PLAYER_SHIELD:
 			player_shield.record_impact(axis, time)
 			shielded = combat_fx.emit_impact(point, axis, CombatEffects.GUARD, time) or shielded
@@ -2256,12 +2260,15 @@ func _draw_graves() -> void:
 
 func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	village.draw_graves(self)
+	var actors := _scenery_actor_points(player, fraction)
 	var back := -INF
 	for item in village.scenery:
 		var front: float = item[0].y
 		if front > back:
 			_draw_village_slice(fraction, player, back, front)
-		village.draw_prop(self, item)
+		var opacity := village.update_prop_alpha(item, actors, get_process_delta_time())
+		village.draw_prop(self, item, opacity)
+		battle.cover.draw_footprint(self, VillageA.prop_footprint(item), player, show_battle_debug, opacity < 0.95)
 		back = front
 	_draw_village_slice(fraction, player, back, INF)
 
@@ -2271,11 +2278,24 @@ func _draw_village_slice(fraction: float, player: Vector2, back: float, front: f
 	if FOREST.in_depth_slice(player, back, front):
 		_draw_player(player)
 
+func _scenery_actor_points(player: Vector2, fraction: float) -> PackedVector2Array:
+	var points := PackedVector2Array([player])
+	for squad in battle.squads:
+		if squad.count <= 0:
+			continue
+		for unit in squad.soldiers:
+			if unit.hp > 0.0 and unit.active:
+				points.append(unit.previous.lerp(unit.position, fraction))
+	return points
+
 func _draw_forest_actors(fraction: float, player: Vector2) -> void:
+	var actors := _scenery_actor_points(player, fraction)
 	_draw_forest_slice(fraction, player, -INF, FOREST.TREE_DEPTH)
-	_draw_forest_prop(_chopping_tree)
+	_draw_forest_prop(_chopping_tree, actors, FOREST.TREE_DEPTH)
+	battle.cover.draw_footprint(self, battle.cover.solid_footprints[1], player, show_battle_debug, float(_forest_prop_alpha.get(_chopping_tree, 1.0)) < 0.95)
 	_draw_forest_slice(fraction, player, FOREST.TREE_DEPTH, FOREST.CART_DEPTH)
-	_draw_forest_prop(_trade_cart)
+	_draw_forest_prop(_trade_cart, actors, FOREST.CART_DEPTH)
+	battle.cover.draw_footprint(self, battle.cover.solid_footprints[0], player, show_battle_debug, float(_forest_prop_alpha.get(_trade_cart, 1.0)) < 0.95)
 	_draw_forest_slice(fraction, player, FOREST.CART_DEPTH, INF)
 
 func _draw_forest_slice(fraction: float, player: Vector2, back: float, front: float) -> void:
@@ -2284,9 +2304,16 @@ func _draw_forest_slice(fraction: float, player: Vector2, back: float, front: fl
 	if FOREST.in_depth_slice(player, back, front):
 		_draw_player(player)
 
-func _draw_forest_prop(sprite: Sprite2D) -> void:
+func _draw_forest_prop(sprite: Sprite2D, actors: PackedVector2Array, depth: float) -> void:
+	var hidden := false
+	for point in actors:
+		if point.y < depth and sprite.get_rect().has_point(sprite.transform.affine_inverse() * (point - Vector2(0, 12))):
+			hidden = true
+			break
+	var alpha := move_toward(float(_forest_prop_alpha.get(sprite, 1.0)), 0.38 if hidden else 1.0, get_process_delta_time() * 4.0)
+	_forest_prop_alpha[sprite] = alpha
 	draw_set_transform_matrix(sprite.transform)
-	draw_texture_rect(sprite.texture, sprite.get_rect(), false)
+	draw_texture_rect(sprite.texture, sprite.get_rect(), false, Color(1.0, 1.0, 1.0, alpha))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 func _draw_battalions(fraction: float, player: Vector2, back := -INF, front := INF) -> void:

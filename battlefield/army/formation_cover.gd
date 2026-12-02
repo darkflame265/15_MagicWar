@@ -42,6 +42,90 @@ class Travel:
 var barriers: BarrierSystem
 var ruins: Array[BarrierSystem.Wall] = []
 var occupied := {}
+# Closed convex ground footprints share the same perimeter with the projectile system.
+var solid_footprints: Array[PackedVector2Array] = []
+var _solid_bounds: Array[Rect2] = []
+var _solid_edges := {}
+
+func add_footprint(polygon: PackedVector2Array) -> void:
+	if polygon.size() < 3:
+		return
+	solid_footprints.append(polygon)
+	var bounds := Rect2(polygon[0], Vector2.ZERO)
+	for vertex in polygon:
+		bounds = bounds.expand(vertex)
+	_solid_bounds.append(bounds)
+	for i in polygon.size():
+		var wall := barriers.add_ruin(polygon[i], polygon[(i + 1) % polygon.size()])
+		ruins.append(wall)
+		_solid_edges[wall] = true
+
+static func footprint_distance(point: Vector2, polygon: PackedVector2Array) -> float:
+	if Geometry2D.is_point_in_polygon(point, polygon):
+		return 0.0
+	var distance := INF
+	for i in polygon.size():
+		var closest := Geometry2D.get_closest_point_to_segment(point, polygon[i], polygon[(i + 1) % polygon.size()])
+		distance = minf(distance, point.distance_to(closest))
+	return distance
+
+static func footprint_outside(point: Vector2, polygon: PackedVector2Array, clearance: float) -> Vector2:
+	var inside := Geometry2D.is_point_in_polygon(point, polygon)
+	var near := Vector2.ZERO
+	var edge_normal := Vector2.ZERO
+	var best := INF
+	var center := Vector2.ZERO
+	for vertex in polygon:
+		center += vertex
+	center /= polygon.size()
+	for i in polygon.size():
+		var a := polygon[i]
+		var b := polygon[(i + 1) % polygon.size()]
+		var candidate := Geometry2D.get_closest_point_to_segment(point, a, b)
+		var gap := candidate.distance_squared_to(point)
+		if gap < best:
+			best = gap
+			near = candidate
+			edge_normal = a.direction_to(b).orthogonal()
+			if edge_normal.dot(center - a) > 0.0:
+				edge_normal = -edge_normal
+	if not inside and best >= clearance * clearance:
+		return point
+	var normal := point.direction_to(near) if inside else near.direction_to(point)
+	if normal == Vector2.ZERO:
+		normal = edge_normal
+	return near + normal * (clearance + 0.05)
+
+# Subdivide only actual movement, never navigation goal selection or blink landing.
+func constrain_step(previous: Vector2, proposed: Vector2, clearance: float) -> Vector2:
+	if solid_footprints.is_empty():
+		return outside_ruins(proposed, previous, clearance)
+	var count := maxi(1, ceili(previous.distance_to(proposed) / maxf(3.0, clearance * 0.45)))
+	var step := (proposed - previous) / count
+	var result := previous
+	for i in count:
+		result = outside_ruins(result + step, result, clearance)
+	return result
+
+func is_terrain_contact(point: Vector2) -> bool:
+	for i in solid_footprints.size():
+		if _solid_bounds[i].grow(18.0).has_point(point) and footprint_distance(point, solid_footprints[i]) <= 18.0:
+			return true
+	return false
+
+func draw_footprint(canvas: CanvasItem, polygon: PackedVector2Array, player: Vector2, debug := false, force := false) -> void:
+	var distance := footprint_distance(player, polygon)
+	var opacity := 1.0 if debug else maxf(0.72 if force else 0.0, 1.0 - smoothstep(18.0, 90.0, distance))
+	if opacity <= 0.01:
+		return
+	var closed := polygon.duplicate()
+	closed.append(polygon[0])
+	if debug:
+		canvas.draw_colored_polygon(polygon, Color(0.95, 0.57, 0.27, 0.15))
+		canvas.draw_polyline(closed, Color(1.0, 0.72, 0.39, 0.95), 2.0, true)
+	else:
+		canvas.draw_polyline(closed, Color(0.16, 0.12, 0.16, opacity * 0.48), 4.0, true)
+		canvas.draw_polyline(closed, Color(0.87, 0.79, 0.68, opacity * 0.8), 1.5, true)
 
 func _init(system: BarrierSystem, small_field: bool, map_b := false, opening := false, empty := false) -> void:
 	barriers = system
@@ -190,6 +274,10 @@ func guard_station(station: Vector2, facing: Vector2) -> Vector2:
 	return station
 
 func clear_travel(from: Vector2, to: Vector2, clearance: float) -> bool:
+	for i in solid_footprints.size():
+		var polygon := solid_footprints[i]
+		if (_solid_bounds[i].has_point(from) and Geometry2D.is_point_in_polygon(from, polygon)) or (_solid_bounds[i].has_point(to) and Geometry2D.is_point_in_polygon(to, polygon)):
+			return false
 	for wall in ruins:
 		if BulletSimulation.screen_contact(from, to, wall.points[0], wall.points[1], clearance) < INF:
 			return false
@@ -214,6 +302,8 @@ func route_to(from: Vector2, destinations: PackedVector2Array, clearance: float,
 	if direct != Vector2.INF:
 		return PackedVector2Array([direct])
 	for wall in ruins:
+		if _solid_edges.has(wall):
+			continue
 		var a := wall.points[0]
 		var b := wall.points[1]
 		var axis := a.direction_to(b)
@@ -223,6 +313,17 @@ func route_to(from: Vector2, destinations: PackedVector2Array, clearance: float,
 			for point: Vector2 in [tip + flank, tip - flank]:
 				if _valid_route_point(point, area, clearance, avoid):
 					nodes.append(point)
+	# One outward routing node per vertex avoids four duplicate nodes per wall segment.
+	for polygon in solid_footprints:
+		var center := Vector2.ZERO
+		for vertex in polygon:
+			center += vertex
+		center /= polygon.size()
+		for vertex in polygon:
+			var point := vertex + center.direction_to(vertex) * (clearance * 1.8 + 9.0)
+			point = outside_ruins(point, point, clearance + 3.0)
+			if _valid_route_point(point, area, clearance, avoid):
+				nodes.append(point)
 	var costs := PackedFloat32Array()
 	var parents := PackedInt32Array()
 	var visited := PackedByteArray()
@@ -263,6 +364,8 @@ func _valid_route_point(point: Vector2, area: Rect2, clearance: float, avoid: Ve
 
 func outside_ruins(point: Vector2, previous: Vector2, clearance := BODY_CLEARANCE) -> Vector2:
 	for wall in ruins:
+		if _solid_edges.has(wall):
+			continue
 		var near := Geometry2D.get_closest_point_to_segment(point, wall.points[0], wall.points[1])
 		if point.distance_squared_to(near) < clearance * clearance:
 			var normal := near.direction_to(point)
@@ -271,6 +374,13 @@ func outside_ruins(point: Vector2, previous: Vector2, clearance := BODY_CLEARANC
 				if normal.dot(previous - near) < 0:
 					normal = -normal
 			point = near + normal * clearance
+	for i in 3:
+		var before := point
+		for index in solid_footprints.size():
+			if _solid_bounds[index].grow(clearance + 0.1).has_point(point):
+				point = footprint_outside(point, solid_footprints[index], clearance)
+		if point.is_equal_approx(before):
+			break
 	return point
 
 static func rear_point(guard: Vector2, threat: Vector2, depth: float) -> Vector2:

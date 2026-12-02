@@ -118,6 +118,16 @@ func draw_trail(canvas: CanvasItem, center: Vector2, speed: float, ink: Color) -
 			var size := 12.0 - progress * 7.0
 			canvas.draw_colored_polygon(PackedVector2Array([point + Vector2.UP * size, point + Vector2.RIGHT * size, point + Vector2.DOWN * size, point + Vector2.LEFT * size]), Color(ink, fade * 0.54))
 
+func emit_terrain_impact(point: Vector2, axis: Vector2, time: float) -> bool:
+	if time - _last_wall_at < 0.048 and point.distance_squared_to(_last_wall_point) < 36.0 ** 2:
+		return false
+	_last_wall_at = time
+	_last_wall_point = point
+	var direction := axis if axis != Vector2.ZERO else Vector2.RIGHT
+	_burst(point, direction, time, 5, Color("#c6b49a"), 92.0, false, false)
+	_burst(point, direction, time, 3, Color("#f1dbb4"), 145.0, true, false)
+	return true
+
 func emit_impact(point: Vector2, axis: Vector2, kind: int, time: float) -> bool:
 	var direction := axis if axis != Vector2.ZERO else Vector2.RIGHT
 	match kind:

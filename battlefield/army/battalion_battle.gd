@@ -1844,7 +1844,7 @@ func _steer_soldier(soldier: Soldier, destination: Vector2, speed: float, delta:
 func _constrain_soldier_step(soldier: Soldier, next: Vector2) -> void:
 	var clearance := soldier.movement_clearance
 	if cover != null:
-		next = cover.outside_ruins(next, soldier.position, clearance)
+		next = cover.constrain_step(soldier.position, next, clearance)
 	var inset := Vector2.ONE * maxf(clearance, 24.0)
 	soldier.position = next.clamp(field.position + inset, field.end - inset)
 
