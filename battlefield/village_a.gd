@@ -138,19 +138,20 @@ const SHELTERS := [Vector2(397, 389), Vector2(1530, 410), Vector2(665, 920)]
 const HEALTH := [6.0, 4.0, 12.0, 8.0, 5.0, 7.0]
 const ATTACK := [1.5, 0.0, 3.0, 2.0, 0.5, 1.0]
 const INTERVAL := [1.6, 0.0, 2.0, 1.8, 2.0, 1.7]
+const WINDUP := [0.32, 0.0, 0.42, 0.35, 0.30, 0.30]
+const RECOVERY := [0.20, 0.0, 0.28, 0.24, 0.22, 0.20]
+const HAND_REACH := [12.0, 0.0, 16.0, 14.0, 6.0, 12.0]
 class Civilian:
 	var body: BattalionBattle.Soldier
 	var job: Job
 	var home: Vector2
 	var offset: float
 	var notice_at := INF
-	var strike_at := INF
+	var melee := CivilianMelee.new()
 	var state := State.WORK
 	var goal := Vector2.INF
 	var retreat_until := INF
 	var shelter_slot := -1
-	var target: BattalionBattle.Soldier
-	var target_player := true
 
 var area: BattleStage
 var civilians: Array[Civilian] = []
@@ -210,6 +211,7 @@ func _spawn(point: Vector2, job: Job) -> void:
 	point = area.battle.cover.outside_ruins(point, point, 18.0)
 	person.body = area.battle.spawn_traveler(point)
 	person.job = job
+	person.melee.configure(ATTACK[job], INTERVAL[job], WINDUP[job], RECOVERY[job], HAND_REACH[job])
 	person.home = point
 	person.offset = civilians.size() * 0.69
 	person.body.attack_direction = Vector2.RIGHT
@@ -258,12 +260,13 @@ func advance(player: Vector2, delta: float) -> float:
 	var damage := 0.0
 	for person in civilians:
 		var unit := person.body
-		if unit.hp <= 0.0:
+		if unit.hp <= 0.0 or not unit.active:
+			person.melee.cancel()
 			continue
 		unit.previous = unit.position
-		if battle.clock < unit.stun_until:
+		if battle.clock < maxf(unit.stun_until, unit.blink_until):
 			unit.velocity = Vector2.ZERO
-			person.strike_at = INF
+			person.melee.cancel()
 			continue
 		if person.state == State.WORK:
 			if person.job == Job.RESIDENT:
@@ -478,51 +481,30 @@ func _retreat_goal(person: Civilian, threat: Vector2) -> Vector2:
 func _resist(person: Civilian, player: Vector2, allies: Array[BattalionBattle.Soldier], delta: float) -> float:
 	var battle := area.battle
 	var unit := person.body
-	if is_finite(person.strike_at):
-		unit.velocity = Vector2.ZERO
-		if battle.clock < person.strike_at:
-			return 0.0
-		person.strike_at = INF
-		unit.shot_flash_until = battle.clock + 0.18
-		unit.shot_ready_at = battle.clock + INTERVAL[person.job]
-		var point := player
-		if not person.target_player:
-			if person.target == null or person.target.hp <= 0.0 or not person.target.active:
-				return 0.0
-			point = person.target.position
-		if unit.position.distance_to(point) > 56.0 or battle.cover.firing_obstacle(unit.position, point) >= 0:
-			return 0.0
-		if unit.attack_direction.dot(unit.position.direction_to(point)) < 0.35:
-			return 0.0
-		if person.target_player:
-			return ATTACK[person.job]
-		person.target.take_damage(person.target.support.remaining_damage(ATTACK[person.job], battle.clock), battle.clock)
-		if person.target.hp <= 0.0:
-			battle.cover.release(person.target.cover_slot, person.target.get_instance_id())
-		return 0.0
-	person.target = null
-	person.target_player = true
+	if person.melee.busy(battle.clock):
+		return person.melee.advance(battle, unit, player)
+	var target: CombatTarget = battle.player_target
 	var point := player
+	var target_player := true
 	var best := unit.position.distance_squared_to(player)
 	for ally in allies:
-		if ally.hp <= 0.0:
+		if not ally.can_be_targeted_by(unit.team):
 			continue
 		var gap := unit.position.distance_squared_to(ally.position)
 		if gap < best:
 			best = gap
 			point = ally.position
-			person.target = ally
-			person.target_player = false
-	if best <= 49.0 ** 2 and battle.cover.firing_obstacle(unit.position, point) < 0:
+			target = ally
+			target_player = false
+	if person.melee.can_touch(battle, unit, point, target):
 		unit.velocity = Vector2.ZERO
 		unit.attack_direction = unit.position.direction_to(point)
-		if battle.clock >= unit.shot_ready_at:
-			person.strike_at = battle.clock + 0.48
+		person.melee.begin(battle, unit, point, target, target_player)
 	else:
 		var side := point.direction_to(unit.position)
 		if side == Vector2.ZERO:
 			side = Vector2.RIGHT.rotated(person.offset)
-		_move_person(person, point + side * 42.0, 115.0, delta)
+		_move_person(person, point + side * maxf(20.0, person.melee.reach(unit, target) - 3.0), 115.0, delta)
 	return 0.0
 
 func _move_person(person: Civilian, goal: Vector2, speed: float, delta: float) -> void:
@@ -556,9 +538,13 @@ func _separate_civilians(delta: float) -> void:
 				continue
 			var axis := offset / gap if gap > 0.01 else Vector2.RIGHT.rotated(float(i + j))
 			var push := axis * minf((SPACING - gap) * 0.5, 85.0 * delta)
-			if a.state == State.SHELTER:
+			var a_locked := a.state == State.SHELTER or a.melee.busy(battle.clock)
+			var b_locked := b.state == State.SHELTER or b.melee.busy(battle.clock)
+			if a_locked and b_locked:
+				continue
+			if a_locked:
 				battle._constrain_soldier_step(b.body, b.body.position - push * 2.0)
-			elif b.state == State.SHELTER:
+			elif b_locked:
 				battle._constrain_soldier_step(a.body, a.body.position + push * 2.0)
 			else:
 				battle._constrain_soldier_step(a.body, a.body.position + push)
@@ -650,17 +636,22 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 			tint = Color("#d3debb")
 		elif person.job == Job.SMITH:
 			tint = Color("#d5c2b2")
-		if clock - unit.hit_at < 0.12:
+		if CombatEffects.now() - unit.hit_at < 0.12:
 			tint *= 1.25
 		if noticed:
 			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
-		canvas.draw_set_transform(point, 0.0, Vector2(-1.0 if facing.x < 0.0 else 1.0, 0.83 if person.state == State.SHELTER else 1.0))
-		canvas.draw_texture_rect_region(atlas, Rect2(-24,-30,48,48), Rect2(Vector2(column,row)*cell,cell), tint)
-		canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+		var attacking := noticed and CivilianPose.draw_attack(canvas, person.melee, CivilianPose.VILLAGE_STYLE[person.job], point, clock, tint)
+		if not attacking:
+			if noticed and person.job in [Job.SMITH, Job.CARPENTER]:
+				atlas = WORK
+				cell = WORK_CELL
+				row = 2 + int(facing.y < -0.24)
+				column = (1 + int(sin(clock * 11.0 + person.offset) < 0.0) if moving else 0)
+			canvas.draw_set_transform(point, 0.0, Vector2(-1.0 if facing.x < 0.0 else 1.0, 0.83 if person.state == State.SHELTER else 1.0))
+			canvas.draw_texture_rect_region(atlas, Rect2(-24,-30,48,48), Rect2(Vector2(column,row)*cell,cell), tint)
+			canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 		if noticed and clock - person.notice_at < 0.55:
 			ForestPath._draw_notice(canvas, point, clock - person.notice_at)
-		if is_finite(person.strike_at):
-			canvas.draw_arc(point, 32.0, facing.angle()-0.6, facing.angle()+0.6, 12, Color("#ffd498"), 2.0, true)
 
 func draw_graves(canvas: CanvasItem) -> void:
 	if raised:

@@ -33,7 +33,7 @@ class Traveler:
 	var work_cycle := -1
 	var work_hit_at := -INF
 	var notice_at := INF
-	var strike_at := INF
+	var melee := CivilianMelee.new()
 
 var area: BattleStage
 var travelers: Array[Traveler] = []
@@ -56,6 +56,9 @@ func deploy_travelers(battle: BattalionBattle) -> void:
 	for index in stations.size():
 		var traveler := Traveler.new()
 		traveler.trade = trades[index]
+		traveler.melee.configure(0.0 if traveler.trade == Trade.MERCHANT else 2.0, 1.10,
+			0.35 if traveler.trade == Trade.WOODCUTTER else 0.32, 0.24 if traveler.trade == Trade.WOODCUTTER else 0.20,
+			14.0 if traveler.trade in [Trade.GUIDE, Trade.WOODCUTTER] else 12.0, 0.50)
 		traveler.station = stations[index]
 		traveler.work_offset = index * 0.46
 		traveler.body = battle.spawn_traveler(traveler.station)
@@ -78,12 +81,13 @@ func advance(battle: BattalionBattle, player: Vector2, delta: float) -> float:
 	var damage := 0.0
 	for traveler in travelers:
 		var unit := traveler.body
-		if unit.hp <= 0.0:
+		if unit.hp <= 0.0 or not unit.active:
+			traveler.melee.cancel()
 			continue
 		unit.previous = unit.position
-		if battle.clock < unit.stun_until:
+		if battle.clock < maxf(unit.stun_until, unit.blink_until):
 			unit.velocity = Vector2.ZERO
-			traveler.strike_at = INF
+			traveler.melee.cancel()
 			continue
 		if battle.clock < traveler.notice_at:
 			_work(battle, traveler, delta)
@@ -95,21 +99,13 @@ func advance(battle: BattalionBattle, player: Vector2, delta: float) -> float:
 		if traveler.trade == Trade.MERCHANT:
 			_move(battle, unit, CART + Vector2(142, -40), 100.0, delta)
 			continue
-		var gap := unit.position.distance_to(player)
-		if is_finite(traveler.strike_at):
-			unit.velocity = Vector2.ZERO
-			if battle.clock >= traveler.strike_at:
-				if gap <= 52.0 and unit.attack_direction.dot(unit.position.direction_to(player)) > 0.54 and battle.cover.firing_obstacle(unit.position, player) < 0:
-					damage += 2.0
-				unit.shot_flash_until = battle.clock + 0.18
-				unit.shot_ready_at = battle.clock + 1.10
-				traveler.strike_at = INF
+		if traveler.melee.busy(battle.clock):
+			damage += traveler.melee.advance(battle, unit, player)
 			continue
-		if gap <= 42.0 and battle.cover.firing_obstacle(unit.position, player) < 0:
+		if traveler.melee.can_touch(battle, unit, player, battle.player_target):
 			unit.velocity = Vector2.ZERO
 			unit.attack_direction = unit.position.direction_to(player)
-			if battle.clock >= unit.shot_ready_at:
-				traveler.strike_at = battle.clock + 0.50
+			traveler.melee.begin(battle, unit, player, battle.player_target, true)
 		else:
 			_move(battle, unit, player, 119.0, delta)
 	return damage
@@ -235,17 +231,14 @@ func draw_party(canvas: CanvasItem, clock: float, fraction: float, back: float, 
 			continue
 		var facing := unit.attack_direction
 		var noticed := clock >= traveler.notice_at
-		var swinging := clock < unit.shot_flash_until
-		var winding := is_finite(traveler.strike_at)
-		if swinging:
-			point += facing * (4.0 * sin(PI * clampf((unit.shot_flash_until - clock) / 0.18, 0.0, 1.0)))
 		if noticed:
 			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
-		if winding:
-			var progress := 1.0 - clampf((traveler.strike_at - clock) / 0.50, 0.0, 1.0)
-			canvas.draw_arc(point, 32.0, facing.angle() - 0.6, facing.angle() + 0.6, 12, Color("#ffd498", 0.30 + progress * 0.65), 2.2, true)
-		elif swinging:
-			canvas.draw_arc(point, 34.0, facing.angle() - 0.8, facing.angle() + 0.8, 12, Color("#ffe3bd", clampf((unit.shot_flash_until - clock) / 0.18, 0.0, 1.0)), 3.0, true)
+		var flash := clampf(1.0 - (CombatEffects.now() - unit.hit_at) / 0.12, 0.0, 1.0)
+		if noticed and CivilianPose.draw_attack(canvas, traveler.melee, CivilianPose.FOREST_STYLE[traveler.trade], point, clock, Color.WHITE * (1.0 + flash * 0.42)):
+			var notice_age := clock - traveler.notice_at
+			if notice_age >= 0.0 and notice_age < NOTICE_DURATION:
+				_draw_notice(canvas, point, notice_age)
+			continue
 		_draw_work_contact(canvas, traveler, clock)
 		var row := 0
 		if unit.velocity.length_squared() > 12.0 ** 2:
@@ -274,16 +267,10 @@ func draw_party(canvas: CanvasItem, clock: float, fraction: float, back: float, 
 		elif traveler.trade == Trade.WOODCUTTER:
 			atlas = WORK_ATLAS
 			cell = WORK_CELL
-			if swinging:
-				row = 1
-				column = 2
-			else:
-				column = 3 if winding else row
-				row = 2 + int(facing.y < -0.24)
+			column = row
+			row = 2 + int(facing.y < -0.24)
 		var source := Rect2(Vector2(column, row) * cell, cell)
-		var tilt := -facing.x * 0.13 if winding else facing.x * 0.12 if swinging else 0.0
-		canvas.draw_set_transform(point, tilt, Vector2(-1.0 if facing.x < 0.0 else 1.0, 1.0))
-		var flash := clampf(1.0 - (CombatEffects.now() - unit.hit_at) / 0.12, 0.0, 1.0)
+		canvas.draw_set_transform(point, 0.0, Vector2(-1.0 if facing.x < 0.0 else 1.0, 1.0))
 		canvas.draw_texture_rect_region(atlas, BODIES, source, Color.WHITE * (1.0 + flash * 0.42))
 		canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 		var notice_age := clock - traveler.notice_at
