@@ -122,14 +122,24 @@ func prop_occludes(item: Array, point: Vector2) -> bool:
 			return true
 	return false
 
-func update_prop_alpha(item: Array, actors: PackedVector2Array, delta: float) -> float:
-	var hidden := false
-	for point in actors:
+func desired_prop_alpha(item: Array, players: PackedVector2Array, allies: PackedVector2Array, enemies: PackedVector2Array, preparing: bool) -> float:
+	for point in players:
 		if prop_occludes(item, point):
-			hidden = true
-			break
+			return 0.38
+	for point in allies:
+		if prop_occludes(item, point):
+			return 0.65
+	if not preparing:
+		for point in enemies:
+			if prop_occludes(item, point):
+				return 0.70
+	return 1.0
+
+func update_prop_alpha(item: Array, players: PackedVector2Array, delta: float, allies := PackedVector2Array(),
+		enemies := PackedVector2Array(), preparing := false) -> float:
+	var target := desired_prop_alpha(item, players, allies, enemies, preparing)
 	var key: Vector2 = item[0]
-	var alpha := move_toward(float(prop_alpha.get(key, 1.0)), 0.38 if hidden else 1.0, delta * 4.0)
+	var alpha := move_toward(float(prop_alpha.get(key, 1.0)), target, delta * 4.0)
 	prop_alpha[key] = alpha
 	return alpha
 

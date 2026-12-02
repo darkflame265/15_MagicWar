@@ -2260,15 +2260,29 @@ func _draw_graves() -> void:
 
 func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	village.draw_graves(self)
-	var actors := _scenery_actor_points(player, fraction)
+	var players := PackedVector2Array([player])
+	var allies := PackedVector2Array()
+	var enemies := PackedVector2Array()
+	var preparing := _entry_preparing()
+	for squad in battle.squads:
+		if squad.count <= 0 or (preparing and squad.team != 0):
+			continue
+		for unit in squad.soldiers:
+			if unit.hp <= 0.0 or not unit.active:
+				continue
+			var point := unit.previous.lerp(unit.position, fraction)
+			if squad.team == 0:
+				allies.append(point)
+			else:
+				enemies.append(point)
 	var back := -INF
 	for item in village.scenery:
 		var front: float = item[0].y
 		if front > back:
 			_draw_village_slice(fraction, player, back, front)
-		var opacity := village.update_prop_alpha(item, actors, get_process_delta_time())
+		var opacity := village.update_prop_alpha(item, players, get_process_delta_time(), allies, enemies, preparing)
 		village.draw_prop(self, item, opacity)
-		battle.cover.draw_footprint(self, VillageA.prop_footprint(item), player, show_battle_debug, opacity < 0.95)
+		battle.cover.draw_footprint(self, VillageA.prop_footprint(item), player, show_battle_debug, village.prop_occludes(item, player))
 		back = front
 	_draw_village_slice(fraction, player, back, INF)
 
