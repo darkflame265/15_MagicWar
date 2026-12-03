@@ -209,7 +209,7 @@ func _run() -> void:
 				and arena.village.prop_pixels.get_pixelv(Vector2i(512,0)+Vector2i(uv*256.0)).a>0.5)
 		check(meets_anvil,"hammer impact is on visible anvil top")
 	custom_rows.sort()
-	check(smiths==3 and custom_rows==[0,1] and anvil_count==2,"both former masons are distinct smiths at separate anvils")
+	check(smiths==2 and custom_rows==[0,1] and anvil_count==2,"both former masons are distinct smiths at separate anvils")
 	eliminate()
 	raise_all()
 	check(roster()==Vector2i(39,2) and arena.battle.counts.x==41,"Village A adds twenty-eight weak skeletons without changing archer")

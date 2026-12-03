@@ -96,7 +96,7 @@ func _run() -> void:
 	for v in [VillageEntrance.new(),VillageA.new()]:
 		fixture(v)
 		var map: BattleStage = v.area
-		var expected := 2 if v is VillageEntrance else 4
+		var expected := 2 if v is VillageEntrance else 7
 		check(v.workstations.size()==expected,"each worker has a separate object state")
 		var ids := {}
 		var points := {}

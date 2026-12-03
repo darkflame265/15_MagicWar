@@ -10,6 +10,75 @@ const FIREWOOD_PERIOD := 2.8
 const FIREWOOD_IMPACT := 1.30 / FIREWOOD_PERIOD
 const FIREWOOD_RECOVERY := 2.10 / FIREWOOD_PERIOD
 var log_split := false
+# Production firewood sites use a longer cycle with physical hand loading.
+const FIREWOOD_LOOP := 5.6
+var firewood_auto := false
+var firewood_time := 0.0
+var firewood_start_delay := 0.0
+var firewood_tick := -INF
+var firewood_surface := 0 # 0 intact, 1 split, 2 empty
+var firewood_cargo := 0 # 0 none, 1 split, 2 intact
+var firewood_deposits := 0
+var firewood_drop_kind := 0
+var firewood_drop_at := Vector2.INF
+
+func enable_firewood_loop(clock: float, start_delay := 0.0) -> void:
+	firewood_auto = true
+	firewood_time = 0.0
+	firewood_start_delay = maxf(0.0,start_delay)
+	firewood_tick = clock
+
+func firewood_reload_frame() -> int:
+	var t := firewood_time
+	if t < 2.10:
+		return -1
+	if t < 2.70:
+		return mini(3,int((t-2.10)/0.15))
+	if t < 3.30:
+		return maxi(1,3-int((t-2.70)/0.15))
+	if t < 3.65:
+		return 0
+	if t < 4.25:
+		return mini(2,int((t-3.65)/0.20))
+	if t < 4.85:
+		return maxi(0,2-int((t-4.25)/0.20))
+	return 0
+
+func _advance_firewood(clock: float) -> void:
+	if not active:
+		active = true
+		firewood_tick = clock
+		return
+	var elapsed := clampf(clock-firewood_tick,0.0,0.12)
+	firewood_tick = clock
+	if firewood_start_delay > 0.0:
+		var waiting := minf(elapsed,firewood_start_delay)
+		firewood_start_delay -= waiting
+		elapsed -= waiting
+	var before := firewood_time
+	firewood_time += elapsed
+	var t := firewood_time
+	if before < 1.30 and t >= 1.30 and firewood_surface == 0:
+		firewood_surface = 1
+		log_split = true
+		last_impact_at = clock
+		impact_count += 1
+		sound_pending = true
+	if before < 2.70 and t >= 2.70 and firewood_surface == 1:
+		firewood_surface = 2
+		firewood_cargo = 1
+	if before < 3.30 and t >= 3.30 and firewood_cargo == 1:
+		firewood_cargo = 0
+		firewood_deposits += 1
+	if before < 3.65 and t >= 3.65 and firewood_surface == 2:
+		firewood_cargo = 2
+	if before < 4.25 and t >= 4.25 and firewood_cargo == 2:
+		firewood_cargo = 0
+		firewood_surface = 0
+		log_split = false
+	if t >= FIREWOOD_LOOP:
+		firewood_time = fposmod(t,FIREWOOD_LOOP)
+
 var worked_ground := PackedVector2Array()
 var kind: Kind
 var position := Vector2.ZERO
@@ -98,6 +167,8 @@ static func pose_at(type: Kind, clock: float, shift: float, duration: float) -> 
 	return 0 if p < 0.82 / ANVIL_PERIOD else (1 if p < 1.02 / ANVIL_PERIOD else (2 if p < 1.35 / ANVIL_PERIOD else 3))
 
 func frame(clock: float) -> int:
+	if kind == Kind.CHOP_FIREWOOD and firewood_auto:
+		return pose_at(kind,firewood_time,0.0,FIREWOOD_PERIOD)
 	if kind == Kind.CHOP_FIREWOOD and log_split:
 		var p := phase_at(clock,offset,period)
 		# Finish the current hit/recovery, then wait for an explicit restock.
@@ -123,6 +194,9 @@ func cargo_point(clock: float) -> Vector2:
 func advance(clock: float, enabled: bool) -> void:
 	if not enabled:
 		stop(clock)
+		return
+	if kind == Kind.CHOP_FIREWOOD and firewood_auto:
+		_advance_firewood(clock)
 		return
 	var cycle := cycle_at(clock, offset, period)
 	var p := phase_at(clock, offset, period)
@@ -161,6 +235,15 @@ func advance(clock: float, enabled: bool) -> void:
 			carried_point = Vector2.INF
 
 func stop(clock: float) -> void:
+	if kind == Kind.CHOP_FIREWOOD and firewood_auto and active:
+		if firewood_cargo != 0:
+			firewood_drop_kind = firewood_cargo
+			firewood_drop_at = Vector2(CivilianPose.firewood_grip(worker_position,maxi(0,firewood_reload_frame())).x,worker_position.y+12)
+			firewood_cargo = 0
+		# Resume from a valid physical state after a temporary interruption;
+		# combat itself never re-enables preparation.
+		firewood_time = 2.10 if firewood_surface == 1 else (3.30 if firewood_surface == 2 else 0.0)
+		firewood_tick = -INF
 	if carrying and carried_point.is_finite():
 		dropped_at = Vector2(carried_point.x, contact_point.y)
 	carrying = false

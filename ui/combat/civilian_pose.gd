@@ -31,6 +31,15 @@ const STRAW_CONTACT := Vector2(24,14)
 const FIREWOOD_WORK := preload("res://art/environment/forest_path/forest_work.webp")
 const FIREWOOD_CELL := Vector2(160,160)
 const FIREWOOD_EDGE := Vector2(130,119)
+const FIREWOOD_RELOAD := preload("res://art/environment/village_a/firewood_reload.webp")
+const FIREWOOD_GRIPS := [Vector2(103,96),Vector2(112,110),Vector2(120,124),Vector2(120,129)]
+
+static func firewood_grip(point: Vector2, frame: int) -> Vector2:
+	return SpriteSocket.world(point,FIREWOOD_GRIPS[clampi(frame,0,3)],FIREWOOD_CELL,BODY)
+
+static func draw_firewood_reload(canvas: CanvasItem, point: Vector2, frame: int, tint: Color) -> void:
+	canvas.draw_texture_rect_region(FIREWOOD_RELOAD,Rect2(point+BODY.position,BODY.size),
+		Rect2(Vector2(clampi(frame,0,3),0)*FIREWOOD_CELL,FIREWOOD_CELL),tint)
 
 static func firewood_contact(point: Vector2) -> Vector2:
 	return SpriteSocket.world(point,FIREWOOD_EDGE,FIREWOOD_CELL,BODY)

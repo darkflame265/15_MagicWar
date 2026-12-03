@@ -1,30 +1,22 @@
-# Firewood workstation art contract (pending visual approval)
+# Firewood workstation art contract
 
-Read ../../environment_style_guide.md before installing production assets.
-No approved firewood station image is currently installed. The game keeps
-both carpenters idle during preparation in this state.
+Read ../../environment_style_guide.md before changing production assets.
+The installed art is reused for all three Village A carpenters.
 
-Required files in this directory:
+- firewood_station.webp: lossless RGBA atlas, 768x256, three 256x256 cells.
+  Cell 0: intact upright log. Cell 1: split wood. Cell 2: empty stump.
+  Keep the ground anchor (0.5, 0.88) fixed across cells.
+  Intact log contact UV: (0.5, 59/256). Display size: 28x32 world pixels.
+- firewood_station_collision.png: 256x256 ground footprint mask.
+- firewood_cargo.webp and firewood_reload.webp: existing hand-attached cargo
+  and reload poses. Keep the hand sockets and placement transitions aligned.
 
-- firewood_station.webp: lossless RGBA atlas, 512x256, two 256x256 cells.
-  Cell 0: stump with intact upright log. Cell 1: the same stump with split
-  wood. Keep the stump and ground contact unchanged between cells.
-  The intact log's axe contact is at cell UV (0.5, 0.20); ground anchor at
-  (0.5, 0.88). Display rectangle is 28x32 world pixels.
-- firewood_station_collision.png: 256x256 RGBA, alpha mask of only the
-  physical ground footprint, aligned with both cells. The stump blocks
-  movement/projectiles; shadow, roots decoration and log overhang do not.
+VillageA.install_firewood_sites() checks terrain, worker clearance, nearby
+workers and shelters. Three independent workstations use a 5.6s loop with
+initial delays of 0, 1.8 and 3.6 seconds. The former unassigned smith is a
+carpenter at (1730,350), beside the northeastern shed. No additional NPC
+is spawned. The two dedicated smiths retain their anvils.
 
-Use actual approved painted references, not a diagram or placeholder.
-Check native resolution, transparent edges, the actual axe blade contact
-and depth order at game size before installing these exact filenames.
-
-VillageA.install_firewood_sites() will register each valid worker/site
-pair after checking terrain, worker clearance, neighbors and shelters.
-Until both files are present, it does not add any worksite or collision.
-The test uses in-memory synthetic textures solely to exercise this path.
-
-The current sequence supports a single chop and waits after splitting.
-Do not call load_firewood() to loop without a separately verified hand
-placement/reload animation. A physical reload pose, tool handling and
-contact timing remain to be implemented; no automatic airborne transfer.
+Combat stops work immediately and preserves the environment and dropped
+cargo. Missing or invalid worksite art must not enable empty-air swings.
+The production resource tests verify all three workstations for 60 seconds.

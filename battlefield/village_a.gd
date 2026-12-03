@@ -154,7 +154,7 @@ func _building_image(item: Array) -> Image:
 
 func firewood_source(item: Array) -> Rect2i:
 	var station: Workstation = firewood_sites.get(item[0])
-	var col := 1 if station != null and station.log_split else 0
+	var col := station.firewood_surface if station != null and station.firewood_auto else (1 if station != null and station.log_split else 0)
 	return Rect2i(col*FIREWOOD_CELL,0,FIREWOOD_CELL,FIREWOOD_CELL)
 
 func prop_occludes(item: Array, point: Vector2) -> bool:
@@ -231,14 +231,26 @@ var cleared_at := -INF
 var scenery: Array = []
 var workstations: Array[Workstation] = []
 var daily_life: Array[CivilianLife] = []
-# Optional art package: two 256px cells with identical ground anchor and
+# Firewood art package: three 256px cells with identical ground anchor and
 # a separately authored ground footprint. Never activate without both files.
 const FIREWOOD_INDEX := 13
 const FIREWOOD_ART_PATH := "res://art/environment/village_a/firewood_station.webp"
 const FIREWOOD_MASK_PATH := "res://art/environment/village_a/firewood_station_collision.png"
 const FIREWOOD_SIZE := Vector2(28,32)
-const FIREWOOD_CONTACT_UV := Vector2(0.5,0.20)
+const FIREWOOD_CONTACT_UV := Vector2(0.5,59.0/256.0)
 const FIREWOOD_CELL := 256
+const FIREWOOD_CARGO := preload("res://art/environment/village_a/firewood_cargo.webp")
+const FIREWOOD_CARGO_SIZE := Vector2(14,16)
+
+static func firewood_cargo_rect(grip: Vector2, cargo: int) -> Rect2:
+	# Matching atlas placement: intact cell at (64,41), split at (46,40).
+	var anchor := Vector2(4.0,3.75) if cargo == 2 else Vector2(6.0,5.4)
+	return Rect2(grip-anchor,FIREWOOD_CARGO_SIZE)
+
+static func draw_firewood_cargo(canvas: CanvasItem, grip: Vector2, cargo: int, tint := Color.WHITE) -> void:
+	var src := Rect2(0 if cargo == 2 else 128,0,128,128)
+	canvas.draw_texture_rect_region(FIREWOOD_CARGO,firewood_cargo_rect(grip,cargo),src,tint)
+
 var firewood_art: Texture2D
 var firewood_pixels: Image
 var firewood_sites := {}
@@ -299,10 +311,11 @@ func setup(map: BattleStage) -> void:
 		_spawn(p, Job.RESIDENT)
 	# The former masons are now smiths, with individual anvil workstations.
 	# Each contact point is the left horn's top in the shared anvil sprite.
-	_spawn(Vector2(1294, 394), Job.SMITH)
+	# The legacy axe-holding smith is now a third firewood worker by the shed.
+	_spawn(Vector2(1730, 350), Job.CARPENTER)
 	_spawn_worker(Vector2(1385,342), Job.SMITH, 1, CivilianPose.SMITH_CONTACTS[0])
 	_spawn_worker(Vector2(1483,344), Job.SMITH, 2, CivilianPose.SMITH_CONTACTS[1])
-	for p in [Vector2(401, 945), Vector2(574, 805)]:
+	for p in [Vector2(401, 945), Vector2(615, 675)]:
 		_spawn(p, Job.CARPENTER)
 	for p in [Vector2(833, 516), Vector2(1100, 537)]:
 		_spawn(p, Job.MERCHANT)
@@ -367,6 +380,10 @@ func _firewood_clear(person: Civilian, standing: Vector2, item: Array) -> bool:
 		return false
 	if not cover.clear_travel(standing,standing,person.body.movement_clearance):
 		return false
+	# A visible workyard must not be hidden behind a house roof.
+	for prop in scenery:
+		if prop[3] and prop_occludes(prop,standing):
+			return false
 	if FormationCover.footprint_distance(standing,polygon) < person.body.movement_clearance+0.5:
 		return false
 	for i in polygon.size():
@@ -387,7 +404,7 @@ func _firewood_clear(person: Civilian, standing: Vector2, item: Array) -> bool:
 func install_firewood_sites(art: Texture2D, mask: Texture2D) -> int:
 	if area.combat_started or not firewood_sites.is_empty() or art == null or mask == null:
 		return 0
-	if art.get_size()!=Vector2(512,256) or mask.get_size()!=Vector2(256,256):
+	if art.get_size()!=Vector2(768,256) or mask.get_size()!=Vector2(256,256):
 		return 0
 	var pixels := art.get_image()
 	if mask.get_image().get_used_rect().size.x<4:
@@ -398,7 +415,8 @@ func install_firewood_sites(art: Texture2D, mask: Texture2D) -> int:
 	# Both states must have visible content, with no change in the fixed base.
 	var intact := pixels.get_region(Rect2i(0,0,256,256))
 	var split := pixels.get_region(Rect2i(256,0,256,256))
-	if intact.get_used_rect().size.x<32 or split.get_used_rect().size.x<32:
+	var empty := pixels.get_region(Rect2i(512,0,256,256))
+	if intact.get_used_rect().size.x<32 or split.get_used_rect().size.x<32 or empty.get_used_rect().size.x<32:
 		return 0
 	firewood_art = art
 	firewood_pixels = pixels
@@ -420,6 +438,7 @@ func install_firewood_sites(art: Texture2D, mask: Texture2D) -> int:
 				person.body.velocity = Vector2.ZERO
 				person.body.attack_direction = Vector2.RIGHT
 				_assign_job_station(person,Workstation.Kind.CHOP_FIREWOOD,item[0],CivilianPose.firewood_contact(standing))
+				person.station.enable_firewood_loop(area.battle.clock,float(installed)*1.8)
 				firewood_sites[item[0]] = person.station
 				_add_scenery(item)
 				installed += 1
@@ -427,6 +446,8 @@ func install_firewood_sites(art: Texture2D, mask: Texture2D) -> int:
 				break
 			if found:
 				break
+		if not found:
+			push_warning("No safe firewood station for carpenter at %s" % str(origin))
 	scenery.sort_custom(func(a,b): return a[0].y < b[0].y)
 	return installed
 
@@ -953,8 +974,17 @@ func draw_ground(canvas: CanvasItem) -> void:
 			for p in station.worked_ground:
 				canvas.draw_line(p-Vector2(5,-1),p+Vector2(3,-2),Color(0.26,0.16,0.08,0.42),2.5,true)
 		elif station.kind == Workstation.Kind.CHOP_FIREWOOD:
-			# Approved existing small firewood bundle is a fixed ground decoration.
-			canvas.draw_texture_rect(COOK_FIREWOOD,Rect2(station.position+Vector2(17,2),Vector2(18,14)),false)
+			# A nearby supply of logs and finished firewood. The moving pieces
+			# are attached to painted hand sockets, not interpolated in space.
+			var grip := CivilianPose.firewood_grip(station.worker_position,0)
+			canvas.draw_texture_rect(COOK_FIREWOOD,Rect2(station.position+Vector2(12,0),Vector2(20,14)),false)
+			if station.firewood_cargo != 2:
+				draw_firewood_cargo(canvas,grip,2)
+			if station.firewood_deposits>0:
+				# The next bundle is deposited at the same hand pose.
+				draw_firewood_cargo(canvas,CivilianPose.firewood_grip(station.worker_position,1),1)
+			if station.firewood_drop_at.is_finite() and station.firewood_drop_kind!=0:
+				draw_firewood_cargo(canvas,station.firewood_drop_at-Vector2(0,5),station.firewood_drop_kind)
 		elif station.kind == Workstation.Kind.COOK:
 			canvas.draw_texture_rect(VEGETABLE_BASKET,Rect2(station.position+Vector2(22,-7),Vector2(23,20)),false)
 			canvas.draw_texture_rect(COOK_FIREWOOD,Rect2(station.position+Vector2(13,13),Vector2(24,17)),false)
@@ -1105,7 +1135,13 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 		if noticed:
 			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
 		if person.job == Job.CARPENTER and person.station != null and person.station.kind == Workstation.Kind.CHOP_FIREWOOD and work_ready(person,point) and person.melee.pose(clock)<0:
-			CivilianPose.draw_firewood_work(canvas,point,person.station.frame(clock),tint)
+			var reload := person.station.firewood_reload_frame() if person.station.firewood_auto else -1
+			if reload >= 0:
+				if person.station.firewood_cargo != 0:
+					draw_firewood_cargo(canvas,CivilianPose.firewood_grip(point,reload),person.station.firewood_cargo,tint)
+				CivilianPose.draw_firewood_reload(canvas,point,reload,tint)
+			else:
+				CivilianPose.draw_firewood_work(canvas,point,person.station.frame(clock),tint)
 			continue
 		if person.job in [Job.FIELD_WORKER,Job.COOK]:
 			var frame := -1
