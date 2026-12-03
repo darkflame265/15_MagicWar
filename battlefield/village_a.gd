@@ -290,6 +290,9 @@ func advance_preparation(delta: float, player: Vector2) -> void:
 		if person.station != null:
 			person.station.advance(battle.clock,work_ready(person,unit.position))
 
+func end_preparation() -> void:
+	stop_workstations()
+
 func stop_workstations() -> void:
 	for station in workstations:
 		station.stop(area.battle.clock)

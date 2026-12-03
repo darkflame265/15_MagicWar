@@ -210,7 +210,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.bodies[0] = BaseCamp.EXIT
 	_stage_key(arena, KEY_G)
 	_check(arena.camp == null and not arena.forest_start and arena.village is VillageEntrance
-		and arena.battle.counts == Vector2i(5, 7) and battle.resurrection_sealed and battle.counts == Vector2i.ZERO,
+		and arena.battle.counts == Vector2i(5, 8) and battle.resurrection_sealed and battle.counts == Vector2i.ZERO,
 		"camp departure transfers the five recruits once into the village entrance")
 	_kill_enemy_army(arena.battle)
 	arena.battle.counts.y = 0
@@ -220,7 +220,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.bodies[0] = VillageEntrance.GATE
 	_stage_key(arena, KEY_G)
 	_check(arena.village is VillageA and not arena.village is VillageEntrance
-		and arena.battle.counts == Vector2i(12,22), "entrance forwards twelve recruits to Village A")
+		and arena.battle.counts == Vector2i(13,22), "entrance forwards thirteen recruits to Village A")
 	_kill_enemy_army(arena.battle)
 	arena.battle.counts.y = 0
 	_stage_key(arena, KEY_E)
@@ -228,7 +228,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.battle._finish_resurrections()
 	arena.bodies[0] = VillageA.EXIT_GATE
 	_stage_key(arena, KEY_G)
-	_check(arena.maps[0].battle == arena.battle and arena.battle.counts == Vector2i(34,7),
+	_check(arena.maps[0].battle == arena.battle and arena.battle.counts == Vector2i(35,7),
 		"Village A forwards the expanded army to the genuine Map A")
 	_test_treasure_gate(arena)
 	_stage_key(arena, KEY_R)

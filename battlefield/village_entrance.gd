@@ -9,8 +9,9 @@ const STRAW_GROUND := preload("res://art/environment/village_entrance/straw_grou
 const PALISADE := preload("res://art/environment/village_entrance/palisade.webp")
 const PALISADE_MASK := preload("res://art/environment/village_entrance/palisade_collision.png")
 const FENCE_INDEX := 8
-const ARCHER_POST := Vector2(665, 350)
-var archer: BattalionBattle.Soldier
+const ARCHER_POSTS := [Vector2(640,300),Vector2(700,300)]
+var archers: Array[BattalionBattle.Soldier] = []
+var conversation := PreparationConversation.new()
 var fence_pixels: Image
 var fence_shapes: Array[PackedVector2Array]
 
@@ -54,12 +55,14 @@ func setup(map: BattleStage) -> void:
 	_spawn(Vector2(1135,448), Job.SHEPHERD)
 	_spawn(Vector2(838,347), Job.PORTER)
 	_spawn(Vector2(1030,316), Job.MERCHANT)
-	battle._add_squad(1, BattalionBattle.Role.RANGED, ARCHER_POST, Vector2.ZERO, 1)
-	archer = battle.squads[-1].soldiers[0]
-	archer.position = battle.cover.outside_ruins(ARCHER_POST, ARCHER_POST, archer.movement_clearance)
-	archer.previous = archer.position
-	archer.ranged_facing = Vector2.LEFT
-	archer.personal_move_bounds = Rect2(585,100,585,520)
+	for post in ARCHER_POSTS:
+		battle._add_squad(1, BattalionBattle.Role.RANGED, post, Vector2.ZERO, 1)
+		var unit := battle.squads[-1].soldiers[0]
+		unit.position = battle.cover.outside_ruins(post,post,unit.movement_clearance)
+		unit.previous = unit.position
+		unit.personal_move_bounds = Rect2(585,100,585,520)
+		archers.append(unit)
+	conversation.begin(archers,battle.clock)
 
 func scenery_footprint(item: Array) -> PackedVector2Array:
 	if item[1] < FENCE_INDEX:
@@ -93,33 +96,21 @@ func draw_ground(canvas: CanvasItem) -> void:
 	for shadow in contact_shadows:
 		canvas.draw_texture_rect(_contact_shadow,shadow,false,Color("#242522",0.78))
 
-func _patrol(delta: float) -> void:
-	if archer.hp <= 0.0:
-		return
-	archer.previous = archer.position
-	var battle := area.battle
-	var goal := ARCHER_POST + Vector2(0, 26.0 * sin(battle.clock * 0.65))
-	battle._steer_soldier(archer, goal, 55.0, delta)
-	if archer.velocity.length_squared() > 25.0:
-		IndividualCombat.update_ranged_facing(archer,null,battle.clock)
-
 func advance_preparation(delta: float, player: Vector2) -> void:
 	super.advance_preparation(delta,player)
-	_patrol(delta)
+	conversation.advance(area.battle.clock,not area.combat_started)
+
+func end_preparation() -> void:
+	super.end_preparation()
+	conversation.stop(area.battle.clock)
+	if not raised:
+		# Activate both normal ranged AI squads before the first combat tick.
+		alerted = true
+		area.battle._prologue = false
 
 func advance(player: Vector2, delta: float) -> float:
-	if not raised and not alerted:
-		if archer.hp < archer.max_hp or archer.position.distance_squared_to(player) < 360.0 ** 2:
-			alerted = true
-			area.battle._prologue = false
-		else:
-			for unit in _living_allies():
-				if archer.position.distance_squared_to(unit.position) < 360.0 ** 2:
-					alerted = true
-					area.battle._prologue = false
-					break
-		if not alerted:
-			_patrol(delta)
+	if area.combat_started and not raised and (conversation.active or area.battle._prologue):
+		end_preparation()
 	return super.advance(player,delta)
 
 func raise_party(player: Vector2) -> Vector2:
@@ -133,13 +124,21 @@ func raise_party(player: Vector2) -> Vector2:
 			for unit in squad.soldiers:
 				if unit.hp > 0.0:
 					occupied.append(Vector3(unit.position.x,unit.position.y,unit.hit_radius))
-	var landing := BattleSpells.nearby_landing(archer.position,occupied,map_field,battle.cover,BattalionBattle.INFANTRY_HIT_RADIUS)
-	if not landing.is_finite():
-		landing = battle.cover.outside_ruins(archer.position,archer.position,18.0)
-	battle.raise_role_party(BattalionBattle.Role.RANGED,PackedVector2Array([landing]))
+	var landings := PackedVector2Array()
+	for unit in archers:
+		if unit.hp > 0.0:
+			continue
+		var landing := BattleSpells.nearby_landing(unit.position,occupied,map_field,battle.cover,unit.hit_radius)
+		if not landing.is_finite():
+			landing = battle.cover.outside_ruins(unit.position,unit.position,unit.movement_clearance)
+		landings.append(landing)
+		occupied.append(Vector3(landing.x,landing.y,unit.hit_radius))
+	battle.raise_role_party(BattalionBattle.Role.RANGED,landings)
 	return result
 
 func draw_graves(canvas: CanvasItem) -> void:
 	super.draw_graves(canvas)
-	if not raised and archer.hp <= 0.0:
-		SkeletonPose.draw_grave(canvas,archer.position,can_raise())
+	if not raised:
+		for unit in archers:
+			if unit.hp <= 0.0:
+				SkeletonPose.draw_grave(canvas,unit.position,can_raise())

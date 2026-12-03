@@ -80,8 +80,8 @@ func _run() -> void:
 	press(KEY_G)
 	check(arena._village_active and arena.village is VillageEntrance and not arena.forest_start,"actual forest G gate enters village entrance")
 	var entrance: VillageEntrance = arena.village
-	check(arena.battle.field == Rect2(0,0,1280,720) and arena.battle.counts == Vector2i(5,7),"compact map with five allies and seven opponents")
-	check(entrance.civilians.size()==6 and entrance.archer.field_role==BattalionBattle.Role.RANGED,"six civilians plus exactly one royal archer")
+	check(arena.battle.field == Rect2(0,0,1280,720) and arena.battle.counts == Vector2i(5,8),"compact map with five allies and eight opponents")
+	check(entrance.civilians.size()==6 and entrance.archers.size()==2 and entrance.archers[0].field_role==BattalionBattle.Role.RANGED and entrance.archers[1].field_role==BattalionBattle.Role.RANGED,"six civilians plus exactly two royal archers")
 	var professions := {}
 	var soldiers := 0
 	var spawn_clear := true
@@ -91,8 +91,12 @@ func _run() -> void:
 	for squad in arena.battle.squads:
 		if squad.team==1 and squad.role!=BattalionBattle.Role.TRAVELER:
 			soldiers += squad.count
-	check(professions.get(VillageA.Job.GATEKEEPER)==1 and professions.get(VillageA.Job.STONEMASON,0)==0 and professions.get(VillageA.Job.STABLEHAND)==2 and professions.get(VillageA.Job.SHEPHERD)==1 and soldiers==1,"new profession counts and only one soldier")
-	check(spawn_clear and arena.battle.cover.outside_ruins(entrance.archer.position,entrance.archer.position,entrance.archer.movement_clearance).is_equal_approx(entrance.archer.position),"all new spawns outside terrain")
+	check(professions.get(VillageA.Job.GATEKEEPER)==1 and professions.get(VillageA.Job.STONEMASON,0)==0 and professions.get(VillageA.Job.STABLEHAND)==2 and professions.get(VillageA.Job.SHEPHERD)==1 and soldiers==2,"new profession counts and only two soldiers")
+	for unit in entrance.archers:
+		spawn_clear = spawn_clear and arena.battle.cover.outside_ruins(unit.position,unit.position,unit.movement_clearance).is_equal_approx(unit.position)
+	check(spawn_clear,"all new spawns outside terrain")
+	check(entrance.archers[0].position.distance_to(entrance.archers[1].position)>=55.0 and entrance.archers[0].position.distance_to(entrance.archers[1].position)<=65.0,"conversation spacing")
+	check(entrance.conversation.active,"conversation starts on entry")
 	var appearance_rows: Array[int] = []
 	for person in entrance.civilians:
 		if person.job in [VillageA.Job.STONEMASON, VillageA.Job.STABLEHAND]:
@@ -135,39 +139,49 @@ func _run() -> void:
 	var size: Vector2 = arena.get_viewport_rect().size
 	check(arena.camera.position.is_equal_approx(entrance.map_field.get_center()) and is_equal_approx(arena.camera.zoom.x,minf(size.x/1280.0,size.y/720.0)),"compact camera matches forest")
 	var hp: float = arena.player_hp
-	var start: Vector2 = entrance.archer.position
+	var start := entrance.conversation.positions.duplicate()
 	for i in 180:
 		arena._physics_process(1.0/60.0)
-	check(arena._entry_preparing() and arena.battle.counts==Vector2i(5,7) and arena.player_hp==hp and arena.bullets.count==0,"preparation prevents all enemy attacks")
-	check(entrance.archer.position.distance_to(start)>1.0,"archer patrols during preparation")
+	check(arena._entry_preparing() and arena.battle.counts==Vector2i(5,8) and arena.player_hp==hp and arena.bullets.count==0,"preparation prevents all enemy attacks")
+	var stationary := true
+	for i in 2:
+		var unit := entrance.archers[i]
+		stationary = stationary and unit.position==start[i] and unit.previous==start[i] and unit.velocity==Vector2.ZERO
+		check(unit.ranged_facing.dot(unit.position.direction_to(entrance.archers[1-i].position))>0.99,"archer faces partner")
+	check(stationary and entrance.conversation.active,"conversation holds both positions indefinitely")
+	arena.bodies[0] += Vector2(20,0)
+	for i in 60:
+		arena._physics_process(1.0/60.0)
+	check(entrance.conversation.active and entrance.archers[0].position==start[0] and entrance.archers[1].position==start[1],"player movement inside preparation does not interrupt conversation")
 	arena.bodies[0]=entrance.exit_point
 	press(KEY_G)
 	check(arena.village==entrance,"entrance exit locked while enemies remain")
 	arena.bodies[0]=Vector2(405,378)
 	arena.player_hp=1000.0
 	arena.player_target.max_hp=1000.0
-	var fired := false
+	var fired := [false,false]
 	for i in 480:
 		arena._physics_process(1.0/60.0)
-		if entrance.archer.shot_flash_until>arena.battle.clock:
-			fired=true
+		for j in 2:
+			fired[j] = fired[j] or entrance.archers[j].shot_flash_until>arena.battle.clock
+		if fired[0] and fired[1]:
 			break
-	check(not arena._entry_preparing() and entrance.alerted,"leaving preparation alerts entrance defenders")
-	check(fired,"royal archer fires through existing ranged AI")
+	check(not arena._entry_preparing() and entrance.alerted and not entrance.conversation.active and not arena.battle._prologue,"leaving preparation releases both archers to combat")
+	check(fired[0] and fired[1],"both royal archers fire through existing ranged AI")
 	eliminate()
 	arena.bodies[0]=entrance.exit_point
 	press(KEY_G)
 	check(arena.village==entrance and entrance.can_raise(),"clear still requires E resurrection")
 	raise_all()
-	check(roster()==Vector2i(11,1) and arena.battle.counts==Vector2i(12,0),"six civilians and one undead archer raised exactly once")
+	check(roster()==Vector2i(11,2) and arena.battle.counts==Vector2i(13,0),"six civilians and two undead archers raised exactly once")
 	raise_all()
-	check(roster()==Vector2i(11,1),"repeated resurrection cannot duplicate recruits")
+	check(roster()==Vector2i(11,2),"repeated resurrection cannot duplicate recruits")
 	arena.bodies[0]=entrance.entry_point
 	press(KEY_G)
 	check(arena.village==entrance,"entry cannot return to forest")
 	arena.bodies[0]=entrance.exit_point
 	press(KEY_G)
-	check(arena.village is VillageA and not arena.village is VillageEntrance and arena.battle.counts==Vector2i(12,22) and roster()==Vector2i(11,1),"entrance to Village A preserves both unit roles")
+	check(arena.village is VillageA and not arena.village is VillageEntrance and arena.battle.counts==Vector2i(13,22) and roster()==Vector2i(11,2),"entrance to Village A preserves both unit roles")
 	check(arena._entry_preparing() and arena.bullets.count==0,"Village A has fresh preparation and no old projectiles")
 	var smiths := 0
 	var custom_rows: Array[int] = []
@@ -198,11 +212,46 @@ func _run() -> void:
 	check(smiths==3 and custom_rows==[0,1] and anvil_count==2,"both former masons are distinct smiths at separate anvils")
 	eliminate()
 	raise_all()
-	check(roster()==Vector2i(33,1) and arena.battle.counts.x==34,"Village A adds twenty-two weak skeletons without changing archer")
+	check(roster()==Vector2i(33,2) and arena.battle.counts.x==35,"Village A adds twenty-two weak skeletons without changing archer")
 	arena.bodies[0]=VillageA.EXIT_GATE
 	press(KEY_G)
-	check(not arena._village_active and arena.battle.counts.x==34 and roster()==Vector2i(33,1),"forward battlefield receives all thirty-four allies")
+	check(not arena._village_active and arena.battle.counts.x==35 and roster()==Vector2i(33,2),"forward battlefield receives all thirty-five allies")
 	arena._reset_forest()
 	check(arena.village==null and arena.battle.counts==Vector2i(0,5),"new run resets entrance progression")
+	# Exercise the same conversation on a fresh entrance, with an actual attack
+	# instead of crossing the safe-zone boundary.
+	eliminate()
+	raise_all()
+	arena.bodies[0]=VillageA.FOREST_GATE
+	press(KEY_G)
+	var second: VillageEntrance = arena.village
+	check(second.conversation.active and second.conversation != entrance.conversation,"new entrance has a fresh conversation")
+	var sample := PreparationConversation.new()
+	sample.begin(second.archers,arena.battle.clock)
+	var unit := second.archers[0]
+	var old_stun := unit.stun_until
+	unit.stun_until = arena.battle.clock+1.0
+	sample.advance(arena.battle.clock,true)
+	check(not sample.active and is_finite(sample.ended_at),"stunned participant ends conversation")
+	unit.stun_until=old_stun
+	sample.advance(arena.battle.clock+2.0,true)
+	check(not sample.active,"conversation never resumes implicitly")
+	sample.begin(second.archers,arena.battle.clock)
+	var old_hp := unit.hp
+	unit.hp=0.0
+	sample.advance(arena.battle.clock,true)
+	check(not sample.active,"dead participant ends conversation")
+	unit.hp=old_hp
+	arena.weapons.selected=BattleWeapons.Weapon.LASER
+	arena.barriers.mana[0]=0.0
+	arena.fire_at=arena.barriers.clock-0.1
+	arena._advance_battle_weapons(1.0/60.0,true,unit.position,null,0.0,true)
+	check(second.conversation.active and arena._entry_preparing(),"failed attack leaves conversation intact")
+	arena.barriers.mana[0]=30.0
+	arena.fire_at=arena.barriers.clock-0.1
+	arena._advance_battle_weapons(1.0/60.0,true,unit.position,null,0.0,true)
+	check(not second.conversation.active and arena._combat_active() and not arena.battle._prologue,"successful attack immediately ends conversation inside safe zone")
+	arena._physics_process(1.0/60.0)
+	check(not second.conversation.active,"combat never restarts conversation")
 	print("VILLAGE ENTRANCE FAILURES: ",failures)
 	quit(1 if failures else 0)

@@ -721,7 +721,7 @@ func _begin_entry_combat() -> void:
 			forest.stop_workstations()
 			_chopping_tree.rotation = 0.0
 		elif _village_active:
-			village.stop_workstations()
+			village.end_preparation()
 		_stop_work_audio()
 
 func _check_entry_boundary() -> void:
