@@ -140,6 +140,8 @@ func is_terrain_contact(point: Vector2) -> bool:
 	return false
 
 func draw_footprint(canvas: CanvasItem, polygon: PackedVector2Array, player: Vector2, debug := false, force := false) -> void:
+	if polygon.size() < 3:
+		return
 	var distance := footprint_distance(player, polygon)
 	var opacity := 1.0 if debug else maxf(0.72 if force else 0.0, 1.0 - smoothstep(18.0, 90.0, distance))
 	if opacity <= 0.01:
