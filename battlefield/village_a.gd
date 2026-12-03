@@ -114,6 +114,8 @@ static func mask_shapes(texture: Texture2D, cell: int, columns: int, count: int)
 	return shapes
 
 static func prop_footprint(item: Array) -> PackedVector2Array:
+	if not item[3] and item[1] == FIREWOOD_INDEX:
+		return item[4] as PackedVector2Array
 	if not item[3] and item[1] == COOK_HEARTH_INDEX:
 		if _cook_shape.is_empty():
 			_cook_shape = mask_shapes(COOK_MASK,256,1,1)[0]
@@ -150,7 +152,14 @@ func _prop_source(item: Array) -> Rect2i:
 func _building_image(item: Array) -> Image:
 	return extra_building_pixels if item[1] >= EXTRA_BUILDING_START else building_pixels
 
+func firewood_source(item: Array) -> Rect2i:
+	var station: Workstation = firewood_sites.get(item[0])
+	var col := 1 if station != null and station.log_split else 0
+	return Rect2i(col*FIREWOOD_CELL,0,FIREWOOD_CELL,FIREWOOD_CELL)
+
 func prop_occludes(item: Array, point: Vector2) -> bool:
+	if not item[3] and item[1] == FIREWOOD_INDEX:
+		return OCCLUSION.occludes(point,item[0].y,prop_rect(item),firewood_pixels,firewood_source(item))
 	if not item[3] and item[1] == COOK_HEARTH_INDEX:
 		return OCCLUSION.occludes(point,item[0].y,prop_rect(item),cook_pixels,Rect2i(Vector2i.ZERO,cook_pixels.get_size()))
 	if not item[3] and item[1] == BENCH_INDEX:
@@ -159,6 +168,8 @@ func prop_occludes(item: Array, point: Vector2) -> bool:
 		_building_image(item) if item[3] else prop_pixels, _prop_source(item))
 
 func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
+	if not item[3] and item[1] == FIREWOOD_INDEX:
+		return OCCLUSION.target_alpha(actors,item[0].y,prop_rect(item),firewood_pixels,firewood_source(item))
 	if not item[3] and item[1] == COOK_HEARTH_INDEX:
 		return OCCLUSION.target_alpha(actors,item[0].y,prop_rect(item),cook_pixels,Rect2i(Vector2i.ZERO,cook_pixels.get_size()))
 	if not item[3] and item[1] == BENCH_INDEX:
@@ -220,6 +231,17 @@ var cleared_at := -INF
 var scenery: Array = []
 var workstations: Array[Workstation] = []
 var daily_life: Array[CivilianLife] = []
+# Optional art package: two 256px cells with identical ground anchor and
+# a separately authored ground footprint. Never activate without both files.
+const FIREWOOD_INDEX := 13
+const FIREWOOD_ART_PATH := "res://art/environment/village_a/firewood_station.webp"
+const FIREWOOD_MASK_PATH := "res://art/environment/village_a/firewood_station_collision.png"
+const FIREWOOD_SIZE := Vector2(28,32)
+const FIREWOOD_CONTACT_UV := Vector2(0.5,0.20)
+const FIREWOOD_CELL := 256
+var firewood_art: Texture2D
+var firewood_pixels: Image
+var firewood_sites := {}
 const COOK_HEARTH_INDEX := 12
 const COOK_HEARTH := preload("res://art/environment/village_a/cooking_hearth.webp")
 const COOK_REAR := preload("res://art/environment/village_a/cooking_hearth_rear.webp")
@@ -323,6 +345,90 @@ func setup(map: BattleStage) -> void:
 	shelter_centers.append_array([Vector2(1190,630),Vector2(1090,760),Vector2(940,930)])
 	shelter_owners.resize(shelter_centers.size()*2)
 	shelter_owners.fill(-1)
+	# Art absence is a supported state, not a reason to insert placeholder art.
+	if ResourceLoader.exists(FIREWOOD_ART_PATH) and ResourceLoader.exists(FIREWOOD_MASK_PATH):
+		install_firewood_sites(load(FIREWOOD_ART_PATH) as Texture2D,load(FIREWOOD_MASK_PATH) as Texture2D)
+
+func _firewood_candidate(standing: Vector2, shape: PackedVector2Array) -> Array:
+	var contact := CivilianPose.firewood_contact(standing)
+	var foot := contact + FIREWOOD_SIZE*Vector2(0.0,0.88-FIREWOOD_CONTACT_UV.y)
+	var item := [foot,FIREWOOD_INDEX,FIREWOOD_SIZE,false]
+	var rect := prop_rect(item)
+	var polygon := PackedVector2Array()
+	for uv in shape:
+		polygon.append(rect.position+uv*rect.size)
+	item.append(polygon)
+	return item
+
+func _firewood_clear(person: Civilian, standing: Vector2, item: Array) -> bool:
+	var cover := area.battle.cover
+	var polygon: PackedVector2Array = item[4]
+	if not safe_field.has_point(standing) or not map_field.encloses(prop_rect(item)):
+		return false
+	if not cover.clear_travel(standing,standing,person.body.movement_clearance):
+		return false
+	if FormationCover.footprint_distance(standing,polygon) < person.body.movement_clearance+0.5:
+		return false
+	for i in polygon.size():
+		if not cover.clear_travel(polygon[i],polygon[(i+1)%polygon.size()],2.0):
+			return false
+	for other in civilians:
+		if other == person:
+			continue
+		if other.home.distance_to(standing)<32.0 or FormationCover.footprint_distance(other.home,polygon)<other.body.movement_clearance+1.0:
+			return false
+		if other.station != null and prop_rect(item).grow(8.0).has_point(other.station.contact_point):
+			return false
+	for shelter in shelter_centers:
+		if FormationCover.footprint_distance(shelter,polygon)<42.0:
+			return false
+	return true
+
+func install_firewood_sites(art: Texture2D, mask: Texture2D) -> int:
+	if area.combat_started or not firewood_sites.is_empty() or art == null or mask == null:
+		return 0
+	if art.get_size()!=Vector2(512,256) or mask.get_size()!=Vector2(256,256):
+		return 0
+	var pixels := art.get_image()
+	if mask.get_image().get_used_rect().size.x<4:
+		return 0
+	var shapes := mask_shapes(mask,FIREWOOD_CELL,1,1)
+	if shapes[0].size()<3:
+		return 0
+	# Both states must have visible content, with no change in the fixed base.
+	var intact := pixels.get_region(Rect2i(0,0,256,256))
+	var split := pixels.get_region(Rect2i(256,0,256,256))
+	if intact.get_used_rect().size.x<32 or split.get_used_rect().size.x<32:
+		return 0
+	firewood_art = art
+	firewood_pixels = pixels
+	var installed := 0
+	for person in civilians:
+		if person.job!=Job.CARPENTER or person.station!=null:
+			continue
+		var origin := person.home
+		var found := false
+		for dy in [0,-24,24,-48,48,-72,72]:
+			for dx in [0,-24,24,-48,48,-72,72]:
+				var standing := origin+Vector2(dx,dy)
+				var item := _firewood_candidate(standing,shapes[0])
+				if not _firewood_clear(person,standing,item):
+					continue
+				person.home = standing
+				person.body.position = standing
+				person.body.previous = standing
+				person.body.velocity = Vector2.ZERO
+				person.body.attack_direction = Vector2.RIGHT
+				_assign_job_station(person,Workstation.Kind.CHOP_FIREWOOD,item[0],CivilianPose.firewood_contact(standing))
+				firewood_sites[item[0]] = person.station
+				_add_scenery(item)
+				installed += 1
+				found = true
+				break
+			if found:
+				break
+	scenery.sort_custom(func(a,b): return a[0].y < b[0].y)
+	return installed
 
 func _assign_job_station(person: Civilian, kind: Workstation.Kind, object_point: Vector2, contact: Vector2) -> void:
 	var station := Workstation.new()
@@ -846,6 +952,9 @@ func draw_ground(canvas: CanvasItem) -> void:
 		if station.kind == Workstation.Kind.TILL_SOIL:
 			for p in station.worked_ground:
 				canvas.draw_line(p-Vector2(5,-1),p+Vector2(3,-2),Color(0.26,0.16,0.08,0.42),2.5,true)
+		elif station.kind == Workstation.Kind.CHOP_FIREWOOD:
+			# Approved existing small firewood bundle is a fixed ground decoration.
+			canvas.draw_texture_rect(COOK_FIREWOOD,Rect2(station.position+Vector2(17,2),Vector2(18,14)),false)
 		elif station.kind == Workstation.Kind.COOK:
 			canvas.draw_texture_rect(VEGETABLE_BASKET,Rect2(station.position+Vector2(22,-7),Vector2(23,20)),false)
 			canvas.draw_texture_rect(COOK_FIREWOOD,Rect2(station.position+Vector2(13,13),Vector2(24,17)),false)
@@ -871,6 +980,12 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var size: Vector2 = item[2]
 	var building: bool = item[3]
 	var index: int = item[1]
+	if not building and index == FIREWOOD_INDEX:
+		canvas.draw_texture_rect_region(firewood_art,prop_rect(item),Rect2(firewood_source(item)),Color(1,1,1,opacity))
+		var station: Workstation = firewood_sites.get(foot)
+		if station != null:
+			station.draw_impact(canvas,area.battle.clock,opacity)
+		return
 	if not building and index == COOK_HEARTH_INDEX:
 		draw_cooking_hearth(canvas,item,opacity)
 		return
@@ -991,7 +1106,6 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
 		if person.job == Job.CARPENTER and person.station != null and person.station.kind == Workstation.Kind.CHOP_FIREWOOD and work_ready(person,point) and person.melee.pose(clock)<0:
 			CivilianPose.draw_firewood_work(canvas,point,person.station.frame(clock),tint)
-			person.station.draw_impact(canvas,clock)
 			continue
 		if person.job in [Job.FIELD_WORKER,Job.COOK]:
 			var frame := -1
