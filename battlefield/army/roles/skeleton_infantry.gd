@@ -1,7 +1,7 @@
 ﻿class_name SkeletonInfantry
 extends RefCounted
 
-const MAX_HP := 16.0
+const MAX_HP := 1.2
 const FALL_TIME := 0.44
 const RISE_TIME := 0.40
 const SPEED := 150.0

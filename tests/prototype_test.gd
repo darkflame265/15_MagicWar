@@ -2194,7 +2194,8 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	defenders.sort()
 	_check(defenders == [0, 0, 1, 1, 2, 3, 4], "only the requested royal troops spawn")
 	var unit := opening.squads[0].soldiers[0]
-	_check(unit.skeleton != null and unit.hp == 16.0, "allied skeleton uses its own 16 HP profile")
+	_check(unit.skeleton != null and is_equal_approx(unit.hp, 1.2), "basic skeleton starts with 1.2 HP")
+	_test_skeleton_arrow()
 	opening.clock = 90.0
 	opening._update_reinforcements()
 	_check(opening.counts == Vector2i(10, 7), "Map A has no reinforcements")
@@ -2230,7 +2231,7 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	unit.skeleton.advance(opening, unit, 1.0 / 120.0)
 	_check(target.hp == health and opening.melee_blocks.size() == 2, "a target that leaves reach before contact takes no damage")
 
-	unit.hp = 5.4
+	unit.hp = unit.max_hp * 0.35
 	opening.squads[0].soldiers[1].hp = 0.0
 	arena._begin_entry_combat()
 	_kill_enemy_army(opening)
@@ -2254,6 +2255,26 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	_cross_map_edge(arena, -40.0)
 	_check(arena.battle == destination and arena.camera.limit_right == 3200
 		and destination.counts.x == 9 and opening.counts.x == 0, "returning is blocked and cannot clone the skeletons")
+
+func _test_skeleton_arrow() -> void:
+	var barriers := BarrierSystem.new()
+	var battle := BattalionBattle.new()
+	battle.setup_gate_room(Rect2(0, 0, 800, 600), barriers, BattleSpells.new())
+	battle._add_squad(0, BattalionBattle.Role.SKELETON, Vector2(400, 300), Vector2.ZERO, 1)
+	battle._add_squad(1, BattalionBattle.Role.RANGED, Vector2(510, 300), Vector2.ZERO, 1)
+	var skeleton := battle.squads[0].soldiers[0]
+	var archer := battle.squads[1].soldiers[0]
+	var player := Vector2(150, 150)
+	battle.collect_bodies(player)
+	var bullets := BulletField.new()
+	root.add_child(bullets)
+	var shot := SoldierFire.prepare(archer, skeleton.position, false, battle.cover)
+	SoldierFire.launch(shot, false, battle.clock, bullets, null)
+	bullets.advance(0.2, barriers, battle.collision_positions, false, battle.collision_units,
+		battle.field, battle.field, battle.collision_radii)
+	battle.apply_damage(bullets.damage_by_body, bullets.absorbed, player)
+	_check(skeleton.hp == 0.0 and battle.counts.x == 0, "one unbuffed royal arrow kills a full-health basic skeleton")
+	bullets.free()
 
 func _test_opening_march(arena: Node2D) -> void:
 	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
@@ -2430,6 +2451,9 @@ func _test_skeleton_skirmish(arena: Node2D) -> void:
 			for order in battle.squads:
 				for unit in order.soldiers:
 					if order == battle.squads[0] and unit.formation_index < 6:
+						# Keep this pursuit fixture focused on retreat and flanking behavior.
+						unit.hp = 16.0
+						unit.max_hp = unit.hp
 						var index := unit.formation_index
 						unit.position = start + Vector2(-18.0 * floorf(index * 0.5), (index - 2.5) * 22.0)
 					elif target == null and unit.field_role == role:
@@ -2448,7 +2472,7 @@ func _test_skeleton_skirmish(arena: Node2D) -> void:
 				if target.hp <= 0.0:
 					break
 			_check(target.hp <= 0.0 and shots > 0 and battle.counts.x >= 4,
-				"six skeletons can catch an exposed, counterfiring rear soldier within ten seconds (role %d, edge %s)" % [role, near_edge])
+				"six durable pursuers can catch an exposed, counterfiring rear soldier within ten seconds (role %d, edge %s)" % [role, near_edge])
 
 func _test_skeleton_resurrection(arena: Node2D) -> void:
 	arena._reset(false, true)
@@ -4108,7 +4132,7 @@ func _test_victory_exit_march(arena: Node2D) -> void:
 	var legion := battle.living_targets(0).filter(func(unit: CombatTarget) -> bool: return unit is BattalionBattle.Soldier)
 	var wounded := legion[1] as BattalionBattle.Soldier
 	var fallen := legion[0] as BattalionBattle.Soldier
-	wounded.take_damage(2.0, battle.clock)
+	wounded.take_damage(wounded.max_hp * 0.25, battle.clock)
 	fallen.take_damage(fallen.hp, battle.clock)
 	battle.squads[fallen.squad_index].count -= 1
 	battle.counts.x -= 1
