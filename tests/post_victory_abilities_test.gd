@@ -121,15 +121,15 @@ func _run() -> void:
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
 	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
-	check(arena.battle.counts.y == 26 and arena.bullets.count == 0, "forest to village no old bullets")
+	check(arena.battle.counts.y == 28 and arena.bullets.count == 0, "forest to village no old bullets")
 	eliminate_enemies()
 	weapons_test("village")
 	arena._handle_resurrection_input(true, arena.bodies[0])
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
-	check(arena.battle.counts.x == 31 and not arena._resurrection_available(), "village one-time resurrection")
+	check(arena.battle.counts.x == 33 and not arena._resurrection_available(), "village one-time resurrection")
 	arena._leave_village()
-	check(arena.battle.counts.x == 31 and arena.bullets.count == 0 and arena._entry_preparing(), "village to battlefield")
+	check(arena.battle.counts.x == 33 and arena.bullets.count == 0 and arena._entry_preparing(), "village to battlefield")
 	arena._practice = true
 	eliminate_enemies()
 	arena._clear_current_map()

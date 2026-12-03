@@ -53,7 +53,7 @@ func _run() -> void:
 	check(not arena._entry_preparing(), "returning does not rearm safety")
 
 	enter_village()
-	check(arena._entry_preparing() and arena.battle.counts == Vector2i(5, 26), "village arrives with five allies and preparation")
+	check(arena._entry_preparing() and arena.battle.counts == Vector2i(5, 28), "village arrives with five allies and preparation")
 	var villager: BattalionBattle.Soldier = arena.village.civilians[0].body
 	var start: Vector2 = arena.bodies[0]
 	villager.position = start + Vector2(60, 0)

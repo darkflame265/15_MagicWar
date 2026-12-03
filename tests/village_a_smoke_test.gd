@@ -19,7 +19,7 @@ func _run() -> void:
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
 	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
-	if not arena._village_active or arena.battle.counts != Vector2i(5,26):
+	if not arena._village_active or arena.battle.counts != Vector2i(5,28):
 		printerr("FAIL enter: ", arena.battle.counts)
 		quit(1)
 		return
@@ -41,7 +41,7 @@ func _run() -> void:
 				unit.hp = 0.0
 	arena.battle.counts.y = 0
 	arena._handle_resurrection_input(true, arena.bodies[0])
-	if not arena.village.raised or arena.battle.counts.x != 31:
+	if not arena.village.raised or arena.battle.counts.x != 33:
 		printerr("FAIL raise: ", arena.battle.counts)
 		quit(1)
 		return
@@ -54,14 +54,14 @@ func _run() -> void:
 	g.physical_keycode = KEY_G
 	g.pressed = true
 	arena._input(g)
-	if not arena._village_active or arena.battle.counts.x != 31:
+	if not arena._village_active or arena.battle.counts.x != 33:
 		printerr("FAIL entry is not a return gate")
 		quit(1)
 		return
 	print("PASS no return gate")
 	arena.bodies[0] = VillageA.EXIT_GATE
 	arena._input(g)
-	if arena._village_active or arena.forest_start or arena.battle.counts.x != 31:
+	if arena._village_active or arena.forest_start or arena.battle.counts.x != 33:
 		printerr("FAIL forward: ", arena.battle.counts)
 		quit(1)
 		return

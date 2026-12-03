@@ -69,7 +69,8 @@ func _run() -> void:
 	for v in [VillageEntrance.new(),VillageA.new()]:
 		fixture(v)
 		var map: BattleStage = v.area
-		check(v.workstations.size()==2,"each worker has a separate object state")
+		var expected := 2 if v is VillageEntrance else 4
+		check(v.workstations.size()==expected,"each worker has a separate object state")
 		var ids := {}
 		var points := {}
 		for person in v.civilians:
@@ -85,9 +86,9 @@ func _run() -> void:
 					if not item[3] and item[1]==2 and item[0]==station.position:
 						found = not v.scenery_footprint(item).is_empty()
 				check(found,"anvil remains a collidable scenery object")
-			else:
+			elif station.kind in [Workstation.Kind.HAY,Workstation.Kind.TILL_SOIL]:
 				check(map.battle.cover.outside_ruins(station.position,station.position,0.0).is_equal_approx(station.position),"loose hay introduces no collision")
-		check(ids.size()==2 and points.size()==2,"unique workers and object coordinates")
+		check(ids.size()==expected and points.size()==expected,"unique workers and object coordinates")
 		for i in 420:
 			map.battle.clock += 1.0/60.0
 			v.advance_preparation(1.0/60.0,v.entry_point)
@@ -108,7 +109,7 @@ func _run() -> void:
 		var after := 0
 		for station in v.workstations:
 			after += station.impact_count
-		check(after==impacts and v.workstations.size()==2,"no new work after combat; objects persist")
+		check(after==impacts and v.workstations.size()==expected,"no new work after combat; objects persist")
 
 	var arena = load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)

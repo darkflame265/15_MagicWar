@@ -9,9 +9,12 @@ GROUPS = [
     ("buildings", 640, 3, ("Timber house", "Thatched house", "Forge")),
     ("props", 256, 4, ("Well", "Market stall", "Anvil", "Hearth", "Barrels", "Crates", "Haystack", "Firewood")),
     ("palisade", 512, 3, ("Entrance palisade", "Entrance gate pier", "Stable rail")),
+    ("cooking_hearth", 256, 1, ("Cooking hearth",)),
 ]
 
 def asset_paths(name):
+    if name == "cooking_hearth":
+        return ASSETS / "cooking_hearth.webp", ASSETS / "cooking_hearth_collision.png"
     if name == "palisade":
         root = ASSETS.parent / "village_entrance"
         return root / "palisade.webp", root / "palisade_collision.png"

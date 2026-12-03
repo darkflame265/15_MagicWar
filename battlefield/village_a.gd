@@ -99,6 +99,14 @@ static func mask_shapes(texture: Texture2D, cell: int, columns: int, count: int)
 	return shapes
 
 static func prop_footprint(item: Array) -> PackedVector2Array:
+	if not item[3] and item[1] == COOK_HEARTH_INDEX:
+		if _cook_shape.is_empty():
+			_cook_shape = mask_shapes(COOK_MASK,256,1,1)[0]
+		var rect := prop_rect(item)
+		var result := PackedVector2Array()
+		for uv in _cook_shape:
+			result.append(rect.position+uv*rect.size)
+		return result
 	if not item[3] and item[1] == BENCH_INDEX:
 		var rect := prop_rect(item)
 		# Only the backrest/support blocks movement. The seat is reserved
@@ -123,12 +131,16 @@ func _prop_source(item: Array) -> Rect2i:
 	return Rect2i(tile, Vector2i(cell, cell))
 
 func prop_occludes(item: Array, point: Vector2) -> bool:
+	if not item[3] and item[1] == COOK_HEARTH_INDEX:
+		return OCCLUSION.occludes(point,item[0].y,prop_rect(item),cook_pixels,Rect2i(Vector2i.ZERO,cook_pixels.get_size()))
 	if not item[3] and item[1] == BENCH_INDEX:
 		return OCCLUSION.occludes(point,item[0].y,prop_rect(item),bench_pixels,Rect2i(Vector2i.ZERO,bench_pixels.get_size()))
 	return OCCLUSION.occludes(point, item[0].y, prop_rect(item),
 		building_pixels if item[3] else prop_pixels, _prop_source(item))
 
 func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
+	if not item[3] and item[1] == COOK_HEARTH_INDEX:
+		return OCCLUSION.target_alpha(actors,item[0].y,prop_rect(item),cook_pixels,Rect2i(Vector2i.ZERO,cook_pixels.get_size()))
 	if not item[3] and item[1] == BENCH_INDEX:
 		return OCCLUSION.target_alpha(actors,item[0].y,prop_rect(item),bench_pixels,Rect2i(Vector2i.ZERO,bench_pixels.get_size()))
 	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item),
@@ -140,24 +152,26 @@ func update_prop_alpha(item: Array, actors: PackedVector2Array, delta: float) ->
 	prop_alpha[key] = alpha
 	return alpha
 
-enum Job { FARMER, RESIDENT, SMITH, CARPENTER, MERCHANT, PORTER, GATEKEEPER, STONEMASON, STABLEHAND, SHEPHERD, ELDER, ELDER_WOMAN, SHOPPER, WATER_CARRIER }
+enum Job { FARMER, RESIDENT, SMITH, CARPENTER, MERCHANT, PORTER, GATEKEEPER, STONEMASON, STABLEHAND, SHEPHERD, ELDER, ELDER_WOMAN, SHOPPER, WATER_CARRIER, FIELD_WORKER, COOK }
 enum State { WORK, STARTLED, RETREAT, EVACUATE, SHELTER, RESIST }
 const NOTICE_RANGE := 250.0
 const ALERT_RANGE := 200.0
 const SPACING := 45.0
 const SAFE_FIELD := Rect2(100, 100, 1720, 880)
 const SHELTERS := [Vector2(397, 389), Vector2(1530, 410), Vector2(665, 920)]
-const HEALTH := [6.0, 4.0, 12.0, 8.0, 5.0, 7.0, 10.0, 9.0, 5.0, 6.0, 3.0, 3.0, 4.0, 5.0]
-const ATTACK := [1.5, 0.0, 3.0, 2.0, 0.5, 1.0, 2.0, 2.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]
-const INTERVAL := [1.6, 0.0, 2.0, 1.8, 2.0, 1.7, 1.8, 1.9, 0.0, 1.8, 0.0, 0.0, 0.0, 0.0]
-const WINDUP := [0.32, 0.0, 0.42, 0.35, 0.30, 0.30, 0.33, 0.38, 0.0, 0.35, 0.0, 0.0, 0.0, 0.0]
-const RECOVERY := [0.20, 0.0, 0.28, 0.24, 0.22, 0.20, 0.23, 0.26, 0.0, 0.22, 0.0, 0.0, 0.0, 0.0]
-const HAND_REACH := [12.0, 0.0, 16.0, 14.0, 6.0, 12.0, 14.0, 14.0, 0.0, 19.0, 0.0, 0.0, 0.0, 0.0]
+const HEALTH := [6.0, 4.0, 12.0, 8.0, 5.0, 7.0, 10.0, 9.0, 5.0, 6.0, 3.0, 3.0, 4.0, 5.0, 7.0, 4.0]
+const ATTACK := [1.5, 0.0, 3.0, 2.0, 0.5, 1.0, 2.0, 2.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0]
+const INTERVAL := [1.6, 0.0, 2.0, 1.8, 2.0, 1.7, 1.8, 1.9, 0.0, 1.8, 0.0, 0.0, 0.0, 0.0, 1.8, 0.0]
+const WINDUP := [0.32, 0.0, 0.42, 0.35, 0.30, 0.30, 0.33, 0.38, 0.0, 0.35, 0.0, 0.0, 0.0, 0.0, 0.42, 0.0]
+const RECOVERY := [0.20, 0.0, 0.28, 0.24, 0.22, 0.20, 0.23, 0.26, 0.0, 0.22, 0.0, 0.0, 0.0, 0.0, 0.26, 0.0]
+const HAND_REACH := [12.0, 0.0, 16.0, 14.0, 6.0, 12.0, 14.0, 14.0, 0.0, 19.0, 0.0, 0.0, 0.0, 0.0, 17.0, 0.0]
 class Civilian:
 	var body: BattalionBattle.Soldier
 	var job: Job
 	var appearance_variant := 0
 	var work_target := Vector2.INF
+	var last_relocation_count := 0
+	var field_step := 0
 	var station: Workstation
 	var life: CivilianLife
 	var home: Vector2
@@ -186,6 +200,21 @@ var cleared_at := -INF
 var scenery: Array = []
 var workstations: Array[Workstation] = []
 var daily_life: Array[CivilianLife] = []
+const COOK_HEARTH_INDEX := 12
+const COOK_HEARTH := preload("res://art/environment/village_a/cooking_hearth.webp")
+const COOK_REAR := preload("res://art/environment/village_a/cooking_hearth_rear.webp")
+const COOK_FRONT := preload("res://art/environment/village_a/cooking_hearth_front.webp")
+const COOK_MASK := preload("res://art/environment/village_a/cooking_hearth_collision.png")
+const VEGETABLE_PLOT := preload("res://art/environment/village_a/vegetable_plot.webp")
+const VEGETABLE_BASKET := preload("res://art/environment/village_a/vegetable_basket.webp")
+const COOK_FIREWOOD := preload("res://art/environment/village_a/cooking_firewood.webp")
+const FIELD_PLOT := Rect2(1420,735,225,112)
+const CROP_RECT := Rect2(1545,744,98,58)
+const FIELD_POSTS := [Vector2(1465,770),Vector2(1510,770)]
+const HEARTH_FOOT := Vector2(460,705)
+const HEARTH_SIZE := Vector2(36,32)
+static var _cook_shape := PackedVector2Array()
+var cook_pixels: Image
 const BENCH_INDEX := 11
 const BENCH := preload("res://art/environment/village_a/bench.webp")
 const BASKET := preload("res://art/environment/village_a/basket.webp")
@@ -258,10 +287,28 @@ func setup(map: BattleStage) -> void:
 		if not item[3] and item[1] == 0:
 			daily_life[-1].configure_well(prop_rect(item))
 			break
-	# Four additional noncombatants require four additional shelter slots.
-	shelter_centers.append_array([Vector2(1190,630),Vector2(1090,760)])
+	# A separate nonblocking garden patch and a collidable outdoor kitchen.
+	cook_pixels = COOK_HEARTH.get_image()
+	var hearth := [HEARTH_FOOT,COOK_HEARTH_INDEX,HEARTH_SIZE,false]
+	_add_scenery(hearth)
+	scenery.sort_custom(func(a,b): return a[0].y < b[0].y)
+	_spawn(FIELD_POSTS[0],Job.FIELD_WORKER)
+	_assign_job_station(civilians[-1],Workstation.Kind.TILL_SOIL,FIELD_PLOT.get_center(),CivilianPose.soil_contact(civilians[-1].home))
+	var pot_rect := prop_rect(hearth)
+	var cook_contact := pot_rect.position + Vector2(0.5,0.25)*pot_rect.size
+	_spawn(cook_contact-Vector2(30,-3.25),Job.COOK)
+	_assign_job_station(civilians[-1],Workstation.Kind.COOK,HEARTH_FOOT,cook_contact)
+	# Add a shelter pair for the additional noncombatant, with one spare slot.
+	shelter_centers.append_array([Vector2(1190,630),Vector2(1090,760),Vector2(940,930)])
 	shelter_owners.resize(shelter_centers.size()*2)
 	shelter_owners.fill(-1)
+
+func _assign_job_station(person: Civilian, kind: Workstation.Kind, object_point: Vector2, contact: Vector2) -> void:
+	var station := Workstation.new()
+	station.configure(kind,object_point,person.home,contact,person.body.get_instance_id(),person.offset)
+	person.station = station
+	person.work_target = contact
+	workstations.append(station)
 
 func _assign_life(kind: CivilianLife.Kind, people: Array, anchor: Vector2) -> void:
 	var units: Array[BattalionBattle.Soldier] = []
@@ -273,7 +320,7 @@ func _assign_life(kind: CivilianLife.Kind, people: Array, anchor: Vector2) -> vo
 	daily_life.append(routine)
 
 static func is_evacuating_job(job: Job) -> bool:
-	return job in [Job.RESIDENT,Job.STABLEHAND,Job.ELDER,Job.ELDER_WOMAN,Job.SHOPPER,Job.WATER_CARRIER]
+	return job in [Job.RESIDENT,Job.STABLEHAND,Job.ELDER,Job.ELDER_WOMAN,Job.SHOPPER,Job.WATER_CARRIER,Job.COOK]
 
 func scenery_footprint(item: Array) -> PackedVector2Array:
 	return prop_footprint(item)
@@ -372,6 +419,16 @@ func _advance_idle(person: Civilian, delta: float) -> void:
 		if area.combat_started:
 			unit.velocity = Vector2.ZERO
 			return
+		if person.job == Job.FIELD_WORKER and person.station.impact_count >= person.last_relocation_count+4 and Workstation.phase_at(area.battle.clock,person.station.offset,person.station.period)>=0.88:
+			var next: Vector2 = FIELD_POSTS[1-person.field_step]
+			if area.battle.cover.clear_travel(unit.position,next,unit.movement_clearance):
+				person.last_relocation_count = person.station.impact_count
+				person.field_step = 1-person.field_step
+				person.home = next
+				person.work_target = CivilianPose.soil_contact(next)
+				person.station.worker_position = next
+				person.station.contact_point = person.work_target
+				person.station.stop(area.battle.clock)
 		if unit.position.distance_squared_to(person.home) > 1.0:
 			_move(unit,person.home,48.0,delta)
 		else:
@@ -757,6 +814,14 @@ func draw_work_ground(canvas: CanvasItem) -> void:
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000), Color("#252b27"))
 	canvas.draw_texture_rect(GROUND, map_field, false)
+	canvas.draw_texture_rect(VEGETABLE_PLOT,CROP_RECT,false)
+	for station in workstations:
+		if station.kind == Workstation.Kind.TILL_SOIL:
+			for p in station.worked_ground:
+				canvas.draw_line(p-Vector2(5,-1),p+Vector2(3,-2),Color(0.26,0.16,0.08,0.42),2.5,true)
+		elif station.kind == Workstation.Kind.COOK:
+			canvas.draw_texture_rect(VEGETABLE_BASKET,Rect2(station.position+Vector2(22,-7),Vector2(23,20)),false)
+			canvas.draw_texture_rect(COOK_FIREWOOD,Rect2(station.position+Vector2(13,13),Vector2(24,17)),false)
 	for routine in daily_life:
 		if routine.basket_dropped_at.is_finite():
 			canvas.draw_texture_rect(BASKET,Rect2(routine.basket_dropped_at-Vector2(7,6),Vector2(14,12)),false)
@@ -779,6 +844,9 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var size: Vector2 = item[2]
 	var building: bool = item[3]
 	var index: int = item[1]
+	if not building and index == COOK_HEARTH_INDEX:
+		draw_cooking_hearth(canvas,item,opacity)
+		return
 	if not building and index == BENCH_INDEX:
 		canvas.draw_texture_rect(BENCH,prop_rect(item),false,Color(1,1,1,opacity))
 		return
@@ -820,6 +888,45 @@ func draw_well(canvas: CanvasItem, routine: CivilianLife, opacity: float) -> voi
 	# The original front stonework is in front of the suspended bucket.
 	canvas.draw_texture_rect(WELL_FRONT,rect,false,tint)
 
+func draw_cooking_hearth(canvas: CanvasItem, item: Array, opacity: float) -> void:
+	var rect := prop_rect(item)
+	var tint := Color(1,1,1,opacity)
+	canvas.draw_texture_rect(COOK_REAR,rect,false,tint)
+	# Keep the tiny simmer ripples inside the broth, below the front rim.
+	var heat_time := area.battle.clock
+	for i in 2:
+		var age := fposmod(heat_time*0.9+i*0.5,1.0)
+		var bubble := rect.position+rect.size*Vector2(0.44+i*0.12,0.25)
+		canvas.draw_arc(bubble,0.6+age*1.3,0.0,TAU,8,Color(1.0,0.72,0.30,opacity*(1.0-age)*0.32),0.65,true)
+	for person in civilians:
+		if person.job != Job.COOK or person.station == null:
+			continue
+		var station := person.station
+		if station.position != item[0]:
+			continue
+		# The worker is depth-sorted behind the pot. Redraw only the portion
+		# of the held spoon crossing the rear lip, then cover it with the front.
+		var frame := station.frame(area.battle.clock) if station.active and work_ready(person,person.body.position) else 0
+		var start := CivilianPose.cook_socket(person.home,frame,false)
+		var tip := CivilianPose.cook_socket(person.home,frame,true)
+		if not station.active:
+			start = station.contact_point+Vector2(-16,-10)
+			tip = station.contact_point+Vector2(1,0)
+		else:
+			var ratio := clampf((rect.position.x-start.x)/maxf(0.01,tip.x-start.x),0.0,1.0)
+			start = start.lerp(tip,ratio)
+		canvas.draw_line(start,tip,Color(Color("#624126"),opacity),2.0,true)
+		canvas.draw_line(start,tip,Color(Color("#b18146"),opacity),0.9,true)
+	canvas.draw_texture_rect(COOK_FRONT,rect,false,tint)
+	# Independent heat and steam remain after the cook leaves.
+	var time := area.battle.clock
+	var fire := rect.position+rect.size*Vector2(0.52,0.82)
+	canvas.draw_circle(fire,3.0+sin(time*9.0)*0.8,Color(1.0,0.47,0.13,0.20*opacity))
+	for i in 3:
+		var age := fposmod(time*0.32+i*0.33,1.0)
+		var p := rect.position+rect.size*Vector2(0.52,0.25)+Vector2(sin(age*4.0+i)*3.0,-age*18.0)
+		canvas.draw_circle(p,2.0+age*3.0,Color(0.78,0.79,0.73,0.13*(1.0-age)*opacity))
+
 func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float) -> void:
 	var clock := area.battle.clock
 	for person in civilians:
@@ -851,6 +958,16 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 			tint *= 1.25
 		if noticed:
 			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
+		if person.job in [Job.FIELD_WORKER,Job.COOK]:
+			var frame := -1
+			if work_ready(person,point) and person.melee.pose(clock)<0:
+				frame = person.station.frame(clock)
+			CivilianPose.draw_farmcook(canvas,person.job==Job.COOK,point,facing,clock,person.offset,moving,person.state==State.SHELTER,tint,frame,person.melee)
+			if person.job == Job.FIELD_WORKER and frame >= 0:
+				person.station.draw_impact(canvas,clock)
+			if noticed and clock-person.notice_at<0.55:
+				ForestPath._draw_notice(canvas,point,clock-person.notice_at)
+			continue
 		if person.job >= Job.ELDER:
 			var life_pose := person.life.pose(unit) if person.life != null and not area.combat_started else -1
 			var living := person.life != null and person.life.active and not area.combat_started

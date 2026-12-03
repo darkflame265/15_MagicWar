@@ -1,9 +1,12 @@
 class_name Workstation
 extends RefCounted
 
-enum Kind { TREE, ANVIL, HAY }
+enum Kind { TREE, ANVIL, HAY, TILL_SOIL, COOK }
 const HAY_PERIOD := 3.0
 const ANVIL_PERIOD := 2.1
+const SOIL_PERIOD := 3.2
+const COOK_PERIOD := 5.6
+var worked_ground := PackedVector2Array()
 var kind: Kind
 var position := Vector2.ZERO
 var worker_position := Vector2.ZERO
@@ -43,9 +46,30 @@ func configure(type: Kind, object_point: Vector2, standing: Vector2, contact: Ve
 	if kind == Kind.HAY:
 		period = HAY_PERIOD
 		impact_phase = 0.18
+	elif kind == Kind.TILL_SOIL:
+		period = SOIL_PERIOD
+		impact_phase = 0.54
+	elif kind == Kind.COOK:
+		period = COOK_PERIOD
+		impact_phase = 0.23
 
 static func pose_at(type: Kind, clock: float, shift: float, duration: float) -> int:
 	var p := phase_at(clock, shift, duration)
+	if type == Kind.TILL_SOIL:
+		if p < 0.18:
+			return 0
+		if p < 0.37:
+			return 1
+		if p < 0.54:
+			return 2
+		if p < 0.68:
+			return 3
+		return 4 if p < 0.88 else 0
+	if type == Kind.COOK:
+		# Stir through three separately painted arm poses, then pause.
+		if p < 0.15 or p >= 0.83:
+			return 0
+		return mini(3,int(fposmod((p-0.15)*8.0,4.0))+1)
 	if type == Kind.HAY:
 		if p < 0.18:
 			return 3
@@ -80,12 +104,18 @@ func advance(clock: float, enabled: bool) -> void:
 	if impact_due(clock, offset, period, impact_phase, last_cycle):
 		last_cycle = cycle
 		var end := impact_phase + 0.15 if kind == Kind.TREE else (0.36 if kind == Kind.HAY else 1.02 / ANVIL_PERIOD)
+		if kind == Kind.TILL_SOIL:
+			end = 0.68
+		elif kind == Kind.COOK:
+			end = 0.45
 		# A large tick jump beyond the contact pose must not create a late hit.
 		if p < end:
 			contact_cycle = cycle
 			last_impact_at = clock
 			impact_count += 1
 			sound_pending = true
+			if kind == Kind.TILL_SOIL and not worked_ground.has(contact_point):
+				worked_ground.append(contact_point)
 	if kind == Kind.HAY:
 		carrying = contact_cycle == cycle and p >= 0.36 and p < 0.82
 		if carrying:
@@ -118,6 +148,14 @@ func draw_impact(canvas: CanvasItem, clock: float, opacity := 1.0) -> void:
 	if age < 0.0 or age >= 0.28:
 		return
 	var p := age / 0.28
+	if kind == Kind.COOK:
+		return
+	if kind == Kind.TILL_SOIL:
+		for i in 5:
+			var axis := Vector2.from_angle(-2.9 + i*0.64)
+			var at := contact_point+axis*(2.0+p*12.0)+Vector2(0,p*p*7.0)
+			canvas.draw_circle(at,1.4*(1.0-p)+0.5,Color(Color("#987048"),opacity*(1.0-p)))
+		return
 	var ink := Color("#ffd28c") if kind == Kind.ANVIL else Color("#c7a25b")
 	for i in (5 if kind == Kind.ANVIL else 4):
 		var axis := Vector2.from_angle(-2.92 + i * 0.55)

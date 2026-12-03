@@ -25,7 +25,9 @@ const HUD_CLEAR_NOTICE_TIME := 3.5
 const WORK_SOUNDS := [
 	preload("res://art/audio/work/wood.wav"),
 	preload("res://art/audio/work/anvil.wav"),
-	preload("res://art/audio/work/hay.wav")]
+	preload("res://art/audio/work/hay.wav"),
+	preload("res://art/audio/work/soil.wav"),
+	preload("res://art/audio/work/cook.wav")]
 
 
 var barriers := BarrierSystem.new()

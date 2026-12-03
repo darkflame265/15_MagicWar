@@ -67,7 +67,7 @@ func _run() -> void:
 	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
 	var village: VillageA = arena.village
 	var cover: FormationCover = arena.battle.cover
-	check(cover.solid_footprints.size() == 23 and village.scenery.size() == 23, "eight houses and fifteen props registered")
+	check(cover.solid_footprints.size() == 24 and village.scenery.size() == 24, "eight houses and sixteen props registered")
 	var no_firewood := true
 	for item in village.scenery:
 		no_firewood = no_firewood and (item[3] or item[1] != 7)

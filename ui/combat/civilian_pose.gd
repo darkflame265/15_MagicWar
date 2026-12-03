@@ -8,6 +8,11 @@ const WELL_HANDS := [
 	[Vector2(86.927,107.799),Vector2(142.651,94.707)],
 	[Vector2(93.993,103.477),Vector2(144.886,85.973)],
 	[Vector2(99.215,97.686),Vector2(144.0,77.0)]]
+const FARMCOOK := preload("res://art/environment/village_a/farmcook_units.webp")
+const SOIL_CONTACT_PIXEL := Vector2(155.70,155.56)
+const COOK_GRIPS := [Vector2(131.88,87.4),Vector2(134.16,87.4),Vector2(132.32,93.8)]
+const COOK_TIPS := [Vector2(211,106),Vector2(216,108),Vector2(221,106)]
+const COOK_FRAMES := [0,1,2,1,0]
 const RESIDENTS := preload("res://art/environment/village_a/residents.webp")
 const ATLAS := preload("res://art/environment/forest_path/civilian_attack.webp")
 const CELL := Vector2(192, 192)
@@ -126,4 +131,29 @@ static func draw_well_worker(canvas: CanvasItem, point: Vector2, frame: int, tin
 static func draw_shopper_basket(canvas: CanvasItem, point: Vector2, facing: Vector2, tint: Color) -> void:
 	canvas.draw_set_transform(point,0.0,Vector2(-1.0 if facing.x < 0.0 else 1.0,1.0))
 	canvas.draw_texture_rect(SHOPPER_BASKET,BODY,false,tint)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+static func soil_contact(point: Vector2) -> Vector2:
+	return SpriteSocket.world(point,SOIL_CONTACT_PIXEL,WORK_CELL,WORK_BODY)
+
+static func cook_socket(point: Vector2, frame: int, tip: bool) -> Vector2:
+	var index: int = COOK_FRAMES[clampi(frame,0,4)]
+	var pixel: Vector2 = COOK_TIPS[index] if tip else COOK_GRIPS[index]
+	return SpriteSocket.world(point,pixel,WORK_CELL,WORK_BODY)
+
+static func draw_farmcook(canvas: CanvasItem, cook: bool, point: Vector2, facing: Vector2,
+		clock: float, offset: float, moving: bool, shelter: bool, tint: Color,
+		station_frame: int, melee: CivilianMelee) -> void:
+	var col := 0
+	var phase := melee.pose(clock)
+	if station_frame >= 0:
+		col = 6+clampi(station_frame,0,4)
+		facing = Vector2.RIGHT
+	elif not cook and phase >= 0:
+		col = 11+clampi(phase,0,2)
+		facing = melee.facing
+	else:
+		col = 3*int(facing.y < -0.24)+(1+int(sin(clock*11.0+offset)<0.0) if moving else 0)
+	canvas.draw_set_transform(point,0.0,Vector2(-1.0 if facing.x < 0.0 else 1.0,0.83 if shelter else 1.0))
+	canvas.draw_texture_rect_region(FARMCOOK,WORK_BODY,Rect2(Vector2(col,int(cook))*WORK_CELL,WORK_CELL),tint)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)

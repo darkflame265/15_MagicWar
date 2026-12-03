@@ -23,15 +23,15 @@ func fixture(v: VillageA) -> void:
 func _run() -> void:
 	var village := VillageA.new()
 	fixture(village)
-	check(village.civilians.size()==26 and village.area.battle.counts.y==26,"twenty-six village residents")
+	check(village.civilians.size()==28 and village.area.battle.counts.y==28,"twenty-eight village residents")
 	check(village.daily_life.size()==4,"rest, trade, stock and well routines")
 	var jobs := {}
 	for person in village.civilians:
-		if person.job >= VillageA.Job.ELDER:
+		if person.job in [VillageA.Job.ELDER,VillageA.Job.ELDER_WOMAN,VillageA.Job.SHOPPER,VillageA.Job.WATER_CARRIER]:
 			jobs[person.job]=true
 			check(VillageA.is_evacuating_job(person.job) and person.melee.power==0.0 and person.body.hp>0,"new civilian has peaceful combat behavior")
 			check(village.area.battle.cover.outside_ruins(person.home,person.home,18.0).is_equal_approx(person.home),"new civilian stands outside collision footprints")
-	check(jobs.size()==4 and village.shelter_owners.size()==10,"four unique roles and ten shelter slots")
+	check(jobs.size()==4 and village.shelter_owners.size()==12,"four unique roles and twelve shelter slots")
 	var rest := village.daily_life[0]
 	var trade := village.daily_life[1]
 	var stock := village.daily_life[2]
@@ -80,7 +80,7 @@ func _run() -> void:
 	well.advance(last_time+7.0+1.6,true)
 	var bucket_before_stop := well.bucket_point()
 	village.area.battle.clock=last_time+7.0+1.6
-	check(village.area.battle.counts.y==26 and not village.alerted,"daily routines cannot start combat")
+	check(village.area.battle.counts.y==28 and not village.alerted,"daily routines cannot start combat")
 	village.area.begin_combat(village.entry_point)
 	village.end_preparation()
 	check(not rest.active and not trade.active and not stock.active and not well.active,"all daily routines stop immediately")
