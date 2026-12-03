@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "art" / "environment" / "village_a"
 GROUPS = [
     ("buildings", 640, 3, ("Timber house", "Thatched house", "Forge")),
+    ("buildings_extra", 640, 3, ("Stone storehouse", "Farm cottage", "Open storage shed")),
     ("props", 256, 4, ("Well", "Market stall", "Anvil", "Hearth", "Barrels", "Crates", "Haystack", "Firewood")),
     ("palisade", 512, 3, ("Entrance palisade", "Entrance gate pier", "Stable rail")),
     ("cooking_hearth", 256, 1, ("Cooking hearth",)),

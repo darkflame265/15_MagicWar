@@ -67,7 +67,7 @@ func _run() -> void:
 	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
 	var village: VillageA = arena.village
 	var cover: FormationCover = arena.battle.cover
-	check(cover.solid_footprints.size() == 24 and village.scenery.size() == 24, "eight houses and sixteen props registered")
+	check(cover.solid_footprints.size() == 27 and village.scenery.size() == 27, "eleven houses and sixteen props registered")
 	var no_firewood := true
 	for item in village.scenery:
 		no_firewood = no_firewood and (item[3] or item[1] != 7)
@@ -96,6 +96,32 @@ func _run() -> void:
 		check(valid and shot_blocked, "four-side movement and projectile obstruction " + str(h[0]))
 		var blink := BattleSpells.blink_landing(center, PackedVector3Array(), VillageA.FIELD, cover)
 		check(not blink.is_finite() or not Geometry2D.is_point_in_polygon(blink, poly), "blink cannot land inside " + str(h[0]))
+	var building_types := {}
+	for h in VillageA.HOUSES:
+		building_types[h[1]] = true
+		if h[1] < VillageA.EXTRA_BUILDING_START:
+			continue
+		var item := [h[0],h[1],h[2],true]
+		var rect := VillageA.prop_rect(item)
+		var found := false
+		for y in range(floori(rect.position.y),ceili(h[0].y),5):
+			for x in range(floori(rect.position.x),ceili(rect.end.x),5):
+				var point := Vector2(x,y)
+				if village.prop_occludes(item,point) and cover.outside_ruins(point,point,18.0).is_equal_approx(point):
+					found = is_equal_approx(village.desired_prop_alpha(item,PackedVector2Array([point])),0.38)
+					if found:
+						break
+			if found:
+				break
+		check(found,"extra building uses correct opaque pixels and unified fade " + str(h[0]))
+	check(building_types.size()==6,"six distinct building types in eleven placements")
+	var bench_count := 0
+	for item in village.scenery:
+		if not item[3] and item[1]==VillageA.BENCH_INDEX:
+			bench_count += 1
+			check(item[0]==VillageA.BENCH_FOOT and item[0].y>850.0,"bench relocated to lower residential yard")
+	check(bench_count==1 and village.daily_life[0].anchor==VillageA.BENCH_FOOT,"single bench and rest routine share relocated anchor")
+	check(cover.clear_travel(Vector2(205,550),Vector2(1790,550),18.0),"central east-west combat corridor remains unobstructed")
 	var house := [VillageA.HOUSES[0][0],0,VillageA.HOUSES[0][2],true]
 	var polygon := VillageA.prop_footprint(house)
 	var center := center_of(polygon)

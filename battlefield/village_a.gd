@@ -10,6 +10,17 @@ const FOREST_GATE := Vector2(1130, 580)
 const REACH := 105.0
 const GROUND := preload("res://art/environment/village_a/village_ground_districts.webp")
 const BUILDINGS := preload("res://art/environment/village_a/village_buildings.webp")
+const EXTRA_BUILDINGS := preload("res://art/environment/village_a/village_buildings_extra.webp")
+const EXTRA_BUILDING_COLLISION := preload("res://art/environment/village_a/village_buildings_extra_collision.png")
+const EXTRA_BUILDING_START := 3
+const BENCH_FOOT := Vector2(770,882)
+const YARD_DECOR := [
+	[Vector2(720,870),0,Vector2(13,13)],
+	[Vector2(810,911),1,Vector2(18,14)],
+	[Vector2(1060,302),1,Vector2(20,16)],
+	[Vector2(1760,307),2,Vector2(22,17)],
+	[Vector2(1200,1020),1,Vector2(20,16)]
+]
 const PROPS := preload("res://art/environment/village_a/village_props.webp")
 const ATLAS := preload("res://art/environment/forest_path/travelers.webp")
 const WORK := preload("res://art/environment/forest_path/forest_work.webp")
@@ -21,13 +32,16 @@ const HOUSES := [
 	# Houses share a yard and a lane on either side of the main road.
 	[Vector2(302, 277), 0, Vector2(250, 225)],
 	[Vector2(511, 295), 1, Vector2(255, 230)],
-	[Vector2(671, 295), 1, Vector2(184, 171)],
+	[Vector2(671, 295), 3, Vector2(184, 171)],
 	[Vector2(318, 867), 1, Vector2(250, 225)],
 	[Vector2(533, 898), 0, Vector2(255, 230)],
-	[Vector2(771, 826), 0, Vector2(188, 174)],
+	[Vector2(771, 826), 4, Vector2(188, 174)],
 	# The smithy and the adjoining house face the same workyard.
 	[Vector2(1340, 313), 2, Vector2(300, 245)],
 	[Vector2(1565, 272), 0, Vector2(250, 225)],
+	[Vector2(1080, 260), 4, Vector2(218, 195)],
+	[Vector2(1758, 277), 5, Vector2(186, 158)],
+	[Vector2(1225, 1000), 5, Vector2(212, 170)],
 ]
 const DECOR := [
 	# Keep the market furniture on the north lip of the shared square.
@@ -55,6 +69,7 @@ static var _prop_shapes: Array[PackedVector2Array] = []
 static var _contact_shadow := _make_contact_shadow()
 var prop_alpha := {}
 var building_pixels: Image
+var extra_building_pixels: Image
 var prop_pixels: Image
 
 static func prop_rect(item: Array) -> Rect2:
@@ -116,6 +131,7 @@ static func prop_footprint(item: Array) -> PackedVector2Array:
 		return PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)])
 	if _building_shapes.is_empty():
 		_building_shapes = mask_shapes(BUILDING_COLLISION, 640, 3, 3)
+		_building_shapes.append_array(mask_shapes(EXTRA_BUILDING_COLLISION,640,3,3))
 		_prop_shapes = mask_shapes(PROP_COLLISION, 256, 4, 8)
 	var shape: PackedVector2Array = _building_shapes[item[1]] if item[3] else _prop_shapes[item[1]]
 	var bounds := prop_rect(item)
@@ -127,8 +143,12 @@ static func prop_footprint(item: Array) -> PackedVector2Array:
 func _prop_source(item: Array) -> Rect2i:
 	var cell := 640 if item[3] else 256
 	var columns := 3 if item[3] else 4
-	var tile := Vector2i(int(item[1]) % columns, floori(float(item[1]) / columns)) * cell
+	var index: int = item[1] - EXTRA_BUILDING_START if item[3] and item[1] >= EXTRA_BUILDING_START else item[1]
+	var tile := Vector2i(index % columns, floori(float(index) / columns)) * cell
 	return Rect2i(tile, Vector2i(cell, cell))
+
+func _building_image(item: Array) -> Image:
+	return extra_building_pixels if item[1] >= EXTRA_BUILDING_START else building_pixels
 
 func prop_occludes(item: Array, point: Vector2) -> bool:
 	if not item[3] and item[1] == COOK_HEARTH_INDEX:
@@ -136,7 +156,7 @@ func prop_occludes(item: Array, point: Vector2) -> bool:
 	if not item[3] and item[1] == BENCH_INDEX:
 		return OCCLUSION.occludes(point,item[0].y,prop_rect(item),bench_pixels,Rect2i(Vector2i.ZERO,bench_pixels.get_size()))
 	return OCCLUSION.occludes(point, item[0].y, prop_rect(item),
-		building_pixels if item[3] else prop_pixels, _prop_source(item))
+		_building_image(item) if item[3] else prop_pixels, _prop_source(item))
 
 func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
 	if not item[3] and item[1] == COOK_HEARTH_INDEX:
@@ -144,7 +164,7 @@ func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
 	if not item[3] and item[1] == BENCH_INDEX:
 		return OCCLUSION.target_alpha(actors,item[0].y,prop_rect(item),bench_pixels,Rect2i(Vector2i.ZERO,bench_pixels.get_size()))
 	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item),
-		building_pixels if item[3] else prop_pixels, _prop_source(item))
+		_building_image(item) if item[3] else prop_pixels, _prop_source(item))
 
 func update_prop_alpha(item: Array, actors: PackedVector2Array, delta: float) -> float:
 	var key: Vector2 = item[0]
@@ -242,6 +262,7 @@ func setup(map: BattleStage) -> void:
 	battle.setup_gate_room(map_field, map.barriers, map.spells)
 	battle._prologue = true
 	building_pixels = BUILDINGS.get_image()
+	extra_building_pixels = EXTRA_BUILDINGS.get_image()
 	prop_pixels = PROPS.get_image()
 	for h in HOUSES:
 		var item := [h[0], h[1], h[2], true]
@@ -267,12 +288,12 @@ func setup(map: BattleStage) -> void:
 		_spawn(p, Job.PORTER)
 	# Residential seating and a customer beside the existing market stall.
 	bench_pixels = BENCH.get_image()
-	_add_scenery([Vector2(330,435),BENCH_INDEX,Vector2(94,48),false])
+	_add_scenery([BENCH_FOOT,BENCH_INDEX,Vector2(94,48),false])
 	scenery.sort_custom(func(a,b): return a[0].y < b[0].y)
-	_spawn(Vector2(330,442),Job.ELDER)
+	_spawn(BENCH_FOOT+Vector2(0,7),Job.ELDER)
 	var elder := civilians[-1]
-	_spawn(Vector2(390,442),Job.ELDER_WOMAN)
-	_assign_life(CivilianLife.Kind.REST,[elder,civilians[-1]],Vector2(330,435))
+	_spawn(BENCH_FOOT+Vector2(60,7),Job.ELDER_WOMAN)
+	_assign_life(CivilianLife.Kind.REST,[elder,civilians[-1]],BENCH_FOOT)
 	_spawn(Vector2(895,516),Job.SHOPPER)
 	var shopper := civilians[-1]
 	var merchants: Array[Civilian] = []
@@ -815,6 +836,12 @@ func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000), Color("#252b27"))
 	canvas.draw_texture_rect(GROUND, map_field, false)
 	canvas.draw_texture_rect(VEGETABLE_PLOT,CROP_RECT,false)
+	# Small yard items are visual-only and do not clutter the navigation graph.
+	var yard_textures := [BUCKET_EMPTY,BASKET,COOK_FIREWOOD]
+	for item in YARD_DECOR:
+		var point: Vector2 = item[0]
+		var size: Vector2 = item[2]
+		canvas.draw_texture_rect(yard_textures[item[1]],Rect2(point-size*0.5,size),false)
 	for station in workstations:
 		if station.kind == Workstation.Kind.TILL_SOIL:
 			for p in station.worked_ground:
@@ -855,9 +882,9 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 			if routine.kind == CivilianLife.Kind.WELL and routine.well_rect == prop_rect(item):
 				draw_well(canvas,routine,opacity)
 				return
-	var cell := Vector2(640, 640) if building else Vector2(256, 256)
-	var source := Rect2(Vector2(index % (3 if building else 4), floori(float(index) / (3.0 if building else 4.0))) * cell, cell)
-	canvas.draw_texture_rect_region(BUILDINGS if building else PROPS, prop_rect(item), source, Color(1.0, 1.0, 1.0, opacity))
+	var source := Rect2(_prop_source(item))
+	var texture := (EXTRA_BUILDINGS if index >= EXTRA_BUILDING_START else BUILDINGS) if building else PROPS
+	canvas.draw_texture_rect_region(texture, prop_rect(item), source, Color(1.0, 1.0, 1.0, opacity))
 	if not building and index == 2:
 		for station in workstations:
 			if station.kind == Workstation.Kind.ANVIL and station.position == foot:

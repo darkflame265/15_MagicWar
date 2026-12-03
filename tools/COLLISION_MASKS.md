@@ -21,3 +21,5 @@ Run `python tools/collision_editor.py --validate` to validate atlas dimensions a
 The village entrance adds art/environment/village_entrance/palisade_collision.png, a 1536x512 atlas with three 512px cells: palisade, gate pier and stable rail. The same editor supports these masks. The procedural art bake regenerates the default mask, so preserve reviewed custom masks before rebaking.
 
 The Village A cooking hearth uses art/environment/village_a/cooking_hearth_collision.png (256x256) and is editable as the Cooking hearth group. Only the lower stone footprint is solid; the vegetable plot, basket and firewood are ground art.
+
+Village A extension: village_buildings_extra.webp and village_buildings_extra_collision.png use three 640px cells (stone storehouse, farm cottage, shed), editable through the same tool. Rebaking recreates the default masks.
