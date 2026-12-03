@@ -4,8 +4,7 @@ extends RefCounted
 const ARRIVAL_TIME := 0.15
 const READY_FLASH_TIME := 0.22
 const TIMER_OFFSET := Vector2(0.0, -28.0)
-const WARD_CELL_COUNT := 7
-const WARD_CELL_RADIUS := 10.5
+const WARD_PANEL_WIDTH := 23.0
 const WARD_OPEN_TIME := 0.15
 const WARD_CLOSE_TIME := 0.24
 const WARD_RIPPLE_TIME := 0.25
@@ -39,43 +38,67 @@ static func draw_impact_cells(canvas: CanvasItem, contact: Vector2, outward: Vec
 	canvas.draw_set_transform(Vector2.ZERO)
 
 static func draw_ward(canvas: CanvasItem, wall: BarrierSystem.Wall, clock: float, ink: Color) -> void:
-	_cache_hexagons()
 	var age := clock - wall.deploy_at
 	var time_left := wall.expires_at - clock
-	var health := clampf(wall.hp / wall.max_hp, 0.0, 1.0)
+	var opening := smoothstep(0.0, WARD_OPEN_TIME, age)
+	var closing := smoothstep(0.0, WARD_CLOSE_TIME, time_left)
+	var reveal := opening * closing
+	if reveal < 0.01:
+		return
+	var half := wall.length * 0.5
+	var front := wall.points if reveal >= 1.0 else _path_span(wall.points, half * (1.0 - reveal), half * (1.0 + reveal))
+	if front.size() < 2:
+		return
+	# The lit edge is the collision path. The translucent surface extends toward the protected unit.
+	var inward := front[0].direction_to(front[-1]).orthogonal()
+	var rear := PackedVector2Array()
+	var vertices := front.duplicate()
+	var colors := PackedColorArray()
+	var opacity := smoothstep(0.0, 0.24, reveal)
+	for i in front.size():
+		var across := float(i) / float(front.size() - 1)
+		var width := lerpf(9.0, WARD_PANEL_WIDTH, sin(across * PI)) * lerpf(0.6, 1.0, opacity)
+		rear.append(front[i] + inward * width)
+		colors.append(Color(ink, 0.30 * opacity))
+	for i in range(rear.size() - 1, -1, -1):
+		vertices.append(rear[i])
+		colors.append(Color(ink, 0.08 * opacity))
+	canvas.draw_polyline(front, Color(ink, 0.12 * opacity), 8.0, true)
+	canvas.draw_polygon(vertices, colors)
+	canvas.draw_polyline(rear, Color(ink, 0.33 * opacity), 1.2, true)
+	var rim := ink.lerp(Color.WHITE, 0.32)
+	canvas.draw_polyline(front, Color(rim, 0.92 * opacity), 2.4, true)
+	canvas.draw_line(front[0], rear[0], Color(ink, 0.56 * opacity), 1.4, true)
+	canvas.draw_line(front[-1], rear[-1], Color(ink, 0.56 * opacity), 1.4, true)
+	if wall.hp < wall.max_hp * 0.55:
+		var stress := 1.0 - wall.hp / (wall.max_hp * 0.55)
+		for fraction in [0.15, 0.84]:
+			var sample: float = fraction * (front.size() - 1)
+			var segment := floori(sample)
+			var point := front[segment].lerp(front[segment + 1], sample - segment)
+			var axis := front[segment].direction_to(front[segment + 1])
+			var crack := PackedVector2Array([point, point + inward * 5.0 + axis * 4.0,
+				point + inward * (7.0 + 6.0 * stress) - axis * 1.5, point + inward * 16.0 + axis * 4.0])
+			canvas.draw_polyline(crack, Color(rim, opacity * (0.30 + 0.61 * stress)), 1.25, true)
 	var center := wall.points[wall.points.size() >> 1]
-	var outline_alpha := smoothstep(0.0, WARD_CLOSE_TIME, time_left)
-	canvas.draw_polyline(wall.points, Color(ink, 0.19 * outline_alpha), 13.0, true)
-	canvas.draw_polyline(wall.points, Color(ink, 0.51 * outline_alpha), 2.2, true)
-	var middle_cell := (WARD_CELL_COUNT - 1) * 0.5
-	for index in WARD_CELL_COUNT:
-		var distance_from_center := absf(float(index) - middle_cell) / middle_cell
-		var opening := smoothstep(0.0, 0.065, age - distance_from_center * (WARD_OPEN_TIME - 0.065))
-		var closing := smoothstep(0.0, 0.11, time_left - distance_from_center * (WARD_CLOSE_TIME - 0.11))
-		var opacity := opening * closing
-		if opacity < 0.01:
-			continue
-		# Keep the visible cell centers on the collision curve, even when it follows its target.
-		var sample := float(index + 1) * float(wall.points.size() - 1) / float(WARD_CELL_COUNT + 1)
-		var segment := mini(floori(sample), wall.points.size() - 2)
-		var point := wall.points[segment].lerp(wall.points[segment + 1], sample - segment)
-		var tangent := wall.points[maxi(0, segment - 1)].direction_to(wall.points[segment + 1])
-		var ripple := 0.0
-		for hit in wall.ward_hits:
-			var distance := point.distance_to(center + Vector2(hit.x, hit.y))
-			var local_age := clock - hit.z - distance * 0.003
-			if local_age >= 0.0:
-				ripple = maxf(ripple, (1.0 - clampf(local_age / WARD_RIPPLE_TIME, 0.0, 1.0))
-					* (1.0 - smoothstep(5.0, 51.0, distance)))
-		var tint := ink.lerp(Color.WHITE, ripple * 0.82 + (1.0 - opening) * 0.14)
-		var scale := Vector2(1.0, 1.42) * (WARD_CELL_RADIUS / BASE_CELL_RADIUS) * lerpf(0.86, 1.0, opening)
-		canvas.draw_set_transform(point, tangent.angle(), scale)
-		canvas.draw_colored_polygon(_hexagon, Color(tint, opacity * (0.11 + ripple * 0.36)))
-		canvas.draw_polyline(_hex_edge, Color(tint, opacity * (0.76 + ripple * 0.24)), 1.5, true)
-		if health < 0.55 and (index % 2 == 0 or health < 0.25):
-			canvas.draw_line(Vector2(-3, -5), Vector2(1, -1), Color(tint, opacity * (1.0 - health)), 1.3, true)
-			canvas.draw_line(Vector2(1, -1), Vector2(-1, 4), Color(tint, opacity * (1.0 - health)), 1.3, true)
-	canvas.draw_set_transform(Vector2.ZERO)
+	for hit in wall.ward_hits:
+		var progress := (clock - hit.z) / WARD_RIPPLE_TIME
+		if progress >= 0.0 and progress < 1.0:
+			_draw_ward_contact(canvas, center + Vector2(hit.x, hit.y), inward, ink, progress, opacity)
+
+static func _draw_ward_contact(canvas: CanvasItem, point: Vector2, inward: Vector2, ink: Color, progress: float, opacity: float) -> void:
+	_cache_hexagons()
+	var fade := (1.0 - progress) * opacity
+	var radius := lerpf(5.0, 19.0, progress)
+	var glass_tint := ink.lerp(Color.WHITE, 0.75)
+	var facing := inward.angle()
+	canvas.draw_circle(point, 3.0 + 2.0 * (1.0 - progress), Color(glass_tint, fade), true, -1.0, true)
+	canvas.draw_arc(point, radius, facing - 1.05, facing + 1.05, 14, Color(ink, fade * 0.78), 1.5, true)
+	var cell_fade := fade * (1.0 - smoothstep(0.24, 0.72, progress))
+	if cell_fade > 0.01:
+		canvas.draw_set_transform(point + inward * 8.0, facing, Vector2.ONE * 0.68)
+		canvas.draw_polyline(_hex_edge, Color(glass_tint, cell_fade * 0.78), 1.6, true)
+		canvas.draw_set_transform(Vector2.ZERO)
 
 static func draw_shatter_cell(canvas: CanvasItem, point: Vector2, angle: float, scale: float, ink: Color, fade: float) -> void:
 	_cache_hexagons()

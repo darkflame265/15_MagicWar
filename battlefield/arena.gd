@@ -2336,7 +2336,7 @@ func _draw_wall(wall: BarrierSystem.Wall) -> void:
 			draw_circle(knot, 3.0, Color(color, fade), true, -1.0, true)
 	else:
 		_draw_player_wall_surface(wall, color, fade)
-	if wall.cast_origin.is_finite() and age < BarrierCastFx.ARRIVAL_TIME:
+	if wall.ward_anchor == null and wall.cast_origin.is_finite() and age < BarrierCastFx.ARRIVAL_TIME:
 		BarrierCastFx.draw_arrival(self, wall, age, color)
 
 func _draw_player_wall_surface(wall: BarrierSystem.Wall, color: Color, fade: float) -> void:
@@ -2396,9 +2396,16 @@ func _draw_wall_breaks() -> void:
 			var outward := effect.origin.direction_to(center) + axis.orthogonal() * (-0.65 if index % 2 == 0 else 0.65)
 			center += outward * flight * (67.0 + (index % 4) * 14.0)
 			var spin := flight * (5.0 if index % 2 == 0 else -6.0)
-			if effect.hex_surface:
-				BarrierCastFx.draw_shatter_cell(self, center, axis.angle() + spin,
-					lerpf(0.76, 0.28, 1.0 - alpha), ink, alpha)
+			if effect.ward_panel:
+				if index % 2 == 0:
+					var glass_axis := axis.rotated(spin)
+					var across := glass_axis.orthogonal() * (1.0 if index % 4 == 0 else -1.0)
+					var size := lerpf(3.0, 9.5, alpha)
+					var edge_start := center - glass_axis * size * 0.56
+					var tip := center + across * size * 0.82
+					var edge_end := center + glass_axis * size * 0.78 - across * size * 0.3
+					draw_colored_polygon(PackedVector2Array([edge_start, tip, edge_end]), Color(ink, alpha * 0.38))
+					draw_line(edge_start, tip, Color(ink.lerp(Color.WHITE, 0.55), alpha * 0.95), 1.4, true)
 				continue
 			var shard := (b - a).rotated(spin) * 0.43
 			draw_line(center - shard, center + shard, Color(ink, alpha * 0.24), 8.0, true)
