@@ -55,6 +55,7 @@ func setup(map: BattleStage) -> void:
 	_spawn(Vector2(1135,448), Job.SHEPHERD)
 	_spawn(Vector2(838,347), Job.PORTER)
 	_spawn(Vector2(1030,316), Job.MERCHANT)
+	_assign_life(CivilianLife.Kind.STOCK,[civilians[-1]],Vector2(1045,268))
 	for post in ARCHER_POSTS:
 		battle._add_squad(1, BattalionBattle.Role.RANGED, post, Vector2.ZERO, 1)
 		var unit := battle.squads[-1].soldiers[0]

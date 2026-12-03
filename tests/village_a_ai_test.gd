@@ -25,7 +25,7 @@ func create_village() -> void:
 
 func _run() -> void:
 	create_village()
-	check(battle.counts.y == 22, "22 civilians")
+	check(battle.counts.y == 26, "26 civilians")
 	var all_civilians := true
 	for squad in battle.squads:
 		all_civilians = all_civilians and squad.role == BattalionBattle.Role.TRAVELER
@@ -35,7 +35,7 @@ func _run() -> void:
 	for person in village.civilians:
 		if person.state != VillageA.State.WORK:
 			alerted += 1
-	check(alerted > 0 and alerted < 22, "local alert: %d/22" % alerted)
+	check(alerted > 0 and alerted < 26, "local alert: %d/26" % alerted)
 	# Force all six residents to detect danger, with the player fixed on the left.
 	for person in village.civilians:
 		person.state = VillageA.State.STARTLED
@@ -56,18 +56,18 @@ func _run() -> void:
 	var resist := 0
 	var shelter_min_gap := INF
 	for person in village.civilians:
-		if person.job == VillageA.Job.RESIDENT:
+		if VillageA.is_evacuating_job(person.job):
 			print("resident ", person.shelter_slot, " state=", person.state, " pos=", person.body.position, " goal=", person.goal)
 			if person.state == VillageA.State.SHELTER:
 				residents += 1
 			slots[person.shelter_slot] = true
 			for other in village.civilians:
-				if other != person and other.job == VillageA.Job.RESIDENT:
+				if other != person and VillageA.is_evacuating_job(other.job):
 					shelter_min_gap = minf(shelter_min_gap, person.body.position.distance_to(other.body.position))
 		elif person.state == VillageA.State.RESIST:
 			resist += 1
-	check(slots.size() == 6 and not slots.has(-1), "six unique shelter slots")
-	check(residents == 6, "all six residents arrive: %d" % residents)
+	check(slots.size() == 10 and not slots.has(-1), "ten unique shelter slots")
+	check(residents == 10, "all ten noncombatants arrive: %d" % residents)
 	check(shelter_min_gap >= 44.0, "shelter min gap: %.2f" % shelter_min_gap)
 	check(resist == 16 and not overdue, "16 resist, retreat terminates")
 	check(not escaped, "evacuation remains inside safe field")

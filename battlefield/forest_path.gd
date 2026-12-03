@@ -42,6 +42,7 @@ var recruited := false
 var recruited_at := -INF
 var tree_hit_at := -INF
 var tree_station: Workstation
+var travel_conversation := PreparationConversation.new()
 
 static func at_gateway(point: Vector2) -> bool:
 	return point.distance_squared_to(GATEWAY) <= 120.0 ** 2
@@ -70,6 +71,7 @@ func deploy_travelers(battle: BattalionBattle) -> void:
 			tree_station.configure(Workstation.Kind.TREE,CHOP_POINT,traveler.station,CHOP_POINT,traveler.body.get_instance_id(),traveler.work_offset)
 			tree_station.period = _work_period(traveler.trade)
 			tree_station.impact_phase = WORK_IMPACT_PHASE
+	travel_conversation.begin([travelers[0].body,travelers[3].body],battle.clock)
 
 func advance_preparation(battle: BattalionBattle, delta: float) -> void:
 	for traveler in travelers:
@@ -78,7 +80,11 @@ func advance_preparation(battle: BattalionBattle, delta: float) -> void:
 				tree_station.stop(battle.clock)
 			continue
 		traveler.body.previous = traveler.body.position
-		_work(battle, traveler, delta)
+		if traveler.trade not in [Trade.MERCHANT,Trade.GUIDE]:
+			_work(battle, traveler, delta)
+		else:
+			traveler.body.velocity = Vector2.ZERO
+	travel_conversation.advance(battle.clock,area == null or not area.combat_started)
 
 func advance(battle: BattalionBattle, player: Vector2, delta: float) -> float:
 	if recruited:
@@ -182,6 +188,7 @@ static func _work_period(trade: Trade) -> float:
 	return 1.78 if trade == Trade.PORTER else 2.12
 
 func stop_workstations() -> void:
+	travel_conversation.stop(area.battle.clock)
 	if tree_station != null:
 		tree_station.stop(area.battle.clock)
 
@@ -270,13 +277,7 @@ func draw_party(canvas: CanvasItem, clock: float, fraction: float, back: float, 
 		var column := int(traveler.trade) * 2 + int(facing.y < -0.24)
 		var atlas := ATLAS
 		var cell := CELL
-		if working and traveler.trade == Trade.MERCHANT:
-			atlas = WORK_ATLAS
-			cell = WORK_CELL
-			row = 4
-			var phase := fposmod(clock, 3.1) / 3.1
-			column = 0 if phase < 0.29 else (1 if phase < 0.61 else 2)
-		elif working and traveler.trade in [Trade.PORTER, Trade.WOODCUTTER]:
+		if working and traveler.trade in [Trade.PORTER, Trade.WOODCUTTER]:
 			atlas = WORK_ATLAS
 			cell = WORK_CELL
 			row = int(traveler.trade == Trade.WOODCUTTER)

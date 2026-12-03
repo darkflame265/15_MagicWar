@@ -170,8 +170,8 @@ func _test_forest_start(arena: Node2D) -> void:
 	for tick in 105:
 		arena._physics_process(1.0 / 60.0)
 	_check(porter.body.position == porter.station and is_finite(porter.work_hit_at)
-		and guide.body.position.x > guide_start.x and is_finite(forest.tree_hit_at)
-		and not forest.alerted and battle.xp == 0.0, "digging, woodcutting and patrol run before discovery")
+		and guide.body.position == guide_start and forest.travel_conversation.active and is_finite(forest.tree_hit_at)
+		and not forest.alerted and battle.xp == 0.0, "digging, woodcutting and conversation run before discovery")
 	arena.bodies[0] = porter.body.position - Vector2(170, 0)
 	arena._physics_process(1.0 / 60.0)
 	_check(forest.alerted and porter.notice_at == battle.clock and forest.travelers[0].notice_at > battle.clock,
@@ -220,7 +220,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.bodies[0] = VillageEntrance.GATE
 	_stage_key(arena, KEY_G)
 	_check(arena.village is VillageA and not arena.village is VillageEntrance
-		and arena.battle.counts == Vector2i(13,22), "entrance forwards thirteen recruits to Village A")
+		and arena.battle.counts == Vector2i(13,26), "entrance forwards thirteen recruits to Village A")
 	_kill_enemy_army(arena.battle)
 	arena.battle.counts.y = 0
 	_stage_key(arena, KEY_E)
@@ -228,7 +228,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.battle._finish_resurrections()
 	arena.bodies[0] = VillageA.EXIT_GATE
 	_stage_key(arena, KEY_G)
-	_check(arena.maps[0].battle == arena.battle and arena.battle.counts == Vector2i(35,7),
+	_check(arena.maps[0].battle == arena.battle and arena.battle.counts == Vector2i(39,7),
 		"Village A forwards the expanded army to the genuine Map A")
 	_test_treasure_gate(arena)
 	_stage_key(arena, KEY_R)

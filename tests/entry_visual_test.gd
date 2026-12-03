@@ -71,10 +71,10 @@ func _run() -> void:
 	g.pressed = true
 	arena.bodies[0] = start
 	arena._input(g)
-	check(arena._village_active and arena.battle.counts.x == 27, "entry cannot return to forest")
+	check(arena._village_active and arena.battle.counts.x == 31, "entry cannot return to forest")
 	arena.bodies[0] = VillageA.EXIT_GATE
 	arena._input(g)
-	check(not arena._village_active and arena.stage == BattleStage.Stage.MAP_A and arena.battle.counts.x == 27, "village exit carries army forward")
+	check(not arena._village_active and arena.stage == BattleStage.Stage.MAP_A and arena.battle.counts.x == 31, "village exit carries army forward")
 	eliminate()
 	arena._practice = true
 	arena._clear_current_map()
@@ -84,6 +84,6 @@ func _run() -> void:
 	arena.bodies[0] = BaseCamp.EXIT
 	arena._input(g)
 	check(arena.camp == null and arena.stage == BattleStage.Stage.MAP_B and arena._entry_preparing(), "altar exits directly into boss stage")
-	check(arena.battle.counts.x == 27 and not arena._can_switch_map(BattleStage.Stage.MAP_A), "army preserved and no previous stage return")
+	check(arena.battle.counts.x == 31 and not arena._can_switch_map(BattleStage.Stage.MAP_A), "army preserved and no previous stage return")
 	print("ENTRY VISUAL TEST FAILURES: ", failures)
 	quit(1 if failures else 0)

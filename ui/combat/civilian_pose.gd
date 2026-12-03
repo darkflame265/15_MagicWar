@@ -1,6 +1,8 @@
 class_name CivilianPose
 extends RefCounted
 
+const MERCHANT_GESTURE := preload("res://art/environment/village_a/merchant_gesture.webp")
+const RESIDENTS := preload("res://art/environment/village_a/residents.webp")
 const ATLAS := preload("res://art/environment/forest_path/civilian_attack.webp")
 const CELL := Vector2(192, 192)
 const ENTRANCE_ATLAS := preload("res://art/environment/village_entrance/civilian_variants.webp")
@@ -89,4 +91,19 @@ static func draw_profession_work(canvas: CanvasItem, style: int, variant: int,
 	canvas.draw_set_transform(point,0.0,Vector2.ONE)
 	canvas.draw_texture_rect_region(PROFESSION_WORK,WORK_BODY,
 		Rect2(Vector2(column,row)*WORK_CELL,WORK_CELL),tint)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+static func draw_resident(canvas: CanvasItem, style: int, point: Vector2, facing: Vector2,
+		clock: float, offset: float, moving: bool, sheltering: bool, tint: Color, life_pose: int) -> void:
+	var column := life_pose
+	if column < 0:
+		column = int(facing.y < -0.24)*3 + (1+int(sin(clock*10.0+offset)<0.0) if moving else 0)
+	canvas.draw_set_transform(point,0.0,Vector2(-1.0 if facing.x < 0.0 else 1.0,0.83 if sheltering else 1.0))
+	canvas.draw_texture_rect_region(RESIDENTS,BODY,Rect2(Vector2(column,style)*CELL,CELL),tint)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+static func draw_merchant_gesture(canvas: CanvasItem, point: Vector2, facing: Vector2, frame: int, tint: Color) -> void:
+	canvas.draw_set_transform(point,0.0,Vector2(-1.0 if facing.x < 0.0 else 1.0,1.0))
+	canvas.draw_texture_rect_region(MERCHANT_GESTURE,BODY,Rect2(Vector2(frame,int(facing.y < -0.24))*CELL,CELL),tint)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)

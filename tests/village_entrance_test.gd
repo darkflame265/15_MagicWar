@@ -181,7 +181,7 @@ func _run() -> void:
 	check(arena.village==entrance,"entry cannot return to forest")
 	arena.bodies[0]=entrance.exit_point
 	press(KEY_G)
-	check(arena.village is VillageA and not arena.village is VillageEntrance and arena.battle.counts==Vector2i(13,22) and roster()==Vector2i(11,2),"entrance to Village A preserves both unit roles")
+	check(arena.village is VillageA and not arena.village is VillageEntrance and arena.battle.counts==Vector2i(13,26) and roster()==Vector2i(11,2),"entrance to Village A preserves both unit roles")
 	check(arena._entry_preparing() and arena.bullets.count==0,"Village A has fresh preparation and no old projectiles")
 	var smiths := 0
 	var custom_rows: Array[int] = []
@@ -212,10 +212,10 @@ func _run() -> void:
 	check(smiths==3 and custom_rows==[0,1] and anvil_count==2,"both former masons are distinct smiths at separate anvils")
 	eliminate()
 	raise_all()
-	check(roster()==Vector2i(33,2) and arena.battle.counts.x==35,"Village A adds twenty-two weak skeletons without changing archer")
+	check(roster()==Vector2i(37,2) and arena.battle.counts.x==39,"Village A adds twenty-six weak skeletons without changing archer")
 	arena.bodies[0]=VillageA.EXIT_GATE
 	press(KEY_G)
-	check(not arena._village_active and arena.battle.counts.x==35 and roster()==Vector2i(33,2),"forward battlefield receives all thirty-five allies")
+	check(not arena._village_active and arena.battle.counts.x==39 and roster()==Vector2i(37,2),"forward battlefield receives all thirty-nine allies")
 	arena._reset_forest()
 	check(arena.village==null and arena.battle.counts==Vector2i(0,5),"new run resets entrance progression")
 	# Exercise the same conversation on a fresh entrance, with an actual attack
