@@ -100,6 +100,29 @@ func _run() -> void:
 			"merchant stands clear beside the new stall")
 		check(cover.clear_travel(Vector2(1015, 370), entrance.exit_point, 18.0),
 			"road stays open from the stall to the exit")
+	var stables := entrance.scenery.filter(func(item: Array) -> bool: return item[1] == VillageEntrance.STABLE_INDEX)
+	check(stables.size()==1,"one new stable on entrance map")
+	if stables.size()==1:
+		var stable: Array = stables[0]
+		var polygon := entrance.scenery_footprint(stable)
+		var foot := VillageEntrance.STABLE_FOOT
+		var cover: FormationCover = arena.battle.cover
+		check(polygon.size()>=3 and Geometry2D.is_point_in_polygon(foot-Vector2(0,30),polygon),"stable ground footprint registered")
+		check(not Geometry2D.is_point_in_polygon(foot-Vector2(0,90),polygon),"roof is not a ground obstacle")
+		check(not cover.clear_travel(foot-Vector2(0,80),foot+Vector2(0,35),0.0) and cover.firing_obstacle(foot-Vector2(0,80),foot+Vector2(0,35))>=0,"stable blocks crossing and shots")
+		check(cover.clear_travel(Vector2(635,350),Vector2(1160,350),18.0),"central road remains open")
+		check(cover.clear_travel(Vector2(805,610),Vector2(805,565),18.0),"lower shelter remains accessible")
+		var fades := false
+		for y in range(430,510,3):
+			for x in range(690,830,3):
+				var point := Vector2(x,y)
+				if entrance.prop_occludes(stable,point) and cover.outside_ruins(point,point,18.0).is_equal_approx(point):
+					fades = is_equal_approx(entrance.desired_prop_alpha(stable,PackedVector2Array([point])),0.38)
+					if fades:
+						break
+			if fades:
+				break
+		check(fades,"stable uses existing unified alpha on roof occlusion")
 	var entry_cover: FormationCover = arena.battle.cover
 	check(entry_cover.clear_travel(Vector2(460, 350), Vector2(609, 350), 18.0),
 		"main opening remains walkable at the existing width")

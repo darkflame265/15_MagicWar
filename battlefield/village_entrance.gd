@@ -10,6 +10,12 @@ const STRUCTURES := preload("res://art/environment/village_entrance/entrance_str
 const STRUCTURE_MASK := preload("res://art/environment/village_entrance/entrance_structures_collision.png")
 const ROADSIDE_STALL := preload("res://art/environment/village_entrance/roadside_stall.webp")
 const ROADSIDE_STALL_MASK := preload("res://art/environment/village_entrance/roadside_stall_collision.png")
+const STABLE_ART := preload("res://art/environment/village_entrance/entrance_stable.webp")
+const STABLE_MASK := preload("res://art/environment/village_entrance/entrance_stable_collision.png")
+const STABLE_INDEX := 25
+const STABLE_FOOT := Vector2(760, 555)
+const STABLE_SIZE := Vector2(160, 140)
+const STABLE_REGION := Rect2i(0, 0, 768, 768)
 const ROADSIDE_STALL_CELL := 768
 const ROADSIDE_STALL_REGION := Rect2i(0, 0, ROADSIDE_STALL_CELL, ROADSIDE_STALL_CELL)
 const STRUCTURE_BASE := 20
@@ -31,6 +37,8 @@ var structure_pixels: Image
 var structure_shapes: Array[PackedVector2Array]
 var stall_pixels: Image
 var stall_shape: PackedVector2Array
+var stable_pixels: Image
+var stable_shape: PackedVector2Array
 
 func setup(map: BattleStage) -> void:
 	area = map
@@ -51,6 +59,9 @@ func setup(map: BattleStage) -> void:
 	structure_shapes = mask_shapes(STRUCTURE_MASK, STRUCTURE_CELL, STRUCTURE_COLUMNS, STRUCTURE_COUNT)
 	stall_pixels = ROADSIDE_STALL.get_image()
 	stall_shape = mask_shapes(ROADSIDE_STALL_MASK, ROADSIDE_STALL_CELL, 1, 1)[0]
+	stable_pixels = STABLE_ART.get_image()
+	stable_shape = mask_shapes(STABLE_MASK, 768, 1, 1)[0]
+	_add_scenery([STABLE_FOOT, STABLE_INDEX, STABLE_SIZE, true])
 	# Let each doorstep open onto the existing road or yard.
 	_add_scenery([Vector2(810, 268), COTTAGE, Vector2(190, 174), true])
 	_add_scenery([Vector2(996, 575), 1, Vector2(230, 208), true])
@@ -96,7 +107,7 @@ func scenery_footprint(item: Array) -> PackedVector2Array:
 	if index != ROADSIDE_STALL_INDEX and index < STRUCTURE_BASE:
 		return super.scenery_footprint(item)
 	var rect := prop_rect(item)
-	var shape := stall_shape if index == ROADSIDE_STALL_INDEX else structure_shapes[index - STRUCTURE_BASE]
+	var shape := stable_shape if index == STABLE_INDEX else (stall_shape if index == ROADSIDE_STALL_INDEX else structure_shapes[index - STRUCTURE_BASE])
 	var points := PackedVector2Array()
 	for uv in shape:
 		points.append(rect.position + uv * rect.size)
@@ -104,6 +115,8 @@ func scenery_footprint(item: Array) -> PackedVector2Array:
 
 func prop_occludes(item: Array, point: Vector2) -> bool:
 	var index: int = item[1]
+	if index == STABLE_INDEX:
+		return OCCLUSION.occludes(point, item[0].y, prop_rect(item), stable_pixels, STABLE_REGION)
 	if index == ROADSIDE_STALL_INDEX:
 		return OCCLUSION.occludes(point, item[0].y, prop_rect(item), stall_pixels, ROADSIDE_STALL_REGION)
 	if index >= STRUCTURE_BASE:
@@ -112,6 +125,8 @@ func prop_occludes(item: Array, point: Vector2) -> bool:
 
 func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
 	var index: int = item[1]
+	if index == STABLE_INDEX:
+		return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), stable_pixels, STABLE_REGION)
 	if index == ROADSIDE_STALL_INDEX:
 		return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), stall_pixels, ROADSIDE_STALL_REGION)
 	if index >= STRUCTURE_BASE:
@@ -120,7 +135,9 @@ func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var index: int = item[1]
-	if index == ROADSIDE_STALL_INDEX:
+	if index == STABLE_INDEX:
+		canvas.draw_texture_rect(STABLE_ART, prop_rect(item), false, Color(1, 1, 1, opacity))
+	elif index == ROADSIDE_STALL_INDEX:
 		canvas.draw_texture_rect(ROADSIDE_STALL, prop_rect(item), false, Color(1, 1, 1, opacity))
 	elif index >= STRUCTURE_BASE:
 		canvas.draw_texture_rect_region(STRUCTURES, prop_rect(item), Rect2(_structure_region(index)), Color(1, 1, 1, opacity))
