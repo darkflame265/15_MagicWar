@@ -126,6 +126,9 @@ var _font: Font
 var _battle_skill_bar := BattleSkillBar.new()
 var upgrade_menu := UpgradeMenu.new()
 var pause_menu := preload("res://ui/pause/pause_menu.gd").new()
+var _development_maps: DevelopmentMapMenu
+var _development_location := DevelopmentMapMenu.Location.CAMPAIGN
+var _campaign_unlocks: BattleUnlocks
 @onready var _camp_scenery: Node2D = $CampScenery
 @onready var _forest_scenery: Node2D = $ForestScenery
 @onready var _chopping_tree: Sprite2D = $ForestScenery/ChoppingTree
@@ -170,6 +173,13 @@ func _ready() -> void:
 	rng.randomize()
 	unlocks.load_profile()
 	var args := OS.get_cmdline_user_args()
+	if OS.has_feature("editor") and "--dev-maps" in args:
+		_campaign_unlocks = unlocks
+		_development_maps = DevelopmentMapMenu.new()
+		_development_maps.name = "DevelopmentMapMenu"
+		menu_layer.add_child(_development_maps)
+		_development_maps.map_selected.connect(_start_development_map)
+		_development_maps.close_requested.connect(_close_development_maps)
 	benchmark = "--benchmark" in args
 	if benchmark:
 		Engine.max_fps = 0 if "--uncapped" in args else 120
@@ -186,14 +196,58 @@ func _ready() -> void:
 	# Normal F5 startup plays the prologue; explicit debug modes retain their fixtures.
 	if start_in_camp and not "--camp" in args:
 		_reset_forest()
+		if _development_maps != null:
+			_open_development_maps()
 	else:
 		_reset(use_stress, use_battle, use_counter, use_tactics, start_stage, start_in_camp)
+
+func _open_development_maps() -> void:
+	_pause_combat()
+	_development_maps.open()
+
+func _close_development_maps() -> void:
+	_development_maps.hide()
+	_resume_combat()
+
+func _start_development_map(location: int) -> void:
+	if _development_maps == null:
+		return
+	var choice := location as DevelopmentMapMenu.Location
+	var locations := DevelopmentMapMenu.Location
+	if choice == locations.CAMPAIGN:
+		unlocks = _campaign_unlocks
+	else:
+		unlocks = BattleUnlocks.new()
+		unlocks.saves_enabled = false
+	_close_development_maps()
+	_reset_forest()
+	_development_location = choice
+	if choice == locations.CAMPAIGN:
+		return
+	_practice = true
+	if choice == locations.FOREST_PATH:
+		return
+
+	# Roster at the end of the previous scene, using the normal transfer pipeline.
+	var skeletons := 5 if choice == locations.VILLAGE_ENTRANCE else (11 if choice == locations.VILLAGE_A else 39)
+	battle._add_squad(0, BattalionBattle.Role.SKELETON, Vector2(190, 480), Vector2.ZERO, skeletons, true)
+	if choice != locations.VILLAGE_ENTRANCE:
+		battle._add_squad(0, BattalionBattle.Role.RANGED, Vector2(190, 570), Vector2.ZERO, 2, true)
+	match choice:
+		locations.VILLAGE_ENTRANCE:
+			_activate_village_from(forest.area, ENTRANCE.new(), ENTRANCE.START)
+		locations.VILLAGE_A:
+			_activate_village_from(forest.area, VILLAGE.new(), VILLAGE.ENTRY)
+		locations.LORD_GATE:
+			_activate_village_from(forest.area, LordGate.new(), LordGate.APPROACH_START)
+		locations.LORD_COURTYARD:
+			_activate_village_from(forest.area, LordGate.new(true), LordGate.INTERIOR_START)
 
 func _reset_forest() -> void:
 	_reset(false, true, false, false, BattleStage.Stage.MAP_A, false, true)
 
 func _exit_tree() -> void:
-	if upgrade_menu.visible or pause_menu.visible:
+	if get_tree().paused and (upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible)):
 		CombatEffects.resume_clock()
 		get_tree().paused = false
 	Engine.time_scale = 1.0
@@ -206,6 +260,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		village.area.bullets.queue_free()
 	village = null
 	_village_active = false
+	_development_location = DevelopmentMapMenu.Location.CAMPAIGN
 	forest = FOREST.new() if start_in_forest else null
 	forest_start = start_in_forest
 	_gate_campaign = start_in_forest
@@ -326,7 +381,11 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_arcane_charge_aim = Vector2.INF
 
 func _input(event: InputEvent) -> void:
-	if upgrade_menu.visible or pause_menu.visible:
+	if upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible):
+		return
+	if _development_maps != null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F10:
+		get_viewport().set_input_as_handled()
+		_open_development_maps()
 		return
 	if battle != null and camp == null and not stress and not _altar_access_only and not shop_open and _playing() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
 		get_viewport().set_input_as_handled()
@@ -398,7 +457,9 @@ func _input(event: InputEvent) -> void:
 				if not stress and _playing() and not shop_open:
 					dash.try_start(_move_direction(), bodies[0], barriers.clock)
 			KEY_R:
-				if forest != null:
+				if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
+					_start_development_map(_development_location)
+				elif forest != null:
 					_reset_forest()
 				else:
 					_reset(stress, battle != null, encounter != null, tactics != null, BattleStage.Stage.MAP_A, battle != null and not stress)
@@ -832,11 +893,17 @@ func _close_pause_menu() -> void:
 	_resume_combat()
 
 func _restart_from_pause() -> void:
+	if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
+		pause_menu.hide()
+		_start_development_map(_development_location)
+		return
 	if _can_restart_current_map():
 		_restart_current_map()
 	_close_pause_menu()
 
 func _can_restart_current_map() -> bool:
+	if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
+		return true
 	var map := _active_map()
 	return not forest_start and not _village_active and battle != null and camp == null and not stress and player_hp > 0.0 and map != null and not map.cleared
 

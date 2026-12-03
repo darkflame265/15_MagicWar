@@ -23,6 +23,7 @@ var army_ranks := PackedInt32Array([0, 0, 0, 0, 0])
 var army_claims := PackedInt32Array([0, 0])
 var save_error := false
 var path := SAVE_PATH
+var saves_enabled := true
 
 func load_profile() -> void:
 	var config := ConfigFile.new()
@@ -47,6 +48,8 @@ func load_profile() -> void:
 		starting_weapon = clampi(int(config.get_value("battle", "starting_weapon", 1)), 0, 2)
 
 func save_profile() -> bool:
+	if not saves_enabled:
+		return true
 	var config := ConfigFile.new()
 	config.set_value("battle", "gold", gold)
 	config.set_value("battle", "owned", owned)
