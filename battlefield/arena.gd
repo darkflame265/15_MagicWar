@@ -2326,14 +2326,7 @@ func _draw_wall(wall: BarrierSystem.Wall) -> void:
 				draw_line(points[i - 1], points[i], color, 5.0, true)
 		return
 	if wall.ward_anchor != null:
-		draw_polyline(points, Color(color, 0.19 * fade), 10.0, true)
-		draw_polyline(points, Color(color, 0.88 * fade), 3.0, true)
-		var center := points[points.size() >> 1]
-		var outward := -points[0].direction_to(points[-1]).orthogonal()
-		for hit in wall.ward_hits:
-			var hit_age := (barriers.clock - hit.z) / PlayerShield.RIPPLE_LIFE
-			if hit_age < 1.0:
-				BarrierCastFx.draw_impact_cells(self, center + Vector2(hit.x, hit.y), outward, hit_age, color)
+		BarrierCastFx.draw_ward(self, wall, barriers.clock, color)
 	elif wall.squad_ward:
 		var flash := 1.0 - clampf(age / 0.20, 0.0, 1.0)
 		draw_polyline(points, Color(color, (0.19 + flash * 0.23) * fade), 16.0, true)
@@ -2384,8 +2377,8 @@ func _draw_wall_breaks() -> void:
 		var age := now - effect.started_at
 		if age >= BarrierSystem.BREAK_DURATION:
 			continue
-		var ink := Color("#91edff") if effect.curved_ward else COVER_COLOR
-		if effect.team == 1:
+		var ink := BarrierCastFx.ward_ink(effect.team) if effect.curved_ward else COVER_COLOR
+		if effect.team == 1 and not effect.curved_ward:
 			ink = ENEMY_COLOR
 		var flash := 1.0 - clampf(age / 0.11, 0.0, 1.0)
 		if flash > 0.0:
@@ -2402,7 +2395,12 @@ func _draw_wall_breaks() -> void:
 			var axis := a.direction_to(b)
 			var outward := effect.origin.direction_to(center) + axis.orthogonal() * (-0.65 if index % 2 == 0 else 0.65)
 			center += outward * flight * (67.0 + (index % 4) * 14.0)
-			var shard := (b - a).rotated(flight * (5.0 if index % 2 == 0 else -6.0)) * 0.43
+			var spin := flight * (5.0 if index % 2 == 0 else -6.0)
+			if effect.hex_surface:
+				BarrierCastFx.draw_shatter_cell(self, center, axis.angle() + spin,
+					lerpf(0.76, 0.28, 1.0 - alpha), ink, alpha)
+				continue
+			var shard := (b - a).rotated(spin) * 0.43
 			draw_line(center - shard, center + shard, Color(ink, alpha * 0.24), 8.0, true)
 			draw_line(center - shard, center + shard, Color(ink.lerp(Color.WHITE, flash), alpha), 3.0, true)
 			if flight > 0.0:

@@ -255,13 +255,19 @@ func _best_incoming_lane(battle: BattalionBattle, team: int, threats: Array[Cros
 				continue
 			checked[key] = true
 			var target := crossing.victim
+			var side := outward.orthogonal()
+			var offset_on_target := (crossing.to - crossing.victim_center).dot(side)
+			var intercept_base := target.position + side * clampf(offset_on_target, -28.0, 28.0)
 			var direct := _curve(target.position, outward)
 			var options: Array[PackedVector2Array] = [direct]
 			if _nearest_caster(ready, team, direct[direct.size() >> 1]) == null:
 				for offset in INTERCEPT_OFFSETS:
-					options.append(_curve(crossing.to - crossing.victim_center + target.position, outward, 42.0 + offset))
+					options.append(_curve(intercept_base, outward, 42.0 + offset))
 			else:
-				options.append(_curve(target.position, outward, 21.0))
+				# A forward wall can be too early to intercept once a projectile is
+				# inside the wider arc. Fit the close placement to the actual impact line.
+				var close_gap := maxf(8.0, target.hit_radius + 10.0 - WALL_DEPTH)
+				options.append(_curve(intercept_base, outward, close_gap))
 			for points in options:
 				var center := points[points.size() >> 1] + _velocity_of(target) * (deploy_at - battle.clock)
 				if not battle.field.grow(-8.0).has_point(center) or not battle.cover.outside_ruins(center, center).is_equal_approx(center):
@@ -288,7 +294,9 @@ func _best_incoming_lane(battle: BattalionBattle, team: int, threats: Array[Cros
 func _better_placement(candidate: Placement, current: Placement) -> bool:
 	if (candidate.outer_hits > 0) != (current.outer_hits > 0):
 		return candidate.outer_hits > 0
-	return candidate.risk > current.risk
+	if not is_equal_approx(candidate.risk, current.risk):
+		return candidate.risk > current.risk
+	return candidate.risk > 0.0 and candidate.first_contact < current.first_contact
 
 func _nearest_caster(ready: Array[BattalionBattle.Soldier], team: int, point: Vector2) -> BattalionBattle.Soldier:
 	var nearest: BattalionBattle.Soldier
@@ -441,7 +449,7 @@ func _score(threats: Array[Crossing], points: PackedVector2Array, deploy_at: flo
 		if hp <= 0.0:
 			break
 	for victim: CombatTarget in blocked_damage:
-		var damage: float = blocked_damage[victim]
+		var damage := minf(blocked_damage[victim], victim.hp)
 		var urgency := 1.0 - victim.hp / victim.max_hp
 		placement.risk += damage * (1.0 + urgency)
 	if placement.risk > 0.0:

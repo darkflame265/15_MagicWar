@@ -148,6 +148,7 @@ func _run() -> void:
 	_test_wards_protect_combatants(field)
 	_test_wards_prioritize_both_outer_lanes(field)
 	_test_ward_forecasts_remaining_wall_health(field)
+	_test_ward_intercepts_inside_the_outer_arc()
 	_test_unsupported_army(arena)
 	await _test_upgrade_menu(arena)
 	print("MagicWar: %d failed checks" % failures)
@@ -5132,6 +5133,31 @@ func _test_wards_prioritize_both_outer_lanes(field: BulletField) -> void:
 		outer_damage += Vector2(field.damage_by_body[left], field.damage_by_body[right])
 	_check(outer_damage == Vector2.ZERO, "both exposed flanks avoid damage from real crossing projectiles")
 	field.clear()
+
+func _test_ward_intercepts_inside_the_outer_arc() -> void:
+	var battle := BattalionBattle.new()
+	battle.setup(false)
+	var mage := battle.squads[5].soldiers[0]
+	var patient := battle.squads[2].soldiers[0]
+	for squad in battle.squads:
+		for soldier in squad.soldiers:
+			if soldier != mage and soldier != patient:
+				soldier.hp = 0.0
+	patient.position = Vector2(1500, 1510)
+	mage.position = Vector2(1440, 1620)
+	var origin := patient.position - Vector2(58, 0)
+	battle.wards.track_projectile(1, origin, Vector2.RIGHT * 100.0, 1.6, 1.0, 0.0)
+	battle.wards.advance(battle)
+	_check(not mage.ward_points.is_empty() and mage.ward_target.get_ref() == patient,
+		"mage fits a close ward when the projectile has already entered the wider arc")
+	battle.clock = WardPlanner.WINDUP
+	battle.cover.barriers.clock = battle.clock
+	battle.wards.advance(battle)
+	var wall := battle.cover.barriers.walls[-1]
+	_check(wall.ward_anchor != null and wall.ward_anchor.get_ref() == patient
+		and wall.midpoint().x > origin.x + 100.0 * battle.clock
+		and wall.midpoint().x < patient.position.x - patient.hit_radius,
+		"close ward deploys between the live projectile and the patient's front edge")
 
 func _test_ward_forecasts_remaining_wall_health(field: BulletField) -> void:
 	for remaining_hp in [0.8, 19.2]:

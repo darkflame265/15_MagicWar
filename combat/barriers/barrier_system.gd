@@ -63,6 +63,7 @@ class WallBreak:
 	var started_at := 0.0
 	var team := 0
 	var curved_ward := false
+	var hex_surface := false
 
 var walls: Array[Wall] = []
 var breaks: Array[WallBreak] = []
@@ -90,6 +91,7 @@ func record_break(wall: Wall, impacts: PackedFloat32Array) -> void:
 	effect.started_at = CombatEffects.now()
 	effect.team = wall.team
 	effect.curved_ward = wall.squad_ward
+	effect.hex_surface = wall.ward_anchor != null
 	for impact in range(impacts.size() - 6, -1, -6):
 		if impacts[impact + 5] >= 0.0:
 			continue
