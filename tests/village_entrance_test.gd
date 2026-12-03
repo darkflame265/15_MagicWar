@@ -345,11 +345,11 @@ func _test_lord_gate(gate: LordGate) -> void:
 	var guard_post: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.GUARD_POST)[0]
 	var supplies: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.SUPPLIES)[0]
 	check(guard_post[1] == LordGate.Prop.GUARD_POST and gate.scenery_footprint(guard_post).size() >= 3
-		and not cover.clear_travel(Vector2(790, 247), Vector2(985, 247), 18.0),
+		and not cover.clear_travel(Vector2(1080, 290), Vector2(1260, 290), 18.0),
 		"guard post blocks travel at its foundation")
 	check(supplies[1] == LordGate.Prop.SUPPLIES and gate.scenery_footprint(supplies).is_empty()
-		and cover.clear_travel(Vector2(1160, 740), Vector2(1330, 740), 18.0)
-		and cover.firing_obstacle(Vector2(1160, 740), Vector2(1330, 740)) < 0,
+		and cover.clear_travel(Vector2(1230, 326), Vector2(1320, 326), 18.0)
+		and cover.firing_obstacle(Vector2(1230, 326), Vector2(1320, 326)) < 0,
 		"decorative supplies do not block bodies or projectiles")
 	var top: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.UPPER_WALL)[0]
 	var bottom: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.LOWER_WALL)[0]

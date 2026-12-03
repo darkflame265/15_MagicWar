@@ -12,24 +12,32 @@ const PASSAGE_BOTTOM := 555.0
 const OPEN_TIME := 0.65
 const APPROACH_GROUND := preload("res://art/environment/lord_gate/approach_road.webp")
 const GATEHOUSE := preload("res://art/environment/lord_gate/gatehouse.webp")
-const PORTCULLIS := preload("res://art/environment/lord_gate/portcullis.webp")
+const PORTCULLIS := preload("res://art/environment/lord_gate/fitted_portcullis.webp")
+const WORN_GROUND := preload("res://art/environment/lord_gate/guard_footpath.webp")
 const COURTYARD := preload("res://art/environment/lord_gate/courtyard.webp")
 const LOW_WALL := preload("res://art/environment/lord_gate/low_wall.webp")
 const LOW_WALL_MASK := preload("res://art/environment/lord_gate/low_wall_collision.png")
 const GUARD_POST_MASK := preload("res://art/environment/lord_gate/guard_post_collision.png")
 const SCENERY_TEXTURES := [
 	LOW_WALL,
-	preload("res://art/environment/lord_gate/guard_post.webp"),
+	preload("res://art/environment/lord_gate/guard_post_heraldry.webp"),
 	preload("res://art/environment/lord_gate/guard_supplies.webp"),
 ]
 enum Prop { LOW_WALL, GUARD_POST, SUPPLIES, UPPER_WALL, LOWER_WALL }
 const LOW_WALL_CELL := 768
 const GUARD_POST_MASK_CELL := 256
 const GATEHOUSE_RECT := Rect2(1045, -119, 554, 1102)
-const DOOR_RECT := Rect2(1353, 378, 83, 89)
+const GUARD_POST_POINT := Vector2(1172, 289)
+const GUARD_SUPPLY_POINT := Vector2(1262, 326)
 const COVER_POSTS := [Vector2(724, 324), Vector2(761, 661)]
 const LANTERNS := [Vector2(1362, 320), Vector2(1362, 683)]
 const GATE_LIGHT := Color("#ffc578")
+# Opening traced on the gatehouse art. The gate slides behind this stone rim.
+const ARCH_APERTURE := [
+	Vector2(551, 821), Vector2(557, 735), Vector2(573, 710), Vector2(597, 686),
+	Vector2(625, 666), Vector2(650, 661), Vector2(677, 670), Vector2(702, 691),
+	Vector2(712, 713), Vector2(716, 807),
+]
 # Cut along the stonework / paving boundary in the existing gatehouse texture.
 const UPPER_SEAM := [
 	Vector2(0, 744), Vector2(340, 750), Vector2(385, 744), Vector2(429, 785),
@@ -72,6 +80,7 @@ var light_falloff: GradientTexture2D
 var gate_pixels: Image
 var gate_layers: Array[GateLayer] = []
 var gate_paving: GateLayer
+var door_opening: GateLayer
 
 func _init(interior := false) -> void:
 	inside = interior
@@ -110,8 +119,8 @@ func setup(map: BattleStage) -> void:
 	for post: Vector2 in COVER_POSTS:
 		_add_scenery([post, Prop.LOW_WALL, Vector2(174, 53), false])
 	var post_size := Vector2(SCENERY_TEXTURES[Prop.GUARD_POST].get_size())
-	_add_scenery([Vector2(890, 246), Prop.GUARD_POST, post_size * (132.0 / post_size.x), true])
-	_add_scenery([Vector2(1250, 740), Prop.SUPPLIES, Vector2(96, 83), false])
+	_add_scenery([GUARD_POST_POINT, Prop.GUARD_POST, post_size * (132.0 / post_size.x), true])
+	_add_scenery([GUARD_SUPPLY_POINT, Prop.SUPPLIES, Vector2(96, 83), false])
 	# Towers need depth-sorted drawing and real collision polygons, without the small-prop shadow.
 	for item in [[Vector2(WALL_X, 466), Prop.UPPER_WALL], [Vector2(WALL_X, 780), Prop.LOWER_WALL]]:
 		scenery.append(item)
@@ -138,6 +147,7 @@ func _setup_gate_layers() -> void:
 	gate_layers = [GateLayer.new(upper_outline, size, GATEHOUSE_RECT),
 		GateLayer.new(lower_outline, size, GATEHOUSE_RECT)]
 	gate_paving = GateLayer.new(upper, size, GATEHOUSE_RECT)
+	door_opening = GateLayer.new(PackedVector2Array(ARCH_APERTURE), size, GATEHOUSE_RECT)
 
 func _rectangle(bounds: Rect2) -> PackedVector2Array:
 	return PackedVector2Array([bounds.position, Vector2(bounds.end.x, bounds.position.y),
@@ -187,6 +197,13 @@ func draw_ground(canvas: CanvasItem) -> void:
 		return
 	canvas.draw_texture_rect(APPROACH_GROUND, map_field, false)
 	gate_paving.draw(canvas, 1.0, GATEHOUSE)
+	canvas.draw_set_transform(GUARD_POST_POINT + Vector2(-43, 45), -0.84)
+	canvas.draw_texture_rect(WORN_GROUND, Rect2(-79, -27, 158, 54), false, Color(0.76, 0.73, 0.66, 0.58))
+	canvas.draw_set_transform(Vector2(1330, 783), -0.31)
+	canvas.draw_texture_rect(WORN_GROUND, Rect2(-68, -25, 136, 50), false, Color(0.91, 0.91, 0.91, 0.5))
+	canvas.draw_set_transform(Vector2.ZERO)
+	canvas.draw_texture_rect(_contact_shadow, Rect2(GUARD_SUPPLY_POINT - Vector2(47, 12), Vector2(94, 30)),
+		false, Color("#242522", 0.63))
 	for shadow in contact_shadows:
 		canvas.draw_texture_rect(_contact_shadow, shadow, false, Color("#242522", 0.78))
 
@@ -200,9 +217,7 @@ func draw_gate(canvas: CanvasItem, font: Font, nearby: bool, debug: bool) -> voi
 		canvas.draw_texture_rect(light_falloff, Rect2(1295, 407, 137, 68),
 			false, Color(GATE_LIGHT, glow * 0.52))
 	if visible > 0.001:
-		var size := Vector2(PORTCULLIS.get_size())
-		var slice := Rect2(0, size.y * (1.0 - visible), size.x, size.y * visible)
-		canvas.draw_texture_rect_region(PORTCULLIS, Rect2(DOOR_RECT.position, Vector2(DOOR_RECT.size.x, DOOR_RECT.size.y * visible)), slice, Color("#b7ab91"))
+		_draw_portcullis(canvas, 1.0 - visible)
 	if debug and closed_gate != null:
 		FormationCover.draw_segment_debug(canvas, closed_gate.points)
 	if nearby:
@@ -210,6 +225,32 @@ func draw_gate(canvas: CanvasItem, font: Font, nearby: bool, debug: bool) -> voi
 		var anchor := GATE_EXIT - Vector2(40, 135)
 		canvas.draw_string_outline(font, anchor - Vector2(220, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 440, 22, 5, Color("#171916"))
 		canvas.draw_string(font, anchor - Vector2(220, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 440, 22, Color("#e7d4a6"))
+
+func _draw_portcullis(canvas: CanvasItem, raised: float) -> void:
+	var opening := door_opening.vertices
+	var bounds := door_opening.bounds
+	var left_sill := opening[0]
+	var right_sill := opening[-1]
+	var texture_height := bounds.size.y + 4.0
+	var lift := raised * texture_height
+	var contact := 1.0 - smoothstep(0.0, 0.35, raised)
+	if contact > 0.0:
+		canvas.draw_line(left_sill, right_sill, Color(0.11, 0.085, 0.07, 0.31 * contact), 4.0, true)
+	var clipped: Array[PackedVector2Array] = [opening]
+	if raised > 0.0:
+		var roof_y := bounds.position.y - texture_height
+		clipped = Geometry2D.intersect_polygons(opening, PackedVector2Array([
+			Vector2(left_sill.x - 1.0, roof_y), Vector2(right_sill.x + 1.0, roof_y),
+			right_sill + Vector2(1.0, -lift), left_sill + Vector2(-1.0, -lift),
+		]))
+	for section in clipped:
+		var uvs := PackedVector2Array()
+		for point in section:
+			var across := (point.x - bounds.position.x) / bounds.size.x
+			var sill_y := lerpf(left_sill.y, right_sill.y, across)
+			uvs.append(Vector2(lerpf(0.045, 0.955, across),
+				1.0 - (sill_y - point.y - lift) / texture_height))
+		canvas.draw_polygon(section, PackedColorArray([Color("#d5c9b5")]), uvs, PORTCULLIS)
 
 func scenery_footprint(item: Array) -> PackedVector2Array:
 	if item[1] >= Prop.UPPER_WALL:
