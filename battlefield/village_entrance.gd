@@ -12,6 +12,14 @@ const ROADSIDE_STALL := preload("res://art/environment/village_entrance/roadside
 const ROADSIDE_STALL_MASK := preload("res://art/environment/village_entrance/roadside_stall_collision.png")
 const STABLE_ART := preload("res://art/environment/village_entrance/entrance_stable.webp")
 const STABLE_MASK := preload("res://art/environment/village_entrance/entrance_stable_collision.png")
+const THATCHED_HOUSE_INDEX := 26
+const HAYSTACK_INDEX := 27
+const HAYBALE_INDEX := 28
+const ENTRANCE_REPLACEMENTS := {
+	THATCHED_HOUSE_INDEX: [preload("res://art/environment/village_entrance/entrance_thatched_house.webp"), preload("res://art/environment/village_entrance/entrance_thatched_house_collision.png"), 768],
+	HAYSTACK_INDEX: [preload("res://art/environment/village_entrance/entrance_haystack.webp"), preload("res://art/environment/village_entrance/entrance_haystack_collision.png"), 384],
+	HAYBALE_INDEX: [preload("res://art/environment/village_entrance/entrance_haybale.webp"), preload("res://art/environment/village_entrance/entrance_haybale_collision.png"), 384],
+}
 const STABLE_INDEX := 25
 const STABLE_FOOT := Vector2(760, 555)
 const STABLE_SIZE := Vector2(160, 140)
@@ -39,6 +47,8 @@ var stall_pixels: Image
 var stall_shape: PackedVector2Array
 var stable_pixels: Image
 var stable_shape: PackedVector2Array
+var replacement_shapes := {}
+var replacement_pixels := {}
 
 func setup(map: BattleStage) -> void:
 	area = map
@@ -61,10 +71,14 @@ func setup(map: BattleStage) -> void:
 	stall_shape = mask_shapes(ROADSIDE_STALL_MASK, ROADSIDE_STALL_CELL, 1, 1)[0]
 	stable_pixels = STABLE_ART.get_image()
 	stable_shape = mask_shapes(STABLE_MASK, 768, 1, 1)[0]
+	for index in ENTRANCE_REPLACEMENTS:
+		var asset: Array = ENTRANCE_REPLACEMENTS[index]
+		replacement_pixels[index] = asset[0].get_image()
+		replacement_shapes[index] = mask_shapes(asset[1], asset[2], 1, 1)[0]
 	_add_scenery([STABLE_FOOT, STABLE_INDEX, STABLE_SIZE, true])
 	# Let each doorstep open onto the existing road or yard.
 	_add_scenery([Vector2(810, 268), COTTAGE, Vector2(190, 174), true])
-	_add_scenery([Vector2(996, 575), 1, Vector2(230, 208), true])
+	_add_scenery([Vector2(996, 575), THATCHED_HOUSE_INDEX, Vector2(230, 208), true])
 	var palisade_rows := [55, 137, 219, 301, 544, 626, 708, 790]
 	for i in palisade_rows.size():
 		var part := PALISADE_A if i % 2 == 0 else PALISADE_B
@@ -75,8 +89,8 @@ func setup(map: BattleStage) -> void:
 	for item in [
 		[Vector2(735,257),4,Vector2(74,55),false],
 		[Vector2(887,270),5,Vector2(72,53),false],
-		[Vector2(1125,567),6,Vector2(92,65),false],
-		[Vector2(918,635),6,Vector2(96,68),false],
+		[Vector2(1125,567),HAYSTACK_INDEX,Vector2(92,65),false],
+		[Vector2(936,635),HAYBALE_INDEX,Vector2(96,68),false],
 		[ROADSIDE_STALL_FOOT, ROADSIDE_STALL_INDEX, ROADSIDE_STALL_SIZE, false]]:
 		_add_scenery(item)
 	scenery.sort_custom(func(a,b): return a[0].y < b[0].y)
@@ -107,7 +121,15 @@ func scenery_footprint(item: Array) -> PackedVector2Array:
 	if index != ROADSIDE_STALL_INDEX and index < STRUCTURE_BASE:
 		return super.scenery_footprint(item)
 	var rect := prop_rect(item)
-	var shape := stable_shape if index == STABLE_INDEX else (stall_shape if index == ROADSIDE_STALL_INDEX else structure_shapes[index - STRUCTURE_BASE])
+	var shape: PackedVector2Array
+	if ENTRANCE_REPLACEMENTS.has(index):
+		shape = replacement_shapes[index]
+	elif index == STABLE_INDEX:
+		shape = stable_shape
+	elif index == ROADSIDE_STALL_INDEX:
+		shape = stall_shape
+	else:
+		shape = structure_shapes[index - STRUCTURE_BASE]
 	var points := PackedVector2Array()
 	for uv in shape:
 		points.append(rect.position + uv * rect.size)
@@ -115,6 +137,9 @@ func scenery_footprint(item: Array) -> PackedVector2Array:
 
 func prop_occludes(item: Array, point: Vector2) -> bool:
 	var index: int = item[1]
+	if ENTRANCE_REPLACEMENTS.has(index):
+		var cell: int = ENTRANCE_REPLACEMENTS[index][2]
+		return OCCLUSION.occludes(point, item[0].y, prop_rect(item), replacement_pixels[index], Rect2i(0,0,cell,cell))
 	if index == STABLE_INDEX:
 		return OCCLUSION.occludes(point, item[0].y, prop_rect(item), stable_pixels, STABLE_REGION)
 	if index == ROADSIDE_STALL_INDEX:
@@ -125,6 +150,9 @@ func prop_occludes(item: Array, point: Vector2) -> bool:
 
 func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
 	var index: int = item[1]
+	if ENTRANCE_REPLACEMENTS.has(index):
+		var cell: int = ENTRANCE_REPLACEMENTS[index][2]
+		return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), replacement_pixels[index], Rect2i(0,0,cell,cell))
 	if index == STABLE_INDEX:
 		return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), stable_pixels, STABLE_REGION)
 	if index == ROADSIDE_STALL_INDEX:
@@ -135,7 +163,9 @@ func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var index: int = item[1]
-	if index == STABLE_INDEX:
+	if ENTRANCE_REPLACEMENTS.has(index):
+		canvas.draw_texture_rect(ENTRANCE_REPLACEMENTS[index][0], prop_rect(item), false, Color(1,1,1,opacity))
+	elif index == STABLE_INDEX:
 		canvas.draw_texture_rect(STABLE_ART, prop_rect(item), false, Color(1, 1, 1, opacity))
 	elif index == ROADSIDE_STALL_INDEX:
 		canvas.draw_texture_rect(ROADSIDE_STALL, prop_rect(item), false, Color(1, 1, 1, opacity))

@@ -29,3 +29,5 @@ The entrance roadside stall uses its own 768x768 sprite and collision mask in `a
 The Lord's Gate approach uses a 768x768 low-wall mask in `art/environment/lord_gate/`. The permanent gatehouse wings and movable portcullis are aligned with the opening coordinates in `battlefield/lord_gate.gd`.
 
 The entrance stable uses entrance_stable.webp and entrance_stable_collision.png (768x768) in village_entrance. The convex ground footprint treats the furnished interior as a non-walkable static prop; the roof overhang and decorative ground fringe do not block movement. Rear corners are inferred from the painting.
+
+Entrance-only replacement assets: entrance_thatched_house (768x768), entrance_haystack and entrance_haybale (384x384 each) have independent masks under village_entrance. Ground contact is inferred from painted bases and fences; loose work straw and carried bundles remain non-solid.

@@ -123,6 +123,21 @@ func _run() -> void:
 			if fades:
 				break
 		check(fades,"stable uses existing unified alpha on roof occlusion")
+	var replacement_count := 0
+	for item in entrance.scenery:
+		if not VillageEntrance.ENTRANCE_REPLACEMENTS.has(item[1]):
+			continue
+		replacement_count += 1
+		var polygon := entrance.scenery_footprint(item)
+		check(polygon.size()>=3,"replacement has independent collision footprint")
+		var center := Vector2.ZERO
+		for vertex in polygon:
+			center += vertex
+		center /= polygon.size()
+		check(Geometry2D.is_point_in_polygon(center,polygon) and arena.battle.cover.firing_obstacle(center-Vector2(100,0),center+Vector2(100,0))>=0,"replacement blocks shots at ground base")
+		check(not arena.battle.cover.clear_travel(center-Vector2(100,0),center+Vector2(100,0),0.0),"replacement blocks movement at ground base")
+	check(replacement_count==3,"one new house and two different hay props replace old entrance sprites")
+	check(VillageA.HAY_PILE.get_size()==Vector2(384,160) and VillageA.HAY_BUNDLE.get_size()==Vector2(192,108),"higher resolution straw work and cargo textures")
 	var entry_cover: FormationCover = arena.battle.cover
 	check(entry_cover.clear_travel(Vector2(460, 350), Vector2(609, 350), 18.0),
 		"main opening remains walkable at the existing width")
