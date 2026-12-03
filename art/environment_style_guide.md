@@ -7,22 +7,24 @@
 - 대상: 주택, 창고, 헛간, 작업장, 나무, 바위, 울타리, 수레, 가판대, 모루, 우물, 화덕, 건초, 농경지 및 지면 등 환경 아트.
 - 유닛과 캐릭터 애니메이션은 [유닛 아트 스타일 가이드](style_guide.md)를 따른다. 작업 도구와 환경의 접촉 및 화면 내 스케일은 두 가이드를 함께 적용한다. UI, 초상화 및 독립 전투 FX는 이 문서의 직접 적용 대상이 아니다.
 
-## 2. 필수 기준 이미지
+## 2. 승인된 기준 이미지
 
-| 기준 이미지 | 참고 목적 |
-| --- | --- |
-| [마을 A 기존 건물](environment/village_a/village_buildings.webp) | 기본 시점, 건축 재질, 지붕·벽의 입체감, 디테일 |
-| [마을 A 승인된 추가 건물](environment/village_a/village_buildings_extra.webp) | AI 완성 원화로 제작한 석조 창고, 농가, 헛간의 통일감 |
-| [마을 A 소품](environment/village_a/village_props.webp) | 소형 오브젝트의 명암, 접지, 재질 및 상대 크기 |
-| [마을 A 지면](environment/village_a/village_ground_districts.webp) | 지면 색감, 배치 및 대비 |
-| [숲길 소품](environment/forest_path/forest_props.webp), [숲길 지면](environment/forest_path/forest_ground.webp) | 자연 환경과 식생, 흙·풀·나무의 표현 |
-| [전장 콘셉트아트](concepts/magicwar_battlefield_concept.png) | 전장 전체의 배치, 밀도 및 유닛과 환경의 스케일 |
+| 용도 | 기준 이미지 | 맞춰야 할 요소 |
+| --- | --- | --- |
+| 마을 입구 주택과 소형 목조 건물 | [마을 입구 목조 주택](environment/village_entrance/entrance_structures.webp), 둘째 줄 가운데 768px 셀 | 지붕과 앞·옆 벽이 보이는 비율, 낮은 석재 기단, 주민 대비 문 크기, 절제된 장식 |
+| 마을의 건물과 작업장 | [마을 A 기존 건물](environment/village_a/village_buildings.webp), [마을 A 추가 건물](environment/village_a/village_buildings_extra.webp) | 기와·초가·목재·석재가 읽히는 명암, 지붕과 벽의 입체감, 입구와 작업 공간의 관계 |
+| 울타리·기둥·목재 난간 | [마을 입구 울타리와 끝기둥](environment/village_entrance/entrance_structures.webp), 첫째 줄 왼쪽부터 말뚝·끝기둥·난간, 둘째 줄 왼쪽은 말뚝 변형 | 무광 목재, 마모된 끝, 짧은 접촉 그림자, 기둥의 지면 접촉과 반복 구간의 이음새 |
+| 가판대와 목재·천 소품 | [마을 입구 길가 가판대](environment/village_entrance/roadside_stall.webp), [마을 A 소품](environment/village_a/village_props.webp) | 빛바랜 천과 목재의 명암, 좁은 공간에서 읽히는 실루엣, 소품과 주민의 상대 크기 |
+| 숲길·식생·자연물 | [숲길 소품](environment/forest_path/forest_props.webp), [숲길 지면](environment/forest_path/forest_ground.webp) | 식생과 바위의 명암, 흙·풀·이끼가 맞닿는 경계, 자연물의 밀도 |
+| 맵의 접지와 배치 | [마을 입구 지면](environment/village_entrance/ground.webp), [마을 A 지면](environment/village_a/village_ground_districts.webp), [전장 콘셉트아트](concepts/magicwar_battlefield_concept.png) | 길과 문턱이 이어지는 방식, 지면 위 배치와 대비, 유닛과 환경의 상대 크기 |
 
-마을 A 추가 건물의 AI 원화 교체(커밋 `7fe216c`)는 사용자에게 승인된 시각적 기준이다. 단, 해당 원화의 제한된 네이티브 해상도를 새 에셋의 해상도 기준으로 삼지는 않는다.
+마을 입구 주택·울타리·난간은 `7e738ce`, 길가 가판대는 `3e7496c`, 마을 A 추가 건물은 `7fe216c`의 실제 게임 적용본을 기준으로 삼는다. 새 원화의 해상도는 4K와 최대 줌에서 필요한 표시 크기에 맞춰 정한다.
 
-- 작업 전 현재 게임에 실제 적용된 최신 원화를 확인한다. 대상과 같은 종류의 기준 에셋을 두 개 이상 골라 생성 요청에 실제 이미지로 전달한다. 아틀라스에서 참조할 셀만 분리하는 것은 허용한다.
-- 대상 맵의 최신 인게임 화면 또는 실제 배치 합성도 확인한다. 건물은 기존 건물, 소품은 비슷한 크기·재질의 소품을 우선 비교한다.
-- 현재 적용 에셋과 승인된 스타일을 우선한다. 파일명이나 문장 설명만으로 시각적 참조를 대신하지 않는다. 참조 이미지를 생성 도구에 전달할 수 없다면 그 한계를 보고하고 승인되지 않은 대체 원화를 확정 적용하지 않는다.
+- 작업 전 대상 맵의 최신 인게임 화면과 현재 적용 원화를 확인한다. 같은 종류의 승인 원화에서 두 개 이상을 골라 생성 요청에 실제 이미지로 전달한다. 아틀라스는 필요한 셀만 분리해서 전달해도 된다.
+- 생성 요청에 기준별 역할을 적는다. 예를 들어 작은 작업장은 마을 입구 주택에서 시점과 문 크기를, 마을 A 대장간에서 목재·석재의 명암을, 현장 화면에서 바닥 접지를 참고한다.
+- 적용 전에 후보와 기준 에셋을 같은 월드 배율로 나란히 비교한다. 시점·광원·재질·해상도 체감과 주민 대비 크기를 보고, 기준과 눈에 띄게 어긋나는 부분은 다시 제작하거나 보정한다.
+- 참조 이미지를 생성 도구에 전달할 수 없거나 실제 게임 화면을 확인하지 못하면, 확인한 범위를 기록하고 시안 상태로 남긴다.
+- 이 표는 실제 게임에 적용되고 시각 검수를 마친 에셋으로 갱신한다. 교체할 때는 현재 리소스 경로, 아틀라스 셀 위치, 참고할 요소를 함께 적는다.
 
 ## 3. 시점, 비율 및 접지
 
