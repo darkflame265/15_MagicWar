@@ -78,22 +78,14 @@ static func draw_entrance(canvas: CanvasItem, melee: CivilianMelee, style: int,
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 static func profession_work_frame(style: int, clock: float, offset: float) -> int:
-	var cycle := fposmod(clock+offset,2.1 if style == 1 else 2.4)
-	if style == 1:
-		# Windup, contact, follow-through, then reset. The contact is brief.
-		if cycle < 0.82:
-			return 0
-		if cycle < 1.02:
-			return 1
-		if cycle < 1.35:
-			return 2
-		return 3
-	return mini(3,int(cycle/0.6))
+	var type := Workstation.Kind.ANVIL if style == 1 else Workstation.Kind.HAY
+	var period := Workstation.ANVIL_PERIOD if style == 1 else Workstation.HAY_PERIOD
+	return Workstation.pose_at(type,clock,offset,period)
 
 static func draw_profession_work(canvas: CanvasItem, style: int, variant: int,
-		point: Vector2, clock: float, offset: float, tint: Color) -> void:
+		point: Vector2, clock: float, offset: float, tint: Color, work_frame := -1) -> void:
 	var row := entrance_profession_row(style,variant)
-	var column := profession_work_frame(style,clock,offset)
+	var column := profession_work_frame(style,clock,offset) if work_frame < 0 else work_frame
 	canvas.draw_set_transform(point,0.0,Vector2.ONE)
 	canvas.draw_texture_rect_region(PROFESSION_WORK,WORK_BODY,
 		Rect2(Vector2(column,row)*WORK_CELL,WORK_CELL),tint)

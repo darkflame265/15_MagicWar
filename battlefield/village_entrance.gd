@@ -89,9 +89,7 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000),Color("#252b27"))
 	canvas.draw_texture_rect(ENTRANCE_GROUND,map_field,false)
-	for person in civilians:
-		if person.job == Job.STABLEHAND and person.work_target.is_finite():
-			canvas.draw_texture_rect(STRAW_GROUND,Rect2(person.work_target-Vector2(16,6),Vector2(32,13)),false)
+	draw_work_ground(canvas)
 	for shadow in contact_shadows:
 		canvas.draw_texture_rect(_contact_shadow,shadow,false,Color("#242522",0.78))
 

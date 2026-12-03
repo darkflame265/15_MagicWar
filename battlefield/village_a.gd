@@ -147,6 +147,7 @@ class Civilian:
 	var job: Job
 	var appearance_variant := 0
 	var work_target := Vector2.INF
+	var station: Workstation
 	var home: Vector2
 	var offset: float
 	var notice_at := INF
@@ -171,6 +172,10 @@ var alerted := false
 var raised := false
 var cleared_at := -INF
 var scenery: Array = []
+var workstations: Array[Workstation] = []
+const IRON_BLANK := preload("res://art/environment/village_entrance/iron_blank.webp")
+const HAY_PILE := preload("res://art/environment/village_entrance/hay_work_pile.webp")
+const HAY_BUNDLE := preload("res://art/environment/village_entrance/hay_work_bundle.webp")
 var contact_shadows: Array[Rect2] = []
 var _follow_goals := PackedVector2Array()
 var _follow_anchor := Vector2.INF
@@ -243,10 +248,22 @@ func _spawn(point: Vector2, job: Job, appearance_variant := 0) -> void:
 # It is not a navigation destination or an additional collision obstacle.
 func _spawn_worker(contact: Vector2, job: Job, variant: int, offset: Vector2) -> void:
 	_spawn(contact - offset, job, variant)
-	civilians[-1].work_target = contact
+	var person := civilians[-1]
+	person.work_target = contact
+	var station := Workstation.new()
+	var kind := Workstation.Kind.ANVIL if job == Job.SMITH else Workstation.Kind.HAY
+	var object_point := contact
+	if kind == Workstation.Kind.ANVIL:
+		for item in scenery:
+			if not item[3] and item[1] == 2 and prop_rect(item).has_point(contact):
+				object_point = item[0]
+				break
+	station.configure(kind,object_point,person.home,contact,person.body.get_instance_id(),person.offset)
+	person.station = station
+	workstations.append(station)
 
 func work_ready(person: Civilian, point: Vector2) -> bool:
-	return person.work_target.is_finite() and person.state == State.WORK \
+	return person.station != null and not area.combat_started and person.state == State.WORK \
 		and point.distance_squared_to(person.home) <= 4.0 \
 		and person.body.active and person.body.hp > 0.0 \
 		and area.battle.clock >= maxf(person.body.stun_until,person.body.blink_until) \
@@ -263,15 +280,27 @@ func advance_preparation(delta: float, player: Vector2) -> void:
 	_follow_party(_living_allies(), player, delta)
 	for person in civilians:
 		var unit := person.body
-		if unit.hp <= 0.0:
+		if unit.hp <= 0.0 or not unit.active or battle.clock < maxf(unit.stun_until,unit.blink_until):
+			unit.velocity = Vector2.ZERO
+			if person.station != null:
+				person.station.stop(battle.clock)
 			continue
 		unit.previous = unit.position
 		_advance_idle(person,delta)
+		if person.station != null:
+			person.station.advance(battle.clock,work_ready(person,unit.position))
+
+func stop_workstations() -> void:
+	for station in workstations:
+		station.stop(area.battle.clock)
 
 func _advance_idle(person: Civilian, delta: float) -> void:
 	var unit := person.body
 	var clock := area.battle.clock + person.offset
-	if person.work_target.is_finite():
+	if person.station != null:
+		if area.combat_started:
+			unit.velocity = Vector2.ZERO
+			return
 		if unit.position.distance_squared_to(person.home) > 1.0:
 			_move(unit,person.home,48.0,delta)
 		else:
@@ -310,6 +339,8 @@ func _living_allies() -> Array[BattalionBattle.Soldier]:
 func advance(player: Vector2, delta: float) -> float:
 	var battle := area.battle
 	var allies := _living_allies()
+	if area.combat_started:
+		stop_workstations()
 	if raised or not alerted:
 		_follow_party(allies, player, delta)
 		if raised:
@@ -633,6 +664,23 @@ func raise_party(player: Vector2) -> Vector2:
 	cleared_at = battle.clock
 	return player
 
+func draw_work_ground(canvas: CanvasItem) -> void:
+	for station in workstations:
+		if station.kind != Workstation.Kind.HAY:
+			continue
+		var size := Vector2(35,14)
+		if station.carrying:
+			size *= 0.90
+		var age := station.effect_age(area.battle.clock)
+		if age >= 0.0 and age < 0.20:
+			var pressure := sin(PI*age/0.20)*0.12
+			size *= Vector2(1.0+pressure,1.0-pressure)
+		canvas.draw_texture_rect(HAY_PILE,Rect2(station.position+Vector2(-size.x*0.5,7-size.y),size),false)
+		if station.deposited:
+			canvas.draw_texture_rect(HAY_BUNDLE,Rect2(station.position+Vector2(4,-3),Vector2(13,7)),false)
+		if station.dropped_at.is_finite():
+			canvas.draw_texture_rect(HAY_BUNDLE,Rect2(station.dropped_at-Vector2(6,3),Vector2(12,7)),false)
+
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000), Color("#252b27"))
 	canvas.draw_texture_rect(GROUND, map_field, false)
@@ -658,6 +706,13 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var cell := Vector2(640, 640) if building else Vector2(256, 256)
 	var source := Rect2(Vector2(index % (3 if building else 4), floori(float(index) / (3.0 if building else 4.0))) * cell, cell)
 	canvas.draw_texture_rect_region(BUILDINGS if building else PROPS, prop_rect(item), source, Color(1.0, 1.0, 1.0, opacity))
+	if not building and index == 2:
+		for station in workstations:
+			if station.kind == Workstation.Kind.ANVIL and station.position == foot:
+				var age := station.effect_age(area.battle.clock)
+				var bounce := sin(age*60.0)*0.5*(1.0-age/0.16) if age >= 0.0 and age < 0.16 else 0.0
+				canvas.draw_texture_rect(IRON_BLANK,Rect2(station.contact_point-Vector2(4,3)+Vector2(0,bounce),Vector2(9,4.5)),false,Color(1,1,1,opacity))
+				station.draw_impact(canvas,area.battle.clock,opacity)
 	if building and index == 2:
 		var t := area.battle.clock
 		for i in 3:
@@ -681,7 +736,7 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 		var column := kind * 2 + int(facing.y < -0.24)
 		var atlas := ATLAS
 		var cell := CELL
-		if not noticed and person.job in [Job.FARMER, Job.CARPENTER, Job.PORTER, Job.MERCHANT, Job.STONEMASON]:
+		if not area.combat_started and not noticed and person.job in [Job.FARMER, Job.CARPENTER, Job.PORTER, Job.MERCHANT, Job.STONEMASON]:
 			atlas = WORK
 			cell = WORK_CELL
 			row = 4 if person.job == Job.MERCHANT else (1 if person.job in [Job.SMITH, Job.CARPENTER, Job.STONEMASON] else 0)
@@ -700,7 +755,12 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 			var style := 1 if custom_smith else int(person.job)-int(Job.GATEKEEPER)
 			var variant := person.appearance_variant-1 if custom_smith else person.appearance_variant
 			if work_ready(person,point) and person.melee.pose(clock) < 0:
-				CivilianPose.draw_profession_work(canvas,style,variant,point,clock,person.offset,tint)
+				CivilianPose.draw_profession_work(canvas,style,variant,point,clock,person.offset,tint,person.station.frame(clock))
+				if person.station.carrying:
+					var cargo := person.station.cargo_point(clock) + point - person.home
+					canvas.draw_texture_rect(HAY_BUNDLE,Rect2(cargo-Vector2(6,5),Vector2(12,7)),false)
+				if person.station.kind == Workstation.Kind.HAY:
+					person.station.draw_impact(canvas,clock)
 			else:
 				CivilianPose.draw_entrance(canvas,person.melee,style,
 					point,facing,clock,person.offset,moving,false,person.state == State.SHELTER,tint,variant)

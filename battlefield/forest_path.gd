@@ -41,6 +41,7 @@ var alerted := false
 var recruited := false
 var recruited_at := -INF
 var tree_hit_at := -INF
+var tree_station: Workstation
 
 static func at_gateway(point: Vector2) -> bool:
 	return point.distance_squared_to(GATEWAY) <= 120.0 ** 2
@@ -64,10 +65,17 @@ func deploy_travelers(battle: BattalionBattle) -> void:
 		traveler.body = battle.spawn_traveler(traveler.station)
 		traveler.body.attack_direction = Vector2.LEFT if traveler.trade == Trade.MERCHANT else Vector2.RIGHT
 		travelers.append(traveler)
+		if traveler.trade == Trade.WOODCUTTER:
+			tree_station = Workstation.new()
+			tree_station.configure(Workstation.Kind.TREE,CHOP_POINT,traveler.station,CHOP_POINT,traveler.body.get_instance_id(),traveler.work_offset)
+			tree_station.period = _work_period(traveler.trade)
+			tree_station.impact_phase = WORK_IMPACT_PHASE
 
 func advance_preparation(battle: BattalionBattle, delta: float) -> void:
 	for traveler in travelers:
-		if traveler.body.hp <= 0.0:
+		if traveler.body.hp <= 0.0 or not traveler.body.active or battle.clock < maxf(traveler.body.stun_until,traveler.body.blink_until):
+			if traveler.trade == Trade.WOODCUTTER and tree_station != null:
+				tree_station.stop(battle.clock)
 			continue
 		traveler.body.previous = traveler.body.position
 		_work(battle, traveler, delta)
@@ -90,7 +98,9 @@ func advance(battle: BattalionBattle, player: Vector2, delta: float) -> float:
 			traveler.melee.cancel()
 			continue
 		if battle.clock < traveler.notice_at:
-			_work(battle, traveler, delta)
+			unit.velocity = Vector2.ZERO
+			if area == null or not area.combat_started:
+				_work(battle, traveler, delta)
 			continue
 		if battle.clock - traveler.notice_at < NOTICE_HOLD:
 			unit.velocity = Vector2.ZERO
@@ -152,10 +162,16 @@ func _work(battle: BattalionBattle, traveler: Traveler, delta: float) -> void:
 	unit.velocity = Vector2.ZERO
 	if traveler.trade == Trade.MERCHANT:
 		return
-	var elapsed := battle.clock + traveler.work_offset
+	if traveler.trade == Trade.WOODCUTTER and tree_station != null:
+		var before := tree_station.impact_count
+		tree_station.advance(battle.clock,true)
+		if tree_station.impact_count != before:
+			traveler.work_hit_at = battle.clock
+			tree_hit_at = battle.clock
+		return
 	var period := _work_period(traveler.trade)
-	var index := floori(elapsed / period)
-	var phase := fposmod(elapsed, period) / period
+	var index := Workstation.cycle_at(battle.clock,traveler.work_offset,period)
+	var phase := Workstation.phase_at(battle.clock,traveler.work_offset,period)
 	if phase >= WORK_IMPACT_PHASE and phase < WORK_IMPACT_PHASE + 0.15 and traveler.work_cycle != index:
 		traveler.work_cycle = index
 		traveler.work_hit_at = battle.clock
@@ -165,7 +181,13 @@ func _work(battle: BattalionBattle, traveler: Traveler, delta: float) -> void:
 static func _work_period(trade: Trade) -> float:
 	return 1.78 if trade == Trade.PORTER else 2.12
 
+func stop_workstations() -> void:
+	if tree_station != null:
+		tree_station.stop(area.battle.clock)
+
 func tree_sway(clock: float) -> float:
+	if (area != null and area.combat_started) or (tree_station != null and not tree_station.active):
+		return 0.0
 	var age := clock - tree_hit_at
 	if age < 0.0 or age >= 0.44:
 		return 0.0
@@ -239,20 +261,22 @@ func draw_party(canvas: CanvasItem, clock: float, fraction: float, back: float, 
 			if notice_age >= 0.0 and notice_age < NOTICE_DURATION:
 				_draw_notice(canvas, point, notice_age)
 			continue
-		_draw_work_contact(canvas, traveler, clock)
+		var working := not noticed and (area == null or not area.combat_started) and unit.active and clock >= maxf(unit.stun_until,unit.blink_until)
+		if working:
+			_draw_work_contact(canvas, traveler, clock)
 		var row := 0
 		if unit.velocity.length_squared() > 12.0 ** 2:
 			row = 1 + int(sin(clock * 11.0 + traveler.work_offset) < 0.0)
 		var column := int(traveler.trade) * 2 + int(facing.y < -0.24)
 		var atlas := ATLAS
 		var cell := CELL
-		if not noticed and traveler.trade == Trade.MERCHANT:
+		if working and traveler.trade == Trade.MERCHANT:
 			atlas = WORK_ATLAS
 			cell = WORK_CELL
 			row = 4
 			var phase := fposmod(clock, 3.1) / 3.1
 			column = 0 if phase < 0.29 else (1 if phase < 0.61 else 2)
-		elif not noticed and traveler.trade in [Trade.PORTER, Trade.WOODCUTTER]:
+		elif working and traveler.trade in [Trade.PORTER, Trade.WOODCUTTER]:
 			atlas = WORK_ATLAS
 			cell = WORK_CELL
 			row = int(traveler.trade == Trade.WOODCUTTER)

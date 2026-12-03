@@ -81,12 +81,12 @@ def stable(row,phase):
     im=stable_body(row,phase)
     # A scoop, a low lift, a forward deposit, and the return stroke.
     grips=[(108,117),(114,112),(114,112),(108,117)] if row==2 else [(107,115),(110,115),(114,115),(108,115)]
-    tips=[(187,161),(170,133),(199,144),(190,158)]
+    tips=[(187,161),(204,120),(211,144),(190,158)]
     grip=grips[phase];tip=tips[phase]
     layer=Image.new('RGBA',im.size);d=ImageDraw.Draw(layer)
     # Straw moves visibly with the fork during the lift, and is laid down
     # at the right of its starting point. Keep the amount small.
-    straw(d,[(180,165),(164,137),(195,150),(200,166)][phase],42+row,19,8)
+    # Hay is rendered as a separate workstation-owned bundle at runtime.
     fork(d,grip,tip)
     im.alpha_composite(layer)
     # Recover real hand pixels instead of painting a new skin color.

@@ -22,6 +22,10 @@ const BLINK_CAMERA_TIME := 0.10
 const BLINK_CAMERA_DISTANCE := 180.0
 const HUD_MARGIN := 22.0
 const HUD_CLEAR_NOTICE_TIME := 3.5
+const WORK_SOUNDS := [
+	preload("res://art/audio/work/wood.wav"),
+	preload("res://art/audio/work/anvil.wav"),
+	preload("res://art/audio/work/hay.wav")]
 
 
 var barriers := BarrierSystem.new()
@@ -211,6 +215,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_inspected_target = null
 	_cancel_focus()
 	counter_feedback.stop()
+	_stop_work_audio()
 	stress = use_stress
 	camp = BaseCamp.new() if start_in_camp else null
 	_camp_scenery.visible = camp != null
@@ -712,6 +717,12 @@ func _entry_preparing() -> bool:
 func _begin_entry_combat() -> void:
 	if _entry_preparing():
 		_entry_map().begin_combat(bodies[0])
+		if forest_start:
+			forest.stop_workstations()
+			_chopping_tree.rotation = 0.0
+		elif _village_active:
+			village.stop_workstations()
+		_stop_work_audio()
 
 func _check_entry_boundary() -> void:
 	if _entry_preparing() and not _entry_map().entry_safe_zone.has_point(bodies[0]):
@@ -1143,6 +1154,7 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
+	_stop_work_audio()
 	_camp_scenery.visible = camp != null
 	_forest_scenery.visible = forest_start and camp == null
 	_altar_gate.present(_forest_scenery.visible)
@@ -1563,6 +1575,33 @@ func _play_impact_feedback() -> void:
 	elif ordinary:
 		counter_feedback.light()
 
+func _stop_work_audio() -> void:
+	for child in get_children():
+		if child.is_in_group("work_audio"):
+			child.stop()
+			child.queue_free()
+
+func _play_work_sounds() -> void:
+	var stations: Array[Workstation] = []
+	if forest_start and forest.tree_station != null:
+		stations.append(forest.tree_station)
+	elif _village_active:
+		stations = village.workstations
+	for station in stations:
+		if not station.take_sound():
+			continue
+		if DisplayServer.get_name() == "headless" or camera.get_screen_center_position().distance_squared_to(station.contact_point) > 1000.0 ** 2:
+			continue
+		var sound := AudioStreamPlayer2D.new()
+		sound.stream = WORK_SOUNDS[station.kind]
+		sound.position = station.contact_point
+		sound.volume_db = -18.0
+		sound.max_distance = 1000.0
+		sound.add_to_group("work_audio")
+		add_child(sound)
+		sound.finished.connect(sound.queue_free)
+		sound.play()
+
 func _advance_battle(delta: float) -> void:
 	_check_entry_boundary()
 	if _entry_preparing():
@@ -1574,6 +1613,7 @@ func _advance_battle(delta: float) -> void:
 			_chopping_tree.rotation = forest.tree_sway(battle.clock)
 		elif _village_active:
 			village.advance_preparation(delta, bodies[0])
+		_play_work_sounds()
 		battle.collect_bodies(bodies[0])
 		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
 		return
