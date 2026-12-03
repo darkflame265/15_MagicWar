@@ -10,23 +10,33 @@ const WALL_X := 1376.0
 const PASSAGE_TOP := 407.0
 const PASSAGE_BOTTOM := 555.0
 const OPEN_TIME := 0.65
-const APPROACH_GROUND := preload("res://art/environment/lord_gate/approach_ground.webp")
+const APPROACH_GROUND := preload("res://art/environment/lord_gate/approach_road.webp")
 const GATEHOUSE := preload("res://art/environment/lord_gate/gatehouse.webp")
 const PORTCULLIS := preload("res://art/environment/lord_gate/portcullis.webp")
 const COURTYARD := preload("res://art/environment/lord_gate/courtyard.webp")
 const LOW_WALL := preload("res://art/environment/lord_gate/low_wall.webp")
 const LOW_WALL_MASK := preload("res://art/environment/lord_gate/low_wall_collision.png")
+const GUARD_POST_MASK := preload("res://art/environment/lord_gate/guard_post_collision.png")
+const SCENERY_TEXTURES := [
+	LOW_WALL,
+	preload("res://art/environment/lord_gate/guard_post.webp"),
+	preload("res://art/environment/lord_gate/guard_supplies.webp"),
+]
+enum Prop { LOW_WALL, GUARD_POST, SUPPLIES }
 const LOW_WALL_CELL := 768
-const LOW_WALL_REGION := Rect2i(0, 0, LOW_WALL_CELL, LOW_WALL_CELL)
+const GUARD_POST_MASK_CELL := 256
 const GATEHOUSE_RECT := Rect2(1045, -119, 554, 1102)
 const DOOR_RECT := Rect2(1353, 378, 83, 89)
 const COVER_POSTS := [Vector2(724, 324), Vector2(761, 661)]
+const LANTERNS := [Vector2(1362, 320), Vector2(1362, 683)]
+const GATE_LIGHT := Color("#ffc578")
 
 var inside := false
 var closed_gate: BarrierSystem.Wall
 var opening_at := INF
-var wall_pixels: Image
-var wall_footprint: PackedVector2Array
+var scenery_pixels: Array[Image] = []
+var footprints: Array[PackedVector2Array] = []
+var light_falloff: GradientTexture2D
 
 func _init(interior := false) -> void:
 	inside = interior
@@ -44,10 +54,27 @@ func setup(map: BattleStage) -> void:
 	if inside:
 		area.cleared = true
 		return
-	wall_pixels = LOW_WALL.get_image()
-	wall_footprint = mask_shapes(LOW_WALL_MASK, LOW_WALL_CELL, 1, 1)[0]
+	for texture: Texture2D in SCENERY_TEXTURES:
+		scenery_pixels.append(texture.get_image())
+	footprints = [
+		mask_shapes(LOW_WALL_MASK, LOW_WALL_CELL, 1, 1)[0],
+		mask_shapes(GUARD_POST_MASK, GUARD_POST_MASK_CELL, 1, 1)[0],
+		PackedVector2Array(),
+	]
+	light_falloff = GradientTexture2D.new()
+	light_falloff.gradient = Gradient.new()
+	light_falloff.gradient.set_color(0, Color.WHITE)
+	light_falloff.gradient.set_color(1, Color(1, 1, 1, 0))
+	light_falloff.fill = GradientTexture2D.FILL_RADIAL
+	light_falloff.fill_from = Vector2(0.5, 0.5)
+	light_falloff.fill_to = Vector2(0.5, 0.0)
+
 	for post: Vector2 in COVER_POSTS:
-		_add_scenery([post, 0, Vector2(174, 53), false])
+		_add_scenery([post, Prop.LOW_WALL, Vector2(174, 53), false])
+	var post_size := Vector2(SCENERY_TEXTURES[Prop.GUARD_POST].get_size())
+	_add_scenery([Vector2(890, 246), Prop.GUARD_POST, post_size * (132.0 / post_size.x), true])
+	_add_scenery([Vector2(1250, 740), Prop.SUPPLIES, Vector2(96, 83), false])
+	scenery.sort_custom(func(a, b): return a[0].y < b[0].y)
 	battle.cover.add_footprint(_rectangle(Rect2(WALL_X, -32.0, 67.0, PASSAGE_TOP + 32.0)))
 	battle.cover.add_footprint(_rectangle(Rect2(WALL_X, PASSAGE_BOTTOM, 67.0, map_field.end.y - PASSAGE_BOTTOM + 32.0)))
 	closed_gate = area.barriers.add_ruin(Vector2(WALL_X, PASSAGE_TOP), Vector2(WALL_X, PASSAGE_BOTTOM))
@@ -111,7 +138,15 @@ func draw_gate(canvas: CanvasItem, font: Font, nearby: bool) -> void:
 	if inside:
 		return
 	canvas.draw_texture_rect(GATEHOUSE, GATEHOUSE_RECT, false)
-	var visible := 1.0 - smoothstep(0.0, OPEN_TIME, area.barriers.clock - opening_at)
+	for lantern: Vector2 in LANTERNS:
+		canvas.draw_texture_rect(light_falloff, Rect2(lantern - Vector2(22, 24), Vector2(44, 48)),
+			false, Color(GATE_LIGHT, 0.38))
+	var elapsed := area.barriers.clock - opening_at
+	var visible := 1.0 - smoothstep(0.0, OPEN_TIME, elapsed)
+	if elapsed > 0.0 and elapsed < OPEN_TIME + 0.7:
+		var glow := (1.0 - visible) * (1.0 - smoothstep(OPEN_TIME, OPEN_TIME + 0.7, elapsed))
+		canvas.draw_texture_rect(light_falloff, Rect2(1295, 407, 137, 68),
+			false, Color(GATE_LIGHT, glow * 0.52))
 	if visible > 0.001:
 		var size := Vector2(PORTCULLIS.get_size())
 		var slice := Rect2(0, size.y * (1.0 - visible), size.x, size.y * visible)
@@ -125,15 +160,17 @@ func draw_gate(canvas: CanvasItem, font: Font, nearby: bool) -> void:
 func scenery_footprint(item: Array) -> PackedVector2Array:
 	var rect := prop_rect(item)
 	var footprint := PackedVector2Array()
-	for uv in wall_footprint:
+	for uv in footprints[item[1]]:
 		footprint.append(rect.position + uv * rect.size)
 	return footprint
 
 func prop_occludes(item: Array, point: Vector2) -> bool:
-	return OCCLUSION.occludes(point, item[0].y, prop_rect(item), wall_pixels, LOW_WALL_REGION)
+	var pixels := scenery_pixels[item[1]]
+	return OCCLUSION.occludes(point, item[0].y, prop_rect(item), pixels, Rect2i(Vector2i.ZERO, pixels.get_size()))
 
 func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
-	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), wall_pixels, LOW_WALL_REGION)
+	var pixels := scenery_pixels[item[1]]
+	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), pixels, Rect2i(Vector2i.ZERO, pixels.get_size()))
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
-	canvas.draw_texture_rect(LOW_WALL, prop_rect(item), false, Color(1, 1, 1, opacity))
+	canvas.draw_texture_rect(SCENERY_TEXTURES[item[1]], prop_rect(item), false, Color(1, 1, 1, opacity))

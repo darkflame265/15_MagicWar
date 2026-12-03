@@ -342,6 +342,20 @@ func _test_lord_gate(gate: LordGate) -> void:
 	var near := LordGate.GATE_EXIT
 	var far := Vector2(1474, near.y)
 	var cover := gate.area.battle.cover
+	var guard_post: Array = gate.scenery[0]
+	var supplies: Array = gate.scenery[-1]
+	check(guard_post[1] == LordGate.Prop.GUARD_POST and gate.scenery_footprint(guard_post).size() >= 3
+		and not cover.clear_travel(Vector2(790, 247), Vector2(985, 247), 18.0),
+		"guard post blocks travel at its foundation")
+	check(supplies[1] == LordGate.Prop.SUPPLIES and gate.scenery_footprint(supplies).is_empty()
+		and cover.clear_travel(Vector2(1160, 740), Vector2(1330, 740), 18.0)
+		and cover.firing_obstacle(Vector2(1160, 740), Vector2(1330, 740)) < 0,
+		"decorative supplies do not block bodies or projectiles")
+	check(cover.clear_travel(Vector2(610, 480), near, 18.0)
+		and cover.clear_travel(Vector2(610, 367), Vector2(1250, 367), 18.0)
+		and cover.clear_travel(Vector2(610, 610), Vector2(1250, 610), 18.0)
+		and cover.firing_obstacle(Vector2(610, 480), near) < 0,
+		"new scenery leaves the center and both side routes open")
 	check(not cover.clear_travel(near, far, 18.0) and cover.firing_obstacle(near, far) >= 0,
 		"the closed gate blocks bodies and projectiles")
 	check(not arena._try_blink(far), "blink cannot skip the closed gate")
