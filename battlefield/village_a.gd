@@ -189,6 +189,10 @@ var daily_life: Array[CivilianLife] = []
 const BENCH_INDEX := 11
 const BENCH := preload("res://art/environment/village_a/bench.webp")
 const BASKET := preload("res://art/environment/village_a/basket.webp")
+const WELL_REAR := preload("res://art/environment/village_a/well_rear.webp")
+const WELL_FRONT := preload("res://art/environment/village_a/well_front.webp")
+const ROPE_DARK := Color("#59462e")
+const ROPE_LIGHT := Color("#ab8c5a")
 const BUCKET_EMPTY := preload("res://art/environment/village_a/bucket_empty.webp")
 const BUCKET_FULL := preload("res://art/environment/village_a/bucket_full.webp")
 var bench_pixels: Image
@@ -248,8 +252,12 @@ func setup(map: BattleStage) -> void:
 			merchants.append(person)
 	_assign_life(CivilianLife.Kind.TRADE,[merchants[0],shopper],Vector2(833,472))
 	_assign_life(CivilianLife.Kind.STOCK,[merchants[1]],Vector2(1100,482))
-	_spawn(Vector2(914,477),Job.WATER_CARRIER)
-	_assign_life(CivilianLife.Kind.WELL,[civilians[-1]],Vector2(938,450))
+	_spawn(Vector2(919,459),Job.WATER_CARRIER)
+	_assign_life(CivilianLife.Kind.WELL,[civilians[-1]],Vector2(962,477))
+	for item in scenery:
+		if not item[3] and item[1] == 0:
+			daily_life[-1].configure_well(prop_rect(item))
+			break
 	# Four additional noncombatants require four additional shelter slots.
 	shelter_centers.append_array([Vector2(1190,630),Vector2(1090,760)])
 	shelter_owners.resize(shelter_centers.size()*2)
@@ -750,9 +758,6 @@ func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000), Color("#252b27"))
 	canvas.draw_texture_rect(GROUND, map_field, false)
 	for routine in daily_life:
-		if routine.kind == CivilianLife.Kind.WELL and routine.dropped_at.is_finite():
-			canvas.draw_texture_rect(BUCKET_FULL if routine.bucket_full else BUCKET_EMPTY,Rect2(routine.dropped_at-Vector2(6,7),Vector2(12,13)),false)
-	for routine in daily_life:
 		if routine.basket_dropped_at.is_finite():
 			canvas.draw_texture_rect(BASKET,Rect2(routine.basket_dropped_at-Vector2(7,6),Vector2(14,12)),false)
 	for shadow in contact_shadows:
@@ -777,6 +782,11 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	if not building and index == BENCH_INDEX:
 		canvas.draw_texture_rect(BENCH,prop_rect(item),false,Color(1,1,1,opacity))
 		return
+	if not building and index == 0:
+		for routine in daily_life:
+			if routine.kind == CivilianLife.Kind.WELL and routine.well_rect == prop_rect(item):
+				draw_well(canvas,routine,opacity)
+				return
 	var cell := Vector2(640, 640) if building else Vector2(256, 256)
 	var source := Rect2(Vector2(index % (3 if building else 4), floori(float(index) / (3.0 if building else 4.0))) * cell, cell)
 	canvas.draw_texture_rect_region(BUILDINGS if building else PROPS, prop_rect(item), source, Color(1.0, 1.0, 1.0, opacity))
@@ -787,21 +797,28 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 				var bounce := sin(age*60.0)*0.5*(1.0-age/0.16) if age >= 0.0 and age < 0.16 else 0.0
 				canvas.draw_texture_rect(IRON_BLANK,Rect2(station.contact_point-Vector2(4,3)+Vector2(0,bounce),Vector2(9,4.5)),false,Color(1,1,1,opacity))
 				station.draw_impact(canvas,area.battle.clock,opacity)
-	if not building and index == 0:
-		for routine in daily_life:
-			if routine.kind != CivilianLife.Kind.WELL or not routine.active:
-				continue
-			if routine.anchor.distance_to(foot) > 60.0:
-				continue
-			var p := routine.bucket_point()
-			if routine.phase >= 0.20 and routine.phase < 0.80:
-				canvas.draw_line(routine.anchor+Vector2(0,-21),p,Color(0.64,0.48,0.29,opacity),1.0,true)
-			canvas.draw_texture_rect(BUCKET_FULL if routine.bucket_full else BUCKET_EMPTY,Rect2(p-Vector2(6,7),Vector2(12,13)),false,Color(1,1,1,opacity))
 	if building and index == 2:
 		var t := area.battle.clock
 		for i in 3:
 			var age := fposmod(t * 0.7 + i * 0.33, 1.0)
 			canvas.draw_circle(foot + Vector2(49 + age * 12.0, -size.y * 0.78 - age * 44.0), 5.0 + age * 9.0, Color(0.45, 0.45, 0.42, 0.18 * (1.0 - age) * opacity))
+
+static func draw_rope(canvas: CanvasItem, a: Vector2, b: Vector2, opacity := 1.0) -> void:
+	canvas.draw_line(a,b,Color(ROPE_DARK,opacity),1.8,true)
+	canvas.draw_line(a,b,Color(ROPE_LIGHT,opacity),0.8,true)
+
+func draw_well(canvas: CanvasItem, routine: CivilianLife, opacity: float) -> void:
+	var rect := routine.well_rect
+	var tint := Color(1,1,1,opacity)
+	canvas.draw_texture_rect(WELL_REAR,rect,false,tint)
+	draw_rope(canvas,routine.pulley_point(),routine.bucket_rope_end(),opacity)
+	if routine.bucket_visible():
+		var grip := routine.bucket_point()
+		# The bucket art's handle starts at y=2 of its 96px source cell.
+		canvas.draw_texture_rect(BUCKET_FULL if routine.bucket_full else BUCKET_EMPTY,
+			Rect2(grip-Vector2(5.0,0.25),Vector2(10,12)),false,tint)
+	# The original front stonework is in front of the suspended bucket.
+	canvas.draw_texture_rect(WELL_FRONT,rect,false,tint)
 
 func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float) -> void:
 	var clock := area.battle.clock
@@ -836,23 +853,22 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
 		if person.job >= Job.ELDER:
 			var life_pose := person.life.pose(unit) if person.life != null and not area.combat_started else -1
-			CivilianPose.draw_resident(canvas,int(person.job)-int(Job.ELDER),point,facing,clock,person.offset,moving,person.state == State.SHELTER,tint,life_pose)
-			if person.job == Job.SHOPPER and life_pose >= 0:
-				var carry := point + Vector2(-10 if facing.x >= 0.0 else 10,2)
-				canvas.draw_texture_rect(BASKET,Rect2(carry-Vector2(7,6),Vector2(14,12)),false)
-				if person.life.transferred:
-					canvas.draw_circle(carry+Vector2(-2,-3),2.1,Color("#a85a35"))
-					canvas.draw_circle(carry+Vector2(2,-3),1.8,Color("#d2ac58"))
+			var living := person.life != null and person.life.active and not area.combat_started
+			if living and person.job == Job.WATER_CARRIER:
+				var grips := person.life.well_hand_points(point)
+				draw_rope(canvas,person.life.pulley_point(),grips[1])
+				draw_rope(canvas,grips[1],grips[0])
+				draw_rope(canvas,grips[0],grips[0]+Vector2(-2,6))
+				CivilianPose.draw_well_worker(canvas,point,person.life.well_frame(),tint)
+			elif living and person.job == Job.SHOPPER:
+				CivilianPose.draw_shopper_basket(canvas,point,facing,tint)
+			else:
+				CivilianPose.draw_resident(canvas,int(person.job)-int(Job.ELDER),point,facing,clock,person.offset,moving,person.state == State.SHELTER,tint,life_pose)
 			if noticed and clock-person.notice_at < 0.55:
 				ForestPath._draw_notice(canvas,point,clock-person.notice_at)
 			continue
 		if person.job == Job.MERCHANT and person.life != null and person.life.active and not area.combat_started:
 			CivilianPose.draw_merchant_gesture(canvas,point,facing,person.life.gesture_frame(),tint)
-			if person.life.phase >= 0.30 and person.life.phase < 0.72:
-				var goods := person.life.goods_point()
-				canvas.draw_circle(goods,2.6,Color("#633b26"))
-				canvas.draw_circle(goods+Vector2(0,-0.5),2.0,Color("#b96c38"))
-				canvas.draw_line(goods+Vector2(0,-2),goods+Vector2(1,-3),Color("#77824e"),1.0,true)
 			continue
 		var custom_smith := person.job == Job.SMITH and person.appearance_variant > 0
 		if custom_smith or person.job >= Job.GATEKEEPER:

@@ -2,6 +2,12 @@ class_name CivilianPose
 extends RefCounted
 
 const MERCHANT_GESTURE := preload("res://art/environment/village_a/merchant_gesture.webp")
+const WELL_WORKER := preload("res://art/environment/village_a/well_worker.webp")
+const SHOPPER_BASKET := preload("res://art/environment/village_a/shopper_basket.webp")
+const WELL_HANDS := [
+	[Vector2(86.927,107.799),Vector2(142.651,94.707)],
+	[Vector2(93.993,103.477),Vector2(144.886,85.973)],
+	[Vector2(99.215,97.686),Vector2(144.0,77.0)]]
 const RESIDENTS := preload("res://art/environment/village_a/residents.webp")
 const ATLAS := preload("res://art/environment/forest_path/civilian_attack.webp")
 const CELL := Vector2(192, 192)
@@ -106,4 +112,18 @@ static func draw_resident(canvas: CanvasItem, style: int, point: Vector2, facing
 static func draw_merchant_gesture(canvas: CanvasItem, point: Vector2, facing: Vector2, frame: int, tint: Color) -> void:
 	canvas.draw_set_transform(point,0.0,Vector2(-1.0 if facing.x < 0.0 else 1.0,1.0))
 	canvas.draw_texture_rect_region(MERCHANT_GESTURE,BODY,Rect2(Vector2(frame,int(facing.y < -0.24))*CELL,CELL),tint)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+static func well_hand_points(point: Vector2, frame: int) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	for pixel in WELL_HANDS[clampi(frame,0,2)]:
+		result.append(SpriteSocket.world(point,pixel,CELL,BODY))
+	return result
+
+static func draw_well_worker(canvas: CanvasItem, point: Vector2, frame: int, tint: Color) -> void:
+	canvas.draw_texture_rect_region(WELL_WORKER,Rect2(point+BODY.position,BODY.size),Rect2(Vector2(frame,0)*CELL,CELL),tint)
+
+static func draw_shopper_basket(canvas: CanvasItem, point: Vector2, facing: Vector2, tint: Color) -> void:
+	canvas.draw_set_transform(point,0.0,Vector2(-1.0 if facing.x < 0.0 else 1.0,1.0))
+	canvas.draw_texture_rect(SHOPPER_BASKET,BODY,false,tint)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)

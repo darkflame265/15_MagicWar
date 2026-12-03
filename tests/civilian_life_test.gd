@@ -42,21 +42,56 @@ func _run() -> void:
 	check(rest.active and rest.pose(rest.participants[0])==6,"elder rests beside elder woman")
 	check(rest.participants[0].position==rest.positions[0] and rest.participants[1].position==rest.positions[1],"rest participants stay stationary")
 	check(rest.participants[0].attack_direction.dot(rest.participants[1].attack_direction)<-0.99,"elderly villagers face each other")
-	check(trade.active and trade.cycle_count>=1 and trade.conversation.active,"market trade completes visual exchange")
-	check(stock.active and stock.cycle_count>=1,"merchant stock cycle completes")
+	check(trade.active and trade.cycle_count==0 and trade.conversation.active and trade.gesture_frame()==0,"merchant talks without simulated goods transfer")
+	check(stock.active and stock.cycle_count==0 and stock.gesture_frame()==0,"merchant inspects counter without floating goods")
 	check(well.active and well.cycle_count>=1 and well.bucket_point().is_finite(),"well bucket cycle completes")
+	var atlas := CivilianPose.WELL_WORKER.get_image()
+	var contact_ok := true
+	var frames := {}
+	var visible := false
+	var hidden := false
+	var aligned := true
+	var last_time := well.started_at + 7.0
+	for i in range(141):
+		well.advance(last_time + i*0.05,true)
+		var frame := well.well_frame()
+		frames[frame]=true
+		var hands := well.well_hand_points(well.positions[0])
+		for h in 2:
+			var pixel: Vector2 = CivilianPose.WELL_HANDS[frame][h]
+			var actual := atlas.get_pixelv(Vector2i(pixel.round())+Vector2i(frame*192,0))
+			contact_ok = contact_ok and actual.a>0.6 and hands[h].is_equal_approx(well.positions[0]+CivilianPose.BODY.position+pixel*0.25)
+		aligned = aligned and is_equal_approx(well.bucket_point().x,well.pulley_point().x) and well.bucket_rope_end().y<=well.rim_point().y+0.001
+		visible = visible or well.bucket_visible()
+		hidden = hidden or not well.bucket_visible()
+	check(contact_ok and frames.size()==3,"all well hand sockets land on visible painted hands using the same sprite transform")
+	check(aligned and visible and hidden,"bucket stays vertically attached to pulley and hides below rim")
+	check(SpriteSocket.world(Vector2(100,100),Vector2(144,96),CivilianPose.CELL,CivilianPose.BODY,Vector2.LEFT).is_equal_approx(Vector2(88,94)),"socket mirrors with sprite facing")
+	var rear := VillageA.WELL_REAR.get_image()
+	var front := VillageA.WELL_FRONT.get_image()
+	var separated := true
+	for y in range(256):
+		for x in range(256):
+			if rear.get_pixel(x,y).a>0.0 and front.get_pixel(x,y).a>0.0:
+				separated = false
+	check(separated and front.get_pixel(131,180).a>0.9 and front.get_pixel(131,150).a==0.0,"front wall masks submerged bucket without double opacity")
+	check(CivilianPose.SHOPPER_BASKET.get_size()==Vector2(192,192),"shopper basket is part of the original held pose")
+	# Interrupt the actual lowering phase, rather than an idle phase.
+	well.advance(last_time+7.0+1.6,true)
+	var bucket_before_stop := well.bucket_point()
+	village.area.battle.clock=last_time+7.0+1.6
 	check(village.area.battle.counts.y==26 and not village.alerted,"daily routines cannot start combat")
 	village.area.begin_combat(village.entry_point)
 	village.end_preparation()
 	check(not rest.active and not trade.active and not stock.active and not well.active,"all daily routines stop immediately")
 	check(rest.pose(rest.participants[0])==-1 and not trade.conversation.active,"sitting and conversation poses released")
-	check(well.dropped_at.is_finite() and trade.basket_dropped_at.is_finite(),"bucket and basket stay on ground")
-	var dropped:=well.dropped_at
+	check(well.bucket_rest_point.is_equal_approx(bucket_before_stop) and well.bucket_point().is_equal_approx(bucket_before_stop) and trade.basket_dropped_at.is_finite(),"combat interruption preserves exact suspended bucket location and grounds basket")
+	var dropped:=well.bucket_rest_point
 	var count:=well.cycle_count
 	for i in 180:
 		village.area.battle.clock+=1.0/60.0
 		village.advance(village.entry_point,1.0/60.0)
-	check(well.dropped_at==dropped and well.cycle_count==count and not rest.active,"combat does not restart routines or duplicate props")
+	check(well.bucket_rest_point==dropped and well.cycle_count==count and not rest.active,"combat does not restart routines or duplicate props")
 	var entrance := VillageEntrance.new()
 	fixture(entrance)
 	check(entrance.daily_life.size()==1 and entrance.daily_life[0].kind==CivilianLife.Kind.STOCK and entrance.area.battle.counts.y==8,"entrance merchant stock without adding population")
