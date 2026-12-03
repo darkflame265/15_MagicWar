@@ -100,6 +100,20 @@ func _run() -> void:
 			"merchant stands clear beside the new stall")
 		check(cover.clear_travel(Vector2(1015, 370), entrance.exit_point, 18.0),
 			"road stays open from the stall to the exit")
+	var entry_cover: FormationCover = arena.battle.cover
+	check(entry_cover.clear_travel(Vector2(460, 350), Vector2(609, 350), 18.0),
+		"main opening remains walkable at the existing width")
+	check(entry_cover.firing_obstacle(Vector2(480, 220), Vector2(594, 220)) >= 0
+		and entry_cover.firing_obstacle(Vector2(480, 590), Vector2(594, 590)) >= 0,
+		"both stretches of new palisade still block shots")
+	var cottages := entrance.scenery.filter(func(item: Array) -> bool: return item[1] == VillageEntrance.COTTAGE)
+	check(cottages.size() == 1, "entrance uses a distinct cottage")
+	if cottages.size() == 1:
+		var cottage: Array = cottages[0]
+		var footprint := entrance.scenery_footprint(cottage)
+		check(Geometry2D.is_point_in_polygon(Vector2(810, 242), footprint)
+			and not Geometry2D.is_point_in_polygon(Vector2(810, 159), footprint),
+			"cottage footprint covers the foundation and allows walking behind the roof")
 	var professions := {}
 	var soldiers := 0
 	var spawn_clear := true

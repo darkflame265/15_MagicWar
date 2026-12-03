@@ -6,21 +6,29 @@ const GATE := Vector2(1180, 350)
 const ENTRANCE_FIELD := Rect2(0, 0, 1280, 720)
 const ENTRANCE_GROUND := preload("res://art/environment/village_entrance/ground.webp")
 const STRAW_GROUND := preload("res://art/environment/village_entrance/straw_ground.webp")
-const PALISADE := preload("res://art/environment/village_entrance/palisade.webp")
-const PALISADE_MASK := preload("res://art/environment/village_entrance/palisade_collision.png")
+const STRUCTURES := preload("res://art/environment/village_entrance/entrance_structures.webp")
+const STRUCTURE_MASK := preload("res://art/environment/village_entrance/entrance_structures_collision.png")
 const ROADSIDE_STALL := preload("res://art/environment/village_entrance/roadside_stall.webp")
 const ROADSIDE_STALL_MASK := preload("res://art/environment/village_entrance/roadside_stall_collision.png")
 const ROADSIDE_STALL_CELL := 768
 const ROADSIDE_STALL_REGION := Rect2i(0, 0, ROADSIDE_STALL_CELL, ROADSIDE_STALL_CELL)
-const FENCE_INDEX := 8
+const STRUCTURE_BASE := 20
+const PALISADE_A := STRUCTURE_BASE
+const END_POST := STRUCTURE_BASE + 1
+const STABLE_RAIL := STRUCTURE_BASE + 2
+const PALISADE_B := STRUCTURE_BASE + 3
+const COTTAGE := STRUCTURE_BASE + 4
+const STRUCTURE_CELL := 768
+const STRUCTURE_COLUMNS := 3
+const STRUCTURE_COUNT := 5
 const ROADSIDE_STALL_INDEX := 11
 const ROADSIDE_STALL_FOOT := Vector2(1030, 324)
 const ROADSIDE_STALL_SIZE := Vector2(104, 94)
 const ARCHER_POSTS := [Vector2(640,300),Vector2(700,300)]
 var archers: Array[BattalionBattle.Soldier] = []
 var conversation := PreparationConversation.new()
-var fence_pixels: Image
-var fence_shapes: Array[PackedVector2Array]
+var structure_pixels: Image
+var structure_shapes: Array[PackedVector2Array]
 var stall_pixels: Image
 var stall_shape: PackedVector2Array
 
@@ -39,18 +47,20 @@ func setup(map: BattleStage) -> void:
 	battle._prologue = true
 	building_pixels = BUILDINGS.get_image()
 	prop_pixels = PROPS.get_image()
-	fence_pixels = PALISADE.get_image()
-	fence_shapes = mask_shapes(PALISADE_MASK, 512, 3, 3)
+	structure_pixels = STRUCTURES.get_image()
+	structure_shapes = mask_shapes(STRUCTURE_MASK, STRUCTURE_CELL, STRUCTURE_COLUMNS, STRUCTURE_COUNT)
 	stall_pixels = ROADSIDE_STALL.get_image()
 	stall_shape = mask_shapes(ROADSIDE_STALL_MASK, ROADSIDE_STALL_CELL, 1, 1)[0]
 	# Let each doorstep open onto the existing road or yard.
-	_add_scenery([Vector2(810, 268), 0, Vector2(210, 189), true])
+	_add_scenery([Vector2(810, 268), COTTAGE, Vector2(190, 174), true])
 	_add_scenery([Vector2(996, 575), 1, Vector2(230, 208), true])
-	for y in [55,137,219,301,544,626,708,790]:
-		_add_scenery([Vector2(535,y),FENCE_INDEX,Vector2(102,145),false])
-	_add_scenery([Vector2(538,305),9,Vector2(79,116),false])
-	_add_scenery([Vector2(538,458),9,Vector2(79,116),false])
-	_add_scenery([Vector2(1070,681),10,Vector2(225,82),false])
+	var palisade_rows := [55, 137, 219, 301, 544, 626, 708, 790]
+	for i in palisade_rows.size():
+		var part := PALISADE_A if i % 2 == 0 else PALISADE_B
+		_add_scenery([Vector2(535, palisade_rows[i]), part, Vector2(102, 145), false])
+	_add_scenery([Vector2(538, 305), END_POST, Vector2(79, 116), false])
+	_add_scenery([Vector2(538, 458), END_POST, Vector2(79, 116), false])
+	_add_scenery([Vector2(1070, 681), STABLE_RAIL, Vector2(225, 82), false])
 	for item in [
 		[Vector2(735,257),4,Vector2(74,55),false],
 		[Vector2(887,270),5,Vector2(72,53),false],
@@ -76,37 +86,46 @@ func setup(map: BattleStage) -> void:
 		archers.append(unit)
 	conversation.begin(archers,battle.clock)
 
+func _structure_region(index: int) -> Rect2i:
+	var cell := index - STRUCTURE_BASE
+	return Rect2i(Vector2i(cell % STRUCTURE_COLUMNS, cell / STRUCTURE_COLUMNS) * STRUCTURE_CELL,
+		Vector2i.ONE * STRUCTURE_CELL)
+
 func scenery_footprint(item: Array) -> PackedVector2Array:
-	if item[1] < FENCE_INDEX:
+	var index: int = item[1]
+	if index != ROADSIDE_STALL_INDEX and index < STRUCTURE_BASE:
 		return super.scenery_footprint(item)
 	var rect := prop_rect(item)
-	var shape := stall_shape if item[1] == ROADSIDE_STALL_INDEX else fence_shapes[item[1] - FENCE_INDEX]
+	var shape := stall_shape if index == ROADSIDE_STALL_INDEX else structure_shapes[index - STRUCTURE_BASE]
 	var points := PackedVector2Array()
 	for uv in shape:
 		points.append(rect.position + uv * rect.size)
 	return points
 
 func prop_occludes(item: Array, point: Vector2) -> bool:
-	if item[1] < FENCE_INDEX:
-		return super.prop_occludes(item, point)
-	if item[1] == ROADSIDE_STALL_INDEX:
+	var index: int = item[1]
+	if index == ROADSIDE_STALL_INDEX:
 		return OCCLUSION.occludes(point, item[0].y, prop_rect(item), stall_pixels, ROADSIDE_STALL_REGION)
-	return OCCLUSION.occludes(point, item[0].y, prop_rect(item), fence_pixels, Rect2i((item[1]-FENCE_INDEX)*512,0,512,512))
+	if index >= STRUCTURE_BASE:
+		return OCCLUSION.occludes(point, item[0].y, prop_rect(item), structure_pixels, _structure_region(index))
+	return super.prop_occludes(item, point)
 
 func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
-	if item[1] < FENCE_INDEX:
-		return super.desired_prop_alpha(item, actors)
-	if item[1] == ROADSIDE_STALL_INDEX:
+	var index: int = item[1]
+	if index == ROADSIDE_STALL_INDEX:
 		return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), stall_pixels, ROADSIDE_STALL_REGION)
-	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), fence_pixels, Rect2i((item[1]-FENCE_INDEX)*512,0,512,512))
+	if index >= STRUCTURE_BASE:
+		return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), structure_pixels, _structure_region(index))
+	return super.desired_prop_alpha(item, actors)
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
-	if item[1] == ROADSIDE_STALL_INDEX:
+	var index: int = item[1]
+	if index == ROADSIDE_STALL_INDEX:
 		canvas.draw_texture_rect(ROADSIDE_STALL, prop_rect(item), false, Color(1, 1, 1, opacity))
-	elif item[1] >= FENCE_INDEX:
-		canvas.draw_texture_rect_region(PALISADE, prop_rect(item), Rect2((item[1]-FENCE_INDEX)*512,0,512,512), Color(1,1,1,opacity))
+	elif index >= STRUCTURE_BASE:
+		canvas.draw_texture_rect_region(STRUCTURES, prop_rect(item), Rect2(_structure_region(index)), Color(1, 1, 1, opacity))
 	else:
-		super.draw_prop(canvas,item,opacity)
+		super.draw_prop(canvas, item, opacity)
 
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000),Color("#252b27"))
