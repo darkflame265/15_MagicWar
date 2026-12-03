@@ -228,7 +228,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.battle._finish_resurrections()
 	arena.bodies[0] = VillageA.EXIT_GATE
 	_stage_key(arena, KEY_G)
-	_check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 18),
+	_check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 6),
 		"Village A forwards the expanded army to the lord's gate")
 	var village_map: BattleStage = arena.village.area
 	arena._village_active = false

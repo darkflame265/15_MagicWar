@@ -53,13 +53,9 @@ func setup(map: BattleStage) -> void:
 	closed_gate = area.barriers.add_ruin(Vector2(WALL_X, PASSAGE_TOP), Vector2(WALL_X, PASSAGE_BOTTOM))
 	battle.cover.ruins.append(closed_gate)
 	var role := BattalionBattle.Role
-	battle._add_squad(1, role.SHIELD, Vector2(1008, 480), Vector2.ZERO, 6)
-	battle._add_squad(1, role.RANGED, Vector2(1136, 409), Vector2.ZERO, 4)
-	battle._add_squad(1, role.RANGED, Vector2(1136, 551), Vector2.ZERO, 3)
-	battle._add_squad(1, role.MAGE, Vector2(1218, 446), Vector2.ZERO, 1)
-	battle._add_squad(1, role.MAGE, Vector2(1218, 530), Vector2.ZERO, 1)
-	battle._add_squad(1, role.CLERIC, Vector2(1268, 484), Vector2.ZERO, 2)
-	battle._add_squad(1, role.KNIGHT, Vector2(1004, 694), Vector2.ZERO, 1)
+	battle._add_squad(1, role.SHIELD, Vector2(1008, 480), Vector2.ZERO, 2)
+	battle._add_squad(1, role.RANGED, Vector2(1136, 480), Vector2.ZERO, 3)
+	battle._add_squad(1, role.MAGE, Vector2(1218, 480), Vector2.ZERO, 1)
 
 func _rectangle(bounds: Rect2) -> PackedVector2Array:
 	return PackedVector2Array([bounds.position, Vector2(bounds.end.x, bounds.position.y),

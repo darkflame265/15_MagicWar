@@ -247,7 +247,7 @@ func _run() -> void:
 	check(roster()==Vector2i(39,2) and arena.battle.counts.x==41,"Village A adds twenty-eight weak skeletons without changing archer")
 	arena.bodies[0]=VillageA.EXIT_GATE
 	press(KEY_G)
-	check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 18) and roster() == Vector2i(39, 2),
+	check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 6) and roster() == Vector2i(39, 2),
 		"Village A sends the whole legion to the lord's gate")
 	var gate := arena.village as LordGate
 	if gate != null:
@@ -298,8 +298,8 @@ func _test_lord_gate(gate: LordGate) -> void:
 		if squad.team == 1:
 			role_counts[squad.role] = int(role_counts.get(squad.role, 0)) + squad.count
 	var role := BattalionBattle.Role
-	check(role_counts == {role.SHIELD: 6, role.RANGED: 7, role.MAGE: 2, role.CLERIC: 2, role.KNIGHT: 1},
-		"gate has the planned eighteen defenders")
+	check(role_counts == {role.SHIELD: 2, role.RANGED: 3, role.MAGE: 1},
+		"gate has two shields, three archers and one mage")
 	check(arena._entry_preparing() and arena.bodies[0] == LordGate.APPROACH_START, "gate starts in preparation on the west side")
 	var near := LordGate.GATE_EXIT
 	var far := Vector2(1474, near.y)
