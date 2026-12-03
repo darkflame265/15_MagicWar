@@ -392,6 +392,7 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(not cover.clear_travel(Vector2(1334, 302), Vector2(1474, 302), 18.0)
 		and not cover.clear_travel(Vector2(1334, 901), Vector2(1474, 901), 18.0),
 		"stone wings still block movement when the gate opens")
+	check(not gate.area.battle._victory_routes.is_empty(), "the gate opens while the legion is still gathering")
 	arena.bodies[0] = near
 	press(KEY_G)
 	var inner := arena.village as LordGate

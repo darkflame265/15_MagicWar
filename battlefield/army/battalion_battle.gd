@@ -28,17 +28,10 @@ const FALLBACK_TIMEOUT := 4.0
 const SUPPORT_PUSH_GAP := 320.0
 const LINE_REJOIN_REACH := 420.0
 const VICTORY_BRAKE_TIME := 0.38
-const VICTORY_SETTLE_TIME := 1.8
-const VICTORY_SETTLE_REACH := 105.0
-const VICTORY_GUARD_REACH := 270.0
-const VICTORY_SETTLE_SPEED := 92.0
-const VICTORY_SETTLE_ACCEL := 440.0
-const EXIT_MARCH_SPEED := 240.0
-const EXIT_MARCH_ACCEL := 720.0
-const EXIT_MARCH_SPACING := 70.0
-const EXIT_MARCH_INSET := 122.0
-const EXIT_MARCH_SIDE := 54.0
-const EXIT_MARCH_ARRIVAL := 4.0
+const VICTORY_GATHER_SPEED := 220.0
+const VICTORY_GATHER_ACCEL := 720.0
+const VICTORY_GATHER_GAP := 10.0
+const VICTORY_GATHER_ARRIVAL := 3.0
 enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, SENTRY, SKELETON, GIANT_SKELETON, TRAVELER }
 
 enum State { ADVANCE, AIM, FIRE, FALL_BACK, WATCH }
@@ -190,10 +183,9 @@ var clerics := ClericAi.new()
 var rear_safety := RearSafety.new()
 var individual := IndividualCombat.new()
 var _tick := 0
+var victory_started := false
 var _victory_elapsed := 0.0
-var _victory_posts: Dictionary[Soldier, Vector2] = {}
-var _victory_exit := Vector2.INF
-var _victory_exit_direction := Vector2.RIGHT
+var _victory_heading := Vector2.RIGHT
 var _victory_routes: Dictionary[Soldier, PackedVector2Array] = {}
 var rear_response := RearResponse.new()
 var pursuit := PursuitDetachment.new()
@@ -457,7 +449,6 @@ func send_survivors(destination_entry: Vector2, source_anchor := Vector2.INF, di
 		squad.count = 0
 	counts.x = 0
 	_rising.clear()
-	_victory_posts.clear()
 	_victory_routes.clear()
 	return roster
 
@@ -705,15 +696,14 @@ func _update_reinforcements() -> void:
 		_reinforcements.x = 1
 		_add_squad(0, Role.SHIELD, Vector2(180, 1430), Vector2(1350, 1430), 5)
 
-func finish_battle(exit_center := Vector2.INF, exit_direction := Vector2.RIGHT) -> void:
+func finish_battle(heading := Vector2.RIGHT) -> void:
 	invalidate_player_aim()
 	pursuit.clear()
 	range_defense.clear()
 	_victory_elapsed = 0.0
-	_victory_posts.clear()
 	_victory_routes.clear()
-	_victory_exit = exit_center
-	_victory_exit_direction = exit_direction
+	victory_started = true
+	_victory_heading = heading.normalized() if heading != Vector2.ZERO else Vector2.RIGHT
 	charge_impacts.clear()
 	melee_impacts.clear()
 	melee_blocks.clear()
@@ -738,9 +728,7 @@ func finish_battle(exit_center := Vector2.INF, exit_direction := Vector2.RIGHT) 
 func advance_victory(delta: float) -> void:
 	clock += delta
 	_finish_resurrections()
-	var finish := VICTORY_BRAKE_TIME + VICTORY_SETTLE_TIME
-	var marching := _victory_exit.is_finite()
-	if not marching and _victory_elapsed >= finish:
+	if not victory_started or delta <= 0.0:
 		return
 	var remaining := delta
 	if _victory_elapsed < VICTORY_BRAKE_TIME:
@@ -758,39 +746,9 @@ func advance_victory(delta: float) -> void:
 					_move_victory_soldier(soldier, brake_delta)
 		if _victory_elapsed < VICTORY_BRAKE_TIME:
 			return
-		if marching:
-			_plan_exit_march()
-		else:
-			_plan_victory_posts()
-		# Keep the last brake movement available for render interpolation.
-		if remaining <= 0.0:
-			return
-	if marching:
-		if remaining > 0.0:
-			_advance_exit_march(remaining)
-		return
-	var settle_delta := minf(remaining, finish - _victory_elapsed)
-	_victory_elapsed += settle_delta
-	var speed := minf(VICTORY_SETTLE_SPEED, (finish - _victory_elapsed) * VICTORY_SETTLE_ACCEL)
-	for soldier in _victory_posts:
-		var post := navigation_target(soldier, _victory_posts[soldier])
-		var motion := BattleSteering.seek(soldier.position, post, speed, 17.0)
-		if soldier.position.distance_squared_to(_victory_posts[soldier]) <= 5.0 ** 2:
-			motion = Vector2.ZERO
-		soldier.velocity = BattleSteering.accelerate(soldier.velocity, motion, VICTORY_SETTLE_ACCEL, settle_delta)
-		_move_victory_soldier(soldier, settle_delta)
-		var squad := squads[soldier.squad_index]
-		if squad.role == Role.SHIELD and not individual.active:
-			var facing := soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else squad.facing
-			soldier.guard_facing = Vector2.from_angle(rotate_toward(facing.angle(), squad.facing.angle(), 2.4 * settle_delta))
-	if _victory_elapsed >= finish:
-		for soldier in _victory_posts:
-			soldier.velocity = Vector2.ZERO
-			soldier.previous = soldier.position
-		for squad in squads:
-			if squad.team == 0:
-				squad.state = State.WATCH
-		_victory_posts.clear()
+		_plan_victory_gathering()
+	if remaining > 0.0:
+		_advance_victory_gathering(remaining)
 
 func _move_victory_soldier(soldier: Soldier, delta: float) -> void:
 	soldier.previous = soldier.position
@@ -801,7 +759,7 @@ func _move_victory_soldier(soldier: Soldier, delta: float) -> void:
 	elif soldier.field_role == Role.RANGED or soldier.field_role == Role.MAGE:
 		IndividualCombat.update_ranged_facing(soldier, null, clock)
 
-func _plan_exit_march() -> void:
+func _plan_victory_gathering() -> void:
 	var legion: Array[Soldier] = []
 	for squad in squads:
 		if squad.team == 0:
@@ -809,32 +767,71 @@ func _plan_exit_march() -> void:
 				if soldier.hp > 0.0 and (soldier.active or _rising.has(soldier)):
 					legion.append(soldier)
 	legion.sort_custom(func(a: Soldier, b: Soldier) -> bool:
-		var first := _exit_march_rank(a.field_role)
-		var second := _exit_march_rank(b.field_role)
+		var first := _victory_rank(a.field_role)
+		var second := _victory_rank(b.field_role)
 		if first != second:
 			return first < second
 		if a.squad_index != b.squad_index:
 			return a.squad_index < b.squad_index
 		return a.formation_index < b.formation_index)
-	for index in legion.size():
-		var soldier := legion[index]
-		var side := 1.0 if index % 2 == 0 else -1.0
-		var depth := EXIT_MARCH_INSET + floori(index / 2.0) * EXIT_MARCH_SPACING
-		var across := BattleStage.lane_axis(_victory_exit_direction)
-		var post := _victory_exit - _victory_exit_direction * depth + across * side * (BattleStage.LINK_HALF_SPAN + EXIT_MARCH_SIDE)
-		var clearance := soldier.movement_clearance
-		var walkable := field.grow(-maxf(24.0, clearance))
-		post = post.clamp(walkable.position, walkable.end)
-		var path := PackedVector2Array([post])
-		if cover != null:
-			var origin := cover.outside_ruins(soldier.position, soldier.position, clearance + 1.0)
-			path = cover.route_to(origin, path, clearance, walkable)
-			if not path.is_empty() and not origin.is_equal_approx(soldier.position):
-				path.insert(0, origin)
-		if not path.is_empty():
-			_victory_routes[soldier] = path
+	if legion.is_empty():
+		return
+	var columns := ceili(sqrt(float(legion.size())))
+	var rows := ceili(float(legion.size()) / columns)
+	var row_depths := PackedFloat32Array()
+	var total_depth := -VICTORY_GATHER_GAP
+	for row in rows:
+		var radius := 0.0
+		for index in range(row * columns, mini((row + 1) * columns, legion.size())):
+			radius = maxf(radius, _victory_slot_radius(legion[index]))
+		row_depths.append(radius * 2.0)
+		total_depth += row_depths[row] + VICTORY_GATHER_GAP
 
-static func _exit_march_rank(role: Role) -> int:
+	var occupied := PackedVector3Array()
+	var across := _victory_heading.orthogonal()
+	var front := field.get_center() + _victory_heading * total_depth * 0.5
+	for row in rows:
+		var first := row * columns
+		var finish := mini(first + columns, legion.size())
+		var row_width := -VICTORY_GATHER_GAP
+		for index in range(first, finish):
+			row_width += 2.0 * _victory_slot_radius(legion[index]) + VICTORY_GATHER_GAP
+		var left := front - _victory_heading * row_depths[row] * 0.5 - across * row_width * 0.5
+		for index in range(first, finish):
+			var soldier := legion[index]
+			var radius := _victory_slot_radius(soldier)
+			var position := left + across * radius
+			left += across * (2.0 * radius + VICTORY_GATHER_GAP)
+			var path := _victory_route(soldier, position, radius, occupied)
+			if not path.is_empty():
+				var post := path[-1]
+				occupied.append(Vector3(post.x, post.y, radius + VICTORY_GATHER_GAP * 0.5))
+				_victory_routes[soldier] = path
+			else:
+				soldier.velocity = Vector2.ZERO
+				soldier.previous = soldier.position
+				_face_victory_gathering(soldier, _victory_heading)
+		front -= _victory_heading * (row_depths[row] + VICTORY_GATHER_GAP)
+
+static func _victory_slot_radius(soldier: Soldier) -> float:
+	return maxf(soldier.movement_clearance, soldier.hit_radius)
+
+func _victory_route(soldier: Soldier, position: Vector2, radius: float, occupied: PackedVector3Array) -> PackedVector2Array:
+	var clearance := soldier.movement_clearance
+	var walkable := field.grow(-maxf(24.0, clearance))
+	var desired := position.clamp(walkable.position + Vector2.ONE, walkable.end - Vector2.ONE)
+	if cover == null:
+		return PackedVector2Array([desired])
+	var post := BattleSpells.nearby_landing(desired, occupied, field, cover, radius)
+	if not post.is_finite():
+		return PackedVector2Array()
+	var origin := cover.outside_ruins(soldier.position, soldier.position, clearance + 1.0)
+	var path := cover.route_to(origin, PackedVector2Array([post]), clearance, walkable)
+	if not path.is_empty() and not origin.is_equal_approx(soldier.position):
+		path.insert(0, origin)
+	return path
+
+static func _victory_rank(role: Role) -> int:
 	match role:
 		Role.GIANT_SKELETON:
 			return 0
@@ -844,24 +841,25 @@ static func _exit_march_rank(role: Role) -> int:
 			return 2
 	return 3
 
-func _advance_exit_march(delta: float) -> void:
-	if _victory_routes.is_empty():
-		return
+func _advance_victory_gathering(delta: float) -> void:
 	for soldier: Soldier in _victory_routes.keys():
+		if soldier.hp <= 0.0:
+			_victory_routes.erase(soldier)
+			continue
 		if not soldier.active:
 			continue
 		var path := _victory_routes[soldier]
 		var offset := path[0] - soldier.position
-		var desired_speed := EXIT_MARCH_SPEED
+		var desired_speed := VICTORY_GATHER_SPEED
 		if path.size() == 1:
-			desired_speed = minf(desired_speed, sqrt(2.0 * EXIT_MARCH_ACCEL * offset.length()))
-		var speed := move_toward(soldier.velocity.length(), desired_speed, EXIT_MARCH_ACCEL * delta)
+			desired_speed = minf(desired_speed, sqrt(2.0 * VICTORY_GATHER_ACCEL * offset.length()))
+		var speed := move_toward(soldier.velocity.length(), desired_speed, VICTORY_GATHER_ACCEL * delta)
 		soldier.velocity = offset.limit_length(speed * delta) / delta
 		_move_victory_soldier(soldier, delta)
 		var step := soldier.position - soldier.previous
 		if step.length_squared() > 0.05 ** 2:
-			_face_exit_march(soldier, step.normalized())
-		if soldier.position.distance_squared_to(path[0]) > EXIT_MARCH_ARRIVAL ** 2:
+			_face_victory_gathering(soldier, step.normalized())
+		if soldier.position.distance_squared_to(path[0]) > VICTORY_GATHER_ARRIVAL ** 2:
 			continue
 		path.remove_at(0)
 		if not path.is_empty():
@@ -869,10 +867,15 @@ func _advance_exit_march(delta: float) -> void:
 			continue
 		soldier.velocity = Vector2.ZERO
 		soldier.previous = soldier.position
-		_face_exit_march(soldier, _victory_exit_direction)
+		_face_victory_gathering(soldier, _victory_heading)
 		_victory_routes.erase(soldier)
+	if _victory_routes.is_empty():
+		for squad in squads:
+			if squad.team == 0:
+				squad.state = State.WATCH
 
-static func _face_exit_march(soldier: Soldier, heading: Vector2) -> void:
+static func _face_victory_gathering(soldier: Soldier, heading: Vector2) -> void:
+	soldier.attack_direction = heading
 	if soldier.skeleton != null:
 		soldier.skeleton.facing = heading
 	elif soldier.field_role == Role.SHIELD:
@@ -882,62 +885,6 @@ static func _face_exit_march(soldier: Soldier, heading: Vector2) -> void:
 		if soldier.field_role == Role.RANGED or soldier.field_role == Role.MAGE:
 			if soldier.velocity == Vector2.ZERO:
 				soldier.ranged_facing = heading
-
-func _plan_victory_posts() -> void:
-	if individual.active:
-		_rebuild_grid()
-		for roster in squads:
-			if roster.team != 0:
-				continue
-			for soldier in roster.soldiers:
-				if soldier.hp <= 0.0 or not soldier.active:
-					continue
-				var post := individual.settle_position(self, soldier)
-				var nearby := soldier.position + (post - soldier.position).limit_length(VICTORY_SETTLE_REACH)
-				_victory_posts[soldier] = _within_field(cover.outside_ruins(nearby, soldier.position) if cover != null else nearby)
-		return
-	var guards: Array[Squad] = []
-	for squad in squads:
-		if squad.team != 0 or squad.count == 0:
-			continue
-		var center := Vector2.ZERO
-		for soldier in squad.soldiers:
-			if soldier.hp > 0.0:
-				center += soldier.position
-		squad.center = center / squad.count
-		if squad.role == Role.SHIELD:
-			guards.append(squad)
-	for squad in squads:
-		if squad.team != 0 or squad.count == 0:
-			continue
-		var guard: Squad
-		var nearest := VICTORY_GUARD_REACH ** 2
-		if squad.role != Role.SHIELD:
-			for candidate in guards:
-				var distance := squad.center.distance_squared_to(candidate.center)
-				if distance < nearest:
-					guard = candidate
-					nearest = distance
-		for soldier in squad.soldiers:
-			if soldier.hp <= 0.0:
-				continue
-			var post := squad.center + _slot_offset(squad, soldier)
-			if squad.role == Role.SHIELD:
-				post = _shield_slot(squad, soldier)
-			elif guard != null:
-				post = _guarded_victory_post(squad, soldier, guard)
-			var nearby := soldier.position + (post - soldier.position).limit_length(VICTORY_SETTLE_REACH)
-			_victory_posts[soldier] = _within_field(cover.outside_ruins(nearby, soldier.position) if cover != null else nearby)
-
-func _guarded_victory_post(squad: Squad, soldier: Soldier, guard: Squad) -> Vector2:
-	var span := (guard.count - 1) * SHIELD_SLOT_SPACING * 0.5
-	var offset := (squad.center - guard.center).dot(guard.side)
-	if squad.role == Role.KNIGHT:
-		return guard.center + guard.side * (span + 48.0) * (-1.0 if offset < 0.0 else 1.0)
-	var depth := maxf(140.0, squad.rear_depth) if squad.role == Role.CLERIC else squad.rear_depth
-	var width := maxf(32.0, span)
-	var lateral := clampf(offset, -width * 0.45, width * 0.45) + soldier.slot.y * minf(1.0, width / 74.0)
-	return guard.center + guard.side * lateral - guard.facing * (depth - soldier.slot.x)
 
 func _update_broken_lines() -> void:
 	var shield_counts := Vector2i.ZERO

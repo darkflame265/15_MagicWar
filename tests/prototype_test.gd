@@ -122,7 +122,7 @@ func _run() -> void:
 	_test_pursuit_wards_against_player_fire(arena)
 	_test_range_defense()
 	_test_victory_regroup(arena)
-	_test_victory_exit_march(arena)
+	_test_victory_center_gathering(arena)
 	_test_player_response(field)
 	_test_boss_response_readability()
 	_test_rear_sentries()
@@ -4115,17 +4115,17 @@ func _test_victory_regroup(arena: Node2D) -> void:
 	arena._physics_process(0.10)
 	_check(guard.position.x > start.x and guard.velocity.x > 0.0 and guard.velocity.x < 140.0, "victory coasts and decelerates instead of instantly freezing")
 	_check(mage.ward_points.is_empty() and arena.bullets.count == 0, "victory stops pending attacks and wall casts")
-	var at_exit := guard.position
 	var elapsed := battle._victory_elapsed
 	_cross_map_edge(arena)
 	arena._physics_process(0.20)
 	_check(arena.battle == battle and battle._victory_elapsed > elapsed, "blocked return keeps victory regrouping active")
-	for tick in 144:
+	for tick in 720:
 		arena._physics_process(1.0 / 60.0)
 	_check(battle.squads[0].state == BattalionBattle.State.WATCH and guard.velocity == Vector2.ZERO, "the guard settles into watch with no residual movement")
-	_check(guard.position.x < at_exit.x and guard.position.distance_to(start) < 105.0 and guard.previous == guard.position, "the guard regroups locally and the final pose renders without sliding")
+	_check(guard.position.distance_to(battle.field.get_center()) < 240.0 and guard.previous == guard.position,
+		"the guard regroups at the battlefield center and the final pose renders without sliding")
 
-func _test_victory_exit_march(arena: Node2D) -> void:
+func _test_victory_center_gathering(arena: Node2D) -> void:
 	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
 	arena.bodies[0] = BaseCamp.EXIT
 	_stage_key(arena, KEY_G)
@@ -4142,20 +4142,24 @@ func _test_victory_exit_march(arena: Node2D) -> void:
 	_check(wounded.hp == wounded.max_hp and wounded.victory_healed_at == battle.clock
 		and fallen.hp == fallen.max_hp and not fallen.active and arena.maps[0].survival_gold == 5,
 		"victory heals existing wounded units, revives fallen units and retains the pre-revival score")
-	var exit := BattleStage.link_center(BattleStage.Stage.MAP_A, battle.field)
+	var center := battle.field.get_center()
 	for tick in 600:
 		arena._physics_process(1.0 / 60.0)
 	_check(legion.all(func(unit: CombatTarget) -> bool:
-		return (unit.active and absf(unit.position.y - exit.y) >= BattleStage.LINK_HALF_SPAN + 45.0
-			and unit.position.x < exit.x and unit.position.x > exit.x - 480.0
+		return (unit.active and unit.position.distance_to(center) < 175.0
 			and (unit as BattalionBattle.Soldier).velocity == Vector2.ZERO)),
-		"the entire revived legion settles into two rows on either side of the exit")
+		"the entire revived legion settles into a compact gathering at the map center")
 	var giant := legion.filter(func(unit: CombatTarget) -> bool:
 		return (unit as BattalionBattle.Soldier).field_role == BattalionBattle.Role.GIANT_SKELETON)[0] as BattalionBattle.Soldier
 	var archer := legion.filter(func(unit: CombatTarget) -> bool:
 		return (unit as BattalionBattle.Soldier).field_role == BattalionBattle.Role.RANGED)[0] as BattalionBattle.Soldier
 	_check(giant.position.x > archer.position.x and giant.skeleton.facing == Vector2.RIGHT and battle._victory_routes.is_empty(),
 		"the giant leads the assembled legion and faces the exit")
+	var gathered := giant.position
+	arena.bodies[0] = center + Vector2(360, 230)
+	for tick in 60:
+		arena._physics_process(1.0 / 60.0)
+	_check(giant.position == gathered, "the gathered legion holds its position when the player leaves")
 
 func _test_player_response(field: BulletField) -> void:
 	var barriers := BarrierSystem.new()

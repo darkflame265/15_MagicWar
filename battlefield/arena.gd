@@ -592,12 +592,14 @@ func _handle_resurrection_input(pressed: bool, cursor: Vector2) -> void:
 	if _village_active and not village is LordGate:
 		if pressed and _resurrection_available():
 			var center := village.raise_party(bodies[0])
+			battle.finish_battle(Vector2.RIGHT)
 			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
 			player_pose.cast(Vector2.RIGHT, barriers.clock)
 		return
 	if forest_start:
 		if pressed and _resurrection_available():
 			var center := forest.raise_party(bodies[0])
+			battle.finish_battle(Vector2.RIGHT)
 			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
 			player_pose.cast(center - bodies[0], barriers.clock)
 		return
@@ -1340,15 +1342,12 @@ func _clear_current_map() -> void:
 		map.army_rewards = unlocks.reward_army_clear(stage, battle.army_participation)
 	if battle.allied_deployed > 0:
 		map.survival_gold = floori(BattleStage.MAX_SURVIVAL_GOLD * float(battle.counts.x) / battle.allied_deployed)
-	var exit_center := Vector2.INF
-	if stage == BattleStage.Stage.MAP_A and _army_transfer_available(maps[BattleStage.Stage.MAP_B]):
-		exit_center = BattleStage.link_center(stage, battle.field)
-	_finish_cleared_battle(map, exit_center, BattleStage.exit_direction(stage))
+	_finish_cleared_battle(map, BattleStage.exit_direction(stage))
 	if _run_won():
 		_reward_battle()
 
-func _finish_cleared_battle(map: BattleStage, exit_center: Vector2, direction: Vector2) -> void:
-	battle.finish_battle(exit_center, direction)
+func _finish_cleared_battle(map: BattleStage, direction: Vector2) -> void:
+	battle.finish_battle(direction)
 	var occupied := _spell_occupants()
 	var player := bodies[0]
 	occupied.append(Vector3(player.x, player.y, BODY_RADIUS))
@@ -1692,8 +1691,8 @@ func _advance_battle(delta: float) -> void:
 	var lord_gate := village as LordGate if _village_active else null
 	if lord_gate != null:
 		lord_gate.advance(bodies[0], delta)
-	var victory := not stress and not forest_start and map != null and map.cleared and (
-		not _village_active or (lord_gate != null and not lord_gate.inside))
+	var victory := not stress and (battle.victory_started
+		or (not forest_start and not _village_active and map != null and map.cleared))
 	var peaceful := not stress and not _combat_active()
 	if victory:
 		battle.advance_victory(delta)
@@ -1741,7 +1740,7 @@ func _advance_battle(delta: float) -> void:
 		elif lord_gate != null and not map.cleared and player_hp > 0.0:
 			map.cleared = true
 			map.cleared_at = barriers.clock
-			_finish_cleared_battle(map, LordGate.GATE_EXIT - Vector2(145, 0), Vector2.RIGHT)
+			_finish_cleared_battle(map, Vector2.RIGHT)
 			lord_gate.start_opening()
 		return
 	battle.xp += delta * 0.45
