@@ -1,11 +1,15 @@
 class_name Workstation
 extends RefCounted
 
-enum Kind { TREE, ANVIL, HAY, TILL_SOIL, COOK }
+enum Kind { TREE, ANVIL, HAY, TILL_SOIL, COOK, CHOP_FIREWOOD }
 const HAY_PERIOD := 3.0
 const ANVIL_PERIOD := 2.1
 const SOIL_PERIOD := 3.2
 const COOK_PERIOD := 5.6
+const FIREWOOD_PERIOD := 2.8
+const FIREWOOD_IMPACT := 1.30 / FIREWOOD_PERIOD
+const FIREWOOD_RECOVERY := 2.10 / FIREWOOD_PERIOD
+var log_split := false
 var worked_ground := PackedVector2Array()
 var kind: Kind
 var position := Vector2.ZERO
@@ -52,9 +56,20 @@ func configure(type: Kind, object_point: Vector2, standing: Vector2, contact: Ve
 	elif kind == Kind.COOK:
 		period = COOK_PERIOD
 		impact_phase = 0.23
+	elif kind == Kind.CHOP_FIREWOOD:
+		period = FIREWOOD_PERIOD
+		impact_phase = FIREWOOD_IMPACT
 
 static func pose_at(type: Kind, clock: float, shift: float, duration: float) -> int:
 	var p := phase_at(clock, shift, duration)
+	if type == Kind.CHOP_FIREWOOD:
+		if p < 0.50 / FIREWOOD_PERIOD:
+			return 0
+		if p < FIREWOOD_IMPACT:
+			return 1
+		if p < 1.50 / FIREWOOD_PERIOD:
+			return 2
+		return 3 if p < FIREWOOD_RECOVERY else 0
 	if type == Kind.TILL_SOIL:
 		if p < 0.18:
 			return 0
@@ -83,7 +98,22 @@ static func pose_at(type: Kind, clock: float, shift: float, duration: float) -> 
 	return 0 if p < 0.82 / ANVIL_PERIOD else (1 if p < 1.02 / ANVIL_PERIOD else (2 if p < 1.35 / ANVIL_PERIOD else 3))
 
 func frame(clock: float) -> int:
+	if kind == Kind.CHOP_FIREWOOD and log_split:
+		var p := phase_at(clock,offset,period)
+		# Finish the current hit/recovery, then wait for an explicit restock.
+		if not active or contact_cycle != cycle_at(clock,offset,period) or p >= FIREWOOD_RECOVERY:
+			return 0
 	return pose_at(kind,clock,offset,period)
+
+func load_firewood(clock: float) -> bool:
+	# Only a future physically supported placement action may replace the
+	# split log. Never teleport a new log onto the stump during a swing.
+	if kind != Kind.CHOP_FIREWOOD or not active or not log_split:
+		return false
+	if frame(clock) != 0 or phase_at(clock,offset,period) >= FIREWOOD_IMPACT:
+		return false
+	log_split = false
+	return true
 
 func cargo_point(clock: float) -> Vector2:
 	# Tool tips in the original 256x192 work cells at 0.25 world scale.
@@ -101,6 +131,8 @@ func advance(clock: float, enabled: bool) -> void:
 		if p >= impact_phase:
 			last_cycle = cycle
 		active = true
+	if kind == Kind.CHOP_FIREWOOD and log_split:
+		return
 	if impact_due(clock, offset, period, impact_phase, last_cycle):
 		last_cycle = cycle
 		var end := impact_phase + 0.15 if kind == Kind.TREE else (0.36 if kind == Kind.HAY else 1.02 / ANVIL_PERIOD)
@@ -108,12 +140,16 @@ func advance(clock: float, enabled: bool) -> void:
 			end = 0.68
 		elif kind == Kind.COOK:
 			end = 0.45
+		elif kind == Kind.CHOP_FIREWOOD:
+			end = 1.50 / FIREWOOD_PERIOD
 		# A large tick jump beyond the contact pose must not create a late hit.
 		if p < end:
 			contact_cycle = cycle
 			last_impact_at = clock
 			impact_count += 1
 			sound_pending = true
+			if kind == Kind.CHOP_FIREWOOD:
+				log_split = true
 			if kind == Kind.TILL_SOIL and not worked_ground.has(contact_point):
 				worked_ground.append(contact_point)
 	if kind == Kind.HAY:

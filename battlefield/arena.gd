@@ -27,7 +27,8 @@ const WORK_SOUNDS := [
 	preload("res://art/audio/work/anvil.wav"),
 	preload("res://art/audio/work/hay.wav"),
 	preload("res://art/audio/work/soil.wav"),
-	preload("res://art/audio/work/cook.wav")]
+	preload("res://art/audio/work/cook.wav"),
+	preload("res://art/audio/work/wood.wav")]
 
 
 var barriers := BarrierSystem.new()

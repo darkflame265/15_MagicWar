@@ -27,6 +27,18 @@ const WORK_BODY := Rect2(-24,-30,64,48)
 # aligned with the anvil independently, without stretching the original tool.
 const SMITH_CONTACTS := [Vector2(6.25,7.5),Vector2(4.75,7.0)]
 const STRAW_CONTACT := Vector2(24,14)
+# Measured on the existing painted axe downstroke, row 1 / column 2.
+const FIREWOOD_WORK := preload("res://art/environment/forest_path/forest_work.webp")
+const FIREWOOD_CELL := Vector2(160,160)
+const FIREWOOD_EDGE := Vector2(130,119)
+
+static func firewood_contact(point: Vector2) -> Vector2:
+	return SpriteSocket.world(point,FIREWOOD_EDGE,FIREWOOD_CELL,BODY)
+
+static func draw_firewood_work(canvas: CanvasItem, point: Vector2, frame: int, tint: Color) -> void:
+	canvas.draw_texture_rect_region(FIREWOOD_WORK,Rect2(point+BODY.position,BODY.size),
+		Rect2(Vector2(clampi(frame,0,3),1)*FIREWOOD_CELL,FIREWOOD_CELL),tint)
+
 const VILLAGE_STYLE := [0, 3, 1, 2, 3, 4, 5, 1, 3, 5]
 const FOREST_STYLE := [3, 4, 5, 2]
 

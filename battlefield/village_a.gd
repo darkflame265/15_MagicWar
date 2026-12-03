@@ -954,6 +954,10 @@ func draw_cooking_hearth(canvas: CanvasItem, item: Array, opacity: float) -> voi
 		var p := rect.position+rect.size*Vector2(0.52,0.25)+Vector2(sin(age*4.0+i)*3.0,-age*18.0)
 		canvas.draw_circle(p,2.0+age*3.0,Color(0.78,0.79,0.73,0.13*(1.0-age)*opacity))
 
+static func legacy_work_pose(job: Job) -> bool:
+	# Axe workers require a real workstation. Do not swing at empty air.
+	return job in [Job.FARMER,Job.PORTER,Job.STONEMASON]
+
 func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float) -> void:
 	var clock := area.battle.clock
 	for person in civilians:
@@ -971,7 +975,7 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 		var column := kind * 2 + int(facing.y < -0.24)
 		var atlas := ATLAS
 		var cell := CELL
-		if not area.combat_started and not noticed and person.job in [Job.FARMER, Job.CARPENTER, Job.PORTER, Job.STONEMASON]:
+		if not area.combat_started and not noticed and legacy_work_pose(person.job):
 			atlas = WORK
 			cell = WORK_CELL
 			row = 4 if person.job == Job.MERCHANT else (1 if person.job in [Job.SMITH, Job.CARPENTER, Job.STONEMASON] else 0)
@@ -985,6 +989,10 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 			tint *= 1.25
 		if noticed:
 			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
+		if person.job == Job.CARPENTER and person.station != null and person.station.kind == Workstation.Kind.CHOP_FIREWOOD and work_ready(person,point) and person.melee.pose(clock)<0:
+			CivilianPose.draw_firewood_work(canvas,point,person.station.frame(clock),tint)
+			person.station.draw_impact(canvas,clock)
+			continue
 		if person.job in [Job.FIELD_WORKER,Job.COOK]:
 			var frame := -1
 			if work_ready(person,point) and person.melee.pose(clock)<0:
@@ -1033,7 +1041,7 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 			continue
 		var attacking := noticed and CivilianPose.draw_attack(canvas, person.melee, CivilianPose.VILLAGE_STYLE[person.job], point, clock, tint)
 		if not attacking:
-			if person.job == Job.SMITH or (noticed and person.job in [Job.CARPENTER, Job.STONEMASON]):
+			if person.job in [Job.SMITH,Job.CARPENTER] or (noticed and person.job == Job.STONEMASON):
 				atlas = WORK
 				cell = WORK_CELL
 				row = 2 + int(facing.y < -0.24)
