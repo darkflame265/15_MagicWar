@@ -8,12 +8,21 @@ const ENTRANCE_GROUND := preload("res://art/environment/village_entrance/ground.
 const STRAW_GROUND := preload("res://art/environment/village_entrance/straw_ground.webp")
 const PALISADE := preload("res://art/environment/village_entrance/palisade.webp")
 const PALISADE_MASK := preload("res://art/environment/village_entrance/palisade_collision.png")
+const ROADSIDE_STALL := preload("res://art/environment/village_entrance/roadside_stall.webp")
+const ROADSIDE_STALL_MASK := preload("res://art/environment/village_entrance/roadside_stall_collision.png")
+const ROADSIDE_STALL_CELL := 768
+const ROADSIDE_STALL_REGION := Rect2i(0, 0, ROADSIDE_STALL_CELL, ROADSIDE_STALL_CELL)
 const FENCE_INDEX := 8
+const ROADSIDE_STALL_INDEX := 11
+const ROADSIDE_STALL_FOOT := Vector2(1030, 324)
+const ROADSIDE_STALL_SIZE := Vector2(104, 94)
 const ARCHER_POSTS := [Vector2(640,300),Vector2(700,300)]
 var archers: Array[BattalionBattle.Soldier] = []
 var conversation := PreparationConversation.new()
 var fence_pixels: Image
 var fence_shapes: Array[PackedVector2Array]
+var stall_pixels: Image
+var stall_shape: PackedVector2Array
 
 func setup(map: BattleStage) -> void:
 	area = map
@@ -32,20 +41,22 @@ func setup(map: BattleStage) -> void:
 	prop_pixels = PROPS.get_image()
 	fence_pixels = PALISADE.get_image()
 	fence_shapes = mask_shapes(PALISADE_MASK, 512, 3, 3)
-	# Two clearings flanking the gate. Existing detailed house art is reused.
-	_add_scenery([Vector2(810,245),0,Vector2(210,189),true])
-	_add_scenery([Vector2(1010,586),1,Vector2(230,208),true])
+	stall_pixels = ROADSIDE_STALL.get_image()
+	stall_shape = mask_shapes(ROADSIDE_STALL_MASK, ROADSIDE_STALL_CELL, 1, 1)[0]
+	# Let each doorstep open onto the existing road or yard.
+	_add_scenery([Vector2(810, 268), 0, Vector2(210, 189), true])
+	_add_scenery([Vector2(996, 575), 1, Vector2(230, 208), true])
 	for y in [55,137,219,301,544,626,708,790]:
 		_add_scenery([Vector2(535,y),FENCE_INDEX,Vector2(102,145),false])
 	_add_scenery([Vector2(538,305),9,Vector2(79,116),false])
 	_add_scenery([Vector2(538,458),9,Vector2(79,116),false])
 	_add_scenery([Vector2(1070,681),10,Vector2(225,82),false])
 	for item in [
-		[Vector2(735,279),4,Vector2(74,55),false],
-		[Vector2(860,296),5,Vector2(72,53),false],
+		[Vector2(735,257),4,Vector2(74,55),false],
+		[Vector2(887,270),5,Vector2(72,53),false],
 		[Vector2(1125,567),6,Vector2(92,65),false],
 		[Vector2(918,635),6,Vector2(96,68),false],
-		[Vector2(1045,268),1,Vector2(106,87),false]]:
+		[ROADSIDE_STALL_FOOT, ROADSIDE_STALL_INDEX, ROADSIDE_STALL_SIZE, false]]:
 		_add_scenery(item)
 	scenery.sort_custom(func(a,b): return a[0].y < b[0].y)
 	_spawn(Vector2(589,352), Job.GATEKEEPER)
@@ -54,8 +65,8 @@ func setup(map: BattleStage) -> void:
 	_spawn_worker(Vector2(1108,636), Job.STABLEHAND, 1, CivilianPose.STRAW_CONTACT)
 	_spawn(Vector2(1135,448), Job.SHEPHERD)
 	_spawn(Vector2(838,347), Job.PORTER)
-	_spawn(Vector2(1030,316), Job.MERCHANT)
-	_assign_life(CivilianLife.Kind.STOCK,[civilians[-1]],Vector2(1045,268))
+	_spawn(ROADSIDE_STALL_FOOT + Vector2(-58, 9), Job.MERCHANT)
+	_assign_life(CivilianLife.Kind.STOCK, [civilians[-1]], ROADSIDE_STALL_FOOT)
 	for post in ARCHER_POSTS:
 		battle._add_squad(1, BattalionBattle.Role.RANGED, post, Vector2.ZERO, 1)
 		var unit := battle.squads[-1].soldiers[0]
@@ -69,23 +80,30 @@ func scenery_footprint(item: Array) -> PackedVector2Array:
 	if item[1] < FENCE_INDEX:
 		return super.scenery_footprint(item)
 	var rect := prop_rect(item)
+	var shape := stall_shape if item[1] == ROADSIDE_STALL_INDEX else fence_shapes[item[1] - FENCE_INDEX]
 	var points := PackedVector2Array()
-	for uv in fence_shapes[item[1] - FENCE_INDEX]:
+	for uv in shape:
 		points.append(rect.position + uv * rect.size)
 	return points
 
 func prop_occludes(item: Array, point: Vector2) -> bool:
 	if item[1] < FENCE_INDEX:
 		return super.prop_occludes(item, point)
+	if item[1] == ROADSIDE_STALL_INDEX:
+		return OCCLUSION.occludes(point, item[0].y, prop_rect(item), stall_pixels, ROADSIDE_STALL_REGION)
 	return OCCLUSION.occludes(point, item[0].y, prop_rect(item), fence_pixels, Rect2i((item[1]-FENCE_INDEX)*512,0,512,512))
 
 func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
 	if item[1] < FENCE_INDEX:
 		return super.desired_prop_alpha(item, actors)
+	if item[1] == ROADSIDE_STALL_INDEX:
+		return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), stall_pixels, ROADSIDE_STALL_REGION)
 	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), fence_pixels, Rect2i((item[1]-FENCE_INDEX)*512,0,512,512))
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
-	if item[1] >= FENCE_INDEX:
+	if item[1] == ROADSIDE_STALL_INDEX:
+		canvas.draw_texture_rect(ROADSIDE_STALL, prop_rect(item), false, Color(1, 1, 1, opacity))
+	elif item[1] >= FENCE_INDEX:
 		canvas.draw_texture_rect_region(PALISADE, prop_rect(item), Rect2((item[1]-FENCE_INDEX)*512,0,512,512), Color(1,1,1,opacity))
 	else:
 		super.draw_prop(canvas,item,opacity)

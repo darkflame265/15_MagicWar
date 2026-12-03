@@ -82,6 +82,24 @@ func _run() -> void:
 	var entrance: VillageEntrance = arena.village
 	check(arena.battle.field == Rect2(0,0,1280,720) and arena.battle.counts == Vector2i(5,8),"compact map with five allies and eight opponents")
 	check(entrance.civilians.size()==6 and entrance.archers.size()==2 and entrance.archers[0].field_role==BattalionBattle.Role.RANGED and entrance.archers[1].field_role==BattalionBattle.Role.RANGED,"six civilians plus exactly two royal archers")
+	var stalls := entrance.scenery.filter(func(item: Array) -> bool: return item[1] == VillageEntrance.ROADSIDE_STALL_INDEX)
+	check(stalls.size() == 1, "one entrance roadside stall")
+	if stalls.size() == 1:
+		var stall: Array = stalls[0]
+		var footprint := entrance.scenery_footprint(stall)
+		var foot := VillageEntrance.ROADSIDE_STALL_FOOT
+		var cover: FormationCover = arena.battle.cover
+		check(Geometry2D.is_point_in_polygon(foot - Vector2(0, 4), footprint)
+			and not Geometry2D.is_point_in_polygon(foot - Vector2(0, 45), footprint),
+			"roadside stall blocks the base, leaving the canopy outside its footprint")
+		check(cover.firing_obstacle(foot + Vector2(0, 30), foot - Vector2(0, 25)) >= 0,
+			"the grounded stall intercepts shots")
+		var seller := entrance.civilians[-1]
+		check(seller.life.kind == CivilianLife.Kind.STOCK and seller.life.anchor == foot
+			and cover.outside_ruins(seller.home, seller.home, 18.0).is_equal_approx(seller.home),
+			"merchant stands clear beside the new stall")
+		check(cover.clear_travel(Vector2(1015, 370), entrance.exit_point, 18.0),
+			"road stays open from the stall to the exit")
 	var professions := {}
 	var soldiers := 0
 	var spawn_clear := true

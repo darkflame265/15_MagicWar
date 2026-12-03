@@ -10,15 +10,16 @@ GROUPS = [
     ("buildings_extra", 640, 3, ("Stone storehouse", "Farm cottage", "Open storage shed")),
     ("props", 256, 4, ("Well", "Market stall", "Anvil", "Hearth", "Barrels", "Crates", "Haystack", "Firewood")),
     ("palisade", 512, 3, ("Entrance palisade", "Entrance gate pier", "Stable rail")),
+    ("roadside_stall", 768, 1, ("Entrance roadside stall",)),
     ("cooking_hearth", 256, 1, ("Cooking hearth",)),
 ]
 
 def asset_paths(name):
     if name == "cooking_hearth":
         return ASSETS / "cooking_hearth.webp", ASSETS / "cooking_hearth_collision.png"
-    if name == "palisade":
+    if name in ("palisade", "roadside_stall"):
         root = ASSETS.parent / "village_entrance"
-        return root / "palisade.webp", root / "palisade_collision.png"
+        return root / f"{name}.webp", root / f"{name}_collision.png"
     return ASSETS / f"village_{name}.webp", ASSETS / f"village_{name}_collision.png"
 
 def hull(points):

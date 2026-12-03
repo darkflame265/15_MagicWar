@@ -4,7 +4,7 @@
 
 Double-click `tools/open_collision_editor.bat`, or run `python tools/collision_editor.py` from the project root. Python, Pillow and Tkinter are required.
 
-- Select one of 14 village and entrance sprite types.
+- Select a village or entrance sprite type.
 - Drag a vertex; click near an edge to insert a vertex; right-click a vertex to remove it.
 - Estimate from alpha offers a **proposal** based on the lower opaque part of the sprite. The slider changes the band depth. Inspect hidden rear corners manually before saving.
 - Save writes only the selected tile of its collision PNG atlas. Reload saved mask discards unsaved changes. The shape is convex and simplified for collision performance; the editor preview and runtime bitmap contour may differ by a few source pixels.
@@ -23,3 +23,5 @@ The village entrance adds art/environment/village_entrance/palisade_collision.pn
 The Village A cooking hearth uses art/environment/village_a/cooking_hearth_collision.png (256x256) and is editable as the Cooking hearth group. Only the lower stone footprint is solid; the vegetable plot, basket and firewood are ground art.
 
 Village A extension: village_buildings_extra.webp and village_buildings_extra_collision.png use three 640px cells (stone storehouse, farm cottage, shed), editable through the same tool. Rebaking recreates the default masks.
+
+The entrance roadside stall uses its own 768x768 sprite and collision mask in `art/environment/village_entrance/`. The mask covers the ground between the posts. The cloth canopy only affects rendering and occlusion.
