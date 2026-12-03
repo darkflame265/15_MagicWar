@@ -1,5 +1,7 @@
 # MagicWar 유닛 아트 스타일 가이드
 
+건물·환경 소품·작업 오브젝트 및 지면은 [환경 오브젝트 및 건물 작화 가이드](environment_style_guide.md)를 따른다.
+
 ## 기준 이미지
 
 - [인게임에 적용된 플레이어 아틀라스](player/archmage_gold_atlas.webp)에서 붓질, 재질, 명암, 캐릭터 비율과 방향별 시점을 가져온다.
