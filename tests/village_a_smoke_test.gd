@@ -61,7 +61,7 @@ func _run() -> void:
 	print("PASS no return gate")
 	arena.bodies[0] = VillageA.EXIT_GATE
 	arena._input(g)
-	if arena._village_active or arena.forest_start or arena.battle.counts.x != 33:
+	if not arena.village is LordGate or arena.forest_start or arena.battle.counts != Vector2i(33, 18):
 		printerr("FAIL forward: ", arena.battle.counts)
 		quit(1)
 		return

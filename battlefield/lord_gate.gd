@@ -1,0 +1,143 @@
+extends VillageA
+class_name LordGate
+
+const APPROACH_FIELD := Rect2(0, 0, 1600, 960)
+const APPROACH_START := Vector2(200, 480)
+const INTERIOR_FIELD := Rect2(0, 0, 1280, 720)
+const INTERIOR_START := Vector2(185, 360)
+const GATE_EXIT := Vector2(1335, 480)
+const WALL_X := 1376.0
+const PASSAGE_TOP := 407.0
+const PASSAGE_BOTTOM := 555.0
+const OPEN_TIME := 0.65
+const APPROACH_GROUND := preload("res://art/environment/lord_gate/approach_ground.webp")
+const GATEHOUSE := preload("res://art/environment/lord_gate/gatehouse.webp")
+const PORTCULLIS := preload("res://art/environment/lord_gate/portcullis.webp")
+const COURTYARD := preload("res://art/environment/lord_gate/courtyard.webp")
+const LOW_WALL := preload("res://art/environment/lord_gate/low_wall.webp")
+const LOW_WALL_MASK := preload("res://art/environment/lord_gate/low_wall_collision.png")
+const LOW_WALL_CELL := 768
+const LOW_WALL_REGION := Rect2i(0, 0, LOW_WALL_CELL, LOW_WALL_CELL)
+const GATEHOUSE_RECT := Rect2(1045, -119, 554, 1102)
+const DOOR_RECT := Rect2(1353, 378, 83, 89)
+const COVER_POSTS := [Vector2(724, 324), Vector2(761, 661)]
+
+var inside := false
+var closed_gate: BarrierSystem.Wall
+var opening_at := INF
+var wall_pixels: Image
+var wall_footprint: PackedVector2Array
+
+func _init(interior := false) -> void:
+	inside = interior
+
+func setup(map: BattleStage) -> void:
+	area = map
+	map_field = INTERIOR_FIELD if inside else APPROACH_FIELD
+	entry_point = INTERIOR_START if inside else APPROACH_START
+	exit_point = GATE_EXIT
+	map_title = "영주성 내부" if inside else "영주성 성문 앞"
+	exit_label = "[G] 영주성 내부로 이동"
+	compact_camera = true
+	var battle := area.battle
+	battle.setup_gate_room(map_field, area.barriers, area.spells)
+	if inside:
+		area.cleared = true
+		return
+	wall_pixels = LOW_WALL.get_image()
+	wall_footprint = mask_shapes(LOW_WALL_MASK, LOW_WALL_CELL, 1, 1)[0]
+	for post: Vector2 in COVER_POSTS:
+		_add_scenery([post, 0, Vector2(174, 53), false])
+	battle.cover.add_footprint(_rectangle(Rect2(WALL_X, -32.0, 67.0, PASSAGE_TOP + 32.0)))
+	battle.cover.add_footprint(_rectangle(Rect2(WALL_X, PASSAGE_BOTTOM, 67.0, map_field.end.y - PASSAGE_BOTTOM + 32.0)))
+	closed_gate = area.barriers.add_ruin(Vector2(WALL_X, PASSAGE_TOP), Vector2(WALL_X, PASSAGE_BOTTOM))
+	battle.cover.ruins.append(closed_gate)
+	var role := BattalionBattle.Role
+	battle._add_squad(1, role.SHIELD, Vector2(1008, 480), Vector2.ZERO, 6)
+	battle._add_squad(1, role.RANGED, Vector2(1136, 409), Vector2.ZERO, 4)
+	battle._add_squad(1, role.RANGED, Vector2(1136, 551), Vector2.ZERO, 3)
+	battle._add_squad(1, role.MAGE, Vector2(1218, 446), Vector2.ZERO, 1)
+	battle._add_squad(1, role.MAGE, Vector2(1218, 530), Vector2.ZERO, 1)
+	battle._add_squad(1, role.CLERIC, Vector2(1268, 484), Vector2.ZERO, 2)
+	battle._add_squad(1, role.KNIGHT, Vector2(1004, 694), Vector2.ZERO, 1)
+
+func _rectangle(bounds: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([bounds.position, Vector2(bounds.end.x, bounds.position.y),
+		bounds.end, Vector2(bounds.position.x, bounds.end.y)])
+
+func advance_preparation(delta: float, player: Vector2) -> void:
+	_follow_party(_living_allies(), player, delta)
+
+func end_preparation() -> void:
+	alerted = true
+
+func advance(player: Vector2, delta: float) -> float:
+	if inside:
+		_follow_party(_living_allies(), player, delta)
+	elif closed_gate != null and area.barriers.clock >= opening_at + OPEN_TIME:
+		# The gate is the last thin ruin. Removing it leaves terrain cover-slot indices intact.
+		area.battle.cover.ruins.erase(closed_gate)
+		area.barriers.walls.erase(closed_gate)
+		closed_gate = null
+	return 0.0
+
+func start_opening() -> void:
+	opening_at = area.barriers.clock
+
+func ready_to_leave() -> bool:
+	return not inside and area.cleared and closed_gate == null and area.battle.clock >= area.cleared_at + SkeletonInfantry.RISE_TIME
+
+func can_raise() -> bool:
+	return false
+
+func allows_blink(landing: Vector2) -> bool:
+	return inside or closed_gate == null or landing.x < WALL_X - CombatTarget.DEFAULT_HIT_RADIUS
+
+func notice() -> String:
+	if inside:
+		return "영주성 입성"
+	if ready_to_leave():
+		return exit_label
+	if area.cleared:
+		return "성문 개방 중"
+	return "성문 수비대를 격파하라  /  남은 병력 %d" % area.battle.counts.y
+
+func draw_ground(canvas: CanvasItem) -> void:
+	canvas.draw_rect(map_field.grow(3000), Color("#252b24"))
+	if inside:
+		canvas.draw_texture_rect(COURTYARD, map_field, false)
+		return
+	canvas.draw_texture_rect(APPROACH_GROUND, map_field, false)
+	for shadow in contact_shadows:
+		canvas.draw_texture_rect(_contact_shadow, shadow, false, Color("#242522", 0.78))
+
+func draw_gate(canvas: CanvasItem, font: Font, nearby: bool) -> void:
+	if inside:
+		return
+	canvas.draw_texture_rect(GATEHOUSE, GATEHOUSE_RECT, false)
+	var visible := 1.0 - smoothstep(0.0, OPEN_TIME, area.barriers.clock - opening_at)
+	if visible > 0.001:
+		var size := Vector2(PORTCULLIS.get_size())
+		var slice := Rect2(0, size.y * (1.0 - visible), size.x, size.y * visible)
+		canvas.draw_texture_rect_region(PORTCULLIS, Rect2(DOOR_RECT.position, Vector2(DOOR_RECT.size.x, DOOR_RECT.size.y * visible)), slice, Color("#b7ab91"))
+	if nearby:
+		var label := exit_label if ready_to_leave() else ("성문 개방 중" if area.cleared else "수비대가 성문을 지키고 있다")
+		var anchor := GATE_EXIT - Vector2(40, 135)
+		canvas.draw_string_outline(font, anchor - Vector2(220, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 440, 22, 5, Color("#171916"))
+		canvas.draw_string(font, anchor - Vector2(220, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 440, 22, Color("#e7d4a6"))
+
+func scenery_footprint(item: Array) -> PackedVector2Array:
+	var rect := prop_rect(item)
+	var footprint := PackedVector2Array()
+	for uv in wall_footprint:
+		footprint.append(rect.position + uv * rect.size)
+	return footprint
+
+func prop_occludes(item: Array, point: Vector2) -> bool:
+	return OCCLUSION.occludes(point, item[0].y, prop_rect(item), wall_pixels, LOW_WALL_REGION)
+
+func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
+	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), wall_pixels, LOW_WALL_REGION)
+
+func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
+	canvas.draw_texture_rect(LOW_WALL, prop_rect(item), false, Color(1, 1, 1, opacity))

@@ -247,7 +247,11 @@ func _run() -> void:
 	check(roster()==Vector2i(39,2) and arena.battle.counts.x==41,"Village A adds twenty-eight weak skeletons without changing archer")
 	arena.bodies[0]=VillageA.EXIT_GATE
 	press(KEY_G)
-	check(not arena._village_active and arena.battle.counts.x==41 and roster()==Vector2i(39,2),"forward battlefield receives all forty-one allies")
+	check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 18) and roster() == Vector2i(39, 2),
+		"Village A sends the whole legion to the lord's gate")
+	var gate := arena.village as LordGate
+	if gate != null:
+		_test_lord_gate(gate)
 	arena._reset_forest()
 	check(arena.village==null and arena.battle.counts==Vector2i(0,5),"new run resets entrance progression")
 	# Exercise the same conversation on a fresh entrance, with an actual attack
@@ -287,3 +291,41 @@ func _run() -> void:
 	check(not second.conversation.active,"combat never restarts conversation")
 	print("VILLAGE ENTRANCE FAILURES: ",failures)
 	quit(1 if failures else 0)
+
+func _test_lord_gate(gate: LordGate) -> void:
+	var role_counts := {}
+	for squad in gate.area.battle.squads:
+		if squad.team == 1:
+			role_counts[squad.role] = int(role_counts.get(squad.role, 0)) + squad.count
+	var role := BattalionBattle.Role
+	check(role_counts == {role.SHIELD: 6, role.RANGED: 7, role.MAGE: 2, role.CLERIC: 2, role.KNIGHT: 1},
+		"gate has the planned eighteen defenders")
+	check(arena._entry_preparing() and arena.bodies[0] == LordGate.APPROACH_START, "gate starts in preparation on the west side")
+	var near := LordGate.GATE_EXIT
+	var far := Vector2(1474, near.y)
+	var cover := gate.area.battle.cover
+	check(not cover.clear_travel(near, far, 18.0) and cover.firing_obstacle(near, far) >= 0,
+		"the closed gate blocks bodies and projectiles")
+	check(not arena._try_blink(far), "blink cannot skip the closed gate")
+	arena.bodies[0] = near
+	press(KEY_G)
+	check(arena.village == gate, "interior stays locked while guards are alive")
+	arena._begin_entry_combat()
+	check(arena._combat_active() and arena._resurrection_available(), "gate combat uses normal legion resurrection")
+	eliminate()
+	arena.bullets.clear()
+	arena._physics_process(1.0 / 120.0)
+	check(gate.area.cleared and not gate.ready_to_leave(), "victory starts opening the physical gate")
+	for i in 140:
+		arena._physics_process(1.0 / 120.0)
+	check(gate.ready_to_leave() and cover.clear_travel(near, far, 18.0)
+		and cover.firing_obstacle(near, far) < 0, "opened gateway clears both movement and projectile blockers")
+	check(not cover.clear_travel(Vector2(1334, 302), Vector2(1474, 302), 18.0)
+		and not cover.clear_travel(Vector2(1334, 901), Vector2(1474, 901), 18.0),
+		"stone wings still block movement when the gate opens")
+	arena.bodies[0] = near
+	press(KEY_G)
+	var inner := arena.village as LordGate
+	check(inner != null and inner.inside and arena.bodies[0] == LordGate.INTERIOR_START
+		and arena.battle.counts == Vector2i(41, 0) and roster() == Vector2i(39, 2),
+		"interior landing receives every surviving unit with the same roles")

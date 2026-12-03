@@ -511,7 +511,7 @@ func _try_lightning_field(center: Vector2) -> bool:
 func _resurrection_available() -> bool:
 	if not _can_use_abilities():
 		return false
-	if _village_active:
+	if _village_active and not village is LordGate:
 		return _playing() and village.can_raise()
 	if forest_start:
 		return camp == null and _playing() and forest.can_raise()
@@ -528,7 +528,7 @@ func _resurrection_available() -> bool:
 	return false
 
 func _handle_resurrection_input(pressed: bool, cursor: Vector2) -> void:
-	if _village_active:
+	if _village_active and not village is LordGate:
 		if pressed and _resurrection_available():
 			var center := village.raise_party(bodies[0])
 			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
@@ -587,6 +587,9 @@ func _try_blink(cursor: Vector2) -> bool:
 		return false
 	var occupied := _spell_occupants()
 	var landing := BattleSpells.blink_landing(cursor, occupied, _wall_bounds(), cover)
+	var lord_gate := village as LordGate if _village_active else null
+	if lord_gate != null and not lord_gate.allows_blink(landing):
+		return false
 	var origin := bodies[0]
 	if not landing.is_finite() or landing.is_equal_approx(origin):
 		return false
@@ -1038,15 +1041,10 @@ func _leave_village() -> void:
 	if village is VillageEntrance:
 		_activate_village_from(village.area, VILLAGE.new(), VILLAGE.ENTRY)
 		return
-	_store_current_battle(village.area)
-	_village_active = false
-	var destination := maps[BattleStage.Stage.MAP_A]
-	if destination == null:
-		destination = _new_map(BattleStage.Stage.MAP_A, false, false)
-		maps[BattleStage.Stage.MAP_A] = destination
-	_move_village_army(village.area, destination, BattleStage.MAP_A_ALLY_START)
-	forest_start = false
-	_activate_area(destination, BattleStage.STARTS[BattleStage.Stage.MAP_A], Vector2.RIGHT)
+	if village is LordGate:
+		_activate_village_from(village.area, LordGate.new(true), LordGate.INTERIOR_START)
+		return
+	_activate_village_from(village.area, LordGate.new(), LordGate.APPROACH_START)
 
 func _interact_with_gate() -> bool:
 	if not _gate_campaign or stage != BattleStage.Stage.MAP_A:
@@ -1278,7 +1276,12 @@ func _clear_current_map() -> void:
 	var exit_center := Vector2.INF
 	if stage == BattleStage.Stage.MAP_A and _army_transfer_available(maps[BattleStage.Stage.MAP_B]):
 		exit_center = BattleStage.link_center(stage, battle.field)
-	battle.finish_battle(exit_center, BattleStage.exit_direction(stage))
+	_finish_cleared_battle(map, exit_center, BattleStage.exit_direction(stage))
+	if _run_won():
+		_reward_battle()
+
+func _finish_cleared_battle(map: BattleStage, exit_center: Vector2, direction: Vector2) -> void:
+	battle.finish_battle(exit_center, direction)
 	var occupied := _spell_occupants()
 	var player := bodies[0]
 	occupied.append(Vector3(player.x, player.y, BODY_RADIUS))
@@ -1290,8 +1293,6 @@ func _clear_current_map() -> void:
 	weapons.volley.cancel_pending()
 	weapons.clear_effect()
 	field_counter_until = 0.0
-	if _run_won():
-		_reward_battle()
 
 func _run_xp() -> float:
 	var total := _side_room.battle.xp if _side_room != null else 0.0
@@ -1621,7 +1622,11 @@ func _advance_battle(delta: float) -> void:
 		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
 		return
 	var map := _active_map()
-	var victory := not stress and not forest_start and not _village_active and map != null and map.cleared
+	var lord_gate := village as LordGate if _village_active else null
+	if lord_gate != null:
+		lord_gate.advance(bodies[0], delta)
+	var victory := not stress and not forest_start and map != null and map.cleared and (
+		not _village_active or (lord_gate != null and not lord_gate.inside))
 	var peaceful := not stress and not _combat_active()
 	if victory:
 		battle.advance_victory(delta)
@@ -1650,7 +1655,7 @@ func _advance_battle(delta: float) -> void:
 			battle.rally_count > 0, boss_taunted, battle.cover, battle.field)
 	battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
 	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
-	if _village_active:
+	if _village_active and lord_gate == null:
 		traveler_damage += village.advance(bodies[0], delta)
 	if forest_start:
 		_chopping_tree.rotation = forest.tree_sway(battle.clock)
@@ -1666,6 +1671,11 @@ func _advance_battle(delta: float) -> void:
 	if _village_active:
 		if battle.counts.y > 0:
 			battle.xp += delta * 0.45
+		elif lord_gate != null and not map.cleared and player_hp > 0.0:
+			map.cleared = true
+			map.cleared_at = barriers.clock
+			_finish_cleared_battle(map, LordGate.GATE_EXIT - Vector2(145, 0), Vector2.RIGHT)
+			lord_gate.start_opening()
 		return
 	battle.xp += delta * 0.45
 	if player_hp <= 0.0:
@@ -1981,6 +1991,8 @@ func _stress_volley() -> void:
 func _draw_field() -> void:
 	if _village_active:
 		village.draw_ground(self)
+		if village is LordGate:
+			return
 		var ready := village.ready_to_leave()
 		PassageView.draw_exit(self, _font, village.exit_point, village.map_field.end.x, ready, bodies[0].distance_squared_to(village.exit_point) <= VILLAGE.REACH ** 2, village.exit_label, "적 전멸 및 소생 완료 후 열림")
 		return
@@ -2364,6 +2376,9 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 			village.prop_alpha.erase(item[0])
 		back = front
 	_draw_village_slice(fraction, player, back, INF)
+	var lord_gate := village as LordGate
+	if lord_gate != null:
+		lord_gate.draw_gate(self, _font, player.distance_squared_to(lord_gate.exit_point) <= VILLAGE.REACH ** 2)
 
 func _draw_village_slice(fraction: float, player: Vector2, back: float, front: float) -> void:
 	village.draw_people(self, fraction, back, front)
@@ -2672,6 +2687,9 @@ func _campaign_notice() -> String:
 	if _village_active:
 		if not _playing():
 			return "패배  /  [R] 다시 시작"
+		var lord_gate := village as LordGate
+		if lord_gate != null:
+			return lord_gate.notice()
 		if village.ready_to_leave():
 			return village.exit_label
 		if village.can_raise():

@@ -228,8 +228,14 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.battle._finish_resurrections()
 	arena.bodies[0] = VillageA.EXIT_GATE
 	_stage_key(arena, KEY_G)
-	_check(arena.maps[0].battle == arena.battle and arena.battle.counts == Vector2i(41,7),
-		"Village A forwards the expanded army to the genuine Map A")
+	_check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 18),
+		"Village A forwards the expanded army to the lord's gate")
+	var village_map: BattleStage = arena.village.area
+	arena._village_active = false
+	var legacy: BattleStage = arena._new_map(BattleStage.Stage.MAP_A, false, false)
+	arena.maps[BattleStage.Stage.MAP_A] = legacy
+	arena._move_village_army(village_map, legacy, BattleStage.MAP_A_ALLY_START)
+	arena._activate_area(legacy, BattleStage.STARTS[BattleStage.Stage.MAP_A], Vector2.RIGHT)
 	_test_treasure_gate(arena)
 	_stage_key(arena, KEY_R)
 	_check(arena.forest_start and arena.bodies[0] == ForestPath.START

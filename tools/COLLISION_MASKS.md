@@ -25,3 +25,5 @@ The Village A cooking hearth uses art/environment/village_a/cooking_hearth_colli
 Village A extension: village_buildings_extra.webp and village_buildings_extra_collision.png use three 640px cells (stone storehouse, farm cottage, shed), editable through the same tool. Rebaking recreates the default masks.
 
 The entrance roadside stall uses its own 768x768 sprite and collision mask in `art/environment/village_entrance/`. The mask covers the ground between the posts. The cloth canopy only affects rendering and occlusion.
+
+The Lord's Gate approach uses a 768x768 low-wall mask in `art/environment/lord_gate/`. The permanent gatehouse wings and movable portcullis are aligned with the opening coordinates in `battlefield/lord_gate.gd`.

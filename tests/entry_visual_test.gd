@@ -74,7 +74,13 @@ func _run() -> void:
 	check(arena._village_active and arena.battle.counts.x == 33, "entry cannot return to forest")
 	arena.bodies[0] = VillageA.EXIT_GATE
 	arena._input(g)
-	check(not arena._village_active and arena.stage == BattleStage.Stage.MAP_A and arena.battle.counts.x == 33, "village exit carries army forward")
+	check(arena.village is LordGate and arena.battle.counts.x == 33, "village exit carries army to the lord's gate")
+	var village_map: BattleStage = arena.village.area
+	arena._village_active = false
+	var legacy: BattleStage = arena._new_map(BattleStage.Stage.MAP_A, false, false)
+	arena.maps[BattleStage.Stage.MAP_A] = legacy
+	arena._move_village_army(village_map, legacy, BattleStage.MAP_A_ALLY_START)
+	arena._activate_area(legacy, BattleStage.STARTS[BattleStage.Stage.MAP_A], Vector2.RIGHT)
 	eliminate()
 	arena._practice = true
 	arena._clear_current_map()

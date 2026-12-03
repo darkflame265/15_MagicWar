@@ -129,7 +129,11 @@ func _run() -> void:
 	arena.battle._finish_resurrections()
 	check(arena.battle.counts.x == 33 and not arena._resurrection_available(), "village one-time resurrection")
 	arena._leave_village()
-	check(arena.battle.counts.x == 33 and arena.bullets.count == 0 and arena._entry_preparing(), "village to battlefield")
+	check(arena.village is LordGate and arena.battle.counts.x == 33 and arena.bullets.count == 0 and arena._entry_preparing(), "village to gate")
+	eliminate_enemies()
+	step()
+	weapons_test("lord's gate")
+	_enter_legacy_battlefield()
 	arena._practice = true
 	eliminate_enemies()
 	arena._clear_current_map()
@@ -151,6 +155,7 @@ func _run() -> void:
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
 	arena._leave_village()
+	_enter_legacy_battlefield()
 	arena._practice = true
 	eliminate_enemies()
 	arena._clear_current_map()
@@ -167,3 +172,11 @@ func _run() -> void:
 	check(not arena._can_use_abilities() and not arena._try_lightning_field(arena.bodies[0] + Vector2(100,0)), "camp remains restricted")
 	print("POST VICTORY TEST FAILURES: ", failures)
 	quit(1 if failures else 0)
+
+func _enter_legacy_battlefield() -> void:
+	var source: BattleStage = arena.village.area
+	arena._village_active = false
+	var destination: BattleStage = arena._new_map(BattleStage.Stage.MAP_A, false, false)
+	arena.maps[BattleStage.Stage.MAP_A] = destination
+	arena._move_village_army(source, destination, BattleStage.MAP_A_ALLY_START)
+	arena._activate_area(destination, BattleStage.STARTS[BattleStage.Stage.MAP_A], Vector2.RIGHT)

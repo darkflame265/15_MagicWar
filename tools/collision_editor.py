@@ -11,12 +11,16 @@ GROUPS = [
     ("props", 256, 4, ("Well", "Market stall", "Anvil", "Hearth", "Barrels", "Crates", "Haystack", "Firewood")),
     ("entrance_structures", 768, 3, ("Entrance palisade A", "Entrance end post", "Stable rail", "Entrance palisade B", "Entrance cottage")),
     ("roadside_stall", 768, 1, ("Entrance roadside stall",)),
+    ("low_wall", 768, 1, ("Lord's gate low wall",)),
     ("cooking_hearth", 256, 1, ("Cooking hearth",)),
 ]
 
 def asset_paths(name):
     if name == "cooking_hearth":
         return ASSETS / "cooking_hearth.webp", ASSETS / "cooking_hearth_collision.png"
+    if name == "low_wall":
+        root = ASSETS.parent / "lord_gate"
+        return root / "low_wall.webp", root / "low_wall_collision.png"
     if name in ("entrance_structures", "roadside_stall"):
         root = ASSETS.parent / "village_entrance"
         return root / f"{name}.webp", root / f"{name}_collision.png"
