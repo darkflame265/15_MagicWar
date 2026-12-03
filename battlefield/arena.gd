@@ -2435,12 +2435,14 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	village.draw_graves(self)
 	var actors := _scenery_actor_points(player, fraction)
 	var view := _view_bounds().grow(30.0)
+	var lord_gate := village as LordGate
 	var back := -INF
 	for item in village.scenery:
 		var front: float = item[0].y
 		if front > back:
 			_draw_village_slice(fraction, player, back, front)
-		if view.intersects(VillageA.prop_rect(item)):
+		var bounds := lord_gate.scenery_bounds(item) if lord_gate != null else VillageA.prop_rect(item)
+		if view.intersects(bounds):
 			var opacity := village.update_prop_alpha(item, actors, get_process_delta_time())
 			village.draw_prop(self, item, opacity)
 			battle.cover.draw_footprint(self, village.scenery_footprint(item), player, show_battle_debug, village.prop_occludes(item, player))
@@ -2448,9 +2450,8 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 			village.prop_alpha.erase(item[0])
 		back = front
 	_draw_village_slice(fraction, player, back, INF)
-	var lord_gate := village as LordGate
 	if lord_gate != null:
-		lord_gate.draw_gate(self, _font, player.distance_squared_to(lord_gate.exit_point) <= VILLAGE.REACH ** 2)
+		lord_gate.draw_gate(self, _font, player.distance_squared_to(lord_gate.exit_point) <= VILLAGE.REACH ** 2, show_battle_debug)
 
 func _draw_village_slice(fraction: float, player: Vector2, back: float, front: float) -> void:
 	village.draw_people(self, fraction, back, front)

@@ -342,8 +342,8 @@ func _test_lord_gate(gate: LordGate) -> void:
 	var near := LordGate.GATE_EXIT
 	var far := Vector2(1474, near.y)
 	var cover := gate.area.battle.cover
-	var guard_post: Array = gate.scenery[0]
-	var supplies: Array = gate.scenery[-1]
+	var guard_post: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.GUARD_POST)[0]
+	var supplies: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.SUPPLIES)[0]
 	check(guard_post[1] == LordGate.Prop.GUARD_POST and gate.scenery_footprint(guard_post).size() >= 3
 		and not cover.clear_travel(Vector2(790, 247), Vector2(985, 247), 18.0),
 		"guard post blocks travel at its foundation")
@@ -351,6 +351,23 @@ func _test_lord_gate(gate: LordGate) -> void:
 		and cover.clear_travel(Vector2(1160, 740), Vector2(1330, 740), 18.0)
 		and cover.firing_obstacle(Vector2(1160, 740), Vector2(1330, 740)) < 0,
 		"decorative supplies do not block bodies or projectiles")
+	var top: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.UPPER_WALL)[0]
+	var bottom: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.LOWER_WALL)[0]
+	check(gate.prop_occludes(top, Vector2(1340, 330)) and not gate.prop_occludes(bottom, Vector2(1340, 330))
+		and gate.prop_occludes(bottom, Vector2(1340, 650)) and not gate.prop_occludes(top, Vector2(1340, 650)),
+		"actor overlap identifies the upper and lower tower independently")
+	check(gate.scenery_footprint(top) in cover.solid_footprints and gate.scenery_footprint(bottom) in cover.solid_footprints,
+		"tower outlines reuse the registered collision polygons")
+	var low_wall: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.LOW_WALL)[0]
+	var legs_behind_wall := Vector2(724, 294)
+	var wall_pixels: Image = gate.scenery_pixels[LordGate.Prop.LOW_WALL]
+	check(gate.prop_occludes(low_wall, legs_behind_wall)
+		and is_equal_approx(gate.desired_prop_alpha(low_wall, PackedVector2Array([legs_behind_wall])),
+			VillageA.OCCLUSION.OCCLUDED_ALPHA)
+		and not VillageA.OCCLUSION.occludes(legs_behind_wall, low_wall[0].y, VillageA.prop_rect(low_wall),
+			wall_pixels, Rect2i(Vector2i.ZERO, wall_pixels.get_size()))
+		and not gate.prop_occludes(low_wall, Vector2(724, 344)),
+		"low wall reacts to obscured legs behind it without fading for a unit in front")
 	check(cover.clear_travel(Vector2(610, 480), near, 18.0)
 		and cover.clear_travel(Vector2(610, 367), Vector2(1250, 367), 18.0)
 		and cover.clear_travel(Vector2(610, 610), Vector2(1250, 610), 18.0)

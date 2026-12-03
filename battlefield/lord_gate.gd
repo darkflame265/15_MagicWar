@@ -22,7 +22,7 @@ const SCENERY_TEXTURES := [
 	preload("res://art/environment/lord_gate/guard_post.webp"),
 	preload("res://art/environment/lord_gate/guard_supplies.webp"),
 ]
-enum Prop { LOW_WALL, GUARD_POST, SUPPLIES }
+enum Prop { LOW_WALL, GUARD_POST, SUPPLIES, UPPER_WALL, LOWER_WALL }
 const LOW_WALL_CELL := 768
 const GUARD_POST_MASK_CELL := 256
 const GATEHOUSE_RECT := Rect2(1045, -119, 554, 1102)
@@ -30,6 +30,38 @@ const DOOR_RECT := Rect2(1353, 378, 83, 89)
 const COVER_POSTS := [Vector2(724, 324), Vector2(761, 661)]
 const LANTERNS := [Vector2(1362, 320), Vector2(1362, 683)]
 const GATE_LIGHT := Color("#ffc578")
+# Cut along the stonework / paving boundary in the existing gatehouse texture.
+const UPPER_SEAM := [
+	Vector2(0, 744), Vector2(340, 750), Vector2(385, 744), Vector2(429, 785),
+	Vector2(475, 811), Vector2(503, 822), Vector2(546, 813), Vector2(563, 771),
+	Vector2(605, 779), Vector2(665, 783), Vector2(719, 811), Vector2(763, 802),
+	Vector2(791, 766), Vector2(993, 761),
+]
+const LOWER_SEAM := [
+	Vector2(0, 1001), Vector2(391, 1001), Vector2(420, 972), Vector2(426, 850),
+	Vector2(448, 830), Vector2(483, 845), Vector2(512, 847), Vector2(523, 828),
+	Vector2(555, 821), Vector2(570, 837), Vector2(577, 850), Vector2(613, 852),
+	Vector2(639, 840), Vector2(665, 858), Vector2(702, 844), Vector2(723, 866),
+	Vector2(725, 894), Vector2(754, 909), Vector2(774, 947), Vector2(792, 982),
+	Vector2(993, 1001),
+]
+
+class GateLayer:
+	var vertices := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var bounds: Rect2
+
+	func _init(outline: PackedVector2Array, texture_size: Vector2, world: Rect2) -> void:
+		for pixel in outline:
+			var uv := pixel / texture_size
+			uvs.append(uv)
+			vertices.append(world.position + uv * world.size)
+		bounds = Rect2(vertices[0], Vector2.ZERO)
+		for point in vertices:
+			bounds = bounds.expand(point)
+
+	func draw(canvas: CanvasItem, opacity: float, texture: Texture2D) -> void:
+		canvas.draw_polygon(vertices, PackedColorArray([Color(1, 1, 1, opacity)]), uvs, texture)
 
 var inside := false
 var closed_gate: BarrierSystem.Wall
@@ -37,6 +69,9 @@ var opening_at := INF
 var scenery_pixels: Array[Image] = []
 var footprints: Array[PackedVector2Array] = []
 var light_falloff: GradientTexture2D
+var gate_pixels: Image
+var gate_layers: Array[GateLayer] = []
+var gate_paving: GateLayer
 
 func _init(interior := false) -> void:
 	inside = interior
@@ -60,7 +95,10 @@ func setup(map: BattleStage) -> void:
 		mask_shapes(LOW_WALL_MASK, LOW_WALL_CELL, 1, 1)[0],
 		mask_shapes(GUARD_POST_MASK, GUARD_POST_MASK_CELL, 1, 1)[0],
 		PackedVector2Array(),
+		_rectangle(Rect2(WALL_X, -32.0, 67.0, PASSAGE_TOP + 32.0)),
+		_rectangle(Rect2(WALL_X, PASSAGE_BOTTOM, 67.0, map_field.end.y - PASSAGE_BOTTOM + 32.0)),
 	]
+	_setup_gate_layers()
 	light_falloff = GradientTexture2D.new()
 	light_falloff.gradient = Gradient.new()
 	light_falloff.gradient.set_color(0, Color.WHITE)
@@ -74,15 +112,32 @@ func setup(map: BattleStage) -> void:
 	var post_size := Vector2(SCENERY_TEXTURES[Prop.GUARD_POST].get_size())
 	_add_scenery([Vector2(890, 246), Prop.GUARD_POST, post_size * (132.0 / post_size.x), true])
 	_add_scenery([Vector2(1250, 740), Prop.SUPPLIES, Vector2(96, 83), false])
+	# Towers need depth-sorted drawing and real collision polygons, without the small-prop shadow.
+	for item in [[Vector2(WALL_X, 466), Prop.UPPER_WALL], [Vector2(WALL_X, 780), Prop.LOWER_WALL]]:
+		scenery.append(item)
+		battle.cover.add_footprint(footprints[item[1]])
 	scenery.sort_custom(func(a, b): return a[0].y < b[0].y)
-	battle.cover.add_footprint(_rectangle(Rect2(WALL_X, -32.0, 67.0, PASSAGE_TOP + 32.0)))
-	battle.cover.add_footprint(_rectangle(Rect2(WALL_X, PASSAGE_BOTTOM, 67.0, map_field.end.y - PASSAGE_BOTTOM + 32.0)))
 	closed_gate = area.barriers.add_ruin(Vector2(WALL_X, PASSAGE_TOP), Vector2(WALL_X, PASSAGE_BOTTOM))
 	battle.cover.ruins.append(closed_gate)
 	var role := BattalionBattle.Role
 	battle._add_squad(1, role.SHIELD, Vector2(1008, 480), Vector2.ZERO, 2)
 	battle._add_squad(1, role.RANGED, Vector2(1136, 480), Vector2.ZERO, 3)
 	battle._add_squad(1, role.MAGE, Vector2(1218, 480), Vector2.ZERO, 1)
+
+func _setup_gate_layers() -> void:
+	gate_pixels = GATEHOUSE.get_image()
+	var size := Vector2(gate_pixels.get_size())
+	var upper := PackedVector2Array(UPPER_SEAM)
+	var lower := PackedVector2Array(LOWER_SEAM)
+	var upper_outline := upper.duplicate()
+	upper_outline.append_array(PackedVector2Array([Vector2(size.x, 0), Vector2.ZERO]))
+	var lower_outline := lower.duplicate()
+	lower_outline.append_array(PackedVector2Array([size, Vector2(0, size.y)]))
+	lower.reverse()
+	upper.append_array(lower)
+	gate_layers = [GateLayer.new(upper_outline, size, GATEHOUSE_RECT),
+		GateLayer.new(lower_outline, size, GATEHOUSE_RECT)]
+	gate_paving = GateLayer.new(upper, size, GATEHOUSE_RECT)
 
 func _rectangle(bounds: Rect2) -> PackedVector2Array:
 	return PackedVector2Array([bounds.position, Vector2(bounds.end.x, bounds.position.y),
@@ -131,16 +186,13 @@ func draw_ground(canvas: CanvasItem) -> void:
 		canvas.draw_texture_rect(COURTYARD, map_field, false)
 		return
 	canvas.draw_texture_rect(APPROACH_GROUND, map_field, false)
+	gate_paving.draw(canvas, 1.0, GATEHOUSE)
 	for shadow in contact_shadows:
 		canvas.draw_texture_rect(_contact_shadow, shadow, false, Color("#242522", 0.78))
 
-func draw_gate(canvas: CanvasItem, font: Font, nearby: bool) -> void:
+func draw_gate(canvas: CanvasItem, font: Font, nearby: bool, debug: bool) -> void:
 	if inside:
 		return
-	canvas.draw_texture_rect(GATEHOUSE, GATEHOUSE_RECT, false)
-	for lantern: Vector2 in LANTERNS:
-		canvas.draw_texture_rect(light_falloff, Rect2(lantern - Vector2(22, 24), Vector2(44, 48)),
-			false, Color(GATE_LIGHT, 0.38))
 	var elapsed := area.barriers.clock - opening_at
 	var visible := 1.0 - smoothstep(0.0, OPEN_TIME, elapsed)
 	if elapsed > 0.0 and elapsed < OPEN_TIME + 0.7:
@@ -151,6 +203,8 @@ func draw_gate(canvas: CanvasItem, font: Font, nearby: bool) -> void:
 		var size := Vector2(PORTCULLIS.get_size())
 		var slice := Rect2(0, size.y * (1.0 - visible), size.x, size.y * visible)
 		canvas.draw_texture_rect_region(PORTCULLIS, Rect2(DOOR_RECT.position, Vector2(DOOR_RECT.size.x, DOOR_RECT.size.y * visible)), slice, Color("#b7ab91"))
+	if debug and closed_gate != null:
+		FormationCover.draw_segment_debug(canvas, closed_gate.points)
 	if nearby:
 		var label := exit_label if ready_to_leave() else ("성문 개방 중" if area.cleared else "수비대가 성문을 지키고 있다")
 		var anchor := GATE_EXIT - Vector2(40, 135)
@@ -158,19 +212,45 @@ func draw_gate(canvas: CanvasItem, font: Font, nearby: bool) -> void:
 		canvas.draw_string(font, anchor - Vector2(220, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 440, 22, Color("#e7d4a6"))
 
 func scenery_footprint(item: Array) -> PackedVector2Array:
+	if item[1] >= Prop.UPPER_WALL:
+		return footprints[item[1]]
 	var rect := prop_rect(item)
 	var footprint := PackedVector2Array()
 	for uv in footprints[item[1]]:
 		footprint.append(rect.position + uv * rect.size)
 	return footprint
 
+func scenery_bounds(item: Array) -> Rect2:
+	if item[1] >= Prop.UPPER_WALL:
+		return gate_layers[item[1] - Prop.UPPER_WALL].bounds
+	return prop_rect(item)
+
 func prop_occludes(item: Array, point: Vector2) -> bool:
+	if item[1] >= Prop.UPPER_WALL:
+		var layer := gate_layers[item[1] - Prop.UPPER_WALL]
+		return OCCLUSION.occludes(point, item[0].y, GATEHOUSE_RECT, gate_pixels,
+			Rect2i(Vector2i.ZERO, gate_pixels.get_size()), Transform2D.IDENTITY, OCCLUSION.SAMPLE_OFFSETS, layer.vertices)
 	var pixels := scenery_pixels[item[1]]
-	return OCCLUSION.occludes(point, item[0].y, prop_rect(item), pixels, Rect2i(Vector2i.ZERO, pixels.get_size()))
+	var samples: Array = OCCLUSION.LOW_SAMPLE_OFFSETS if item[1] == Prop.LOW_WALL else OCCLUSION.SAMPLE_OFFSETS
+	return OCCLUSION.occludes(point, item[0].y, prop_rect(item), pixels, Rect2i(Vector2i.ZERO, pixels.get_size()),
+		Transform2D.IDENTITY, samples)
 
 func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
+	if item[1] >= Prop.UPPER_WALL:
+		var layer := gate_layers[item[1] - Prop.UPPER_WALL]
+		return OCCLUSION.target_alpha(actors, item[0].y, GATEHOUSE_RECT, gate_pixels,
+			Rect2i(Vector2i.ZERO, gate_pixels.get_size()), Transform2D.IDENTITY, OCCLUSION.SAMPLE_OFFSETS, layer.vertices)
 	var pixels := scenery_pixels[item[1]]
-	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), pixels, Rect2i(Vector2i.ZERO, pixels.get_size()))
+	var samples: Array = OCCLUSION.LOW_SAMPLE_OFFSETS if item[1] == Prop.LOW_WALL else OCCLUSION.SAMPLE_OFFSETS
+	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), pixels, Rect2i(Vector2i.ZERO, pixels.get_size()),
+		Transform2D.IDENTITY, samples)
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
+	if item[1] >= Prop.UPPER_WALL:
+		var index: int = item[1] - Prop.UPPER_WALL
+		gate_layers[index].draw(canvas, opacity, GATEHOUSE)
+		var lantern: Vector2 = LANTERNS[index]
+		canvas.draw_texture_rect(light_falloff, Rect2(lantern - Vector2(22, 24), Vector2(44, 48)),
+			false, Color(GATE_LIGHT, 0.38 * opacity))
+		return
 	canvas.draw_texture_rect(SCENERY_TEXTURES[item[1]], prop_rect(item), false, Color(1, 1, 1, opacity))
