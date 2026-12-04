@@ -362,8 +362,10 @@ func _test_lord_gate(gate: LordGate) -> void:
 		"decorative supplies do not block bodies or projectiles")
 	var top: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.UPPER_WALL)[0]
 	var bottom: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.LOWER_WALL)[0]
-	check(gate.prop_occludes(top, Vector2(1320, 330)) and not gate.prop_occludes(bottom, Vector2(1320, 330))
-		and gate.prop_occludes(bottom, Vector2(1380, 650)) and not gate.prop_occludes(top, Vector2(1380, 650)),
+	var behind_upper := LordGate.GATEHOUSE_ORIGIN + Vector2(231, 563)
+	var behind_lower := LordGate.GATEHOUSE_ORIGIN + Vector2(291, 883)
+	check(gate.prop_occludes(top, behind_upper) and not gate.prop_occludes(bottom, behind_upper)
+		and gate.prop_occludes(bottom, behind_lower) and not gate.prop_occludes(top, behind_lower),
 		"actor overlap identifies the upper and lower tower independently")
 	check(gate.scenery_footprint(top) in cover.solid_footprints and gate.scenery_footprint(bottom) in cover.solid_footprints,
 		"tower outlines reuse the registered collision polygons")

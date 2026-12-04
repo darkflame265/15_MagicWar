@@ -5,7 +5,6 @@ const APPROACH_FIELD := Rect2(0, 0, 1600, 960)
 const APPROACH_START := Vector2(200, 480)
 const INTERIOR_FIELD := Rect2(0, 0, 1280, 720)
 const INTERIOR_START := Vector2(185, 360)
-const GATE_EXIT := Vector2(1460, 480)
 const OPEN_TIME := 0.65
 const GATHER_COLUMNS := 7
 const DEPLOYMENT_PORTALS := [Vector2(134, 351), Vector2(134, 609)]
@@ -30,8 +29,10 @@ const SCENERY_TEXTURES := [
 enum Prop { LOW_WALL, GUARD_POST, SUPPLIES, UPPER_WALL, LOWER_WALL }
 const LOW_WALL_CELL := 768
 const GUARD_POST_MASK_CELL := 256
-const GATEHOUSE_ORIGIN := Vector2(1089, -233)
+const GATEHOUSE_ORIGIN := Vector2(1137, -233)
 const GATEHOUSE_SCALE := Vector2(0.68, 0.74)
+const GATE_EXIT := GATEHOUSE_ORIGIN + Vector2(371, 713)
+const GATE_FOOTPATH := GATEHOUSE_ORIGIN + Vector2(241, 1016)
 const GUARD_POST_POINT := Vector2(1115, 286)
 const GUARD_SUPPLY_POINT := Vector2(1216, 322)
 const COVER_POSTS := [Vector2(724, 324), Vector2(761, 661)]
@@ -162,7 +163,8 @@ func setup(map: BattleStage) -> void:
 	_add_scenery([GUARD_POST_POINT, Prop.GUARD_POST, post_size * (132.0 / post_size.x), true])
 	_add_scenery([GUARD_SUPPLY_POINT, Prop.SUPPLIES, Vector2(96, 83), false])
 	# Towers need depth-sorted drawing and real collision polygons, without the small-prop shadow.
-	for item in [[Vector2(1400, 454), Prop.UPPER_WALL], [Vector2(1400, 824), Prop.LOWER_WALL]]:
+	for item in [[GATEHOUSE_ORIGIN + Vector2(311, 687), Prop.UPPER_WALL],
+			[GATEHOUSE_ORIGIN + Vector2(311, 1057), Prop.LOWER_WALL]]:
 		scenery.append(item)
 		battle.cover.add_footprint(footprints[item[1]])
 	scenery.sort_custom(func(a, b): return a[0].y < b[0].y)
@@ -359,7 +361,7 @@ func draw_ground(canvas: CanvasItem) -> void:
 	gate_paving.draw(canvas, 1.0, GATEHOUSE)
 	canvas.draw_set_transform(GUARD_POST_POINT + Vector2(-43, 45), -0.84)
 	canvas.draw_texture_rect(WORN_GROUND, Rect2(-79, -27, 158, 54), false, Color(0.76, 0.73, 0.66, 0.58))
-	canvas.draw_set_transform(Vector2(1330, 783), -0.31)
+	canvas.draw_set_transform(GATE_FOOTPATH, -0.31)
 	canvas.draw_texture_rect(WORN_GROUND, Rect2(-68, -25, 136, 50), false, Color(0.91, 0.91, 0.91, 0.5))
 	canvas.draw_set_transform(Vector2.ZERO)
 	canvas.draw_texture_rect(_contact_shadow, Rect2(GUARD_SUPPLY_POINT - Vector2(47, 12), Vector2(94, 30)),
