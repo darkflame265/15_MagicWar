@@ -111,10 +111,10 @@ func _ready() -> void:
 	_back.pressed.connect(_back_to_menu)
 	hide()
 
-func open(can_restart: bool, campaign: bool, altar_upgrades := false) -> void:
+func open(can_restart: bool, campaign: bool) -> void:
 	_can_restart = can_restart
 	_campaign = campaign
-	_upgrade_control.text = "제단에서 G" if altar_upgrades else "Tab"
+	_upgrade_control.text = "Tab"
 	show()
 	_show_main()
 

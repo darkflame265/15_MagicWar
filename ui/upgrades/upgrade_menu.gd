@@ -88,7 +88,6 @@ var responsive_flight := false
 var lightning_field := false
 var flight_inertia := Vector3.ZERO
 var run_xp := 0
-var return_to_camp := false
 var army_page := ARMY_OVERVIEW
 var army_location := ""
 var army_live_by_role := PackedInt32Array([0, 0, 0, 0, 0])
@@ -213,7 +212,7 @@ func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_ESCAPE or (not return_to_camp and event.physical_keycode == KEY_TAB):
+		if event.physical_keycode == KEY_ESCAPE or event.physical_keycode == KEY_TAB:
 			get_viewport().set_input_as_handled()
 			close_requested.emit()
 			return
@@ -487,7 +486,7 @@ func _army_roster_rect(panel: Rect2) -> Rect2:
 	return Rect2(Vector2(panel.end.x - width - 26.0, top), Vector2(width, bottom - top))
 
 func _can_upgrade_army_role(role: int) -> bool:
-	return return_to_camp and army_profile != null and army_profile.army_points(role) > 0
+	return army_profile != null and army_profile.army_points(role) > 0
 
 func _army_rank(role: int) -> int:
 	return army_profile.army_ranks[role] if army_profile != null else 0
@@ -653,7 +652,7 @@ func _draw_army_detail(box: Rect2, role: int) -> void:
 	_draw_army_portrait(preview.grow(-12.0), role)
 	var info_x := preview.end.x + 28.0
 	var rank := _army_rank(role)
-	var show_upgrade := return_to_camp and rank < BattleUnlocks.ARMY_MAX_RANK
+	var show_upgrade := rank < BattleUnlocks.ARMY_MAX_RANK
 	var stats := _comparison_rect(box, int(show_upgrade))
 	draw_string(_font, Vector2(info_x, box.position.y + 54.0), ArmyFormation.ROLE_NAMES[role], HORIZONTAL_ALIGNMENT_LEFT, -1, 34, PAPER)
 	var description := TextParagraph.new()
@@ -1094,7 +1093,7 @@ func _draw_footer(panel: Rect2) -> void:
 		draw_string(_font, Vector2(25.0, y + 33.0), controls, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
 		draw_string(_font, Vector2(panel.get_center().x - 100.0, y + 33.0), "런 XP  %d" % run_xp,
 			HORIZONTAL_ALIGNMENT_CENTER, 200.0, 19, GOLD)
-	var return_hint := "ESC   제단으로 돌아가기" if return_to_camp else "TAB / ESC   전장으로 돌아가기"
+	var return_hint := "TAB / ESC   전장으로 돌아가기"
 	draw_string(_font, Vector2(panel.end.x - 259.0, y + 33.0), return_hint, HORIZONTAL_ALIGNMENT_RIGHT, 232.0, 17, PAPER)
 
 func _draw_tooltip(node: Dictionary, panel: Rect2) -> void:

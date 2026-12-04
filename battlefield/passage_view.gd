@@ -5,21 +5,16 @@ const ENTRANCE := preload("res://art/environment/passages/arrival_threshold.webp
 const EXIT := preload("res://art/environment/passages/forward_gate.webp")
 const OPEN_INK := Color("#dfc5ff")
 const ROOM_GATES := [
-	preload("res://art/environment/passages/altar_gate_east.webp"),
+	preload("res://art/environment/passages/boss_gate_east.webp"),
 	preload("res://art/environment/passages/treasure_gate_east.webp"),
 	preload("res://art/environment/passages/elite_gate_east.webp"),
-	preload("res://art/environment/passages/boss_gate_east.webp"),
 ]
-const GATE_WIDTHS := [164.0, 218.0, 181.0, 244.0]
+const GATE_WIDTHS := [244.0, 218.0, 181.0]
 const CHEST := preload("res://art/environment/passages/treasure_chest.webp")
 
 static func draw_entrance(canvas: CanvasItem, center: Vector2) -> void:
 	var size := Vector2(140.0, 140.0 * ENTRANCE.get_height() / ENTRANCE.get_width())
 	canvas.draw_texture_rect(ENTRANCE, Rect2(center - size * 0.5, size), false)
-
-static func draw_altar_prompt(canvas: CanvasItem, font: Font, gateway: Vector2, right_edge: float, unlocked: bool) -> void:
-	var title := "[G] 제단으로 이동" if unlocked else "해골을 소생시키면 열림"
-	_draw_exit_label(canvas, font, gateway - Vector2(0, 185), right_edge, unlocked, title)
 
 static func draw_room_gate(canvas: CanvasItem, font: Font, foot: Vector2, right_edge: float, kind: CampaignGates.Kind, nearby: bool, age := INF) -> void:
 	var art: Texture2D = ROOM_GATES[kind]

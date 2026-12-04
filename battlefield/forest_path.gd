@@ -4,7 +4,6 @@ extends RefCounted
 const FIELD := Rect2(0, 0, 1280, 720)
 const START := Vector2(195, 420)
 const WAKE_GRAVE := Vector2(147, 382)
-const GATEWAY := Vector2(1160, 300)
 const CART := Vector2(740, 347)
 const CART_BODY := [Vector2(719, 320), Vector2(763, 296)]
 const TREE_TRUNK := [Vector2(818, 246), Vector2(832, 238)]
@@ -39,13 +38,9 @@ var area: BattleStage
 var travelers: Array[Traveler] = []
 var alerted := false
 var recruited := false
-var recruited_at := -INF
 var tree_hit_at := -INF
 var tree_station: Workstation
 var travel_conversation := PreparationConversation.new()
-
-static func at_gateway(point: Vector2) -> bool:
-	return point.distance_squared_to(GATEWAY) <= 120.0 ** 2
 
 func deploy_travelers(battle: BattalionBattle) -> void:
 	for edge in [CART_BODY, TREE_TRUNK]:
@@ -231,7 +226,6 @@ func raise_party(player: Vector2) -> Vector2:
 	area.cleared_at = area.barriers.clock
 	var center := area.recruit_fallen_enemies(player)
 	recruited = true
-	recruited_at = area.battle.clock
 	return center
 
 func draw_arrival(canvas: CanvasItem, clock: float) -> void:

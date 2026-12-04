@@ -87,12 +87,10 @@ func _run() -> void:
 	eliminate()
 	arena._practice = true
 	arena._clear_current_map()
-	arena._route_choice = CampaignGates.Kind.ALTAR
-	arena._return_to_camp()
-	check(arena.camp != null, "altar choice still available")
-	arena.bodies[0] = BaseCamp.EXIT
+	var exit := BattleStage.link_center(BattleStage.Stage.MAP_A, legacy.battle.field)
+	arena.bodies[0] = CampaignGates.choice_point(exit, CampaignGates.Kind.BOSS)
 	arena._input(g)
-	check(arena.camp == null and arena.stage == BattleStage.Stage.MAP_B and arena._entry_preparing(), "altar exits directly into boss stage")
+	check(arena.stage == BattleStage.Stage.MAP_B and arena._entry_preparing(), "boss gate opens directly into the boss stage")
 	check(arena.battle.counts.x == 40 and not arena._can_switch_map(BattleStage.Stage.MAP_A), "army and seven recruits preserved with no previous stage return")
 	print("ENTRY VISUAL TEST FAILURES: ", failures)
 	quit(1 if failures else 0)

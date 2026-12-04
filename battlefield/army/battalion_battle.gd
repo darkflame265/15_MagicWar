@@ -243,7 +243,7 @@ func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpel
 		cover = FormationCover.new(system if system != null else BarrierSystem.new(), false, _map_b, _opening)
 	if _opening:
 		if _local_allies:
-			_add_squad(0, Role.SKELETON, BattleStage.MAP_A_ALLY_START, Vector2.ZERO, BaseCamp.ARMY_SIZE)
+			_add_squad(0, Role.SKELETON, BattleStage.MAP_A_ALLY_START, Vector2.ZERO, BattleStage.MAP_A_STARTING_SKELETONS)
 		var enemy_start := BattleStage.MAP_A_ENEMY_START
 		_add_squad(1, Role.SHIELD, enemy_start, Vector2.ZERO, 2)
 		_add_squad(1, Role.RANGED, enemy_start + Vector2(120, 0), Vector2.ZERO, 2)
@@ -429,44 +429,12 @@ static func recruited_role(role: Role) -> Role:
 	return RECRUITED_ROLES.get(role, role) as Role
 
 func _raise_role_party(role: Role, landings: PackedVector2Array) -> void:
-	_add_squad(0, role, BaseCamp.ARMY_POST, Vector2.ZERO, landings.size(), true)
+	_add_squad(0, role, landings[0], Vector2.ZERO, landings.size(), true)
 	var squad := squads[-1]
 	counts.x -= squad.count
 	squad.count = 0
 	for index in landings.size():
 		_raise_soldier(squad.soldiers[index], landings[index])
-
-func setup_camp(with_army := true) -> void:
-	field = BaseCamp.FIELD
-	if not with_army:
-		return
-	for role in ArmyFormation.BATTLE_ROLES.size():
-		_add_squad(0, ArmyFormation.BATTLE_ROLES[role], BaseCamp.ARMY_POST + ArmyFormation.OFFSETS[role],
-			Vector2.ZERO, ArmyFormation.SIZES[role], true)
-
-func restore_camp_roster() -> bool:
-	var changed := false
-	counts.x = 0
-	for squad in squads:
-		if squad.team != 0:
-			continue
-		for soldier in squad.soldiers:
-			changed = changed or not soldier.active or soldier.hp < soldier.max_hp
-			if soldier.hp <= 0.0 or not soldier.active:
-				soldier.velocity = Vector2.ZERO
-				soldier.previous = soldier.position
-				soldier.last_damage_at = -INF
-				soldier.rise_until = -INF
-				if soldier.skeleton != null:
-					var facing := soldier.skeleton.facing
-					soldier.skeleton = _new_skeleton_brain(soldier.field_role)
-					soldier.skeleton.facing = facing
-			soldier.hp = soldier.max_hp
-			soldier.active = true
-		squad.count = squad.soldiers.size()
-		counts.x += squad.count
-	_rising.clear()
-	return changed
 
 func send_survivors(destination_entry: Vector2, source_anchor := Vector2.INF, direction := Vector2.RIGHT) -> Array[SurvivorSquad]:
 	resurrection_sealed = true
@@ -510,6 +478,18 @@ func deploy_survivors(roster: Array[SurvivorSquad], ranks := PackedInt32Array())
 			soldier.hp = soldier.max_hp * (group.health[index] / original_hp)
 	for index in range(first, squads.size()):
 		_pair(squads[index])
+
+func apply_army_ranks(ranks: PackedInt32Array) -> void:
+	for squad in squads:
+		var role := ArmyFormation.BATTLE_ROLES.find(squad.role)
+		if squad.team != 0 or role < 0 or role >= ranks.size():
+			continue
+		for soldier in squad.soldiers:
+			if soldier.undead and soldier.army_rank != ranks[role]:
+				var health_ratio := soldier.hp / soldier.max_hp
+				soldier.army_rank = ranks[role]
+				soldier.max_hp = role_health(squad.role, soldier.army_rank)
+				soldier.hp = soldier.max_hp * health_ratio
 
 func _add_sentry(protected_squad: Squad, offset: Vector2) -> void:
 	_add_squad(1, Role.SENTRY, protected_squad.center + offset, Vector2.ZERO, 1)

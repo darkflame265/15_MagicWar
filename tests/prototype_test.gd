@@ -61,7 +61,7 @@ func _run() -> void:
 	root.add_child(arena)
 	arena.unlocks = BattleUnlocks.new()
 	_test_forest_start(arena)
-	_test_base_camp(arena)
+	_test_tab_upgrades(arena)
 	_test_army_formation(arena)
 	_check(arena.player_hp == 20.0 and arena.player_target.max_hp == 20.0, "the campaign starts with twenty player health")
 	_check(DamageNumbers._format(2.2, false) == "2.2" and DamageNumbers._format(2.4, false) == "2.4"
@@ -157,7 +157,7 @@ func _run() -> void:
 func _test_forest_start(arena: Node2D) -> void:
 	arena._reset_forest()
 	var battle: BattalionBattle = arena.battle
-	_check(arena.forest_start and arena.camp == null and battle.field == ForestPath.FIELD
+	_check(arena.forest_start and battle.field == ForestPath.FIELD
 		and arena.bodies[0] == ForestPath.START and battle.counts == Vector2i(0, 5)
 		and arena.maps[0] == null and arena.maps[1] == null,
 		"forest starts the player alone with five travelers in a separate area")
@@ -182,10 +182,10 @@ func _test_forest_start(arena: Node2D) -> void:
 		arena._physics_process(1.0 / 60.0)
 	_check(porter.work_hit_at == last_dig and forest.travelers.all(func(traveler: ForestPath.Traveler) -> bool:
 		return traveler.notice_at <= battle.clock), "noticed travelers stop work and enter the encounter")
-	arena.bodies[0] = ForestPath.GATEWAY
+	arena.bodies[0] = VillageA.FOREST_GATE
 	_stage_key(arena, KEY_G)
 	arena._switch_map(BattleStage.Stage.MAP_B)
-	_check(arena.camp == null and arena.battle == battle and arena.maps[1] == null,
+	_check(arena.forest_start and arena.battle == battle and arena.maps[1] == null,
 		"the forest exit stays closed until recruitment")
 	_stage_key(arena, KEY_E)
 	_check(battle.counts.x == 0 and not arena.forest.recruited, "the first ritual is unavailable during the encounter")
@@ -195,24 +195,19 @@ func _test_forest_start(arena: Node2D) -> void:
 	_check(battle.counts == Vector2i.ZERO and arena._resurrection_available() and arena.maps[0] == null,
 		"the first ritual becomes available without recording a Map A clear")
 	_stage_key(arena, KEY_G)
-	_check(arena.camp == null, "defeating the travelers alone does not open the forest exit")
+	_check(arena.forest_start, "defeating the travelers alone does not open the forest exit")
 	_stage_key(arena, KEY_E)
 	_stage_key(arena, KEY_E)
 	_check(battle.counts == Vector2i(5, 0) and arena.forest.recruited and not arena._resurrection_available(),
 		"the ritual creates exactly five recruits once")
-	_stage_key(arena, KEY_G)
-	_check(arena.camp != null and arena.camp.army == battle and arena.bodies[0] == BaseCamp.ENTRY
-		and not arena.get_node("ForestScenery").visible, "the recruited skeletons move to the altar even during their rise animation")
-	_stage_key(arena, KEY_G)
-	_check(arena.upgrade_menu.army_live_by_role == PackedInt32Array([5, 0, 0, 0, 0])
-		and arena.upgrade_menu.army_capacity_by_role == PackedInt32Array([5, 0, 0, 0, 0]),
-		"the altar roster and its preview show the five earned skeletons")
+	_stage_key(arena, KEY_TAB)
+	_check(arena.upgrade_menu.visible and arena.upgrade_menu.army_live_by_role == PackedInt32Array([5, 0, 0, 0, 0]),
+		"Tab shows the forest recruits before departure")
 	arena._close_upgrade_menu()
-	arena.bodies[0] = BaseCamp.EXIT
 	_stage_key(arena, KEY_G)
-	_check(arena.camp == null and not arena.forest_start and arena.village is VillageEntrance
+	_check(not arena.forest_start and arena.village is VillageEntrance and not arena.get_node("ForestScenery").visible
 		and arena.battle.counts == Vector2i(5, 8) and battle.resurrection_sealed and battle.counts == Vector2i.ZERO,
-		"camp departure transfers the five recruits once into the village entrance")
+		"forest exit transfers rising recruits straight into the village entrance")
 	_kill_enemy_army(arena.battle)
 	arena.battle.counts.y = 0
 	_stage_key(arena, KEY_E)
@@ -309,135 +304,52 @@ func _test_forest_obstacles(arena: Node2D) -> void:
 		arena.forest._move(battle, unit, goal, 165.0, 1.0 / 120.0)
 	_check(unit.position.distance_to(goal) < 20.0, "forest soldiers route around the cart")
 
-func _test_base_camp(arena: Node2D) -> void:
-	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
-	var camp_battle: BattalionBattle = arena.battle
-	_check(arena.camp != null and arena.maps[0] == null and arena.maps[1] == null
-		and camp_battle.field == BaseCamp.FIELD and camp_battle.counts == Vector2i(11, 0)
-		and arena.bodies[0] == BaseCamp.ENTRY and arena.player_pose._sector == PlayerPose.sector_for(Vector2.DOWN),
-		"normal startup opens a safe camp below the altar, facing the fixed eleven-unit legion")
+func _test_tab_upgrades(arena: Node2D) -> void:
+	arena._reset_forest()
+	var battle: BattalionBattle = arena.battle
+	var entry: Vector2 = arena.bodies[0]
 	_stage_key(arena, KEY_G)
-	_check(arena.upgrade_menu.visible and paused, "G opens upgrades immediately from the camp entry")
-	arena._close_upgrade_menu()
-	var far_from_altar := BaseCamp.ALTAR + Vector2.LEFT * (BaseCamp.REACH + 60.0)
-	arena.bodies[0] = far_from_altar
-	var units := camp_battle.squads[0].soldiers
+	_check(not arena.upgrade_menu.visible and not paused, "G does not open upgrades from the battlefield")
+	_stage_key(arena, KEY_TAB)
+	_check(arena.upgrade_menu.visible and paused, "Tab opens upgrades during forest preparation")
+	arena._begin_entry_combat()
+	arena._physics_process(1.0 / 60.0)
+	_check(battle.clock == 0.0 and arena.bodies[0] == entry, "the upgrade menu freezes the battlefield")
+	root.push_input(_keyboard_event(KEY_TAB), true)
+	_check(not arena.upgrade_menu.visible and not paused and arena.bodies[0] == entry,
+		"Tab closes upgrades and resumes at the same position")
 	arena.player_hp = 12.0
 	arena.barriers.mana[0] = 40.0
-	units[0].hp = 3.0
-	units[1].hp = 0.0
-	units[1].active = false
-	camp_battle.squads[0].count = ArmyFormation.SIZES[ArmyFormation.WEAK] - 1
-	camp_battle.counts.x = 10
-	_stage_key(arena, KEY_G)
 	_stage_key(arena, KEY_TAB)
-	arena._physics_process(1.0 / 120.0)
-	_check(not arena.upgrade_menu.visible and not paused and not arena._combat_active()
-		and arena.player_hp == 12.0 and arena.barriers.mana[0] == 40.0, "camp interaction and recovery require proximity and combat stays inactive")
-	var altar_entry := BaseCamp.ALTAR + Vector2.LEFT * (BaseCamp.REACH - 1.0)
-	arena.bodies[0] = altar_entry
-	arena._physics_process(1.0 / 120.0)
-	_check(arena.player_hp == arena.player_target.max_hp and arena.barriers.mana[0] == BarrierSystem.MAX_MANA
-		and camp_battle.counts.x == 11 and units[0].hp == units[0].max_hp and units[1].active,
-		"entering the altar restores health, mana, wounded soldiers and fallen roster slots")
-	var recovered_at: float = arena.camp._recovered_at
-	arena.bodies[0] = far_from_altar
-	arena._physics_process(1.0 / 120.0)
-	arena.bodies[0] = altar_entry
-	arena._physics_process(1.0 / 120.0)
-	_check(camp_battle.counts.x == 11 and camp_battle.squads.size() == ArmyFormation.SIZES.size() and arena.camp._recovered_at == recovered_at,
-		"repeat altar visits do not duplicate units or replay the recovery effect at full resources")
-	_stage_key(arena, KEY_G)
-	_check(arena.upgrade_menu.visible and arena.upgrade_menu.return_to_camp and paused, "G opens the upgrade menu at the altar")
-	var menu: UpgradeMenu = arena.upgrade_menu
-	_check(menu.active_tab == UpgradeMenu.Tab.ARMY and menu.army_page == UpgradeMenu.ARMY_OVERVIEW
-		and menu.army_live_by_role == PackedInt32Array(ArmyFormation.SIZES) and menu._preview_view.render_target_update_mode == SubViewport.UPDATE_DISABLED,
-		"the altar opens on the read-only army tab and shows the fixed army by class")
-	var tab_click := InputEventMouseButton.new()
-	tab_click.button_index = MOUSE_BUTTON_LEFT
-	tab_click.pressed = true
-	tab_click.position = menu._tab_rect(menu._panel_rect(), UpgradeMenu.Tab.WEAPONS).get_center()
-	root.push_input(tab_click, true)
-	_check(menu.active_tab == UpgradeMenu.Tab.WEAPONS, "the weapon tab is still accessible from the army tab")
-	arena._set_arcane_rank(1)
-	var escape := InputEventKey.new()
-	escape.physical_keycode = KEY_ESCAPE
-	escape.pressed = true
-	root.push_input(escape, true)
-	_check(not arena.upgrade_menu.visible and not paused and arena.bodies[0] == altar_entry,
-		"Escape returns to the exact position beside the altar")
-	_stage_key(arena, KEY_G)
-	_check(menu.active_tab == UpgradeMenu.Tab.ARMY, "reopening the altar returns to the army tab")
-	menu._select_at(menu._sidebar_rect(menu._panel_rect(), 4).get_center())
-	_check(menu.army_page == 3 and menu._army_stats(3).has(["보호 방벽 내구도", "19.2"]), "the mage root is available on the first visit")
-	root.push_input(escape, true)
-	_stage_key(arena, KEY_G)
-	_check(menu.army_page == UpgradeMenu.ARMY_OVERVIEW, "reopening after viewing a class returns to the roster overview")
-	root.push_input(escape, true)
-	arena.bodies[0] = BaseCamp.EXIT
-	arena._physics_process(1.0 / 120.0)
-	_check(arena.camp != null, "the camp exit waits for an interaction")
-	_stage_key(arena, KEY_G)
-	var opening: BattleStage = arena.maps[0]
-	_stage_key(arena, KEY_G)
-	_stage_key(arena, KEY_TAB)
-	_check(arena.camp == null and arena.battle == opening.battle and camp_battle.counts.x == 0
-		and arena.battle.counts == Vector2i(11, 7) and arena.battle.allied_deployed == 11 and arena.weapons.volley.rank == 1
-		and not arena.upgrade_menu.visible, "the exit transfers the roster once and keeps the chosen upgrade without enabling Tab in battle")
-	_check(arena.bodies[0] == BattleStage.STARTS[0] and opening.deployed_roster[0].entry == BattleStage.MAP_A_ALLY_START,
-		"the first battle keeps its entry and allied starting positions")
-	arena._restart_current_map()
-	_check(arena.battle.counts == Vector2i(11, 7) and arena.battle.allied_deployed == 11, "retry uses the camp roster without spawning a second army")
-	_test_camp_return(arena)
+	root.push_input(_keyboard_event(KEY_ESCAPE), true)
+	_check(not arena.upgrade_menu.visible and not paused and arena._combat_active()
+		and arena.player_hp == 12.0 and arena.barriers.mana[0] == 40.0,
+		"Tab works during combat and Escape closes without restoring resources")
 
-func _test_camp_return(arena: Node2D) -> void:
-	arena._gate_campaign = true
-	var map_a: BattleStage = arena.maps[0]
-	var battalion := map_a.battle
-	var enemy := battalion.living_targets(1)[0]
-	enemy.hp *= 0.5
-	var enemy_hp := enemy.hp
-	arena.player_hp = 12.0
-	arena.barriers.mana[0] = 45.0
-	var altar_gate := CampaignGates.choice_point(BattleStage.link_center(BattleStage.Stage.MAP_A, battalion.field), CampaignGates.Kind.ALTAR)
-	arena.bodies[0] = altar_gate
-	_stage_key(arena, KEY_G)
-	arena._return_to_camp()
-	_check(arena.camp == null and arena.battle == battalion and enemy.hp == enemy_hp
-		and arena.player_hp == 12.0 and arena.barriers.mana[0] == 45.0,
-		"active Map A blocks camp interaction and direct return without healing or resetting")
-	arena._begin_entry_combat()
-	_kill_enemy_army(battalion)
-	arena._physics_process(1.0 / 120.0)
-	var reward := map_a.survival_gold
-	arena.bodies[0] = BaseCamp.MAP_A_EXIT
-	_stage_key(arena, KEY_G)
-	_check(arena.camp == null, "the former western exit does not return to camp after victory")
-	arena.bodies[0] = altar_gate
-	_stage_key(arena, KEY_G)
-	_check(arena.camp != null and arena.bodies[0] == BaseCamp.ENTRY and arena.camp.army == battalion
-		and arena.player_pose._sector == PlayerPose.sector_for(Vector2.DOWN)
-		and arena.player_hp == arena.player_target.max_hp and arena.barriers.mana[0] == BarrierSystem.MAX_MANA,
-		"the unlocked altar gate permits recovery at camp")
-	if arena.camp == null:
-		return
-	_stage_key(arena, KEY_G)
-	_check(arena.upgrade_menu.visible and paused, "G opens upgrades after victory")
-	arena._close_upgrade_menu()
-	arena.bodies[0] = BaseCamp.EXIT
-	_stage_key(arena, KEY_G)
-	var map_b: BattleStage = arena.maps[1]
-	_check(arena.camp == null and arena.stage == BattleStage.Stage.MAP_B and map_b != null
-		and arena.bodies[0] == BattleStage.arrival(Vector2.RIGHT, arena.battle.field, 0.0)
-		and arena.maps[0] == map_a and map_a.cleared and battalion.counts.y == 0
-		and battalion.allied_deployed == 18 and map_a.survival_gold == reward,
-		"camp departure goes straight to the boss and preserves the previous map and reward")
-	if map_b == null:
-		return
-	_cross_map_edge(arena)
-	arena._return_to_camp()
-	_check(arena.camp == null and arena.battle == map_b.battle and battalion.counts.x == 0
-		and map_b.battle.counts.x == 18, "Map B prevents returning to Map A or camp and keeps the transferred army")
+func _keyboard_event(code: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = true
+	return event
+
+func _reset_mixed_army_battle(arena: Node2D) -> void:
+	arena._reset(false, true)
+	var old_map: BattleStage = arena.maps[0]
+	var map: BattleStage = arena._new_map(BattleStage.Stage.MAP_A, false, false)
+	arena.maps[0] = map
+	map.received_survivors = true
+	map.deployment_ranks = arena.unlocks.army_ranks.duplicate()
+	for role in ArmyFormation.BATTLE_ROLES.size():
+		var group := BattalionBattle.SurvivorSquad.new()
+		group.entry = BattleStage.MAP_A_ALLY_START + ArmyFormation.OFFSETS[role]
+		group.role = ArmyFormation.BATTLE_ROLES[role]
+		group.undead = true
+		group.health.resize(ArmyFormation.SIZES[role])
+		group.health.fill(BattalionBattle.role_health(group.role))
+		map.deployed_roster.append(group)
+	map.battle.deploy_survivors(map.deployed_roster, map.deployment_ranks)
+	arena._activate_area(map, BattleStage.STARTS[0], Vector2.RIGHT)
+	old_map.bullets.queue_free()
 
 func _test_army_formation(arena: Node2D) -> void:
 	var old_profile := BattleUnlocks.new()
@@ -452,24 +364,16 @@ func _test_army_formation(arena: Node2D) -> void:
 	_check(profile.army_ranks[ArmyFormation.SHIELD] == 1 and profile.army_xp[ArmyFormation.SHIELD] == 3
 		and profile.army_claims[0] == 1 << ArmyFormation.SHIELD, "the shield inherits the saved fifth slot exactly")
 	arena.unlocks = profile
-	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
+	_reset_mixed_army_battle(arena)
 	arena._gate_campaign = true
 	var menu: UpgradeMenu = arena.upgrade_menu
-	arena.bodies[0] = BaseCamp.ALTAR
-	_stage_key(arena, KEY_G)
+	_stage_key(arena, KEY_TAB)
+	menu.active_tab = UpgradeMenu.Tab.ARMY
 	var panel := menu._panel_rect()
-	_check(menu.army_live_by_role == PackedInt32Array([6, 1, 2, 1, 1]), "the first altar visit displays the fixed mixed legion")
+	_check(menu.army_live_by_role == PackedInt32Array([6, 1, 2, 1, 1]), "Tab shows the mixed army on the current map")
 	arena._close_upgrade_menu()
-	arena.bodies[0] = BaseCamp.EXIT
-	_stage_key(arena, KEY_G)
 	var map_a: BattleStage = arena.maps[0]
-	var roster := map_a.deployed_roster
-	_check(map_a.battle.counts == Vector2i(11, 7) and roster.size() == 5, "Map A deploys all five classes on a fresh profile")
-	if roster.size() == 5:
-		for role in roster.size():
-			_check(roster[role].health.size() == ArmyFormation.SIZES[role]
-				and roster[role].entry == BattleStage.MAP_A_ALLY_START + ArmyFormation.OFFSETS[role],
-				"the fixed roster has the expected role, size and entry")
+	_check(map_a.battle.counts == Vector2i(11, 7), "Map A deploys all five allied classes")
 	var shield := map_a.battle.squads[-1].soldiers[0]
 	_check(shield.field_role == BattalionBattle.Role.SHIELD and shield.undead and is_equal_approx(shield.max_hp, 15.6),
 		"the inherited rank uses shield health scaling during campaign deployment")
@@ -492,10 +396,7 @@ func _test_army_formation(arena: Node2D) -> void:
 	arena._clear_current_map()
 	_check(map_a.victory_revived == 1 and map_a.battle.counts.x == 18, "reprocessing a cleared map cannot duplicate units")
 	var exit := BattleStage.link_center(BattleStage.Stage.MAP_A, map_a.battle.field)
-	arena.bodies[0] = CampaignGates.choice_point(exit, CampaignGates.Kind.ALTAR)
-	_stage_key(arena, KEY_G)
-	arena.bodies[0] = BaseCamp.ALTAR
-	_stage_key(arena, KEY_G)
+	_stage_key(arena, KEY_TAB)
 	menu._select_at(menu._sidebar_rect(panel, 1).get_center())
 	var upgrade_button := menu._action_rect(menu._detail_rect(panel)).get_center()
 	menu._select_at(upgrade_button)
@@ -503,10 +404,11 @@ func _test_army_formation(arena: Node2D) -> void:
 	_check(profile.army_ranks[ArmyFormation.WEAK] == 1 and menu.army_live_by_role == PackedInt32Array([6, 1, 4, 2, 3]),
 		"unit upgrades still consume their own mastery and keep the roster size fixed")
 	arena._close_upgrade_menu()
-	arena.bodies[0] = BaseCamp.EXIT
+	arena.bodies[0] = CampaignGates.choice_point(exit, CampaignGates.Kind.BOSS)
 	_stage_key(arena, KEY_G)
 	var map_b: BattleStage = arena.maps[1]
-	_check(map_b != null and arena.stage == BattleStage.Stage.MAP_B, "the altar sends the legion forward to the boss")
+	_check(skeleton.army_rank == 1, "buying a rank updates the current soldier before travel")
+	_check(map_b != null and arena.stage == BattleStage.Stage.MAP_B, "the boss gate sends the legion directly into the boss stage")
 	if map_b == null:
 		DirAccess.remove_absolute(profile.path)
 		arena.unlocks = BattleUnlocks.new()
@@ -530,9 +432,7 @@ func _test_army_formation(arena: Node2D) -> void:
 		"purchased upgrades and clear claims survive saving")
 	DirAccess.remove_absolute(profile.path)
 	arena.unlocks = BattleUnlocks.new()
-	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
-	arena.bodies[0] = BaseCamp.EXIT
-	_stage_key(arena, KEY_G)
+	_reset_mixed_army_battle(arena)
 	var defeat: BattleStage = arena.maps[0]
 	var fallen := defeat.battle.living_targets(0)[0] as BattalionBattle.Soldier
 	fallen.take_damage(fallen.max_hp, defeat.battle.clock)
@@ -541,11 +441,12 @@ func _test_army_formation(arena: Node2D) -> void:
 	arena._clear_current_map()
 	_check(not defeat.cleared and defeat.victory_revived == 0 and fallen.hp == 0.0,
 		"simultaneous defeat cannot trigger victory resurrection")
-	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
+	arena._reset(false, true)
 
 func _test_upgrade_menu(arena: Node2D) -> void:
 	_reset_royal_fixture(arena)
 	var menu: UpgradeMenu = arena.upgrade_menu
+	menu.active_tab = UpgradeMenu.Tab.WEAPONS
 	var rates := PackedStringArray()
 	for rank in 5:
 		rates.append(menu._arcane_rate_text(rank))
@@ -2283,9 +2184,7 @@ func _test_skeleton_arrow() -> void:
 	bullets.free()
 
 func _test_opening_march(arena: Node2D) -> void:
-	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
-	arena.bodies[0] = BaseCamp.EXIT
-	_stage_key(arena, KEY_G)
+	_reset_mixed_army_battle(arena)
 	var battle: BattalionBattle = arena.battle
 	var shield := battle.squads[0].soldiers[0]
 	var giant: BattalionBattle.Soldier
@@ -2889,9 +2788,8 @@ func _test_stage_route(arena: Node2D) -> void:
 	_stage_key(arena, KEY_F8)
 	_check(arena.battle == second, "F8 is reserved for Godot editor stop")
 	_stage_key(arena, KEY_R)
-	_check(arena.camp != null and arena.player_hp == 20.0 and arena.maps[0] == null and arena.maps[1] == null and not arena._practice, "R starts a fresh run at camp")
-	arena.bodies[0] = BaseCamp.EXIT
-	_stage_key(arena, KEY_G)
+	_check(arena.forest_start and arena.player_hp == 20.0 and arena.maps[0] == null and arena.maps[1] == null and not arena._practice, "R starts a fresh run in the forest")
+	arena._reset(false, true)
 	var old_map: BattleStage = arena.maps[0]
 	_stage_key(arena, KEY_ESCAPE)
 	_check(arena.pause_menu.visible and paused, "Escape opens the pause menu and pauses the scene tree")
@@ -4137,9 +4035,7 @@ func _test_victory_regroup(arena: Node2D) -> void:
 		"the guard regroups at the battlefield center and the final pose renders without sliding")
 
 func _test_victory_center_gathering(arena: Node2D) -> void:
-	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
-	arena.bodies[0] = BaseCamp.EXIT
-	_stage_key(arena, KEY_G)
+	_reset_mixed_army_battle(arena)
 	var battle: BattalionBattle = arena.battle
 	var legion := battle.living_targets(0).filter(func(unit: CombatTarget) -> bool: return unit is BattalionBattle.Soldier)
 	var wounded := legion[1] as BattalionBattle.Soldier

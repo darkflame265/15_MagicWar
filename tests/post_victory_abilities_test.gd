@@ -183,8 +183,8 @@ func _run() -> void:
 	eliminate_enemies()
 	arena._clear_current_map()
 	weapons_test("map B")
-	arena._reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
-	check(not arena._can_use_abilities() and not arena._try_lightning_field(arena.bodies[0] + Vector2(100,0)), "camp remains restricted")
+	arena._reset_forest()
+	check(arena.forest_start and arena._can_use_abilities(), "new run goes directly to the forest")
 	print("POST VICTORY TEST FAILURES: ", failures)
 	quit(1 if failures else 0)
 
