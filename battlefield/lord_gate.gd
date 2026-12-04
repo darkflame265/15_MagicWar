@@ -8,6 +8,7 @@ const INTERIOR_START := Vector2(185, 360)
 const OPEN_TIME := 0.65
 const GATHER_COLUMNS := 7
 const DEPLOYMENT_PORTALS := [Vector2(134, 351), Vector2(134, 609)]
+const COURTYARD_PORTALS := [Vector2(225, 256), Vector2(225, 464)]
 const FIRST_WAVE_DELAY := 0.24
 const WAVE_INTERVAL := 0.19
 const LANES_PER_PORTAL := 5
@@ -17,7 +18,21 @@ const APPROACH_GROUND := preload("res://art/environment/lord_gate/approach_road.
 const GATEHOUSE := preload("res://art/environment/lord_gate/connected_gatehouse.webp")
 const OAK_DOOR := preload("res://art/environment/lord_gate/oak_gate_leaf.webp")
 const WORN_GROUND := preload("res://art/environment/lord_gate/guard_footpath.webp")
-const COURTYARD := preload("res://art/environment/lord_gate/courtyard.webp")
+const COURTYARD := preload("res://art/environment/lord_gate/training_courtyard.webp")
+const COURTYARD_COVER := [Vector2(529, 253), Vector2(684, 520)]
+# Ground contact of the painted perimeter and fixed fixtures, in world coordinates.
+const COURTYARD_FOUNDATIONS := [
+	[Vector2(0, 0), Vector2(1280, 0), Vector2(1280, 115), Vector2(0, 115)],
+	[Vector2(0, 660), Vector2(1280, 660), Vector2(1280, 720), Vector2(0, 720)],
+	[Vector2(0, 80), Vector2(98, 102), Vector2(156, 212), Vector2(155, 385),
+		Vector2(103, 387), Vector2(101, 358), Vector2(0, 358)],
+	[Vector2(0, 421), Vector2(90, 403), Vector2(150, 411), Vector2(150, 546),
+		Vector2(89, 593), Vector2(155, 720), Vector2(0, 720)],
+	[Vector2(1098, 0), Vector2(1280, 0), Vector2(1280, 475), Vector2(1233, 455),
+		Vector2(1233, 397), Vector2(1151, 326), Vector2(1098, 306)],
+	[Vector2(269, 118), Vector2(398, 98), Vector2(440, 140), Vector2(316, 175), Vector2(274, 156)],
+	[Vector2(711, 104), Vector2(925, 104), Vector2(925, 133), Vector2(711, 133)],
+]
 const LOW_WALL := preload("res://art/environment/lord_gate/low_wall.webp")
 const LOW_WALL_MASK := preload("res://art/environment/lord_gate/low_wall_collision.png")
 const GUARD_POST_MASK := preload("res://art/environment/lord_gate/guard_post_collision.png")
@@ -145,7 +160,7 @@ func setup(map: BattleStage) -> void:
 	var battle := area.battle
 	battle.setup_gate_room(map_field, area.barriers, area.spells)
 	if inside:
-		area.cleared = true
+		_setup_courtyard()
 		return
 	for texture: Texture2D in SCENERY_TEXTURES:
 		scenery_pixels.append(texture.get_image())
@@ -176,6 +191,21 @@ func setup(map: BattleStage) -> void:
 	battle._add_squad(1, role.RANGED, Vector2(1166, 492), Vector2.ZERO, 3)
 	battle._add_squad(1, role.MAGE, Vector2(1218, 480), Vector2.ZERO, 1)
 
+func _setup_courtyard() -> void:
+	var battle := area.battle
+	scenery_pixels.append(LOW_WALL.get_image())
+	footprints.append(mask_shapes(LOW_WALL_MASK, LOW_WALL_CELL, 1, 1)[0])
+	for foundation: Array in COURTYARD_FOUNDATIONS:
+		battle.cover.add_footprint(PackedVector2Array(foundation))
+	for post: Vector2 in COURTYARD_COVER:
+		_add_scenery([post, Prop.LOW_WALL, Vector2(142, 43), false])
+	var role := BattalionBattle.Role
+	battle._add_squad(1, role.SHIELD, Vector2(864, 366), Vector2.ZERO, 3)
+	battle._add_squad(1, role.RANGED, Vector2(955, 264), Vector2.ZERO, 3)
+	battle._add_squad(1, role.RANGED, Vector2(955, 467), Vector2.ZERO, 3)
+	battle._add_squad(1, role.MAGE, Vector2(1012, 356), Vector2.ZERO, 2)
+	battle._add_squad(1, role.CLERIC, Vector2(1048, 418), Vector2.ZERO, 1)
+
 func _setup_gate_layers() -> void:
 	gate_pixels = GATEHOUSE.get_image()
 	var size := Vector2(gate_pixels.get_size())
@@ -203,25 +233,21 @@ static func _gate_world_points(source: Array) -> PackedVector2Array:
 		points.append(GATEHOUSE_ORIGIN + point * GATEHOUSE_SCALE)
 	return points
 
-func advance_preparation(delta: float, player: Vector2) -> void:
-	if inside:
-		_follow_party(_living_allies(), player, delta)
+func advance_preparation(_delta: float, _player: Vector2) -> void:
+	pass
 
 func end_preparation() -> void:
 	alerted = true
-	if not inside and pending_deployment() > 0:
+	if pending_deployment() > 0:
 		_deployment_started_at = area.battle.clock
 
 func advance(player: Vector2, delta: float) -> float:
-	if inside:
-		_follow_party(_living_allies(), player, delta)
-	else:
-		_advance_deployment(player, area.battle.clock + delta)
-		if closed_gate != null and area.barriers.clock >= opening_at + OPEN_TIME:
-			# The gate is the last thin ruin. Removing it leaves terrain cover-slot indices intact.
-			area.battle.cover.ruins.erase(closed_gate)
-			area.barriers.walls.erase(closed_gate)
-			closed_gate = null
+	_advance_deployment(player, area.battle.clock + delta)
+	if closed_gate != null and area.barriers.clock >= opening_at + OPEN_TIME:
+		# The gate is the last thin ruin. Removing it leaves terrain cover-slot indices intact.
+		area.battle.cover.ruins.erase(closed_gate)
+		area.barriers.walls.erase(closed_gate)
+		closed_gate = null
 	return 0.0
 
 func stage_legion() -> void:
@@ -250,7 +276,8 @@ func _advance_deployment(player: Vector2, clock: float) -> void:
 	var age := clock - _deployment_started_at
 	if pending_deployment() == 0 or age < FIRST_WAVE_DELAY:
 		return
-	var portal_count := DEPLOYMENT_PORTALS.size()
+	var portals := COURTYARD_PORTALS if inside else DEPLOYMENT_PORTALS
+	var portal_count := portals.size()
 	var wave := 1 + floori((age - FIRST_WAVE_DELAY) / WAVE_INTERVAL)
 	var due := mini(_legion.size(), wave * portal_count * LANES_PER_PORTAL)
 	if due <= _deployed:
@@ -260,7 +287,7 @@ func _advance_deployment(player: Vector2, clock: float) -> void:
 	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
 	while _deployed < due:
 		var unit := _legion[_deployed]
-		var portal: Vector2 = DEPLOYMENT_PORTALS[_deployed % portal_count]
+		var portal: Vector2 = portals[_deployed % portal_count]
 		var lane := floori(float(_deployed) / portal_count) % LANES_PER_PORTAL
 		var offset := Vector2(26.0 + 12.0 * (lane % 2), (lane - 2) * 37.0)
 		var landing := BattleSpells.nearby_landing(portal + offset, occupied, map_field, battle.cover, unit.hit_radius)
@@ -343,7 +370,7 @@ func can_enter_interior(player: Vector2) -> bool:
 
 func notice() -> String:
 	if inside:
-		return "영주성 입성"
+		return "연무장 확보 완료" if area.cleared else "연무장 수비대 격파  /  남은 병력 %d" % area.battle.counts.y
 	if defender_recruits > 0 and area.barriers.clock - area.cleared_at < 2.5:
 		return "수비대 %d기 소생" % defender_recruits
 	if ready_to_leave():
@@ -356,6 +383,8 @@ func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000), Color("#252b24"))
 	if inside:
 		canvas.draw_texture_rect(COURTYARD, map_field, false)
+		_draw_contact_shadows(canvas)
+		_draw_deployment_rifts(canvas)
 		return
 	canvas.draw_texture_rect(APPROACH_GROUND, map_field, false)
 	gate_paving.draw(canvas, 1.0, GATEHOUSE)
@@ -366,18 +395,30 @@ func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_set_transform(Vector2.ZERO)
 	canvas.draw_texture_rect(_contact_shadow, Rect2(GUARD_SUPPLY_POINT - Vector2(47, 12), Vector2(94, 30)),
 		false, Color("#242522", 0.63))
+	_draw_contact_shadows(canvas)
+	_draw_deployment_rifts(canvas)
+
+func _draw_deployment_rifts(canvas: CanvasItem) -> void:
+	if _deployment_started_at == INF:
+		return
+	var age := area.battle.clock - _deployment_started_at
+	var tail := area.battle.clock - _deployment_finished_at
+	var opacity := smoothstep(0.0, FIRST_WAVE_DELAY, age) * (1.0 - smoothstep(0.0, PORTAL_FADE_TIME, tail))
+	if opacity <= 0.01:
+		return
+	var portals := COURTYARD_PORTALS if inside else DEPLOYMENT_PORTALS
+	for index in portals.size():
+		DEPLOYMENT_FX.draw_rift(canvas, portals[index], age, opacity, index)
+
+func _draw_contact_shadows(canvas: CanvasItem) -> void:
 	for shadow in contact_shadows:
 		canvas.draw_texture_rect(_contact_shadow, shadow, false, Color("#242522", 0.78))
-	if _deployment_started_at < INF:
-		var age := area.battle.clock - _deployment_started_at
-		var tail := area.battle.clock - _deployment_finished_at
-		var opacity := smoothstep(0.0, FIRST_WAVE_DELAY, age) * (1.0 - smoothstep(0.0, PORTAL_FADE_TIME, tail))
-		if opacity > 0.01:
-			for index in DEPLOYMENT_PORTALS.size():
-				DEPLOYMENT_FX.draw_rift(canvas, DEPLOYMENT_PORTALS[index], age, opacity, index)
 
 func draw_gate(canvas: CanvasItem, font: Font, player: Vector2, debug: bool) -> void:
 	if inside:
+		if debug:
+			for foundation: Array in COURTYARD_FOUNDATIONS:
+				area.battle.cover.draw_footprint(canvas, PackedVector2Array(foundation), player, true)
 		return
 	var progress := smoothstep(0.0, OPEN_TIME, area.barriers.clock - opening_at)
 	door_leaves[0].draw(canvas, progress, Color("#e5d4ba"))

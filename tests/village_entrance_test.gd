@@ -448,8 +448,35 @@ func _test_lord_gate(gate: LordGate) -> void:
 	press(KEY_G)
 	var inner := arena.village as LordGate
 	check(inner != null and inner.inside and arena.bodies[0] == LordGate.INTERIOR_START
-		and arena.battle.counts == Vector2i(50, 0) and _undead_roster(arena.battle) == expected,
+		and arena.battle.counts == Vector2i(50, 12) and _undead_roster(arena.battle) == expected,
 		"interior landing receives every surviving unit with the same roles")
+	if inner == null or not inner.inside:
+		return
+	var courtyard_cover := inner.area.battle.cover
+	check(arena._entry_preparing() and not inner.area.cleared and inner.pending_deployment() == 50,
+		"courtyard starts with its own guards and the carried legion ready to deploy")
+	check(courtyard_cover.clear_travel(LordGate.INTERIOR_START, Vector2(1050, 360), GiantSkeleton.MOVEMENT_CLEARANCE)
+		and courtyard_cover.firing_obstacle(LordGate.INTERIOR_START, Vector2(1050, 360)) < 0,
+		"the courtyard center stays wide open")
+	check(not courtyard_cover.clear_travel(Vector2(600, 210), Vector2(600, 60), 18.0)
+		and courtyard_cover.firing_obstacle(Vector2(1050, 360), Vector2(1260, 360)) >= 0,
+		"the training yard wall and the keep block passage or fire at the painted foundations")
+	check(inner.scenery.size() == 2 and inner.scenery.all(func(item: Array) -> bool:
+		return inner.scenery_footprint(item) in courtyard_cover.solid_footprints),
+		"the two low walls use the shared collision and cover masks")
+	arena._begin_entry_combat()
+	check(arena._combat_active(), "courtyard defenders engage through the normal combat flow")
+	for i in 130:
+		arena._physics_process(1.0 / 120.0)
+	check(inner.pending_deployment() == 0, "courtyard rifts deploy the whole legion clear of the west wall")
+	for squad in inner.area.battle.squads:
+		if squad.team == 1:
+			squad.count = 0
+			for unit in squad.soldiers:
+				unit.hp = 0.0
+	arena._physics_process(1.0 / 120.0)
+	check(inner.area.cleared and inner.closed_gate == null and not inner.ready_to_leave(),
+		"winning the courtyard ends combat without running the exterior gate opening")
 
 func _undead_roster(battle: BattalionBattle) -> Dictionary:
 	var roles := {}

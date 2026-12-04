@@ -46,7 +46,7 @@ func run() -> void:
 	var unique := str(Time.get_ticks_usec())
 	menu.preferences_path = "user://development_map_test_" + unique + ".cfg"
 	var player_profile: BattleUnlocks = arena.unlocks
-	var expected := [Vector2i(0, 5), Vector2i(5, 8), Vector2i(13, 28), Vector2i(41, 9), Vector2i(41, 0)]
+	var expected := [Vector2i(0, 5), Vector2i(5, 8), Vector2i(13, 28), Vector2i(41, 9), Vector2i(41, 12)]
 	for i in expected.size():
 		if not menu.visible:
 			arena._input(key(KEY_F10))

@@ -1083,7 +1083,7 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 	destination.setup(_new_area())
 	_move_village_army(source, destination.area, entry - Vector2(60, 0))
 	var gate := destination as LordGate
-	if gate != null and not gate.inside:
+	if gate != null:
 		gate.stage_legion()
 	else:
 		destination.area.battle.place_preparation_allies(entry)
@@ -1747,8 +1747,9 @@ func _advance_battle(delta: float) -> void:
 			map.cleared = true
 			map.cleared_at = barriers.clock
 			_finish_cleared_battle(map, Vector2.RIGHT, LordGate.GATHER_COLUMNS)
-			lord_gate.raise_defenders(bodies[0])
-			lord_gate.start_opening()
+			if not lord_gate.inside:
+				lord_gate.raise_defenders(bodies[0])
+				lord_gate.start_opening()
 		return
 	battle.xp += delta * 0.45
 	if player_hp <= 0.0:
