@@ -39,22 +39,19 @@ const MAGE_WARD_HAND := [
 	Vector2(88.7, 68.9), Vector2(91.4, 61.5), Vector2(94.1, 59.5), Vector2(94.6, 54.0), Vector2(35.1, 58.0),
 ]
 const SKELETON_MAGE_ATTACK_TIPS := [
-	[Vector2(46.5, 63.1), Vector2(71.4, 68.0), Vector2(96.0, 57.4), Vector2(99.8, 49.0), Vector2(94.2, 46.8)],
-	[Vector2(53.8, 89.7), Vector2(87.1, 84.5), Vector2(102.6, 65.2), Vector2(105.6, 45.3), Vector2(94.2, 42.1)],
+	[Vector2(49.2, 52.6), Vector2(65.3, 59.8), Vector2(97.1, 50.0), Vector2(98.9, 45.8), Vector2(94.4, 38.8)],
+	[Vector2(66.0, 84.8), Vector2(105.5, 68.4), Vector2(109.9, 65.4), Vector2(108.2, 57.8), Vector2(104.6, 51.4)],
 ]
 const SKELETON_MAGE_WARD_HAND := [
-	Vector2(90, 64), Vector2(94, 59), Vector2(93, 59), Vector2(96, 53), Vector2(31, 55),
+	Vector2(93.8, 64.8), Vector2(98.9, 61.4), Vector2(90.5, 61.6), Vector2(98.1, 61.8), Vector2(101.8, 63.8),
 ]
 const CLERIC_ROW := 15
 const ROYAL_CLERIC_ATLAS := preload("res://art/troops/royal_cleric_atlas.webp")
 const SKELETON_CLERIC_ATLAS := preload("res://art/troops/skeleton_cleric_atlas.webp")
 enum ClericPose { IDLE, STEP_LEFT, STEP_RIGHT, RAISE, HEAL }
 const SKELETON_CLERIC_LANTERNS := [
-	[Vector2(85.9, 36.9), Vector2(89.3, 36.6), Vector2(91.8, 34.6), Vector2(87.9, 33.7), Vector2(39.6, 30.5)],
-	[Vector2(90.9, 33.5), Vector2(86.3, 35.5), Vector2(79.8, 32.3), Vector2(93.2, 28.7), Vector2(42.3, 26.8)],
-	[Vector2(87.9, 37.3), Vector2(82.3, 36.7), Vector2(86.5, 38.1), Vector2(90.9, 33.1), Vector2(41.3, 28.3)],
-	[Vector2(94.4, 34.5), Vector2(101.5, 31.2), Vector2(100.7, 31.2), Vector2(95.8, 26.7), Vector2(34.7, 23.5)],
-	[Vector2(99.6, 56.4), Vector2(110.9, 51.6), Vector2(109.4, 49.6), Vector2(109.1, 45.7), Vector2(29.5, 43.1)],
+	[Vector2(96.0, 32.4), Vector2(97.5, 33.0), Vector2(101.6, 33.0), Vector2(92.5, 28.5), Vector2(36.9, 29.3)],
+	[Vector2(95.8, 61.5), Vector2(104.9, 60.0), Vector2(106.4, 56.3), Vector2(109.2, 49.5), Vector2(30.9, 48.1)],
 ]
 # Amber gem centers in each atlas cell, indexed by ClericPose and facing column.
 const CLERIC_STAFF_TIPS := [
@@ -347,7 +344,7 @@ static func _draw_grave_priest(canvas: CanvasItem, squad: BattalionBattle.Squad,
 	var transform := _directional_transform(point, angle, sector)
 	_draw_directional_cell(canvas, SKELETON_CLERIC_ATLAS, transform, column, row, 1.0 + hit * 0.55)
 	if casting:
-		var socket: Vector2 = SKELETON_CLERIC_LANTERNS[row][column]
+		var socket: Vector2 = SKELETON_CLERIC_LANTERNS[row - ClericPose.RAISE][column]
 		var origin := transform * (DIRECTIONAL_RECT.position + socket * DIRECTIONAL_RECT.size / DIRECTIONAL_CELL)
 		ResurrectionFx.draw_priest_cast(canvas, origin, grave.position, progress)
 	elif clock < priest.grave_ready:
@@ -391,7 +388,8 @@ static func _draw_painted_mage(canvas: CanvasItem, soldier: BattalionBattle.Sold
 	var sector := _directional_sector(angle)
 	var column: int = DIRECTIONAL_FACINGS[sector]
 	var transform := _directional_transform(point - Vector2(0, stride), angle, sector)
-	canvas.draw_arc(point, 18.0, 0, TAU, 18, Color("#d9a9ff80"), 1.6, true)
+	if not soldier.undead:
+		canvas.draw_arc(point, 18.0, 0, TAU, 18, Color("#d9a9ff80"), 1.6, true)
 	var atlas := SKELETON_MAGE_ATLAS if soldier.undead else ROYAL_MAGE_ATLAS
 	_draw_directional_cell(canvas, atlas, transform, column, row, 1.0 + hit * 0.55)
 	if row == MagePose.WARD:
