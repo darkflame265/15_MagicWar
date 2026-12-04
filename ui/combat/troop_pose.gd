@@ -466,20 +466,19 @@ static func cleric_staff(point: Vector2, squad: BattalionBattle.Squad, soldier: 
 		return point + Vector2(side * 17, -18) + point.direction_to(patient.position) * 5
 	return point + Vector2(side * 17, -16)
 
-static func draw_heal(canvas: CanvasItem, squad: BattalionBattle.Squad, fraction: float, clock: float, now: float, miniatures: bool) -> void:
-	for healer in squad.soldiers:
-		if healer.hp <= 0.0 or healer.heal_at < 0.0 or clock < healer.heal_at or healer.heal_reconnect_until >= 0.0:
-			continue
-		var patient := healer.heal_patient
-		if patient != null and patient.hp > 0.0:
-			var position := healer.previous.lerp(healer.position, fraction)
-			var from: Vector2
-			if miniatures and healer.team == 1:
-				var hit := _hit_strength(healer, now)
-				from = _royal_cleric_staff(squad, healer, _hit_position(healer, position, hit), clock, hit)
-			else:
-				from = cleric_staff(position, squad, healer)
-			_draw_heal_beam(canvas, healer, patient, from, fraction, clock)
+static func has_heal_beam(healer: BattalionBattle.Soldier, clock: float) -> bool:
+	return (healer.hp > 0.0 and healer.heal_at >= 0.0 and clock >= healer.heal_at
+		and healer.heal_reconnect_until < 0.0 and healer.heal_patient != null and healer.heal_patient.hp > 0.0)
+
+static func draw_heal(canvas: CanvasItem, squad: BattalionBattle.Squad, healer: BattalionBattle.Soldier,
+		position: Vector2, fraction: float, clock: float, now: float, miniatures: bool) -> void:
+	var from: Vector2
+	if miniatures and healer.team == 1:
+		var hit := _hit_strength(healer, now)
+		from = _royal_cleric_staff(squad, healer, _hit_position(healer, position, hit), clock, hit)
+	else:
+		from = cleric_staff(position, squad, healer)
+	_draw_heal_beam(canvas, healer, healer.heal_patient, from, fraction, clock)
 
 static func _draw_heal_beam(canvas: CanvasItem, healer: BattalionBattle.Soldier, patient: CombatTarget,
 		from: Vector2, fraction: float, clock: float) -> void:
