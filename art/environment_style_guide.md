@@ -17,7 +17,7 @@
 | 가판대와 목재·천 소품 | [마을 입구 길가 가판대](environment/village_entrance/roadside_stall.webp), [마을 A 소품](environment/village_a/village_props.webp) | 빛바랜 천과 목재의 명암, 좁은 공간에서 읽히는 실루엣, 소품과 주민의 상대 크기 |
 | 숲길·식생·자연물 | [숲길 소품](environment/forest_path/forest_props.webp), [숲길 지면](environment/forest_path/forest_ground.webp) | 식생과 바위의 명암, 흙·풀·이끼가 맞닿는 경계, 자연물의 밀도 |
 | 맵의 접지와 배치 | [마을 입구 지면](environment/village_entrance/ground.webp), [마을 A 지면](environment/village_a/village_ground_districts.webp), [전장 콘셉트아트](concepts/magicwar_battlefield_concept.png) | 길과 문턱이 이어지는 방식, 지면 위 배치와 대비, 유닛과 환경의 상대 크기 |
-| 성문 철격자와 경비 구역 | [철격자](environment/lord_gate/fitted_portcullis.webp), [성문탑](environment/lord_gate/gatehouse.webp), [경비 초소](environment/lord_gate/guard_post_heraldry.webp), [다져진 흙길](environment/lord_gate/guard_footpath.webp) | 아치 안쪽에 맞춘 격자와 문턱의 접촉, 성벽과 초소의 문장 통일, 보급품과 주변 길의 연결 |
+| 성문과 경비 구역 | [연결된 성벽과 성문채](environment/lord_gate/connected_gatehouse.webp), [양개 목문](environment/lord_gate/oak_gate_leaf.webp), [경비 초소](environment/lord_gate/guard_post_heraldry.webp), [다져진 흙길](environment/lord_gate/guard_footpath.webp) | 두 탑 사이 아치가 진입로와 안뜰을 이음, 문틀과 문짝 경첩의 접점, 성벽과 초소의 문장 통일 |
 
 마을 입구 주택·울타리·난간은 `7e738ce`, 길가 가판대는 `3e7496c`, 마을 A 추가 건물은 `7fe216c`의 실제 게임 적용본을 기준으로 삼는다. 새 원화의 해상도는 4K와 최대 줌에서 필요한 표시 크기에 맞춰 정한다.
 

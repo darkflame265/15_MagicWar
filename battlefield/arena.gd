@@ -1111,6 +1111,8 @@ func _leave_village() -> void:
 		_activate_village_from(village.area, VILLAGE.new(), VILLAGE.ENTRY)
 		return
 	if village is LordGate:
+		if not (village as LordGate).can_enter_interior(bodies[0]):
+			return
 		_activate_village_from(village.area, LordGate.new(true), LordGate.INTERIOR_START)
 		return
 	_activate_village_from(village.area, LordGate.new(), LordGate.APPROACH_START)
@@ -2450,7 +2452,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 		back = front
 	_draw_village_slice(fraction, player, back, INF)
 	if lord_gate != null:
-		lord_gate.draw_gate(self, _font, player.distance_squared_to(lord_gate.exit_point) <= VILLAGE.REACH ** 2, show_battle_debug)
+		lord_gate.draw_gate(self, _font, player, show_battle_debug)
 
 func _draw_village_slice(fraction: float, player: Vector2, back: float, front: float) -> void:
 	village.draw_people(self, fraction, back, front)

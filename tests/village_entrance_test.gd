@@ -339,22 +339,22 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(role_counts == {role.SHIELD: 2, role.RANGED: 3, role.MAGE: 1},
 		"gate has two shields, three archers and one mage")
 	check(arena._entry_preparing() and arena.bodies[0] == LordGate.APPROACH_START, "gate starts in preparation on the west side")
-	var near := LordGate.GATE_EXIT
-	var far := Vector2(1474, near.y)
+	var far := LordGate.GATE_EXIT
+	var near := far - Vector2(180, 0)
 	var cover := gate.area.battle.cover
 	var guard_post: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.GUARD_POST)[0]
 	var supplies: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.SUPPLIES)[0]
 	check(guard_post[1] == LordGate.Prop.GUARD_POST and gate.scenery_footprint(guard_post).size() >= 3
-		and not cover.clear_travel(Vector2(1080, 290), Vector2(1260, 290), 18.0),
+		and not cover.clear_travel(Vector2(1030, 286), Vector2(1190, 286), 18.0),
 		"guard post blocks travel at its foundation")
 	check(supplies[1] == LordGate.Prop.SUPPLIES and gate.scenery_footprint(supplies).is_empty()
-		and cover.clear_travel(Vector2(1230, 326), Vector2(1320, 326), 18.0)
-		and cover.firing_obstacle(Vector2(1230, 326), Vector2(1320, 326)) < 0,
+		and cover.clear_travel(Vector2(1170, 322), Vector2(1230, 322), 18.0)
+		and cover.firing_obstacle(Vector2(1170, 322), Vector2(1230, 322)) < 0,
 		"decorative supplies do not block bodies or projectiles")
 	var top: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.UPPER_WALL)[0]
 	var bottom: Array = gate.scenery.filter(func(item): return item[1] == LordGate.Prop.LOWER_WALL)[0]
-	check(gate.prop_occludes(top, Vector2(1340, 330)) and not gate.prop_occludes(bottom, Vector2(1340, 330))
-		and gate.prop_occludes(bottom, Vector2(1340, 650)) and not gate.prop_occludes(top, Vector2(1340, 650)),
+	check(gate.prop_occludes(top, Vector2(1320, 330)) and not gate.prop_occludes(bottom, Vector2(1320, 330))
+		and gate.prop_occludes(bottom, Vector2(1380, 650)) and not gate.prop_occludes(top, Vector2(1380, 650)),
 		"actor overlap identifies the upper and lower tower independently")
 	check(gate.scenery_footprint(top) in cover.solid_footprints and gate.scenery_footprint(bottom) in cover.solid_footprints,
 		"tower outlines reuse the registered collision polygons")
@@ -375,8 +375,15 @@ func _test_lord_gate(gate: LordGate) -> void:
 		"new scenery leaves the center and both side routes open")
 	check(not cover.clear_travel(near, far, 18.0) and cover.firing_obstacle(near, far) >= 0,
 		"the closed gate blocks bodies and projectiles")
+	check(gate.closed_gate.points == gate.door_hinges and gate.door_leaves.all(func(leaf): return not leaf.profiles.is_empty()),
+		"both visible leaf hinges share the actual shut gate segment")
 	check(not arena._try_blink(far), "blink cannot skip the closed gate")
 	arena.bodies[0] = near
+	arena.player_velocity = Vector2.ZERO
+	for i in 160:
+		arena._move_player(Vector2.RIGHT, 1.0 / 120.0, gate.map_field)
+	check(arena.bodies[0].x < gate.door_hinges[1].x, "walking east cannot cross the closed gate")
+	arena.bodies[0] = far
 	press(KEY_G)
 	check(arena.village == gate, "interior stays locked while guards are alive")
 	arena._begin_entry_combat()
@@ -387,13 +394,20 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(gate.area.cleared and not gate.ready_to_leave(), "victory starts opening the physical gate")
 	for i in 140:
 		arena._physics_process(1.0 / 120.0)
-	check(gate.ready_to_leave() and cover.clear_travel(near, far, 18.0)
+	check(gate.ready_to_leave() and cover.clear_travel(near, far, GiantSkeleton.MOVEMENT_CLEARANCE)
 		and cover.firing_obstacle(near, far) < 0, "opened gateway clears both movement and projectile blockers")
 	check(not cover.clear_travel(Vector2(1334, 302), Vector2(1474, 302), 18.0)
 		and not cover.clear_travel(Vector2(1334, 901), Vector2(1474, 901), 18.0),
 		"stone wings still block movement when the gate opens")
 	check(not gate.area.battle._victory_routes.is_empty(), "the gate opens while the legion is still gathering")
 	arena.bodies[0] = near
+	press(KEY_G)
+	check(arena.village == gate and not gate.can_enter_interior(near),
+		"after opening the gate, the player must cross the arch before entering")
+	arena.player_velocity = Vector2.ZERO
+	for i in 65:
+		arena._move_player(Vector2.RIGHT, 1.0 / 120.0, gate.map_field)
+	check(gate.can_enter_interior(arena.bodies[0]), "walking east across the visible arch reaches the courtyard interaction")
 	press(KEY_G)
 	var inner := arena.village as LordGate
 	check(inner != null and inner.inside and arena.bodies[0] == LordGate.INTERIOR_START
