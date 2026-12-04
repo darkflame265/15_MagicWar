@@ -1348,8 +1348,8 @@ func _clear_current_map() -> void:
 	if _run_won():
 		_reward_battle()
 
-func _finish_cleared_battle(map: BattleStage, direction: Vector2) -> void:
-	battle.finish_battle(direction)
+func _finish_cleared_battle(map: BattleStage, direction: Vector2, gather_columns := 0) -> void:
+	battle.finish_battle(direction, gather_columns)
 	var occupied := _spell_occupants()
 	var player := bodies[0]
 	occupied.append(Vector3(player.x, player.y, BODY_RADIUS))
@@ -1742,7 +1742,8 @@ func _advance_battle(delta: float) -> void:
 		elif lord_gate != null and not map.cleared and player_hp > 0.0:
 			map.cleared = true
 			map.cleared_at = barriers.clock
-			_finish_cleared_battle(map, Vector2.RIGHT)
+			_finish_cleared_battle(map, Vector2.RIGHT, LordGate.GATHER_COLUMNS)
+			lord_gate.raise_defenders(bodies[0])
 			lord_gate.start_opening()
 		return
 	battle.xp += delta * 0.45

@@ -392,10 +392,21 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(arena.village == gate, "interior stays locked while guards are alive")
 	arena._begin_entry_combat()
 	check(arena._combat_active() and arena._resurrection_available(), "gate combat uses normal legion resurrection")
+	var existing_ally := gate.area.battle.squads.filter(func(squad): return squad.team == 0)[0] as BattalionBattle.Squad
+	var casualty := existing_ally.soldiers[0]
+	casualty.take_damage(casualty.hp, gate.area.battle.clock)
+	existing_ally.count -= 1
+	gate.area.battle.counts.x -= 1
 	eliminate()
 	arena.bullets.clear()
 	arena._physics_process(1.0 / 120.0)
 	check(gate.area.cleared and not gate.ready_to_leave(), "victory starts opening the physical gate")
+	var expected := {role.SKELETON: 39, role.SHIELD: 2, role.RANGED: 8, role.MAGE: 1}
+	check(gate.defender_recruits == 9 and arena.battle.counts == Vector2i(50, 0)
+		and _undead_roster(gate.area.battle) == expected and is_equal_approx(casualty.hp, casualty.max_hp),
+		"victory restores fallen allies and recruits all nine defenders with their original roles")
+	gate.raise_defenders(arena.bodies[0])
+	check(arena.battle.counts == Vector2i(50, 0), "defenders can only be recruited once")
 	for i in 140:
 		arena._physics_process(1.0 / 120.0)
 	check(gate.ready_to_leave() and cover.clear_travel(near, far, GiantSkeleton.MOVEMENT_CLEARANCE)
@@ -404,6 +415,8 @@ func _test_lord_gate(gate: LordGate) -> void:
 		and not cover.clear_travel(Vector2(1334, 901), Vector2(1474, 901), 18.0),
 		"stone wings still block movement when the gate opens")
 	check(not gate.area.battle._victory_routes.is_empty(), "the gate opens while the legion is still gathering")
+	check(gate.area.battle._victory_routes.keys().any(func(unit): return unit.field_role == role.MAGE),
+		"the newly raised mage joins the central gathering")
 	arena.bodies[0] = near
 	press(KEY_G)
 	check(arena.village == gate and not gate.can_enter_interior(near),
@@ -415,5 +428,15 @@ func _test_lord_gate(gate: LordGate) -> void:
 	press(KEY_G)
 	var inner := arena.village as LordGate
 	check(inner != null and inner.inside and arena.bodies[0] == LordGate.INTERIOR_START
-		and arena.battle.counts == Vector2i(41, 0) and roster() == Vector2i(39, 2),
+		and arena.battle.counts == Vector2i(50, 0) and _undead_roster(arena.battle) == expected,
 		"interior landing receives every surviving unit with the same roles")
+
+func _undead_roster(battle: BattalionBattle) -> Dictionary:
+	var roles := {}
+	for squad in battle.squads:
+		if squad.team != 0:
+			continue
+		for unit in squad.soldiers:
+			if unit.undead and unit.hp > 0.0:
+				roles[unit.field_role] = int(roles.get(unit.field_role, 0)) + 1
+	return roles

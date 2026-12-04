@@ -28,6 +28,7 @@ const ARCHER_RELEASE_ROW := 6
 const ARCHER_POWER_OFFSET := 6
 const MAGE_ROW := 14
 const ROYAL_MAGE_ATLAS := preload("res://art/troops/royal_mage_atlas.webp")
+const SKELETON_MAGE_ATLAS := preload("res://art/troops/skeleton_mage_atlas.webp")
 enum MagePose { IDLE, STEP_LEFT, STEP_RIGHT, CHARGE, RELEASE, WARD }
 # Atlas pixel centers for the crystals in CHARGE and RELEASE, and the palm in WARD.
 const MAGE_ATTACK_TIPS := [
@@ -36,6 +37,13 @@ const MAGE_ATTACK_TIPS := [
 ]
 const MAGE_WARD_HAND := [
 	Vector2(88.7, 68.9), Vector2(91.4, 61.5), Vector2(94.1, 59.5), Vector2(94.6, 54.0), Vector2(35.1, 58.0),
+]
+const SKELETON_MAGE_ATTACK_TIPS := [
+	[Vector2(46.5, 63.1), Vector2(71.4, 68.0), Vector2(96.0, 57.4), Vector2(99.8, 49.0), Vector2(94.2, 46.8)],
+	[Vector2(53.8, 89.7), Vector2(87.1, 84.5), Vector2(102.6, 65.2), Vector2(105.6, 45.3), Vector2(94.2, 42.1)],
+]
+const SKELETON_MAGE_WARD_HAND := [
+	Vector2(90, 64), Vector2(94, 59), Vector2(93, 59), Vector2(96, 53), Vector2(31, 55),
 ]
 const CLERIC_ROW := 15
 const ROYAL_CLERIC_ATLAS := preload("res://art/troops/royal_cleric_atlas.webp")
@@ -122,8 +130,8 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 					canvas.draw_line(string, bow + front * 17.0, Color.WHITE, 1.6, true)
 		BattalionBattle.Role.MAGE:
 			var casting_ward := not soldier.ward_points.is_empty()
-			if miniatures and soldier.team == 1:
-				_draw_royal_mage(canvas, soldier, point, facing, locked, clock, fire_time, about_to_release, recoil, hit)
+			if miniatures and (soldier.team == 1 or soldier.undead):
+				_draw_painted_mage(canvas, soldier, point, facing, locked, clock, fire_time, about_to_release, recoil, hit)
 			else:
 				if miniatures:
 					var front := locked if about_to_release or recoil > 0.0 else facing
@@ -182,7 +190,10 @@ static func draw_camp_idle(canvas: CanvasItem, soldier: BattalionBattle.Soldier,
 		BattalionBattle.Role.RANGED:
 			_draw_directional_miniature(canvas, SKELETON_ARCHER_ATLAS, point, facing, ArcherPose.IDLE, 1.0)
 		BattalionBattle.Role.MAGE:
-			_draw_miniature_frame(canvas, point, facing, 1, MAGE_ROW, 1.0)
+			if soldier.undead:
+				_draw_directional_miniature(canvas, SKELETON_MAGE_ATLAS, point, facing, MagePose.IDLE, 1.0)
+			else:
+				_draw_miniature_frame(canvas, point, facing, 1, MAGE_ROW, 1.0)
 			canvas.draw_arc(point, 18.0, 0, TAU, 18, Color("#d9a9ff"), 2.0, true)
 
 static func _draw_soldier_ring(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, role: int) -> void:
@@ -308,7 +319,7 @@ static func _draw_miniature_frame(canvas: CanvasItem, point: Vector2, front: Vec
 	canvas.draw_texture_rect_region(MINIATURE_ATLAS, MINIATURE_BODY, region, Color(brightness, brightness, brightness))
 	canvas.draw_set_transform(Vector2.ZERO)
 
-static func _draw_royal_mage(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2,
+static func _draw_painted_mage(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2,
 		facing: Vector2, locked: Vector2, clock: float, fire_time: float, aiming: bool, recoil: float, hit: float) -> void:
 	var row := MagePose.IDLE
 	var front := facing
@@ -334,15 +345,18 @@ static func _draw_royal_mage(canvas: CanvasItem, soldier: BattalionBattle.Soldie
 	var column: int = DIRECTIONAL_FACINGS[sector]
 	var transform := _directional_transform(point - Vector2(0, stride), angle, sector)
 	canvas.draw_arc(point, 18.0, 0, TAU, 18, Color("#d9a9ff80"), 1.6, true)
-	_draw_directional_cell(canvas, ROYAL_MAGE_ATLAS, transform, column, row, 1.0 + hit * 0.55)
+	var atlas := SKELETON_MAGE_ATLAS if soldier.undead else ROYAL_MAGE_ATLAS
+	_draw_directional_cell(canvas, atlas, transform, column, row, 1.0 + hit * 0.55)
 	if row == MagePose.WARD:
-		var hand: Vector2 = MAGE_WARD_HAND[column]
+		var hands := SKELETON_MAGE_WARD_HAND if soldier.undead else MAGE_WARD_HAND
+		var hand: Vector2 = hands[column]
 		var origin := transform * (DIRECTIONAL_RECT.position + hand * DIRECTIONAL_RECT.size / DIRECTIONAL_CELL)
 		var progress := clampf((clock - soldier.ward_cast_at) / WardPlanner.WINDUP, 0.0, 1.0)
 		BarrierCastFx.draw_seed(canvas, origin, ward_target, progress, BarrierCastFx.ward_ink(soldier.team), 0.0)
 	elif row == MagePose.CHARGE or row == MagePose.RELEASE:
 		var charge := recoil if row == MagePose.RELEASE else clampf(1.0 - (fire_time - clock) / BattalionBattle.windup(BattalionBattle.Role.MAGE), 0.0, 1.0)
-		var tip: Vector2 = MAGE_ATTACK_TIPS[row - MagePose.CHARGE][column]
+		var tips := SKELETON_MAGE_ATTACK_TIPS if soldier.undead else MAGE_ATTACK_TIPS
+		var tip: Vector2 = tips[row - MagePose.CHARGE][column]
 		var origin := transform * (DIRECTIONAL_RECT.position + tip * DIRECTIONAL_RECT.size / DIRECTIONAL_CELL)
 		canvas.draw_circle(origin, 2.5 + 2.4 * charge, Color(0.72, 0.44, 1.0, 0.18 + charge * 0.36), true, -1.0, true)
 		canvas.draw_circle(origin, 1.2 + charge, Color(0.95, 0.80, 1.0, 0.25 + charge * 0.66), true, -1.0, true)

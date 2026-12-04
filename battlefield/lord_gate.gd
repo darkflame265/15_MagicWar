@@ -7,6 +7,7 @@ const INTERIOR_FIELD := Rect2(0, 0, 1280, 720)
 const INTERIOR_START := Vector2(185, 360)
 const GATE_EXIT := Vector2(1460, 480)
 const OPEN_TIME := 0.65
+const GATHER_COLUMNS := 7
 const APPROACH_GROUND := preload("res://art/environment/lord_gate/approach_road.webp")
 const GATEHOUSE := preload("res://art/environment/lord_gate/connected_gatehouse.webp")
 const OAK_DOOR := preload("res://art/environment/lord_gate/oak_gate_leaf.webp")
@@ -109,6 +110,7 @@ class GateLayer:
 var inside := false
 var closed_gate: BarrierSystem.Wall
 var opening_at := INF
+var defender_recruits := 0
 var scenery_pixels: Array[Image] = []
 var footprints: Array[PackedVector2Array] = []
 var gate_pixels: Image
@@ -208,6 +210,33 @@ func advance(player: Vector2, delta: float) -> float:
 func start_opening() -> void:
 	opening_at = area.barriers.clock
 
+func raise_defenders(player: Vector2) -> void:
+	if inside or not area.cleared or defender_recruits > 0:
+		return
+	var battle := area.battle
+	var occupied := battle.blink_obstacles()
+	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
+	var arrivals: Dictionary[BattalionBattle.Role, PackedVector2Array] = {}
+	var role := BattalionBattle.Role
+	for squad in battle.squads:
+		if squad.team != 1 or squad.role not in [role.SHIELD, role.RANGED, role.MAGE]:
+			continue
+		var landings := arrivals.get(squad.role, PackedVector2Array()) as PackedVector2Array
+		for soldier in squad.soldiers:
+			if soldier.hp > 0.0:
+				continue
+			var landing := BattleSpells.nearby_landing(soldier.position, occupied, map_field, battle.cover, soldier.hit_radius)
+			if not landing.is_finite():
+				landing = BattleSpells.nearby_landing(map_field.get_center(), occupied, map_field, battle.cover, soldier.hit_radius)
+			if not landing.is_finite():
+				landing = battle.cover.outside_ruins(battle._within_field(soldier.position), soldier.position, soldier.movement_clearance)
+			landings.append(landing)
+			occupied.append(Vector3(landing.x, landing.y, soldier.hit_radius))
+		arrivals[squad.role] = landings
+	for raised_role in arrivals:
+		battle.raise_role_party(raised_role, arrivals[raised_role])
+		defender_recruits += arrivals[raised_role].size()
+
 func ready_to_leave() -> bool:
 	return not inside and area.cleared and closed_gate == null and area.battle.clock >= area.cleared_at + SkeletonInfantry.RISE_TIME
 
@@ -241,8 +270,10 @@ func can_enter_interior(player: Vector2) -> bool:
 func notice() -> String:
 	if inside:
 		return "영주성 입성"
+	if defender_recruits > 0 and area.barriers.clock - area.cleared_at < 2.5:
+		return "수비대 %d기 소생" % defender_recruits
 	if ready_to_leave():
-		return "??? ?? ???? [G]"
+		return "성문을 지나 안뜰에서 [G]"
 	if area.cleared:
 		return "성문 개방 중"
 	return "성문 수비대를 격파하라  /  남은 병력 %d" % area.battle.counts.y

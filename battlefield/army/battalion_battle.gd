@@ -186,6 +186,7 @@ var _tick := 0
 var victory_started := false
 var _victory_elapsed := 0.0
 var _victory_heading := Vector2.RIGHT
+var _victory_gather_columns := 0
 var _victory_routes: Dictionary[Soldier, PackedVector2Array] = {}
 var rear_response := RearResponse.new()
 var pursuit := PursuitDetachment.new()
@@ -696,7 +697,7 @@ func _update_reinforcements() -> void:
 		_reinforcements.x = 1
 		_add_squad(0, Role.SHIELD, Vector2(180, 1430), Vector2(1350, 1430), 5)
 
-func finish_battle(heading := Vector2.RIGHT) -> void:
+func finish_battle(heading := Vector2.RIGHT, gather_columns := 0) -> void:
 	invalidate_player_aim()
 	pursuit.clear()
 	range_defense.clear()
@@ -704,6 +705,7 @@ func finish_battle(heading := Vector2.RIGHT) -> void:
 	_victory_routes.clear()
 	victory_started = true
 	_victory_heading = heading.normalized() if heading != Vector2.ZERO else Vector2.RIGHT
+	_victory_gather_columns = gather_columns
 	charge_impacts.clear()
 	melee_impacts.clear()
 	melee_blocks.clear()
@@ -777,6 +779,8 @@ func _plan_victory_gathering() -> void:
 	if legion.is_empty():
 		return
 	var columns := ceili(sqrt(float(legion.size())))
+	if _victory_gather_columns > 0:
+		columns = mini(columns, _victory_gather_columns)
 	var rows := ceili(float(legion.size()) / columns)
 	var row_depths := PackedFloat32Array()
 	var total_depth := -VICTORY_GATHER_GAP
