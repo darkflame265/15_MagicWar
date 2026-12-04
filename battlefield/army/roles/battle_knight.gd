@@ -23,7 +23,7 @@ const ROUTE_INTERVAL := 0.48
 const BATTLE_ROUTE_WORK_PER_TICK := 768
 const WAYPOINT_TOLERANCE := 11.0
 const PLAYER_PURSUIT_REACH := 260.0
-const SHIELD_TARGET_PENALTY := 750.0
+const FRONTLINE_TARGET_PENALTY := 8.0
 
 enum Attack { NONE, SLASH, WHIRL }
 
@@ -113,9 +113,13 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 		_move(battle, squad, unit.position + boss.charge_escape(unit.position) * 150.0, delta)
 		return
 	if attack != Attack.NONE:
-		if clock >= attack_resolves:
+		if clock < attack_resolves:
+			return
+		if attack != Attack.WHIRL or _sweep_progress >= 0.0 or _whirl_has_victim(battle, unit, boss):
 			_advance_swing(battle, unit, boss, delta)
-		return
+			return
+		interrupt()
+		_discard_route(clock)
 	if clock < recovery_until:
 		return
 	if target != null and (not target.can_be_targeted_by(unit.team) or (target is FieldBoss and target != boss)):
@@ -124,18 +128,11 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 		route_search = null
 		next_plan = clock
 	var guards := _living_guards(battle, unit.team)
-	var in_range := target != null and _can_slash(battle, guards, unit.position, target)
-	var soldier_target := target as BattalionBattle.Soldier
-	if not in_range or soldier_target == null or _target_cost(battle, target) > 0.0:
-		var nearby := _exposed_target(battle, unit, guards)
-		var following_flank := nearby != null and _is_shield(battle, nearby) and target != null and not _is_shield(battle, target) and path_index < flank_path.size()
-		if nearby != null and not following_flank:
-			target = nearby
-			in_range = true
-		elif hostile_boss and _can_slash(battle, guards, unit.position, boss):
-			target = boss
-			in_range = true
+	var nearby := _engageable_target(battle, unit, guards, boss)
+	var in_range := nearby != null
 	if in_range:
+		target = nearby
+		_discard_route(clock)
 		route_search = null
 		unit.velocity = Vector2.ZERO
 		_flank_travel.progress_at = -INF
@@ -146,64 +143,41 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 			else:
 				_begin(Attack.SLASH, unit.position, unit.position.direction_to(target.position), clock)
 		return
-	if route_search != null or clock >= next_plan:
-		if route_search == null and _prefers_local_route(battle.cover, guards) and _keeps_route(battle, unit, guards):
+	if clock >= next_plan and not flank_path.is_empty():
+		if _keeps_route(battle, unit, guards):
 			next_plan = clock + ROUTE_INTERVAL
-		elif _plan_engagement(battle, squad, unit, guards, boss):
+		else:
+			_discard_route(clock)
+	if route_search != null or (flank_path.is_empty() and clock >= next_plan):
+		if _plan_engagement(battle, squad, unit, guards, boss):
 			next_plan = clock + ROUTE_INTERVAL
 	if target == null or path_index >= flank_path.size():
 		_move(battle, squad, unit.position, delta)
 		_flank_travel.progress_at = -INF
 		return
 	var goal := flank_path[path_index]
-	if not _prefers_local_route(battle.cover, guards):
-		_advance_guarded_route(battle, squad, unit, goal, delta, guards)
-		return
 	var final_leg := path_index == flank_path.size() - 1
 	var ignored_guard := target.position if final_leg and _is_shield(battle, target) else Vector2.INF
 	# A final waypoint must not count as reached outside the actual engagement radius.
 	var tolerance := 3.0 if final_leg else WAYPOINT_TOLERANCE
-	if _flank_travel.advance(unit.position, goal, clock, tolerance):
-		flank_path.clear()
-		next_plan = clock
+	var reached_without_target := final_leg and unit.position.distance_squared_to(goal) <= tolerance ** 2
+	if reached_without_target or _flank_travel.advance(unit.position, goal, clock, tolerance):
+		_discard_route(clock)
 		unit.velocity = Vector2.ZERO
-		return
-	if not _safe_path(guards, unit.position, goal, GUARD_CLEARANCE, ignored_guard):
-		unit.velocity = Vector2.ZERO
-		next_plan = minf(next_plan, clock + ROUTE_INTERVAL)
 		return
 	if not final_leg and unit.position.distance_squared_to(goal) <= WAYPOINT_TOLERANCE ** 2:
 		if _route_clear(battle, guards, unit.position, flank_path[path_index + 1],
 				target.position if path_index + 1 == flank_path.size() - 1 and _is_shield(battle, target) else Vector2.INF):
 			path_index += 1
 		else:
-			flank_path.clear()
-			next_plan = clock
+			_discard_route(clock)
 		return
-	_move(battle, squad, goal, delta, guards)
+	_move(battle, squad, goal, delta, guards, ignored_guard)
 
-# Keep reevaluating the shield line in battles using standalone terrain segments.
-func _prefers_local_route(cover: FormationCover, guards: PackedVector2Array) -> bool:
-	return guards.is_empty() or not cover.solid_footprints.is_empty()
-
-func _advance_guarded_route(battle: BattalionBattle, squad: BattalionBattle.Squad, unit: BattalionBattle.Soldier,
-		goal: Vector2, delta: float, guards: PackedVector2Array) -> void:
-	var clock := battle.clock
-	if _flank_travel.advance(unit.position, goal, clock, WAYPOINT_TOLERANCE):
-		next_plan = clock
-		return
-	if not _safe_path(guards, unit.position, goal, GUARD_CLEARANCE):
-		unit.velocity = Vector2.ZERO
-		next_plan = minf(next_plan, clock + 0.12)
-		return
-	if path_index == flank_path.size() - 1:
-		if not _can_slash(battle, guards, goal, target):
-			next_plan = minf(next_plan, clock + 0.12)
-		_move(battle, squad, goal, delta, guards)
-	elif unit.position.distance_squared_to(goal) <= WAYPOINT_TOLERANCE ** 2 and _route_clear(battle, guards, unit.position, flank_path[path_index + 1]):
-		path_index += 1
-	else:
-		_move(battle, squad, goal, delta, guards)
+func _discard_route(clock: float) -> void:
+	flank_path.clear()
+	path_index = 0
+	next_plan = clock
 
 func _keeps_route(battle: BattalionBattle, unit: BattalionBattle.Soldier, guards: PackedVector2Array) -> bool:
 	if target == null or path_index >= flank_path.size():
@@ -216,31 +190,39 @@ func _keeps_route(battle: BattalionBattle, unit: BattalionBattle.Soldier, guards
 	var ignored := target.position if path_index == flank_path.size() - 1 and _is_shield(battle, target) else Vector2.INF
 	return _route_clear(battle, guards, unit.position, flank_path[path_index], ignored)
 
-func _exposed_target(battle: BattalionBattle, unit: BattalionBattle.Soldier, guards: PackedVector2Array) -> CombatTarget:
+func _engageable_target(battle: BattalionBattle, unit: BattalionBattle.Soldier, guards: PackedVector2Array,
+		boss: FieldBoss) -> CombatTarget:
+	var candidates := battle.living_targets(1 - unit.team, false)
+	if boss != null and boss.can_be_targeted_by(unit.team):
+		candidates.append(boss)
 	var best: CombatTarget
-	var score := INF
-	for enemy in battle.living_targets(1 - unit.team, false):
-		var gap := unit.position.distance_to(enemy.position)
-		if gap > SLASH_RANGE + enemy.hit_radius + BLADE_RADIUS:
-			continue
-		var cost := gap + _target_cost(battle, enemy)
-		if cost < score and _can_slash(battle, guards, unit.position, enemy):
+	var best_cost := INF
+	for enemy in candidates:
+		var cost := unit.position.distance_to(enemy.position) + _target_cost(enemy)
+		if cost < best_cost and _can_slash(battle, guards, unit.position, enemy):
 			best = enemy
-			score = cost
+			best_cost = cost
 	return best
+
+func _whirl_has_victim(battle: BattalionBattle, unit: BattalionBattle.Soldier, boss: FieldBoss) -> bool:
+	if boss != null and boss.can_be_targeted_by(unit.team) and _in_reach(battle, attack_origin, boss, WHIRL_RANGE):
+		return true
+	for enemy in battle.living_targets(1 - unit.team, false):
+		if _in_reach(battle, attack_origin, enemy, WHIRL_RANGE):
+			return true
+	return false
 
 func _is_shield(battle: BattalionBattle, victim: CombatTarget) -> bool:
 	var soldier := victim as BattalionBattle.Soldier
 	return soldier != null and battle.squads[soldier.squad_index].role == BattalionBattle.Role.SHIELD
 
-func _target_cost(battle: BattalionBattle, victim: CombatTarget) -> float:
+func _target_cost(victim: CombatTarget) -> float:
 	var soldier := victim as BattalionBattle.Soldier
 	if soldier == null:
-		return 150.0 if victim == battle.player_target else 0.0
-	match battle.squads[soldier.squad_index].role:
-		BattalionBattle.Role.SHIELD: return SHIELD_TARGET_PENALTY
-		BattalionBattle.Role.KNIGHT: return battle.field.size.length() * 2.0
-	return 0.0
+		return 0.0
+	if soldier.field_role in [BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE, BattalionBattle.Role.CLERIC]:
+		return 0.0
+	return FRONTLINE_TARGET_PENALTY
 
 func _living_guards(battle: BattalionBattle, team: int) -> PackedVector2Array:
 	var guards := PackedVector2Array()
@@ -248,7 +230,7 @@ func _living_guards(battle: BattalionBattle, team: int) -> PackedVector2Array:
 		if squad.team == team or squad.role != BattalionBattle.Role.SHIELD:
 			continue
 		for guard in squad.soldiers:
-			if guard.hp > 0.0:
+			if guard.can_be_targeted_by(team) and not guard.deployment_pending:
 				guards.append(guard.position)
 	return guards
 
@@ -263,19 +245,12 @@ func _plan_engagement(battle: BattalionBattle, order: BattalionBattle.Squad, uni
 		search.candidates = battle.living_targets(1 - unit.team, false)
 		if boss != null and boss.can_be_targeted_by(unit.team):
 			search.candidates.push_front(boss)
-		var only_protected := true
 		var has_candidate := false
 		for enemy in search.candidates:
-			if not _eligible_target(battle, unit, enemy, search.hunting):
-				continue
-			has_candidate = true
-			if enemy is FieldBoss or _target_cost(battle, enemy) < SHIELD_TARGET_PENALTY:
-				only_protected = false
-			_consider_approach(battle, search, unit.position, 0, 0.0, enemy)
-			if search.victim is FieldBoss:
-				break
-		if search.victim != null and _prefers_local_route(battle.cover, guards) \
-				and (only_protected or _target_cost(battle, search.victim) < SHIELD_TARGET_PENALTY):
+			if _eligible_target(battle, unit, enemy, search.hunting):
+				has_candidate = true
+				_consider_approach(battle, search, unit.position, 0, 0.0, enemy)
+		if search.victim != null:
 			_accept_route(search.victim, PackedVector2Array([search.attack_point]))
 			return true
 		if not has_candidate:
@@ -382,33 +357,25 @@ func _score_routes(battle: BattalionBattle, unit: BattalionBattle.Soldier, searc
 			_consider_approach(battle, search, search.nodes[node], node, search.distance[node], enemy)
 		search.approach_node += 1
 		if search.approach_node == search.nodes.size():
-			if search.victim is FieldBoss:
-				return true
 			search.candidate += 1
 			search.approach_node = 0
 	return search.candidate == search.candidates.size()
 
 func _consider_approach(battle: BattalionBattle, search: RouteSearch, origin: Vector2, node: int,
 		distance: float, enemy: CombatTarget) -> void:
-	var cost := distance + _target_cost(battle, enemy)
+	var cost := distance + _target_cost(enemy)
 	if cost >= search.best:
 		return
 	var shield := _is_shield(battle, enemy)
-	var flank := not search.guards.is_empty() and enemy is BattalionBattle.Soldier and not shield
-	var guard := _closest_guard(search.guards, enemy.position) if flank else Vector2.ZERO
-	if flank and (enemy.position - guard).dot(search.outward) > -8.0:
-		return
 	var stand_off := SLASH_RANGE - (1.0 if shield else 6.0)
 	var approach := enemy.position.move_toward(origin, stand_off) - enemy.position
 	for angle in [0.0, -0.65, 0.65]:
 		var point := battle._within_field(enemy.position + approach.rotated(angle))
-		if flank and (point - guard).dot(search.outward) > -12.0:
-			continue
 		if node == 0 and _flank_travel.avoids(point, battle.clock):
 			continue
 		var length := cost + origin.distance_to(point)
 		if length >= search.best or not _can_slash(battle, search.guards, point, enemy) \
-				or not _route_clear(battle, search.guards, origin, point, enemy.position if shield and not battle.cover.solid_footprints.is_empty() else Vector2.INF):
+				or not _route_clear(battle, search.guards, origin, point, enemy.position if shield else Vector2.INF):
 			continue
 		search.best = length
 		search.last = node
@@ -416,16 +383,6 @@ func _consider_approach(battle: BattalionBattle, search: RouteSearch, origin: Ve
 		search.victim = enemy
 		if angle == 0.0:
 			break
-
-func _closest_guard(guards: PackedVector2Array, point: Vector2) -> Vector2:
-	var closest := Vector2.ZERO
-	var best := INF
-	for guard in guards:
-		var distance := point.distance_squared_to(guard)
-		if distance < best:
-			best = distance
-			closest = guard
-	return closest
 
 func _route_nodes(battle: BattalionBattle, origin: Vector2, guards: PackedVector2Array, outward: Vector2) -> PackedVector2Array:
 	var nodes := PackedVector2Array([origin])
@@ -588,14 +545,14 @@ func _land_hit(battle: BattalionBattle, unit: BattalionBattle.Soldier, enemy: Co
 	_hit_ids[enemy.get_instance_id()] = true
 	BattleMelee.apply_contact(battle, unit, enemy, power, contact, direction, guarded)
 
-func _move(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2, delta: float, guards := PackedVector2Array()) -> void:
+func _move(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2, delta: float, guards := PackedVector2Array(), ignored := Vector2.INF) -> void:
 	var unit := squad.soldiers[0]
 	var destination := battle.navigation_target(unit, goal)
 	var motion := BattleSteering.seek(unit.position, destination, MOVE_SPEED, 12.0)
 	unit.velocity = BattleSteering.accelerate(unit.velocity, motion, 1000.0, delta)
 	var origin := unit.position
 	battle.move_unit_step(unit, delta)
-	if not _safe_path(guards, origin, unit.position, GUARD_CLEARANCE):
+	if not _safe_path(guards, origin, unit.position, GUARD_CLEARANCE, ignored):
 		unit.position = origin
 		unit.velocity = Vector2.ZERO
 	squad.center = unit.position
