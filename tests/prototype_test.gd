@@ -229,7 +229,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.battle._finish_resurrections()
 	arena.bodies[0] = VillageA.EXIT_GATE
 	_stage_key(arena, KEY_G)
-	_check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 6),
+	_check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 9),
 		"Village A forwards the expanded army to the lord's gate")
 	var village_map: BattleStage = arena.village.area
 	arena._village_active = false
@@ -871,10 +871,12 @@ func _test_curved_ward_break(field: BulletField) -> void:
 	_check(barriers.breaks.size() == 1 and barriers.breaks[0].curved_ward and barriers.breaks[0].fragments.size() > 2, "curved ward emits a single segmented break effect")
 	if not barriers.breaks.is_empty():
 		_check(barriers.breaks[0].origin.distance_to(Vector2(550, 480)) < 8.0, "curved break begins at the struck segment")
-	barriers.cast_curved_ward(0, points)
-	barriers.advance(BarrierSystem.WARD_DURATION)
-	_check(barriers.walls.size() == 1 and barriers.walls[0].hp == BarrierSystem.CURVED_WARD_HP, "curved ward retains full durability past its old lifetime")
-	barriers.advance(BarrierSystem.CURVED_WARD_DURATION - BarrierSystem.WARD_DURATION)
+	for team in 2:
+		barriers.cast_curved_ward(team, points)
+	barriers.advance(2.99)
+	_check(barriers.walls.size() == 2 and barriers.walls[0].hp == BarrierSystem.CURVED_WARD_HP
+		and barriers.walls[1].hp == BarrierSystem.CURVED_WARD_HP, "both teams retain full ward durability just before three seconds")
+	barriers.advance(0.01)
 	_check(barriers.walls.is_empty() and barriers.breaks.size() <= 1, "normal expiration emits no break effect")
 	field.clear()
 

@@ -158,7 +158,8 @@ func setup(map: BattleStage) -> void:
 	battle.cover.ruins.append(closed_gate)
 	var role := BattalionBattle.Role
 	battle._add_squad(1, role.SHIELD, Vector2(1008, 480), Vector2.ZERO, 2)
-	battle._add_squad(1, role.RANGED, Vector2(1136, 480), Vector2.ZERO, 3)
+	battle._add_squad(1, role.RANGED, Vector2(1108, 468), Vector2.ZERO, 3)
+	battle._add_squad(1, role.RANGED, Vector2(1166, 492), Vector2.ZERO, 3)
 	battle._add_squad(1, role.MAGE, Vector2(1218, 480), Vector2.ZERO, 1)
 
 func _setup_gate_layers() -> void:

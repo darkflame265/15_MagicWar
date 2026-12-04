@@ -285,7 +285,7 @@ func _run() -> void:
 	check(roster()==Vector2i(39,2) and arena.battle.counts.x==41,"Village A adds twenty-eight weak skeletons without changing archer")
 	arena.bodies[0]=VillageA.EXIT_GATE
 	press(KEY_G)
-	check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 6) and roster() == Vector2i(39, 2),
+	check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 9) and roster() == Vector2i(39, 2),
 		"Village A sends the whole legion to the lord's gate")
 	var gate := arena.village as LordGate
 	if gate != null:
@@ -332,12 +332,16 @@ func _run() -> void:
 
 func _test_lord_gate(gate: LordGate) -> void:
 	var role_counts := {}
+	var archer_rows: Array[int] = []
+	var role := BattalionBattle.Role
 	for squad in gate.area.battle.squads:
 		if squad.team == 1:
 			role_counts[squad.role] = int(role_counts.get(squad.role, 0)) + squad.count
-	var role := BattalionBattle.Role
-	check(role_counts == {role.SHIELD: 2, role.RANGED: 3, role.MAGE: 1},
-		"gate has two shields, three archers and one mage")
+			if squad.role == role.RANGED:
+				archer_rows.append(squad.count)
+	check(role_counts == {role.SHIELD: 2, role.RANGED: 6, role.MAGE: 1},
+		"gate has two shields, six archers and one mage")
+	check(archer_rows == [3, 3], "gate archers deploy in two rows of three")
 	check(arena._entry_preparing() and arena.bodies[0] == LordGate.APPROACH_START, "gate starts in preparation on the west side")
 	var far := LordGate.GATE_EXIT
 	var near := far - Vector2(180, 0)
