@@ -2615,14 +2615,15 @@ func _draw_campaign_hud() -> void:
 		ally_label = "출전 대기 %d" % lord_gate.pending_deployment()
 	_draw_hud_tag(Vector2(size.x - HUD_MARGIN - enemy_width - 8.0 - _hud_label_width(ally_label), HUD_MARGIN),
 		ally_label, BattalionBattle.ALLY_COLOR)
+	var metrics := "%d FPS" % Engine.get_frames_per_second()
 	if show_battle_debug:
-		var debug := "%d FPS  /  %d BULLETS" % [Engine.get_frames_per_second(), bullets.count]
-		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(debug), HUD_MARGIN + 42.0), debug, Color("#c0cde0"))
-		if forest_start or _village_active:
-			var terrain_label := "오브젝트 충돌"
-			var clearance_label := "플레이어 이동 제한"
-			_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(terrain_label), HUD_MARGIN + 84.0), terrain_label, Color("#ffb863"))
-			_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(clearance_label), HUD_MARGIN + 126.0), clearance_label, Color("#66dbf2"))
+		metrics += "  /  %d BULLETS" % bullets.count
+	_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(metrics), HUD_MARGIN + 42.0), metrics, Color("#c0cde0"))
+	if show_battle_debug and (forest_start or _village_active):
+		var terrain_label := "오브젝트 충돌"
+		var clearance_label := "플레이어 이동 제한"
+		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(terrain_label), HUD_MARGIN + 84.0), terrain_label, Color("#ffb863"))
+		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(clearance_label), HUD_MARGIN + 126.0), clearance_label, Color("#66dbf2"))
 
 	_draw_campaign_notice(size)
 	_draw_threats()
