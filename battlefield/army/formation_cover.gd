@@ -73,11 +73,15 @@ var _route_tick := -INF
 var _route_requests := 0
 var _route_graphs := {}
 var _graph_wall_points := PackedVector2Array()
+var _flank_graph: RouteGraph
+var _flank_area := Rect2()
+var _flank_wall_points := PackedVector2Array()
 
 func add_footprint(polygon: PackedVector2Array) -> void:
 	if polygon.size() < 3:
 		return
 	_route_graphs.clear()
+	_flank_graph = null
 	solid_footprints.append(polygon)
 	var bounds := Rect2(polygon[0], Vector2.ZERO)
 	for vertex in polygon:
@@ -440,7 +444,7 @@ func route_to(from: Vector2, destinations: PackedVector2Array, clearance: float,
 				continue
 			var clear: bool
 			if current >= goal_count and index >= goal_count:
-				clear = _static_route_link(graph, current - goal_count, index - goal_count, clearance)
+				clear = static_route_link(graph, current - goal_count, index - goal_count, clearance)
 			else:
 				clear = clear_travel(nodes[current], nodes[index], clearance)
 			if clear:
@@ -486,7 +490,33 @@ func _route_graph(clearance: float, area: Rect2) -> RouteGraph:
 	_route_graphs[key] = graph
 	return graph
 
-func _static_route_link(graph: RouteGraph, from: int, to: int, clearance: float) -> bool:
+# Knight approach candidates use a wider offset than ordinary movement routes.
+func flank_route_graph(area: Rect2) -> RouteGraph:
+	var wall_points := PackedVector2Array()
+	for wall in ruins:
+		wall_points.append_array(wall.points)
+	if _flank_graph != null and _flank_area == area and _flank_wall_points == wall_points:
+		return _flank_graph
+	_flank_area = area
+	_flank_wall_points = wall_points
+	var graph := RouteGraph.new()
+	var seen := {}
+	for wall in ruins:
+		var a := wall.points[0]
+		var b := wall.points[1]
+		var line := a.direction_to(b)
+		var side := line.orthogonal() * 25.0
+		for candidate: Vector2 in [a - line * 28.0 + side, a - line * 28.0 - side,
+				b + line * 28.0 + side, b + line * 28.0 - side]:
+			var point := candidate.clamp(area.position, area.end)
+			if not seen.has(point):
+				seen[point] = true
+				graph.points.append(point)
+	graph.links.resize(graph.points.size() * graph.points.size())
+	_flank_graph = graph
+	return graph
+
+func static_route_link(graph: RouteGraph, from: int, to: int, clearance: float) -> bool:
 	var count := graph.points.size()
 	var index := from * count + to
 	if graph.links[index] == 0:

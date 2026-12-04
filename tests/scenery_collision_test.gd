@@ -18,7 +18,32 @@ func center_of(poly: PackedVector2Array) -> Vector2:
 		result += p
 	return result / poly.size()
 
+func _check_knight_flank_cache() -> void:
+	var barriers := BarrierSystem.new()
+	var cover := FormationCover.new(barriers, false, false, false, true)
+	var area := Rect2(0, 0, 600, 500)
+	var clearance := FormationCover.BODY_CLEARANCE - 1.0
+	cover.add_footprint(PackedVector2Array([
+		Vector2(260, 150), Vector2(340, 150), Vector2(340, 260), Vector2(260, 260),
+	]))
+	var closed_gate := barriers.add_ruin(Vector2(210, 320), Vector2(390, 320))
+	cover.ruins.append(closed_gate)
+	var graph := cover.flank_route_graph(area)
+	var same_results := true
+	for from in graph.points.size():
+		for to in range(from + 1, graph.points.size()):
+			var expected := cover.clear_travel(graph.points[from], graph.points[to], clearance)
+			same_results = same_results and cover.static_route_link(graph, from, to, clearance) == expected
+			same_results = same_results and cover.static_route_link(graph, to, from, clearance) == expected
+	check(same_results and cover.flank_route_graph(area) == graph, "knight reuses terrain links with the same collision results")
+	cover.ruins.erase(closed_gate)
+	var opened := cover.flank_route_graph(area)
+	check(opened != graph and opened.points.size() < graph.points.size(), "opening the gate invalidates knight terrain links")
+	cover.add_footprint(PackedVector2Array([Vector2(100, 100), Vector2(200, 100), Vector2(150, 200)]))
+	check(cover.flank_route_graph(area) != opened, "new terrain footprints invalidate knight terrain links")
+
 func _run() -> void:
+	_check_knight_flank_cache()
 	var arena = load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)
 	await process_frame

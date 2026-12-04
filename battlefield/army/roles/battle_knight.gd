@@ -187,7 +187,12 @@ func _plan_engagement(battle: BattalionBattle, order: BattalionBattle.Squad, uni
 	var facing := Vector2.ZERO
 	for squad in battle.squads:
 		if squad.team != unit.team and squad.role == BattalionBattle.Role.SHIELD and squad.count > 0:
+	var terrain := battle.cover.flank_route_graph(battle.field.grow(-24.0))
 			facing += squad.facing * squad.count
+	var terrain_start := nodes.size()
+	nodes.append_array(terrain.points)
+	var cache_terrain_links := not battle.cover.solid_footprints.is_empty()
+	var route_clearance := FormationCover.BODY_CLEARANCE - 1.0
 	if facing.length_squared() > 1.0:
 		outward = facing.normalized()
 	var nodes := _route_nodes(battle, unit.position, guards, outward)
@@ -214,7 +219,15 @@ func _plan_engagement(battle: BattalionBattle, order: BattalionBattle.Squad, uni
 			if visited[i] != 0 or (nearest == 0 and _flank_travel.avoids(nodes[i], battle.clock)):
 				continue
 			var length := shortest + nodes[nearest].distance_to(nodes[i])
-			if length < distance[i] and _route_clear(battle, guards, nodes[nearest], nodes[i]):
+			if length >= distance[i]:
+				continue
+			var clear: bool
+			if cache_terrain_links and nearest >= terrain_start and i >= terrain_start:
+				clear = _safe_path(guards, nodes[nearest], nodes[i], GUARD_CLEARANCE) \
+					and battle.cover.static_route_link(terrain, nearest - terrain_start, i - terrain_start, route_clearance)
+			else:
+				clear = _route_clear(battle, guards, nodes[nearest], nodes[i])
+			if clear:
 				distance[i] = length
 				previous[i] = nearest
 	var best := INF
@@ -290,13 +303,6 @@ func _route_nodes(battle: BattalionBattle, origin: Vector2, guards: PackedVector
 		for lateral in [low.y - gap, high.y + gap]:
 			nodes.append(battle._within_field(outward * (high.x + gap) + side * float(lateral)))
 			nodes.append(battle._within_field(outward * (low.x - gap) + side * float(lateral)))
-	for wall in battle.cover.ruins:
-		var a := wall.points[0]
-		var b := wall.points[1]
-		var line := a.direction_to(b)
-		var side := line.orthogonal() * 25.0
-		for candidate in [a - line * 28.0 + side, a - line * 28.0 - side, b + line * 28.0 + side, b + line * 28.0 - side]:
-			nodes.append(battle._within_field(candidate))
 	return nodes
 
 func _route_clear(battle: BattalionBattle, guards: PackedVector2Array, from: Vector2, to: Vector2) -> bool:
