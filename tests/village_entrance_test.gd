@@ -485,22 +485,45 @@ func _test_lord_gate(gate: LordGate) -> void:
 		return
 	var healer_squad := healers[0] as BattalionBattle.Squad
 	var healer := healer_squad.soldiers[0]
-	var patient := courtyard_battle.squads.filter(func(squad): return squad.team == 0 and squad.role == role.SHIELD)[0].soldiers[0] as BattalionBattle.Soldier
-	patient.position = Vector2(760, 360)
-	patient.personal_target = null
-	patient.danger = Vector2.ZERO
-	var patient_squad := courtyard_battle.squads[patient.squad_index]
-	patient_squad.danger = Vector2.ZERO
-	patient_squad.facing = Vector2.RIGHT
+	var guards := courtyard_battle.squads.filter(func(squad): return squad.team == 0 and squad.role == role.SHIELD)[0] as BattalionBattle.Squad
+	var nearby := guards.soldiers[0]
+	var farther := guards.soldiers[1]
+	nearby.position = Vector2(760, 360)
+	farther.position = Vector2(810, 360)
 	healer.position = Vector2(660, 360)
-	patient.hp *= 0.5
-	var wounded_hp := patient.hp
+	nearby.hp *= 0.5
+	var wounded_hp := nearby.hp
 	courtyard_battle.clerics.advance_member(courtyard_battle, healer_squad, healer)
-	if healer.heal_at >= 0.0:
-		courtyard_battle.clock = healer.heal_at + 0.2
-		courtyard_battle.clerics.advance_member(courtyard_battle, healer_squad, healer)
-	check(healer.active and healer.undead and healer.heal_patient == patient and patient.hp > wounded_hp,
-		"the resurrected allied cleric uses the regular healing beam")
+	check(healer.active and healer.undead and healer.max_hp == BattalionBattle.role_health(role.CLERIC)
+		and healer.heal_patient == null and nearby.hp == wounded_hp,
+		"the raised cleric is undead and never starts a healing beam")
+	for guard in [nearby, farther]:
+		guard.take_damage(guard.hp, courtyard_battle.clock)
+		guards.count -= 1
+		courtyard_battle.counts.x -= 1
+	courtyard_battle.clock += SkeletonInfantry.FALL_TIME + 0.05
+	courtyard_battle.individual.advance(courtyard_battle, healer_squad, healer, 1.0 / 120.0, inner.area.bullets)
+	check(healer.grave_target == nearby and healer.grave_cast_at < INF,
+		"the recruited grave priest locks onto the closest mature grave")
+	var retreat := healer.position + Vector2.LEFT * 60.0
+	check(courtyard_battle.grave_priests.advance_member(courtyard_battle, healer, retreat, true) == retreat
+		and healer.grave_target == null and healer.grave_ready == 0.0, "a threat interrupts resurrection and releases the grave without a cooldown")
+	courtyard_battle.clock += GravePriest.PLAN_INTERVAL
+	courtyard_battle.individual.advance(courtyard_battle, healer_squad, healer, 1.0 / 120.0, inner.area.bullets)
+	courtyard_battle._add_squad(0, role.CLERIC, Vector2(682, 405), Vector2.ZERO, 1, true)
+	var other := courtyard_battle.squads[-1].soldiers[0]
+	courtyard_battle.grave_priests.advance_member(courtyard_battle, other, other.position, false)
+	check(other.grave_target == farther, "two priests reserve different graves")
+	courtyard_battle.clock += GravePriest.WINDUP + 0.01
+	courtyard_battle.individual.advance(courtyard_battle, healer_squad, healer, 1.0 / 120.0, inner.area.bullets)
+	check(nearby.hp == nearby.max_hp and not nearby.active and farther.hp == 0.0
+		and is_equal_approx(healer.grave_ready, courtyard_battle.clock + GravePriest.COOLDOWN),
+		"one cast revives one original unit at full health and starts the personal cooldown")
+	check(courtyard_battle.resurrect(farther, farther.position) and other.grave_target == null
+		and other.grave_cast_at == INF and other.grave_ready == 0.0,
+		"another resurrection releases the reservation without charging the second priest")
+	courtyard_battle.advance_victory(SkeletonInfantry.RISE_TIME + 0.01)
+	check(nearby.active and nearby.field_role == role.SHIELD, "the revived guard re-enters as the same class")
 
 func _undead_roster(battle: BattalionBattle) -> Dictionary:
 	var roles := {}

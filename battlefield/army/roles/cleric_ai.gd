@@ -23,6 +23,8 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad) -> void:
 			advance_member(battle, squad, cleric)
 
 func advance_member(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier) -> void:
+	if cleric.undead:
+		return
 	var patient := cleric.heal_patient
 	if not _ready_to_heal(battle, cleric):
 		if patient != null:

@@ -2445,7 +2445,8 @@ func _draw_battalions(fraction: float, player: Vector2, back := -INF, front := I
 				elif soldier.skeleton != null:
 					SkeletonPose.draw_rise(self, soldier, point, battle.clock)
 				else:
-					ResurrectionFx.draw_rise(self, point, clampf(1.0 - (soldier.rise_until - battle.clock) / SkeletonInfantry.RISE_TIME, 0.0, 1.0))
+					var progress := clampf(1.0 - (soldier.rise_until - battle.clock) / SkeletonInfantry.RISE_TIME, 0.0, 1.0)
+					TroopPose.draw_undead_rise(self, squad.role, point, squad.facing, progress)
 				continue
 			if squad.team == 0 and player_shield.protects(player, point):
 				PlayerShield.draw_protected(self, point)
@@ -2745,7 +2746,7 @@ func _draw_health_tooltip(cursor: Vector2, target: CombatTarget) -> void:
 	var label := "HP  %s / %s" % [CombatHealthView.format_amount(target.hp), CombatHealthView.format_amount(target.max_hp)]
 	var soldier := target as BattalionBattle.Soldier
 	var detail := "VANGUARD" if soldier == null else _troop_status_label(soldier)
-	var ranges := "" if soldier == null else TroopRangeView.label(battle.squads[soldier.squad_index].role)
+	var ranges := "" if soldier == null else TroopRangeView.label(soldier.field_role, soldier.undead)
 	var label_width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
 	var detail_width := _font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	var range_width := _font.get_string_size(ranges, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
@@ -2772,6 +2773,12 @@ func _troop_status_label(soldier: BattalionBattle.Soldier) -> String:
 		return "Skeleton Infantry"
 	if role == BattalionBattle.Role.GIANT_SKELETON:
 		return ArmyFormation.ROLE_NAMES[ArmyFormation.GIANT]
+	if role == BattalionBattle.Role.CLERIC and soldier.undead:
+		if soldier.grave_cast_at < INF:
+			return "묘지기 사제 · 소생 시전 중"
+		if soldier.grave_ready > battle.clock:
+			return "묘지기 사제 · 소생 대기 %.1f초" % (soldier.grave_ready - battle.clock)
+		return "묘지기 사제"
 	if role == BattalionBattle.Role.CLERIC and soldier.heal_ready > battle.clock:
 		return "Heal ready in %.1fs" % maxf(0.1, soldier.heal_ready - battle.clock)
 	if role != BattalionBattle.Role.MAGE:

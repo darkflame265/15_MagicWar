@@ -47,7 +47,15 @@ const SKELETON_MAGE_WARD_HAND := [
 ]
 const CLERIC_ROW := 15
 const ROYAL_CLERIC_ATLAS := preload("res://art/troops/royal_cleric_atlas.webp")
+const SKELETON_CLERIC_ATLAS := preload("res://art/troops/skeleton_cleric_atlas.webp")
 enum ClericPose { IDLE, STEP_LEFT, STEP_RIGHT, RAISE, HEAL }
+const SKELETON_CLERIC_LANTERNS := [
+	[Vector2(85.9, 36.9), Vector2(89.3, 36.6), Vector2(91.8, 34.6), Vector2(87.9, 33.7), Vector2(39.6, 30.5)],
+	[Vector2(90.9, 33.5), Vector2(86.3, 35.5), Vector2(79.8, 32.3), Vector2(93.2, 28.7), Vector2(42.3, 26.8)],
+	[Vector2(87.9, 37.3), Vector2(82.3, 36.7), Vector2(86.5, 38.1), Vector2(90.9, 33.1), Vector2(41.3, 28.3)],
+	[Vector2(94.4, 34.5), Vector2(101.5, 31.2), Vector2(100.7, 31.2), Vector2(95.8, 26.7), Vector2(34.7, 23.5)],
+	[Vector2(99.6, 56.4), Vector2(110.9, 51.6), Vector2(109.4, 49.6), Vector2(109.1, 45.7), Vector2(29.5, 43.1)],
+]
 # Amber gem centers in each atlas cell, indexed by ClericPose and facing column.
 const CLERIC_STAFF_TIPS := [
 	[Vector2(85.1, 41.4), Vector2(90.6, 41.5), Vector2(96.4, 40.3), Vector2(92.8, 37.2), Vector2(32.6, 31.5)],
@@ -153,21 +161,24 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 			_draw_ward_timer(canvas, soldier, point, clock)
 
 		BattalionBattle.Role.CLERIC:
-			var royal := miniatures and soldier.team == 1
-			var head: Vector2
-			if royal:
-				head = _royal_cleric_staff(squad, soldier, point, clock, hit, canvas)
+			if soldier.undead:
+				_draw_grave_priest(canvas, squad, soldier, point, clock, hit)
 			else:
-				head = cleric_staff(point, squad, soldier)
-				if miniatures:
-					var patient := soldier.heal_patient
-					var front := point.direction_to(patient.position) if soldier.heal_at >= 0.0 and patient != null and patient != soldier else facing
-					_draw_miniature(canvas, soldier, point, front, clock, CLERIC_ROW, hit)
+				var royal := miniatures and soldier.team == 1
+				var head: Vector2
+				if royal:
+					head = _royal_cleric_staff(squad, soldier, point, clock, hit, canvas)
 				else:
-					canvas.draw_colored_polygon(PackedVector2Array([point + Vector2(-5, -13), point + Vector2(5, -13), point + Vector2(9, 12), point + Vector2(-9, 12)]), ink.darkened(0.1))
-					canvas.draw_line(point + Vector2(0, -7), point + Vector2(0, 9), ink.lightened(0.35), 2.5, true)
-				canvas.draw_line(head + Vector2(0, 29), head, Color("#e3cda1"), 3, true)
-			_draw_cleric_status(canvas, soldier, head, point, clock, royal)
+					head = cleric_staff(point, squad, soldier)
+					if miniatures:
+						var patient := soldier.heal_patient
+						var front := point.direction_to(patient.position) if soldier.heal_at >= 0.0 and patient != null and patient != soldier else facing
+						_draw_miniature(canvas, soldier, point, front, clock, CLERIC_ROW, hit)
+					else:
+						canvas.draw_colored_polygon(PackedVector2Array([point + Vector2(-5, -13), point + Vector2(5, -13), point + Vector2(9, 12), point + Vector2(-9, 12)]), ink.darkened(0.1))
+						canvas.draw_line(point + Vector2(0, -7), point + Vector2(0, 9), ink.lightened(0.35), 2.5, true)
+					canvas.draw_line(head + Vector2(0, 29), head, Color("#e3cda1"), 3, true)
+				_draw_cleric_status(canvas, soldier, head, point, clock, royal)
 
 		BattalionBattle.Role.KNIGHT:
 			squad.knight.draw(canvas, point, facing, ink, clock, soldier, hit)
@@ -178,23 +189,33 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 		_draw_heal_burst(canvas, point, clock - soldier.cleric_heal_at)
 	soldier.support.draw_on(canvas, point, 20.0 if miniatures else 17.0, clock)
 
-static func draw_camp_idle(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, facing: Vector2) -> void:
-	_draw_soldier_ring(canvas, soldier, point, soldier.field_role)
-	match soldier.field_role:
-		BattalionBattle.Role.SKELETON:
-			SkeletonPose.draw_idle(canvas, point, facing)
-		BattalionBattle.Role.GIANT_SKELETON:
-			GiantSkeletonPose.draw_idle(canvas, point, facing)
+static func draw_undead_rise(canvas: CanvasItem, role: int, point: Vector2, facing: Vector2, progress: float) -> void:
+	ResurrectionFx.draw_rise(canvas, point, progress)
+	var atlas: Texture2D
+	match role:
 		BattalionBattle.Role.SHIELD:
-			_draw_directional_miniature(canvas, SKELETON_SHIELD_ATLAS, point, facing, SHIELD_READY_ROW, 1.0)
+			atlas = SKELETON_SHIELD_ATLAS
 		BattalionBattle.Role.RANGED:
-			_draw_directional_miniature(canvas, SKELETON_ARCHER_ATLAS, point, facing, ArcherPose.IDLE, 1.0)
+			atlas = SKELETON_ARCHER_ATLAS
 		BattalionBattle.Role.MAGE:
-			if soldier.undead:
-				_draw_directional_miniature(canvas, SKELETON_MAGE_ATLAS, point, facing, MagePose.IDLE, 1.0)
-			else:
-				_draw_miniature_frame(canvas, point, facing, 1, MAGE_ROW, 1.0)
-			canvas.draw_arc(point, 18.0, 0, TAU, 18, Color("#d9a9ff"), 2.0, true)
+			atlas = SKELETON_MAGE_ATLAS
+		BattalionBattle.Role.CLERIC:
+			atlas = SKELETON_CLERIC_ATLAS
+		_:
+			return
+	var rise := smoothstep(0.0, 1.0, progress)
+	if rise <= 0.01:
+		return
+	var angle := facing.angle()
+	var sector := _directional_sector(angle)
+	var region := Rect2(Vector2(DIRECTIONAL_FACINGS[sector], 0.0) * DIRECTIONAL_CELL,
+		DIRECTIONAL_CELL * Vector2(1.0, rise))
+	var size := DIRECTIONAL_RECT.size * Vector2(1.0, rise)
+	var ground := lerpf(9.0, DIRECTIONAL_RECT.end.y, rise * rise)
+	var rect := Rect2(Vector2(DIRECTIONAL_RECT.position.x, ground - size.y), size)
+	canvas.draw_set_transform_matrix(_directional_transform(point, angle, sector))
+	canvas.draw_texture_rect_region(atlas, rect, region, Color(1.0, 1.0, 1.0, smoothstep(0.0, 0.55, progress)))
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 static func _draw_soldier_ring(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, role: int) -> void:
 	var foot_height := GiantSkeletonPose.FOOT_OFFSET if role == BattalionBattle.Role.GIANT_SKELETON else (10.0 if soldier.skeleton != null else 12.0)
@@ -305,6 +326,32 @@ static func _royal_cleric_staff(squad: BattalionBattle.Squad, soldier: Battalion
 		_draw_directional_cell(canvas, ROYAL_CLERIC_ATLAS, transform, column, row, 1.0 + hit * 0.55)
 	var tip: Vector2 = CLERIC_STAFF_TIPS[row][column]
 	return transform * (DIRECTIONAL_RECT.position + tip * DIRECTIONAL_RECT.size / DIRECTIONAL_CELL)
+
+static func _draw_grave_priest(canvas: CanvasItem, squad: BattalionBattle.Squad, priest: BattalionBattle.Soldier,
+		point: Vector2, clock: float, hit: float) -> void:
+	var row := ClericPose.IDLE
+	var front := priest.pursuit_heading if priest.pursuit_heading != Vector2.ZERO else squad.facing
+	var grave := priest.grave_target
+	var casting := priest.grave_cast_at < INF and grave != null
+	var progress := 0.0
+	if casting:
+		front = priest.position.direction_to(grave.position)
+		progress = clampf(1.0 - (priest.grave_cast_at - clock) / GravePriest.WINDUP, 0.0, 1.0)
+		row = ClericPose.HEAL if progress >= ResurrectionFx.PRIEST_RELEASE else ClericPose.RAISE
+	elif priest.velocity.length_squared() > 16.0 ** 2 and clock >= priest.stun_until:
+		front = priest.velocity.normalized()
+		row = ClericPose.STEP_LEFT if sin(clock * 18.0 + priest.formation_index * 1.7 + priest.squad_index) > 0.0 else ClericPose.STEP_RIGHT
+	var angle := front.angle()
+	var sector := _directional_sector(angle)
+	var column: int = DIRECTIONAL_FACINGS[sector]
+	var transform := _directional_transform(point, angle, sector)
+	_draw_directional_cell(canvas, SKELETON_CLERIC_ATLAS, transform, column, row, 1.0 + hit * 0.55)
+	if casting:
+		var socket: Vector2 = SKELETON_CLERIC_LANTERNS[row][column]
+		var origin := transform * (DIRECTIONAL_RECT.position + socket * DIRECTIONAL_RECT.size / DIRECTIONAL_CELL)
+		ResurrectionFx.draw_priest_cast(canvas, origin, grave.position, progress)
+	elif clock < priest.grave_ready:
+		_draw_timer_ring(canvas, point + STATUS_OFFSET, 1.0 - (priest.grave_ready - clock) / GravePriest.COOLDOWN, ResurrectionFx.JADE)
 
 static func _draw_miniature(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, front: Vector2, clock: float, row: int, hit: float) -> void:
 	# Each team's three columns contain the left step, standing pose, and right step.

@@ -6,6 +6,7 @@ const JADE := Color("#93f5cd")
 const PALE := Color("#ebdfff")
 const RING_DURATION := 0.56
 const RECOVERY_DURATION := 0.62
+const PRIEST_RELEASE := 0.58
 
 var _from := Vector2.ZERO
 var _center := Vector2.ZERO
@@ -46,6 +47,22 @@ static func draw_reticle(canvas: CanvasItem, font: Font, center: Vector2, count:
 	var label_at := center + Vector2(14.0, -14.0)
 	canvas.draw_string_outline(font, label_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 4, Color("#151124"))
 	canvas.draw_string(font, label_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, JADE if count > 0 else ink)
+
+static func draw_priest_cast(canvas: CanvasItem, lantern: Vector2, grave: Vector2, progress: float) -> void:
+	canvas.draw_circle(lantern, 3.5 + progress * 2.0, Color(JADE, 0.18 + progress * 0.28), true, -1.0, true)
+	canvas.draw_circle(lantern, 1.7 + progress, Color(JADE, 0.55 + progress * 0.40), true, -1.0, true)
+	if progress < PRIEST_RELEASE:
+		return
+	var flight := inverse_lerp(PRIEST_RELEASE, 1.0, progress)
+	var foot := grave + Vector2(0.0, 8.0)
+	for index in range(6, -1, -1):
+		var tail := maxf(0.0, flight - index * 0.053)
+		var ember := lantern.lerp(foot, tail) + Vector2.UP * (sin(tail * PI) * 19.0)
+		canvas.draw_circle(ember, 3.0 - index * 0.33, Color(JADE, 0.95 - index * 0.115), true, -1.0, true)
+	var ring := smoothstep(0.48, 1.0, flight)
+	canvas.draw_set_transform(foot, 0.0, Vector2(1.0, 0.48))
+	canvas.draw_arc(Vector2.ZERO, 14.0, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.02, ring), 20, Color(JADE, ring * 0.86), 2.0, true)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 static func draw_rise(canvas: CanvasItem, point: Vector2, progress: float) -> void:
 	var fade := 1.0 - progress

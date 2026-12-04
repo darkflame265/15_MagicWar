@@ -74,6 +74,17 @@ class Soldier extends CombatTarget:
 		set(value):
 			_heal_patient = weakref(value) if value != null else null
 	var heal_at := -1.0
+	var _grave_target: WeakRef
+	var grave_target: Soldier:
+		get:
+			return _grave_target.get_ref() as Soldier if _grave_target != null else null
+		set(value):
+			_grave_target = weakref(value) if value != null else null
+	var grave_ready := 0.0
+	var grave_cast_at := INF
+	var grave_plan_at := 0.0
+	var grave_post := Vector2.ZERO
+	var grave_approach_until := 0.0
 	var heal_last_tick := 0.0
 	var heal_reconnect_until := -1.0
 	var heal_had_effect := false
@@ -218,6 +229,7 @@ var collision_ids := PackedInt64Array()
 
 var cover: FormationCover
 var wards := WardPlanner.new()
+var grave_priests := GravePriest.new()
 var spells: BattleSpells
 var player_target: CombatTarget
 var boss_target: FieldBoss
@@ -721,6 +733,7 @@ func _update_reinforcements() -> void:
 
 func finish_battle(heading := Vector2.RIGHT, gather_columns := 0) -> void:
 	invalidate_player_aim()
+	grave_priests.clear()
 	pursuit.clear()
 	range_defense.clear()
 	_victory_elapsed = 0.0
@@ -1055,6 +1068,9 @@ func heal_victory_survivors() -> void:
 				soldier.victory_healed_at = clock
 
 func _raise_soldier(soldier: Soldier, landing: Vector2) -> void:
+	grave_priests.release_grave(soldier)
+	if soldier.grave_target != null:
+		grave_priests.cancel(soldier)
 	soldier.rise_until = clock + SkeletonInfantry.RISE_TIME
 	if soldier.skeleton != null:
 		var facing := soldier.skeleton.facing

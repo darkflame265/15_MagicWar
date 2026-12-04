@@ -55,11 +55,15 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		delta: float, bullets: BulletField) -> void:
 	if not unit.active or unit.hp <= 0.0:
 		SoldierFire.cancel_mobile(unit)
+		if unit.grave_target != null:
+			battle.grave_priests.cancel(unit)
 		if unit.heal_patient != null:
 			battle.clerics.clear_treatment(battle, unit)
 		return
 	if battle.clock < maxf(unit.stun_until, unit.blink_until):
 		SoldierFire.cancel_mobile(unit)
+		if unit.grave_target != null:
+			battle.grave_priests.cancel(unit)
 		return
 	var target := unit.personal_target.get_ref() as CombatTarget if unit.personal_target != null else null
 	if battle.clock >= unit.personal_plan_at or (target != null and not target.can_be_targeted_by(unit.team)):
@@ -77,7 +81,10 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 	var escaping := battle.clock < unit.close_escape_until
 	if unit.field_role == BattalionBattle.Role.CLERIC:
 		var hazard := battle.rear_safety.threat(battle, unit.team, unit.position, unit.position)
-		battle.clerics.advance_member(battle, order, unit)
+		if unit.undead:
+			goal = battle.grave_priests.advance_member(battle, unit, goal, hazard != Vector2.INF or charge)
+		else:
+			battle.clerics.advance_member(battle, order, unit)
 		if hazard != Vector2.INF:
 			goal = battle.clerics.retreat(battle, order, unit.position, hazard, unit.heal_patient, unit.travel.avoid_point(battle.clock))
 			escaping = true
@@ -105,7 +112,7 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		and (escaping or unit.personal_fallback.is_finite())
 	if retreat_fire:
 		speed *= RETREAT_FIRE_SPEED_FACTOR
-	battle._steer_soldier(unit, goal, speed, delta, Vector2.ZERO if escaping or charge or retreat_fire else unit.push * 2.5)
+	battle._steer_soldier(unit, goal, speed, delta, Vector2.ZERO if escaping or charge or retreat_fire or unit.grave_cast_at < INF else unit.push * 2.5)
 	if unit.velocity.length_squared() > MOTION_FACING_SPEED ** 2:
 		unit.pursuit_heading = unit.velocity.normalized()
 	var ranged := _ranged(unit)
