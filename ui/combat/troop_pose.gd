@@ -62,8 +62,8 @@ const CLERIC_STAFF_TIPS := [
 	[Vector2(100.7, 70.9), Vector2(107.2, 57.0), Vector2(110.7, 54.9), Vector2(104.7, 33.6), Vector2(46.7, 18.4)],
 ]
 
-static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier, position: Vector2, color: Color, clock: float, now: float, miniatures: bool) -> void:
-	if miniatures:
+static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier, position: Vector2, color: Color, clock: float, now: float, miniatures: bool, draw_ring := true) -> void:
+	if miniatures and draw_ring:
 		_draw_soldier_ring(canvas, soldier, position, squad.role)
 	var hit := _hit_strength(soldier, now)
 	var point := _hit_position(soldier, position, hit)
@@ -214,9 +214,11 @@ static func draw_undead_rise(canvas: CanvasItem, role: int, point: Vector2, faci
 	canvas.draw_texture_rect_region(atlas, rect, region, Color(1.0, 1.0, 1.0, smoothstep(0.0, 0.55, progress)))
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
+static func team_ring_foot_offset(soldier: BattalionBattle.Soldier, role: int) -> float:
+	return GiantSkeletonPose.FOOT_OFFSET if role == BattalionBattle.Role.GIANT_SKELETON else (10.0 if soldier.skeleton != null else 12.0)
+
 static func _draw_soldier_ring(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, role: int) -> void:
-	var foot_height := GiantSkeletonPose.FOOT_OFFSET if role == BattalionBattle.Role.GIANT_SKELETON else (10.0 if soldier.skeleton != null else 12.0)
-	draw_team_ring(canvas, point + Vector2(0, foot_height), soldier.hit_radius + 1.5, soldier.team == 0)
+	draw_team_ring(canvas, point + Vector2.DOWN * team_ring_foot_offset(soldier, role), soldier.hit_radius + 1.5, soldier.team == 0)
 
 static func draw_team_ring(canvas: CanvasItem, center: Vector2, radius: float, allied: bool) -> void:
 	canvas.draw_set_transform(center, 0.0, Vector2(1.0, RING_FLATTEN))

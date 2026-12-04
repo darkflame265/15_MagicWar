@@ -173,6 +173,8 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 	var waypoint := _waypoint(battle, unit, clock)
 	if battle.cover.solid_footprints.is_empty() and _travel.advance(unit.position, waypoint, clock, 11.0):
 		_next_plan = clock
+	if battle.queue_legion_approach(unit, waypoint, speed):
+		return
 	var separation := Vector2.ZERO
 	for ally in battle.squads[unit.squad_index].soldiers:
 		if ally == unit or ally.hp <= 0.0 or ally.deployment_pending:

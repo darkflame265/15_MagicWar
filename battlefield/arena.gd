@@ -132,6 +132,7 @@ var _campaign_unlocks: BattleUnlocks
 @onready var _trade_cart: Sprite2D = $ForestScenery/TradeCart
 
 func _ready() -> void:
+	_troop_rings.prepare()
 	_font = ThemeDB.fallback_font
 	add_child(bullets)
 	add_child(counter_feedback)
@@ -2337,7 +2338,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	for item in village.scenery:
 		var front: float = item[0].y
 		if front > back:
-			_draw_village_slice(slices[slice_index], fraction, player, back, front)
+			_draw_village_slice(slices[slice_index], fraction, player, back, front, slice_index if lord_gate != null and lord_gate.inside else -1)
 			slice_index += 1
 		var bounds := lord_gate.scenery_bounds(item) if lord_gate != null else VillageA.prop_rect(item)
 		if view.intersects(bounds):
@@ -2347,13 +2348,13 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 		else:
 			village.prop_alpha.erase(item[0])
 		back = front
-	_draw_village_slice(slices[slice_index], fraction, player, back, INF)
+	_draw_village_slice(slices[slice_index], fraction, player, back, INF, slice_index if lord_gate != null and lord_gate.inside else -1)
 	if lord_gate != null:
 		lord_gate.draw_gate(self, _font, player, show_battle_debug)
 
-func _draw_village_slice(troops: TroopDrawSlice, fraction: float, player: Vector2, back: float, front: float) -> void:
+func _draw_village_slice(troops: TroopDrawSlice, fraction: float, player: Vector2, back: float, front: float, layer: int) -> void:
 	village.draw_people(self, fraction, back, front)
-	_draw_troop_slice(troops, fraction, player)
+	_draw_troop_slice(troops, fraction, player, layer)
 	if FOREST.in_depth_slice(player, back, front):
 		_draw_player(player)
 
@@ -2410,6 +2411,10 @@ func _draw_forest_prop(sprite: Sprite2D, actors: PackedVector2Array, depth: floa
 	draw_texture_rect(sprite.texture, sprite.get_rect(), false, Color(1.0, 1.0, 1.0, alpha))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
+const TroopRingBatch = preload("res://ui/combat/troop_ring_batch.gd")
+var _troop_rings := TroopRingBatch.new()
+var use_batched_troop_rings := true
+
 class TroopDrawSlice:
 	var soldiers: Array[BattalionBattle.Soldier] = []
 	var points := PackedVector2Array()
@@ -2465,13 +2470,16 @@ func _collect_troop_draw_slices(fraction: float, depths: Array[float]) -> Array[
 				layer.points.append(point)
 	return slices
 
-func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2) -> void:
+func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, depth_index := -1) -> void:
 	var now := CombatEffects.now()
 	var health_indices: Array[int] = []
 	var warning_lines: Array[BattalionBattle.Soldier] = []
 	for squad in layer.aim_squads:
 		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
 		draw_dashed_line(squad.center, squad.aiming_at, Color(color, 0.35), 2.0, 12.0)
+	var batch_rings := depth_index >= 0 and not stress and use_batched_troop_rings
+	if batch_rings:
+		_troop_rings.draw(self, depth_index, layer.soldiers, layer.points)
 	for index in layer.soldiers.size():
 		var soldier := layer.soldiers[index]
 		var point := layer.points[index]
@@ -2499,7 +2507,7 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2) 
 			var foot := point + Vector2(0, GiantSkeletonPose.FOOT_OFFSET if giant else 10.0)
 			ResurrectionFx.draw_recovery(self, foot, soldier.hit_radius, battle.clock - soldier.victory_healed_at)
 		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
-		TroopPose.draw(self, squad, soldier, point, color, battle.clock, now, not stress)
+		TroopPose.draw(self, squad, soldier, point, color, battle.clock, now, not stress, not batch_rings)
 		if soldier.slowed_until > battle.clock:
 			_draw_slow_mark(point, soldier, battle.clock)
 		if soldier.lead_aim != Vector2.INF and (soldier.mobile_warning != null or battle.clock <= soldier.aim_lock_until):

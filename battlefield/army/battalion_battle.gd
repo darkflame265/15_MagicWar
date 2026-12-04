@@ -204,6 +204,10 @@ var _broken_line := [false, false]
 var _stress := false
 var _grid := {}
 var skeleton_approaches := SkeletonInfantry.ApproachGrid.new()
+const LegionMotionBatch = preload("res://battlefield/army/legion_motion_batch.gd")
+var use_batched_legion_movement := true
+var _legion_motion := LegionMotionBatch.new()
+var _collect_legion_motion := false
 var clerics := ClericAi.new()
 var rear_safety := RearSafety.new()
 var individual := IndividualCombat.new()
@@ -629,11 +633,18 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			for soldier in order.soldiers:
 				_move_soldier(order, soldier, delta, boss)
 			continue
+		_collect_legion_motion = use_batched_legion_movement and order.role == Role.SKELETON \
+			and order.count >= LegionMotionBatch.MIN_SQUAD_SIZE and not cover.solid_footprints.is_empty()
+		if _collect_legion_motion:
+			_legion_motion.begin(order)
 		for soldier in order.soldiers:
 			if soldier.skeleton != null:
 				soldier.skeleton.advance(self, soldier, delta)
 			else:
 				individual.advance(self, order, soldier, delta, bullets)
+		if _collect_legion_motion:
+			_legion_motion.finish(self, delta)
+			_collect_legion_motion = false
 		order.center = _live_center(order)
 	if not _stress:
 		if boss != null:
@@ -1835,6 +1846,12 @@ func navigation_target(soldier: Soldier, destination: Vector2) -> Vector2:
 	if cover == null or not destination.is_finite() or destination.is_equal_approx(soldier.position):
 		return soldier.position if not destination.is_finite() else destination
 	return cover.routed_step(soldier.travel, soldier.position, destination, clock, soldier.movement_clearance, field.grow(-maxf(24.0, soldier.movement_clearance)))
+
+func queue_legion_approach(soldier: Soldier, waypoint: Vector2, speed: float) -> bool:
+	if not _collect_legion_motion:
+		return false
+	_legion_motion.request(soldier, waypoint, speed, clock)
+	return true
 
 func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: float, separation := Vector2.ZERO) -> void:
 	speed *= soldier.movement_factor(clock)
