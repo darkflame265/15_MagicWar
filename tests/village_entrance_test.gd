@@ -422,10 +422,10 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(gate.area.cleared and not gate.ready_to_leave(), "victory starts opening the physical gate")
 	check(gate.pending_deployment() == 0, "the full deployment completes before victory gathering")
 	var expected := {role.SKELETON: 39, role.SHIELD: 2, role.RANGED: 8, role.MAGE: 1}
-	check(gate.defender_recruits == 9 and arena.battle.counts == Vector2i(50, 0)
+	check(gate.area.victory_recruits == 9 and arena.battle.counts == Vector2i(50, 0)
 		and _undead_roster(gate.area.battle) == expected and is_equal_approx(casualty.hp, casualty.max_hp),
 		"victory restores fallen allies and recruits all nine defenders with their original roles")
-	gate.raise_defenders(arena.bodies[0])
+	gate.area.recruit_fallen_enemies(arena.bodies[0])
 	check(arena.battle.counts == Vector2i(50, 0), "defenders can only be recruited once")
 	for i in 140:
 		arena._physics_process(1.0 / 120.0)
@@ -474,10 +474,10 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(inner.area.cleared and inner.closed_gate == null and not inner.ready_to_leave(),
 		"winning the courtyard ends combat without running the exterior gate opening")
 	var courtyard_battle := inner.area.battle
-	check(inner.defender_recruits == 12 and courtyard_battle.counts == Vector2i(62, 0)
+	check(inner.area.victory_recruits == 12 and courtyard_battle.counts == Vector2i(62, 0)
 		and _undead_roster(courtyard_battle) == {role.SKELETON: 39, role.SHIELD: 5, role.RANGED: 14, role.MAGE: 3, role.CLERIC: 1},
 		"courtyard victory raises all 12 guards in their original roles")
-	inner.raise_defenders(arena.bodies[0])
+	inner.area.recruit_fallen_enemies(arena.bodies[0])
 	check(courtyard_battle.counts == Vector2i(62, 0), "courtyard guards can only be recruited once")
 	courtyard_battle.advance_victory(SkeletonInfantry.RISE_TIME + 0.1)
 	var healers := courtyard_battle.squads.filter(func(squad): return squad.team == 0 and squad.role == role.CLERIC)

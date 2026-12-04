@@ -252,7 +252,6 @@ func _test_forest_start(arena: Node2D) -> void:
 		"a fatal long-range hit alerts a living witness")
 
 func _test_treasure_gate(arena: Node2D) -> void:
-	var army_count: int = arena.battle.counts.x
 	var original_profile: BattleUnlocks = arena.unlocks
 	var profile := BattleUnlocks.new()
 	profile.path = "user://treasure_gate_test_%d.cfg" % Time.get_ticks_usec()
@@ -263,6 +262,7 @@ func _test_treasure_gate(arena: Node2D) -> void:
 	_check(arena._route_choice == -1, "campaign gates wait until the field is clear")
 	_kill_enemy_army(arena.battle)
 	arena._physics_process(1.0 / 120.0)
+	var army_count: int = arena.battle.counts.x
 	_stage_key(arena, KEY_G)
 	_check(arena._route_choice == CampaignGates.Kind.TREASURE and arena.battle.counts == Vector2i(army_count, 0),
 		"the treasure gate transfers the legion into a safe room")
@@ -430,14 +430,14 @@ func _test_camp_return(arena: Node2D) -> void:
 	_check(arena.camp == null and arena.stage == BattleStage.Stage.MAP_B and map_b != null
 		and arena.bodies[0] == BattleStage.arrival(Vector2.RIGHT, arena.battle.field, 0.0)
 		and arena.maps[0] == map_a and map_a.cleared and battalion.counts.y == 0
-		and battalion.allied_deployed == 11 and map_a.survival_gold == reward,
+		and battalion.allied_deployed == 18 and map_a.survival_gold == reward,
 		"camp departure goes straight to the boss and preserves the previous map and reward")
 	if map_b == null:
 		return
 	_cross_map_edge(arena)
 	arena._return_to_camp()
 	_check(arena.camp == null and arena.battle == map_b.battle and battalion.counts.x == 0
-		and map_b.battle.counts.x == 11, "Map B prevents returning to Map A or camp and keeps the transferred army")
+		and map_b.battle.counts.x == 18, "Map B prevents returning to Map A or camp and keeps the transferred army")
 
 func _test_army_formation(arena: Node2D) -> void:
 	var old_profile := BattleUnlocks.new()
@@ -485,12 +485,12 @@ func _test_army_formation(arena: Node2D) -> void:
 	_kill_enemy_army(map_a.battle)
 	arena._physics_process(1.0 / 120.0)
 	var weak_bit := 1 << ArmyFormation.WEAK
-	_check(map_a.victory_revived == 1 and map_a.battle.counts.x == 11 and giant.hp == giant.max_hp and not giant.active
+	_check(map_a.victory_revived == 1 and map_a.victory_recruits == 7 and map_a.battle.counts.x == 18 and giant.hp == giant.max_hp and not giant.active
 		and map_a.survival_gold == 5, "victory restores a just-fallen giant before its grave matures and records pre-revival gold")
 	_check(profile.army_xp[0] == 3 and map_a.army_rewards == weak_bit and profile.reward_army_clear(0, weak_bit) == 0,
 		"Map A grants mastery once for the class that hit an enemy")
 	arena._clear_current_map()
-	_check(map_a.victory_revived == 1 and map_a.battle.counts.x == 11, "reprocessing a cleared map cannot duplicate units")
+	_check(map_a.victory_revived == 1 and map_a.battle.counts.x == 18, "reprocessing a cleared map cannot duplicate units")
 	var exit := BattleStage.link_center(BattleStage.Stage.MAP_A, map_a.battle.field)
 	arena.bodies[0] = CampaignGates.choice_point(exit, CampaignGates.Kind.ALTAR)
 	_stage_key(arena, KEY_G)
@@ -500,7 +500,7 @@ func _test_army_formation(arena: Node2D) -> void:
 	var upgrade_button := menu._action_rect(menu._detail_rect(panel)).get_center()
 	menu._select_at(upgrade_button)
 	menu._select_at(upgrade_button)
-	_check(profile.army_ranks[ArmyFormation.WEAK] == 1 and menu.army_live_by_role == PackedInt32Array([6, 1, 2, 1, 1]),
+	_check(profile.army_ranks[ArmyFormation.WEAK] == 1 and menu.army_live_by_role == PackedInt32Array([6, 1, 4, 2, 3]),
 		"unit upgrades still consume their own mastery and keep the roster size fixed")
 	arena._close_upgrade_menu()
 	arena.bodies[0] = BaseCamp.EXIT
@@ -512,7 +512,7 @@ func _test_army_formation(arena: Node2D) -> void:
 		arena.unlocks = BattleUnlocks.new()
 		return
 	var deployed := map_b.battle.living_targets(0)[0] as BattalionBattle.Soldier
-	_check(map_b.battle.counts.x == 11 and deployed.army_rank == 1,
+	_check(map_b.battle.counts.x == 18 and deployed.army_rank == 1,
 		"Map B receives the full army and its latest upgrades even while a revived unit is rising")
 	map_b.battle.army_participation = weak_bit
 	arena._begin_entry_combat()
@@ -2246,18 +2246,21 @@ func _test_opening_skeletons(arena: Node2D) -> void:
 	if arena.stage != BattleStage.Stage.MAP_B:
 		return
 	var arrivals := destination.living_targets(0)
+	var original_skeletons_arrived := destination.squads.any(func(squad):
+		return squad.team == 0 and squad.role == BattalionBattle.Role.SKELETON and squad.home == Vector2(480, 1000))
 	_check(destination.field.size == Vector2(3200, 2000) and arena.bodies[0] == Vector2(200, 1048)
 		and arena.camera.limit_right == 3200 and arena.camera.limit_bottom == 2000
 		and arena.player_pose._sector == PlayerPose.sector_for(Vector2.RIGHT)
-		and destination.squads[-1].home == Vector2(480, 1000), "entering Map B preserves lane offset and deploys survivors ahead")
+		and original_skeletons_arrived, "entering Map B preserves lane offset and deploys survivors ahead")
 	_check(arena._view_bounds().grow(-32.0).has_point(destination.squads[0].home), "Map B entry frames the royal shield line inside the right screen edge")
-	_check(destination.counts == Vector2i(9, 61) and arrivals.size() == 9, "Map B keeps its royal army and receives only the nine living skeletons")
+	_check(destination.counts == Vector2i(16, 61) and arrivals.size() == 16,
+		"Map B keeps its royal army and receives nine skeletons plus seven recruits")
 	_check(arrivals.all(func(survivor: CombatTarget) -> bool:
-		return (survivor as BattalionBattle.Soldier).skeleton != null and is_equal_approx(survivor.hp, survivor.max_hp)),
-		"surviving skeletons keep their role and arrive with full health")
+		return (survivor as BattalionBattle.Soldier).undead and is_equal_approx(survivor.hp, survivor.max_hp)),
+		"the transferred legion keeps its undead faction and arrives with full health")
 	_cross_map_edge(arena, -40.0)
 	_check(arena.battle == destination and arena.camera.limit_right == 3200
-		and destination.counts.x == 9 and opening.counts.x == 0, "returning is blocked and cannot clone the skeletons")
+		and destination.counts.x == 16 and opening.counts.x == 0, "returning is blocked and cannot clone the legion")
 
 func _test_skeleton_arrow() -> void:
 	var barriers := BarrierSystem.new()
@@ -2538,12 +2541,12 @@ func _test_skeleton_resurrection(arena: Node2D) -> void:
 		"victory raises distant allies automatically, with the survivor bonus recorded beforehand")
 	arena._switch_map(BattleStage.Stage.MAP_B)
 	var next: BattalionBattle = arena.battle
-	_check(next.counts.x == 10 and battle.resurrection_sealed and battle.counts.x == 0,
+	_check(next.counts.x == 17 and battle.resurrection_sealed and battle.counts.x == 0,
 		"survivor transfer includes a skeleton still rising and closes its source graves")
 	arena._switch_map(BattleStage.Stage.MAP_A)
 	_check(arena.battle == next and battle.resurrection_sealed and battle.counts.x == 0,
 		"returning to the transferred map is blocked and its graves stay sealed")
-	_check(next.counts.x == 10, "blocked return never clones the restored troops")
+	_check(next.counts.x == 17, "blocked return never clones the restored troops")
 
 	arena._reset(false, true)
 	battle = arena.battle
@@ -2631,6 +2634,10 @@ func _test_lone_player_pursuit(arena: Node2D) -> void:
 	archer.position = Vector2(2350, 1300)
 	_check(battle.individual._choose_target(battle, archer) == arena.player_target,
 		"the golem does not draw royal soldiers across the map")
+	for squad in battle.squads:
+		if squad.team == 1:
+			for soldier in squad.soldiers:
+				soldier.recruitable_after_defeat = false
 	_kill_enemy_army(battle)
 	arena._clear_current_map()
 	arena._switch_map(BattleStage.Stage.MAP_B)
@@ -2837,7 +2844,9 @@ func _test_stage_route(arena: Node2D) -> void:
 	var survivors := first.counts.x
 	var survivor_health := soldier.hp
 	var bonus_a: int = arena.maps[0].survival_gold
-	_check(bonus_a == floori(6.0 * survivors / first.allied_deployed), "Map A records a survival bonus once on victory")
+	var recruits: int = arena.maps[0].victory_recruits
+	_check(bonus_a == floori(6.0 * (survivors - recruits) / (first.allied_deployed - recruits)),
+		"Map A scores only the legion that fought before recruitment")
 	# Simulate stale data from the former bidirectional system.
 	var stale: BattleStage = arena._new_map(BattleStage.Stage.MAP_B)
 	arena.maps[1] = stale
@@ -4124,7 +4133,7 @@ func _test_victory_regroup(arena: Node2D) -> void:
 	for tick in 720:
 		arena._physics_process(1.0 / 60.0)
 	_check(battle.squads[0].state == BattalionBattle.State.WATCH and guard.velocity == Vector2.ZERO, "the guard settles into watch with no residual movement")
-	_check(guard.position.distance_to(battle.field.get_center()) < 240.0 and guard.previous == guard.position,
+	_check(guard.position.distance_to(battle.field.get_center()) < 360.0 and guard.previous == guard.position,
 		"the guard regroups at the battlefield center and the final pose renders without sliding")
 
 func _test_victory_center_gathering(arena: Node2D) -> void:

@@ -225,22 +225,14 @@ func can_raise() -> bool:
 	return not recruited and area.battle.counts.y == 0
 
 func raise_party(player: Vector2) -> Vector2:
-	var battle := area.battle
-	var occupied := PackedVector3Array([Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS)])
-	var landings := PackedVector2Array()
-	var center := Vector2.ZERO
-	for traveler in travelers:
-		var grave := traveler.body.position
-		var landing := BattleSpells.nearby_landing(grave, occupied, FIELD, battle.cover, BattalionBattle.INFANTRY_HIT_RADIUS)
-		if not landing.is_finite():
-			landing = BattleSpells.nearby_landing(START, occupied, FIELD, battle.cover, BattalionBattle.INFANTRY_HIT_RADIUS)
-		landings.append(landing)
-		occupied.append(Vector3(landing.x, landing.y, BattalionBattle.INFANTRY_HIT_RADIUS))
-		center += landing
-	battle.raise_forest_party(landings)
+	if not can_raise():
+		return player
+	area.cleared = true
+	area.cleared_at = area.barriers.clock
+	var center := area.recruit_fallen_enemies(player)
 	recruited = true
-	recruited_at = battle.clock
-	return center / landings.size()
+	recruited_at = area.battle.clock
+	return center
 
 func draw_arrival(canvas: CanvasItem, clock: float) -> void:
 	if clock < 0.95:

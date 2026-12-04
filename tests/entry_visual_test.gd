@@ -75,6 +75,9 @@ func _run() -> void:
 	arena.bodies[0] = VillageA.EXIT_GATE
 	arena._input(g)
 	check(arena.village is LordGate and arena.battle.counts.x == 33, "village exit carries army to the lord's gate")
+	arena._begin_entry_combat()
+	var lord_gate := arena.village as LordGate
+	lord_gate.advance(arena.bodies[0], 2.0)
 	var village_map: BattleStage = arena.village.area
 	arena._village_active = false
 	var legacy: BattleStage = arena._new_map(BattleStage.Stage.MAP_A, false, false)
@@ -90,6 +93,6 @@ func _run() -> void:
 	arena.bodies[0] = BaseCamp.EXIT
 	arena._input(g)
 	check(arena.camp == null and arena.stage == BattleStage.Stage.MAP_B and arena._entry_preparing(), "altar exits directly into boss stage")
-	check(arena.battle.counts.x == 33 and not arena._can_switch_map(BattleStage.Stage.MAP_A), "army preserved and no previous stage return")
+	check(arena.battle.counts.x == 40 and not arena._can_switch_map(BattleStage.Stage.MAP_A), "army and seven recruits preserved with no previous stage return")
 	print("ENTRY VISUAL TEST FAILURES: ", failures)
 	quit(1 if failures else 0)

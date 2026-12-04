@@ -138,7 +138,6 @@ class GateLayer:
 var inside := false
 var closed_gate: BarrierSystem.Wall
 var opening_at := INF
-var defender_recruits := 0
 var _legion: Array[BattalionBattle.Soldier] = []
 var _deployed := 0
 var _deployment_started_at := INF
@@ -314,33 +313,6 @@ func _advance_deployment(player: Vector2, clock: float) -> void:
 func start_opening() -> void:
 	opening_at = area.barriers.clock
 
-func raise_defenders(player: Vector2) -> void:
-	if not area.cleared or defender_recruits > 0:
-		return
-	var battle := area.battle
-	var occupied := battle.blink_obstacles()
-	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
-	var arrivals: Dictionary[BattalionBattle.Role, PackedVector2Array] = {}
-	var role := BattalionBattle.Role
-	for squad in battle.squads:
-		if squad.team != 1 or squad.role not in [role.SHIELD, role.RANGED, role.MAGE, role.CLERIC]:
-			continue
-		var landings := arrivals.get(squad.role, PackedVector2Array()) as PackedVector2Array
-		for soldier in squad.soldiers:
-			if soldier.hp > 0.0:
-				continue
-			var landing := BattleSpells.nearby_landing(soldier.position, occupied, map_field, battle.cover, soldier.hit_radius)
-			if not landing.is_finite():
-				landing = BattleSpells.nearby_landing(map_field.get_center(), occupied, map_field, battle.cover, soldier.hit_radius)
-			if not landing.is_finite():
-				landing = battle.cover.outside_ruins(battle._within_field(soldier.position), soldier.position, soldier.movement_clearance)
-			landings.append(landing)
-			occupied.append(Vector3(landing.x, landing.y, soldier.hit_radius))
-		arrivals[squad.role] = landings
-	for raised_role in arrivals:
-		battle.raise_role_party(raised_role, arrivals[raised_role])
-		defender_recruits += arrivals[raised_role].size()
-
 func ready_to_leave() -> bool:
 	return not inside and area.cleared and closed_gate == null and area.battle.clock >= area.cleared_at + SkeletonInfantry.RISE_TIME
 
@@ -372,8 +344,8 @@ func can_enter_interior(player: Vector2) -> bool:
 		and player.x > door_hinges[1].x + CombatTarget.DEFAULT_HIT_RADIUS
 
 func notice() -> String:
-	if defender_recruits > 0 and area.barriers.clock - area.cleared_at < 2.5:
-		return "수비대 %d기 소생" % defender_recruits
+	if area.victory_recruits > 0 and area.barriers.clock - area.cleared_at < 2.5:
+		return "수비대 %d기 소생" % area.victory_recruits
 	if inside:
 		return "연무장 확보 완료" if area.cleared else "연무장 수비대 격파  /  남은 병력 %d" % area.battle.counts.y
 	if ready_to_leave():

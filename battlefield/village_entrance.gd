@@ -198,29 +198,6 @@ func advance(player: Vector2, delta: float) -> float:
 		end_preparation()
 	return super.advance(player,delta)
 
-func raise_party(player: Vector2) -> Vector2:
-	if not can_raise():
-		return player
-	var result := super.raise_party(player)
-	var battle := area.battle
-	var occupied := PackedVector3Array([Vector3(player.x,player.y,CombatTarget.DEFAULT_HIT_RADIUS)])
-	for squad in battle.squads:
-		if squad.team == 0:
-			for unit in squad.soldiers:
-				if unit.hp > 0.0:
-					occupied.append(Vector3(unit.position.x,unit.position.y,unit.hit_radius))
-	var landings := PackedVector2Array()
-	for unit in archers:
-		if unit.hp > 0.0:
-			continue
-		var landing := BattleSpells.nearby_landing(unit.position,occupied,map_field,battle.cover,unit.hit_radius)
-		if not landing.is_finite():
-			landing = battle.cover.outside_ruins(unit.position,unit.position,unit.movement_clearance)
-		landings.append(landing)
-		occupied.append(Vector3(landing.x,landing.y,unit.hit_radius))
-	battle.raise_role_party(BattalionBattle.Role.RANGED,landings)
-	return result
-
 func draw_graves(canvas: CanvasItem) -> void:
 	super.draw_graves(canvas)
 	if not raised:

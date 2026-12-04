@@ -63,6 +63,8 @@ var cleared_at := -INF
 var survival_gold := 0
 var army_rewards := 0
 var victory_revived := 0
+var victory_recruits := 0
+var _recruited_at_victory := false
 var deployment_ranks := PackedInt32Array()
 var standalone_allies := false
 var received_survivors := false
@@ -70,6 +72,19 @@ var deployed_roster: Array[BattalionBattle.SurvivorSquad] = []
 var counter_point := Vector2.ZERO
 var counter_until := 0.0
 var next_counter := 0.0
+
+func recruit_fallen_enemies(player: Vector2) -> Vector2:
+	if not cleared or _recruited_at_victory:
+		return player
+	_recruited_at_victory = true
+	var landings := battle.raise_fallen_enemies(player)
+	victory_recruits = landings.size()
+	if landings.is_empty():
+		return player
+	var center := Vector2.ZERO
+	for landing in landings:
+		center += landing
+	return center / victory_recruits
 
 static func exit_direction(stage: Stage) -> Vector2:
 	return Vector2.RIGHT if stage == Stage.MAP_A else Vector2.LEFT

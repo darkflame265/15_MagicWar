@@ -920,23 +920,16 @@ func _move(unit: BattalionBattle.Soldier, goal: Vector2, speed: float, delta: fl
 		unit.attack_direction = unit.previous.direction_to(unit.position)
 
 func raise_party(player: Vector2) -> Vector2:
+	if not can_raise():
+		return player
 	var battle := area.battle
-	var occupied := PackedVector3Array([Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS)])
-	for squad in battle.squads:
-		if squad.team == 0:
-			for unit in squad.soldiers:
-				if unit.hp > 0.0:
-					occupied.append(Vector3(unit.position.x, unit.position.y, unit.hit_radius))
+	var occupied := battle.blink_obstacles()
+	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
 	battle.revive_victory_losses(occupied)
-	var landings := PackedVector2Array()
-	for unit in bodies_to_raise:
-		var p := BattleSpells.nearby_landing(unit.position, occupied, map_field, battle.cover, BattalionBattle.INFANTRY_HIT_RADIUS)
-		if not p.is_finite():
-			p = unit.position
-		landings.append(p)
-		occupied.append(Vector3(p.x, p.y, BattalionBattle.INFANTRY_HIT_RADIUS))
-	battle.raise_forest_party(landings)
 	battle.heal_victory_survivors()
+	area.cleared = true
+	area.cleared_at = area.barriers.clock
+	area.recruit_fallen_enemies(player)
 	raised = true
 	battle._prologue = true
 	cleared_at = battle.clock

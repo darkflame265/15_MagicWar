@@ -33,11 +33,23 @@ const VICTORY_GATHER_ACCEL := 720.0
 const VICTORY_GATHER_GAP := 10.0
 const VICTORY_GATHER_ARRIVAL := 3.0
 enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, SENTRY, SKELETON, GIANT_SKELETON, TRAVELER }
+const RECRUITED_ROLES := {
+	Role.SHIELD: Role.SHIELD,
+	Role.RANGED: Role.RANGED,
+	Role.MAGE: Role.MAGE,
+	Role.CLERIC: Role.CLERIC,
+	Role.KNIGHT: Role.KNIGHT,
+	Role.SENTRY: Role.KNIGHT,
+	Role.SKELETON: Role.SKELETON,
+	Role.GIANT_SKELETON: Role.GIANT_SKELETON,
+	Role.TRAVELER: Role.SKELETON,
+}
 
 enum State { ADVANCE, AIM, FIRE, FALL_BACK, WATCH }
 
 class Soldier extends CombatTarget:
 	var field_role: Role
+	var recruitable_after_defeat := true
 	var undead := false
 	var deployment_pending := false
 	var army_rank := 0
@@ -382,12 +394,41 @@ func spawn_traveler(point: Vector2) -> Soldier:
 	_add_squad(1, Role.TRAVELER, point, Vector2.ZERO, 1)
 	return squads[-1].soldiers[0]
 
-func raise_forest_party(landings: PackedVector2Array) -> void:
-	raise_role_party(Role.SKELETON, landings)
+func raise_fallen_enemies(player: Vector2) -> PackedVector2Array:
+	var occupied := blink_obstacles()
+	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
+	var arrivals: Dictionary[Role, PackedVector2Array] = {}
+	var positions := PackedVector2Array()
+	for squad in squads:
+		if squad.team != 1:
+			continue
+		for soldier in squad.soldiers:
+			if soldier.hp > 0.0 or not soldier.recruitable_after_defeat:
+				continue
+			var role := recruited_role(soldier.field_role)
+			var landing := BattleSpells.nearby_landing(soldier.position, occupied, field, cover, soldier.hit_radius)
+			if not landing.is_finite():
+				landing = BattleSpells.nearby_landing(field.get_center(), occupied, field, cover, soldier.hit_radius)
+			if not landing.is_finite():
+				landing = cover.outside_ruins(_within_field(soldier.position), soldier.position, soldier.movement_clearance)
+			var group := arrivals.get(role, PackedVector2Array()) as PackedVector2Array
+			group.append(landing)
+			arrivals[role] = group
+			positions.append(landing)
+			occupied.append(Vector3(landing.x, landing.y, soldier.hit_radius))
+	for role in arrivals:
+		var group := arrivals[role]
+		# Knights own their AI per squad, and cleric formations have three slots.
+		var squad_size := 1 if role == Role.KNIGHT else (3 if role == Role.CLERIC else group.size())
+		for first in range(0, group.size(), squad_size):
+			_raise_role_party(role, group.slice(first, first + squad_size))
+	return positions
 
-func raise_role_party(role: Role, landings: PackedVector2Array) -> void:
-	if landings.is_empty():
-		return
+static func recruited_role(role: Role) -> Role:
+	assert(RECRUITED_ROLES.has(role), "A new battlefield role needs a recruitment mapping.")
+	return RECRUITED_ROLES.get(role, role) as Role
+
+func _raise_role_party(role: Role, landings: PackedVector2Array) -> void:
 	_add_squad(0, role, BaseCamp.ARMY_POST, Vector2.ZERO, landings.size(), true)
 	var squad := squads[-1]
 	counts.x -= squad.count

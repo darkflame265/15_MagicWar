@@ -135,12 +135,27 @@ func _run() -> void:
 	weapons_test("lord's gate")
 	_enter_legacy_battlefield()
 	arena._practice = true
+	var map_a: BattleStage = arena._active_map()
+	var role := BattalionBattle.Role
+	check(role.values().all(func(enemy_role): return BattalionBattle.RECRUITED_ROLES.has(enemy_role)),
+		"every battlefield role defines its recruitment result")
+	var before: Vector2i = arena.battle.counts
+	var roster := undead_roster()
+	map_a.recruit_fallen_enemies(arena.bodies[0])
+	check(map_a.victory_recruits == 0 and arena.battle.counts == before,
+		"recruitment is gated by stage clear")
 	eliminate_enemies()
 	arena._clear_current_map()
 	weapons_test("map A")
 	check(arena._active_map().cleared and arena._can_switch_map(BattleStage.Stage.MAP_B), "map A victory and gate preserved")
+	for recruited_role in [role.SHIELD, role.RANGED, role.MAGE, role.CLERIC, role.KNIGHT]:
+		roster[recruited_role] = int(roster.get(recruited_role, 0)) + (2 if recruited_role in [role.SHIELD, role.RANGED] else 1)
+	check(map_a.victory_recruits == 7 and undead_roster() == roster, "Map A uses common recruitment for all seven defenders")
+	map_a.recruit_fallen_enemies(arena.bodies[0])
+	check(undead_roster() == roster, "repeating recruitment leaves the cleared roster intact")
 	arena._route_choice = CampaignGates.Kind.ELITE
 	arena._enter_side_room()
+	check(undead_roster() == roster, "transition to the elite stage carries every recruited role")
 	eliminate_enemies()
 	arena._clear_current_map()
 	weapons_test("elite")
@@ -180,3 +195,12 @@ func _enter_legacy_battlefield() -> void:
 	arena.maps[BattleStage.Stage.MAP_A] = destination
 	arena._move_village_army(source, destination, BattleStage.MAP_A_ALLY_START)
 	arena._activate_area(destination, BattleStage.STARTS[BattleStage.Stage.MAP_A], Vector2.RIGHT)
+
+func undead_roster() -> Dictionary:
+	var roster := {}
+	for squad in arena.battle.squads:
+		if squad.team == 0:
+			for soldier in squad.soldiers:
+				if soldier.undead and soldier.hp > 0.0:
+					roster[soldier.field_role] = int(roster.get(soldier.field_role, 0)) + 1
+	return roster
