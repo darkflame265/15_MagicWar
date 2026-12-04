@@ -3,6 +3,12 @@ class_name LordGate
 
 const APPROACH_FIELD := Rect2(0, 0, 1600, 960)
 const APPROACH_START := Vector2(200, 480)
+const APPROACH_FORMATION := [
+	[BattalionBattle.Role.SHIELD, Vector2(1008, 480), 2],
+	[BattalionBattle.Role.RANGED, Vector2(1108, 468), 3],
+	[BattalionBattle.Role.RANGED, Vector2(1166, 492), 3],
+	[BattalionBattle.Role.MAGE, Vector2(1218, 480), 1],
+]
 const INTERIOR_FIELD := Rect2(0, 0, 1280, 720)
 const INTERIOR_START := Vector2(185, 360)
 const OPEN_TIME := 0.65
@@ -185,11 +191,8 @@ func setup(map: BattleStage) -> void:
 	scenery.sort_custom(func(a, b): return a[0].y < b[0].y)
 	closed_gate = area.barriers.add_ruin(door_hinges[0], door_hinges[1])
 	battle.cover.ruins.append(closed_gate)
-	var role := BattalionBattle.Role
-	battle._add_squad(1, role.SHIELD, Vector2(1008, 480), Vector2.ZERO, 2)
-	battle._add_squad(1, role.RANGED, Vector2(1108, 468), Vector2.ZERO, 3)
-	battle._add_squad(1, role.RANGED, Vector2(1166, 492), Vector2.ZERO, 3)
-	battle._add_squad(1, role.MAGE, Vector2(1218, 480), Vector2.ZERO, 1)
+	for group: Array in APPROACH_FORMATION:
+		battle._add_squad(1, group[0], group[1], Vector2.ZERO, group[2])
 
 func _setup_courtyard() -> void:
 	var battle := area.battle
@@ -312,7 +315,7 @@ func start_opening() -> void:
 	opening_at = area.barriers.clock
 
 func raise_defenders(player: Vector2) -> void:
-	if inside or not area.cleared or defender_recruits > 0:
+	if not area.cleared or defender_recruits > 0:
 		return
 	var battle := area.battle
 	var occupied := battle.blink_obstacles()
@@ -320,7 +323,7 @@ func raise_defenders(player: Vector2) -> void:
 	var arrivals: Dictionary[BattalionBattle.Role, PackedVector2Array] = {}
 	var role := BattalionBattle.Role
 	for squad in battle.squads:
-		if squad.team != 1 or squad.role not in [role.SHIELD, role.RANGED, role.MAGE]:
+		if squad.team != 1 or squad.role not in [role.SHIELD, role.RANGED, role.MAGE, role.CLERIC]:
 			continue
 		var landings := arrivals.get(squad.role, PackedVector2Array()) as PackedVector2Array
 		for soldier in squad.soldiers:
@@ -369,10 +372,10 @@ func can_enter_interior(player: Vector2) -> bool:
 		and player.x > door_hinges[1].x + CombatTarget.DEFAULT_HIT_RADIUS
 
 func notice() -> String:
-	if inside:
-		return "연무장 확보 완료" if area.cleared else "연무장 수비대 격파  /  남은 병력 %d" % area.battle.counts.y
 	if defender_recruits > 0 and area.barriers.clock - area.cleared_at < 2.5:
 		return "수비대 %d기 소생" % defender_recruits
+	if inside:
+		return "연무장 확보 완료" if area.cleared else "연무장 수비대 격파  /  남은 병력 %d" % area.battle.counts.y
 	if ready_to_leave():
 		return "성문을 지나 안뜰에서 [G]"
 	if area.cleared:

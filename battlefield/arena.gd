@@ -241,6 +241,8 @@ func _start_development_map(location: int) -> void:
 		locations.LORD_GATE:
 			_activate_village_from(forest.area, LordGate.new(), LordGate.APPROACH_START)
 		locations.LORD_COURTYARD:
+			for group: Array in LordGate.APPROACH_FORMATION:
+				battle._add_squad(0, group[0], Vector2(190, 480), Vector2.ZERO, group[2], true)
 			_activate_village_from(forest.area, LordGate.new(true), LordGate.INTERIOR_START)
 
 func _reset_forest() -> void:
@@ -1747,8 +1749,8 @@ func _advance_battle(delta: float) -> void:
 			map.cleared = true
 			map.cleared_at = barriers.clock
 			_finish_cleared_battle(map, Vector2.RIGHT, LordGate.GATHER_COLUMNS)
+			lord_gate.raise_defenders(bodies[0])
 			if not lord_gate.inside:
-				lord_gate.raise_defenders(bodies[0])
 				lord_gate.start_opening()
 		return
 	battle.xp += delta * 0.45

@@ -469,14 +469,38 @@ func _test_lord_gate(gate: LordGate) -> void:
 	for i in 130:
 		arena._physics_process(1.0 / 120.0)
 	check(inner.pending_deployment() == 0, "courtyard rifts deploy the whole legion clear of the west wall")
-	for squad in inner.area.battle.squads:
-		if squad.team == 1:
-			squad.count = 0
-			for unit in squad.soldiers:
-				unit.hp = 0.0
+	eliminate()
 	arena._physics_process(1.0 / 120.0)
 	check(inner.area.cleared and inner.closed_gate == null and not inner.ready_to_leave(),
 		"winning the courtyard ends combat without running the exterior gate opening")
+	var courtyard_battle := inner.area.battle
+	check(inner.defender_recruits == 12 and courtyard_battle.counts == Vector2i(62, 0)
+		and _undead_roster(courtyard_battle) == {role.SKELETON: 39, role.SHIELD: 5, role.RANGED: 14, role.MAGE: 3, role.CLERIC: 1},
+		"courtyard victory raises all 12 guards in their original roles")
+	inner.raise_defenders(arena.bodies[0])
+	check(courtyard_battle.counts == Vector2i(62, 0), "courtyard guards can only be recruited once")
+	courtyard_battle.advance_victory(SkeletonInfantry.RISE_TIME + 0.1)
+	var healers := courtyard_battle.squads.filter(func(squad): return squad.team == 0 and squad.role == role.CLERIC)
+	if healers.size() != 1:
+		return
+	var healer_squad := healers[0] as BattalionBattle.Squad
+	var healer := healer_squad.soldiers[0]
+	var patient := courtyard_battle.squads.filter(func(squad): return squad.team == 0 and squad.role == role.SHIELD)[0].soldiers[0] as BattalionBattle.Soldier
+	patient.position = Vector2(760, 360)
+	patient.personal_target = null
+	patient.danger = Vector2.ZERO
+	var patient_squad := courtyard_battle.squads[patient.squad_index]
+	patient_squad.danger = Vector2.ZERO
+	patient_squad.facing = Vector2.RIGHT
+	healer.position = Vector2(660, 360)
+	patient.hp *= 0.5
+	var wounded_hp := patient.hp
+	courtyard_battle.clerics.advance_member(courtyard_battle, healer_squad, healer)
+	if healer.heal_at >= 0.0:
+		courtyard_battle.clock = healer.heal_at + 0.2
+		courtyard_battle.clerics.advance_member(courtyard_battle, healer_squad, healer)
+	check(healer.active and healer.undead and healer.heal_patient == patient and patient.hp > wounded_hp,
+		"the resurrected allied cleric uses the regular healing beam")
 
 func _undead_roster(battle: BattalionBattle) -> Dictionary:
 	var roles := {}
