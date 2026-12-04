@@ -8,6 +8,12 @@ const INTERIOR_START := Vector2(185, 360)
 const GATE_EXIT := Vector2(1460, 480)
 const OPEN_TIME := 0.65
 const GATHER_COLUMNS := 7
+const DEPLOYMENT_PORTALS := [Vector2(134, 351), Vector2(134, 609)]
+const FIRST_WAVE_DELAY := 0.24
+const WAVE_INTERVAL := 0.19
+const LANES_PER_PORTAL := 5
+const PORTAL_FADE_TIME := 0.28
+const DEPLOYMENT_FX := preload("res://ui/combat/legion_arrival_fx.gd")
 const APPROACH_GROUND := preload("res://art/environment/lord_gate/approach_road.webp")
 const GATEHOUSE := preload("res://art/environment/lord_gate/connected_gatehouse.webp")
 const OAK_DOOR := preload("res://art/environment/lord_gate/oak_gate_leaf.webp")
@@ -111,6 +117,10 @@ var inside := false
 var closed_gate: BarrierSystem.Wall
 var opening_at := INF
 var defender_recruits := 0
+var _legion: Array[BattalionBattle.Soldier] = []
+var _deployed := 0
+var _deployment_started_at := INF
+var _deployment_finished_at := INF
 var scenery_pixels: Array[Image] = []
 var footprints: Array[PackedVector2Array] = []
 var gate_pixels: Image
@@ -192,20 +202,82 @@ static func _gate_world_points(source: Array) -> PackedVector2Array:
 	return points
 
 func advance_preparation(delta: float, player: Vector2) -> void:
-	_follow_party(_living_allies(), player, delta)
+	if inside:
+		_follow_party(_living_allies(), player, delta)
 
 func end_preparation() -> void:
 	alerted = true
+	if not inside and pending_deployment() > 0:
+		_deployment_started_at = area.battle.clock
 
 func advance(player: Vector2, delta: float) -> float:
 	if inside:
 		_follow_party(_living_allies(), player, delta)
-	elif closed_gate != null and area.barriers.clock >= opening_at + OPEN_TIME:
-		# The gate is the last thin ruin. Removing it leaves terrain cover-slot indices intact.
-		area.battle.cover.ruins.erase(closed_gate)
-		area.barriers.walls.erase(closed_gate)
-		closed_gate = null
+	else:
+		_advance_deployment(player, area.battle.clock + delta)
+		if closed_gate != null and area.barriers.clock >= opening_at + OPEN_TIME:
+			# The gate is the last thin ruin. Removing it leaves terrain cover-slot indices intact.
+			area.battle.cover.ruins.erase(closed_gate)
+			area.barriers.walls.erase(closed_gate)
+			closed_gate = null
 	return 0.0
+
+func stage_legion() -> void:
+	for squad in area.battle.squads:
+		if squad.team != 0:
+			continue
+		for soldier in squad.soldiers:
+			if soldier.hp <= 0.0:
+				continue
+			soldier.deployment_pending = true
+			soldier.active = false
+			_legion.append(soldier)
+	_legion.sort_custom(func(a: BattalionBattle.Soldier, b: BattalionBattle.Soldier) -> bool:
+		var first := BattalionBattle._victory_rank(a.field_role)
+		var second := BattalionBattle._victory_rank(b.field_role)
+		if first != second:
+			return first < second
+		if a.squad_index != b.squad_index:
+			return a.squad_index < b.squad_index
+		return a.formation_index < b.formation_index)
+
+func pending_deployment() -> int:
+	return _legion.size() - _deployed
+
+func _advance_deployment(player: Vector2, clock: float) -> void:
+	var age := clock - _deployment_started_at
+	if pending_deployment() == 0 or age < FIRST_WAVE_DELAY:
+		return
+	var portal_count := DEPLOYMENT_PORTALS.size()
+	var wave := 1 + floori((age - FIRST_WAVE_DELAY) / WAVE_INTERVAL)
+	var due := mini(_legion.size(), wave * portal_count * LANES_PER_PORTAL)
+	if due <= _deployed:
+		return
+	var battle := area.battle
+	var occupied := battle.blink_obstacles()
+	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
+	while _deployed < due:
+		var unit := _legion[_deployed]
+		var portal: Vector2 = DEPLOYMENT_PORTALS[_deployed % portal_count]
+		var lane := floori(float(_deployed) / portal_count) % LANES_PER_PORTAL
+		var offset := Vector2(26.0 + 12.0 * (lane % 2), (lane - 2) * 37.0)
+		var landing := BattleSpells.nearby_landing(portal + offset, occupied, map_field, battle.cover, unit.hit_radius)
+		if not landing.is_finite():
+			landing = BattleSpells.nearby_landing(portal + offset + Vector2(100, 0), occupied, map_field, battle.cover, unit.hit_radius)
+		if not landing.is_finite():
+			return
+		unit.position = landing
+		unit.previous = landing
+		unit.velocity = Vector2.ZERO
+		unit.deployment_pending = false
+		unit.active = true
+		unit.personal_plan_at = clock
+		occupied.append(Vector3(landing.x, landing.y, unit.hit_radius))
+		_deployed += 1
+	if _deployed == _legion.size():
+		_legion.clear()
+		_deployed = 0
+		_deployment_finished_at = clock
 
 func start_opening() -> void:
 	opening_at = area.barriers.clock
@@ -294,6 +366,13 @@ func draw_ground(canvas: CanvasItem) -> void:
 		false, Color("#242522", 0.63))
 	for shadow in contact_shadows:
 		canvas.draw_texture_rect(_contact_shadow, shadow, false, Color("#242522", 0.78))
+	if _deployment_started_at < INF:
+		var age := area.battle.clock - _deployment_started_at
+		var tail := area.battle.clock - _deployment_finished_at
+		var opacity := smoothstep(0.0, FIRST_WAVE_DELAY, age) * (1.0 - smoothstep(0.0, PORTAL_FADE_TIME, tail))
+		if opacity > 0.01:
+			for index in DEPLOYMENT_PORTALS.size():
+				DEPLOYMENT_FX.draw_rift(canvas, DEPLOYMENT_PORTALS[index], age, opacity, index)
 
 func draw_gate(canvas: CanvasItem, font: Font, player: Vector2, debug: bool) -> void:
 	if inside:

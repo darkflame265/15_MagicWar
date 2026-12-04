@@ -1082,7 +1082,11 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 		_store_current_battle(source)
 	destination.setup(_new_area())
 	_move_village_army(source, destination.area, entry - Vector2(60, 0))
-	destination.area.battle.place_preparation_allies(entry)
+	var gate := destination as LordGate
+	if gate != null and not gate.inside:
+		gate.stage_legion()
+	else:
+		destination.area.battle.place_preparation_allies(entry)
 	var previous := village
 	village = destination
 	forest_start = false
@@ -1739,7 +1743,7 @@ func _advance_battle(delta: float) -> void:
 	if _village_active:
 		if battle.counts.y > 0:
 			battle.xp += delta * 0.45
-		elif lord_gate != null and not map.cleared and player_hp > 0.0:
+		elif lord_gate != null and not map.cleared and lord_gate.pending_deployment() == 0 and player_hp > 0.0:
 			map.cleared = true
 			map.cleared_at = barriers.clock
 			_finish_cleared_battle(map, Vector2.RIGHT, LordGate.GATHER_COLUMNS)
@@ -2466,7 +2470,7 @@ func _scenery_actor_points(player: Vector2, fraction: float) -> PackedVector2Arr
 	for squad in battle.squads:
 		for unit in squad.soldiers:
 			# Include visible resurrection animations and living civilian sprites.
-			if unit.hp > 0.0 and (unit.active or unit.undead or squad.role == BattalionBattle.Role.TRAVELER):
+			if unit.hp > 0.0 and not unit.deployment_pending and (unit.active or unit.undead or squad.role == BattalionBattle.Role.TRAVELER):
 				points.append(unit.previous.lerp(unit.position, fraction))
 	return points
 
@@ -2539,6 +2543,8 @@ func _draw_battalions(fraction: float, player: Vector2, back := -INF, front := I
 		var giant := squad.role == BattalionBattle.Role.GIANT_SKELETON
 		var draw_bounds := view.grow(GiantSkeletonPose.CULL_MARGIN) if giant else view
 		for soldier in squad.soldiers:
+			if soldier.deployment_pending:
+				continue
 			if soldier.hp <= 0.0:
 				if soldier.skeleton != null and soldier.active and draw_bounds.has_point(soldier.position) and (not (forest_start or _village_active) or FOREST.in_depth_slice(soldier.position, back, front)):
 					var age := battle.clock - soldier.last_damage_at
@@ -2727,6 +2733,9 @@ func _draw_campaign_hud() -> void:
 	var enemy_width := _hud_label_width("ENEMIES %d" % battle.counts.y)
 	_draw_hud_tag(Vector2(size.x - HUD_MARGIN - enemy_width, HUD_MARGIN), "ENEMIES %d" % battle.counts.y, BattalionBattle.ENEMY_COLOR)
 	var ally_label := "ALLIES %d" % battle.counts.x
+	var lord_gate := village as LordGate if _village_active else null
+	if lord_gate != null and lord_gate.pending_deployment() > 0:
+		ally_label = "출전 대기 %d" % lord_gate.pending_deployment()
 	_draw_hud_tag(Vector2(size.x - HUD_MARGIN - enemy_width - 8.0 - _hud_label_width(ally_label), HUD_MARGIN),
 		ally_label, BattalionBattle.ALLY_COLOR)
 	if show_battle_debug:

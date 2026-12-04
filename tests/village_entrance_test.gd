@@ -343,6 +343,11 @@ func _test_lord_gate(gate: LordGate) -> void:
 		"gate has two shields, six archers and one mage")
 	check(archer_rows == [3, 3], "gate archers deploy in two rows of three")
 	check(arena._entry_preparing() and arena.bodies[0] == LordGate.APPROACH_START, "gate starts in preparation on the west side")
+	var battle := gate.area.battle
+	battle.collect_bodies(arena.bodies[0])
+	var is_soldier := func(target: CombatTarget) -> bool: return target is BattalionBattle.Soldier
+	check(gate.pending_deployment() == 41 and not battle.living_targets(0).any(is_soldier) and battle.collision_positions.size() == 10,
+		"waiting allies have no live targets or collision bodies during preparation")
 	var far := LordGate.GATE_EXIT
 	var near := far - Vector2(180, 0)
 	var cover := gate.area.battle.cover
@@ -390,8 +395,15 @@ func _test_lord_gate(gate: LordGate) -> void:
 	arena.bodies[0] = far
 	press(KEY_G)
 	check(arena.village == gate, "interior stays locked while guards are alive")
-	arena._begin_entry_combat()
+	arena._check_entry_boundary()
 	check(arena._combat_active() and arena._resurrection_available(), "gate combat uses normal legion resurrection")
+	for i in 18:
+		arena._physics_process(1.0 / 120.0)
+	check(gate.pending_deployment() == 41, "the rifts open before the first troops arrive")
+	for i in 18:
+		arena._physics_process(1.0 / 120.0)
+	check(gate.pending_deployment() == 31 and battle.living_targets(0).filter(is_soldier).size() == 10,
+		"the first ten troops become active and targetable through both rifts")
 	var existing_ally := gate.area.battle.squads.filter(func(squad): return squad.team == 0)[0] as BattalionBattle.Squad
 	var casualty := existing_ally.soldiers[0]
 	casualty.take_damage(casualty.hp, gate.area.battle.clock)
@@ -400,7 +412,13 @@ func _test_lord_gate(gate: LordGate) -> void:
 	eliminate()
 	arena.bullets.clear()
 	arena._physics_process(1.0 / 120.0)
+	check(not gate.area.cleared and gate.pending_deployment() > 0, "an instant win does not strand waiting troops")
+	for i in 120:
+		if gate.area.cleared:
+			break
+		arena._physics_process(1.0 / 120.0)
 	check(gate.area.cleared and not gate.ready_to_leave(), "victory starts opening the physical gate")
+	check(gate.pending_deployment() == 0, "the full deployment completes before victory gathering")
 	var expected := {role.SKELETON: 39, role.SHIELD: 2, role.RANGED: 8, role.MAGE: 1}
 	check(gate.defender_recruits == 9 and arena.battle.counts == Vector2i(50, 0)
 		and _undead_roster(gate.area.battle) == expected and is_equal_approx(casualty.hp, casualty.max_hp),

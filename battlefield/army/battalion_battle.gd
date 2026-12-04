@@ -39,6 +39,7 @@ enum State { ADVANCE, AIM, FIRE, FALL_BACK, WATCH }
 class Soldier extends CombatTarget:
 	var field_role: Role
 	var undead := false
+	var deployment_pending := false
 	var army_rank := 0
 	var movement_clearance := FormationCover.BODY_CLEARANCE
 	var rise_until := -INF
@@ -1851,7 +1852,7 @@ func apply_aura(aura: int, center: Vector2, delta: float, shield_pulse: bool) ->
 		if squad.team != 0 or squad.count == 0:
 			continue
 		for soldier in squad.soldiers:
-			if soldier.hp <= 0.0:
+			if soldier.hp <= 0.0 or soldier.deployment_pending:
 				continue
 			var in_range := center.distance_squared_to(soldier.position) <= SupportStatus.REACH ** 2
 			soldier.hp = soldier.support.apply_aura(aura if in_range else -1, soldier.hp, soldier.max_hp, clock, delta, shield_pulse)
@@ -1866,14 +1867,14 @@ func apply_support(skill: SupportStatus.Skill, center: Vector2) -> void:
 		if squad.team != 0 or squad.count == 0:
 			continue
 		for soldier in squad.soldiers:
-			if soldier.hp > 0.0 and center.distance_squared_to(soldier.position) <= SupportStatus.REACH * SupportStatus.REACH:
+			if soldier.hp > 0.0 and not soldier.deployment_pending and center.distance_squared_to(soldier.position) <= SupportStatus.REACH * SupportStatus.REACH:
 				soldier.hp = soldier.support.apply(skill, soldier.hp, soldier.max_hp, clock)
 
 func _live_center(squad: Squad) -> Vector2:
 	var best := INF
 	var point := squad.center
 	for soldier in squad.soldiers:
-		if soldier.hp > 0 and not soldier.pursuit_assigned and soldier.position.distance_squared_to(squad.center) < best:
+		if soldier.hp > 0 and not soldier.deployment_pending and not soldier.pursuit_assigned and soldier.position.distance_squared_to(squad.center) < best:
 			best = soldier.position.distance_squared_to(squad.center)
 			point = soldier.position
 	return point
@@ -2012,7 +2013,7 @@ func blink_obstacles() -> PackedVector3Array:
 	var occupied := PackedVector3Array()
 	for squad in squads:
 		for soldier in squad.soldiers:
-			if soldier.hp > 0.0:
+			if soldier.hp > 0.0 and not soldier.deployment_pending:
 				occupied.append(Vector3(soldier.position.x, soldier.position.y, soldier.hit_radius))
 	return occupied
 

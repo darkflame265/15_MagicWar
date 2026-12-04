@@ -112,7 +112,7 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 		_next_plan = clock
 	var separation := Vector2.ZERO
 	for ally in battle.squads[unit.squad_index].soldiers:
-		if ally == unit or ally.hp <= 0.0:
+		if ally == unit or ally.hp <= 0.0 or ally.deployment_pending:
 			continue
 		var gap := unit.position.distance_to(ally.position)
 		if gap > 0.0 and gap < spacing:
