@@ -203,6 +203,7 @@ var _reinforcements := Vector2i.ZERO
 var _broken_line := [false, false]
 var _stress := false
 var _grid := {}
+var skeleton_approaches := SkeletonInfantry.ApproachGrid.new()
 var clerics := ClericAi.new()
 var rear_safety := RearSafety.new()
 var individual := IndividualCombat.new()
