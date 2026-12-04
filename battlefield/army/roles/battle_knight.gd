@@ -20,12 +20,35 @@ const BLADE_RADIUS := 2.0
 const MAX_SWEEP_STEP := 0.042
 const GUARD_CLEARANCE := 53.0
 const ROUTE_INTERVAL := 0.48
+const BATTLE_ROUTE_WORK_PER_TICK := 768
 const WAYPOINT_TOLERANCE := 11.0
 const PLAYER_PURSUIT_REACH := 260.0
 const SHIELD_TARGET_PENALTY := 750.0
 
 enum Attack { NONE, SLASH, WHIRL }
 
+class RouteSearch:
+	var terrain: FormationCover.RouteGraph
+	var terrain_start := 0
+	var nodes := PackedVector2Array()
+	var distance := PackedFloat32Array()
+	var previous := PackedInt32Array()
+	var visited := PackedByteArray()
+	var guards := PackedVector2Array()
+	var outward := Vector2.ZERO
+	var candidates: Array[CombatTarget] = []
+	var hunting := false
+	var source := -1
+	var neighbor := 0
+	var routes_ready := false
+	var candidate := 0
+	var approach_node := 0
+	var best := INF
+	var last := -1
+	var attack_point := Vector2.ZERO
+	var victim: CombatTarget
+
+var route_search: RouteSearch
 var dodge := KnightDodge.new()
 var target: CombatTarget
 var flank_path := PackedVector2Array()
@@ -61,6 +84,7 @@ func emit_close_pressure(safety: RearSafety, clock: float, unit: BattalionBattle
 		safety.add_pressure(unit, predicted, predicted, WHIRL_RANGE + 20.0)
 
 func interrupt() -> void:
+	route_search = null
 	attack = Attack.NONE
 
 func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float, boss: FieldBoss, bullets: BulletField = null) -> void:
@@ -96,6 +120,8 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 		return
 	if target != null and (not target.can_be_targeted_by(unit.team) or (target is FieldBoss and target != boss)):
 		target = null
+		flank_path.clear()
+		route_search = null
 		next_plan = clock
 	var guards := _living_guards(battle, unit.team)
 	var in_range := target != null and _can_slash(battle, guards, unit.position, target)
@@ -110,6 +136,7 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 			target = boss
 			in_range = true
 	if in_range:
+		route_search = null
 		unit.velocity = Vector2.ZERO
 		_flank_travel.progress_at = -INF
 		next_plan = clock
@@ -119,14 +146,49 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 			else:
 				_begin(Attack.SLASH, unit.position, unit.position.direction_to(target.position), clock)
 		return
-	if clock >= next_plan:
-		next_plan = clock + ROUTE_INTERVAL
-		_plan_engagement(battle, squad, unit, guards, boss)
+	if route_search != null or clock >= next_plan:
+		if route_search == null and _prefers_local_route(battle.cover, guards) and _keeps_route(battle, unit, guards):
+			next_plan = clock + ROUTE_INTERVAL
+		elif _plan_engagement(battle, squad, unit, guards, boss):
+			next_plan = clock + ROUTE_INTERVAL
 	if target == null or path_index >= flank_path.size():
 		_move(battle, squad, unit.position, delta)
 		_flank_travel.progress_at = -INF
 		return
 	var goal := flank_path[path_index]
+	if not _prefers_local_route(battle.cover, guards):
+		_advance_guarded_route(battle, squad, unit, goal, delta, guards)
+		return
+	var final_leg := path_index == flank_path.size() - 1
+	var ignored_guard := target.position if final_leg and _is_shield(battle, target) else Vector2.INF
+	# A final waypoint must not count as reached outside the actual engagement radius.
+	var tolerance := 3.0 if final_leg else WAYPOINT_TOLERANCE
+	if _flank_travel.advance(unit.position, goal, clock, tolerance):
+		flank_path.clear()
+		next_plan = clock
+		unit.velocity = Vector2.ZERO
+		return
+	if not _safe_path(guards, unit.position, goal, GUARD_CLEARANCE, ignored_guard):
+		unit.velocity = Vector2.ZERO
+		next_plan = minf(next_plan, clock + ROUTE_INTERVAL)
+		return
+	if not final_leg and unit.position.distance_squared_to(goal) <= WAYPOINT_TOLERANCE ** 2:
+		if _route_clear(battle, guards, unit.position, flank_path[path_index + 1],
+				target.position if path_index + 1 == flank_path.size() - 1 and _is_shield(battle, target) else Vector2.INF):
+			path_index += 1
+		else:
+			flank_path.clear()
+			next_plan = clock
+		return
+	_move(battle, squad, goal, delta, guards)
+
+# Keep reevaluating the shield line in battles using standalone terrain segments.
+func _prefers_local_route(cover: FormationCover, guards: PackedVector2Array) -> bool:
+	return guards.is_empty() or not cover.solid_footprints.is_empty()
+
+func _advance_guarded_route(battle: BattalionBattle, squad: BattalionBattle.Squad, unit: BattalionBattle.Soldier,
+		goal: Vector2, delta: float, guards: PackedVector2Array) -> void:
+	var clock := battle.clock
 	if _flank_travel.advance(unit.position, goal, clock, WAYPOINT_TOLERANCE):
 		next_plan = clock
 		return
@@ -142,6 +204,17 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 		path_index += 1
 	else:
 		_move(battle, squad, goal, delta, guards)
+
+func _keeps_route(battle: BattalionBattle, unit: BattalionBattle.Soldier, guards: PackedVector2Array) -> bool:
+	if target == null or path_index >= flank_path.size():
+		return false
+	var hunting := unit.team == 1 and battle.individual.pursue_lone_player
+	if not _eligible_target(battle, unit, target, hunting):
+		return false
+	if not _can_slash(battle, guards, flank_path[-1], target):
+		return false
+	var ignored := target.position if path_index == flank_path.size() - 1 and _is_shield(battle, target) else Vector2.INF
+	return _route_clear(battle, guards, unit.position, flank_path[path_index], ignored)
 
 func _exposed_target(battle: BattalionBattle, unit: BattalionBattle.Soldier, guards: PackedVector2Array) -> CombatTarget:
 	var best: CombatTarget
@@ -179,105 +252,170 @@ func _living_guards(battle: BattalionBattle, team: int) -> PackedVector2Array:
 				guards.append(guard.position)
 	return guards
 
-func _plan_engagement(battle: BattalionBattle, order: BattalionBattle.Squad, unit: BattalionBattle.Soldier, guards: PackedVector2Array, boss: FieldBoss = null) -> void:
-	target = null
-	flank_path.clear()
+# Returns true when the current plan request has completed.
+func _plan_engagement(battle: BattalionBattle, order: BattalionBattle.Squad, unit: BattalionBattle.Soldier,
+		guards: PackedVector2Array, boss: FieldBoss = null) -> bool:
+	if route_search == null:
+		var search := RouteSearch.new()
+		search.guards = guards
+		search.outward = _flank_outward(battle, order)
+		search.hunting = unit.team == 1 and battle.individual.pursue_lone_player
+		search.candidates = battle.living_targets(1 - unit.team, false)
+		if boss != null and boss.can_be_targeted_by(unit.team):
+			search.candidates.push_front(boss)
+		var only_protected := true
+		var has_candidate := false
+		for enemy in search.candidates:
+			if not _eligible_target(battle, unit, enemy, search.hunting):
+				continue
+			has_candidate = true
+			if enemy is FieldBoss or _target_cost(battle, enemy) < SHIELD_TARGET_PENALTY:
+				only_protected = false
+			_consider_approach(battle, search, unit.position, 0, 0.0, enemy)
+			if search.victim is FieldBoss:
+				break
+		if search.victim != null and _prefers_local_route(battle.cover, guards) \
+				and (only_protected or _target_cost(battle, search.victim) < SHIELD_TARGET_PENALTY):
+			_accept_route(search.victim, PackedVector2Array([search.attack_point]))
+			return true
+		if not has_candidate:
+			return true
+		search.terrain = battle.cover.flank_route_graph(battle.field.grow(-24.0))
+		search.nodes = _route_nodes(battle, unit.position, guards, search.outward)
+		search.terrain_start = search.nodes.size()
+		search.nodes.append_array(search.terrain.points)
+		search.distance.resize(search.nodes.size())
+		search.distance.fill(INF)
+		search.distance[0] = 0.0
+		search.previous.resize(search.nodes.size())
+		search.previous.fill(-1)
+		search.visited.resize(search.nodes.size())
+		search.victim = null
+		search.best = INF
+		search.last = -1
+		route_search = search
+
+	var search := route_search
+	var share := maxi(1, floori(float(BATTLE_ROUTE_WORK_PER_TICK) / maxi(1, battle.knights.size())))
+	var budget := _expand_routes(battle, search, share)
+	if not search.routes_ready or not _score_routes(battle, unit, search, budget):
+		return false
+	route_search = null
+	if search.victim == null or not _eligible_target(battle, unit, search.victim, search.hunting):
+		return true
+	var path := PackedVector2Array([search.attack_point])
+	var last := search.last
+	while last > 0:
+		if search.nodes[last].distance_squared_to(path[-1]) > 1.0:
+			path.append(search.nodes[last])
+		last = search.previous[last]
+	path.reverse()
+	var ignored := search.victim.position if _is_shield(battle, search.victim) and path.size() == 1 else Vector2.INF
+	if _can_slash(battle, guards, path[-1], search.victim) and _route_clear(battle, guards, unit.position, path[0], ignored):
+		_accept_route(search.victim, path)
+	return true
+
+func _accept_route(victim: CombatTarget, path: PackedVector2Array) -> void:
+	target = victim
+	flank_path = path
 	path_index = 0
-	var outward := Vector2.LEFT if order.team == 0 else Vector2.RIGHT
+
+func _flank_outward(battle: BattalionBattle, order: BattalionBattle.Squad) -> Vector2:
 	var facing := Vector2.ZERO
 	for squad in battle.squads:
-		if squad.team != unit.team and squad.role == BattalionBattle.Role.SHIELD and squad.count > 0:
-	var terrain := battle.cover.flank_route_graph(battle.field.grow(-24.0))
+		if squad.team != order.team and squad.role == BattalionBattle.Role.SHIELD and squad.count > 0:
 			facing += squad.facing * squad.count
-	var terrain_start := nodes.size()
-	nodes.append_array(terrain.points)
-	var cache_terrain_links := not battle.cover.solid_footprints.is_empty()
-	var route_clearance := FormationCover.BODY_CLEARANCE - 1.0
 	if facing.length_squared() > 1.0:
-		outward = facing.normalized()
-	var nodes := _route_nodes(battle, unit.position, guards, outward)
-	var distance := PackedFloat32Array()
-	distance.resize(nodes.size())
-	distance.fill(INF)
-	distance[0] = 0.0
-	var previous := PackedInt32Array()
-	previous.resize(nodes.size())
-	previous.fill(-1)
-	var visited := PackedByteArray()
-	visited.resize(nodes.size())
-	for step in nodes.size():
-		var nearest := -1
-		var shortest := INF
-		for i in nodes.size():
-			if visited[i] == 0 and distance[i] < shortest:
-				nearest = i
-				shortest = distance[i]
-		if nearest == -1:
-			break
-		visited[nearest] = 1
-		for i in nodes.size():
-			if visited[i] != 0 or (nearest == 0 and _flank_travel.avoids(nodes[i], battle.clock)):
-				continue
-			var length := shortest + nodes[nearest].distance_to(nodes[i])
-			if length >= distance[i]:
-				continue
-			var clear: bool
-			if cache_terrain_links and nearest >= terrain_start and i >= terrain_start:
-				clear = _safe_path(guards, nodes[nearest], nodes[i], GUARD_CLEARANCE) \
-					and battle.cover.static_route_link(terrain, nearest - terrain_start, i - terrain_start, route_clearance)
-			else:
-				clear = _route_clear(battle, guards, nodes[nearest], nodes[i])
-			if clear:
-				distance[i] = length
-				previous[i] = nearest
-	var best := INF
-	var last := -1
-	var attack_point := Vector2.ZERO
-	var candidates := battle.living_targets(1 - unit.team, false)
-	if boss != null and boss.can_be_targeted_by(unit.team):
-		candidates.push_front(boss)
-	var hunting := unit.team == 1 and battle.individual.pursue_lone_player
-	for enemy in candidates:
-		if enemy == battle.player_target and not hunting and unit.position.distance_squared_to(enemy.position) > PLAYER_PURSUIT_REACH ** 2:
+		return facing.normalized()
+	return Vector2.LEFT if order.team == 0 else Vector2.RIGHT
+
+func _eligible_target(battle: BattalionBattle, unit: BattalionBattle.Soldier, enemy: CombatTarget, hunting: bool) -> bool:
+	if not enemy.can_be_targeted_by(unit.team):
+		return false
+	if enemy == battle.player_target and not hunting and unit.position.distance_squared_to(enemy.position) > PLAYER_PURSUIT_REACH ** 2:
+		return false
+	return not (hunting and battle.spells != null and enemy == battle.spells.golem_target and not battle.spells.taunts(unit.position))
+
+func _expand_routes(battle: BattalionBattle, search: RouteSearch, budget: int) -> int:
+	var cover := battle.cover
+	var count := search.nodes.size()
+	while budget > 0 and not search.routes_ready:
+		if search.source == -1:
+			var shortest := INF
+			for i in count:
+				if search.visited[i] == 0 and search.distance[i] < shortest:
+					search.source = i
+					shortest = search.distance[i]
+			if search.source == -1:
+				search.routes_ready = true
+				break
+			search.visited[search.source] = 1
+			search.neighbor = 0
+		var from := search.source
+		var to := search.neighbor
+		search.neighbor += 1
+		if search.neighbor == count:
+			search.source = -1
+		budget -= 1
+		if search.visited[to] != 0 or (from == 0 and _flank_travel.avoids(search.nodes[to], battle.clock)):
 			continue
-		if hunting and battle.spells != null and enemy == battle.spells.golem_target and not battle.spells.taunts(unit.position):
+		var length := search.distance[from] + search.nodes[from].distance_to(search.nodes[to])
+		if length >= search.distance[to]:
 			continue
-		var shield := _is_shield(battle, enemy)
-		var flank := not guards.is_empty() and enemy is BattalionBattle.Soldier and not shield
-		var guard := _closest_guard(guards, enemy.position) if flank else Vector2.ZERO
-		if flank and (enemy.position - guard).dot(outward) > -8.0:
-			continue
-		var penalty := _target_cost(battle, enemy)
-		for i in nodes.size():
-			if distance[i] + penalty >= best:
-				continue
-			var stand_off := SLASH_RANGE - (1.0 if shield else 6.0)
-			var approach := enemy.position.move_toward(nodes[i], stand_off) - enemy.position
-			for angle in [0.0, -0.65, 0.65]:
-				var point := battle._within_field(enemy.position + approach.rotated(angle))
-				if flank and (point - guard).dot(outward) > -12.0:
-					continue
-				if i == 0 and _flank_travel.avoids(point, battle.clock):
-					continue
-				var length := distance[i] + nodes[i].distance_to(point) + penalty
-				if length >= best or not _can_slash(battle, guards, point, enemy) or not _route_clear(battle, guards, nodes[i], point):
-					continue
-				best = length
-				last = i
-				attack_point = point
-				target = enemy
-				if angle == 0.0:
-					break
-		if target is FieldBoss:
-			break
-	if last == -1:
+		var clear: bool
+		if not cover.solid_footprints.is_empty() and from >= search.terrain_start and to >= search.terrain_start:
+			clear = _safe_path(search.guards, search.nodes[from], search.nodes[to], GUARD_CLEARANCE) \
+				and cover.static_route_link(search.terrain, from - search.terrain_start, to - search.terrain_start, FormationCover.BODY_CLEARANCE - 1.0)
+		else:
+			clear = _route_clear(battle, search.guards, search.nodes[from], search.nodes[to])
+		if clear:
+			search.distance[to] = length
+			search.previous[to] = from
+	return budget
+
+func _score_routes(battle: BattalionBattle, unit: BattalionBattle.Soldier, search: RouteSearch, budget: int) -> bool:
+	while budget > 0 and search.candidate < search.candidates.size():
+		var enemy := search.candidates[search.candidate]
+		var node := search.approach_node
+		budget -= 1
+		if _eligible_target(battle, unit, enemy, search.hunting):
+			_consider_approach(battle, search, search.nodes[node], node, search.distance[node], enemy)
+		search.approach_node += 1
+		if search.approach_node == search.nodes.size():
+			if search.victim is FieldBoss:
+				return true
+			search.candidate += 1
+			search.approach_node = 0
+	return search.candidate == search.candidates.size()
+
+func _consider_approach(battle: BattalionBattle, search: RouteSearch, origin: Vector2, node: int,
+		distance: float, enemy: CombatTarget) -> void:
+	var cost := distance + _target_cost(battle, enemy)
+	if cost >= search.best:
 		return
-	flank_path.append(attack_point)
-	while last > 0:
-		if nodes[last].distance_squared_to(flank_path[-1]) > 1.0:
-			flank_path.append(nodes[last])
-		last = previous[last]
-	flank_path.reverse()
+	var shield := _is_shield(battle, enemy)
+	var flank := not search.guards.is_empty() and enemy is BattalionBattle.Soldier and not shield
+	var guard := _closest_guard(search.guards, enemy.position) if flank else Vector2.ZERO
+	if flank and (enemy.position - guard).dot(search.outward) > -8.0:
+		return
+	var stand_off := SLASH_RANGE - (1.0 if shield else 6.0)
+	var approach := enemy.position.move_toward(origin, stand_off) - enemy.position
+	for angle in [0.0, -0.65, 0.65]:
+		var point := battle._within_field(enemy.position + approach.rotated(angle))
+		if flank and (point - guard).dot(search.outward) > -12.0:
+			continue
+		if node == 0 and _flank_travel.avoids(point, battle.clock):
+			continue
+		var length := cost + origin.distance_to(point)
+		if length >= search.best or not _can_slash(battle, search.guards, point, enemy) \
+				or not _route_clear(battle, search.guards, origin, point, enemy.position if shield and not battle.cover.solid_footprints.is_empty() else Vector2.INF):
+			continue
+		search.best = length
+		search.last = node
+		search.attack_point = point
+		search.victim = enemy
+		if angle == 0.0:
+			break
 
 func _closest_guard(guards: PackedVector2Array, point: Vector2) -> Vector2:
 	var closest := Vector2.ZERO
@@ -305,8 +443,8 @@ func _route_nodes(battle: BattalionBattle, origin: Vector2, guards: PackedVector
 			nodes.append(battle._within_field(outward * (low.x - gap) + side * float(lateral)))
 	return nodes
 
-func _route_clear(battle: BattalionBattle, guards: PackedVector2Array, from: Vector2, to: Vector2) -> bool:
-	if not _safe_path(guards, from, to, GUARD_CLEARANCE):
+func _route_clear(battle: BattalionBattle, guards: PackedVector2Array, from: Vector2, to: Vector2, ignored := Vector2.INF) -> bool:
+	if not _safe_path(guards, from, to, GUARD_CLEARANCE, ignored):
 		return false
 	if battle.cover.solid_footprints.is_empty():
 		return battle.cover.walk_target(from, to).is_equal_approx(to)

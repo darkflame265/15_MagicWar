@@ -4589,7 +4589,11 @@ func _test_knight_short_route() -> void:
 	rear.soldiers[1].position = Vector2(1810, 1250)
 	rear.soldiers[1].hp = 8.6
 	var defenders := knight._living_guards(battle, 0)
-	knight._plan_engagement(battle, squad, unit, defenders)
+	var initial_slices := 0
+	while initial_slices < 120:
+		initial_slices += 1
+		if knight._plan_engagement(battle, squad, unit, defenders):
+			break
 	_check(knight.target == nearby and not knight.flank_path.is_empty(), "knight picks the nearest reachable unshielded target")
 	if knight.flank_path.is_empty():
 		return
@@ -4602,7 +4606,13 @@ func _test_knight_short_route() -> void:
 
 	var gate := battle.cover.barriers.add_ruin(Vector2(1600, 0), Vector2(1600, 1320))
 	battle.cover.ruins.append(gate)
-	knight._plan_engagement(battle, squad, unit, defenders)
+	var immediately_finished := knight._plan_engagement(battle, squad, unit, defenders)
+	_check(not immediately_finished and knight.flank_path[-1] == goal, "knight preserves its previous route while a blocked flank search is pending")
+	var slices := 1
+	while knight.route_search != null and slices < 120:
+		knight._plan_engagement(battle, squad, unit, defenders)
+		slices += 1
+	_check(knight.route_search == null, "blocked flank search completes over bounded work slices")
 	var crossed_south := false
 	previous = unit.position
 	for waypoint in knight.flank_path:
@@ -4611,6 +4621,16 @@ func _test_knight_short_route() -> void:
 			crossed_south = crossing.y > 1580.0
 		previous = waypoint
 	_check(knight.target != null and crossed_south, "blocked northern route switches to the southern flank")
+
+	battle.cover.ruins.clear()
+	for guard in guards.soldiers:
+		guard.hp = 0.0
+	knight._plan_engagement(battle, squad, unit, PackedVector2Array())
+	_check(knight.target == nearby and knight.route_search == null and knight.flank_path.size() == 1,
+		"safe direct approach bypasses the flank search")
+	nearby.hp = 0.0
+	knight.advance(battle, squad, 0.0, null)
+	_check(knight.target == rear.soldiers[1], "knight replaces a dead target without following its old route")
 
 func _test_knight_keeps_approaching() -> void:
 	for team in 2:
