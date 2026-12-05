@@ -219,6 +219,13 @@ var _victory_elapsed := 0.0
 var _victory_heading := Vector2.RIGHT
 var _victory_gather_columns := 0
 var _victory_routes: Dictionary[Soldier, PackedVector2Array] = {}
+const VICTORY_ROUTE_LIMIT := 4
+const VICTORY_ROUTE_BUDGET_USEC := 1100
+var _victory_waiting: Array[Soldier] = []
+var _victory_slots := PackedVector2Array()
+var _victory_posts := BattleSpells.LandingGrid.new()
+var _victory_next_slot := 0
+var _victory_search: FormationCover.RouteQuery
 var rear_response := RearResponse.new()
 var pursuit := PursuitDetachment.new()
 var pursuit_enabled := false
@@ -416,6 +423,7 @@ func spawn_traveler(point: Vector2) -> Soldier:
 func raise_fallen_enemies(player: Vector2) -> PackedVector2Array:
 	var occupied := blink_obstacles()
 	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
+	var grid := BattleSpells.LandingGrid.new(occupied)
 	var arrivals: Dictionary[Role, PackedVector2Array] = {}
 	var positions := PackedVector2Array()
 	for squad in squads:
@@ -425,16 +433,16 @@ func raise_fallen_enemies(player: Vector2) -> PackedVector2Array:
 			if soldier.hp > 0.0 or not soldier.recruitable_after_defeat:
 				continue
 			var role := recruited_role(soldier.field_role)
-			var landing := BattleSpells.nearby_landing(soldier.position, occupied, field, cover, soldier.hit_radius)
+			var landing := BattleSpells.nearby_landing_grid(soldier.position, grid, field, cover, soldier.hit_radius)
 			if not landing.is_finite():
-				landing = BattleSpells.nearby_landing(field.get_center(), occupied, field, cover, soldier.hit_radius)
+				landing = BattleSpells.nearby_landing_grid(field.get_center(), grid, field, cover, soldier.hit_radius)
 			if not landing.is_finite():
 				landing = cover.outside_ruins(_within_field(soldier.position), soldier.position, soldier.movement_clearance)
 			var group := arrivals.get(role, PackedVector2Array()) as PackedVector2Array
 			group.append(landing)
 			arrivals[role] = group
 			positions.append(landing)
-			occupied.append(Vector3(landing.x, landing.y, soldier.hit_radius))
+			grid.add(landing, soldier.hit_radius)
 	for role in arrivals:
 		var group := arrivals[role]
 		# Knights own their AI per squad, and cleric formations have three slots.
@@ -480,6 +488,7 @@ func send_survivors(destination_entry: Vector2, source_anchor := Vector2.INF, di
 	counts.x = 0
 	_rising.clear()
 	_victory_routes.clear()
+	_clear_victory_route_queue()
 	return roster
 
 func deploy_survivors(roster: Array[SurvivorSquad], ranks := PackedInt32Array()) -> void:
@@ -763,6 +772,7 @@ func finish_battle(heading := Vector2.RIGHT, gather_columns := 0) -> void:
 	range_defense.clear()
 	_victory_elapsed = 0.0
 	_victory_routes.clear()
+	_clear_victory_route_queue()
 	victory_started = true
 	_victory_heading = heading.normalized() if heading != Vector2.ZERO else Vector2.RIGHT
 	_victory_gather_columns = gather_columns
@@ -809,6 +819,7 @@ func advance_victory(delta: float) -> void:
 		if _victory_elapsed < VICTORY_BRAKE_TIME:
 			return
 		_plan_victory_gathering()
+	_prepare_victory_routes()
 	if remaining > 0.0:
 		_advance_victory_gathering(remaining)
 
@@ -851,7 +862,6 @@ func _plan_victory_gathering() -> void:
 		row_depths.append(radius * 2.0)
 		total_depth += row_depths[row] + VICTORY_GATHER_GAP
 
-	var occupied := PackedVector3Array()
 	var across := _victory_heading.orthogonal()
 	var front := field.get_center() + _victory_heading * total_depth * 0.5
 	for row in rows:
@@ -866,34 +876,69 @@ func _plan_victory_gathering() -> void:
 			var radius := _victory_slot_radius(soldier)
 			var position := left + across * radius
 			left += across * (2.0 * radius + VICTORY_GATHER_GAP)
-			var path := _victory_route(soldier, position, radius, occupied)
-			if not path.is_empty():
-				var post := path[-1]
-				occupied.append(Vector3(post.x, post.y, radius + VICTORY_GATHER_GAP * 0.5))
-				_victory_routes[soldier] = path
-			else:
+			_victory_waiting.append(soldier)
+			_victory_slots.append(position)
+		front -= _victory_heading * (row_depths[row] + VICTORY_GATHER_GAP)
+
+func _prepare_victory_routes() -> void:
+	if _victory_waiting.is_empty():
+		return
+	var deadline := Time.get_ticks_usec() + VICTORY_ROUTE_BUDGET_USEC
+	var finish := mini(_victory_waiting.size(), _victory_next_slot + VICTORY_ROUTE_LIMIT)
+	while _victory_next_slot < finish:
+		var soldier := _victory_waiting[_victory_next_slot]
+		var point := _victory_slots[_victory_next_slot]
+		if soldier.hp > 0.0:
+			var radius := _victory_slot_radius(soldier)
+			if _victory_search == null:
+				_victory_search = _begin_victory_route(soldier, point, radius)
+			var path := PackedVector2Array()
+			if _victory_search != null:
+				if not _victory_search.done and not cover.advance_route(_victory_search, deadline):
+					break
+				path = _victory_search.result
+				if not path.is_empty() and not _victory_search.origin.is_equal_approx(soldier.position):
+					path.insert(0, _victory_search.origin)
+			if path.is_empty():
 				soldier.velocity = Vector2.ZERO
 				soldier.previous = soldier.position
 				_face_victory_gathering(soldier, _victory_heading)
-		front -= _victory_heading * (row_depths[row] + VICTORY_GATHER_GAP)
+			else:
+				var post := path[-1]
+				_victory_posts.add(post, radius + VICTORY_GATHER_GAP * 0.5)
+				_victory_routes[soldier] = path
+		_victory_search = null
+		_victory_next_slot += 1
+		if Time.get_ticks_usec() >= deadline:
+			break
+	if _victory_next_slot == _victory_waiting.size():
+		_clear_victory_route_queue()
+
+func _clear_victory_route_queue() -> void:
+	_victory_waiting.clear()
+	_victory_slots.clear()
+	_victory_posts = BattleSpells.LandingGrid.new()
+	_victory_next_slot = 0
+	_victory_search = null
 
 static func _victory_slot_radius(soldier: Soldier) -> float:
 	return maxf(soldier.movement_clearance, soldier.hit_radius)
 
-func _victory_route(soldier: Soldier, position: Vector2, radius: float, occupied: PackedVector3Array) -> PackedVector2Array:
+func _begin_victory_route(soldier: Soldier, position: Vector2, radius: float) -> FormationCover.RouteQuery:
 	var clearance := soldier.movement_clearance
 	var walkable := field.grow(-maxf(24.0, clearance))
 	var desired := position.clamp(walkable.position + Vector2.ONE, walkable.end - Vector2.ONE)
 	if cover == null:
-		return PackedVector2Array([desired])
-	var post := BattleSpells.nearby_landing(desired, occupied, field, cover, radius)
+		var direct := FormationCover.RouteQuery.new()
+		direct.origin = soldier.position
+		direct.result = PackedVector2Array([desired])
+		direct.done = true
+		return direct
+	var post := BattleSpells.nearby_landing_grid(desired, _victory_posts, field, cover, radius)
 	if not post.is_finite():
-		return PackedVector2Array()
+		return null
 	var origin := cover.outside_ruins(soldier.position, soldier.position, clearance + 1.0)
-	var path := cover.route_to(origin, PackedVector2Array([post]), clearance, walkable)
-	if not path.is_empty() and not origin.is_equal_approx(soldier.position):
-		path.insert(0, origin)
-	return path
+	return cover.begin_route(origin, PackedVector2Array([post]), clearance, walkable)
 
 static func _victory_rank(role: Role) -> int:
 	match role:
@@ -933,7 +978,7 @@ func _advance_victory_gathering(delta: float) -> void:
 		soldier.previous = soldier.position
 		_face_victory_gathering(soldier, _victory_heading)
 		_victory_routes.erase(soldier)
-	if _victory_routes.is_empty():
+	if _victory_routes.is_empty() and _victory_waiting.is_empty():
 		for squad in squads:
 			if squad.team == 0:
 				squad.state = State.WATCH

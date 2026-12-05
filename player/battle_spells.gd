@@ -8,6 +8,7 @@ const FIELD_STUN := 1.0
 const FIELD_RADIUS := 145.0
 const FIELD_REACH := 800.0
 const FIELD_COOLDOWN := 9.0
+const LandingGrid = preload("res://battlefield/army/landing_grid.gd")
 const BLINK_LANDING_STEP := 16.0
 const BLINK_LANDING_RINGS := 4
 const REVIVE_RADIUS := 180.0
@@ -209,18 +210,25 @@ static func blink_landing(cursor: Vector2, occupied: PackedVector3Array, bounds:
 
 static func nearby_landing(cursor: Vector2, occupied: PackedVector3Array, bounds: Rect2,
 		cover: FormationCover, body_radius: float) -> Vector2:
+	return nearby_landing_grid(cursor, LandingGrid.new(occupied), bounds, cover, body_radius)
+
+static func nearby_landing_grid(cursor: Vector2, grid: LandingGrid, bounds: Rect2,
+		cover: FormationCover, body_radius: float) -> Vector2:
 	if not cursor.is_finite() or not bounds.has_point(cursor):
 		return Vector2.INF
 	var playable := bounds.grow(-(body_radius + 3.0))
 	var desired := cursor.clamp(playable.position + Vector2.ONE, playable.end - Vector2.ONE)
-	if _landing_is_free(desired, occupied, playable, cover, body_radius):
+	if _grid_landing_free(desired, grid, playable, cover, body_radius):
 		return desired
 	for ring in range(1, BLINK_LANDING_RINGS + 1):
 		for sample in 16:
 			var candidate := desired + Vector2.from_angle(sample * TAU / 16) * (ring * BLINK_LANDING_STEP)
-			if _landing_is_free(candidate, occupied, playable, cover, body_radius):
+			if _grid_landing_free(candidate, grid, playable, cover, body_radius):
 				return candidate
 	return Vector2.INF
+
+static func _grid_landing_free(point: Vector2, grid: LandingGrid, playable: Rect2, cover: FormationCover, radius: float) -> bool:
+	return playable.has_point(point) and grid.is_free(point, radius) and cover.outside_ruins(point, point, maxf(FormationCover.BODY_CLEARANCE, radius)).is_equal_approx(point)
 
 static func _landing_is_free(point: Vector2, occupied: PackedVector3Array, playable: Rect2, cover: FormationCover, body_radius: float) -> bool:
 	if not playable.has_point(point) or not cover.outside_ruins(point, point, maxf(FormationCover.BODY_CLEARANCE, body_radius)).is_equal_approx(point):

@@ -173,3 +173,10 @@ func _test_route_cache() -> void:
 		"a newly blocked waypoint is discarded even when this tick's routing budget is exhausted")
 	check(cover.route_to(start, end_points, 18.0, field).is_empty() and cover._route_graph(18.0, field) != graph,
 		"a moved wall invalidates the old links and seals the route")
+	var pending := cover.begin_route(start, end_points, 18.0, field)
+	check(not cover.advance_route(pending, Time.get_ticks_usec() - 1), "a blocked route can wait for the next tick")
+	check(cover.advance_route(pending) and pending.result == first, "resuming yields the same path as a synchronous query")
+	var blocked := cover.begin_route(start, end_points, 18.0, field)
+	cover.ruins.erase(wall)
+	check(cover.advance_route(blocked, Time.get_ticks_usec() + 1000000) and blocked.result == end_points,
+		"a paused route rechecks an opened passage")

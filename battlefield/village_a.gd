@@ -213,6 +213,11 @@ class Civilian:
 	var goal := Vector2.INF
 	var retreat_until := INF
 	var shelter_slot := -1
+	var shelter_candidates := PackedInt32Array()
+	var shelter_cursor := 0
+	var shelter_search: FormationCover.RouteQuery
+	var retreat_candidates: Array[Vector3] = []
+	var retreat_search: FormationCover.RouteQuery
 
 var area: BattleStage
 var map_field := FIELD
@@ -625,6 +630,7 @@ func advance(player: Vector2, delta: float) -> float:
 			return 0.0
 	_update_alerts(player, allies)
 	var damage := 0.0
+	var escape_budget_usec := 1400
 	for person in civilians:
 		var unit := person.body
 		if unit.hp <= 0.0 or not unit.active:
@@ -644,13 +650,20 @@ func advance(player: Vector2, delta: float) -> float:
 			unit.attack_direction = unit.position.direction_to(threat)
 			if battle.clock < person.notice_at + 0.35 + fposmod(person.offset, 0.45):
 				continue
-			if is_evacuating_job(person.job):
-				_choose_shelter(person, threat)
-				person.state = State.EVACUATE
-			elif person.job in [Job.MERCHANT, Job.PORTER]:
-				person.goal = _retreat_goal(person, threat)
-				person.retreat_until = battle.clock + 3.0
-				person.state = State.RETREAT
+			if is_evacuating_job(person.job) or person.job in [Job.MERCHANT, Job.PORTER]:
+				if escape_budget_usec <= 0:
+					continue
+				var started := Time.get_ticks_usec()
+				var deadline := started + escape_budget_usec
+				if is_evacuating_job(person.job):
+					if _choose_shelter(person, threat, deadline):
+						person.state = State.EVACUATE
+				elif _choose_retreat(person, threat, deadline):
+					person.retreat_until = battle.clock + 3.0
+					person.state = State.RETREAT
+				escape_budget_usec -= Time.get_ticks_usec() - started
+				if person.state == State.STARTLED:
+					continue
 			else:
 				person.state = State.RESIST
 		if person.state == State.RETREAT:
@@ -793,54 +806,91 @@ func _shelter_point(index: int) -> Vector2:
 	var center: Vector2 = shelter_centers[floori(index / 2.0)]
 	return center + Vector2(-28.0 if index % 2 == 0 else 28.0, 0)
 
-func _choose_shelter(person: Civilian, threat: Vector2) -> void:
+func _choose_shelter(person: Civilian, threat: Vector2, deadline: int) -> bool:
+	if Time.get_ticks_usec() >= deadline:
+		return false
 	var cover := area.battle.cover
-	var best := -INF
+	if person.shelter_candidates.is_empty():
+		var priorities: Array[Vector2] = []
+		for slot in shelter_owners.size():
+			if shelter_owners[slot] < 0:
+				var point := _shelter_point(slot)
+				var score := point.distance_to(threat) * 0.7 - point.distance_to(person.body.position)
+				priorities.append(Vector2(slot, score))
+		priorities.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y > b.y if a.y != b.y else a.x < b.x)
+		for candidate in priorities:
+			person.shelter_candidates.append(int(candidate.x))
 	var chosen := -1
-	for i in shelter_owners.size():
-		if shelter_owners[i] >= 0:
-			continue
-		var point := _shelter_point(i)
-		var path := cover.route_to(person.body.position, PackedVector2Array([point]), person.body.movement_clearance, safe_field)
-		if path.is_empty():
-			continue
-		var score := point.distance_to(threat) * 0.7 - point.distance_to(person.body.position)
-		if score > best:
-			best = score
-			chosen = i
+	while person.shelter_cursor < person.shelter_candidates.size():
+		var slot := person.shelter_candidates[person.shelter_cursor]
+		if shelter_owners[slot] < 0:
+			if person.shelter_search == null:
+				person.shelter_search = cover.begin_route(person.body.position, PackedVector2Array([_shelter_point(slot)]),
+					person.body.movement_clearance, safe_field)
+			if not cover.advance_route(person.shelter_search, deadline):
+				return false
+			if not person.shelter_search.result.is_empty():
+				_store_escape_route(person.body, person.shelter_search.result)
+				chosen = slot
+				break
+		person.shelter_search = null
+		person.shelter_cursor += 1
+		if Time.get_ticks_usec() >= deadline:
+			return false
+	person.shelter_search = null
+	person.shelter_candidates.clear()
+	person.shelter_cursor = 0
 	if chosen < 0:
 		# All shelter slots are unique. Never assign a shared corner.
-		for i in shelter_owners.size():
-			if shelter_owners[i] < 0:
-				chosen = i
-				break
+		chosen = shelter_owners.find(-1)
 	if chosen < 0:
 		person.goal = person.body.position.clamp(safe_field.position, safe_field.end)
-		return
-	person.shelter_slot = chosen
-	shelter_owners[chosen] = civilians.find(person)
-	person.goal = _shelter_point(chosen)
+	else:
+		person.shelter_slot = chosen
+		shelter_owners[chosen] = civilians.find(person)
+		person.goal = _shelter_point(chosen)
+	return true
 
-func _retreat_goal(person: Civilian, threat: Vector2) -> Vector2:
+func _choose_retreat(person: Civilian, threat: Vector2, deadline: int) -> bool:
 	var unit := person.body
-	var away := threat.direction_to(unit.position)
-	if away == Vector2.ZERO:
-		away = Vector2.RIGHT.rotated(person.offset)
-	var best := -INF
-	var result := unit.position
-	for angle in [0.0, 0.6, -0.6, 1.2, -1.2]:
-		var point := (unit.position + away.rotated(angle) * 220.0).clamp(safe_field.position, safe_field.end)
-		var path := area.battle.cover.route_to(unit.position, PackedVector2Array([point]), unit.movement_clearance, safe_field)
-		if path.is_empty():
-			continue
-		var score := point.distance_to(threat) - unit.position.distance_to(point) * 0.15
-		for other in civilians:
-			if other != person and other.body.hp > 0.0 and other.goal.is_finite():
-				score -= maxf(0.0, 95.0 - point.distance_to(other.goal)) * 2.0
-		if score > best:
-			best = score
-			result = point
-	return result
+	var cover := area.battle.cover
+	if person.retreat_candidates.is_empty():
+		var away := threat.direction_to(unit.position)
+		if away == Vector2.ZERO:
+			away = Vector2.RIGHT.rotated(person.offset)
+		for angle in [0.0, 0.6, -0.6, 1.2, -1.2]:
+			var point := (unit.position + away.rotated(angle) * 220.0).clamp(safe_field.position, safe_field.end)
+			var score := point.distance_to(threat) - unit.position.distance_to(point) * 0.15
+			for other in civilians:
+				if other != person and other.body.hp > 0.0 and other.goal.is_finite():
+					score -= maxf(0.0, 95.0 - point.distance_to(other.goal)) * 2.0
+			person.retreat_candidates.append(Vector3(point.x, point.y, score))
+		person.retreat_candidates.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.z > b.z)
+	while not person.retreat_candidates.is_empty():
+		if Time.get_ticks_usec() >= deadline:
+			return false
+		var candidate := person.retreat_candidates[0]
+		var point := Vector2(candidate.x, candidate.y)
+		if person.retreat_search == null:
+			person.retreat_search = cover.begin_route(unit.position, PackedVector2Array([point]), unit.movement_clearance, safe_field)
+		if not cover.advance_route(person.retreat_search, deadline):
+			return false
+		if not person.retreat_search.result.is_empty():
+			_store_escape_route(unit, person.retreat_search.result)
+			person.goal = point
+			person.retreat_search = null
+			person.retreat_candidates.clear()
+			return true
+		person.retreat_search = null
+		person.retreat_candidates.pop_front()
+	person.goal = unit.position
+	return true
+
+func _store_escape_route(unit: BattalionBattle.Soldier, path: PackedVector2Array) -> void:
+	unit.travel.search = null
+	unit.travel.path = path
+	unit.travel.path_goal = path[-1]
+	unit.travel.progress_at = -INF
 
 func _resist(person: Civilian, player: Vector2, allies: Array[BattalionBattle.Soldier], delta: float) -> float:
 	var battle := area.battle
@@ -882,7 +932,9 @@ func _move_person(person: Civilian, goal: Vector2, speed: float, delta: float) -
 		var gap := offset.length()
 		if gap < SPACING and gap > 0.01:
 			separation += offset / gap * (SPACING - gap) * 3.0
-	battle._steer_soldier(unit, goal, speed, delta, separation.limit_length(85.0))
+	var walkable := battle.field.grow(-maxf(24.0, unit.movement_clearance))
+	var waypoint := battle.cover.routed_step(unit.travel, unit.position, goal, battle.clock, unit.movement_clearance, walkable, true)
+	battle._steer_toward(unit, waypoint, speed, delta, separation.limit_length(85.0))
 	if unit.position.distance_squared_to(unit.previous) > 0.03:
 		unit.attack_direction = unit.previous.direction_to(unit.position)
 
