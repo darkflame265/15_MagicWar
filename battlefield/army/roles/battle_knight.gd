@@ -207,7 +207,9 @@ func _engageable_target(battle: BattalionBattle, unit: BattalionBattle.Soldier, 
 func _whirl_has_victim(battle: BattalionBattle, unit: BattalionBattle.Soldier, boss: FieldBoss) -> bool:
 	if boss != null and boss.can_be_targeted_by(unit.team) and _in_reach(battle, attack_origin, boss, WHIRL_RANGE):
 		return true
-	for enemy in battle.living_targets(1 - unit.team, false):
+	for enemy in battle.melee_targets(1 - unit.team):
+		if enemy is FieldBoss or not enemy.can_be_targeted_by(unit.team):
+			continue
 		if _in_reach(battle, attack_origin, enemy, WHIRL_RANGE):
 			return true
 	return false

@@ -1,0 +1,94 @@
+﻿extends SceneTree
+
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	var battle := BattalionBattle.new()
+	battle.setup_gate_room(Rect2(-640, -480, 1280, 960), BarrierSystem.new(), null)
+	_check_pressure(battle)
+	_check_ward(battle)
+	_check_terrain(battle.cover)
+	print("BATTLE SPATIAL QUERIES FAILURES: ", failures)
+	quit(failures)
+
+func _check_pressure(battle: BattalionBattle) -> void:
+	var safety := RearSafety.new()
+	var enemies: Array[CombatTarget] = []
+	for team in 2:
+		var unit := CombatTarget.new()
+		unit.hp = 10.0
+		unit.team = team
+		enemies.append(unit)
+	safety.register(func(index: RearSafety, _clock: float) -> void:
+		index.add_pressure(enemies[1], Vector2(-140, -120), Vector2(-20, -120), 35.0)
+		index.add_pressure(enemies[1], Vector2(-140, -108), Vector2(-20, -108), 25.0, true)
+		index.add_pressure(enemies[0], Vector2(-100, -116), Vector2(-100, -116), 50.0, true))
+	var point := Vector2(-100, -119)
+	var pressure := safety.point_threats(battle, 0, point)
+	_check(Vector2(pressure.x, pressure.y) == Vector2(-100, -120) and pressure.z == 1.0,
+		"nearest hostile pressure and separate imminent threat share the same query")
+	var across := safety.threat(battle, 0, Vector2(-100, -220), Vector2(-100, 10), false, true)
+	_check(across == Vector2(-100, -108), "a path crossing multiple negative-coordinate cells detects the attack")
+	enemies[1].hp = 0.0
+	_check(safety.threat(battle, 0, point, point) == Vector2.INF, "defeated threat is ignored within the same tick")
+
+func _check_ward(battle: BattalionBattle) -> void:
+	battle._add_squad(0, BattalionBattle.Role.SHIELD, Vector2.ZERO, Vector2.RIGHT, 2)
+	var guard := battle.squads[-1].soldiers[0]
+	guard.position = Vector2(50, -195)
+	guard.velocity = Vector2(0, 400)
+	guard.guard_facing = Vector2.LEFT
+	var defenders: Array[CombatTarget] = [guard]
+	for index in 20:
+		var unit := CombatTarget.new()
+		unit.position = Vector2(index * 25 - 300, 280)
+		defenders.append(unit)
+	var warning := VolleyWarning.new(1, Vector2(-300, 0), battle.clock + 0.06, 1.6)
+	warning.add_ray(Vector2(-300, 0), Vector2(800, 0), 8.0)
+	warning.add_ray(Vector2(-300, 280), Vector2(800, 0), 10.0)
+	warning.add_ray(Vector2(-300, -250), Vector2(800, 120), 9.0)
+	var planner := WardPlanner.new()
+	var full := planner._crossings(battle, warning, defenders)
+	var indexed := planner._crossings(battle, warning, defenders, planner._defender_grid(defenders))
+	_check(full[0].victim == guard, "fixture includes a moving shield crossing the future shot")
+	for index in full.size():
+		var expected := full[index]
+		var actual := indexed[index]
+		_check(expected.victim == actual.victim and expected.victim_center == actual.victim_center
+			and expected.to == actual.to and expected.damage == actual.damage, "ward keeps exact interception result for ray %s" % index)
+
+func _check_terrain(cover: FormationCover) -> void:
+	cover.ruins.clear()
+	cover.ruins.append(cover.barriers.add_ruin(Vector2(-92, -40), Vector2(-92, 40)))
+	cover.ruins.append(cover.barriers.add_ruin(Vector2(0, -55), Vector2(0, 0)))
+	cover.ruins.append(cover.barriers.add_ruin(Vector2(40, 55), Vector2(40, -65)))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 40150
+	for trial in 120:
+		var from := Vector2(rng.randf_range(-180, 180), rng.randf_range(-100, 100))
+		var to := Vector2(rng.randf_range(-180, 180), rng.randf_range(-100, 100))
+		var best := INF
+		var expected := -1
+		for index in cover.ruins.size():
+			var edge := cover.ruins[index].points
+			var hit := BulletSimulation.screen_contact(from, to, edge[0], edge[1], FormationCover.SHOT_CLEARANCE)
+			if hit < best:
+				best = hit
+				expected = index
+		if cover.firing_obstacle(from, to) != expected:
+			_check(false, "terrain bounds keep the nearest exact obstruction")
+			return
+	_check(true, "terrain bounds keep nearest obstruction across 120 seeded paths")
+	cover.ruins[0].points = PackedVector2Array([Vector2(240, 50), Vector2(240, 350)])
+	_check(cover.firing_obstacle(Vector2(180, 200), Vector2(300, 200)) == 0,
+		"replacing wall points refreshes the firing bounds")
+
+func _check(ok: bool, label: String) -> void:
+	if ok:
+		print("PASS ", label)
+	else:
+		failures += 1
+		push_error(label)

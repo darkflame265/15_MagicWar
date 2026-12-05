@@ -21,6 +21,7 @@ class Pressure:
 
 var _emitters: Array[Callable] = []
 var _areas: Array[Pressure] = []
+var _pressure_grids: Array[BattleBoundsGrid] = [BattleBoundsGrid.new(), BattleBoundsGrid.new()]
 var _sample_at := -INF
 var _player_press_until := -INF
 var _player_attack_origin := Vector2.ZERO
@@ -37,6 +38,8 @@ func add_pressure(source: CombatTarget, start: Vector2, end: Vector2, radius: fl
 	area.end = end
 	area.radius = radius
 	area.imminent = imminent
+	var margin := Vector2.ONE * radius
+	_pressure_grids[source.team].insert(_areas.size(), start.min(end) - margin, start.max(end) + margin)
 	_areas.append(area)
 
 func note_player_attack(origin: Vector2, aim: Vector2, clock: float) -> void:
@@ -53,6 +56,8 @@ func _sample(battle: BattalionBattle) -> void:
 		return
 	_sample_at = battle.clock
 	_areas.clear()
+	for grid in _pressure_grids:
+		grid.clear()
 	for emitter in _emitters:
 		emitter.call(self, battle.clock)
 	if battle.spells != null:
@@ -65,7 +70,10 @@ func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 	_sample(battle)
 	var closest := Vector2.INF
 	var best := INF
-	for area in _areas:
+	var grid := _pressure_grids[1 - team]
+	var candidates := grid.at(from) if from == to else grid.overlapping(from.min(to), from.max(to))
+	for index in candidates:
+		var area := _areas[index]
 		if (imminent_only and not area.imminent) or not area.source.can_be_targeted_by(team):
 			continue
 		var point := _closest_on_segment(from, area.start, area.end)
@@ -79,6 +87,28 @@ func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 			best = urgency
 			closest = point
 	return closest
+
+# x/y are the nearest threat point and z indicates whether any attack is imminent.
+func point_threats(battle: BattalionBattle, team: int, position: Vector2) -> Vector3:
+	_sample(battle)
+	var closest := Vector2.INF
+	var best := INF
+	var imminent := false
+	for index in _pressure_grids[1 - team].at(position):
+		var area := _areas[index]
+		if not area.source.can_be_targeted_by(team):
+			continue
+		var point := _closest_on_segment(position, area.start, area.end)
+		var radius_squared := area.radius * area.radius
+		var distance := position.distance_squared_to(point)
+		if distance >= radius_squared:
+			continue
+		imminent = imminent or area.imminent
+		var urgency := distance / radius_squared
+		if urgency < best:
+			best = urgency
+			closest = point
+	return Vector3(closest.x, closest.y, float(imminent))
 
 func retreat(battle: BattalionBattle, squad: BattalionBattle.Squad, origin: Vector2, hazard: Vector2,
 		keeps_link := Callable(), avoid := Vector2.INF, step := RETREAT_STEP) -> Vector2:

@@ -228,8 +228,12 @@ func clip_weapon(from: Vector2, to: Vector2, radius: float) -> Vector2:
 func firing_obstacle(from: Vector2, to: Vector2) -> int:
 	var first := -1
 	var nearest := INF
+	var sweep := Rect2(from, Vector2.ZERO).expand(to).grow(SHOT_CLEARANCE + 0.01)
 	for index in ruins.size():
-		var edge := ruins[index].points
+		var wall := ruins[index]
+		if wall.terrain and not sweep.intersects(wall.terrain_bounds, true):
+			continue
+		var edge := wall.points
 		var contact := BulletSimulation.screen_contact(from, to, edge[0], edge[1], SHOT_CLEARANCE)
 		if contact < nearest:
 			first = index
@@ -380,7 +384,7 @@ func clear_travel(from: Vector2, to: Vector2, clearance: float) -> bool:
 			if BulletSimulation.screen_contact(from, to, polygon[edge], polygon[(edge + 1) % polygon.size()], clearance) < INF:
 				return false
 	for wall in ruins:
-		if _solid_edges.has(wall):
+		if _solid_edges.has(wall) or (wall.terrain and not sweep.intersects(wall.terrain_bounds, true)):
 			continue
 		if BulletSimulation.screen_contact(from, to, wall.points[0], wall.points[1], clearance) < INF:
 			return false

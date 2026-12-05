@@ -151,6 +151,7 @@ func advance(battle: BattalionBattle, player := Vector2.ZERO, player_hp := 0.0) 
 func _collect_trajectories(battle: BattalionBattle, defense_team: int) -> Array[Crossing]:
 	var threats: Array[Crossing] = []
 	var targets: Array[CombatTarget] = []
+	var grid: BattleBoundsGrid
 	for warning in warnings:
 		if warning.team == defense_team or warning.launch_at > battle.clock + WINDUP + ARRIVAL_MARGIN + PLAN_INTERVAL or warning.expired(battle.clock):
 			continue
@@ -158,7 +159,8 @@ func _collect_trajectories(battle: BattalionBattle, defense_team: int) -> Array[
 			targets = _living_defenders(battle, defense_team)
 			if targets.is_empty():
 				break
-		threats.append_array(_crossings(battle, warning, targets))
+			grid = _defender_grid(targets)
+		threats.append_array(_crossings(battle, warning, targets, grid))
 	return threats
 
 func _collect_threats(battle: BattalionBattle, team: int) -> Array[Crossing]:
@@ -457,7 +459,20 @@ func _score(threats: Array[Crossing], points: PackedVector2Array, deploy_at: flo
 		placement.risk *= 1.0 + 0.30 * clampf(1.0 - lead / IMPACT_WINDOW, 0.0, 1.0)
 	return placement
 
-func _crossings(battle: BattalionBattle, warning: VolleyWarning, defenders: Array[CombatTarget]) -> Array[Crossing]:
+func _defender_grid(defenders: Array[CombatTarget]) -> BattleBoundsGrid:
+	if defenders.size() < 12:
+		return null
+	var grid := BattleBoundsGrid.new()
+	for index in defenders.size():
+		var defender := defenders[index]
+		var predicted := defender.position + _velocity_of(defender) * PURSUIT_FORECAST_TIME
+		# Match the body and shield bounds in _defender_contact.
+		var margin := Vector2.ONE * maxf(32.0, defender.hit_radius)
+		grid.insert(index, defender.position.min(predicted) - margin, defender.position.max(predicted) + margin)
+	return grid
+
+func _crossings(battle: BattalionBattle, warning: VolleyWarning, defenders: Array[CombatTarget],
+		grid: BattleBoundsGrid = null) -> Array[Crossing]:
 	var clock := battle.clock
 	var targets: Array[Crossing] = []
 	if warning.expired(clock):
@@ -468,6 +483,7 @@ func _crossings(battle: BattalionBattle, warning: VolleyWarning, defenders: Arra
 	var duration := minf(warning.lifetime - elapsed, 0.86)
 	if duration <= 0.0:
 		return targets
+	var all_indices := PackedInt32Array(range(defenders.size())) if grid == null else PackedInt32Array()
 	for index in warning.rays.size():
 		if warning.spent[index] != 0:
 			continue
@@ -481,7 +497,9 @@ func _crossings(battle: BattalionBattle, warning: VolleyWarning, defenders: Arra
 		var victim: CombatTarget
 		var victim_center := Vector2.ZERO
 		var damage := warning.damage[index]
-		for defender in defenders:
+		var candidates := grid.overlapping(from.min(to), from.max(to)) if grid != null else all_indices
+		for candidate: int in candidates:
+			var defender := defenders[candidate]
 			var soldier := defender as BattalionBattle.Soldier
 			var reduction := 1.0
 			var facing := Vector2.ZERO

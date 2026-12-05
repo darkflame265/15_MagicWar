@@ -128,7 +128,7 @@ func _find_patient(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric
 	var ready_to_cast := false
 	var health_band := 9
 	var nearest := INF
-	var targets := battle.living_targets(squad.team)
+	var targets := battle.melee_targets(squad.team)
 	for local_search in [true, false]:
 		for patient in targets:
 			if reservations.has(patient) or not _valid_patient(battle, patient):

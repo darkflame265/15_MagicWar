@@ -167,6 +167,9 @@ func _choose_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> C
 			if gap > (540.0 if ranged else 220.0) ** 2:
 				continue
 			score += 120.0 ** 2
+		# Obstruction and range can only add to the cost of this candidate.
+		if score >= best_score:
+			continue
 		if ranged and gap < reach ** 2 and battle.cover != null and battle.cover.firing_obstacle(unit.position, enemy.position) >= 0:
 			score += reach ** 2
 		if ranged and gap > reach ** 2:

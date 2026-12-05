@@ -16,8 +16,17 @@ const FOCUS_COST := 8.0
 const BREAK_DURATION := 0.32
 const MAX_BREAKS := 16
 class Wall:
-	var points: PackedVector2Array
-	var terrain := false
+	var points: PackedVector2Array:
+		set(value):
+			points = value
+			if terrain:
+				_update_terrain_bounds()
+	var terrain := false:
+		set(value):
+			terrain = value
+			if terrain:
+				_update_terrain_bounds()
+	var terrain_bounds := Rect2()
 	var squad_ward := false
 	var marked_absorbed := 0.0
 	var length := 0.0
@@ -31,6 +40,9 @@ class Wall:
 	var ward_anchor: WeakRef
 	var ward_offsets := PackedVector2Array()
 	var ward_hits: Array[Vector3] = []
+
+	func _update_terrain_bounds() -> void:
+		terrain_bounds = Rect2(points[0], Vector2.ZERO).expand(points[1]) if points.size() >= 2 else Rect2()
 
 	func follow(target: CombatTarget) -> void:
 		ward_anchor = weakref(target)

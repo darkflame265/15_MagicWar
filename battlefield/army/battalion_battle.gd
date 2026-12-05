@@ -203,6 +203,8 @@ var _reinforcements := Vector2i.ZERO
 var _broken_line := [false, false]
 var _stress := false
 var _grid := {}
+var _ai_targets: Array[Array] = [[], []]
+var _ai_targets_valid := false
 var skeleton_approaches := SkeletonInfantry.ApproachGrid.new()
 const LegionMotionBatch = preload("res://battlefield/army/legion_motion_batch.gd")
 var use_batched_legion_movement := true
@@ -607,6 +609,10 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		individual.prepare(self, player, player_hp)
 	_rebuild_grid()
 	if not _stress:
+		_ai_targets[0] = living_targets(0)
+		_ai_targets[1] = living_targets(1)
+		_ai_targets_valid = true
+	if not _stress:
 		_refresh_rear_pressure()
 	if not sentries.is_empty():
 		_advance_sentries(delta, player, player_hp > 0.0)
@@ -651,7 +657,14 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			for warning in boss.projectile_warnings:
 				wards.watch(warning)
 		wards.advance(self, player, player_target.hp if player_target != null else player_hp)
+	_ai_targets_valid = false
 	_tick += 1
+
+func melee_targets(team: int) -> Array[CombatTarget]:
+	if not _ai_targets_valid:
+		return living_targets(team)
+	var result: Array[CombatTarget] = _ai_targets[team]
+	return result
 
 func living_targets(team: int, include_boss := true) -> Array[CombatTarget]:
 	var targets: Array[CombatTarget] = []
@@ -1719,8 +1732,9 @@ func _refresh_rear_pressure() -> void:
 		for soldier in squad.soldiers:
 			if soldier.hp <= 0.0:
 				continue
-			soldier.close_hazard = rear_safety.threat(self, soldier.team, soldier.position, soldier.position)
-			soldier.close_action_blocked = rear_safety.threat(self, soldier.team, soldier.position, soldier.position, false, true) != Vector2.INF
+			var pressure := rear_safety.point_threats(self, soldier.team, soldier.position)
+			soldier.close_hazard = Vector2(pressure.x, pressure.y)
+			soldier.close_action_blocked = pressure.z > 0.0
 			soldier.close_goal = soldier.position
 			if soldier.close_hazard == Vector2.INF:
 				continue
