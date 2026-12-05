@@ -133,6 +133,7 @@ var _campaign_unlocks: BattleUnlocks
 
 func _ready() -> void:
 	_troop_rings.prepare()
+	combat_fx.prepare_batched_sparks()
 	_font = ThemeDB.fallback_font
 	add_child(bullets)
 	add_child(counter_feedback)
@@ -2122,10 +2123,10 @@ func _draw() -> void:
 	for wall in barriers.walls:
 		if not wall.terrain:
 			_draw_wall(wall)
-	_draw_wall_breaks()
-	combat_fx.draw_impacts(self, CombatEffects.now())
+	var view := _view_bounds()
+	_draw_wall_breaks(view)
+	combat_fx.draw_impacts(self, CombatEffects.now(), view)
 	if not stress:
-		var view := _view_bounds()
 		weapons.shell.draw(self, barriers.clock, view.grow(75.0))
 		weapons.chain_fx.draw(self, barriers.clock, view.grow(55.0))
 		damage_numbers.draw(self, _font, view.grow(45.0), CombatEffects.now())
@@ -2262,7 +2263,7 @@ func _draw_stone_wall(a: Vector2, b: Vector2) -> void:
 		draw_line(start - side * 3.8, end - side * 3.8, cap.lightened(0.16), 1.1, true)
 		draw_line(start + side * 3.0, end + side * 3.0, Color("#62605a"), 1.2, true)
 
-func _draw_wall_breaks() -> void:
+func _draw_wall_breaks(view: Rect2) -> void:
 	var now := CombatEffects.now()
 	for effect in barriers.breaks:
 		var age := now - effect.started_at
@@ -2272,7 +2273,7 @@ func _draw_wall_breaks() -> void:
 		if effect.team == 1 and not effect.curved_ward:
 			ink = ENEMY_COLOR
 		var flash := 1.0 - clampf(age / 0.11, 0.0, 1.0)
-		if flash > 0.0:
+		if flash > 0.0 and view.grow(25.0).has_point(effect.origin):
 			draw_circle(effect.origin, 5.0 + age * 80.0, Color(Color.WHITE, flash * 0.85), true, -1.0, true)
 			draw_arc(effect.origin, 8.0 + age * 140.0, 0.0, TAU, 24, Color(ink, flash), 2.0, true)
 		for index in effect.fragments.size():
@@ -2286,6 +2287,8 @@ func _draw_wall_breaks() -> void:
 			var axis := a.direction_to(b)
 			var outward := effect.origin.direction_to(center) + axis.orthogonal() * (-0.65 if index % 2 == 0 else 0.65)
 			center += outward * flight * (67.0 + (index % 4) * 14.0)
+			if not view.grow(a.distance_to(b) + 10.0).has_point(center):
+				continue
 			var spin := flight * (5.0 if index % 2 == 0 else -6.0)
 			if effect.ward_panel:
 				if index % 2 == 0:
@@ -2324,7 +2327,6 @@ func _draw_graves() -> void:
 
 func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	village.draw_graves(self)
-	var actors := _scenery_actor_points(player, fraction)
 	var view := _view_bounds().grow(30.0)
 	var lord_gate := village as LordGate
 	var depths: Array[float] = []
@@ -2332,23 +2334,23 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 		var depth: float = item[0].y
 		if depths.is_empty() or depth > depths.back():
 			depths.append(depth)
-	var slices := _collect_troop_draw_slices(fraction, depths)
+	var frame := _collect_troop_draw_slices(fraction, depths, player)
 	var slice_index := 0
 	var back := -INF
 	for item in village.scenery:
 		var front: float = item[0].y
 		if front > back:
-			_draw_village_slice(slices[slice_index], fraction, player, back, front, slice_index if lord_gate != null and lord_gate.inside else -1)
+			_draw_village_slice(frame.slices[slice_index], fraction, player, back, front, slice_index if lord_gate != null and lord_gate.inside else -1)
 			slice_index += 1
 		var bounds := lord_gate.scenery_bounds(item) if lord_gate != null else VillageA.prop_rect(item)
 		if view.intersects(bounds):
-			var opacity := village.update_prop_alpha(item, actors, get_process_delta_time())
+			var opacity := village.update_prop_alpha(item, frame.occluders, get_process_delta_time())
 			village.draw_prop(self, item, opacity)
 			battle.cover.draw_footprint(self, village.scenery_footprint(item), player, show_battle_debug, village.prop_occludes(item, player))
 		else:
 			village.prop_alpha.erase(item[0])
 		back = front
-	_draw_village_slice(slices[slice_index], fraction, player, back, INF, slice_index if lord_gate != null and lord_gate.inside else -1)
+	_draw_village_slice(frame.slices[slice_index], fraction, player, back, INF, slice_index if lord_gate != null and lord_gate.inside else -1)
 	if lord_gate != null:
 		lord_gate.draw_gate(self, _font, player, show_battle_debug)
 
@@ -2359,24 +2361,17 @@ func _draw_village_slice(troops: TroopDrawSlice, fraction: float, player: Vector
 		_draw_player(player)
 
 func _scenery_actor_points(player: Vector2, fraction: float) -> PackedVector2Array:
-	var points := PackedVector2Array([player])
-	for squad in battle.squads:
-		for unit in squad.soldiers:
-			# Include visible resurrection animations and living civilian sprites.
-			if unit.hp > 0.0 and not unit.deployment_pending and (unit.active or unit.undead or squad.role == BattalionBattle.Role.TRAVELER):
-				points.append(unit.previous.lerp(unit.position, fraction))
-	return points
+	return _collect_troop_draw_slices(fraction, [], player).occluders
 
 func _draw_forest_actors(fraction: float, player: Vector2) -> void:
-	var actors := _scenery_actor_points(player, fraction)
-	var slices := _collect_troop_draw_slices(fraction, [FOREST.TREE_DEPTH, FOREST.CART_DEPTH])
-	_draw_forest_slice(slices[0], fraction, player, -INF, FOREST.TREE_DEPTH)
-	_draw_forest_prop(_chopping_tree, actors, FOREST.TREE_DEPTH)
+	var frame := _collect_troop_draw_slices(fraction, [FOREST.TREE_DEPTH, FOREST.CART_DEPTH], player)
+	_draw_forest_slice(frame.slices[0], fraction, player, -INF, FOREST.TREE_DEPTH)
+	_draw_forest_prop(_chopping_tree, frame.occluders, FOREST.TREE_DEPTH)
 	battle.cover.draw_footprint(self, battle.cover.solid_footprints[1], player, show_battle_debug, float(_forest_prop_alpha.get(_chopping_tree, 1.0)) < 0.95)
-	_draw_forest_slice(slices[1], fraction, player, FOREST.TREE_DEPTH, FOREST.CART_DEPTH)
-	_draw_forest_prop(_trade_cart, actors, FOREST.CART_DEPTH)
+	_draw_forest_slice(frame.slices[1], fraction, player, FOREST.TREE_DEPTH, FOREST.CART_DEPTH)
+	_draw_forest_prop(_trade_cart, frame.occluders, FOREST.CART_DEPTH)
 	battle.cover.draw_footprint(self, battle.cover.solid_footprints[0], player, show_battle_debug, float(_forest_prop_alpha.get(_trade_cart, 1.0)) < 0.95)
-	_draw_forest_slice(slices[2], fraction, player, FOREST.CART_DEPTH, INF)
+	_draw_forest_slice(frame.slices[2], fraction, player, FOREST.CART_DEPTH, INF)
 
 func _draw_forest_slice(troops: TroopDrawSlice, fraction: float, player: Vector2, back: float, front: float) -> void:
 	forest.draw_party(self, battle.clock, fraction, back, front)
@@ -2422,14 +2417,21 @@ class TroopDrawSlice:
 	var healers: Array[BattalionBattle.Soldier] = []
 	var healer_points := PackedVector2Array()
 
-func _draw_battalions(fraction: float, player: Vector2) -> void:
-	var slices := _collect_troop_draw_slices(fraction, [])
-	_draw_troop_slice(slices[0], fraction, player)
-
-func _collect_troop_draw_slices(fraction: float, depths: Array[float]) -> Array[TroopDrawSlice]:
+class TroopDrawFrame:
 	var slices: Array[TroopDrawSlice] = []
+	var occluders := PackedVector2Array()
+
+func _draw_battalions(fraction: float, player: Vector2) -> void:
+	var frame := _collect_troop_draw_slices(fraction, [])
+	_draw_troop_slice(frame.slices[0], fraction, player)
+
+func _collect_troop_draw_slices(fraction: float, depths: Array[float], player := Vector2.INF) -> TroopDrawFrame:
+	var frame := TroopDrawFrame.new()
+	var gather_occluders := player.is_finite()
+	if gather_occluders:
+		frame.occluders.append(player)
 	for index in depths.size() + 1:
-		slices.append(TroopDrawSlice.new())
+		frame.slices.append(TroopDrawSlice.new())
 	var view := _view_bounds().grow(30.0)
 	var giant_view := view.grow(GiantSkeletonPose.CULL_MARGIN)
 	var giants: Array[BattalionBattle.Squad] = []
@@ -2443,13 +2445,13 @@ func _collect_troop_draw_slices(fraction: float, depths: Array[float]) -> Array[
 			if squad.role != BattalionBattle.Role.GIANT_SKELETON:
 				draw_order.append(squad)
 	for squad in draw_order:
-		if squad.role == BattalionBattle.Role.TRAVELER:
+		var traveler := squad.role == BattalionBattle.Role.TRAVELER
+		var draw_troops := not traveler and (squad.count > 0 or BattalionBattle.is_skeleton_melee(squad.role))
+		if not draw_troops and not gather_occluders:
 			continue
-		if squad.count == 0 and not BattalionBattle.is_skeleton_melee(squad.role):
-			continue
-		if squad.state == BattalionBattle.State.AIM and squad.player_aim == null:
+		if draw_troops and squad.state == BattalionBattle.State.AIM and squad.player_aim == null:
 			var aim_slice := depths.bsearch(squad.center.y + FOREST.FOOT_OFFSET, false)
-			slices[aim_slice].aim_squads.append(squad)
+			frame.slices[aim_slice].aim_squads.append(squad)
 		var draw_bounds := giant_view if squad.role == BattalionBattle.Role.GIANT_SKELETON else view
 		for soldier in squad.soldiers:
 			if soldier.deployment_pending:
@@ -2457,18 +2459,26 @@ func _collect_troop_draw_slices(fraction: float, depths: Array[float]) -> Array[
 			var point := soldier.position
 			if soldier.hp > 0.0:
 				point = soldier.previous.lerp(point, fraction)
-			elif soldier.skeleton == null or not soldier.active:
+				if gather_occluders and (soldier.active or soldier.undead or traveler):
+					frame.occluders.append(point)
+			elif soldier.skeleton == null or not soldier.active or battle.clock - soldier.last_damage_at >= SkeletonInfantry.FALL_TIME:
+				continue
+			if not draw_troops:
+				continue
+			var on_screen := draw_bounds.has_point(point)
+			var has_heal := squad.role == BattalionBattle.Role.CLERIC and TroopPose.has_heal_beam(soldier, battle.clock)
+			if not on_screen and not has_heal:
 				continue
 			var slice_index := depths.bsearch(point.y + FOREST.FOOT_OFFSET, false)
-			var layer := slices[slice_index]
+			var layer := frame.slices[slice_index]
 			# A beam can cross the viewport while its caster is off-screen.
-			if squad.role == BattalionBattle.Role.CLERIC and TroopPose.has_heal_beam(soldier, battle.clock):
+			if has_heal:
 				layer.healers.append(soldier)
 				layer.healer_points.append(point)
-			if draw_bounds.has_point(point):
+			if on_screen:
 				layer.soldiers.append(soldier)
 				layer.points.append(point)
-	return slices
+	return frame
 
 func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, depth_index := -1) -> void:
 	var now := CombatEffects.now()
@@ -2514,10 +2524,11 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 			warning_lines.append(soldier)
 		if not stress and CombatHealthView.is_visible(soldier, battle.clock):
 			health_indices.append(index)
+	var heal_view := _view_bounds() if not layer.healers.is_empty() else Rect2()
 	for index in layer.healers.size():
 		var healer := layer.healers[index]
 		var squad := battle.squads[healer.squad_index]
-		TroopPose.draw_heal(self, squad, healer, layer.healer_points[index], fraction, battle.clock, now, not stress)
+		TroopPose.draw_heal(self, squad, healer, layer.healer_points[index], fraction, battle.clock, now, not stress, heal_view)
 	for index in health_indices:
 		var soldier := layer.soldiers[index]
 		var knight := soldier.field_role == BattalionBattle.Role.KNIGHT

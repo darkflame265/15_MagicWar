@@ -67,17 +67,30 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 		_draw_soldier_ring(canvas, soldier, position, squad.role)
 	var hit := _hit_strength(soldier, now)
 	var point := _hit_position(soldier, position, hit)
-	var ink := color.lerp(Color.WHITE, hit * 0.84)
 	if clock < soldier.stun_until:
 		BattleSpells.draw_stun(canvas, point, clock)
+	if soldier.pursuit_assigned:
+		var marker := point + Vector2(0.0, 25.0)
+		canvas.draw_line(marker - Vector2(5.0, 0.0), marker + Vector2(5.0, 0.0), Color("#ffc577"), 2.5)
+	match squad.role:
+		BattalionBattle.Role.GIANT_SKELETON:
+			GiantSkeletonPose.draw(canvas, soldier, point, clock, hit)
+		BattalionBattle.Role.SKELETON:
+			SkeletonPose.draw(canvas, soldier, point, clock, hit)
+		_:
+			_draw_formation_body(canvas, squad, soldier, point, color, clock, hit, miniatures)
+	if clock - soldier.cleric_heal_at < 0.48:
+		_draw_heal_burst(canvas, point, clock - soldier.cleric_heal_at)
+	soldier.support.draw_on(canvas, point, 20.0 if miniatures else 17.0, clock)
+
+static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier,
+		point: Vector2, color: Color, clock: float, hit: float, miniatures: bool) -> void:
+	var ink := color.lerp(Color.WHITE, hit * 0.84)
 	var powered := soldier.support.attack_multiplier(clock) > 1.0
 	var power_color: Color = SupportStatus.COLORS[SupportStatus.Skill.POWER]
 	var facing := squad.facing
 	if soldier.pursuit_heading != Vector2.ZERO and squad.role != BattalionBattle.Role.KNIGHT and squad.role != BattalionBattle.Role.SENTRY:
 		facing = soldier.pursuit_heading
-	if soldier.pursuit_assigned:
-		var marker := point + Vector2(0.0, 25.0)
-		canvas.draw_line(marker - Vector2(5.0, 0.0), marker + Vector2(5.0, 0.0), Color("#ffc577"), 2.5)
 	var glance := 0.0
 	if squad.state == BattalionBattle.State.WATCH:
 		var phase := clock * 0.93 + soldier.formation_index * 1.17 + soldier.squad_index * 0.81
@@ -96,10 +109,6 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 	if locked == Vector2.ZERO:
 		locked = facing
 	match squad.role:
-		BattalionBattle.Role.GIANT_SKELETON:
-			GiantSkeletonPose.draw(canvas, soldier, point, clock, hit)
-		BattalionBattle.Role.SKELETON:
-			SkeletonPose.draw(canvas, soldier, point, clock, hit)
 		BattalionBattle.Role.SHIELD:
 			var front := soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else facing.rotated(-glance)
 			if miniatures:
@@ -182,9 +191,6 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 		BattalionBattle.Role.SENTRY:
 			squad.sentry.draw(canvas, point, facing, ink)
 
-	if clock - soldier.cleric_heal_at < 0.48:
-		_draw_heal_burst(canvas, point, clock - soldier.cleric_heal_at)
-	soldier.support.draw_on(canvas, point, 20.0 if miniatures else 17.0, clock)
 
 static func draw_undead_rise(canvas: CanvasItem, role: int, point: Vector2, facing: Vector2, progress: float) -> void:
 	ResurrectionFx.draw_rise(canvas, point, progress)
@@ -473,19 +479,21 @@ static func has_heal_beam(healer: BattalionBattle.Soldier, clock: float) -> bool
 		and healer.heal_reconnect_until < 0.0 and healer.heal_patient != null and healer.heal_patient.hp > 0.0)
 
 static func draw_heal(canvas: CanvasItem, squad: BattalionBattle.Squad, healer: BattalionBattle.Soldier,
-		position: Vector2, fraction: float, clock: float, now: float, miniatures: bool) -> void:
+		position: Vector2, fraction: float, clock: float, now: float, miniatures: bool, view := Rect2()) -> void:
 	var from: Vector2
 	if miniatures and healer.team == 1:
 		var hit := _hit_strength(healer, now)
 		from = _royal_cleric_staff(squad, healer, _hit_position(healer, position, hit), clock, hit)
 	else:
 		from = cleric_staff(position, squad, healer)
-	_draw_heal_beam(canvas, healer, healer.heal_patient, from, fraction, clock)
+	_draw_heal_beam(canvas, healer, healer.heal_patient, from, fraction, clock, view)
 
 static func _draw_heal_beam(canvas: CanvasItem, healer: BattalionBattle.Soldier, patient: CombatTarget,
-		from: Vector2, fraction: float, clock: float) -> void:
+		from: Vector2, fraction: float, clock: float, view: Rect2) -> void:
 	var troop := patient as BattalionBattle.Soldier
 	var to := troop.previous.lerp(troop.position, fraction) if troop != null else patient.position
+	if view.has_area() and not view.intersects(Rect2(from, Vector2.ZERO).expand(to).grow(20.0), true):
+		return
 	var gold := Color("#ffdd8e")
 	var flow := (clock - healer.heal_at) * 2.2
 	canvas.draw_line(from, to, Color(gold, 0.28), 6, true)

@@ -11,6 +11,8 @@ const ALLY := 6
 const PLAYER_SHIELD := 10
 const POOL_SIZE := 160
 const REGULAR_SLOTS := 112
+const SPARK_STRIDE := 12
+const SPARK_FEATHER := 1.0
 const TRAIL_SIZE := 15
 const BEAM_FLASH_SLOTS := 24
 const BEAM_FLASH_LIFE := 0.14
@@ -51,6 +53,9 @@ var _last_guard_at := -10.0
 var _last_guard_point := Vector2.ZERO
 var _last_wall_at := -10.0
 var _last_wall_point := Vector2.ZERO
+var _spark_mesh: MultiMesh
+var _spark_texture: Texture2D
+var _spark_buffer := PackedFloat32Array()
 var _regular_head := 0
 var _priority_head := REGULAR_SLOTS
 var _rng := RandomNumberGenerator.new()
@@ -248,17 +253,71 @@ func _burst(point: Vector2, axis: Vector2, time: float, amount: int, ink: Color,
 		spark.ink = ink
 		spark.width = _rng.randf_range(2.5, 4.8) if priority else _rng.randf_range(1.4, 2.6)
 
-func draw_impacts(canvas: CanvasItem, time: float) -> void:
+func prepare_batched_sparks() -> void:
+	if _spark_mesh != null:
+		return
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	_spark_mesh = MultiMesh.new()
+	_spark_mesh.transform_format = MultiMesh.TRANSFORM_2D
+	_spark_mesh.use_colors = true
+	_spark_mesh.mesh = quad
+	_spark_mesh.instance_count = POOL_SIZE
+	_spark_buffer.resize(POOL_SIZE * SPARK_STRIDE)
+	var image := Image.create_empty(24, 24, false, Image.FORMAT_RGBA8)
+	for y in 24:
+		for x in 24:
+			var edge := minf(minf(x + 0.5, 23.5 - x), minf(y + 0.5, 23.5 - y))
+			image.set_pixel(x, y, Color(Color.WHITE, clampf(edge / 4.0, 0.0, 1.0)))
+	_spark_texture = ImageTexture.create_from_image(image)
+
+func _draw_sparks(canvas: CanvasItem, time: float, view: Rect2) -> void:
+	var cull := view.has_area()
+	var spark_view := view.grow(3.5)
+	var count := 0
+	var batch := _spark_mesh != null
 	for spark in sparks:
 		var age := time - spark.time
 		if age >= spark.life:
 			continue
 		var fade := 1.0 - age / spark.life
 		var position := spark.point + spark.velocity * age * (0.6 + fade * 0.4)
-		canvas.draw_line(position, position - spark.velocity * (0.018 + fade * 0.015), Color(spark.ink, fade), spark.width, true)
+		var tail := position - spark.velocity * (0.018 + fade * 0.015)
+		if cull and not spark_view.intersects(Rect2(position, Vector2.ZERO).expand(tail), true):
+			continue
+		var color := Color(spark.ink, fade)
+		if not batch:
+			canvas.draw_line(position, tail, color, spark.width, true)
+			continue
+		var offset := count * SPARK_STRIDE
+		var axis := tail.direction_to(position)
+		var side := axis.orthogonal() * (spark.width + SPARK_FEATHER * 2.0)
+		var span := position - tail + axis * SPARK_FEATHER * 2.0
+		var center := (position + tail) * 0.5
+		_spark_buffer[offset] = span.x
+		_spark_buffer[offset + 1] = side.x
+		_spark_buffer[offset + 3] = center.x
+		_spark_buffer[offset + 4] = span.y
+		_spark_buffer[offset + 5] = side.y
+		_spark_buffer[offset + 7] = center.y
+		_spark_buffer[offset + 8] = color.r
+		_spark_buffer[offset + 9] = color.g
+		_spark_buffer[offset + 10] = color.b
+		_spark_buffer[offset + 11] = color.a
+		count += 1
+	if count > 0:
+		_spark_mesh.buffer = _spark_buffer
+		_spark_mesh.visible_instance_count = count
+		canvas.draw_multimesh(_spark_mesh, _spark_texture)
+
+func draw_impacts(canvas: CanvasItem, time: float, view := Rect2()) -> void:
+	_draw_sparks(canvas, time, view)
+	var cull := view.has_area()
 	for flash in _beam_flashes:
 		var elapsed := time - flash.time
 		if elapsed < 0.0 or elapsed >= BEAM_FLASH_LIFE:
+			continue
+		if cull and not view.grow(maxf(24.0, flash.size * 1.3 + 4.0)).has_point(flash.point):
 			continue
 		if flash.target_id != 0:
 			if elapsed >= BEAM_FINISH_DELAY and elapsed < BEAM_FINISH_LIFE:
@@ -279,10 +338,10 @@ func draw_impacts(canvas: CanvasItem, time: float) -> void:
 			canvas.draw_line(flash.point - side, flash.point + side, Color(flash.ink, fade * 0.85), 2.1, true)
 			canvas.draw_line(flash.point - side * 0.42, flash.point + side * 0.42, spark_ink, 2.5, true)
 	var guard_age := time - _last_guard_at
-	if guard_age < 0.11:
+	if guard_age < 0.11 and (not cull or view.grow(8.0).has_point(_last_guard_point)):
 		var fade := 1.0 - guard_age / 0.11
 		canvas.draw_circle(_last_guard_point, 4.0 + fade * 3.0, Color(0.85, 1.0, 0.96, fade), true, -1.0, true)
 	var age := time - counter_at
-	if age < 0.19:
+	if age < 0.19 and (not cull or view.grow(58.0).has_point(counter_point)):
 		var fade := 1.0 - age / 0.19
 		canvas.draw_arc(counter_point, lerpf(56.0, 10.0, fade), 0, TAU, 27, Color(0.94, 0.78, 1.0, fade), 3.0, true)
