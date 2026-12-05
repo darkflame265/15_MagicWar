@@ -192,8 +192,9 @@ static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squa
 			squad.sentry.draw(canvas, point, facing, ink)
 
 
-static func draw_undead_rise(canvas: CanvasItem, role: int, point: Vector2, facing: Vector2, progress: float) -> void:
-	ResurrectionFx.draw_rise(canvas, point, progress)
+static func draw_undead_rise(canvas: CanvasItem, role: int, point: Vector2, facing: Vector2, progress: float, draw_fx := true) -> void:
+	if draw_fx:
+		ResurrectionFx.draw_rise(canvas, point, progress)
 	var atlas: Texture2D
 	match role:
 		BattalionBattle.Role.SHIELD:

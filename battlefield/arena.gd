@@ -134,6 +134,7 @@ var _campaign_unlocks: BattleUnlocks
 func _ready() -> void:
 	_troop_rings.prepare()
 	combat_fx.prepare_batched_sparks()
+	ResurrectionFx.prepare_batches()
 	_font = ThemeDB.fallback_font
 	add_child(bullets)
 	add_child(counter_feedback)
@@ -2055,6 +2056,7 @@ func _draw_navigation_debug(soldier: BattalionBattle.Soldier, center: Vector2) -
 	draw_string(_font, center + Vector2(22.0, -23.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, route_color)
 
 func _draw() -> void:
+	spells.resurrection_fx.begin_draw()
 	var fraction := _render_fraction()
 	var player := old_player.lerp(bodies[0], fraction)
 	_draw_field()
@@ -2416,6 +2418,8 @@ class TroopDrawSlice:
 	var aim_squads: Array[BattalionBattle.Squad] = []
 	var healers: Array[BattalionBattle.Soldier] = []
 	var healer_points := PackedVector2Array()
+	var rise_markers := PackedVector3Array()
+	var visible_risers := 0
 
 class TroopDrawFrame:
 	var slices: Array[TroopDrawSlice] = []
@@ -2428,6 +2432,7 @@ func _draw_battalions(fraction: float, player: Vector2) -> void:
 func _collect_troop_draw_slices(fraction: float, depths: Array[float], player := Vector2.INF) -> TroopDrawFrame:
 	var frame := TroopDrawFrame.new()
 	var gather_occluders := player.is_finite()
+	var visible_risers := 0
 	if gather_occluders:
 		frame.occluders.append(player)
 	for index in depths.size() + 1:
@@ -2478,6 +2483,13 @@ func _collect_troop_draw_slices(fraction: float, depths: Array[float], player :=
 			if on_screen:
 				layer.soldiers.append(soldier)
 				layer.points.append(point)
+				if soldier.hp > 0.0 and not soldier.active and soldier.undead:
+					var progress := clampf(1.0 - (soldier.rise_until - battle.clock) / SkeletonInfantry.RISE_TIME, 0.0, 1.0)
+					layer.rise_markers.append(Vector3(point.x, point.y, progress))
+					visible_risers += 1
+	if visible_risers > 0:
+		for layer in frame.slices:
+			layer.visible_risers = visible_risers
 	return frame
 
 func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, depth_index := -1) -> void:
@@ -2490,6 +2502,8 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 	var batch_rings := depth_index >= 0 and not stress and use_batched_troop_rings
 	if batch_rings:
 		_troop_rings.draw(self, depth_index, layer.soldiers, layer.points)
+	if not layer.rise_markers.is_empty():
+		spells.resurrection_fx.draw_rise_layer(self, layer.rise_markers, layer.visible_risers, player)
 	for index in layer.soldiers.size():
 		var soldier := layer.soldiers[index]
 		var point := layer.points[index]
@@ -2504,12 +2518,12 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 			continue
 		if not soldier.active and soldier.undead:
 			if giant:
-				GiantSkeletonPose.draw_rise(self, soldier, point, battle.clock)
+				GiantSkeletonPose.draw_rise(self, soldier, point, battle.clock, false)
 			elif soldier.skeleton != null:
-				SkeletonPose.draw_rise(self, soldier, point, battle.clock)
+				SkeletonPose.draw_rise(self, soldier, point, battle.clock, false)
 			else:
 				var progress := clampf(1.0 - (soldier.rise_until - battle.clock) / SkeletonInfantry.RISE_TIME, 0.0, 1.0)
-				TroopPose.draw_undead_rise(self, squad.role, point, squad.facing, progress)
+				TroopPose.draw_undead_rise(self, squad.role, point, squad.facing, progress, false)
 			continue
 		if squad.team == 0 and player_shield.protects(player, point):
 			PlayerShield.draw_protected(self, point)

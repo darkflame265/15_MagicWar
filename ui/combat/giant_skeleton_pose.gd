@@ -66,9 +66,10 @@ static func draw_death(canvas: CanvasItem, soldier: BattalionBattle.Soldier, age
 		var start := soldier.position + axis * (10.0 + 19.0 * fall) - Vector2(0, sin(progress * PI) * 9.0)
 		canvas.draw_line(start, start + axis.orthogonal() * (5.0 - 2.0 * fall), Color("#e3c692", 1.0 - progress), 1.8, true)
 
-static func draw_rise(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float) -> void:
+static func draw_rise(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, draw_fx := true) -> void:
 	var progress := clampf(1.0 - (soldier.rise_until - clock) / SkeletonInfantry.RISE_TIME, 0.0, 1.0)
-	ResurrectionFx.draw_rise(canvas, point, progress)
+	if draw_fx:
+		ResurrectionFx.draw_rise(canvas, point, progress)
 	var expansion := ease(progress, 0.48)
 	_draw_cell(canvas, soldier.skeleton.facing, point + Vector2(0, FOOT_OFFSET), 0.0,
 		Vector2(1, lerpf(0.3, 1.0, expansion)), Color(1, 1, 1, expansion), Pose.IDLE)

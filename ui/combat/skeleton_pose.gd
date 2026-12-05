@@ -73,12 +73,13 @@ static func draw_grave(canvas: CanvasItem, point: Vector2, highlighted: bool) ->
 		canvas.draw_colored_polygon(PackedVector2Array([notch + Vector2(0, -2.5), notch + Vector2(2.5, 0),
 			notch + Vector2(0, 2.5), notch + Vector2(-2.5, 0)]), ResurrectionFx.JADE)
 
-static func draw_rise(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float) -> void:
+static func draw_rise(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, draw_fx := true) -> void:
 	var duration := SkeletonInfantry.RISE_TIME
 	var progress := clampf(1.0 - (soldier.rise_until - clock) / duration, 0.0, 1.0)
 	var stage := mini(int(progress * 3.0), 2)
 	var pose := (Pose.RISE_HANDS + stage) as Pose
-	ResurrectionFx.draw_rise(canvas, point, progress)
+	if draw_fx:
+		ResurrectionFx.draw_rise(canvas, point, progress)
 	_draw_cell(canvas, soldier.skeleton.facing, pose, point, 0.0, Vector2.ONE, Color.WHITE)
 
 static func _draw_cell(canvas: CanvasItem, facing: Vector2, pose: Pose, point: Vector2, rotation: float, scale: Vector2, color: Color) -> void:
