@@ -1,4 +1,5 @@
 #include "legion_movement.hpp"
+#include "legion_sprite_buffer.hpp"
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -757,6 +758,7 @@ void initialize_magicwar(ModuleInitializationLevel level) {
 	if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
 		GDREGISTER_CLASS(BulletSimulation);
 		GDREGISTER_CLASS(LegionMovement);
+		GDREGISTER_CLASS(LegionSpriteBuffer);
 	}
 }
 
