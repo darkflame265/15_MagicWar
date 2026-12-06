@@ -40,6 +40,7 @@ constexpr int boss_rain = 24;
 constexpr int boss_orb = 25;
 constexpr int boss_crystal = 26;
 constexpr int boss_blade = 27;
+constexpr int boss_sanctuary = 28;
 
 bool is_arcane_shell(int kind) {
 	return kind >= arcane_shell && kind < arcane_shell_end;
@@ -425,7 +426,7 @@ public:
 			const Vector2 low = bullet.previous.min(bullet.position) - Vector2(reach, reach);
 			const Vector2 high = bullet.previous.max(bullet.position) + Vector2(reach, reach);
 			float body_time = infinity;
-			const bool boss_piercing = bullet.team == 1 && bullet.kind >= boss_rain && bullet.kind <= boss_blade && mixed_teams && body_keys != nullptr;
+			const bool boss_piercing = bullet.team == 1 && bullet.kind >= boss_rain && bullet.kind <= boss_sanctuary && mixed_teams && body_keys != nullptr;
 			const auto try_body = [&](int target) {
 				if (bullet.excluded_body != 0 && body_keys != nullptr && body_keys[target] == bullet.excluded_body) {
 					return;
@@ -474,7 +475,7 @@ public:
 			bullet.stop_time = body_time == infinity ? infinity : body_time * duration;
 			for (int wall_index = 0; wall_index < static_cast<int>(walls.size()); ++wall_index) {
 				const Wall &wall = walls[wall_index];
-				if (wall.team == bullet.team) {
+				if (wall.team == bullet.team || (bullet.team == 1 && bullet.kind == boss_sanctuary && wall.team == -1)) {
 					continue;
 				}
 				const float width = wall_half_width + bullet_radius;
@@ -532,7 +533,7 @@ public:
 					const int64_t key = body_keys[target];
 					if (std::find(bullet.pierced_bodies.begin(), bullet.pierced_bodies.end(), key) == bullet.pierced_bodies.end()) {
 						bullet.pierced_bodies.push_back(key);
-						pierced_damage[target] += bullet.damage * (bullet.kind == boss_blade ? 2.0f : 1.0f);
+						pierced_damage[target] += bullet.damage;
 						if (collect_impacts) record_impact(body_positions[target], bullet.velocity.normalized(), 0, target);
 					}
 				}
@@ -626,7 +627,7 @@ public:
 					}
 				}
 				if (damage > 0.0f) army_participation |= bullet.army_contribution;
-				values[bullet.target] += damage * (bullet.team == 1 && bullet.kind == boss_blade && bullet.target > 0 && mixed_teams && unit_data[bullet.target].x == 0.0f ? 2.0f : 1.0f);
+				values[bullet.target] += damage;
 				if (collect_impacts) {
 					if (bullet.player_owned) player_values[bullet.target] += damage;
 					const Vector2 center = body_positions[bullet.target];
@@ -777,11 +778,12 @@ public:
 			const Vector2 axis = (streak || arcane || shell || blade) ? bullets[i].velocity.normalized() : Vector2(1, 0);
 			const float length = blade ? 4.6f : shell ? 3.0f + 0.44f * shell_rank : (arcane ? 2.65f : (streak ? 1.8f : size));
 			const float width = blade ? 3.1f : shell ? 1.72f + 0.39f * shell_rank : (arcane ? 1.02f : (streak ? 0.38f : size));
-			const bool boss_bullet = !friendly && kind >= boss_rain && kind <= boss_crystal;
-			const float atlas_tile = boss_bullet ? (kind == boss_crystal ? 7.0f : 6.0f) : (shell ? 2.0f + shell_rank : (arcane ? 1.0f : 0.0f));
+			const bool crystal = kind == boss_crystal || kind == boss_sanctuary;
+			const bool boss_bullet = !friendly && ((kind >= boss_rain && kind <= boss_crystal) || kind == boss_sanctuary);
+			const float atlas_tile = boss_bullet ? (crystal ? 7.0f : 6.0f) : (shell ? 2.0f + shell_rank : (arcane ? 1.0f : 0.0f));
 			const float values[stride] = {axis.x * length, -axis.y * width, 0, point.x, axis.y * length, axis.x * width, 0, point.y,
-				boss_bullet ? (kind == boss_crystal ? 0.24f : (kind == boss_rain ? 0.76f : 1.0f)) : (shell ? 1.0f : (arcane ? 0.94f : (kind == 4 ? 1.0f : red))),
-				boss_bullet ? (kind == boss_crystal ? 0.78f : 0.26f) : (shell ? 1.0f : (arcane ? 0.82f : (kind == 1 ? 0.50f : 0.85f))),
+				boss_bullet ? (crystal ? 0.24f : (kind == boss_rain ? 0.76f : 1.0f)) : (shell ? 1.0f : (arcane ? 0.94f : (kind == 4 ? 1.0f : red))),
+				boss_bullet ? (crystal ? 0.78f : 0.26f) : (shell ? 1.0f : (arcane ? 0.82f : (kind == 1 ? 0.50f : 0.85f))),
 				boss_bullet ? (kind == boss_orb ? 0.48f : 1.0f) : (shell ? 1.0f : (kind == 4 ? 0.18f : blue)), blade ? 0.0625f : 1.0f - atlas_tile * 0.125f};
 			std::copy_n(values, stride, out);
 			std::copy_n(values, stride, old);
