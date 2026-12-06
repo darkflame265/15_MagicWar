@@ -36,6 +36,10 @@ constexpr int arcane_chain_bolt = 7;
 constexpr int arcane_shell = 11;
 constexpr int arcane_shell_relay = 19;
 constexpr int arcane_shell_end = 23;
+constexpr int boss_rain = 24;
+constexpr int boss_orb = 25;
+constexpr int boss_crystal = 26;
+constexpr int boss_blade = 27;
 
 bool is_arcane_shell(int kind) {
 	return kind >= arcane_shell && kind < arcane_shell_end;
@@ -58,7 +62,9 @@ struct Bullet {
 	int army_contribution = 0;
 	int target = -1;
 	float hit_fraction = 0.0f;
+	float stop_time = infinity;
 	bool blocked = false;
+	std::vector<int64_t> pierced_bodies;
 };
 
 float range_limited_duration(const Bullet &bullet, float duration) {
@@ -419,6 +425,7 @@ public:
 			const Vector2 low = bullet.previous.min(bullet.position) - Vector2(reach, reach);
 			const Vector2 high = bullet.previous.max(bullet.position) + Vector2(reach, reach);
 			float body_time = infinity;
+			const bool boss_piercing = bullet.team == 1 && bullet.kind >= boss_rain && bullet.kind <= boss_blade && mixed_teams && body_keys != nullptr;
 			const auto try_body = [&](int target) {
 				if (bullet.excluded_body != 0 && body_keys != nullptr && body_keys[target] == bullet.excluded_body) {
 					return;
@@ -433,6 +440,16 @@ public:
 					hit = std::min(hit, shield_contact(bullet.previous, bullet.position, center, facing));
 				}
 
+				if (boss_piercing && target > 0 && unit_data[target].x == 0.0f) {
+					const Vector2 facing(unit_data[target].y, unit_data[target].z);
+					const bool guarded = unit_data[target].w > 0.0f && -bullet.velocity.normalized().dot(facing) > 0.58f;
+					if (!guarded) {
+						if (hit < infinity && std::find(bullet.pierced_bodies.begin(), bullet.pierced_bodies.end(), body_keys[target]) == bullet.pierced_bodies.end()) {
+							contacts.push_back({hit * duration, i, -2, target});
+						}
+						return;
+					}
+				}
 				if (hit < body_time) {
 					body_time = hit;
 					bullet.target = target;
@@ -454,6 +471,7 @@ public:
 					}
 				}
 			}
+			bullet.stop_time = body_time == infinity ? infinity : body_time * duration;
 			for (int wall_index = 0; wall_index < static_cast<int>(walls.size()); ++wall_index) {
 				const Wall &wall = walls[wall_index];
 				if (wall.team == bullet.team) {
@@ -482,8 +500,11 @@ public:
 			if (has_shield && bullet.team != 0) {
 				const Vector2 relative_start = bullet.previous - shield_start;
 				const Vector2 relative_travel = travel - shield_motion * (delta > 0.0f ? duration / delta : 0.0f);
-				// A bullet that is already inside can leave the shield or hit an occupant.
-				if (relative_start.length_squared() >= shield_radius * shield_radius && relative_start.dot(relative_travel) < 0.0f) {
+				// Filled shield: existing and newly spawned interior hostile shots
+				// are contacts at time zero, before occupant damage is resolved.
+				if (relative_start.length_squared() <= shield_radius * shield_radius) {
+					contacts.push_back({0.0f, i, shield_index, -1});
+				} else if (relative_start.dot(relative_travel) < 0.0f) {
 					const float hit = circle_contact(relative_start, relative_travel, Vector2(), shield_radius);
 					if (hit < infinity && hit <= body_time + 1e-6f) {
 						contacts.push_back({hit * duration, i, shield_index, -1});
@@ -498,11 +519,25 @@ public:
 			if (a.bullet != b.bullet) {
 				return bullets[a.bullet].serial < bullets[b.bullet].serial;
 			}
+			if ((a.wall == -2) != (b.wall == -2)) return b.wall == -2;
 			return a.wall < b.wall;
 		});
 		float friendly_absorbed = 0;
+		std::vector<float> pierced_damage(bodies.size(), 0.0f);
 		for (const Contact &contact : contacts) {
 			Bullet &bullet = bullets[contact.bullet];
+			if (contact.wall == -2) {
+				if (!bullet.blocked && contact.time <= bullet.stop_time + 1e-6f) {
+					const int target = contact.segment;
+					const int64_t key = body_keys[target];
+					if (std::find(bullet.pierced_bodies.begin(), bullet.pierced_bodies.end(), key) == bullet.pierced_bodies.end()) {
+						bullet.pierced_bodies.push_back(key);
+						pierced_damage[target] += bullet.damage * (bullet.kind == boss_blade ? 2.0f : 1.0f);
+						if (collect_impacts) record_impact(body_positions[target], bullet.velocity.normalized(), 0, target);
+					}
+				}
+				continue;
+			}
 			if (contact.wall == shield_index) {
 				if (bullet.blocked || shield_mana <= 0.0f) {
 					continue;
@@ -516,8 +551,13 @@ public:
 				bullet.blocked = true;
 				if (collect_impacts) {
 					const Vector2 center = shield_start + shield_motion * (delta > 0.0f ? contact.time / delta : 0.0f);
-					const Vector2 outward = (bullet.previous + bullet.velocity * contact.time - center).normalized();
-					record_impact(center + outward * shield.x, outward, player_shield_impact, -1);
+					const Vector2 projectile = bullet.previous + bullet.velocity * contact.time;
+					Vector2 outward = (projectile - center).normalized();
+					if (outward.length_squared() < 1e-6f) {
+						outward = bullet.velocity.length_squared() > 1e-6f ? -bullet.velocity.normalized() : Vector2(0, -1);
+					}
+					const bool interior = contact.time == 0.0f && projectile.distance_squared_to(center) < shield.x * shield.x;
+					record_impact(interior ? projectile : center + outward * shield.x, outward, player_shield_impact, interior ? -2 : -1);
 				}
 				continue;
 			}
@@ -549,6 +589,7 @@ public:
 		result.resize(shield_result + (has_shield ? 2 : 1));
 		float *values = result.ptrw();
 		std::fill_n(values, hit_count, 0.0f);
+		if (mixed_teams) for (int i = 0; i < hit_count; ++i) values[i] += pierced_damage[i];
 		if (has_shield) {
 			values[shield_result] = shield_mana;
 		}
@@ -585,7 +626,7 @@ public:
 					}
 				}
 				if (damage > 0.0f) army_participation |= bullet.army_contribution;
-				values[bullet.target] += damage;
+				values[bullet.target] += damage * (bullet.team == 1 && bullet.kind == boss_blade && bullet.target > 0 && mixed_teams && unit_data[bullet.target].x == 0.0f ? 2.0f : 1.0f);
 				if (collect_impacts) {
 					if (bullet.player_owned) player_values[bullet.target] += damage;
 					const Vector2 center = body_positions[bullet.target];
@@ -732,14 +773,16 @@ public:
 			const bool streak = kind == 3 || kind == 4;
 			const bool shell = is_arcane_shell(kind);
 			const float shell_rank = shell ? static_cast<float>((kind - arcane_shell) % 4) : 0.0f;
-			const Vector2 axis = (streak || arcane || shell) ? bullets[i].velocity.normalized() : Vector2(1, 0);
-			const float length = shell ? 3.0f + 0.44f * shell_rank : (arcane ? 2.65f : (streak ? 1.8f : size));
-			const float width = shell ? 1.72f + 0.39f * shell_rank : (arcane ? 1.02f : (streak ? 0.38f : size));
-			const float atlas_tile = shell ? 2.0f + shell_rank : (arcane ? 1.0f : 0.0f);
+			const bool blade = !friendly && kind == boss_blade;
+			const Vector2 axis = (streak || arcane || shell || blade) ? bullets[i].velocity.normalized() : Vector2(1, 0);
+			const float length = blade ? 4.6f : shell ? 3.0f + 0.44f * shell_rank : (arcane ? 2.65f : (streak ? 1.8f : size));
+			const float width = blade ? 3.1f : shell ? 1.72f + 0.39f * shell_rank : (arcane ? 1.02f : (streak ? 0.38f : size));
+			const bool boss_bullet = !friendly && kind >= boss_rain && kind <= boss_crystal;
+			const float atlas_tile = boss_bullet ? (kind == boss_crystal ? 7.0f : 6.0f) : (shell ? 2.0f + shell_rank : (arcane ? 1.0f : 0.0f));
 			const float values[stride] = {axis.x * length, -axis.y * width, 0, point.x, axis.y * length, axis.x * width, 0, point.y,
-				shell ? 1.0f : (arcane ? 0.94f : (kind == 4 ? 1.0f : red)),
-				shell ? 1.0f : (arcane ? 0.82f : (kind == 1 ? 0.50f : 0.85f)),
-				shell ? 1.0f : (kind == 4 ? 0.18f : blue), 1.0f - atlas_tile * 0.125f};
+				boss_bullet ? (kind == boss_crystal ? 0.24f : (kind == boss_rain ? 0.76f : 1.0f)) : (shell ? 1.0f : (arcane ? 0.94f : (kind == 4 ? 1.0f : red))),
+				boss_bullet ? (kind == boss_crystal ? 0.78f : 0.26f) : (shell ? 1.0f : (arcane ? 0.82f : (kind == 1 ? 0.50f : 0.85f))),
+				boss_bullet ? (kind == boss_orb ? 0.48f : 1.0f) : (shell ? 1.0f : (kind == 4 ? 0.18f : blue)), blade ? 0.0625f : 1.0f - atlas_tile * 0.125f};
 			std::copy_n(values, stride, out);
 			std::copy_n(values, stride, old);
 			old[3] = before.x;
