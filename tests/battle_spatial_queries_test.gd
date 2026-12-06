@@ -11,8 +11,23 @@ func _run() -> void:
 	_check_pressure(battle)
 	_check_ward(battle)
 	_check_terrain(battle.cover)
+	_check_personal_plan_phases()
 	print("BATTLE SPATIAL QUERIES FAILURES: ", failures)
 	quit(failures)
+
+func _check_personal_plan_phases() -> void:
+	const REVIEW_FROM := 8.0
+	var deadlines := PackedFloat32Array()
+	var valid := true
+	for group in BattalionBattle.STEERING_GROUPS:
+		var due := IndividualCombat._next_plan_time(REVIEW_FROM, group)
+		deadlines.append(due)
+		valid = valid and due > REVIEW_FROM and is_equal_approx(
+			IndividualCombat._next_plan_time(due, group) - due, IndividualCombat.PLAN_INTERVAL)
+	deadlines.sort()
+	for index in range(1, deadlines.size()):
+		valid = valid and deadlines[index] - deadlines[index - 1] > 1.0 / 120.0
+	_check(valid, "simultaneous AI reviews spread across ticks and keep their periodic interval")
 
 func _check_pressure(battle: BattalionBattle) -> void:
 	var safety := RearSafety.new()

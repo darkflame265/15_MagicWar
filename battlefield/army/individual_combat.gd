@@ -2,6 +2,7 @@ class_name IndividualCombat
 extends RefCounted
 
 const PLAN_INTERVAL := 0.22
+const PLAN_PHASE_STEP := 0.025
 const NEIGHBOR_REACH := 135.0
 const FORMATION_SPACING := 49.0
 const CHASE_SPEED := 238.0
@@ -66,8 +67,8 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 			battle.grave_priests.cancel(unit)
 		return
 	var target := unit.personal_target.get_ref() as CombatTarget if unit.personal_target != null else null
-	if battle.clock >= unit.personal_plan_at or (target != null and not target.can_be_targeted_by(unit.team)):
-		unit.personal_plan_at = battle.clock + PLAN_INTERVAL
+	if battle.clock >= unit.personal_plan_at or (unit.personal_target != null and (target == null or not target.can_be_targeted_by(unit.team))):
+		unit.personal_plan_at = _next_plan_time(battle.clock, unit.steering_group)
 		target = _choose_target(battle, unit)
 		unit.personal_target = weakref(target) if target != null else null
 		unit.personal_goal = _plan_position(battle, unit, target)
@@ -178,6 +179,13 @@ func _choose_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> C
 			best = enemy
 			best_score = score
 	return best
+
+# Align periodic reviews to each soldier's phase, even after a shared event
+# made several units replan together. Losing a target still triggers an immediate review.
+static func _next_plan_time(now: float, group: int) -> float:
+	var phase := group * PLAN_PHASE_STEP
+	var cycle := roundf((now + PLAN_INTERVAL - phase) / PLAN_INTERVAL)
+	return phase + cycle * PLAN_INTERVAL
 
 func _plan_position(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget) -> Vector2:
 	if target == null:

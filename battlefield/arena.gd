@@ -2342,7 +2342,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	for item in village.scenery:
 		var front: float = item[0].y
 		if front > back:
-			_draw_village_slice(frame.slices[slice_index], fraction, player, back, front, slice_index if lord_gate != null and lord_gate.inside else -1)
+			_draw_village_slice(frame.slices[slice_index], fraction, player, back, front, slice_index)
 			slice_index += 1
 		var bounds := lord_gate.scenery_bounds(item) if lord_gate != null else VillageA.prop_rect(item)
 		if view.intersects(bounds):
@@ -2352,7 +2352,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 		else:
 			village.prop_alpha.erase(item[0])
 		back = front
-	_draw_village_slice(frame.slices[slice_index], fraction, player, back, INF, slice_index if lord_gate != null and lord_gate.inside else -1)
+	_draw_village_slice(frame.slices[slice_index], fraction, player, back, INF, slice_index)
 	if lord_gate != null:
 		lord_gate.draw_gate(self, _font, player, show_battle_debug)
 
@@ -2367,17 +2367,17 @@ func _scenery_actor_points(player: Vector2, fraction: float) -> PackedVector2Arr
 
 func _draw_forest_actors(fraction: float, player: Vector2) -> void:
 	var frame := _collect_troop_draw_slices(fraction, [FOREST.TREE_DEPTH, FOREST.CART_DEPTH], player)
-	_draw_forest_slice(frame.slices[0], fraction, player, -INF, FOREST.TREE_DEPTH)
+	_draw_forest_slice(frame.slices[0], fraction, player, -INF, FOREST.TREE_DEPTH, 0)
 	_draw_forest_prop(_chopping_tree, frame.occluders, FOREST.TREE_DEPTH)
 	battle.cover.draw_footprint(self, battle.cover.solid_footprints[1], player, show_battle_debug, float(_forest_prop_alpha.get(_chopping_tree, 1.0)) < 0.95)
-	_draw_forest_slice(frame.slices[1], fraction, player, FOREST.TREE_DEPTH, FOREST.CART_DEPTH)
+	_draw_forest_slice(frame.slices[1], fraction, player, FOREST.TREE_DEPTH, FOREST.CART_DEPTH, 1)
 	_draw_forest_prop(_trade_cart, frame.occluders, FOREST.CART_DEPTH)
 	battle.cover.draw_footprint(self, battle.cover.solid_footprints[0], player, show_battle_debug, float(_forest_prop_alpha.get(_trade_cart, 1.0)) < 0.95)
-	_draw_forest_slice(frame.slices[2], fraction, player, FOREST.CART_DEPTH, INF)
+	_draw_forest_slice(frame.slices[2], fraction, player, FOREST.CART_DEPTH, INF, 2)
 
-func _draw_forest_slice(troops: TroopDrawSlice, fraction: float, player: Vector2, back: float, front: float) -> void:
+func _draw_forest_slice(troops: TroopDrawSlice, fraction: float, player: Vector2, back: float, front: float, layer: int) -> void:
 	forest.draw_party(self, battle.clock, fraction, back, front)
-	_draw_troop_slice(troops, fraction, player)
+	_draw_troop_slice(troops, fraction, player, layer)
 	if FOREST.in_depth_slice(player, back, front):
 		_draw_player(player)
 
@@ -2427,7 +2427,7 @@ class TroopDrawFrame:
 
 func _draw_battalions(fraction: float, player: Vector2) -> void:
 	var frame := _collect_troop_draw_slices(fraction, [])
-	_draw_troop_slice(frame.slices[0], fraction, player)
+	_draw_troop_slice(frame.slices[0], fraction, player, 0)
 
 func _collect_troop_draw_slices(fraction: float, depths: Array[float], player := Vector2.INF) -> TroopDrawFrame:
 	var frame := TroopDrawFrame.new()
@@ -2492,14 +2492,14 @@ func _collect_troop_draw_slices(fraction: float, depths: Array[float], player :=
 			layer.visible_risers = visible_risers
 	return frame
 
-func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, depth_index := -1) -> void:
+func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, depth_index: int) -> void:
 	var now := CombatEffects.now()
 	var health_indices: Array[int] = []
 	var warning_lines: Array[BattalionBattle.Soldier] = []
 	for squad in layer.aim_squads:
 		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
 		draw_dashed_line(squad.center, squad.aiming_at, Color(color, 0.35), 2.0, 12.0)
-	var batch_rings := depth_index >= 0 and not stress and use_batched_troop_rings
+	var batch_rings := not stress and use_batched_troop_rings
 	if batch_rings:
 		_troop_rings.draw(self, depth_index, layer.soldiers, layer.points)
 	if not layer.rise_markers.is_empty():
