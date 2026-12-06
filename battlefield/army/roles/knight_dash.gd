@@ -3,7 +3,7 @@ extends RefCounted
 const SPEED := 1000.0
 const DURATION := 0.18
 const REACH := SPEED * DURATION
-const COOLDOWN := 0.10
+const COOLDOWN := 0.80
 var remaining := 0.0
 var started_at := -INF
 var ready_at := 0.0

@@ -9,7 +9,7 @@ const GIANT := 1
 const ARCHER := 2
 const MAGE := 3
 const SHIELD := 4
-const UPGRADE_STEP := [0.4, 8.0, 0.2, 0.3, 1.2]
+const UPGRADE_STEP := [1, 8, 1, 1, 1]
 const SIZES := [6, 1, 2, 1, 1]
 # Positive X advances toward the enemy. Y spreads the two sides of the group.
 const OFFSETS := [Vector2(0, 0), Vector2(104, 0), Vector2(-112, -39), Vector2(-116, 90), Vector2(51, 65)]

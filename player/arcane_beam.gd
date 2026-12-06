@@ -20,7 +20,7 @@ const FINAL_RETRACTION_TIME := 0.10
 const FINAL_CORE := Color("#fff3d5")
 const FINAL_FLASH_CORE := Color("#fff9ef")
 const HALF_WIDTHS := [0.0, 6.0, 11.0, 15.0, 23.0]
-const DAMAGE_PER_TICK := [0.0, 2.2, 2.8, 3.4, 4.0]
+const DAMAGE_PER_TICK := [0.0, 2.0, 3.0, 4.0, 5.0]
 const TICK_COUNTS := [0, 1, 2, 3, 5]
 
 var origins := PackedVector2Array()
@@ -88,7 +88,7 @@ func start(rank: int, caster: Vector2, target: Vector2, portals: PackedVector2Ar
 func start_relay(rank: int, origin: Vector2, target: Vector2, clock: float, damage: float, source_id: int) -> void:
 	start(rank, origin, target, PackedVector2Array([origin]), clock, origin.distance_to(target))
 	relay_source = source_id
-	_relay_damage = damage / TICK_COUNTS[rank]
+	_relay_damage = maxf(1.0, roundf(damage))
 
 func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bullets: BulletField, multiplier: float, trace: Callable) -> void:
 	impact_fx.clear()
@@ -96,7 +96,7 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 	chain_profiles.clear()
 	relay_arrivals.clear()
 	var relay := relay_source != 0
-	var power: float = _relay_damage if relay else DAMAGE_PER_TICK[_rank] * multiplier
+	var power: float = _relay_damage if relay else DAMAGE_PER_TICK[_rank] + multiplier
 	var tick_limit: int = TICK_COUNTS[_rank]
 	var alive := false
 	for i in origins.size():

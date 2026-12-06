@@ -5,6 +5,10 @@ const ART := "res://art/units/bosses/lord_mage.webp"
 const NAMES := ["Aimed volley", "Crimson convergence", "Royal rings", "Judgment beam", "Crimson sanctuary", "Royal blades", "Cross judgment", "Crossing walls"]
 enum Spell { AIMED, CONVERGENCE, RING, BEAM, SANCTUARY, BLADES, CROSS, WALLS }
 const Patterns = preload("res://battlefield/encounters/lord_mage_patterns.gd")
+const BodyAnimation = preload("res://battlefield/encounters/lord_mage_animation.gd")
+var body_animation := BodyAnimation.new()
+const GrimoireVisual = preload("res://battlefield/encounters/lord_mage_grimoire.gd")
+var grimoire_visual := GrimoireVisual.new()
 const AwakenFX = preload("res://battlefield/encounters/lord_mage_awaken_fx.gd")
 const PHASE2_ART := "res://art/units/bosses/lord_mage_phase2_miniature.webp"
 var phase := 1
@@ -19,11 +23,26 @@ const PatternField = preload("res://battlefield/encounters/boss_pattern_field.gd
 var pattern_field := PatternField.new()
 var pattern_damage := 0.0
 var cast_duration := 0.0
-var blade_queue: Array[Dictionary] = []
-var blade_releases: Array[Dictionary] = []
+const Blades = preload("res://battlefield/encounters/lord_mage_blades.gd")
+var blades := Blades.new()
 const BLADE_READY := preload("res://art/units/bosses/effects/blade_ready.webp")
-const BLADE_RELEASE := preload("res://art/units/bosses/effects/blade_release.webp")
 const JUDGMENT_MARK := preload("res://art/units/bosses/effects/judgment_warning.webp")
+const AWAKEN_GLOW := preload("res://art/units/bosses/effects/awakening_glow.svg")
+# Feature positions measured from the current 4-cell phase-II atlas, in normalized cell coordinates.
+const AWAKEN_EYES := [Vector2(0.539,0.190),Vector2(0.485,0.195),Vector2(0.548,0.290)]
+const AWAKEN_HANDS := [
+	[Vector2(0.413,0.475),Vector2(0.657,0.451)],
+	[Vector2(0.375,0.261),Vector2(0.644,0.386)],
+	[Vector2(0.365,0.415),Vector2(0.700,0.427)]
+]
+# Normalized landmarks measured on the aligned 4x4 phase-II animation atlas.
+const ANIM_EYES := [Vector2(0.55,0.25),Vector2(0.55,0.24),Vector2(0.55,0.24),Vector2(0.52,0.23),Vector2(0.55,0.24),Vector2(0.55,0.23),Vector2(0.55,0.22),Vector2(0.53,0.23),Vector2(0.55,0.24),Vector2(0.55,0.22),Vector2(0.55,0.23),Vector2(0.56,0.22),Vector2(0.56,0.21),Vector2(0.55,0.24),Vector2(0.55,0.27),Vector2(0.55,0.27)]
+const ANIM_HANDS := [
+	[Vector2(0.44,0.55),Vector2(0.62,0.54)], [Vector2(0.43,0.55),Vector2(0.64,0.54)], [Vector2(0.43,0.53),Vector2(0.63,0.53)], [Vector2(0.41,0.52),Vector2(0.64,0.52)],
+	[Vector2(0.43,0.55),Vector2(0.62,0.55)], [Vector2(0.43,0.53),Vector2(0.66,0.53)], [Vector2(0.39,0.51),Vector2(0.68,0.48)], [Vector2(0.36,0.46),Vector2(0.75,0.44)],
+	[Vector2(0.35,0.45),Vector2(0.76,0.43)], [Vector2(0.33,0.41),Vector2(0.77,0.41)], [Vector2(0.32,0.40),Vector2(0.78,0.39)], [Vector2(0.28,0.32),Vector2(0.82,0.31)],
+	[Vector2(0.37,0.32),Vector2(0.80,0.30)], [Vector2(0.38,0.43),Vector2(0.71,0.45)], [Vector2(0.41,0.50),Vector2(0.68,0.49)], [Vector2(0.43,0.55),Vector2(0.65,0.55)]
+]
 var convergence_queue: Array[Dictionary] = []
 var _convergence_serial := 0
 const EMITTER_RADIUS := 62.0
@@ -37,7 +56,6 @@ const WALL_SPACING := 12.0
 const WALL_GAP := 180.0
 const SANCTUARY_SPACING := 12.0
 const SANCTUARY_GAP := 180.0
-const BLADE_LOCK_TIME := 0.28
 var _spell_bag: Array[int] = []
 var _last_spell := -1
 var _reserved_spell := -1
@@ -57,11 +75,17 @@ var sanctuary_active_y := 0.0
 var beam_until := -INF
 var beam_end := Vector2.ZERO
 var beam_damage := 0.0
+const BEAM_DAMAGE_INTERVAL := 0.5
+const BEAM_WALL_DAMAGE := 7.0
+var _beam_target_ready: Dictionary = {}
+var _beam_wall_ready: Dictionary = {}
+var _beam_clock := 0.0
 var sprite: Texture2D
 var miniature := false
 var defeated_at := -INF
 var anchor: Vector2
-var shield_at := 0.0
+const PersonalShield = preload("res://battlefield/encounters/lord_mage_shield.gd")
+var personal_shield := PersonalShield.new()
 var arena_field: Rect2
 const THREAT_RADIUS := 300.0
 const KEEP_DISTANCE := 220.0
@@ -144,39 +168,40 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 		defense = ""
 		retreat_goal = Vector2.INF
 		pattern_field.clear()
-		blade_queue.clear()
-		blade_releases.clear()
+		blades.clear()
 		convergence_queue.clear()
 		beam_until = -INF
 		aiming = false
 		wave = 0
 		next_at = maxf(next_at, stun_until + 0.6)
 		return
+	personal_shield.tick(now,delta,attack_center(),attack_radius(),get_instance_id(),bullets,phase)
 	pattern_damage = pattern_field.advance(now, player, BattleStage.BULLET_HELL_HIT_RADIUS)
 	if not pattern_field.fired_hazards.is_empty():
 		_commit_spell(Spell.CROSS)
-	# Each sword tracks independently until its final warning, then flies straight.
-	for i in range(blade_queue.size()-1,-1,-1):
-		var blade: Dictionary = blade_queue[i]
-		if not blade.locked:
-			var direction: Vector2 = blade.origin.direction_to(player)
-			if direction != Vector2.ZERO:
-				blade.direction = direction
-			blade.locked = now >= float(blade.fire) - float(tuning.blade[4])
-		if now >= blade.fire:
-			_commit_spell(Spell.BLADES)
-			bullets.spawn(blade.origin, blade.direction*float(tuning.blade[5]), 1, float(tuning.blade[6]), 12.0, BulletField.BOSS_BLADE)
-			blade_releases.append({"origin":blade.origin,"direction":blade.direction,"start":now})
-			blade_queue.remove_at(i)
-	for i in range(blade_releases.size()-1,-1,-1):
-		if now-float(blade_releases[i].start)>0.22:
-			blade_releases.remove_at(i)
+		body_animation.notify_release(now)
+		for hazard in pattern_field.fired_hazards:
+			_hold_grimoire(Spell.CROSS,float(hazard.end)+0.30)
+	# Independent summons use a fixed per-sword preparation time.
+	var blades_were_busy := blades.busy()
+	for blade in blades.advance(now,player,field,_cover):
+		_commit_spell(Spell.BLADES)
+		bullets.spawn(blade.origin,blade.direction*float(tuning.blade.speed),1,float(tuning.blade.damage),12.0,BulletField.BOSS_BLADE)
+		release_at = now
+		body_animation.notify_release(now)
+		_hold_grimoire(Spell.BLADES,now+0.30)
+	if blades_were_busy and not blades.busy():
+		# A completely blocked spawn area does not consume an unfired reserved spell.
+		_cancel_reserved_spell()
+		next_at = maxf(next_at,now+1.3*float(tuning.recovery))
 	for i in range(convergence_queue.size()-1,-1,-1):
 		var ring: Dictionary = convergence_queue[i]
 		if now >= ring.fire:
 			_commit_spell(Spell.CONVERGENCE)
+			grimoire_convergence_until = maxf(grimoire_convergence_until,now+float(ring.radius)/float(tuning.convergence[4])+0.30)
+			body_animation.notify_release(now)
 			for axis: Vector2 in ring.axes:
-				bullets.spawn(ring.center + axis * float(ring.radius), -axis * float(tuning.convergence[4]), 1, float(tuning.convergence[5]), float(ring.radius) / float(tuning.convergence[4]) + 0.30, BulletField.BOSS_ORB)
+				bullets.spawn(ring.center + axis * float(ring.radius), -axis * float(tuning.convergence[4]), 1, float(tuning.convergence[5]), float(ring.radius) / float(tuning.convergence[4]), BulletField.BOSS_ORB)
 			convergence_queue.remove_at(i)
 	if now < beam_until:
 		_trace_beam(player, barriers, delta)
@@ -186,26 +211,17 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 		return
 	if not aiming or spell != Spell.BEAM:
 		var target := retreat_goal
-		var speed: float = tuning.move[3] if aiming or wave > 0 else tuning.move[0]
-		if target.is_finite() and nearest_melee < 100.0 and not aiming and wave == 0:
+		var speed: float = tuning.move[3] if aiming or wave > 0 or blades.busy() else tuning.move[0]
+		if target.is_finite() and nearest_melee < 100.0 and not aiming and wave == 0 and not blades.busy():
 			speed = tuning.move[1]
-		if not target.is_finite() and not aiming and wave == 0:
+		if not target.is_finite() and not aiming and wave == 0 and not blades.busy():
 			target = anchor + Vector2(sin(elapsed * 0.55) * field.size.x * 0.19, 0)
 		if target.is_finite():
 			var area := field.grow(-hit_radius-4.0)
 			target = target.clamp(area.position, area.end)
 			var step := position.move_toward(target,speed * movement_factor(now) * delta)
 			position = step if _cover == null else _cover.constrain_step(position,step,hit_radius)
-	if now >= shield_at:
-		shield_at = now + 0.35
-		var threat := bullets.incoming_direction(position, 1)
-		if threat.length() >= 4.0:
-			var direction := threat.normalized()
-			var center := position + direction * 80.0
-			var side := direction.orthogonal() * 54.0
-			if barriers.place(1, position, center - side, center + side, bodies):
-				shield_at = now + 8.0
-	if now < next_at:
+	if blades.busy() or now < next_at:
 		return
 	if not aiming and wave == 0:
 		if _reserved_spell >= 0:
@@ -218,13 +234,17 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 			aim = Vector2.DOWN
 		aiming = true
 		cast_at = now
-		cast_duration = float(tuning.beam[2]) if spell == Spell.BEAM else (0.75 if spell >= Spell.BLADES else 0.50)*float(tuning.cast)
+		# Convergence differs between phases only in its wave count.
+		cast_duration = 0.50 if spell == Spell.CONVERGENCE else (float(tuning.beam[2]) if spell == Spell.BEAM else (0.75 if spell >= Spell.BLADES else 0.50)*float(tuning.cast))
 		next_at = now + cast_duration
 		return
 	aiming = false
 	if spell not in [Spell.BLADES, Spell.CONVERGENCE, Spell.CROSS]:
 		_commit_spell(spell)
 	release_at = now
+	if spell not in [Spell.BLADES, Spell.CONVERGENCE, Spell.CROSS]:
+		body_animation.notify_release(now)
+		_hold_grimoire(spell,now+0.30)
 	var waves := 1
 	var interval := 0.16
 	match spell:
@@ -254,10 +274,13 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 				var angle := TAU*i/count+wave*0.047
 				if phase == 2:
 					angle = TAU*i/count + wave*(0.062 if i%2==0 else -0.062)
-				_emit(bullets,position,Vector2.from_angle(angle),tuning.ring[3],tuning.ring[4])
+				_emit(bullets,position,Vector2.from_angle(angle),tuning.ring[3],tuning.ring[4],BulletField.BOSS_RING)
 		Spell.BEAM:
 			beam_started = now
+			_beam_target_ready.clear()
+			_beam_wall_ready.clear()
 			beam_until = now+float(tuning.beam[3])
+			_hold_grimoire(Spell.BEAM,beam_until+0.30)
 			extra_beams.clear()
 			if phase == 2:
 				for i in 2:
@@ -270,16 +293,8 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 			sanctuary_next = now
 			_advance_sanctuary(now,bullets)
 		Spell.BLADES:
-			waves = tuning.blade[1]
-			interval = tuning.blade[2]
-			var center := player
-			for i in int(tuning.blade[0]):
-				var angle := -PI*0.5+(i-2)*0.72+sin(wave*1.4)*0.18 if phase==1 else TAU*i/9.0+wave*0.25
-				var origin := (center+Vector2.from_angle(angle)*290.0).clamp(field.position+Vector2(30,30),field.end-Vector2(30,30))
-				var direction := origin.direction_to(player)
-				if direction == Vector2.ZERO:
-					direction = Vector2.DOWN
-				blade_queue.append({"origin":origin,"direction":direction,"fire":now+0.80+i*float(tuning.blade[3]),"locked":false})
+			blades.begin(now,tuning.blade)
+			blades.summon_due(now,player,field,_cover)
 		Spell.CROSS:
 			waves = tuning.cross[0]
 			interval = 1.35 if phase==2 else 1.1
@@ -308,7 +323,12 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 	if wave >= waves:
 		wave = 0
 		_attack_index += 1
-		next_at = maxf(now + (float(tuning.sanctuary[3])*(int(tuning.sanctuary[2])-1) if spell == Spell.SANCTUARY else 0.0), beam_until) + (1.3 if spell >= Spell.BLADES or spell == Spell.CONVERGENCE else 0.32)*float(tuning.recovery)
+		var recovery_time := 1.3 if spell == Spell.CONVERGENCE else (1.3 if spell >= Spell.BLADES else 0.32)*float(tuning.recovery)
+		next_at = maxf(now + (float(tuning.sanctuary[3])*(int(tuning.sanctuary[2])-1) if spell == Spell.SANCTUARY else 0.0), beam_until) + recovery_time
+		if spell == Spell.CONVERGENCE:
+			# Recovery begins only after the final ring reaches its original center.
+			for ring in convergence_queue:
+				next_at = maxf(next_at,float(ring.fire)+float(ring.radius)/float(tuning.convergence[4])+recovery_time)
 	else:
 		next_at = now + interval
 
@@ -392,6 +412,7 @@ func _advance_sanctuary(now: float, bullets: BulletField) -> void:
 	var direction := Vector2.DOWN if down else Vector2.UP
 	for x in sanctuary_columns(sanctuary_field,sanctuary_wave,tuning.sanctuary[0],tuning.sanctuary[1]):
 		bullets.spawn(Vector2(x,y),direction*float(tuning.sanctuary[4]),1,tuning.sanctuary[5],12.0,BulletField.BOSS_SANCTUARY)
+	_hold_grimoire(Spell.SANCTUARY,now+0.30)
 	sanctuary_wave += 1
 	sanctuary_next = now+float(tuning.sanctuary[3]) if sanctuary_wave < int(tuning.sanctuary[2]) else INF
 
@@ -399,13 +420,14 @@ func _emit_wall(bullets: BulletField, field: Rect2, left: bool, gap: float) -> v
 	var x := field.position.x+20.0 if left else field.end.x-20.0
 	var direction := Vector2.RIGHT if left else Vector2.LEFT
 	for y in wall_rows(field,gap,tuning.wall[0],tuning.wall[1]):
-		_emit(bullets,Vector2(x,y),direction,tuning.wall[4],tuning.wall[5],BulletField.BOSS_SANCTUARY)
+		_emit(bullets,Vector2(x,y),direction,tuning.wall[4],tuning.wall[5],BulletField.BOSS_WALL)
 
 func _advance_wall_queue(now: float, bullets: BulletField) -> void:
 	for i in range(wall_queue.size()-1,-1,-1):
 		var item: Dictionary = wall_queue[i]
 		if now>=item.fire:
 			_emit_wall(bullets,item.field,item.left,item.gap)
+			_hold_grimoire(Spell.WALLS,now+0.30)
 			wall_queue.remove_at(i)
 
 # Read the existing battle grid only on the tactical review tick.
@@ -494,9 +516,15 @@ func begin_awakening(clock: float) -> void:
 	if phase==2 or awakening or hp<=0.0:
 		return
 	hp = max_hp*0.5
+	personal_shield.interrupt(clock,attack_center())
 	awakening = true
 	awaken_pending = true
 	awaken_at = clock
+	body_animation.clear_release()
+	grimoire_hold_until = -INF
+	grimoire_hold_pattern = -1
+	grimoire_convergence_until = -INF
+	grimoire_visual.reset_visual()
 	defense = ""
 	defense_origin = position
 	retreat_goal = Vector2.INF
@@ -509,15 +537,14 @@ func begin_awakening(clock: float) -> void:
 	wall_queue.clear()
 	sanctuary_next = INF
 	pattern_field.clear()
-	blade_queue.clear()
-	blade_releases.clear()
+	blades.clear()
 	convergence_queue.clear()
 
 func _advance_awakening(now: float, player: Vector2, bullets: BulletField) -> void:
 	if awaken_pending:
 		bullets.clear()
 		awaken_pending = false
-	if now-awaken_at >= 1.3 and phase==1:
+	if now-awaken_at >= AwakenFX.TRANSFORM_AT and phase==1:
 		phase = 2
 		tuning = Patterns.PHASE_TWO
 		if phase2_sprite != null:
@@ -539,12 +566,17 @@ func _advance_awakening(now: float, player: Vector2, bullets: BulletField) -> vo
 func _begin_defense(kind: String, now: float, warning: float) -> void:
 	defense = kind
 	defense_started = now
+	body_animation.clear_release()
+	grimoire_hold_until = -INF
+	grimoire_hold_pattern = -1
+	grimoire_convergence_until = -INF
+	grimoire_visual.reset_visual()
 	defense_at = now+warning
 	defense_origin = position
 	# Interrupt casting; existing live projectiles remain, pending attacks are cancelled.
 	aiming = false
 	wave = 0
-	blade_queue.clear()
+	blades.clear()
 	convergence_queue.clear()
 	pattern_field.clear()
 
@@ -559,11 +591,16 @@ func hit_lightning(clock: float, duration := BattleSpells.LIGHTNING_STUN) -> voi
 	if not active or hp <= 0.0 or awakening:
 		return
 	_cancel_reserved_spell()
+	personal_shield.interrupt(clock,attack_center())
 	stun_until = maxf(stun_until, clock + duration)
+	body_animation.clear_release()
+	grimoire_hold_until = -INF
+	grimoire_hold_pattern = -1
+	grimoire_convergence_until = -INF
+	grimoire_visual.reset_visual()
 	defense = ""
 	pattern_field.clear()
-	blade_queue.clear()
-	blade_releases.clear()
+	blades.clear()
 	convergence_queue.clear()
 	aiming = false
 	wave = 0
@@ -583,14 +620,14 @@ func take_damage(amount: float, clock: float) -> void:
 	if hp < before and clock - hit_flash_at >= 0.16:
 		hit_flash_at = clock
 	if was_alive and hp <= 0.0:
+		personal_shield.reset()
 		defeated_at = clock
 		extra_beams.clear()
 		wall_queue.clear()
 		sanctuary_next = INF
 		defense = ""
 		pattern_field.clear()
-		blade_queue.clear()
-		blade_releases.clear()
+		blades.clear()
 		convergence_queue.clear()
 		aiming = false
 		beam_until = -INF
@@ -599,6 +636,7 @@ func _emit(bullets: BulletField, origin: Vector2, direction: Vector2, speed: flo
 	bullets.spawn(origin + direction * (EMITTER_RADIUS if origin.is_equal_approx(position) else 32.0), direction * speed, 1, power, 12.0, kind)
 
 func _trace_beam(player: Vector2, barriers: BarrierSystem, delta: float) -> void:
+	_beam_clock = barriers.clock
 	var damaged_walls := {}
 	var main := _beam_contact(aim,beam_started,barriers,delta,damaged_walls)
 	beam_end = main.end
@@ -607,7 +645,7 @@ func _trace_beam(player: Vector2, barriers: BarrierSystem, delta: float) -> void
 		var contact := _beam_contact(ray.axis,ray.start,barriers,delta,damaged_walls)
 		ray.end = contact.end
 		ray.blocked = contact.blocked
-	beam_damage = beam_damage_at(player,BattleStage.BULLET_HELL_HIT_RADIUS,delta)
+	beam_damage = beam_damage_at(player,BattleStage.BULLET_HELL_HIT_RADIUS,delta,0)
 
 func _beam_contact(axis: Vector2, started: float, barriers: BarrierSystem, delta: float, damaged_walls: Dictionary) -> Dictionary:
 	var extension := clampf((barriers.clock-started)/BeamVisual.EXTENSION,0.0,1.0)
@@ -625,32 +663,60 @@ func _beam_contact(axis: Vector2, started: float, barriers: BarrierSystem, delta
 					blocker = wall
 	if blocker!=null and not damaged_walls.has(blocker):
 		damaged_walls[blocker] = true
-		blocker.hp = maxf(0.0,blocker.hp-13.0*delta)
+		if _beam_clock + 0.000001 >= float(_beam_wall_ready.get(blocker,-INF)):
+			_beam_wall_ready[blocker] = _beam_clock + BEAM_DAMAGE_INTERVAL
+			blocker.hp = maxf(0.0,roundf(blocker.hp)-BEAM_WALL_DAMAGE)
 	return {"end":position+axis*nearest,"blocked":blocker!=null}
 
-func beam_damage_at(point: Vector2, radius: float, delta: float) -> float:
+func beam_damage_at(point: Vector2, radius: float, _delta: float, target_id: int = 0) -> float:
+	if _beam_clock + 0.000001 < float(_beam_target_ready.get(target_id,-INF)):
+		return 0.0
 	var reach := float(tuning.beam[1])*0.5+radius
-	if position.distance_squared_to(beam_end)>0.001 and point.distance_to(Geometry2D.get_closest_point_to_segment(point,position,beam_end))<=reach:
-		return float(tuning.beam[4])*delta
-	for ray in extra_beams:
-		var tip: Vector2 = ray.end
-		if position.distance_squared_to(tip)>0.001 and point.distance_to(Geometry2D.get_closest_point_to_segment(point,position,tip))<=reach:
-			return float(tuning.beam[4])*delta
-	return 0.0
+	var touching := position.distance_squared_to(beam_end)>0.001 and point.distance_to(Geometry2D.get_closest_point_to_segment(point,position,beam_end))<=reach
+	if not touching:
+		for ray in extra_beams:
+			var tip: Vector2 = ray.end
+			if position.distance_squared_to(tip)>0.001 and point.distance_to(Geometry2D.get_closest_point_to_segment(point,position,tip))<=reach:
+				touching = true
+				break
+	if not touching:
+		return 0.0
+	_beam_target_ready[target_id] = _beam_clock + BEAM_DAMAGE_INTERVAL
+	return float(tuning.beam[4])
+
+const SpellPalette = preload("res://battlefield/encounters/lord_spell_palette.gd")
+var grimoire_hold_until := -INF
+var grimoire_hold_pattern := -1
+var grimoire_convergence_until := -INF
 
 func spell_color() -> Color:
-	if phase==2:
-		return Color("#ff79b6")
-	match spell:
-		Spell.CONVERGENCE:
-			return Color("#ff657d")
-		Spell.AIMED, Spell.BLADES:
-			return Color("#71cfff")
-		Spell.BEAM, Spell.CROSS:
-			return Color("#ffdb81")
-		Spell.WALLS, Spell.SANCTUARY:
-			return Color("#c99aff")
-	return Color("#ffb9c9")
+	return SpellPalette.color_for(int(spell))
+
+func _hold_grimoire(id: int, until: float) -> void:
+	grimoire_hold_pattern = id
+	grimoire_hold_until = until
+
+func grimoire_pattern_id(now: float) -> int:
+	if hp<=0.0 or awakening or now<stun_until:
+		return -1
+	if aiming or wave>0:
+		return int(spell)
+	if now<beam_until:
+		return Spell.BEAM
+	if blades.busy():
+		return Spell.BLADES
+	if not convergence_queue.is_empty() or now<grimoire_convergence_until:
+		return Spell.CONVERGENCE
+	if not pattern_field.hazards.is_empty():
+		return Spell.CROSS
+	if is_finite(sanctuary_next):
+		return Spell.SANCTUARY
+	if not wall_queue.is_empty():
+		return Spell.WALLS
+	return grimoire_hold_pattern if now<grimoire_hold_until else -1
+
+func grimoire_pattern_active(now: float) -> bool:
+	return grimoire_pattern_id(now)>=0
 
 func cast_progress(now: float) -> float:
 	return clampf((now-cast_at)/maxf(cast_duration,0.01),0,1) if aiming else 0.0
@@ -662,7 +728,7 @@ func visual_frame(now: float) -> int:
 		return 2 if miniature else 1
 	if miniature and ((spell in [Spell.CROSS, Spell.WALLS] and (aiming or wave > 0)) or now < beam_until or (spell == Spell.SANCTUARY and (aiming or wave > 0))):
 		return 2
-	return 1 if aiming or wave > 0 or not blade_queue.is_empty() or not convergence_queue.is_empty() or now < beam_until or now - release_at < 0.18 else 0
+	return 1 if aiming or wave > 0 or blades.busy() or not convergence_queue.is_empty() or now < beam_until or now - release_at < 0.18 else 0
 
 func _sigil(canvas: CanvasItem, point: Vector2, radius: float, angle: float, ink: Color) -> void:
 	canvas.draw_arc(point, radius, 0, TAU, 64, ink, 1.5, true)
@@ -679,14 +745,14 @@ func draw_lord(canvas: CanvasItem, point: Vector2, now: float) -> void:
 	if fade <= 0.0:
 		return
 	var ink := Color("#e46bb4") if phase==2 else Color("#ffd18a")
-	var casting := visual_frame(now) in [1, 2]
+	var frame := visual_frame(now)
+	var casting := frame in [1, 2]
 	if casting:
 		ink = spell_color()
-	pattern_field.draw(canvas, now)
+	pattern_field.draw(canvas, now, phase==2)
 	if awakening:
 		AwakenFX.draw(canvas,point,now-awaken_at)
-	if phase==2 and hp>0.0:
-		_sigil(canvas,point-Vector2(0,48),92.0,now*0.9,Color("#d55bad",0.65))
+
 	if not defense.is_empty():
 		var progress := clampf((now-defense_started)/maxf(0.01,defense_at-defense_started),0.0,1.0)
 		var color := Color("#ffc58b")
@@ -695,27 +761,14 @@ func draw_lord(canvas: CanvasItem, point: Vector2, now: float) -> void:
 		canvas.draw_arc(defense_origin,radius*progress,0,TAU,64,Color(color,0.65),3.0,true)
 	if now-pulse_fx_at < 0.35:
 		var age := clampf((now-pulse_fx_at)/0.35,0,1)
-		canvas.draw_arc(defense_origin,float(tuning.awakening_pulse[0])*age,0,TAU,64,Color("#ffd5a0",1.0-age),12.0,true)
-	for blade in blade_queue:
-		var o: Vector2 = blade.origin
-		var d: Vector2 = blade.direction
-		canvas.draw_set_transform(o,d.angle(),Vector2.ONE)
-		canvas.draw_texture_rect(BLADE_READY,Rect2(-22,-22,44,44),false)
-		canvas.draw_set_transform(Vector2.ZERO)
-		var locked: bool = blade.locked
-		canvas.draw_line(o+d*23,o+d*145,Color("#d6f5ff",0.85) if locked else Color("#71cfff",0.25),2.0 if locked else 1.2,true)
-	for effect in blade_releases:
-		var o: Vector2 = effect.origin
-		var d: Vector2 = effect.direction
-		var fade_fx := clampf(1.0-(now-float(effect.start))/0.22,0,1)
-		canvas.draw_set_transform(o,d.angle(),Vector2.ONE)
-		canvas.draw_texture_rect(BLADE_RELEASE,Rect2(-36,-29,72,58),false,Color(1,1,1,fade_fx*0.65))
-		canvas.draw_set_transform(Vector2.ZERO)
+		canvas.draw_arc(defense_origin,float(tuning.awakening_pulse[0])*age,0,TAU,64,Color(Color("#ff6a78") if phase==2 else Color("#ffd5a0"),1.0-age),12.0,true)
 	var release := clampf(1.0 - (now - release_at) / 0.20, 0.0, 1.0)
 	if hp > 0.0:
 		canvas.draw_circle(point, 49.0, Color("#241525", 0.24), true, -1.0, true)
-		_sigil(canvas, point, EMITTER_RADIUS, now * 0.55, Color(ink, 0.8 if casting else 0.30))
-		if casting:
+		# Phase-II rings are rendered by the persistent shader layer.
+		if phase==1:
+			_sigil(canvas, point, EMITTER_RADIUS, now * 0.55, Color(ink, 0.8 if casting else 0.30))
+		if casting and phase==1:
 			for i in 6:
 				var orb := point + Vector2.RIGHT.rotated(now * 0.55 + i * TAU / 6.0) * EMITTER_RADIUS
 				canvas.draw_circle(orb, 6.0 + release * 3.0, Color(ink, 0.36), true, -1.0, true)
@@ -724,7 +777,11 @@ func draw_lord(canvas: CanvasItem, point: Vector2, now: float) -> void:
 			canvas.draw_arc(point, EMITTER_RADIUS + (1.0 - release) * 28.0, 0, TAU, 48, Color(ink, release * 0.65), 2.0, true)
 		if aiming and spell == Spell.SANCTUARY:
 			for x in sanctuary_columns(arena_field,0,tuning.sanctuary[0],tuning.sanctuary[1]):
-				canvas.draw_line(Vector2(x,arena_field.position.y+4.0),Vector2(x,arena_field.position.y+42.0),Color("#a4ddff",0.65),3.0,true)
+				canvas.draw_line(Vector2(x,arena_field.position.y+4.0),Vector2(x,arena_field.position.y+42.0),Color(SpellPalette.color_for(Spell.SANCTUARY),0.65),3.0,true)
+		elif aiming and spell == Spell.WALLS and phase==2:
+			# Cosmetic edge cue, not a new hazard or a filled danger zone.
+			for x in [arena_field.position.x+20.0,arena_field.end.x-20.0]:
+				canvas.draw_line(Vector2(x,arena_field.position.y+140),Vector2(x,arena_field.end.y-140),Color(ink,0.48),3.0,true)
 		elif aiming and spell == Spell.BEAM:
 			var axes := [aim] if phase==1 else [aim,aim.rotated(-0.50),aim.rotated(0.50)]
 			for axis: Vector2 in axes:
@@ -736,22 +793,54 @@ func draw_lord(canvas: CanvasItem, point: Vector2, now: float) -> void:
 			canvas.draw_arc(point, EMITTER_RADIUS + 12.0, aim.angle() - spread, aim.angle() + spread, 48, Color(ink, 0.8), 2.5, true)
 		if beam_until>-INF and now-beam_until<BeamVisual.FADE_TIME:
 			var fade_beam := 1.0-clampf((now-beam_until)/BeamVisual.FADE_TIME,0,1)
-			BeamVisual.draw_boss(canvas,position,beam_end,float(tuning.beam[1])*fade_beam,now-beam_started,fade_beam,beam_blocked)
+			BeamVisual.draw_boss(canvas,position,beam_end,float(tuning.beam[1])*fade_beam,now-beam_started,fade_beam,beam_blocked,phase==2,SpellPalette.color_for(Spell.BEAM))
 			for ray in extra_beams:
 				if now>=ray.start:
-					BeamVisual.draw_boss(canvas,position,ray.end,float(tuning.beam[1])*fade_beam,now-float(ray.start),fade_beam,ray.blocked)
+					BeamVisual.draw_boss(canvas,position,ray.end,float(tuning.beam[1])*fade_beam,now-float(ray.start),fade_beam,ray.blocked,phase==2,SpellPalette.color_for(Spell.BEAM))
 
-	var frame := visual_frame(now)
-	var float_offset := sin(now * 2.6) * 3.0 if hp > 0.0 else 0.0
+	var action := ""
+	var action_progress := 0.0
+	if hp<=0.0:
+		action = "death"
+		action_progress = (now-defeated_at)/1.2
+	elif awakening:
+		action = "awakening"
+		action_progress = (now-awaken_at)/AwakenFX.DURATION
+	var sample := body_animation.sample_body(phase,sprite,action,action_progress)
+	var float_offset := sin(now * 1.8) * 1.5 if hp > 0.0 else 0.0
 	var rect := Rect2(point - Vector2(78, 129 + float_offset), Vector2(156, 156))
 	var flash := clampf(1.0 - (now - hit_flash_at) / 0.10, 0.0, 1.0)
-	if sprite != null:
-		var cell := Vector2(sprite.get_width() / 4.0, sprite.get_height())
-		var source := Rect2(Vector2(frame * cell.x, 0), cell)
-		canvas.draw_texture_rect_region(sprite, rect, source, Color((1.0 if phase==1 or phase2_sprite!=null else 1.25)+flash*0.5, (1.0 if phase==1 or phase2_sprite!=null else 0.62)+flash*0.5,1.0+flash*0.5,fade))
+	var body_texture: Texture2D = sample.texture
+	if body_texture != null:
+		var source: Rect2 = sample.source
+		var body_scale := Vector2.ONE
+		var body_offset := Vector2.ZERO
+		var body_angle := 0.0
+		rect.position += body_offset
+		var pivot := rect.position+Vector2(rect.size.x*0.5,rect.size.y*0.83)
+		if phase==2 and hp>0.0 and not awakening:
+			var motion := position-previous
+			if motion.length_squared()>0.35:
+				var direction := motion.normalized()
+				for i in range(3,0,-1):
+					var trail := Rect2(rect.position-direction*(float(i)*12.0),rect.size)
+					canvas.draw_texture_rect_region(body_texture,trail,source,Color(0.75,0.20,0.34,0.16/float(i)))
+		canvas.draw_set_transform(pivot,body_angle,body_scale)
+		canvas.draw_texture_rect_region(body_texture, Rect2(rect.position-pivot,rect.size), source, Color((1.0 if phase==1 or phase2_sprite!=null else 1.25)+flash*0.5, (1.0 if phase==1 or phase2_sprite!=null else 0.62)+flash*0.5,1.0+flash*0.5,fade))
+		canvas.draw_set_transform(Vector2.ZERO)
+		if phase==2 and hp>0.0 and not awakening and not sample.custom_action:
+			var eye_uv: Vector2 = ANIM_EYES[0] if sample.fixed_body else AWAKEN_EYES[0]
+			_draw_awaken_glow(canvas,rect.position+eye_uv*rect.size,13.0,0.56+0.16*sin(now*4.0))
 	else:
 		canvas.draw_circle(point, hit_radius, Color("#71364b", fade), true, -1.0, true)
-	if casting and hp > 0.0:
+	if phase==2 and hp>0.0 and awakening:
+		var change := AwakenFX.flash_strength(now-awaken_at)
+		if change>0.0:
+			_draw_awaken_glow(canvas,point-Vector2(0,55),150.0,change*0.52)
+	if hp>0.0 and not awakening and now>=stun_until and grimoire_visual.texture!=null:
+		var book_pattern := grimoire_pattern_id(now)
+		grimoire_visual.draw(canvas,point+Vector2(67,-57-float_offset),now,book_pattern,phase,aiming,cast_progress(now),book_pattern>=0,-INF,AWAKEN_GLOW)
+	if casting and hp > 0.0 and (grimoire_visual.texture==null or awakening or now<stun_until):
 		var focus := point + Vector2(38,-57-float_offset)
 		var glow := 9.0 + cast_progress(now)*8.0
 		canvas.draw_circle(focus,glow,Color(ink,0.20),true,-1,true)
@@ -763,3 +852,8 @@ func draw_lord(canvas: CanvasItem, point: Vector2, now: float) -> void:
 			canvas.draw_texture_rect(JUDGMENT_MARK,Rect2(focus-Vector2(23,23),Vector2(46,46)),false)
 	if flash > 0.0 and hp > 0.0:
 		canvas.draw_arc(point, hit_radius + 10.0 + (1.0 - flash) * 10.0, 0, TAU, 32, Color("#fff3dd", flash * 0.7), 1.5, true)
+
+	personal_shield.shield.draw(canvas,point+BODY_OFFSET,CombatEffects.now())
+
+static func _draw_awaken_glow(canvas: CanvasItem, point: Vector2, diameter: float, opacity: float) -> void:
+	canvas.draw_texture_rect(AWAKEN_GLOW,Rect2(point-Vector2.ONE*diameter*0.5,Vector2.ONE*diameter),false,Color(1,1,1,opacity))

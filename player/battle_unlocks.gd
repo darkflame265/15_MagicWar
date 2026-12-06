@@ -5,7 +5,7 @@ const SAVE_PATH := "user://battle_unlocks.cfg"
 const TITLES := ["Shield Aura", "Healing Aura", "Power Aura", "Starting Weapon"]
 const DETAILS := ["Refresh 8 shield every 4 s within 230 px.",
 	"Restore 2 HP/s to you and allies within 230 px.",
-	"Grant you and allies within 230 px 10% more damage.",
+	"Grant you and allies within 230 px +1 attack damage.",
 	"Choose which weapon is selected at the start."]
 const PRICES := [15, 15, 15, 10]
 

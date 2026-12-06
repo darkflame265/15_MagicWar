@@ -2,9 +2,9 @@ extends RefCounted
 # Shared telegraphed hazards. World coordinates are locked at warning creation.
 enum Shape { CIRCLE, LINE }
 const BeamVisual = preload("res://combat/beam_visual.gd")
-const WARNING := preload("res://art/units/bosses/effects/judgment_warning.webp")
-const PILLAR := preload("res://art/units/bosses/effects/judgment_pillar.webp")
-const BURST := preload("res://art/units/bosses/effects/judgment_burst.webp")
+const WARNING := preload("res://art/units/bosses/effects/judgment_warning_ivory.webp")
+const PILLAR := preload("res://art/units/bosses/effects/judgment_pillar_ivory.webp")
+const BURST := preload("res://art/units/bosses/effects/judgment_burst_ivory.webp")
 var hazards: Array[Dictionary] = []
 var fired_hazards: Array[Dictionary] = []
 func clear() -> void:
@@ -48,7 +48,7 @@ func escape_goal(point: Vector2, radius: float, now: float) -> Vector2:
 			return nearest + away * (h.radius + radius + 24.0)
 	return Vector2.INF
 
-func draw(canvas: CanvasItem, now: float) -> void:
+func draw(canvas: CanvasItem, now: float, awakened := false) -> void:
 	for h in hazards:
 		var fired: bool = now >= h.fire
 		var ink: Color = h.ink
@@ -68,7 +68,7 @@ func draw(canvas: CanvasItem, now: float) -> void:
 				var age := now-float(h.fire)
 				var tip := a.lerp(b,clampf(age/BeamVisual.EXTENSION,0,1))
 				var fade := 1.0-smoothstep(0.16,0.28,age)
-				BeamVisual.draw_boss(canvas,a,tip,r*2*fade,age,fade)
+				BeamVisual.draw_boss(canvas,a,tip,r*2*fade,age,fade,false,awakened,ink)
 				continue
 			canvas.draw_line(a,b,Color(ink,0.10),r*2,true)
 			var direction := a.direction_to(b)
@@ -76,7 +76,7 @@ func draw(canvas: CanvasItem, now: float) -> void:
 			var center := (a+b)*0.5
 			canvas.draw_set_transform(center,direction.angle(),Vector2.ONE)
 			var source := Rect2(Vector2(0,WARNING.get_height()*0.44),Vector2(WARNING.get_width(),WARNING.get_height()*0.12))
-			canvas.draw_texture_rect_region(WARNING,Rect2(-length*0.5,-r,length,r*2),source,Color(1,1,1,0.9 if fired else 0.55))
+			canvas.draw_texture_rect_region(WARNING,Rect2(-length*0.5,-r,length,r*2),source,Color(ink,0.9 if fired else 0.55))
 			canvas.draw_set_transform(Vector2.ZERO)
 			canvas.draw_line(a,b,Color(ink,0.9),2,true)
 			if fired:

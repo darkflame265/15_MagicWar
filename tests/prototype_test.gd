@@ -4245,6 +4245,7 @@ func _test_knight_common_targets() -> void:
 	guard.position = Vector2(2180, 950)
 	guard.guard_facing = Vector2.LEFT
 	var order := battle.knights[0]
+	order.knight.thrust.ready_at = INF # This regression isolates the existing whirl.
 	var unit := order.soldiers[0]
 	unit.position = guard.position - Vector2(200, 0)
 	_check(is_equal_approx(BattleKnight.engage_range(guard), 46.0)
@@ -4669,13 +4670,13 @@ func _test_knight_pursuit_dash() -> void:
 	var destination := origin + Vector2.RIGHT * 500.0
 	var first := dash.step(origin, destination, 0.18, 0.18)
 	var paused := dash.step(first, destination, 0.05, 0.23)
-	var second := dash.step(paused, destination, 0.18, 0.28)
+	var second := dash.step(paused, destination, 0.18, 0.99)
 	_check(is_equal_approx(first.distance_to(origin), 180.0)
 		and paused.is_equal_approx(first)
-		and is_equal_approx(second.distance_to(first), 180.0), "pursuit dash waits 0.1 seconds between bursts")
+		and is_equal_approx(second.distance_to(first), 180.0), "pursuit dash waits 0.8 seconds between bursts")
 	var short_goal := second + Vector2.RIGHT * 12.0
-	_check(dash.step(second, short_goal, 0.18, 0.38).is_equal_approx(short_goal), "dash never overshoots the close approach point")
-	dash.stop(0.38)
+	_check(dash.step(second, short_goal, 0.18, 1.80).is_equal_approx(short_goal), "dash never overshoots the close approach point")
+	dash.stop(1.80)
 	_check(dash.remaining == 0.0, "attack or interruption cancels pursuit dash")
 
 	var battle := BattalionBattle.new()

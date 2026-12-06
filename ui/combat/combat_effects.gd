@@ -9,6 +9,7 @@ const PLAYER := 4
 const SHIELD := 5
 const ALLY := 6
 const PLAYER_SHIELD := 10
+const BOSS_SHIELD := 11
 const SHIELD_INTERIOR_CONTACT := -2 # Native impact target sentinel.
 const POOL_SIZE := 160
 const REGULAR_SLOTS := 112

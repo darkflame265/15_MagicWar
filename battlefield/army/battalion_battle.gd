@@ -51,7 +51,6 @@ class Soldier extends CombatTarget:
 	var field_role: Role
 	const IRON_WILL_THRESHOLD := 0.5
 	const IRON_WILL_DURATION := 3.0
-	const IRON_WILL_DAMAGE_FACTOR := 0.5
 	var iron_will_used := false
 	var iron_will_started := -INF
 	var iron_will_until := -INF
@@ -74,7 +73,7 @@ class Soldier extends CombatTarget:
 		if amount <= 0.0 or hp <= 0.0:
 			return
 		check_iron_will(now)
-		super.take_damage(amount * IRON_WILL_DAMAGE_FACTOR if iron_will_active(now) else amount, now)
+		super.take_damage(amount, now)
 		# The threshold-crossing hit is normal; the protection begins immediately afterward.
 		check_iron_will(now)
 
@@ -719,6 +718,30 @@ func melee_targets(team: int) -> Array[CombatTarget]:
 	if not _ai_targets_valid:
 		return living_targets(team)
 	var result: Array[CombatTarget] = _ai_targets[team]
+	return result
+
+# Grid entries are at their tick-start positions. The extra margin also covers
+# the largest normal body and another knight's movement during this tick.
+func knight_segment_targets(team: int, from: Vector2, to: Vector2, radius: float, boss: FieldBoss = null) -> Array[CombatTarget]:
+	var result: Array[CombatTarget] = []
+	if not _ai_targets_valid:
+		result = living_targets(1-team,false)
+	else:
+		var margin := Vector2.ONE*(radius+GRID_SIZE+GiantSkeleton.HIT_RADIUS)
+		var low := _cell(from.min(to)-margin)
+		var high := _cell(from.max(to)+margin)
+		for y in range(low.y,high.y+1):
+			for x in range(low.x,high.x+1):
+				for soldier: Soldier in _grid.get(Vector2i(x,y),[]):
+					if soldier.can_be_targeted_by(team) and not soldier.deployment_pending:
+						result.append(soldier)
+		if team==1:
+			if player_target != null and player_target.can_be_targeted_by(team):
+				result.append(player_target)
+			if spells != null and spells.hp>0.0 and spells.golem_target.can_be_targeted_by(team):
+				result.append(spells.golem_target)
+	if boss != null and boss.can_be_targeted_by(team):
+		result.append(boss)
 	return result
 
 func living_targets(team: int, include_boss := true) -> Array[CombatTarget]:

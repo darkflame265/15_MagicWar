@@ -39,6 +39,7 @@ var floor_texture: Texture2D
 var upper_texture: Texture2D
 var lower_texture: Texture2D
 var layered := false
+const AWAKEN_FLOOR := preload("res://art/environment/lord_duel/awakening_floor_fx.svg")
 
 func setup(map: BattleStage) -> void:
 	area = map
@@ -131,7 +132,15 @@ func advance(_player: Vector2, _delta: float) -> float:
 
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(canvas.get_global_transform_with_canvas().affine_inverse() * canvas.get_viewport_rect(), Color("#15141a"))
-	if area.background_obstacles.draw_floor(canvas):
-		return
-	if background != null:
-		canvas.draw_texture_rect(background, map_field, false)
+	var strength := 0.0
+	var mage := area.boss as LordMage
+	if mage!=null and mage.hp>0.0:
+		strength = mage.AwakenFX.phase_strength(mage.phase,mage.awakening,area.barriers.clock-mage.awaken_at)
+	var tint := Color.WHITE.lerp(Color("#c9a4ac"),strength*0.72)
+	if area.background_obstacles.floor!=null:
+		canvas.draw_texture_rect(area.background_obstacles.floor,area.background_obstacles.field,false,tint)
+	elif background!=null:
+		canvas.draw_texture_rect(background,map_field,false,tint)
+	if strength>0.0:
+		var alpha := strength*(0.32+0.08*sin(area.barriers.clock*1.8))
+		canvas.draw_texture_rect(AWAKEN_FLOOR,map_field,false,Color(1,1,1,alpha))

@@ -12,6 +12,9 @@ const RAISE_TIME := 0.18
 const RELEASE_TIME := 0.12
 const SHATTER_TIME := 0.28
 
+var enhanced := false
+var ink := INK
+var radius := RADIUS
 var active := false
 var _ripples: Array[Vector3] = []
 var _purges: Array[Vector4] = []
@@ -76,14 +79,16 @@ func record_purge(point: Vector2, outward: Vector2, now: float) -> void:
 	_purges.append(Vector4(point.x, point.y, outward.angle(), now))
 
 func protects(center: Vector2, point: Vector2) -> bool:
-	return active and center.distance_squared_to(point) <= RADIUS ** 2
+	return active and center.distance_squared_to(point) <= radius ** 2
 
 func draw(canvas: CanvasItem, center: Vector2, now: float) -> void:
 	var fade := 1.0 if active else maxf(0.0, 1.0 - (now - _released_at) / RELEASE_TIME)
 	if fade > 0.0:
-		canvas.draw_circle(center, RADIUS, Color(INK, 0.045 * fade), true, -1.0, true)
-		canvas.draw_arc(center, RADIUS, 0.0, TAU, 64, Color(INK, 0.15 * fade), 7.0, true)
-		canvas.draw_arc(center, RADIUS, 0.0, TAU, 64, Color(INK, 0.84 * fade), 2.2, true)
+		canvas.draw_circle(center, radius, Color(ink, (0.065 if enhanced else 0.045) * fade), true, -1.0, true)
+		canvas.draw_arc(center, radius, 0.0, TAU, 64, Color(ink, (0.35 if enhanced else 0.15) * fade), 12.0 if enhanced else 7.0, true)
+		canvas.draw_arc(center, radius, 0.0, TAU, 64, Color(ink, (1.0 if enhanced else 0.84) * fade), 3.5 if enhanced else 2.2, true)
+		if enhanced:
+			canvas.draw_arc(center, radius, 0.0, TAU, 64, Color(ink.lerp(Color.WHITE,0.85),fade),1.1,true)
 	if active:
 		_draw_raise(canvas, center, now - _raised_at)
 	for ripple in _ripples:
@@ -91,11 +96,13 @@ func draw(canvas: CanvasItem, center: Vector2, now: float) -> void:
 		if age >= 1.0:
 			continue
 		var normal := Vector2(ripple.x, ripple.y)
-		BarrierCastFx.draw_impact_cells(canvas, center + normal * RADIUS, normal, age, INK)
+		BarrierCastFx.draw_impact_cells(canvas, center + normal * radius, normal, age, ink.lerp(Color.WHITE,0.4) if enhanced else ink)
+		if enhanced:
+			canvas.draw_arc(center, radius, normal.angle()-0.12,normal.angle()+0.12,8,Color(Color.WHITE,(1.0-age)*0.8),4.0,true)
 	for effect in _purges:
 		var age := (now - effect.w) / PURGE_LIFE
 		if age >= 0.0 and age < 1.0:
-			BarrierCastFx.draw_purge_cell(canvas, Vector2(effect.x, effect.y), effect.z, age, INK)
+			BarrierCastFx.draw_purge_cell(canvas, Vector2(effect.x, effect.y), effect.z, age, ink)
 	var shatter_age := (now - _shattered_at) / SHATTER_TIME
 	if shatter_age < 1.0:
 		_draw_shatter(canvas, shatter_age)
@@ -106,20 +113,20 @@ func _draw_raise(canvas: CanvasItem, center: Vector2, elapsed: float) -> void:
 	var progress := elapsed / RAISE_TIME
 	for index in 4:
 		var outward := Vector2.from_angle(PI / 4.0 + index * PI / 2.0 + progress * 0.24)
-		var point := center + outward * RADIUS
+		var point := center + outward * radius
 		var cross := outward.orthogonal() * 3.5
 		var tip := outward * 5.0
 		var diamond := PackedVector2Array([point - tip, point + cross, point + tip, point - cross])
-		canvas.draw_colored_polygon(diamond, Color(INK.lerp(Color.WHITE, 0.7), (1.0 - progress) * 0.9))
+		canvas.draw_colored_polygon(diamond, Color(ink.lerp(Color.WHITE, 0.7), (1.0 - progress) * 0.9))
 
 func _draw_shatter(canvas: CanvasItem, age: float) -> void:
-	var point := _shatter_center + _shatter_direction * (RADIUS - 8.0)
+	var point := _shatter_center + _shatter_direction * (radius - 8.0)
 	var across := _shatter_direction.orthogonal()
 	for index in 5:
 		var lane := index - 2.0
 		var path := _shatter_direction.rotated(lane * 0.37)
 		var shard := point + across * lane * 5.0 + path * age * (42.0 + absf(lane) * 7.0)
-		BarrierCastFx.draw_shatter_cell(canvas, shard, path.angle() + age * lane, 0.47 - age * 0.21, INK, 1.0 - age)
+		BarrierCastFx.draw_shatter_cell(canvas, shard, path.angle() + age * lane, 0.47 - age * 0.21, ink, 1.0 - age)
 
 static func draw_protected(canvas: CanvasItem, point: Vector2) -> void:
 	canvas.draw_arc(point, 23.0, 0.15, PI - 0.15, 14, Color(INK, 0.75), 2.0, true)

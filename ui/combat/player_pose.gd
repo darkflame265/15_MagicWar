@@ -89,7 +89,7 @@ func _face(direction: Vector2, immediate: bool) -> void:
 	if immediate or absf(angle_difference(float(_sector) * TURN_STEP, direction.angle())) > TURN_STEP * 0.5 + DIRECTION_SLOP:
 		_sector = sector_for(direction)
 
-func draw(canvas: CanvasItem, center: Vector2, clock: float, hit: float, hit_direction: Vector2, attack_pose: bool) -> void:
+func draw(canvas: CanvasItem, center: Vector2, clock: float, hit: float, hit_direction: Vector2, attack_pose: bool, opacity := 1.0) -> void:
 	var speed := _motion.length()
 	var bob := sin(_phase) * lerpf(1.6, 2.5, speed)
 	var cast_age := clock - _cast_at
@@ -105,6 +105,7 @@ func draw(canvas: CanvasItem, center: Vector2, clock: float, hit: float, hit_dir
 	var drift := -_motion * (3.8 + 5.3 * _dash_blend)
 	drift.x += sin(_phase * 2.0) * (1.0 + speed * 1.8)
 	var ink := ROBE_LIGHT.lerp(Color(1.36, 0.78, 0.87), clampf(hit, 0.0, 1.0) * 0.58)
+	ink.a = opacity
 	var stretch := Vector2(1.0 + _dash_blend * 0.05, 1.0 - _dash_blend * 0.07)
 	canvas.draw_set_transform(body, body_roll, stretch)
 	_draw_cloak(canvas, drift, ink, attack_pose)

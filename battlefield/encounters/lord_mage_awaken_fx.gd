@@ -1,14 +1,22 @@
 extends RefCounted
 const DURATION := 2.5
+const TRANSFORM_AT := 1.3
+const NOTICE_DURATION := 1.5
+
+static func phase_strength(phase: int, awakening: bool, age: float) -> float:
+	if phase==2:
+		return 1.0
+	return smoothstep(0.0,0.8,age) if awakening else 0.0
+
+static func flash_strength(age: float) -> float:
+	if age<0.0:
+		return 0.0
+	var change := maxf(0.0,1.0-absf(age-TRANSFORM_AT)/0.18)
+	var pulse := 1.0-smoothstep(DURATION,DURATION+0.32,age) if age>=DURATION else 0.0
+	return maxf(change,pulse*0.75)
+
+# Only the damage boundary is drawn here; the complex local aura runs on the GPU.
 static func draw(canvas: CanvasItem, point: Vector2, elapsed: float) -> void:
-	var t := clampf(elapsed/DURATION,0.0,1.0)
-	var ink := Color("#e76baf")
-	var radius := 70.0+210.0*smoothstep(0.0,1.0,t)
-	canvas.draw_circle(point,radius,Color(ink,0.08),true,-1,true)
-	for ring in 3:
-		canvas.draw_arc(point,radius*(0.55+ring*0.21),elapsed*(ring+1),elapsed*(ring+1)+TAU*0.92,64,Color(ink,0.65),2.5,true)
-	for i in 12:
-		var axis := Vector2.from_angle(TAU*i/12.0-elapsed*1.8)
-		canvas.draw_line(point+axis*radius,point+axis*(radius*0.75),Color("#ffe0a4",0.75),2.0,true)
-	var flash := maxf(0.0,1.0-absf(elapsed-1.3)/0.23)
-	canvas.draw_circle(point-Vector2(0,50),90.0*flash,Color("#fff1dc",0.8*flash),true,-1,true)
+	if elapsed>=1.75 and elapsed<DURATION:
+		var progress := smoothstep(1.75,DURATION,elapsed)
+		canvas.draw_arc(point,280.0,0.0,TAU,96,Color("#ff6c7e",0.55+progress*0.35),2.0,true)

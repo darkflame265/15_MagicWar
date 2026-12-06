@@ -1,0 +1,1 @@
+Original offline synthesized boss audio. 22050 Hz mono PCM. The two 16-second music loops share a 120 BPM grid and start together; phase II fades the second layer in. Synthesized instruments, not recorded orchestra or choir. No external samples or services.\n

@@ -1,4 +1,4 @@
-﻿shader_type canvas_item;
+shader_type canvas_item;
 render_mode unshaded;
 
 varying vec2 atlas_uv;
@@ -8,6 +8,7 @@ varying float is_lightning;
 varying float is_boss;
 varying float is_blade;
 uniform sampler2D blade_texture : source_color, filter_linear;
+uniform bool lord_phase_two = false;
 
 void vertex() {
 	// Native instance alpha selects the sprite without changing the buffer layout.
@@ -18,6 +19,9 @@ void vertex() {
 	is_boss = tile >= 5.5 ? 1.0 : 0.0;
 	bolt_uv = UV;
 	// Visual-only scaling: native collision radii remain unchanged.
+	if (is_blade > 0.5) {
+		VERTEX *= 1.20;
+	}
 	if (is_boss > 0.5 && is_blade < 0.5) {
 		float scale = tile > 6.5 ? 1.45 : (COLOR.r < 0.9 ? 1.20 : 1.30);
 		VERTEX *= scale;
@@ -31,7 +35,10 @@ void vertex() {
 
 void fragment() {
 	if (is_blade > 0.5) {
-		COLOR = texture(blade_texture, bolt_uv);
+		vec4 blade = texture(blade_texture, bolt_uv);
+		float value = max(blade.r,max(blade.g,blade.b));
+		blade.rgb = mix(vec3(0.733,0.804,0.863)*value,vec3(1.0),smoothstep(0.70,1.0,value)*0.70);
+		COLOR = blade;
 	} else if (is_lightning > 0.5) {
 		float x = bolt_uv.x;
 		float spine = 0.5 + 0.20 * sin(x * 25.0) * sin(x * 3.14159);
@@ -47,7 +54,8 @@ void fragment() {
 	} else {
 		vec4 glyph = texture(TEXTURE, atlas_uv);
 		if (is_boss > 0.5) {
-			vec3 rim = mix(vec3(0.12, 0.035, 0.09), bullet_tint, glyph.g);
+			vec3 tint = bullet_tint;
+			vec3 rim = mix(vec3(0.12, 0.035, 0.09), tint, glyph.g);
 			COLOR = vec4(mix(rim, vec3(1.0), glyph.r), glyph.a);
 		} else {
 			COLOR = vec4(glyph.rgb * bullet_tint, glyph.a);

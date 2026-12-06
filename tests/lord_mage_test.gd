@@ -90,7 +90,13 @@ func run() -> void:
 		var count: int = config.convergence_count
 		var gap: float = config.convergence_gap
 		var axes := Mage.convergence_axes(count,0.0,0.0,gap)
-		check(radius>=360.0 and TAU*radius/count<20.0 and axes.size()>=count*0.9,"dense distant convergence phase %d" % phase_id)
+		check(is_equal_approx(radius,360.0) and count==48 and TAU*radius/count>=47.0 and axes.size()>=count*0.9,"spaced convergence phase %d" % phase_id)
+		check(2.0*120.0*sin(PI/count)>2.0*(3.0+3.5),"convergence gaps pass player hitbox at radius 120 phase %d" % phase_id)
+		check(config.convergence==[1,5 if phase_id==1 else 8,1.12,1.2,420.0,1.2],"convergence differs only in wave count phase %d" % phase_id)
+		check(is_equal_approx(gap,0.12),"same escape lanes in both phases %d" % phase_id)
+		var flight_time := radius/float(config.convergence[4])
+		check(is_equal_approx(flight_time*float(config.convergence[4]),radius),"convergence lifetime ends at center phase %d" % phase_id)
+		check(is_equal_approx(float(config.convergence[2]),1.12) and float(config.convergence[2])<float(config.convergence[3])+flight_time,"convergence waves intentionally overlap phase %d" % phase_id)
 		var lanes_clear := true
 		for axis in axes:
 			lanes_clear = lanes_clear and absf(angle_difference(axis.angle(),0.0))>=gap-0.00001 and absf(angle_difference(axis.angle(),PI))>=gap-0.00001
@@ -104,11 +110,11 @@ func run() -> void:
 	var rain_segments := PackedVector4Array([Vector4(100,50,300,50)])
 	var terrain := PackedVector4Array([Vector4(-1,1000000,0,1)])
 	var ward := PackedVector4Array([Vector4(0,100,0,1)])
-	for kind in [BulletField.BOSS_SANCTUARY,BulletField.BOSS_CRYSTAL]:
+	for kind in [BulletField.BOSS_SANCTUARY,BulletField.BOSS_WALL,BulletField.BOSS_CRYSTAL,BulletField.BOSS_RING]:
 		sim.clear()
 		sim.spawn(Vector2(200,-80),Vector2.DOWN*245.0,1,1.2,12.0,kind)
 		var rain_hit: PackedFloat32Array = sim.advance(1.3,rain_bodies,rain_segments,terrain,4.0,bounds.grow(180),units,false,PackedFloat32Array([3.0,14.0]))
-		check((rain_hit[0]>0.0)==(kind==BulletField.BOSS_SANCTUARY),"terrain distinction %d" % kind)
+		check((rain_hit[0]>0.0)==(kind in [BulletField.BOSS_SANCTUARY,BulletField.BOSS_WALL]),"terrain distinction %d" % kind)
 	sim.clear()
 	sim.spawn(Vector2(200,-80),Vector2.DOWN*245.0,1,1.2,12.0,BulletField.BOSS_SANCTUARY)
 	var ward_hit: PackedFloat32Array = sim.advance(1.3,rain_bodies,rain_segments,ward,4.0,bounds.grow(180),units,false,PackedFloat32Array([3.0,14.0]))

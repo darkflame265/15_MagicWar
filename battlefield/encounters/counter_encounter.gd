@@ -105,11 +105,11 @@ func advance(delta: float, clock: float, player: Vector2, bullets: BulletField) 
 			for i in 9:
 				var offset := float(i % 3 - 1)
 				var origin := attack_from + direction * 22 + direction.orthogonal() * offset * 11.0
-				bullets.spawn(origin, direction.rotated(offset * 0.013) * (540.0 + (i / 3) * 43.0), 1, 2.6, 3.5, CHARGE_KIND)
+				bullets.spawn(origin, direction.rotated(offset * 0.013) * (540.0 + (i / 3) * 43.0), 1, 3.0, 3.5, CHARGE_KIND)
 			if phase > 0:
 				for i in 8:
 					var spread := lerpf(-0.46, 0.46, float(i) / 7.0)
-					bullets.spawn(attack_from + direction * 20, direction.rotated(spread) * 485.0, 1, 1.2, 3.1)
+					bullets.spawn(attack_from + direction * 20, direction.rotated(spread) * 485.0, 1, 1.0, 3.1)
 		_barrage += 1
 		aiming = false
 		_shot_at = clock + (3.35 if phase == 2 else 3.95)
@@ -149,7 +149,7 @@ func _fire_artillery(bullets: BulletField, clock: float) -> void:
 	if target != null:
 		var aim := ARTILLERY.direction_to(target.position)
 		for i in 3:
-			bullets.spawn(ARTILLERY + aim * 20, aim.rotated((i - 1) * 0.035) * 990.0, 0, 3.2 * artillery_support.attack_multiplier(clock), 1.7)
+			bullets.spawn(ARTILLERY + aim * 20, aim.rotated((i - 1) * 0.035) * 990.0, 0, 3.0 + artillery_support.attack_bonus(clock), 1.7)
 
 func collect(player: Vector2) -> void:
 	positions = PackedVector2Array([player])
@@ -230,7 +230,7 @@ func claim_counter(walls: Array[BarrierSystem.Wall], clock: float) -> bool:
 func has_charge(clock: float) -> bool:
 	return clock < charge_until
 
-func fire_counter(cursor: Vector2, clock: float, bullets: BulletField, attack_scale: float = 1.0) -> bool:
+func fire_counter(cursor: Vector2, clock: float, bullets: BulletField, attack_scale: float = 0.0) -> bool:
 	if not has_charge(clock):
 		return false
 	var aim := charge_position.direction_to(cursor)
@@ -240,9 +240,9 @@ func fire_counter(cursor: Vector2, clock: float, bullets: BulletField, attack_sc
 	launch_counter(charge_position, aim, bullets, attack_scale)
 	return true
 
-static func launch_counter(origin: Vector2, aim: Vector2, bullets: BulletField, attack_scale: float = 1.0, tracker: WardPlanner = null, clock := 0.0) -> void:
+static func launch_counter(origin: Vector2, aim: Vector2, bullets: BulletField, attack_scale: float = 0.0, tracker: WardPlanner = null, clock := 0.0) -> void:
 	var muzzle := origin + aim * 12.0
-	var power := 8.4 * attack_scale
+	var power := 8.0 + attack_scale
 	var warning := VolleyWarning.new(0, muzzle, clock, 1.7) if tracker != null else null
 	for i in 5:
 		var velocity := aim.rotated((i - 2) * 0.028) * 1770.0

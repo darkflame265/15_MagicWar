@@ -1,0 +1,66 @@
+extends SceneTree
+const Animation = preload("res://battlefield/encounters/lord_mage_animation.gd")
+const Grimoire = preload("res://battlefield/encounters/lord_mage_grimoire.gd")
+const Mage = preload("res://battlefield/encounters/lord_mage.gd")
+
+func _initialize() -> void:
+	var animation := Animation.new()
+	var img := Image.create_empty(384,384,false,Image.FORMAT_RGBA8)
+	var body := ImageTexture.create_from_image(img)
+	animation.atlases[0] = body
+	var idle := animation.sample_body(1,null,"",0.0)
+	animation.notify_release(1.0)
+	assert(animation.is_releasing(1.1))
+	for state in ["hit","defense","move","recover","cast","release"]:
+		var sample := animation.sample_body(1,null,state,0.7)
+		assert(sample.texture==idle.texture and sample.source==idle.source)
+		assert(not sample.custom_action)
+	animation.clear_release()
+	assert(not animation.is_releasing(1.1))
+	assert(Animation.special_frame("awakening",0.519,1)==3)
+	assert(Animation.special_frame("awakening",0.52,2)==4)
+	assert(Animation.special_frame("death",1.0,2)==7)
+	assert(Animation.region(7)==Rect2(1152,384,384,384))
+	var book := Grimoire.new()
+	assert(book.advance_frame(0.0,false)==0)
+	assert(book.advance_frame(0.1,true)==1)
+	assert(book.advance_frame(0.2,true)==2)
+	assert(book.advance_frame(0.3,true)==3)
+	assert(book.advance_frame(0.4,true)==4)
+	assert(book.advance_frame(0.5,true)>=4)
+	var closing := book.advance_frame(0.6,false)
+	assert(closing>=12 and closing<=15)
+	assert(book.advance_frame(0.7,false)>=12)
+	assert(book.advance_frame(0.8,false)>=12)
+	book.advance_frame(0.9,false)
+	assert(book.advance_frame(1.0,false)==0)
+	assert(book.advance_frame(0.0,false)==0)
+	var atlas := ImageTexture.create_from_image(Image.create_empty(1536,1152,false,Image.FORMAT_RGBA8))
+	var dedicated := Grimoire.new()
+	dedicated.library.cache[1] = atlas
+	dedicated.advance_frame(0.0,true,1,1)
+	for i in range(1,6):
+		dedicated.advance_frame(i*0.1,true,1,1)
+	assert(dedicated.selected==atlas)
+	assert(dedicated.advance_frame(0.6,false,1,3) in [8,9,10,11])
+	assert(dedicated.selected_pattern==1)
+	assert(Grimoire.Library.NAMES.size()==8)
+	var mage := Mage.new(Vector2.ZERO,0.0)
+	mage.spell = Mage.Spell.AIMED
+	mage.sanctuary_next = 2.0
+	assert(mage.grimoire_pattern_id(1.0)==Mage.Spell.SANCTUARY)
+	mage.sanctuary_next = INF
+	mage.wall_queue.append({"fire":2.0})
+	assert(mage.grimoire_pattern_id(1.0)==Mage.Spell.WALLS)
+	mage.wall_queue.clear()
+	mage.grimoire_convergence_until = 2.0
+	assert(mage.grimoire_pattern_id(1.0)==Mage.Spell.CONVERGENCE)
+	assert(mage.grimoire_pattern_id(2.1)==-1)
+	mage._hold_grimoire(Mage.Spell.CROSS,3.3)
+	assert(mage.grimoire_pattern_id(3.1)==Mage.Spell.CROSS)
+	assert(mage.grimoire_pattern_id(3.4)==-1)
+	mage.stun_until = 4.0
+	assert(mage.grimoire_pattern_id(3.2)==-1)
+	assert(Mage.SpellPalette.color_for(Mage.Spell.WALLS)==Color("#13d9b1"))
+	print("Lord sovereign presentation checks passed")
+	quit()

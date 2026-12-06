@@ -4,11 +4,12 @@ extends RefCounted
 enum Skill { SHIELD, HEAL, POWER }
 
 const REACH := 230.0
-const SHIELD_HP := 4.4
+const SHIELD_HP := 4.0
 const SHIELD_DURATION := 2.5
 const HEAL_AMOUNT := 5.0
 const POWER_DURATION := 5.0
-const POWER_MULTIPLIER := 1.30
+const POWER_BONUS := 2
+const AURA_POWER_BONUS := 1
 const COOLDOWNS := [12.0, 18.0, 15.0]
 const COLORS := [Color("#8bdfff"), Color("#82ffbb"), Color("#ffd479")]
 const LABELS := ["SHIELD", "HEAL", "POWER"]
@@ -19,6 +20,7 @@ var absorb_flash_until := 0.0
 var heal_until := 0.0
 var power_until := 0.0
 var aura_power := false
+var heal_credit := 0.0
 
 func reset() -> void:
 	shield = 0.0
@@ -27,6 +29,7 @@ func reset() -> void:
 	heal_until = 0.0
 	power_until = 0.0
 	aura_power = false
+	heal_credit = 0.0
 
 func apply_aura(aura: int, hp: float, maximum: float, clock: float, delta: float, shield_pulse: bool) -> float:
 	aura_power = aura == Skill.POWER
@@ -34,7 +37,13 @@ func apply_aura(aura: int, hp: float, maximum: float, clock: float, delta: float
 		shield = 8.0
 		shield_until = clock + 4.0
 	if aura == Skill.HEAL:
-		return minf(maximum, hp + delta * 0.4)
+		heal_credit += delta
+		if heal_credit >= 2.5:
+			var ticks := floorf(heal_credit / 2.5)
+			heal_credit -= ticks * 2.5
+			return minf(maximum, hp + ticks)
+	else:
+		heal_credit = 0.0
 	return hp
 
 func apply(skill: Skill, hp: float, maximum: float, clock: float) -> float:
@@ -63,8 +72,12 @@ func remaining_damage(damage: float, clock: float) -> float:
 func shielded(clock: float) -> bool:
 	return shield > 0.0 and clock < shield_until
 
-func attack_multiplier(clock: float) -> float:
-	return POWER_MULTIPLIER if clock < power_until else (1.10 if aura_power else 1.0)
+func attack_bonus(clock: float) -> float:
+	return float(POWER_BONUS if clock < power_until else (AURA_POWER_BONUS if aura_power else 0))
+
+# Compatibility for older test and preview callers; no percentage damage bonus.
+func attack_multiplier(_clock: float) -> float:
+	return 1.0
 
 func draw_on(canvas: CanvasItem, point: Vector2, radius: float, clock: float) -> void:
 	if shielded(clock) or clock < absorb_flash_until:

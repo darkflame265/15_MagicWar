@@ -48,10 +48,10 @@ static func interval(mage: bool) -> float:
 
 static func power(unit: BattalionBattle.Soldier, mage: bool, clock: float) -> float:
 	var role := ArmyFormation.MAGE if mage else ArmyFormation.ARCHER
-	return (base_power(mage) + unit.army_rank * float(ArmyFormation.UPGRADE_STEP[role])) * unit.support.attack_multiplier(clock)
+	return base_power(mage) + unit.army_rank * float(ArmyFormation.UPGRADE_STEP[role]) + unit.support.attack_bonus(clock)
 
 static func base_power(mage: bool) -> float:
-	return 2.0 if mage else 1.2
+	return 2.0 if mage else 1.0
 
 static func prepare(unit: BattalionBattle.Soldier, aim: Vector2, mage: bool, cover: FormationCover) -> Shot:
 	if aim == Vector2.INF or unit.position.is_equal_approx(aim) or (cover != null and cover.firing_obstacle(unit.position, aim) >= 0):

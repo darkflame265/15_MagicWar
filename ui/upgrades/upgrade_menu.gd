@@ -947,7 +947,7 @@ func _draw_comparison(box: Rect2, node: Dictionary, ink: Color) -> void:
 			cadence += "  ·  후속 빔 %d틱" % ArcaneBeam.TICK_COUNTS[arcane_beam_rank]
 		draw_string(_font, box.position + Vector2(20.0, 55.0), cadence, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, PAPER)
 		draw_string(_font, box.position + Vector2(20.0, 98.0), "첫 피격점 기준 %dpx · 무작위" % BattleWeapons.ARCANE_CHAIN_REACH, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, GOLD)
-		draw_string(_font, box.position + Vector2(20.0, 143.0), "총 추가 피해  ·  발동한 1발 또는 1틱의 %d%%" % roundi(BattleWeapons.CHAIN_DAMAGE_FACTOR * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, MUTED)
+		draw_string(_font, box.position + Vector2(20.0, 143.0), "연쇄 공격  ·  고정 피해 %d" % int(BattleWeapons.CHAIN_DAMAGE), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, MUTED)
 	elif node.get("independent") == &"slow":
 		draw_string(_font, box.position + Vector2(20.0, 62.0), "이동속도 −15%", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, GOLD)
 		draw_string(_font, box.position + Vector2(20.0, 115.0), "지속 0.35초", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, PAPER)

@@ -35,7 +35,7 @@ func movement_factor(clock: float) -> float:
 	return SLOW_FACTOR if clock < slowed_until else 1.0
 
 static func health_after_hit(health: float, damage: float) -> float:
-	var remaining := health - damage
+	var remaining := roundf(health) - maxf(0.0,roundf(damage))
 	return remaining if remaining > HP_EPSILON else 0.0
 
 func take_damage(amount: float, clock: float) -> void:

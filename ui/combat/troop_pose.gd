@@ -86,7 +86,7 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier,
 		point: Vector2, color: Color, clock: float, hit: float, miniatures: bool) -> void:
 	var ink := color.lerp(Color.WHITE, hit * 0.84)
-	var powered := soldier.support.attack_multiplier(clock) > 1.0
+	var powered := soldier.support.attack_bonus(clock) > 0.0
 	var power_color: Color = SupportStatus.COLORS[SupportStatus.Skill.POWER]
 	var facing := squad.facing
 	if soldier.pursuit_heading != Vector2.ZERO and squad.role != BattalionBattle.Role.KNIGHT and squad.role != BattalionBattle.Role.SENTRY:
@@ -415,7 +415,7 @@ static func _draw_painted_mage(canvas: CanvasItem, soldier: BattalionBattle.Sold
 		canvas.draw_circle(origin, 2.5 + 2.4 * charge, Color(0.72, 0.44, 1.0, 0.18 + charge * 0.36), true, -1.0, true)
 		canvas.draw_circle(origin, 1.2 + charge, Color(0.95, 0.80, 1.0, 0.25 + charge * 0.66), true, -1.0, true)
 		var power_color: Color = SupportStatus.COLORS[SupportStatus.Skill.POWER]
-		var color := power_color if soldier.support.attack_multiplier(clock) > 1.0 else Color("#e0b3ff")
+		var color := power_color if soldier.support.attack_bonus(clock) > 0.0 else Color("#e0b3ff")
 		_draw_mage_attack(canvas, point + locked * 29.0, clock, charge, color)
 
 static func _draw_mage_attack(canvas: CanvasItem, center: Vector2, clock: float, charge: float, color: Color) -> void:

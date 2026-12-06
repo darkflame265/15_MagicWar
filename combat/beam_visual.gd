@@ -25,17 +25,17 @@ static func draw_taper(canvas: CanvasItem, origin: Vector2, axis: Vector2, lengt
 	canvas.draw_polygon(polygon, PackedColorArray([ink, mid_ink, tip_ink, mid_ink, ink]))
 
 # Shared tapered ray primitives; boss palette and timing are independent of damage.
-static func draw_boss(canvas: CanvasItem, origin: Vector2, tip: Vector2, width: float, age: float, opacity: float, blocked: bool = false) -> void:
+static func draw_boss(canvas: CanvasItem, origin: Vector2, tip: Vector2, width: float, age: float, opacity: float, blocked: bool = false, awakened := false, palette := Color.TRANSPARENT) -> void:
 	var length := origin.distance_to(tip)
 	if length <= EPSILON or opacity <= 0.0:
 		return
 	var axis := origin.direction_to(tip)
 	var cap := minf(length,36.0)
 	var pulse := 1.0-smoothstep(0.0,0.10,age)
-	var gold := Color("#e4a04e")
-	var core := Color("#fff9dc")
+	var gold := palette if palette.a>0.0 else (Color("#e54b65") if awakened else Color("#e4a04e"))
+	var core := gold.lerp(Color.WHITE,0.85)
 	draw_taper(canvas,origin,axis,length,cap,width,Color(gold,opacity*0.25),Color(gold,0),not blocked)
-	draw_taper(canvas,origin,axis,length,cap,width*0.58,Color("#ffca72",opacity*0.66),Color(gold,0),not blocked)
+	draw_taper(canvas,origin,axis,length,cap,width*0.58,Color(gold.lerp(Color.WHITE,0.20),opacity*0.66),Color(gold,0),not blocked)
 	draw_taper(canvas,origin,axis,length,cap,width*(0.18+pulse*0.10),Color(core,opacity),Color(core,opacity if blocked else 0.0),not blocked)
 	var pieces := clampi(ceili(length/14.0),2,88)
 	for strand in 2:
@@ -45,7 +45,7 @@ static func draw_boss(canvas: CanvasItem, origin: Vector2, tip: Vector2, width: 
 			var phase := distance*TAU/110.0-age*65.0+strand*PI
 			var envelope := smoothstep(0.0,24.0,distance)*smoothstep(0.0,cap,length-distance)
 			points.append(origin+axis*distance+axis.orthogonal()*sin(phase)*width*0.37*envelope)
-		canvas.draw_polyline(points,Color("#fff0b0",opacity*(0.75 if strand==0 else 0.35)),1.8,true)
+		canvas.draw_polyline(points,Color(gold.lerp(Color.WHITE,0.65),opacity*(0.75 if strand==0 else 0.35)),1.8,true)
 	# Directional energy streaks travel down the already reached portion.
 	for i in 12:
 		var distance := fposmod(age*2400.0+i*length/12.0,length)

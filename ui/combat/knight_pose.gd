@@ -38,6 +38,17 @@ static func draw_pursuit_dash(canvas: CanvasItem, point: Vector2, axis: Vector2,
 		var start := point - axis * 15.0 + side * float(i) * 11.0
 		canvas.draw_line(start, start - axis * (30.0 + 8.0 * absf(float(i))), Color(ink, 0.48), 1.5, true)
 
+static func draw_thrust_warning(canvas: CanvasItem, origin: Vector2, endpoint: Vector2, color: Color, locked: bool, progress: float, half_width: float) -> void:
+	if origin.is_equal_approx(endpoint):
+		return
+	var direction := origin.direction_to(endpoint)
+	var side := direction.orthogonal()*half_width
+	var ink := Color("#ff9b85") if locked else color
+	var shape := PackedVector2Array([origin+side,endpoint+side,endpoint-side,origin-side])
+	canvas.draw_colored_polygon(shape,Color(ink,0.10+progress*0.12))
+	canvas.draw_polyline(PackedVector2Array([origin+side,endpoint+side,endpoint-side,origin-side,origin+side]),Color(ink,0.45+progress*0.35),1.5,true)
+	canvas.draw_line(origin,endpoint,Color(ink,0.60),1.5,true)
+
 static func draw_iron_will_ground(canvas: CanvasItem, point: Vector2, clock: float, started: float) -> void:
 	var age := maxf(0.0, clock - started)
 	var gold := Color("#ffc45c")

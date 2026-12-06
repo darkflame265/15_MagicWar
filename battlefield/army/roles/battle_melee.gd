@@ -10,9 +10,9 @@ static func is_guarding(battle: BattalionBattle, target: CombatTarget, direction
 
 static func apply_contact(battle: BattalionBattle, attacker: BattalionBattle.Soldier, target: CombatTarget,
 		power: float, contact: Vector2, direction: Vector2, guarded: bool) -> void:
-	var damage := power * attacker.support.attack_multiplier(battle.clock)
+	var damage := power + attacker.support.attack_bonus(battle.clock)
 	if target == battle.player_target:
-		battle.charge_damage += damage
+		battle.charge_damage = maxf(battle.charge_damage,damage)
 		battle.charge_direction = direction
 		return
 	battle.melee_impacts.append(Vector4(contact.x, contact.y, direction.x, direction.y))
@@ -22,7 +22,7 @@ static func apply_contact(battle: BattalionBattle, attacker: BattalionBattle.Sol
 	if soldier == null:
 		target.take_damage(damage, battle.clock)
 	elif guarded:
-		damage *= 1.0 - BattalionBattle.SHIELD_REDUCTION
+		damage = maxf(1.0,roundf(damage * (1.0 - BattalionBattle.SHIELD_REDUCTION))) if damage > 0.0 else 0.0
 	if soldier != null:
 		soldier.take_damage(soldier.support.remaining_damage(damage, battle.clock), battle.clock)
 		battle._mark_hit(soldier, direction, guarded, CombatEffects.now())

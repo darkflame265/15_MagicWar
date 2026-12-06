@@ -185,7 +185,7 @@ func _launch_arrows(attack: Attack, clock: float, bullets: BulletField) -> void:
 	while attack.sent < 3 and clock >= attack.launch_at + attack.sent * 0.09:
 		for end in attack.lanes:
 			var direction := attack.origin.direction_to(end)
-			bullets.spawn(attack.origin, direction * 720.0, 1, 2.4, attack.origin.distance_to(end) / 720.0, CounterEncounter.ARROW_KIND)
+			bullets.spawn(attack.origin, direction * 720.0, 1, 2.0, attack.origin.distance_to(end) / 720.0, CounterEncounter.ARROW_KIND)
 		attack.sent += 1
 
 func _shield_for(ally: Ally) -> Ally:
@@ -323,7 +323,7 @@ func advance(clock: float, player: Vector2, bullets: BulletField) -> void:
 					continue
 				var direction := ally.point.direction_to(nearest.point)
 				ally.facing = direction
-				bullets.spawn(ally.point + direction * (28.0 if ally.mage else 14.0), direction * (565.0 if ally.mage else 720.0), 0, (1.1 if ally.mage else 0.64) * ally.support.attack_multiplier(clock), 1.65, CounterEncounter.CHARGE_KIND if ally.mage else CounterEncounter.ARROW_KIND)
+				bullets.spawn(ally.point + direction * (28.0 if ally.mage else 14.0), direction * (565.0 if ally.mage else 720.0), 0, 1.0 + ally.support.attack_bonus(clock), 1.65, CounterEncounter.CHARGE_KIND if ally.mage else CounterEncounter.ARROW_KIND)
 				ally.fire_at = clock + 1.7 + ally.point.y * 0.0003
 
 func _in_attack(attack: Attack, point: Vector2) -> bool:

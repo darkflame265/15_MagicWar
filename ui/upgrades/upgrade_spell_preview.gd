@@ -107,7 +107,7 @@ func advance(delta: float) -> void:
 			var profile: Vector4 = _beam.chain_profiles[index]
 			var point := Vector2(hit.x, hit.y)
 			var aim_next := CHAIN_TARGET if int(hit.z) == 1 else TARGET
-			_beam.fire_relay(int(profile.z), point, aim_next, _clock, hit.w * BattleWeapons.CHAIN_DAMAGE_FACTOR, int(hit.z))
+			_beam.fire_relay(int(profile.z), point, aim_next, _clock, BattleWeapons.CHAIN_DAMAGE, int(hit.z))
 			_chain_fx.depart_beam(point, Vector2(profile.x, profile.y), point.direction_to(aim_next), _clock)
 	elif _tracking or _ricochet or _slow or shell_rank > 0:
 		var bodies := PackedVector2Array([Vector2(-2000, -2000), TARGET])

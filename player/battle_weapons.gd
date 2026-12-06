@@ -5,15 +5,15 @@ enum Weapon { LASER, VOLLEY, FLAME }
 
 const INTERVALS := [0.60, ArcaneVolley.SURROUNDING_INTERVAL, 0.40]
 const COSTS := [4.0, 0.0, 4.0]
-const LASER_DAMAGE := [7.2, 6.0, 4.8, 3.6]
-const DEEP_DAMAGE := [7.2, 6.0, 4.8, 3.6, 3.0, 2.4]
-const TWIN_DAMAGE := [7.2, 6.0, 4.8]
+const LASER_DAMAGE := [7, 7, 7, 7]
+const DEEP_DAMAGE := [7, 7, 7, 7, 7, 7]
+const TWIN_DAMAGE := [7, 7, 7]
 const LASER_REACH := 850.0
 const LASER_HALF_WIDTH := 6.0
 const VOLLEY_REACH := 1000.0 # Automatic acquisition only; not projectile travel.
 const ARCANE_CHAIN_REACH := 760.0
-const VOLLEY_BOLT_DAMAGE := 2.2
-const FLAME_DAMAGE := 3.6
+const VOLLEY_BOLT_DAMAGE := 2.0
+const FLAME_DAMAGE := 4.0
 const FLAME_REACH := 200.0
 const FLAME_HALF_ANGLE := PI * 0.25
 const FLAME_RAYS := 16
@@ -22,7 +22,7 @@ const FLAME_COLOR := Color("#ff9e4f")
 const PLAYER_BOLT := 5
 const CHAIN_SOURCE_BOLT := 6
 const CHAIN_FOLLOWUP_BOLT := 7
-const CHAIN_DAMAGE_FACTOR := 0.65
+const CHAIN_DAMAGE := 2.0
 const CHAIN_BOLT_WIDTH := 3.5
 const PLAYER_BOLT_HIT := 8
 const PLAYER_BOLT_GUARDED := 9
@@ -127,7 +127,7 @@ func _laser(origin: Vector2, axis: Vector2, battle: BattalionBattle, barriers: B
 		var point := origin.lerp(end, contact.x)
 		var index := int(contact.y)
 		if not hit_bodies.has(index):
-			_hit(index, point, axis, damage_steps[tier] * multiplier, battle, bullets)
+			_hit(index, point, axis, float(damage_steps[tier]) + multiplier, battle, bullets)
 			hit_bodies[index] = true
 			tier += 1
 		if contact.z > 0.0 or tier == damage_steps.size():
@@ -136,7 +136,7 @@ func _laser(origin: Vector2, axis: Vector2, battle: BattalionBattle, barriers: B
 			break
 	var tip := origin.lerp(end, stop)
 	if not stopped_by_unit and screen.x >= 0:
-		_hit_wall(barriers.walls[int(screen.x)], tip, axis, damage_steps[tier] * multiplier, barriers, bullets)
+		_hit_wall(barriers.walls[int(screen.x)], tip, axis, float(damage_steps[tier]) + multiplier, barriers, bullets)
 	_effect_points.append(origin)
 	_effect_points.append(tip)
 
@@ -207,7 +207,7 @@ func follow_chain(hits: PackedVector4Array, as_beam: bool, battle: BattalionBatt
 		if axis == Vector2.ZERO:
 			continue
 		var source_id := battle.collision_ids[source]
-		var damage := hit.w * CHAIN_DAMAGE_FACTOR
+		var damage := CHAIN_DAMAGE
 		var clock := barriers.clock
 		if as_beam:
 			beam.fire_relay(rank, origin, target.attack_center(), clock, damage, source_id)
@@ -239,7 +239,7 @@ func advance_shells(battle: BattalionBattle, barriers: BarrierSystem, bullets: B
 		var source := int(hit.z)
 		var blast := ArcaneShell.Echo.new()
 		blast.point = Vector2(hit.x, hit.y)
-		blast.scale = hit.w / ArcaneShell.DIRECT[rank]
+		blast.scale = 1.0
 		blast.direct_id = battle.collision_ids[source] if source > 0 else 0
 		_shell_splash(blast, rank, ArcaneShell.SPLASH[rank], ArcaneShell.EXTRA_TARGETS[rank], battle, barriers, bullets)
 		shell.flash(blast.point, rank, clock)
@@ -254,10 +254,10 @@ func advance_shells(battle: BattalionBattle, barriers: BarrierSystem, bullets: B
 		if target != null:
 			var axis := blast.point.direction_to(target.attack_center())
 			var life := (blast.point.distance_to(target.attack_center()) + target.attack_radius()) / ArcaneShell.SPEED
-			ArcaneShell.spawn(bullets, rank, blast.point, axis, hit.w * CHAIN_DAMAGE_FACTOR, life,
+			ArcaneShell.spawn(bullets, rank, blast.point, axis, CHAIN_DAMAGE, life,
 				ArcaneShell.RELAY_KIND, clock, target, battle.collision_ids[source], ArcaneShell.SPEED,
 				ArcaneVolley.range_circle(blast.point, ARCANE_CHAIN_REACH))
-			battle.wards.track_projectile(0, blast.point, axis * ArcaneShell.SPEED, hit.w * CHAIN_DAMAGE_FACTOR, life, clock)
+			battle.wards.track_projectile(0, blast.point, axis * ArcaneShell.SPEED, CHAIN_DAMAGE, life, clock)
 			chain_fx.depart(blast.point, Vector2(profile.x, profile.y).normalized(), axis, clock)
 
 func _shell_splash(blast: ArcaneShell.Echo, rank: int, damage: float, target_limit: int,
@@ -278,7 +278,7 @@ func _shell_splash(blast: ArcaneShell.Echo, rank: int, damage: float, target_lim
 		if nearest < 0:
 			return
 		var point := battle.collision_positions[nearest]
-		_hit(nearest, point, blast.point.direction_to(point), damage * blast.scale, battle, bullets)
+		_hit(nearest, point, blast.point.direction_to(point), damage, battle, bullets)
 		hit_bodies.append(nearest)
 
 func _chain_target(source: int, origin: Vector2, battle: BattalionBattle, barriers: BarrierSystem,
@@ -342,7 +342,7 @@ func _flame(origin: Vector2, axis: Vector2, battle: BattalionBattle, barriers: B
 		BattleGrowth.Card.FOCUSED_FLAME:
 			reach = 285.0
 			angle_limit = deg_to_rad(30.0)
-			damage = 4.8
+			damage = 5.0
 	var wall_hits := {}
 	_effect_points = PackedVector2Array([origin])
 	for ray in range(FLAME_RAYS + 1):
@@ -371,10 +371,10 @@ func _flame(origin: Vector2, axis: Vector2, battle: BattalionBattle, barriers: B
 		var screen := _first_wall(origin, end, 0.0, barriers)
 		if screen.x >= 0.0 and screen.y <= contact:
 			continue
-		_hit(i, point, direction, damage * multiplier, battle, bullets)
+		_hit(i, point, direction, damage + multiplier, battle, bullets)
 	for index in wall_hits:
 		var point: Vector2 = wall_hits[index]
-		_hit_wall(barriers.walls[index], point, origin.direction_to(point), damage * multiplier, barriers, bullets)
+		_hit_wall(barriers.walls[index], point, origin.direction_to(point), damage + multiplier, barriers, bullets)
 
 func _first_wall(from: Vector2, to: Vector2, half_width: float, barriers: BarrierSystem, same_tick_walls: Dictionary = {}) -> Vector2:
 	var first := INF
@@ -402,7 +402,7 @@ func _hit(index: int, point: Vector2, axis: Vector2, damage: float, battle: Batt
 	var guarded := unit.w > 0.0 and -axis.dot(Vector2(unit.y, unit.z)) > BattalionBattle.SHIELD_FACING_DOT
 	if draw_contact:
 		_note_contact(point, axis, guarded)
-	bullets.add_player_hit(index, damage * (1.0 - unit.w if guarded else 1.0))
+	bullets.add_player_hit(index, maxf(1.0, roundf(damage * (1.0 - unit.w))) if guarded and damage > 0.0 else damage)
 	bullets.impacts.append_array(PackedFloat32Array([point.x, point.y, axis.x, axis.y, CombatEffects.SHIELD if guarded else CombatEffects.BODY, index]))
 
 func _hit_wall(wall: BarrierSystem.Wall, point: Vector2, axis: Vector2, damage: float, barriers: BarrierSystem, bullets: BulletField, draw_contact := true) -> void:

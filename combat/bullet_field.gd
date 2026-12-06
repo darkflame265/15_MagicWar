@@ -8,6 +8,8 @@ const BOSS_ORB := 25
 const BOSS_CRYSTAL := 26
 const BOSS_BLADE := 27
 const BOSS_SANCTUARY := 28
+const BOSS_RING := 29
+const BOSS_WALL := 30
 const BULLET_SHADER := preload("res://combat/bullet_atlas.gdshader")
 
 static var _bullet_atlas: Texture2D
@@ -32,6 +34,8 @@ var _guided_until: Dictionary[int, float] = {}
 var _guidance_points: Dictionary = {}
 var _retargets: Dictionary = {}
 var _mesh: MultiMesh
+var _local_material: ShaderMaterial
+var _lord_phase_two := false
 var _capacity := 512
 
 func _ready() -> void:
@@ -53,9 +57,17 @@ func _ready() -> void:
 		_bullet_material.shader = BULLET_SHADER
 		_bullet_material.set_shader_parameter("blade_texture", load("res://art/units/bosses/effects/blade_flight.webp"))
 	instance.texture = _bullet_atlas
-	instance.material = _bullet_material
+	_local_material = _bullet_material.duplicate() as ShaderMaterial
+	instance.material = _local_material
 	instance.multimesh = _mesh
 	add_child(instance)
+
+func set_lord_phase_two(enabled: bool) -> void:
+	if _lord_phase_two==enabled:
+		return
+	_lord_phase_two = enabled
+	if _local_material!=null:
+		_local_material.set_shader_parameter("lord_phase_two",enabled)
 
 func clear() -> void:
 	_simulation.clear()
@@ -87,13 +99,14 @@ func spawn_guided(position: Vector2, velocity: Vector2, team: int, power: float,
 	_simulation.spawn(position, velocity, team, power, life, kind, id, retarget, excluded_body, player_owned, range_circle)
 
 func add_player_hit(index: int, damage: float) -> void:
+	damage = maxf(0.0,roundf(damage))
 	damage_by_body[index] += damage
 	if index < player_damage_by_body.size():
 		player_damage_by_body[index] += damage
 
 static func player_loss(actual_loss: float, hit_total: float, player_hit: float) -> float:
 	# The shared damage batch has no hit order after support absorbs part of it.
-	return actual_loss * clampf(player_hit / hit_total, 0.0, 1.0) if hit_total > 0.0 else 0.0
+	return roundf(actual_loss * clampf(player_hit / hit_total, 0.0, 1.0)) if hit_total > 0.0 else 0.0
 
 func _register_guidance(target: CombatTarget, expires: float) -> int:
 	var id := target.get_instance_id()
@@ -137,9 +150,13 @@ func incoming_direction(center: Vector2, team: int) -> Vector2:
 func nearby_projectile_tracks(center: Vector2, radius: float, team: int, seconds: float, body_id: int) -> PackedFloat32Array:
 	return _simulation.nearby_projectile_tracks(center, radius, team, seconds, body_id)
 
-var player_dash_time := 0.0
+func count_incoming(center: Vector2, radius: float, team: int, seconds: float, body_id: int, limit: int, prioritize_player := false) -> int:
+	return _simulation.count_incoming(center,radius,team,seconds,body_id,limit,prioritize_player)
 
-func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), body_radii := PackedFloat32Array(), shield: PlayerShield = null, previous_player := Vector2.ZERO, retarget := Callable(), body_ids := PackedInt64Array(), defensive_contributions := PackedInt32Array()) -> Vector2:
+var player_dash_time := 0.0
+var largest_player_hit := 0.0
+
+func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), body_radii := PackedFloat32Array(), shield: PlayerShield = null, previous_player := Vector2.ZERO, retarget := Callable(), body_ids := PackedInt64Array(), defensive_contributions := PackedInt32Array(), boss_guard: RefCounted = null, boss_previous := Vector2.ZERO, boss_center := Vector2.ZERO) -> Vector2:
 	var active: Array[BarrierSystem.Wall] = []
 	var endpoints := PackedVector4Array()
 	var wall_data := PackedVector4Array()
@@ -159,13 +176,20 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 		else:
 			moving_shield.append(Vector4(previous_player.x, previous_player.y, bodies[0].x, bodies[0].y))
 			moving_shield.append(Vector4(PlayerShield.RADIUS, barriers.mana[0], 0.0, 0.0))
+	var boss_sweep := PackedVector4Array()
+	if boss_guard != null and boss_guard.shield.active:
+		boss_sweep.append(Vector4(boss_previous.x,boss_previous.y,boss_center.x,boss_center.y))
+		boss_sweep.append(Vector4(boss_guard.shield.radius,boss_guard.mana,0,0))
 	_update_guidance(barriers.clock, retarget)
-	var results := _simulation.advance(delta, bodies, endpoints, wall_data, BarrierSystem.HALF_WIDTH, visible if stress else bounds, units, not stress, body_radii, moving_shield, _guidance_points, _retargets, body_ids, defensive_contributions, player_dash_time)
+	var results := _simulation.advance(delta, bodies, endpoints, wall_data, BarrierSystem.HALF_WIDTH, visible if stress else bounds, units, not stress, body_radii, moving_shield, _guidance_points, _retargets, body_ids, defensive_contributions, player_dash_time, boss_sweep)
 	player_dash_time = 0.0
+	largest_player_hit = _simulation.get_largest_player_hit()
 	if not moving_shield.is_empty():
-		barriers.mana[0] = results[-2]
+		barriers.mana[0] = results[-3 if not boss_sweep.is_empty() else -2]
 		if barriers.mana[0] <= 0.0:
 			shield.deplete(bodies[0])
+	if not boss_sweep.is_empty():
+		boss_guard.resolve_mana(results[-2],barriers.clock,boss_center)
 	impacts = _simulation.get_impacts() if not stress else PackedFloat32Array()
 	chain_hits = _simulation.get_chain_hits() if not stress else PackedVector4Array()
 	if not stress:

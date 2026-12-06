@@ -10,3 +10,14 @@
 /native/*.TMP
 /.design/ai_art/
 /tools/ai_art/__pycache__/
+
+# Local asset preparation, backups and generated caches
+/native/~*.dll
+**/__pycache__/
+/.design/lord_*_aligned.png
+/.design/stable_image_references/
+/.design/village_a_ai_assets_20261202.zip
+/.design/village_a_ai_concept_20261202.png
+/.design/village_a_ai_source/
+/.design/village_a_art_backup_*/
+/.design/village_entrance_professions_source.png

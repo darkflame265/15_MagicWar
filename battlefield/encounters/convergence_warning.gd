@@ -53,7 +53,7 @@ func prepare() -> void:
 	while _slots.size() < INITIAL_RING_SLOTS:
 		_new_slot()
 
-func sync(owner_id: int, rings: Array[Dictionary], now: float) -> void:
+func sync(owner_id: int, rings: Array[Dictionary], now: float, awakened := false) -> void:
 	if owner_id != _owner_id:
 		prepare()
 		_owner_id = owner_id
@@ -82,6 +82,7 @@ func sync(owner_id: int, rings: Array[Dictionary], now: float) -> void:
 			var progress := clampf((now-float(ring.start))/maxf(float(ring.fire)-float(ring.start),0.001),0.0,1.0)
 			var material := instance.material as ShaderMaterial
 			material.set_shader_parameter("progress",progress)
+			material.set_shader_parameter("awakened",awakened)
 	for i in _slots.size():
 		if i not in used:
 			_slots[i].visible = false

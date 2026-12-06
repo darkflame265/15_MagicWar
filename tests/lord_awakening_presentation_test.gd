@@ -1,0 +1,38 @@
+extends SceneTree
+const FX = preload("res://battlefield/encounters/lord_mage_awaken_fx.gd")
+const Presentation = preload("res://battlefield/encounters/lord_mage_presentation.gd")
+const Mage = preload("res://battlefield/encounters/lord_mage.gd")
+const Audio = preload("res://battlefield/encounters/lord_mage_audio.gd")
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	assert(is_equal_approx(FX.DURATION,2.5))
+	assert(is_equal_approx(FX.TRANSFORM_AT,1.3))
+	assert(FX.phase_strength(1,false,-1.0)==0.0)
+	assert(FX.phase_strength(1,true,0.4)>0.0)
+	assert(FX.phase_strength(2,false,4.0)==1.0)
+	assert(FX.flash_strength(1.3)>0.9)
+	assert(FX.flash_strength(2.5)>0.5)
+	assert(FX.flash_strength(4.0)==0.0)
+	var visual := Presentation.new()
+	root.add_child(visual)
+	var mage := Mage.new(Vector2(1200,520),0.0)
+	mage.active = true
+	mage.arena_field = Rect2(0,0,2400,1350)
+	visual.sync(mage,mage.position,1.0,0.016)
+	assert(not visual._ground.visible)
+	mage.begin_awakening(1.0)
+	visual.sync(mage,mage.position,1.7,0.016)
+	assert(visual._ground.visible and visual._aura.visible)
+	assert(visual._embers.multimesh.instance_count==Presentation.EMBER_COUNT)
+	assert(visual._vignette.mouse_filter==Control.MOUSE_FILTER_IGNORE)
+	assert(is_equal_approx(Audio.BASE.get_length(),Audio.LAYER.get_length()))
+	visual.clear()
+	assert(not visual._ground.visible and not visual._aura.visible and not visual._vignette.visible)
+	assert(not visual._embers.visible)
+	assert(not visual._audio._base.playing and not visual._audio._layer.playing)
+	visual.queue_free()
+	print("LORD AWAKENING PRESENTATION PASS")
+	quit()
