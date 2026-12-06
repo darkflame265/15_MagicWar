@@ -3,29 +3,26 @@ extends RefCounted
 
 const MAX_HP := 96.0
 const HIT_RADIUS := 20.0
-const MOVE_SPEED := 171.0
-const SLASH_RANGE := 55.0
-const SLASH_POWER := 7.2
-const SLASH_WINDUP := 0.30
-const SLASH_INTERVAL := 1.4
+const PursuitDash = preload("res://battlefield/army/roles/knight_dash.gd")
+const MOVE_SPEED := PursuitDash.SPEED
+const ENGAGE_RANGE := 45.0
+const APPROACH_DISTANCE := 40.0
 const WHIRL_RANGE := 95.0
 const WHIRL_POWER := 6.8
-const WHIRL_WINDUP := 0.65
-const WHIRL_COOLDOWN := 8.0
-const SLASH_ACTIVE := 0.12
+const WHIRL_WINDUP := 0.40
 const WHIRL_ACTIVE := 0.28
-const SLASH_ARC := PI * 110.0 / 180.0
+const RECOVERY := 0.20
 const BLADE_ROOT := 11.0
 const BLADE_RADIUS := 2.0
 const MAX_SWEEP_STEP := 0.042
 const GUARD_CLEARANCE := 53.0
-const ROUTE_INTERVAL := 0.48
+const ROUTE_INTERVAL := 0.12
 const BATTLE_ROUTE_WORK_PER_TICK := 768
 const WAYPOINT_TOLERANCE := 11.0
 const PLAYER_PURSUIT_REACH := 260.0
 const FRONTLINE_TARGET_PENALTY := 8.0
 
-enum Attack { NONE, SLASH, WHIRL }
+enum Attack { NONE, WHIRL }
 
 class RouteSearch:
 	var terrain: FormationCover.RouteGraph
@@ -49,14 +46,13 @@ class RouteSearch:
 	var victim: CombatTarget
 
 var route_search: RouteSearch
-var dodge := KnightDodge.new()
+var pursuit_dash := PursuitDash.new()
+var _movement_clock := 0.0
 var target: CombatTarget
 var flank_path := PackedVector2Array()
 var _flank_travel := FormationCover.Travel.new()
 var path_index := 0
 var next_plan := 0.0
-var whirl_ready := 0.0
-var attack_ready := 0.0
 var attack := Attack.NONE
 var attack_started := 0.0
 var attack_resolves := 0.0
@@ -77,34 +73,26 @@ func emit_close_pressure(safety: RearSafety, clock: float, unit: BattalionBattle
 	var origin := unit.position if attack == Attack.NONE else attack_origin
 	safety.add_pressure(unit, origin, origin, WHIRL_RANGE + 60.0)
 	if attack != Attack.NONE and attack_resolves - clock <= 0.20:
-		var reach := WHIRL_RANGE if attack == Attack.WHIRL else SLASH_RANGE
+		var reach := WHIRL_RANGE
 		safety.add_pressure(unit, origin, origin, reach, true)
 	if attack == Attack.NONE and clock >= recovery_until and unit.velocity.length_squared() > 25.0:
-		var predicted := origin + unit.velocity * RearSafety.LOOKAHEAD
+		var predicted := origin + (unit.velocity * RearSafety.LOOKAHEAD).limit_length(PursuitDash.REACH)
 		safety.add_pressure(unit, predicted, predicted, WHIRL_RANGE + 20.0)
 
 func interrupt() -> void:
 	route_search = null
 	attack = Attack.NONE
+	pursuit_dash.stop(_movement_clock)
 
-func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float, boss: FieldBoss, bullets: BulletField = null) -> void:
+func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float, boss: FieldBoss, _bullets: BulletField = null) -> void:
 	var unit := squad.soldiers[0]
 	var clock := battle.clock
+	_movement_clock = clock
+	unit.check_iron_will(clock)
 	if unit.hp <= 0.0 or clock < unit.stun_until or clock < unit.blink_until:
 		interrupt()
-		dodge.remaining = 0.0
 		_flank_travel.progress_at = -INF
 		unit.velocity = Vector2.ZERO
-		return
-	if dodge.remaining > 0.0:
-		dodge.move(battle, squad, unit, delta)
-		return
-	if dodge.try_start(battle, unit, bullets, boss):
-		interrupt()
-		_sweep_progress = -1.0
-		_flank_travel.progress_at = -INF
-		next_plan = clock
-		dodge.move(battle, squad, unit, delta)
 		return
 	var hostile_boss := boss != null and boss.can_be_targeted_by(unit.team)
 	if hostile_boss and boss.charge_threatens(unit.position):
@@ -113,6 +101,7 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 		_move(battle, squad, unit.position + boss.charge_escape(unit.position) * 150.0, delta)
 		return
 	if attack != Attack.NONE:
+		pursuit_dash.stop(_movement_clock)
 		if clock < attack_resolves:
 			return
 		if attack != Attack.WHIRL or _sweep_progress >= 0.0 or _whirl_has_victim(battle, unit, boss):
@@ -121,6 +110,7 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 		interrupt()
 		_discard_route(clock)
 	if clock < recovery_until:
+		pursuit_dash.stop(_movement_clock)
 		return
 	if target != null and (not target.can_be_targeted_by(unit.team) or (target is FieldBoss and target != boss)):
 		target = null
@@ -134,14 +124,11 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 		target = nearby
 		_discard_route(clock)
 		route_search = null
+		pursuit_dash.stop(_movement_clock)
 		unit.velocity = Vector2.ZERO
 		_flank_travel.progress_at = -INF
 		next_plan = clock
-		if clock >= attack_ready:
-			if clock >= whirl_ready and _cluster_size(battle, unit.team, unit.position) >= 3:
-				_begin(Attack.WHIRL, unit.position, squad.facing, clock)
-			else:
-				_begin(Attack.SLASH, unit.position, unit.position.direction_to(target.position), clock)
+		_begin(Attack.WHIRL, unit.position, unit.position.direction_to(target.position), clock)
 		return
 	if clock >= next_plan and not flank_path.is_empty():
 		if _keeps_route(battle, unit, guards):
@@ -163,6 +150,7 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 	var reached_without_target := final_leg and unit.position.distance_squared_to(goal) <= tolerance ** 2
 	if reached_without_target or _flank_travel.advance(unit.position, goal, clock, tolerance):
 		_discard_route(clock)
+		pursuit_dash.stop(_movement_clock)
 		unit.velocity = Vector2.ZERO
 		return
 	if not final_leg and unit.position.distance_squared_to(goal) <= WAYPOINT_TOLERANCE ** 2:
@@ -185,7 +173,7 @@ func _keeps_route(battle: BattalionBattle, unit: BattalionBattle.Soldier, guards
 	var hunting := unit.team == 1 and battle.individual.pursue_lone_player
 	if not _eligible_target(battle, unit, target, hunting):
 		return false
-	if not _can_slash(battle, guards, flank_path[-1], target):
+	if not _can_engage(battle, guards, flank_path[-1], target):
 		return false
 	var ignored := target.position if path_index == flank_path.size() - 1 and _is_shield(battle, target) else Vector2.INF
 	return _route_clear(battle, guards, unit.position, flank_path[path_index], ignored)
@@ -199,7 +187,7 @@ func _engageable_target(battle: BattalionBattle, unit: BattalionBattle.Soldier, 
 	var best_cost := INF
 	for enemy in candidates:
 		var cost := unit.position.distance_to(enemy.position) + _target_cost(enemy)
-		if cost < best_cost and _can_slash(battle, guards, unit.position, enemy):
+		if cost < best_cost and _can_engage(battle, guards, unit.position, enemy):
 			best = enemy
 			best_cost = cost
 	return best
@@ -288,7 +276,7 @@ func _plan_engagement(battle: BattalionBattle, order: BattalionBattle.Squad, uni
 		last = search.previous[last]
 	path.reverse()
 	var ignored := search.victim.position if _is_shield(battle, search.victim) and path.size() == 1 else Vector2.INF
-	if _can_slash(battle, guards, path[-1], search.victim) and _route_clear(battle, guards, unit.position, path[0], ignored):
+	if _can_engage(battle, guards, path[-1], search.victim) and _route_clear(battle, guards, unit.position, path[0], ignored):
 		_accept_route(search.victim, path)
 	return true
 
@@ -369,14 +357,16 @@ func _consider_approach(battle: BattalionBattle, search: RouteSearch, origin: Ve
 	if cost >= search.best:
 		return
 	var shield := _is_shield(battle, enemy)
-	var stand_off := SLASH_RANGE - (1.0 if shield else 6.0)
-	var approach := enemy.position.move_toward(origin, stand_off) - enemy.position
+	var direction := enemy.position.direction_to(origin)
+	if direction == Vector2.ZERO:
+		direction = search.outward
+	var approach := direction * approach_distance(enemy)
 	for angle in [0.0, -0.65, 0.65]:
 		var point := battle._within_field(enemy.position + approach.rotated(angle))
 		if node == 0 and _flank_travel.avoids(point, battle.clock):
 			continue
 		var length := cost + origin.distance_to(point)
-		if length >= search.best or not _can_slash(battle, search.guards, point, enemy) \
+		if length >= search.best or not _can_engage(battle, search.guards, point, enemy) \
 				or not _route_clear(battle, search.guards, origin, point, enemy.position if shield else Vector2.INF):
 			continue
 		search.best = length
@@ -409,9 +399,18 @@ func _route_clear(battle: BattalionBattle, guards: PackedVector2Array, from: Vec
 		return battle.cover.walk_target(from, to).is_equal_approx(to)
 	return battle.cover.clear_travel(from, to, FormationCover.BODY_CLEARANCE - 1.0)
 
-func _can_slash(battle: BattalionBattle, guards: PackedVector2Array, from: Vector2, enemy: CombatTarget) -> bool:
+func _can_engage(battle: BattalionBattle, guards: PackedVector2Array, from: Vector2, enemy: CombatTarget) -> bool:
 	var ignored := enemy.position if _is_shield(battle, enemy) else Vector2.INF
-	return _in_reach(battle, from, enemy, SLASH_RANGE) and _safe_path(guards, from, enemy.position, 26.0, ignored)
+	return from.distance_squared_to(enemy.position) <= engage_range(enemy) ** 2 \
+		and battle.cover.firing_obstacle(from, enemy.position) == -1 \
+		and _safe_path(guards, from, enemy.position, 26.0, ignored)
+
+# Distances are center-to-center; preserve body clearance for larger targets.
+static func engage_range(enemy: CombatTarget) -> float:
+	return maxf(ENGAGE_RANGE, HIT_RADIUS + enemy.hit_radius + 9.0)
+
+static func approach_distance(enemy: CombatTarget) -> float:
+	return maxf(APPROACH_DISTANCE, HIT_RADIUS + enemy.hit_radius + 4.0)
 
 func _safe_path(guards: PackedVector2Array, from: Vector2, to: Vector2, clearance: float, ignored := Vector2.INF) -> bool:
 	for guard in guards:
@@ -426,16 +425,6 @@ func _safe_path(guards: PackedVector2Array, from: Vector2, to: Vector2, clearanc
 		return false
 	return true
 
-func _cluster_size(battle: BattalionBattle, team: int, point: Vector2) -> int:
-	var total := 0
-	for squad in battle.squads:
-		if squad.team == team or squad.count == 0:
-			continue
-		for enemy in squad.soldiers:
-			if enemy.can_be_targeted_by(team) and _in_reach(battle, point, enemy, WHIRL_RANGE):
-				total += 1
-	return total
-
 func _in_reach(battle: BattalionBattle, origin: Vector2, victim: CombatTarget, reach: float) -> bool:
 	return origin.distance_squared_to(victim.position) <= (reach + victim.hit_radius + BLADE_RADIUS) ** 2 and battle.cover.firing_obstacle(origin, victim.position) == -1
 
@@ -444,23 +433,21 @@ func _begin(kind: Attack, point: Vector2, axis: Vector2, clock: float) -> void:
 	attack_origin = point
 	attack_axis = axis if axis != Vector2.ZERO else Vector2.RIGHT
 	attack_started = clock
-	attack_resolves = clock + (WHIRL_WINDUP if kind == Attack.WHIRL else SLASH_WINDUP)
-	attack_ready = clock + SLASH_INTERVAL
+	attack_resolves = clock + WHIRL_WINDUP
 	_sweep_progress = -1.0
 	_hit_ids.clear()
 
 func swing_end() -> float:
 	return attack_resolves + _active_time(attack)
 
-func _active_time(kind: Attack) -> float:
-	return WHIRL_ACTIVE if kind == Attack.WHIRL else SLASH_ACTIVE
+func _active_time(_kind: Attack) -> float:
+	return WHIRL_ACTIVE
 
-func _swing_reach(kind: Attack) -> float:
-	return WHIRL_RANGE if kind == Attack.WHIRL else SLASH_RANGE
+func _swing_reach(_kind: Attack) -> float:
+	return WHIRL_RANGE
 
-func _blade_angle(kind: Attack, axis: Vector2, progress: float) -> float:
-	var arc := TAU if kind == Attack.WHIRL else SLASH_ARC
-	return axis.angle() - (PI * 0.5 if kind == Attack.WHIRL else arc * 0.5) + arc * progress
+func _blade_angle(_kind: Attack, axis: Vector2, progress: float) -> float:
+	return axis.angle() - PI * 0.5 + TAU * progress
 
 func _blade_tip(origin: Vector2, direction: Vector2, reach: float) -> Vector2:
 	var tip := origin + direction * reach
@@ -477,26 +464,21 @@ func _advance_swing(battle: BattalionBattle, unit: BattalionBattle.Soldier, boss
 		swing_at = attack_resolves
 		swing_origin = attack_origin
 		swing_axis = attack_axis
-		if attack == Attack.WHIRL:
-			whirl_ready = swing_at + WHIRL_COOLDOWN
 	var range_px := _swing_reach(attack)
-	if attack == Attack.WHIRL or _hit_ids.is_empty():
-		var victims := battle.living_targets(1 - unit.team, false)
-		if boss != null and boss.can_be_targeted_by(unit.team):
-			victims.append(boss)
-		var from_progress := maxf(0.0, _sweep_progress)
-		var angle_span := (TAU if attack == Attack.WHIRL else SLASH_ARC) * (progress - from_progress)
-		var steps := maxi(1, ceili(angle_span / MAX_SWEEP_STEP))
-		for step in range(0 if _sweep_progress < 0.0 else 1, steps + 1):
-			var phase := lerpf(from_progress, progress, float(step) / steps)
-			var fraction := clampf(1.0 - (battle.clock - (attack_resolves + span * phase)) / delta, 0.0, 1.0) if delta > 0.0 else 1.0
-			var direction := Vector2.from_angle(_blade_angle(attack, attack_axis, phase))
-			_test_blade(battle, unit, victims, direction, range_px, fraction)
-			if attack == Attack.SLASH and not _hit_ids.is_empty():
-				break
+	var victims := battle.living_targets(1 - unit.team, false)
+	if boss != null and boss.can_be_targeted_by(unit.team):
+		victims.append(boss)
+	var from_progress := maxf(0.0, _sweep_progress)
+	var angle_span := TAU * (progress - from_progress)
+	var steps := maxi(1, ceili(angle_span / MAX_SWEEP_STEP))
+	for step in range(0 if _sweep_progress < 0.0 else 1, steps + 1):
+		var phase := lerpf(from_progress, progress, float(step) / steps)
+		var fraction := clampf(1.0 - (battle.clock - (attack_resolves + span * phase)) / delta, 0.0, 1.0) if delta > 0.0 else 1.0
+		var direction := Vector2.from_angle(_blade_angle(attack, attack_axis, phase))
+		_test_blade(battle, unit, victims, direction, range_px, fraction)
 	_sweep_progress = progress
 	if progress >= 1.0:
-		recovery_until = swing_end() + (0.52 if attack == Attack.WHIRL else 0.22)
+		recovery_until = swing_end() + RECOVERY
 		interrupt()
 
 func _test_blade(battle: BattalionBattle, unit: BattalionBattle.Soldier, victims: Array[CombatTarget],
@@ -505,9 +487,6 @@ func _test_blade(battle: BattalionBattle, unit: BattalionBattle.Soldier, victims
 	var tip := _blade_tip(attack_origin, direction, reach)
 	if attack_origin.distance_squared_to(tip) <= BLADE_ROOT ** 2:
 		return
-	var first: CombatTarget
-	var first_guarded := false
-	var closest := INF
 	var shield_stop := INF
 	var contacts: Dictionary[CombatTarget, Vector2] = {}
 	for enemy in victims:
@@ -526,17 +505,9 @@ func _test_blade(battle: BattalionBattle, unit: BattalionBattle.Soldier, victims
 		if _swing_cover != null and _swing_cover.firing_obstacle(attack_origin, center) >= 0:
 			continue
 		var guarded := BattleMelee.is_guarding(battle, enemy, attack_origin.direction_to(center))
-		if attack == Attack.SLASH:
-			if touch < closest:
-				first = enemy
-				first_guarded = guarded
-				closest = touch
-		else:
-			contacts[enemy] = Vector2(touch, 1.0 if guarded else 0.0)
-			if guarded:
-				shield_stop = minf(shield_stop, touch)
-	if first != null:
-		_land_hit(battle, unit, first, SLASH_POWER, root.lerp(tip, closest), direction, first_guarded)
+		contacts[enemy] = Vector2(touch, 1.0 if guarded else 0.0)
+		if guarded:
+			shield_stop = minf(shield_stop, touch)
 	for enemy: CombatTarget in contacts:
 		var detail: Vector2 = contacts[enemy]
 		if detail.x <= shield_stop and not _hit_ids.has(enemy.get_instance_id()):
@@ -549,20 +520,39 @@ func _land_hit(battle: BattalionBattle, unit: BattalionBattle.Soldier, enemy: Co
 
 func _move(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2, delta: float, guards := PackedVector2Array(), ignored := Vector2.INF) -> void:
 	var unit := squad.soldiers[0]
+	_movement_clock = battle.clock
 	var destination := battle.navigation_target(unit, goal)
-	var motion := BattleSteering.seek(unit.position, destination, MOVE_SPEED, 12.0)
-	unit.velocity = BattleSteering.accelerate(unit.velocity, motion, 1000.0, delta)
 	var origin := unit.position
+	var next := pursuit_dash.step(origin, destination, delta, battle.clock)
+	if next.is_equal_approx(origin):
+		unit.velocity = Vector2.ZERO
+		return
+	# Clamp each swept step, not just the landing position; no teleport or invulnerability.
+	if not _safe_path(guards, origin, next, GUARD_CLEARANCE, ignored) or not battle.cover.clear_travel(origin, next, unit.movement_clearance):
+		pursuit_dash.stop(_movement_clock)
+		unit.velocity = Vector2.ZERO
+		next_plan = battle.clock
+		return
+	unit.velocity = (next - origin) / delta
 	battle.move_unit_step(unit, delta)
 	if not _safe_path(guards, origin, unit.position, GUARD_CLEARANCE, ignored):
 		unit.position = origin
 		unit.velocity = Vector2.ZERO
+	if not unit.position.is_equal_approx(next):
+		pursuit_dash.stop(_movement_clock)
+		next_plan = battle.clock
+	if unit.position.is_equal_approx(destination):
+		unit.velocity = Vector2.ZERO
+		pursuit_dash.stop(_movement_clock)
 	squad.center = unit.position
-	if unit.velocity.length_squared() > 25.0:
-		squad.facing = unit.velocity.normalized()
+	if unit.position.distance_squared_to(origin) > 0.01:
+		squad.facing = origin.direction_to(unit.position)
 		squad.side = squad.facing.orthogonal()
 
 func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, clock: float, unit: BattalionBattle.Soldier, hit: float) -> void:
+	var empowered := unit.iron_will_active(clock)
+	if empowered:
+		KnightPose.draw_iron_will_ground(canvas, point, clock, unit.iron_will_started)
 	var pose := KnightPose.Pose.IDLE
 	var rotation := 0.0
 	var forward := heading
@@ -578,17 +568,16 @@ func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, cl
 			sword_axis = Vector2.from_angle(lerp_angle(attack_axis.angle() + 0.42, start_angle, windup))
 			hand = point + sword_axis * BLADE_ROOT
 			tip = hand + sword_axis * lerpf(33.0, 42.0, windup)
-			if attack == Attack.WHIRL:
-				canvas.draw_arc(attack_origin, WHIRL_RANGE, start_angle, start_angle + TAU, 40, Color(color, 0.14 + windup * 0.22), 1.5, true)
+			canvas.draw_arc(attack_origin, WHIRL_RANGE, start_angle, start_angle + TAU, 40, Color(color, 0.14 + windup * 0.22), 1.5, true)
 		else:
 			sword_axis = Vector2.from_angle(_blade_angle(attack, attack_axis, phase))
 			hand = attack_origin + sword_axis * BLADE_ROOT
 			tip = _blade_tip(attack_origin, sword_axis, _swing_reach(attack))
-		forward = sword_axis if attack == Attack.WHIRL else attack_axis.lerp(sword_axis, 0.56).normalized()
+		forward = sword_axis
 		if clock >= attack_resolves:
 			rotation = sin(phase * PI) * 0.18 * sword_axis.x
 	elif _sweep_progress >= 0.0 and clock < recovery_until:
-		var duration := 0.52 if last_swing == Attack.WHIRL else 0.22
+		var duration := RECOVERY
 		var blend := smoothstep(recovery_until - duration, recovery_until, clock)
 		if blend < 0.55:
 			pose = KnightPose.Pose.BRACE
@@ -603,18 +592,15 @@ func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, cl
 		trail_phase = clampf((clock - attack_resolves) / _active_time(attack), 0.0, 1.0)
 	if trail_phase > 0.0:
 		_draw_sword_trail(canvas, color, clock, trail_phase)
-	if dodge.remaining > 0.0 or (attack == Attack.NONE and clock - dodge.started_at < 0.14):
+	if pose == KnightPose.Pose.IDLE and pursuit_dash.remaining > 0.0 and unit.velocity.length_squared() > 1.0:
 		pose = KnightPose.Pose.EVADE
-		forward = dodge.axis
+		forward = pursuit_dash.axis
 		sword_axis = forward.rotated(0.62)
 		hand = point + sword_axis * BLADE_ROOT
 		tip = hand + sword_axis * 34.0
 		rotation = forward.x * 0.15
-	elif pose == KnightPose.Pose.IDLE and unit.velocity.length_squared() > 35.0 ** 2:
-		pose = KnightPose.Pose.STEP if sin(clock * 17.0) >= 0.0 else KnightPose.Pose.IDLE
-		rotation = sin(clock * 17.0) * 0.033
-	KnightPose.draw_dodge(canvas, point, dodge, unit.team, clock)
-	KnightPose.draw_body(canvas, point, forward, pose, unit.team, rotation, hit)
+		KnightPose.draw_pursuit_dash(canvas, point, pursuit_dash.axis, pursuit_dash.origin, unit.team, empowered)
+	KnightPose.draw_body(canvas, point, forward, pose, unit.team, rotation, hit, empowered)
 	hand = KnightPose.grip_point(point, forward, pose, rotation)
 	if not hand.is_equal_approx(tip):
 		sword_axis = hand.direction_to(tip)
@@ -626,14 +612,15 @@ func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, cl
 		canvas.draw_colored_polygon(blade, Color("#e1e6ef"))
 		canvas.draw_line(hand, tip, Color("#fff9e6"), 1.8, true)
 	canvas.draw_line(hand - crossguard * 5.0, hand + crossguard * 5.0, Color("#ffc86c"), 2.5, true)
-	KnightPose.draw_cooldown(canvas, point, dodge, clock)
+	if empowered:
+		KnightPose.draw_iron_will_status(canvas, point, clock, unit.iron_will_until)
 
 func _draw_sword_trail(canvas: CanvasItem, color: Color, clock: float, phase: float) -> void:
 	var duration := _active_time(last_swing)
 	var fade := 1.0 - clampf((clock - swing_at - duration) / 0.13, 0.0, 1.0)
 	if fade <= 0.0:
 		return
-	var start := maxf(0.0, phase - (0.30 if last_swing == Attack.WHIRL else 0.50))
+	var start := maxf(0.0, phase - 0.30)
 	var previous := Vector2.INF
 	for index in 15:
 		var strength := float(index) / 14.0

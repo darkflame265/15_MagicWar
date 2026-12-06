@@ -4,7 +4,7 @@ extends Control
 signal map_selected(location: int)
 signal close_requested
 
-enum Location { CAMPAIGN, FOREST_PATH, VILLAGE_ENTRANCE, VILLAGE_A, LORD_GATE, LORD_COURTYARD }
+enum Location { CAMPAIGN, FOREST_PATH, VILLAGE_ENTRANCE, VILLAGE_A, LORD_GATE, LORD_COURTYARD, LORD_HALL, LORD_DUEL }
 
 const CHOICES := [
 	["정상 시나리오 시작", "숲길부터 순서대로 플레이"],
@@ -12,7 +12,9 @@ const CHOICES := [
 	["마을 입구", "아군 5기  ·  첫 경비 병력"],
 	["마을 A", "아군 13기  ·  마을 전투"],
 	["영주성 성문 앞", "아군 41기  ·  수비대 9기"],
-	["영주성 안뜰", "아군 41기  ·  내부 입장"],
+	["영주성 안뜰", "아군 50기  ·  내부 입장"],
+	["영주성 알현실", "아군 62기  ·  수비대 15기"],
+	["영주 결투장", "아군 77기  ·  보스전"],
 ]
 
 var preferences_path := "user://development_map.cfg"

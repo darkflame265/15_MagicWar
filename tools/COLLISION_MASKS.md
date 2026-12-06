@@ -12,7 +12,7 @@ Double-click `tools/open_collision_editor.bat`, or run `python tools/collision_e
 
 ## Asset contract
 
-`village_buildings_collision.png` has the same 1920x640 atlas layout as `village_buildings.webp` (3 cells, 640px each). `village_props_collision.png` has the same 1024x512 layout as `village_props.webp` (8 cells, 256px each). White opaque pixels mark ground footprint; transparent pixels do not. Shadows, roofs and empty padding do not represent terrain. The first masks were calibrated from visible contact points, clipped to opaque sprite pixels, with rear corners inferred from the visible wall directions. Hidden 3D geometry cannot be recovered exactly from a single 2D sprite.
+`village_buildings_collision.png` has the same 3072x1024 atlas layout as `village_buildings.webp` (3 cells, 1024px each). `village_props_collision.png` has the same 1024x512 layout as `village_props.webp` (8 cells, 256px each). White opaque pixels mark ground footprint; transparent pixels do not. Shadows, roofs and empty padding do not represent terrain. The first masks were calibrated from visible contact points, clipped to opaque sprite pixels, with rear corners inferred from the visible wall directions. Hidden 3D geometry cannot be recovered exactly from a single 2D sprite.
 
 VillageA extracts normalized convex polygons once using Godot BitMap, simplifies them, and transforms them using the exact sprite draw rect. All repeated assets use the same mask; movement, projectile edges, blink landing and AI routing use that footprint. Keep the atlas dimensions and cell layout consistent when replacing sprites. For other maps/assets, supply their own masks and register them with the same footprint system.
 
@@ -22,7 +22,7 @@ The village entrance uses `entrance_structures.webp` and `entrance_structures_co
 
 The Village A cooking hearth uses art/environment/village_a/cooking_hearth_collision.png (256x256) and is editable as the Cooking hearth group. Only the lower stone footprint is solid; the vegetable plot, basket and firewood are ground art.
 
-Village A extension: village_buildings_extra.webp and village_buildings_extra_collision.png use three 640px cells (stone storehouse, farm cottage, shed), editable through the same tool. Rebaking recreates the default masks.
+Village A extension: village_buildings_extra.webp and village_buildings_extra_collision.png use three 1024px cells (stone storehouse, farm cottage, shed), editable through the same tool. Rebaking recreates the default masks.
 
 The entrance roadside stall uses its own 768x768 sprite and collision mask in `art/environment/village_entrance/`. The mask covers the ground between the posts. The cloth canopy only affects rendering and occlusion.
 

@@ -76,7 +76,7 @@ func _run() -> void:
 	check(is_equal_approx(occlusion.target_alpha(sample_actors,64.0,sample_bounds,pixel_test,sample_region),1.0), "transparent padding does not trigger fade")
 	pixel_test.fill(Color.WHITE)
 	check(is_equal_approx(occlusion.target_alpha(sample_actors,64.0,sample_bounds,pixel_test,sample_region),0.38), "opaque pixels trigger fade")
-	check(forest_cover.solid_footprints.size() == 2, "forest cart and trunk footprints")
+	check(forest_cover.solid_footprints.size() == 12, "forest cart, trunk, grave, three roots and six forest footprints")
 	for poly in forest_cover.solid_footprints:
 		var middle := center_of(poly)
 		check(not Geometry2D.is_point_in_polygon(forest_cover.outside_ruins(middle, middle), poly), "forest interior rejected")

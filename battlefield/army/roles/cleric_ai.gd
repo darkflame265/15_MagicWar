@@ -41,6 +41,8 @@ func advance_member(battle: BattalionBattle, squad: BattalionBattle.Squad, cleri
 	var withdrawing := not cleric.pursuit_assigned and battle._withdrawing(squad)
 	var mobile := threat != Vector2.INF or withdrawing
 	if patient != null and battle.clock >= cleric.heal_approach_until:
+		cleric.support_failed_id = patient.get_instance_id()
+		cleric.support_failed_until = battle.clock + 2.0
 		clear_treatment(battle, cleric)
 		cleric.heal_plan_at = battle.clock + HEAL_PLAN_INTERVAL
 		return
@@ -131,7 +133,7 @@ func _find_patient(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric
 	var targets := battle.melee_targets(squad.team)
 	for local_search in [true, false]:
 		for patient in targets:
-			if reservations.has(patient) or not _valid_patient(battle, patient):
+			if reservations.has(patient) or not _valid_patient(battle, patient) or (battle.clock < cleric.support_failed_until and patient.get_instance_id() == cleric.support_failed_id):
 				continue
 			var gap := cleric.position.distance_squared_to(patient.position)
 			var troop := patient as BattalionBattle.Soldier
@@ -190,31 +192,38 @@ func _patient_rear(battle: BattalionBattle, squad: BattalionBattle.Squad, patien
 	return -formation.facing
 
 func _heal_post(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier, patient: CombatTarget) -> Vector2:
-	if patient == battle.player_target or patient == cleric:
+	if patient == cleric:
 		return Vector2.ZERO
 	var origin := cleric.position
 	var rear := _patient_rear(battle, squad, patient)
 	var starts_screened := _safe_to_treat(battle, squad, patient, origin)
 	var best := Vector2.ZERO
 	var best_score := INF
-	for angle in [0.0, -0.60, 0.60, -1.25, 1.25]:
+	for angle in [0.0, -0.60, 0.60, -1.25, 1.25, -1.8, 1.8, PI]:
 		for reach in [HEAL_RANGE - 25.0, HEAL_FOLLOW_STOP, 195.0, 130.0]:
 			var post := battle._within_field(patient.position + rear.rotated(angle) * reach)
 			var gap := post.distance_to(patient.position)
-			var score := origin.distance_to(post) + (HEAL_RANGE - gap) * 0.6
-			if score >= best_score or gap > HEAL_RANGE - 20.0 or (post - patient.position).dot(rear) < 42.0:
+			var score := origin.distance_to(post) + (HEAL_RANGE - gap) * 0.6 + maxf(0.0, 42.0 - (post - patient.position).dot(rear)) * 0.5
+			if score >= best_score or gap > HEAL_RANGE - 20.0 :
 				continue
 			if not battle.cover.outside_ruins(post, post).is_equal_approx(post) or not _safe_to_treat(battle, squad, patient, post):
 				continue
 			if not patient is BattalionBattle.Soldier and battle.cover.firing_obstacle(post, patient.position) >= 0:
 				continue
-			var waypoint := battle.cover.walk_target(origin, post, cleric.travel.avoid_point(battle.clock))
-			if cleric.travel.avoids(waypoint, battle.clock):
+			if cleric.travel.avoids(post, battle.clock):
 				continue
-			if battle.rear_safety.threat(battle, squad.team, origin, waypoint) != Vector2.INF or battle.rear_safety.threat(battle, squad.team, waypoint, post) != Vector2.INF:
-				continue
-			if starts_screened and (not _safe_to_treat(battle, squad, patient, waypoint) or not _safe_to_treat(battle, squad, patient, origin.lerp(waypoint, 0.5))):
-				continue
+			var direct := battle.cover.clear_travel(origin, post, cleric.movement_clearance)
+			if direct:
+				if battle.rear_safety.threat(battle, squad.team, origin, post) != Vector2.INF:
+					continue
+				if starts_screened and not _safe_to_treat(battle, squad, patient, origin.lerp(post, 0.5)):
+					continue
+			else:
+				# Let the shared route solver handle complex footprints rather than
+				# rejecting a valid treatment point based on the first wall alone.
+				score += origin.distance_to(post) * 0.35
+				if score >= best_score:
+					continue
 			best = post
 			best_score = score
 	return best
@@ -255,7 +264,7 @@ func _can_start_treatment(battle: BattalionBattle, squad: BattalionBattle.Squad,
 	if mobile:
 		return true
 	var offset := healer.position - patient.position
-	if patient != healer and patient is BattalionBattle.Soldier and offset.dot(_patient_rear(battle, squad, patient)) < 32.0:
+	if not battle.individual.active and patient != healer and patient is BattalionBattle.Soldier and offset.dot(_patient_rear(battle, squad, patient)) < 32.0:
 		return false
 	return _safe_to_treat(battle, squad, patient, healer.position)
 
@@ -285,18 +294,16 @@ func channel_goal(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric:
 	for angle in [0.0, -0.60, 0.60, -1.20, 1.20]:
 		var desired := projected + rear.rotated(angle) * (HEAL_FOLLOW_STOP - 12.0)
 		var point := battle._within_field(station + (desired - station).limit_length(HEAL_FOLLOW_LEASH))
-		var waypoint := battle.cover.walk_target(origin, point, cleric.travel.avoid_point(battle.clock))
-		if cleric.travel.avoids(waypoint, battle.clock):
+		if cleric.travel.avoids(point, battle.clock) or not battle.cover.outside_ruins(point, point, cleric.movement_clearance + 3.0).is_equal_approx(point):
 			continue
-		if waypoint.distance_squared_to(station) > maxf(HEAL_FOLLOW_LEASH ** 2, origin.distance_squared_to(station)) + 1.0:
-			continue
-		if waypoint.distance_squared_to(projected) >= projected_distance ** 2:
-			continue
-		if battle.rear_safety.threat(battle, squad.team, origin, waypoint) != Vector2.INF or not _safe_to_treat(battle, squad, patient, waypoint):
+		if point.distance_squared_to(projected) >= projected_distance ** 2:
 			continue
 		if not _has_heal_link(battle, point, patient) or not _safe_to_treat(battle, squad, patient, point):
 			continue
-		var score := origin.distance_to(waypoint) + waypoint.distance_to(projected) * 0.55
+		var direct := battle.cover.clear_travel(origin, point, cleric.movement_clearance)
+		if direct and battle.rear_safety.threat(battle, squad.team, origin, point) != Vector2.INF:
+			continue
+		var score := origin.distance_to(point) * (1.0 if direct else 1.35) + point.distance_to(projected) * 0.55
 		if score < best_score:
 			best = point
 			best_score = score

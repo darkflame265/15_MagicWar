@@ -1,7 +1,7 @@
 class_name SkeletonPose
 extends RefCounted
 
-const ATLAS := preload("res://art/troops/skeleton_infantry_atlas.webp")
+const ATLAS := preload("res://art/units/troops/skeleton_infantry_atlas.webp")
 const CELL := Vector2(128, 128)
 # Match the standing traveler silhouette while keeping the ground/foot anchor aligned.
 const BODY := Rect2(-20.5, -25.0, 41.0, 41.0)

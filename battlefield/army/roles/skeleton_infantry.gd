@@ -101,6 +101,18 @@ var _route := PackedVector2Array()
 var _travel := FormationCover.Travel.new()
 var _lunging := false
 
+func reset_for_resurrection(clock: float) -> void:
+	swing_at = -INF
+	ready_at = clock
+	strike_until = -INF
+	_target = null
+	_next_plan = clock
+	_goal = Vector2.INF
+	_planned_target_position = Vector2.INF
+	_route.clear()
+	_travel = FormationCover.Travel.new()
+	_lunging = false
+
 static func emit_close_pressure(safety: RearSafety, clock: float, unit: BattalionBattle.Soldier) -> void:
 	if not unit.can_be_targeted_by(1 - unit.team) or clock < maxf(unit.stun_until, unit.blink_until):
 		return
@@ -120,6 +132,12 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 		unit.velocity = Vector2.ZERO
 		return
 
+	if battle.boss_army_combat and unit.team == 0 and battle.boss_target != null:
+		var hazard_goal: Vector2 = battle.boss_target.pattern_field.escape_goal(unit.position,unit.hit_radius,clock)
+		if hazard_goal.is_finite():
+			interrupt_attack()
+			battle._steer_toward(unit,battle.navigation_target(unit,battle._within_field(hazard_goal)),speed,delta)
+			return
 	var target := _target.get_ref() as CombatTarget if _target != null else null
 	if swing_at != -INF:
 		if clock < swing_at:
@@ -141,7 +159,7 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 		return
 
 	if clock >= _next_plan or target == null or not target.can_be_targeted_by(unit.team):
-		var enemies := battle.living_targets(1 - unit.team)
+		var enemies := battle.melee_targets(1 - unit.team)
 		var previous_target := target
 		var first_acquisition := _target == null and not _goal.is_finite()
 		target = _choose_target(unit, enemies)

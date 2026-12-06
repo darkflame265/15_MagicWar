@@ -4,7 +4,7 @@ import numpy as np, math, json
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'.godot/well_contact'; OUT.mkdir(parents=True,exist_ok=True)
 ART=ROOT/'art/environment/village_a'
-src=Image.open(ART/'life_portraits.png').convert('RGBA').crop((576,0,768,192))
+src=Image.open(ROOT/'art/units/civilians/source/life_portraits.png').convert('RGBA').crop((576,0,768,192))
 def mask(poly,size=(192,192)):
     m=Image.new('L',size);ImageDraw.Draw(m).polygon(poly,fill=255);return m
 def cut(im,poly):
@@ -68,7 +68,7 @@ rear=clean.copy()
 rear.putalpha(ImageChops.multiply(clean.getchannel('A'),ImageChops.invert(mask([(54,159),(71,157),(89,168),(112,173),(145,173),(170,165),(190,155),(203,158),(211,187),(209,222),(46,227),(45,179)],(256,256)))))
 rear.save(OUT/'well_rear.png')
 # Shopper idle with the original painted basket permanently in hand.
-shopper=Image.open(ART/'life_portraits.png').convert('RGBA').crop((384,0,576,192))
+shopper=Image.open(ROOT/'art/units/civilians/source/life_portraits.png').convert('RGBA').crop((384,0,576,192))
 shopper.save(OUT/'shopper_basket.png')
 preview=Image.new('RGB',(1088,384),(52,55,52))
 preview.paste(atlas,(0,0),atlas)

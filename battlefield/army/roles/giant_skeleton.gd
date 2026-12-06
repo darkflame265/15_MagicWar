@@ -18,6 +18,10 @@ func _init() -> void:
 	lunge_time = 0.19
 	spacing = HIT_RADIUS * 2.0
 
+func reset_for_resurrection(clock: float) -> void:
+	super.reset_for_resurrection(clock)
+	walk_distance = 0.0
+
 func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: float) -> void:
 	var origin := unit.position
 	super.advance(battle, unit, delta)

@@ -20,6 +20,14 @@ var heal_until := 0.0
 var power_until := 0.0
 var aura_power := false
 
+func reset() -> void:
+	shield = 0.0
+	shield_until = 0.0
+	absorb_flash_until = 0.0
+	heal_until = 0.0
+	power_until = 0.0
+	aura_power = false
+
 func apply_aura(aura: int, hp: float, maximum: float, clock: float, delta: float, shield_pulse: bool) -> float:
 	aura_power = aura == Skill.POWER
 	if aura == Skill.SHIELD and shield_pulse and (not shielded(clock) or shield < 8.0):

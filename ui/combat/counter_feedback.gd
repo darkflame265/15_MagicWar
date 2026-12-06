@@ -1,12 +1,20 @@
 class_name CounterFeedback
 extends Node
 
+const PLAYER_HIT_INTERVAL := 0.10
+const AMBIENT_INTERVAL := 0.25
+const BARRIER_INTERVAL := 0.20
+const PERSONAL_SHIELD_INTERVAL := 0.15
+var _last_cue := {}
 var _guard := AudioStreamPlayer.new()
 var _impact := AudioStreamPlayer.new()
 var _light := AudioStreamPlayer.new()
 var _hurt := AudioStreamPlayer.new()
 var _shield := AudioStreamPlayer.new()
+var _personal_shield := AudioStreamPlayer.new()
+var _ambient := AudioStreamPlayer.new()
 var _weapon := AudioStreamPlayer.new()
+var _iron_will := AudioStreamPlayer.new()
 var _laser: AudioStreamWAV
 var _flame: AudioStreamWAV
 
@@ -26,10 +34,19 @@ func _ready() -> void:
 	_shield.volume_db = -24.0
 	_shield.stream = _tone(0.085, 970.0, 460.0, 0.19)
 	add_child(_shield)
+	_personal_shield.stream = _shield.stream
+	_personal_shield.volume_db = -24.0
+	add_child(_personal_shield)
+	_ambient.stream = _light.stream
+	_ambient.volume_db = -29.0
+	add_child(_ambient)
 	_weapon.volume_db = -20.0
 	_laser = _tone(0.10, 1120.0, 440.0, 0.12)
 	_flame = _tone(0.20, 200.0, 65.0, 0.72)
 	add_child(_weapon)
+	_iron_will.volume_db = -16.0
+	_iron_will.stream = _tone(0.42, 720.0, 260.0, 0.12)
+	add_child(_iron_will)
 
 func stop() -> void:
 	_guard.stop()
@@ -37,7 +54,15 @@ func stop() -> void:
 	_light.stop()
 	_hurt.stop()
 	_shield.stop()
+	_personal_shield.stop()
+	_ambient.stop()
+	_last_cue.clear()
 	_weapon.stop()
+	_iron_will.stop()
+
+func iron_will() -> void:
+	if DisplayServer.get_name() != "headless" and not _iron_will.playing:
+		_iron_will.play()
 
 func weapon(slot: BattleWeapons.Weapon) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -53,17 +78,32 @@ func impact() -> void:
 	if DisplayServer.get_name() != "headless" and not _impact.playing:
 		_impact.play()
 
+# Monotonic real time: combat time dilation must not increase audible repetition.
+func claim_cue(cue: StringName, now: float, interval: float) -> bool:
+	if now-float(_last_cue.get(cue,-INF))<interval:
+		return false
+	_last_cue[cue] = now
+	return true
+
+func _play_limited(player: AudioStreamPlayer, cue: StringName, interval: float) -> void:
+	if DisplayServer.get_name() != "headless" and not player.playing and claim_cue(cue,Time.get_ticks_usec()*0.000001,interval):
+		player.play()
+
 func light() -> void:
-	if DisplayServer.get_name() != "headless" and not _light.playing:
-		_light.play()
+	_play_limited(_light,&"player_hit",PLAYER_HIT_INTERVAL)
+
+func ambient() -> void:
+	_play_limited(_ambient,&"ambient",AMBIENT_INTERVAL)
 
 func hurt() -> void:
 	if DisplayServer.get_name() != "headless" and not _hurt.playing:
 		_hurt.play()
 
 func shield() -> void:
-	if DisplayServer.get_name() != "headless" and not _shield.playing:
-		_shield.play()
+	_play_limited(_shield,&"barrier",BARRIER_INTERVAL)
+
+func personal_shield() -> void:
+	_play_limited(_personal_shield,&"personal_shield",PERSONAL_SHIELD_INTERVAL)
 
 func _tone(length: float, initial: float, last: float, grit: float) -> AudioStreamWAV:
 	const RATE := 22050

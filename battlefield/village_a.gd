@@ -9,6 +9,7 @@ const EXIT_GATE := Vector2(1810, 510)
 const FOREST_GATE := Vector2(1130, 580)
 const REACH := 105.0
 const GROUND := preload("res://art/environment/village_a/village_ground_districts.webp")
+const BUILDING_CELL := 1024
 const BUILDINGS := preload("res://art/environment/village_a/village_buildings.webp")
 const EXTRA_BUILDINGS := preload("res://art/environment/village_a/village_buildings_extra.webp")
 const EXTRA_BUILDING_COLLISION := preload("res://art/environment/village_a/village_buildings_extra_collision.png")
@@ -22,8 +23,21 @@ const YARD_DECOR := [
 	[Vector2(1200,1020),1,Vector2(20,16)]
 ]
 const PROPS := preload("res://art/environment/village_a/village_props.webp")
-const ATLAS := preload("res://art/environment/forest_path/travelers.webp")
-const WORK := preload("res://art/environment/forest_path/forest_work.webp")
+# Shared painted props: same art and ground masks as the entrance.
+const VILLAGE_HAYBALE := 8
+const VILLAGE_SHARED_PROPS := {
+	1: [preload("res://art/environment/village_entrance/roadside_stall.webp"), preload("res://art/environment/village_entrance/roadside_stall_collision.png"), 768],
+	6: [preload("res://art/environment/village_entrance/entrance_haystack.webp"), preload("res://art/environment/village_entrance/entrance_haystack_collision.png"), 384],
+	VILLAGE_HAYBALE: [preload("res://art/environment/village_entrance/entrance_haybale.webp"), preload("res://art/environment/village_entrance/entrance_haybale_collision.png"), 384],
+}
+const VILLAGE_STRAW := preload("res://art/environment/village_entrance/straw_ground.webp")
+static var _shared_prop_shapes := {}
+var shared_prop_pixels := {}
+const VILLAGE_STRAW_DECOR := [
+	Rect2(1310,913,49,21), Rect2(1619,965,45,19), Rect2(176,1012,44,19)
+]
+const ATLAS := preload("res://art/units/civilians/travelers.webp")
+const WORK := preload("res://art/units/civilians/forest_work.webp")
 const CELL := Vector2(128, 128)
 const WORK_CELL := Vector2(160, 160)
 
@@ -58,7 +72,7 @@ const DECOR := [
 	[Vector2(281, 905), 5, Vector2(83, 61)],
 	[Vector2(573, 936), 4, Vector2(85, 64)],
 	[Vector2(1345, 902), 6, Vector2(120, 85)],
-	[Vector2(1659, 954), 6, Vector2(120, 85)],
+	[Vector2(1659, 954), VILLAGE_HAYBALE, Vector2(120, 85)],
 	[Vector2(207, 1004), 6, Vector2(100, 75)],
 ]
 # Collision masks share the source atlas layout, but contain only ground contact.
@@ -114,6 +128,16 @@ static func mask_shapes(texture: Texture2D, cell: int, columns: int, count: int)
 	return shapes
 
 static func prop_footprint(item: Array) -> PackedVector2Array:
+	if not item[3] and VILLAGE_SHARED_PROPS.has(item[1]):
+		var index: int = item[1]
+		if not _shared_prop_shapes.has(index):
+			var asset: Array = VILLAGE_SHARED_PROPS[index]
+			_shared_prop_shapes[index] = mask_shapes(asset[1], asset[2], 1, 1)[0]
+		var rect := prop_rect(item)
+		var points := PackedVector2Array()
+		for uv in _shared_prop_shapes[index]:
+			points.append(rect.position + uv * rect.size)
+		return points
 	if not item[3] and item[1] == FIREWOOD_INDEX:
 		return item[4] as PackedVector2Array
 	if not item[3] and item[1] == COOK_HEARTH_INDEX:
@@ -132,8 +156,8 @@ static func prop_footprint(item: Array) -> PackedVector2Array:
 		var b := rect.position + rect.size*Vector2(0.86,0.54)
 		return PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)])
 	if _building_shapes.is_empty():
-		_building_shapes = mask_shapes(BUILDING_COLLISION, 640, 3, 3)
-		_building_shapes.append_array(mask_shapes(EXTRA_BUILDING_COLLISION,640,3,3))
+		_building_shapes = mask_shapes(BUILDING_COLLISION, BUILDING_CELL, 3, 3)
+		_building_shapes.append_array(mask_shapes(EXTRA_BUILDING_COLLISION,BUILDING_CELL,3,3))
 		_prop_shapes = mask_shapes(PROP_COLLISION, 256, 4, 8)
 	var shape: PackedVector2Array = _building_shapes[item[1]] if item[3] else _prop_shapes[item[1]]
 	var bounds := prop_rect(item)
@@ -143,7 +167,7 @@ static func prop_footprint(item: Array) -> PackedVector2Array:
 	return points
 
 func _prop_source(item: Array) -> Rect2i:
-	var cell := 640 if item[3] else 256
+	var cell := BUILDING_CELL if item[3] else 256
 	var columns := 3 if item[3] else 4
 	var index: int = item[1] - EXTRA_BUILDING_START if item[3] and item[1] >= EXTRA_BUILDING_START else item[1]
 	var tile := Vector2i(index % columns, floori(float(index) / columns)) * cell
@@ -158,6 +182,9 @@ func firewood_source(item: Array) -> Rect2i:
 	return Rect2i(col*FIREWOOD_CELL,0,FIREWOOD_CELL,FIREWOOD_CELL)
 
 func prop_occludes(item: Array, point: Vector2) -> bool:
+	if not item[3] and VILLAGE_SHARED_PROPS.has(item[1]):
+		var pixels := _shared_prop_image(item[1])
+		return OCCLUSION.occludes(point,item[0].y,prop_rect(item),pixels,Rect2i(Vector2i.ZERO,pixels.get_size()))
 	if not item[3] and item[1] == FIREWOOD_INDEX:
 		return OCCLUSION.occludes(point,item[0].y,prop_rect(item),firewood_pixels,firewood_source(item))
 	if not item[3] and item[1] == COOK_HEARTH_INDEX:
@@ -167,7 +194,15 @@ func prop_occludes(item: Array, point: Vector2) -> bool:
 	return OCCLUSION.occludes(point, item[0].y, prop_rect(item),
 		_building_image(item) if item[3] else prop_pixels, _prop_source(item))
 
+func _shared_prop_image(index: int) -> Image:
+	if not shared_prop_pixels.has(index):
+		shared_prop_pixels[index] = VILLAGE_SHARED_PROPS[index][0].get_image()
+	return shared_prop_pixels[index]
+
 func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
+	if not item[3] and VILLAGE_SHARED_PROPS.has(item[1]):
+		var pixels := _shared_prop_image(item[1])
+		return OCCLUSION.target_alpha(actors,item[0].y,prop_rect(item),pixels,Rect2i(Vector2i.ZERO,pixels.get_size()))
 	if not item[3] and item[1] == FIREWOOD_INDEX:
 		return OCCLUSION.target_alpha(actors,item[0].y,prop_rect(item),firewood_pixels,firewood_source(item))
 	if not item[3] and item[1] == COOK_HEARTH_INDEX:
@@ -177,9 +212,15 @@ func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
 	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item),
 		_building_image(item) if item[3] else prop_pixels, _prop_source(item))
 
-func update_prop_alpha(item: Array, actors: PackedVector2Array, delta: float) -> float:
+# Independent props keep their existing actor-occlusion policy. Composite
+# architecture may additionally supply a contact target through this hook.
+func prop_contact_alpha(_item: Array, _player: Vector2) -> float:
+	return 1.0
+
+func update_prop_alpha(item: Array, actors: PackedVector2Array, delta: float, player := Vector2.INF) -> float:
 	var key: Vector2 = item[0]
-	var alpha := OCCLUSION.fade(float(prop_alpha.get(key, OCCLUSION.NORMAL_ALPHA)), desired_prop_alpha(item, actors), delta)
+	var target := minf(desired_prop_alpha(item, actors), prop_contact_alpha(item, player))
+	var alpha := OCCLUSION.fade(float(prop_alpha.get(key, OCCLUSION.NORMAL_ALPHA)), target, delta)
 	prop_alpha[key] = alpha
 	return alpha
 
@@ -531,7 +572,7 @@ func work_ready(person: Civilian, point: Vector2) -> bool:
 		and person.body.velocity.length_squared() <= 9.0
 
 func can_raise() -> bool:
-	return not raised and area.battle.counts.y == 0
+	return not raised and area.battle.counts.y == 0 and area.deployment.pending() == 0
 
 func ready_to_leave() -> bool:
 	return raised and area.battle.clock >= cleared_at + SkeletonInfantry.RISE_TIME
@@ -1007,6 +1048,8 @@ func draw_work_ground(canvas: CanvasItem) -> void:
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000), Color("#252b27"))
 	canvas.draw_texture_rect(GROUND, map_field, false)
+	for rect in VILLAGE_STRAW_DECOR:
+		canvas.draw_texture_rect(VILLAGE_STRAW,rect,false)
 	canvas.draw_texture_rect(VEGETABLE_PLOT,CROP_RECT,false)
 	# Small yard items are visual-only and do not clutter the navigation graph.
 	var yard_textures := [BUCKET_EMPTY,BASKET,COOK_FIREWOOD]
@@ -1072,6 +1115,9 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 			if routine.kind == CivilianLife.Kind.WELL and routine.well_rect == prop_rect(item):
 				draw_well(canvas,routine,opacity)
 				return
+	if not building and VILLAGE_SHARED_PROPS.has(index):
+		canvas.draw_texture_rect(VILLAGE_SHARED_PROPS[index][0],prop_rect(item),false,Color(1,1,1,opacity))
+		return
 	var source := Rect2(_prop_source(item))
 	var texture := (EXTRA_BUILDINGS if index >= EXTRA_BUILDING_START else BUILDINGS) if building else PROPS
 	canvas.draw_texture_rect_region(texture, prop_rect(item), source, Color(1.0, 1.0, 1.0, opacity))

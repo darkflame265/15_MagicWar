@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 ART=ROOT/'art/environment/village_a'
 OUT=ROOT/'.godot/farmcook_art'
 OUT.mkdir(exist_ok=True,parents=True)
-SOURCE=ART/'farmcook_source.png'
+SOURCE=ROOT/'art/units/civilians/source/farmcook_source.png'
 src=Image.open(SOURCE).convert('RGBA')
 S=(256,192)
 def raw(i):

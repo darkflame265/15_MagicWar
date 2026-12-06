@@ -1,6 +1,7 @@
 class_name ArcaneBeam
 extends RefCounted
 
+const BeamVisual = preload("res://combat/beam_visual.gd")
 const EXTENSION := 0.05
 const TICK_GAP := 0.08
 const EPSILON := 0.00001
@@ -218,45 +219,24 @@ func _draw_ray(canvas: CanvasItem, index: int, age: float, pulse_age: float, fad
 	var tip_ink := Color(core, (0.92 if extending else 0.64) * fade) if extending or contact else Color(core, 0.0)
 	var glow_alpha := 0.12 if _rank == FINAL else 0.21
 	var middle_alpha := 0.23 if _rank == FINAL else 0.44
-	_draw_taper(canvas, origin, axis, length, cap, width, Color(rim, fade * glow_alpha), Color(rim, 0.0), soft_end)
-	_draw_taper(canvas, origin, axis, length, cap * (0.88 if soft_end else 1.0), maxf(2.0, width * 0.57),
+	BeamVisual.draw_taper(canvas, origin, axis, length, cap, width, Color(rim, fade * glow_alpha), Color(rim, 0.0), soft_end)
+	BeamVisual.draw_taper(canvas, origin, axis, length, cap * (0.88 if soft_end else 1.0), maxf(2.0, width * 0.57),
 		Color(middle, fade * (middle_alpha + pulse * 0.15)), Color(middle if relay else rim, 0.0), soft_end)
-	_draw_taper(canvas, origin, axis, length, cap * (0.76 if soft_end else 1.0), maxf(1.5, core_width),
+	BeamVisual.draw_taper(canvas, origin, axis, length, cap * (0.76 if soft_end else 1.0), maxf(1.5, core_width),
 		Color(core, bright), tip_ink, soft_end)
 	if extending:
 		var nose := minf(cap * 1.3, length)
 		var front_glow := 0.68 if _rank == FINAL else 0.36
-		_draw_taper(canvas, tip - axis * nose, axis, nose, nose, maxf(2.0, width * 0.33), Color(core, fade * front_glow), tip_ink)
+		BeamVisual.draw_taper(canvas, tip - axis * nose, axis, nose, nose, maxf(2.0, width * 0.33), Color(core, fade * front_glow), tip_ink)
 	match _rank:
 		PULSE:
 			if pulse_age >= 0.0 and pulse_age < 0.062:
 				var front := lerpf(0.15, 1.0, pulse_age / 0.062) * length
 				var span := minf(front, minf(length * 0.35, 136.0))
-				_draw_taper(canvas, origin + axis * (front - span), axis, span, minf(cap, span),
+				BeamVisual.draw_taper(canvas, origin + axis * (front - span), axis, span, minf(cap, span),
 					maxf(2.0, width * 0.40), Color(core, bright * 0.68), Color(core, 0.0), soft_end)
 		HELIX:
 			_draw_helix(canvas, origin, axis, length, age, width, fade, cap)
-
-func _draw_taper(canvas: CanvasItem, origin: Vector2, axis: Vector2, length: float, cap: float,
-		width: float, ink: Color, tip_ink: Color, soft_end := false) -> void:
-	var shoulder := origin + axis * (length - cap)
-	if length > cap + EPSILON:
-		canvas.draw_line(origin, shoulder, ink, width, true)
-	var tip := origin + axis * length
-	var side := axis.orthogonal() * width * 0.5
-	var midpoint := shoulder.lerp(tip, 0.56)
-	if soft_end:
-		var mid_side := side * 0.92
-		var tip_side := side * 0.82
-		var dim := Color(ink, ink.a * 0.31)
-		var polygon := PackedVector2Array([shoulder + side, midpoint + mid_side, tip + tip_side,
-			tip - tip_side, midpoint - mid_side, shoulder - side])
-		canvas.draw_polygon(polygon, PackedColorArray([ink, dim, tip_ink, tip_ink, dim, ink]))
-		return
-	var mid_edge := side * 0.57
-	var mid_ink := ink.lerp(tip_ink, 0.46)
-	var polygon := PackedVector2Array([shoulder + side, midpoint + mid_edge, tip, midpoint - mid_edge, shoulder - side])
-	canvas.draw_polygon(polygon, PackedColorArray([ink, mid_ink, tip_ink, mid_ink, ink]))
 
 func _draw_helix(canvas: CanvasItem, origin: Vector2, axis: Vector2, length: float, age: float, width: float, fade: float, cap: float) -> void:
 	var pieces := clampi(ceili(length / 10.0), 2, 88)

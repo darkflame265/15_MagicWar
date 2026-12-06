@@ -1,7 +1,7 @@
 ﻿class_name KnightPose
 extends RefCounted
 
-const ATLAS := preload("res://art/troops/royal_knight_atlas.webp")
+const ATLAS := preload("res://art/units/troops/royal_knight_atlas.webp")
 const CELL := Vector2(192, 192)
 const BODY := Rect2(-34, -51, 68, 68)
 const COLUMNS := [2, 1, 0, 1, 2, 3, 3, 3]
@@ -16,38 +16,57 @@ const GRIP := [
 enum Pose { IDLE, STEP, BRACE, EVADE }
 
 static func draw_body(canvas: CanvasItem, point: Vector2, facing: Vector2, pose: Pose,
-		team: int, rotation: float, hit: float) -> void:
+		team: int, rotation: float, hit: float, empowered := false) -> void:
 	var brightness := 1.0 + hit * 0.40
-	_draw_cell(canvas, point, facing, pose, team, rotation, Color(brightness, brightness, brightness))
+	if empowered:
+		for i in 8:
+			var offset := Vector2.from_angle(float(i) * TAU / 8.0) * 1.8
+			_draw_cell(canvas, point + offset, facing, pose, team, rotation, Color(1.0, 0.72, 0.23, 0.28))
+	var tint := Color(brightness * 1.16, brightness * 1.04, brightness * 0.78) if empowered else Color(brightness, brightness, brightness)
+	_draw_cell(canvas, point, facing, pose, team, rotation, tint)
 
-static func draw_dodge(canvas: CanvasItem, point: Vector2, dodge: KnightDodge, team: int, clock: float) -> void:
-	var age := clock - dodge.started_at
-	if age >= 0.22:
-		return
-	var fade := 1.0 - age / 0.22
-	var ink := Color("#d3e4f9") if team == 0 else Color("#ffe4be")
-	for i in 2:
-		var distance := minf(dodge.origin.distance_to(point), 15.0 + 21.0 * i)
-		_draw_cell(canvas, point - dodge.axis * distance, dodge.axis, Pose.EVADE, team, 0.0,
-			Color(ink, fade * (0.32 if i == 0 else 0.20)))
-	var towards := dodge.axis
-	var side := towards.orthogonal()
-	for i in 3:
-		var start := point + side * (i - 1) * 12.0 - towards * (7.0 + i * 5.0)
-		canvas.draw_line(start, start - towards * (15.0 + fade * 23.0), Color(ink, fade * 0.64), 1.6, true)
-	if dodge.remaining <= 0.0:
-		canvas.draw_arc(point + Vector2(0, 8), 10.0 + age * 36.0, towards.angle() - 1.05, towards.angle() + 1.05,
-			12, Color(ink, fade * 0.56), 1.55, true)
+static func draw_pursuit_dash(canvas: CanvasItem, point: Vector2, axis: Vector2, origin: Vector2, team: int, empowered := false) -> void:
+	var ink := Color("#ffcf65") if empowered else (Color("#d3e4f9") if team == 0 else Color("#ffe4be"))
+	for i in range(3, 0, -1):
+		var distance := minf(origin.distance_to(point), 18.0 * i)
+		if distance < 3.0:
+			continue
+		_draw_cell(canvas, point - axis * distance, axis, Pose.EVADE, team, axis.x * 0.15,
+			Color(ink, 0.35 / float(i)))
+	var side := axis.orthogonal()
+	for i in range(-1, 2):
+		var start := point - axis * 15.0 + side * float(i) * 11.0
+		canvas.draw_line(start, start - axis * (30.0 + 8.0 * absf(float(i))), Color(ink, 0.48), 1.5, true)
 
-static func draw_cooldown(canvas: CanvasItem, point: Vector2, dodge: KnightDodge, clock: float) -> void:
-	if clock >= dodge.ready_at:
-		return
-	var center := point + Vector2(0, -54.0)
-	var amount := clampf(1.0 - (dodge.ready_at - clock) / KnightDodge.COOLDOWN, 0.03, 1.0)
-	var light := Color("#e6b475")
-	canvas.draw_circle(center, 8.1, Color("#111626e8"), true, -1.0, true)
-	canvas.draw_arc(center, 6.4, 0.0, TAU, 20, Color(light, 0.32), 1.6, true)
-	canvas.draw_arc(center, 6.4, -PI * 0.5, -PI * 0.5 + amount * TAU, 20, light, 2.1, true)
+static func draw_iron_will_ground(canvas: CanvasItem, point: Vector2, clock: float, started: float) -> void:
+	var age := maxf(0.0, clock - started)
+	var gold := Color("#ffc45c")
+	var pulse := 0.5 + 0.5 * sin(age * 8.0)
+	canvas.draw_circle(point, 29.0, Color(gold, 0.07 + pulse * 0.04))
+	canvas.draw_arc(point, 28.0, 0.0, TAU, 40, Color(gold, 0.58 + pulse * 0.22), 1.7, true)
+	for i in 8:
+		var angle := float(i) * TAU / 8.0
+		var axis := Vector2.from_angle(angle)
+		canvas.draw_line(point + axis * 23.0, point + axis * 30.0, Color(gold, 0.75), 1.4, true)
+	if age < 0.42:
+		var progress := age / 0.42
+		var fade := 1.0 - progress
+		canvas.draw_arc(point, lerpf(20.0, 105.0, progress), 0.0, TAU, 48, Color(gold, fade * 0.9), 2.8, true)
+		canvas.draw_arc(point, lerpf(12.0, 66.0, progress), 0.0, TAU, 40, Color("#fff3cf", fade * 0.75), 1.5, true)
+	for i in 6:
+		var phase := fposmod(age * 1.4 + float(i) / 6.0, 1.0)
+		var angle := float(i) * TAU / 6.0 + age * 0.55
+		var particle := point + Vector2.from_angle(angle) * 24.0 - Vector2(0, phase * 42.0)
+		canvas.draw_circle(particle, 1.4 + (1.0 - phase), Color(gold, sin(phase * PI) * 0.8))
+
+static func draw_iron_will_status(canvas: CanvasItem, point: Vector2, clock: float, until: float) -> void:
+	var center := point + Vector2(0, -58.0)
+	var amount := clampf((until - clock) / 3.0, 0.0, 1.0)
+	var gold := Color("#ffcf65")
+	canvas.draw_circle(center, 8.0, Color("#30251ee8"), true, -1.0, true)
+	canvas.draw_arc(center, 7.0, -PI * 0.5, -PI * 0.5 + TAU * amount, 24, gold, 1.7, true)
+	var shield := PackedVector2Array([center + Vector2(-3,-3), center + Vector2(3,-3), center + Vector2(3,1), center + Vector2(0,4), center + Vector2(-3,1)])
+	canvas.draw_colored_polygon(shield, gold)
 
 static func grip_point(point: Vector2, facing: Vector2, pose: Pose, rotation: float) -> Vector2:
 	var sector := _sector(facing)

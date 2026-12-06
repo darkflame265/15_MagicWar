@@ -8,3 +8,5 @@
 /native/.sconsign.dblite
 /native/.objects/
 /native/*.TMP
+/.design/ai_art/
+/tools/ai_art/__pycache__/

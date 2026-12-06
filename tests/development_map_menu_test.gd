@@ -75,12 +75,34 @@ func run() -> void:
 	check(courtyard.pending_deployment() == 0 and deployed == {role.SKELETON: 39, role.RANGED: 8, role.SHIELD: 2, role.MAGE: 1},
 		"direct courtyard deployment includes each surviving gate role")
 
+	arena._input(key(KEY_F10))
+	menu._select(DevelopmentMapMenu.Location.LORD_HALL)
+	var hall := arena.village as LordGate
+	check(hall != null and hall.hall and arena.battle.counts == Vector2i(62, 15),
+		"direct hall start includes the complete post-courtyard roster")
+	var hall_map: BattleStage = arena._entry_map()
+	arena._input(key(KEY_R))
+	check(arena._entry_map() != hall_map and arena.battle.counts == Vector2i(62, 15), "R resets the hall")
+	check(DevelopmentMapMenu.CHOICES.size() == 8 and menu._buttons.size() == 8, "one duel menu entry")
+	arena._input(key(KEY_F10))
+	menu._select(DevelopmentMapMenu.Location.LORD_DUEL)
+	check(arena.battle.counts == Vector2i(77,0), "duel receives complete post-hall roster")
+	var duel_roles := {}
+	for group in arena._entry_map().deployed_roster:
+		duel_roles[group.role] = int(duel_roles.get(group.role,0)) + group.health.size()
+	check(duel_roles == {role.SKELETON:39,role.RANGED:20,role.SHIELD:9,role.MAGE:5,role.CLERIC:3,role.KNIGHT:1}, "duel preserves all recruited roles")
+	var duel_map: BattleStage = arena._entry_map()
+	arena.field_boss.take_damage(600.0,arena.barriers.clock)
+	arena._input(key(KEY_R))
+	check(arena._entry_map() != duel_map and arena.battle.counts == Vector2i(77,0) and arena.field_boss.hp == 600.0 and arena.field_boss.phase == 1,"R restores duel entry roster and phase one")
+	arena._input(key(KEY_F10))
+	menu._select(DevelopmentMapMenu.Location.LORD_HALL)
 	var temporary: BattleUnlocks = arena.unlocks
 	temporary.path = "user://development_profile_test_" + unique + ".cfg"
 	temporary.gold = 42
 	check(temporary.save_profile() and not FileAccess.file_exists(temporary.path), "practice cannot write a battle profile")
 	arena._input(key(KEY_F10))
-	check(menu._buttons[DevelopmentMapMenu.Location.LORD_COURTYARD].has_focus(), "F10 focuses the last map")
+	check(menu._buttons[DevelopmentMapMenu.Location.LORD_HALL].has_focus(), "F10 focuses the last map")
 	menu._input(key(KEY_ESCAPE))
 	check(not paused and arena.village is LordGate and arena.village.inside, "Esc resumes the current map")
 	arena._input(key(KEY_F10))

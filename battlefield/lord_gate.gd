@@ -11,6 +11,48 @@ const APPROACH_FORMATION := [
 ]
 const INTERIOR_FIELD := Rect2(0, 0, 1280, 720)
 const INTERIOR_START := Vector2(185, 360)
+const HALL_FIELD := Rect2(0, 0, 1600, 960)
+const HALL_START := Vector2(200, 480)
+const COURTYARD_EXIT := Vector2(1060, 530)
+const HALL_BACKGROUND_PATH := "res://art/environment/lord_hall/hall_background.webp"
+# Painted foundations retain existing physics; layered art uses the common reveal manager.
+const HALL_FOUNDATIONS := [
+	[Vector2(0, 0), Vector2(1600, 0), Vector2(1600, 245), Vector2(1150, 245), Vector2(1040, 245), Vector2(570, 263), Vector2(0, 255)],
+	[Vector2(0, 865), Vector2(1600, 865), Vector2(1600, 960), Vector2(0, 960)],
+	[Vector2(1140, 302), Vector2(1600, 220), Vector2(1600, 650), Vector2(1340, 660), Vector2(1240, 600), Vector2(1190, 470)],
+	[Vector2(0, 645), Vector2(60, 645), Vector2(180, 850), Vector2(0, 880)],
+	[Vector2(1360, 690), Vector2(1600, 650), Vector2(1600, 865), Vector2(1320, 865)],
+]
+const HALL_PROP_SPECS := [
+	["hall_low_wall.webp", Vector2(640, 345), 155.0,
+		[Vector2(0.02, 0.76), Vector2(0.14, 0.60), Vector2(0.88, 0.39), Vector2(0.98, 0.56), Vector2(0.98, 0.70), Vector2(0.13, 0.98)]],
+	["hall_low_wall.webp", Vector2(730, 690), 155.0,
+		[Vector2(0.02, 0.76), Vector2(0.14, 0.60), Vector2(0.88, 0.39), Vector2(0.98, 0.56), Vector2(0.98, 0.70), Vector2(0.13, 0.98)]],
+	["hall_brazier.webp", Vector2(480, 765), 42.0,
+		[Vector2(0.12, 0.78), Vector2(0.82, 0.78), Vector2(0.90, 0.90), Vector2(0.5, 0.99), Vector2(0.08, 0.91)]],
+	["hall_brazier.webp", Vector2(960, 765), 42.0,
+		[Vector2(0.12, 0.78), Vector2(0.82, 0.78), Vector2(0.90, 0.90), Vector2(0.5, 0.99), Vector2(0.08, 0.91)]],
+	["hall_brazier.webp", Vector2(420, 315), 42.0,
+		[Vector2(0.12, 0.78), Vector2(0.82, 0.78), Vector2(0.90, 0.90), Vector2(0.5, 0.99), Vector2(0.08, 0.91)]],
+	["hall_brazier.webp", Vector2(875, 315), 42.0,
+		[Vector2(0.12, 0.78), Vector2(0.82, 0.78), Vector2(0.90, 0.90), Vector2(0.5, 0.99), Vector2(0.08, 0.91)]],
+]
+const HALL_FORMATION := [
+	[BattalionBattle.Role.KNIGHT, Vector2(850, 480), 1],
+	[BattalionBattle.Role.SHIELD, Vector2(950, 480), 4],
+	[BattalionBattle.Role.RANGED, Vector2(1030, 350), 3],
+	[BattalionBattle.Role.RANGED, Vector2(1050, 625), 3],
+	[BattalionBattle.Role.MAGE, Vector2(1080, 435), 2],
+	[BattalionBattle.Role.CLERIC, Vector2(1120, 560), 2],
+]
+const HALL_PORTALS := [Vector2(225, 340), Vector2(225, 620)]
+const COURTYARD_FORMATION := [
+	[BattalionBattle.Role.SHIELD, Vector2(864, 366), 3],
+	[BattalionBattle.Role.RANGED, Vector2(955, 264), 3],
+	[BattalionBattle.Role.RANGED, Vector2(955, 467), 3],
+	[BattalionBattle.Role.MAGE, Vector2(1012, 356), 2],
+	[BattalionBattle.Role.CLERIC, Vector2(1048, 418), 1],
+]
 const OPEN_TIME := 0.65
 const GATHER_COLUMNS := 7
 const DEPLOYMENT_PORTALS := [Vector2(134, 351), Vector2(134, 609)]
@@ -136,12 +178,13 @@ class GateLayer:
 		canvas.draw_polygon(vertices, PackedColorArray([Color(1, 1, 1, opacity)]), uvs, texture)
 
 var inside := false
+var hall := false
+var hall_background: Texture2D
+var hall_textures: Array[Texture2D] = []
 var closed_gate: BarrierSystem.Wall
+var _door_reveal := 0.0
+const BackgroundReveal = preload("res://ui/combat/background_collision_outline.gd")
 var opening_at := INF
-var _legion: Array[BattalionBattle.Soldier] = []
-var _deployed := 0
-var _deployment_started_at := INF
-var _deployment_finished_at := INF
 var scenery_pixels: Array[Image] = []
 var footprints: Array[PackedVector2Array] = []
 var gate_pixels: Image
@@ -151,8 +194,9 @@ var gatehouse_rect: Rect2
 var door_hinges := PackedVector2Array()
 var door_leaves: Array[DoorLeaf] = []
 
-func _init(interior := false) -> void:
-	inside = interior
+func _init(interior := false, audience_hall := false) -> void:
+	hall = audience_hall
+	inside = interior or hall
 
 func setup(map: BattleStage) -> void:
 	area = map
@@ -163,8 +207,20 @@ func setup(map: BattleStage) -> void:
 	exit_label = "[G] 영주성 내부로 이동"
 	compact_camera = true
 	var battle := area.battle
+	if hall:
+		map_field = HALL_FIELD
+		entry_point = HALL_START
+		exit_point = Vector2(map_field.end.x - 150.0, map_field.get_center().y)
+		map_title = "영주성 알현실"
+		battle.setup_gate_room(map_field, area.barriers, area.spells)
+		_setup_hall_scenery()
+		for group: Array in HALL_FORMATION:
+			battle._add_squad(1, group[0], group[1], Vector2.ZERO, group[2])
+		return
 	battle.setup_gate_room(map_field, area.barriers, area.spells)
 	if inside:
+		exit_point = COURTYARD_EXIT
+		exit_label = "[G] 영주성 알현실로 이동"
 		_setup_courtyard()
 		return
 	for texture: Texture2D in SCENERY_TEXTURES:
@@ -193,20 +249,54 @@ func setup(map: BattleStage) -> void:
 	for group: Array in APPROACH_FORMATION:
 		battle._add_squad(1, group[0], group[1], Vector2.ZERO, group[2])
 
+func _setup_hall_scenery() -> void:
+	if not ResourceLoader.exists(HALL_BACKGROUND_PATH):
+		return
+	hall_background = load(HALL_BACKGROUND_PATH) as Texture2D
+	if hall_background == null:
+		return
+	for outline: Array in HALL_FOUNDATIONS:
+		var polygon := PackedVector2Array(outline)
+		area.battle.cover.add_footprint(polygon)
+		area.background_obstacles.register_footprint(polygon)
+	if area.background_obstacles.load_atlas(
+		"res://art/environment/lord_hall/hall_floor.webp",
+		"res://art/environment/lord_hall/hall_obstacles.webp",
+		"res://art/environment/lord_hall/hall_obstacles.json", map_field, HALL_FOUNDATIONS):
+		hall_background = null
+	for spec: Array in HALL_PROP_SPECS:
+		var path: String = "res://art/environment/lord_hall/" + str(spec[0])
+		if not ResourceLoader.exists(path):
+			push_error("Missing hall prop: " + path)
+			return
+		var texture := load(path) as Texture2D
+		if texture == null:
+			push_error("Invalid hall prop: " + path)
+			return
+		var index := hall_textures.size()
+		hall_textures.append(texture)
+		scenery_pixels.append(texture.get_image())
+		footprints.append(PackedVector2Array(spec[3]))
+		var size := Vector2(texture.get_size()) * (float(spec[2]) / texture.get_width())
+		_add_scenery([spec[1], index, size, false])
+	scenery.sort_custom(func(a, b): return a[0].y < b[0].y)
+
 func _setup_courtyard() -> void:
 	var battle := area.battle
 	scenery_pixels.append(LOW_WALL.get_image())
 	footprints.append(mask_shapes(LOW_WALL_MASK, LOW_WALL_CELL, 1, 1)[0])
 	for foundation: Array in COURTYARD_FOUNDATIONS:
-		battle.cover.add_footprint(PackedVector2Array(foundation))
+		var polygon := PackedVector2Array(foundation)
+		battle.cover.add_footprint(polygon)
+		area.background_obstacles.register_footprint(polygon)
+	area.background_obstacles.load_atlas(
+		"res://art/environment/lord_gate/courtyard_floor.webp",
+		"res://art/environment/lord_gate/courtyard_obstacles.webp",
+		"res://art/environment/lord_gate/courtyard_obstacles.json", map_field, COURTYARD_FOUNDATIONS)
 	for post: Vector2 in COURTYARD_COVER:
 		_add_scenery([post, Prop.LOW_WALL, Vector2(142, 43), false])
-	var role := BattalionBattle.Role
-	battle._add_squad(1, role.SHIELD, Vector2(864, 366), Vector2.ZERO, 3)
-	battle._add_squad(1, role.RANGED, Vector2(955, 264), Vector2.ZERO, 3)
-	battle._add_squad(1, role.RANGED, Vector2(955, 467), Vector2.ZERO, 3)
-	battle._add_squad(1, role.MAGE, Vector2(1012, 356), Vector2.ZERO, 2)
-	battle._add_squad(1, role.CLERIC, Vector2(1048, 418), Vector2.ZERO, 1)
+	for group: Array in COURTYARD_FORMATION:
+		battle._add_squad(1, group[0], group[1], Vector2.ZERO, group[2])
 
 func _setup_gate_layers() -> void:
 	gate_pixels = GATEHOUSE.get_image()
@@ -240,11 +330,8 @@ func advance_preparation(_delta: float, _player: Vector2) -> void:
 
 func end_preparation() -> void:
 	alerted = true
-	if pending_deployment() > 0:
-		_deployment_started_at = area.battle.clock
 
-func advance(player: Vector2, delta: float) -> float:
-	_advance_deployment(player, area.battle.clock + delta)
+func advance(_player: Vector2, _delta: float) -> float:
 	if closed_gate != null and area.barriers.clock >= opening_at + OPEN_TIME:
 		# The gate is the last thin ruin. Removing it leaves terrain cover-slot indices intact.
 		area.battle.cover.ruins.erase(closed_gate)
@@ -253,68 +340,16 @@ func advance(player: Vector2, delta: float) -> float:
 	return 0.0
 
 func stage_legion() -> void:
-	for squad in area.battle.squads:
-		if squad.team != 0:
-			continue
-		for soldier in squad.soldiers:
-			if soldier.hp <= 0.0:
-				continue
-			soldier.deployment_pending = true
-			soldier.active = false
-			_legion.append(soldier)
-	_legion.sort_custom(func(a: BattalionBattle.Soldier, b: BattalionBattle.Soldier) -> bool:
-		var first := BattalionBattle._victory_rank(a.field_role)
-		var second := BattalionBattle._victory_rank(b.field_role)
-		if first != second:
-			return first < second
-		if a.squad_index != b.squad_index:
-			return a.squad_index < b.squad_index
-		return a.formation_index < b.formation_index)
+	area.deployment_portals = PackedVector2Array(HALL_PORTALS if hall else (COURTYARD_PORTALS if inside else DEPLOYMENT_PORTALS))
 
 func pending_deployment() -> int:
-	return _legion.size() - _deployed
-
-func _advance_deployment(player: Vector2, clock: float) -> void:
-	var age := clock - _deployment_started_at
-	if pending_deployment() == 0 or age < FIRST_WAVE_DELAY:
-		return
-	var portals := COURTYARD_PORTALS if inside else DEPLOYMENT_PORTALS
-	var portal_count := portals.size()
-	var wave := 1 + floori((age - FIRST_WAVE_DELAY) / WAVE_INTERVAL)
-	var due := mini(_legion.size(), wave * portal_count * LANES_PER_PORTAL)
-	if due <= _deployed:
-		return
-	var battle := area.battle
-	var occupied := battle.blink_obstacles()
-	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
-	while _deployed < due:
-		var unit := _legion[_deployed]
-		var portal: Vector2 = portals[_deployed % portal_count]
-		var lane := floori(float(_deployed) / portal_count) % LANES_PER_PORTAL
-		var offset := Vector2(26.0 + 12.0 * (lane % 2), (lane - 2) * 37.0)
-		var landing := BattleSpells.nearby_landing(portal + offset, occupied, map_field, battle.cover, unit.hit_radius)
-		if not landing.is_finite():
-			landing = BattleSpells.nearby_landing(portal + offset + Vector2(100, 0), occupied, map_field, battle.cover, unit.hit_radius)
-		if not landing.is_finite():
-			return
-		unit.position = landing
-		unit.previous = landing
-		unit.velocity = Vector2.ZERO
-		unit.deployment_pending = false
-		unit.active = true
-		unit.personal_plan_at = clock
-		occupied.append(Vector3(landing.x, landing.y, unit.hit_radius))
-		_deployed += 1
-	if _deployed == _legion.size():
-		_legion.clear()
-		_deployed = 0
-		_deployment_finished_at = clock
+	return area.deployment.pending()
 
 func start_opening() -> void:
 	opening_at = area.barriers.clock
 
 func ready_to_leave() -> bool:
-	return not inside and area.cleared and closed_gate == null and area.battle.clock >= area.cleared_at + SkeletonInfantry.RISE_TIME
+	return area.cleared and (hall or closed_gate == null) and area.battle.clock >= area.cleared_at + SkeletonInfantry.RISE_TIME
 
 func can_raise() -> bool:
 	return false
@@ -340,14 +375,16 @@ static func _nearest_crossing(from: Vector2, to: Vector2, outline: PackedVector2
 	return nearest
 
 func can_enter_interior(player: Vector2) -> bool:
-	return ready_to_leave() and player.y >= door_hinges[0].y and player.y <= door_hinges[1].y \
+	return not inside and ready_to_leave() and player.y >= door_hinges[0].y and player.y <= door_hinges[1].y \
 		and player.x > door_hinges[1].x + CombatTarget.DEFAULT_HIT_RADIUS
 
 func notice() -> String:
 	if area.victory_recruits > 0 and area.barriers.clock - area.cleared_at < 2.5:
 		return "수비대 %d기 소생" % area.victory_recruits
+	if hall:
+		return "알현실 확보 완료" if area.cleared else "알현실 수비대 격파  /  남은 병력 %d" % area.battle.counts.y
 	if inside:
-		return "연무장 확보 완료" if area.cleared else "연무장 수비대 격파  /  남은 병력 %d" % area.battle.counts.y
+		return "알현실 입구에서 [G]" if ready_to_leave() else ("연무장 확보 완료" if area.cleared else "연무장 수비대 격파  /  남은 병력 %d" % area.battle.counts.y)
 	if ready_to_leave():
 		return "성문을 지나 안뜰에서 [G]"
 	if area.cleared:
@@ -356,10 +393,18 @@ func notice() -> String:
 
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000), Color("#252b24"))
-	if inside:
-		canvas.draw_texture_rect(COURTYARD, map_field, false)
+	if hall:
+		if not area.background_obstacles.draw_floor(canvas):
+			if hall_background != null:
+				canvas.draw_texture_rect(hall_background, map_field, false)
+			else:
+				canvas.draw_rect(map_field, Color("#343238"))
 		_draw_contact_shadows(canvas)
-		_draw_deployment_rifts(canvas)
+		return
+	if inside:
+		if not area.background_obstacles.draw_floor(canvas):
+			canvas.draw_texture_rect(COURTYARD, map_field, false)
+		_draw_contact_shadows(canvas)
 		return
 	canvas.draw_texture_rect(APPROACH_GROUND, map_field, false)
 	gate_paving.draw(canvas, 1.0, GATEHOUSE)
@@ -371,33 +416,31 @@ func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_texture_rect(_contact_shadow, Rect2(GUARD_SUPPLY_POINT - Vector2(47, 12), Vector2(94, 30)),
 		false, Color("#242522", 0.63))
 	_draw_contact_shadows(canvas)
-	_draw_deployment_rifts(canvas)
-
-func _draw_deployment_rifts(canvas: CanvasItem) -> void:
-	if _deployment_started_at == INF:
-		return
-	var age := area.battle.clock - _deployment_started_at
-	var tail := area.battle.clock - _deployment_finished_at
-	var opacity := smoothstep(0.0, FIRST_WAVE_DELAY, age) * (1.0 - smoothstep(0.0, PORTAL_FADE_TIME, tail))
-	if opacity <= 0.01:
-		return
-	var portals := COURTYARD_PORTALS if inside else DEPLOYMENT_PORTALS
-	for index in portals.size():
-		DEPLOYMENT_FX.draw_rift(canvas, portals[index], age, opacity, index)
 
 func _draw_contact_shadows(canvas: CanvasItem) -> void:
 	for shadow in contact_shadows:
 		canvas.draw_texture_rect(_contact_shadow, shadow, false, Color("#242522", 0.78))
 
 func draw_gate(canvas: CanvasItem, font: Font, player: Vector2, debug: bool) -> void:
+	if hall:
+		PassageView.draw_exit(canvas,font,exit_point,map_field.end.x,ready_to_leave(),player.distance_squared_to(exit_point)<=REACH**2,"[G] Lord duel","Defeat the guards first")
+		return
 	if inside:
-		if debug:
-			for foundation: Array in COURTYARD_FOUNDATIONS:
-				area.battle.cover.draw_footprint(canvas, PackedVector2Array(foundation), player, true)
+		PassageView.draw_exit(canvas, font, exit_point, map_field.end.x, ready_to_leave(),
+			player.distance_squared_to(exit_point) <= REACH ** 2, exit_label, "수비대 격파 후 개방")
 		return
 	var progress := smoothstep(0.0, OPEN_TIME, area.barriers.clock - opening_at)
-	door_leaves[0].draw(canvas, progress, Color("#e5d4ba"))
-	door_leaves[1].draw(canvas, progress, Color("#c8b299"))
+	var target := 0.0
+	if closed_gate != null:
+		var near := Geometry2D.get_closest_point_to_segment(player, closed_gate.points[0], closed_gate.points[1])
+		target = BackgroundReveal.contact_strength(player.distance_to(near))
+	_door_reveal = BackgroundReveal.advance_reveal(_door_reveal, target, canvas.get_process_delta_time())
+	var opacity := lerpf(1.0, BackgroundReveal.REVEALED_ALPHA, _door_reveal)
+	door_leaves[0].draw(canvas, progress, Color(Color("#e5d4ba"), opacity))
+	door_leaves[1].draw(canvas, progress, Color(Color("#c8b299"), opacity))
+	if closed_gate != null and _door_reveal > 0.001 and not debug:
+		canvas.draw_polyline(closed_gate.points, Color(0.16, 0.12, 0.16, _door_reveal * 0.48), 4.0, true)
+		canvas.draw_polyline(closed_gate.points, Color(0.87, 0.79, 0.68, _door_reveal * 0.8), 1.5, true)
 	if debug and closed_gate != null:
 		FormationCover.draw_segment_debug(canvas, closed_gate.points)
 	if player.distance_squared_to(GATE_EXIT) > REACH ** 2:
@@ -408,7 +451,7 @@ func draw_gate(canvas: CanvasItem, font: Font, player: Vector2, debug: bool) -> 
 	canvas.draw_string(font, anchor - Vector2(220, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 440, 22, Color("#e7d4a6"))
 
 func scenery_footprint(item: Array) -> PackedVector2Array:
-	if item[1] >= Prop.UPPER_WALL:
+	if not hall and item[1] >= Prop.UPPER_WALL:
 		return footprints[item[1]]
 	var rect := prop_rect(item)
 	var footprint := PackedVector2Array()
@@ -417,31 +460,40 @@ func scenery_footprint(item: Array) -> PackedVector2Array:
 	return footprint
 
 func scenery_bounds(item: Array) -> Rect2:
-	if item[1] >= Prop.UPPER_WALL:
+	if not hall and item[1] >= Prop.UPPER_WALL:
 		return gate_layers[item[1] - Prop.UPPER_WALL].bounds
 	return prop_rect(item)
 
 func prop_occludes(item: Array, point: Vector2) -> bool:
-	if item[1] >= Prop.UPPER_WALL:
+	if not hall and item[1] >= Prop.UPPER_WALL:
 		var layer := gate_layers[item[1] - Prop.UPPER_WALL]
 		return OCCLUSION.occludes(point, item[0].y, gatehouse_rect, gate_pixels,
 			Rect2i(Vector2i.ZERO, gate_pixels.get_size()), Transform2D.IDENTITY, OCCLUSION.SAMPLE_OFFSETS, layer.vertices)
 	var pixels := scenery_pixels[item[1]]
-	var samples: Array = OCCLUSION.LOW_SAMPLE_OFFSETS if item[1] == Prop.LOW_WALL else OCCLUSION.SAMPLE_OFFSETS
+	var samples: Array = OCCLUSION.LOW_SAMPLE_OFFSETS if (hall and HALL_PROP_SPECS[item[1]][0] == "hall_low_wall.webp") or (not hall and item[1] == Prop.LOW_WALL) else OCCLUSION.SAMPLE_OFFSETS
 	return OCCLUSION.occludes(point, item[0].y, prop_rect(item), pixels, Rect2i(Vector2i.ZERO, pixels.get_size()),
 		Transform2D.IDENTITY, samples)
 
+func prop_contact_alpha(item: Array, player: Vector2) -> float:
+	if inside or item[1] < Prop.UPPER_WALL or not player.is_finite():
+		return 1.0
+	var outline := footprints[item[1]]
+	return lerpf(1.0, BackgroundReveal.REVEALED_ALPHA, BackgroundReveal.contact_strength(FormationCover.footprint_distance(player, outline)))
+
 func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
-	if item[1] >= Prop.UPPER_WALL:
+	if not hall and item[1] >= Prop.UPPER_WALL:
 		var layer := gate_layers[item[1] - Prop.UPPER_WALL]
 		return OCCLUSION.target_alpha(actors, item[0].y, gatehouse_rect, gate_pixels,
 			Rect2i(Vector2i.ZERO, gate_pixels.get_size()), Transform2D.IDENTITY, OCCLUSION.SAMPLE_OFFSETS, layer.vertices)
 	var pixels := scenery_pixels[item[1]]
-	var samples: Array = OCCLUSION.LOW_SAMPLE_OFFSETS if item[1] == Prop.LOW_WALL else OCCLUSION.SAMPLE_OFFSETS
+	var samples: Array = OCCLUSION.LOW_SAMPLE_OFFSETS if (hall and HALL_PROP_SPECS[item[1]][0] == "hall_low_wall.webp") or (not hall and item[1] == Prop.LOW_WALL) else OCCLUSION.SAMPLE_OFFSETS
 	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), pixels, Rect2i(Vector2i.ZERO, pixels.get_size()),
 		Transform2D.IDENTITY, samples)
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
+	if hall:
+		canvas.draw_texture_rect(hall_textures[item[1]], prop_rect(item), false, Color(1, 1, 1, opacity))
+		return
 	if item[1] >= Prop.UPPER_WALL:
 		var index: int = item[1] - Prop.UPPER_WALL
 		gate_layers[index].draw(canvas, opacity, GATEHOUSE)

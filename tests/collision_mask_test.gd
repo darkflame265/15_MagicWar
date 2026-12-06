@@ -13,9 +13,13 @@ func check(ok: bool, label: String) -> void:
 		printerr("FAIL ", label)
 
 func _run() -> void:
-	var houses := VillageA.mask_shapes(VillageA.BUILDING_COLLISION, 640, 3, 3)
+	var houses := VillageA.mask_shapes(VillageA.BUILDING_COLLISION, VillageA.BUILDING_CELL, 3, 3)
+	var extra := VillageA.mask_shapes(VillageA.EXTRA_BUILDING_COLLISION, VillageA.BUILDING_CELL, 3, 3)
+	check(VillageA.BUILDINGS.get_size()==Vector2(3072,1024) and VillageA.EXTRA_BUILDINGS.get_size()==Vector2(3072,1024),"both building atlases use 1024px cells")
+	check(VillageA.BUILDING_COLLISION.get_size()==VillageA.BUILDINGS.get_size() and VillageA.EXTRA_BUILDING_COLLISION.get_size()==VillageA.EXTRA_BUILDINGS.get_size(),"building masks match actual art")
+	houses.append_array(extra)
 	var props := VillageA.mask_shapes(VillageA.PROP_COLLISION, 256, 4, 8)
-	check(houses.size() == 3 and props.size() == 8, "eleven source mask cells")
+	check(houses.size() == 6 and props.size() == 8, "fourteen source mask cells")
 	for i in houses.size() + props.size():
 		var polygon: PackedVector2Array = houses[i] if i < houses.size() else props[i - houses.size()]
 		var valid := polygon.size() >= 3 and polygon.size() <= 10

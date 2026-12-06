@@ -2,7 +2,7 @@ from pathlib import Path
 from PIL import Image,ImageDraw,ImageFilter
 import numpy as np
 ROOT=Path(__file__).resolve().parents[1]
-ART=ROOT/'art/environment/forest_path'
+ART=ROOT/'art/units/civilians'
 W=Image.open(ART/'forest_work.webp').convert('RGBA')
 T=Image.open(ART/'travelers.webp').convert('RGBA')
 A=Image.open(ART/'civilian_attack.webp').convert('RGBA')

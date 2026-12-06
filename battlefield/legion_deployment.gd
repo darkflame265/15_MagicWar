@@ -1,0 +1,135 @@
+extends RefCounted
+const FX = preload("res://ui/combat/legion_arrival_fx.gd")
+const FIRST_WAVE_DELAY := 0.24
+const WAVE_INTERVAL := 0.19
+const LANES := 5
+const FADE := 0.28
+var portals := PackedVector2Array()
+var queue: Array[BattalionBattle.Soldier] = []
+var index := 0
+var staged := false
+var started := INF
+var finished := INF
+var entry := Vector2.ZERO
+var forward := Vector2.RIGHT
+
+func stage(battle: BattalionBattle, point: Vector2, configured: PackedVector2Array) -> void:
+	if staged:
+		return
+	staged = true
+	entry = point
+	for squad in battle.squads:
+		if squad.team != 0:
+			continue
+		for unit in squad.soldiers:
+			if unit.hp > 0.0 and unit.undead:
+				unit.deployment_pending = true
+				unit.active = false
+				queue.append(unit)
+	queue.sort_custom(func(a: BattalionBattle.Soldier, b: BattalionBattle.Soldier) -> bool:
+		var x := rank(a.field_role)
+		var y := rank(b.field_role)
+		if x != y:
+			return x < y
+		if a.squad_index != b.squad_index:
+			return a.squad_index < b.squad_index
+		return a.formation_index < b.formation_index)
+	if queue.is_empty():
+		return
+	portals = configured.duplicate()
+	if not portals.is_empty():
+		return
+	var enemy_center := Vector2.ZERO
+	var enemies := 0
+	for squad in battle.squads:
+		if squad.team == 1 and squad.count > 0:
+			enemy_center += squad.center
+			enemies += 1
+	if enemies > 0:
+		forward = entry.direction_to(enemy_center / enemies)
+	if forward == Vector2.ZERO:
+		forward = Vector2.RIGHT
+	var count := 1 if queue.size() <= 20 else (2 if queue.size() <= 100 else (3 if queue.size() <= 200 else (4 if queue.size() <= 400 else 6)))
+	var side := forward.orthogonal()
+	var occupied := battle.blink_obstacles()
+	occupied.append(Vector3(entry.x, entry.y, 30.0))
+	for i in count:
+		var offset := (float(i) - float(count - 1) * 0.5) * 105.0
+		var desired := battle._within_field(entry - forward * 62.0 + side * offset)
+		var portal_point := BattleSpells.nearby_landing(desired, occupied, battle.field, battle.cover, 24.0)
+		if portal_point.is_finite():
+			portals.append(portal_point)
+			occupied.append(Vector3(portal_point.x, portal_point.y, 36.0))
+	if portals.is_empty():
+		portals.append(battle._within_field(entry))
+
+static func rank(role: BattalionBattle.Role) -> int:
+	match role:
+		BattalionBattle.Role.SHIELD, BattalionBattle.Role.GIANT_SKELETON: return 0
+		BattalionBattle.Role.SKELETON, BattalionBattle.Role.KNIGHT: return 1
+		BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE: return 2
+		BattalionBattle.Role.CLERIC: return 3
+	return 2
+
+func pending() -> int:
+	return queue.size() - index
+
+func start(clock: float) -> void:
+	if pending() > 0 and started == INF:
+		started = clock
+
+func advance(battle: BattalionBattle, player: Vector2, clock: float) -> void:
+	var age := clock - started
+	if pending() <= 0 or age < FIRST_WAVE_DELAY or portals.is_empty():
+		return
+	var capacity := portals.size() * LANES
+	var due := mini(queue.size(), (1 + floori((age - FIRST_WAVE_DELAY) / WAVE_INTERVAL)) * capacity)
+	# Never release more than one wave per tick, even after congestion.
+	due = mini(due, index + capacity)
+	if due <= index:
+		return
+	var occupied := battle.blink_obstacles()
+	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
+	for body in [battle.boss_target, battle.spells.golem_target if battle.spells != null else null]:
+		if body != null and body.active and body.hp > 0.0:
+			occupied.append(Vector3(body.position.x, body.position.y, body.hit_radius))
+	var grid := BattleSpells.LandingGrid.new(occupied)
+	while index < due:
+		var unit := queue[index]
+		var lane := floori(float(index) / portals.size()) % LANES
+		var landing := Vector2.INF
+		for attempt in portals.size():
+			var portal := portals[(index + attempt) % portals.size()]
+			var offset := forward * (26.0 + 12.0 * (lane % 2)) + forward.orthogonal() * ((lane - 2) * 37.0)
+			for depth: float in [0.0, 100.0, 200.0]:
+				var desired := battle._within_field(portal + offset + forward * depth)
+				landing = BattleSpells.nearby_landing_grid(desired, grid, battle.field, battle.cover, maxf(unit.hit_radius, unit.movement_clearance))
+				if landing.is_finite():
+					break
+			if landing.is_finite():
+				break
+		if not landing.is_finite():
+			return
+		unit.position = landing
+		unit.previous = landing
+		unit.velocity = Vector2.ZERO
+		unit.deployment_pending = false
+		unit.active = true
+		unit.personal_plan_at = clock
+		grid.add(landing, unit.hit_radius)
+		index += 1
+	if pending() == 0:
+		queue.clear()
+		index = 0
+		finished = clock
+
+func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
+	if started == INF:
+		return
+	var age := clock - started
+	var opacity := smoothstep(0.0, FIRST_WAVE_DELAY, age) * (1.0 - smoothstep(0.0, FADE, clock - finished))
+	if opacity <= 0.01:
+		return
+	for i in portals.size():
+		if view.grow(100.0).has_point(portals[i]):
+			FX.draw_rift(canvas, portals[i], age, opacity, i)

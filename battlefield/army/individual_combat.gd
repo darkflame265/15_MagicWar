@@ -3,6 +3,9 @@ extends RefCounted
 
 const PLAN_INTERVAL := 0.22
 const PLAN_PHASE_STEP := 0.025
+const OBSTRUCTION_UNCHECKED := -2
+const REAR_SEARCH_INTERVAL := 0.72
+const REAR_FAILED_TIME := 2.0
 const NEIGHBOR_REACH := 135.0
 const FORMATION_SPACING := 49.0
 const CHASE_SPEED := 238.0
@@ -67,11 +70,20 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 			battle.grave_priests.cancel(unit)
 		return
 	var target := unit.personal_target.get_ref() as CombatTarget if unit.personal_target != null else null
+	var ranged := _ranged(unit)
+	var obstruction := OBSTRUCTION_UNCHECKED
 	if battle.clock >= unit.personal_plan_at or (unit.personal_target != null and (target == null or not target.can_be_targeted_by(unit.team))):
 		unit.personal_plan_at = _next_plan_time(battle.clock, unit.steering_group)
 		target = _choose_target(battle, unit)
+		if ranged and target != null and battle.cover != null:
+			obstruction = battle.cover.firing_obstacle(unit.position, target.position)
+			if obstruction >= 0:
+				var alternate := _clear_ranged_target(battle, unit)
+				if alternate != null:
+					target = alternate
+					obstruction = -1
 		unit.personal_target = weakref(target) if target != null else null
-		unit.personal_goal = _plan_position(battle, unit, target)
+		unit.personal_goal = _plan_position(battle, unit, target, obstruction)
 		if unit.field_role == BattalionBattle.Role.SHIELD:
 			var incoming := bullets.incoming_direction(unit.position, unit.team)
 			unit.guard_threat_facing = incoming.normalized() if incoming.length_squared() >= 1.5 else Vector2.ZERO
@@ -102,25 +114,63 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		goal = unit.position + battle.boss_target.charge_escape(unit.position) * 160.0
 		unit.close_action_blocked = true
 		battle.wards.cancel(unit)
+	if ranged and not escaping and not charge and not unit.personal_fallback.is_finite() and not unit.pursuit_assigned and not (pursue_lone_player and unit.team == 1) and target != null and target.can_be_targeted_by(unit.team):
+		if unit.position.distance_squared_to(target.position) <= _reach(unit) ** 2:
+			if obstruction == OBSTRUCTION_UNCHECKED:
+				obstruction = battle.cover.firing_obstacle(unit.position, target.position)
+			if obstruction < 0 and battle.rear_safety.threat(battle, unit.team, unit.position, unit.position) == Vector2.INF:
+				goal = unit.position
+	if battle.boss_army_combat and unit.team == 0 and battle.boss_target != null:
+		var hazard_goal: Vector2 = battle.boss_target.pattern_field.escape_goal(unit.position,unit.hit_radius,battle.clock)
+		if hazard_goal.is_finite():
+			goal = hazard_goal
+			escaping = true
 	if unit.personal_move_bounds.has_area():
 		goal = goal.clamp(unit.personal_move_bounds.position, unit.personal_move_bounds.end)
 	goal = battle._within_field(goal)
 	var speed := CHASE_SPEED if unit.pursuit_assigned or (pursue_lone_player and unit.team == 1) else 145.0
 	if unit.field_role == BattalionBattle.Role.CLERIC and unit.heal_following:
 		speed = maxf(speed, ClericAi.HEAL_FOLLOW_SPEED)
+	if unit.field_role == BattalionBattle.Role.CLERIC and unit.undead and unit.grave_target != null and unit.grave_cast_at == INF:
+		speed = maxf(speed, GravePriest.APPROACH_SPEED)
+	if unit.field_role == BattalionBattle.Role.CLERIC and unit.undead and unit.grave_cast_at < INF:
+		# Stop residual movement during the lantern windup.
+		unit.velocity = Vector2.ZERO
+		goal = unit.position
 	var retreat_fire := not unit.pursuit_assigned and not (pursue_lone_player and unit.team == 1) \
 		and not unit.close_action_blocked and unit.mobile_warning != null \
 		and (escaping or unit.personal_fallback.is_finite())
 	if retreat_fire:
 		speed *= RETREAT_FIRE_SPEED_FACTOR
-	battle._steer_soldier(unit, goal, speed, delta, Vector2.ZERO if escaping or charge or retreat_fire or unit.grave_cast_at < INF else unit.push * 2.5)
+	var separation := Vector2.ZERO if escaping or charge or retreat_fire or unit.grave_cast_at < INF else unit.push * 2.5
+	var waypoint := battle.navigation_target(unit, goal)
+	if not escaping and not charge and (ranged or unit.field_role == BattalionBattle.Role.CLERIC) and battle.rear_safety.threat(battle, unit.team, unit.position, waypoint, false, true) != Vector2.INF:
+		waypoint = unit.position
+		separation = Vector2.ZERO
+	if ranged and goal.is_equal_approx(unit.position) and target != null and not escaping and not charge:
+		if obstruction == OBSTRUCTION_UNCHECKED:
+			obstruction = battle.cover.firing_obstacle(unit.position, target.position)
+		if obstruction < 0:
+			separation = Vector2.ZERO
+	battle._steer_toward(unit, waypoint, speed, delta, separation)
+	# WAITING is a budget delay, not a failed route.
+	if ranged and unit.rear_post.is_finite() and goal.is_equal_approx(unit.rear_post) and unit.position.distance_to(goal) > 24.0 and unit.travel.route_state == FormationCover.RouteState.NO_ROUTE:
+		if unit.rear_no_route_since == -INF:
+			unit.rear_no_route_since = battle.clock
+		elif battle.clock - unit.rear_no_route_since >= 0.75:
+			unit.rear_failed_post = unit.rear_post
+			unit.rear_failed_until = battle.clock + REAR_FAILED_TIME
+			unit.rear_post = Vector2.INF
+			unit.rear_post_retry = battle.clock
+			unit.personal_plan_at = battle.clock
+	else:
+		unit.rear_no_route_since = -INF
 	if unit.velocity.length_squared() > MOTION_FACING_SPEED ** 2:
 		unit.pursuit_heading = unit.velocity.normalized()
-	var ranged := _ranged(unit)
 	var has_target := ranged and target != null and target.can_be_targeted_by(unit.team)
 	if has_target:
 		var lead := target == battle.player_target or target == _fallback_player
-		battle.advance_mobile_fire(order, unit, target.position, _reach(unit), bullets, lead)
+		battle.advance_mobile_fire(order, unit, target.attack_center(), _reach(unit), bullets, lead)
 	else:
 		SoldierFire.cancel_mobile(unit)
 	if ranged:
@@ -187,13 +237,12 @@ static func _next_plan_time(now: float, group: int) -> float:
 	var cycle := roundf((now + PLAN_INTERVAL - phase) / PLAN_INTERVAL)
 	return phase + cycle * PLAN_INTERVAL
 
-func _plan_position(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget) -> Vector2:
+func _plan_position(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget, obstruction := OBSTRUCTION_UNCHECKED) -> Vector2:
 	if target == null:
 		return unit.position
 	var hunting := pursue_lone_player and unit.team == 1
-	if hunting and unit.field_role == BattalionBattle.Role.CLERIC:
-		var player := battle.player_target if battle.player_target != null else _fallback_player
-		return _cleric_escort(unit, player.position)
+	if unit.field_role == BattalionBattle.Role.CLERIC:
+		return _cleric_escort(unit, target.position)
 	var gap := unit.position.distance_to(target.position)
 	var forward := unit.position.direction_to(target.position)
 	if forward == Vector2.ZERO:
@@ -213,14 +262,19 @@ func _plan_position(battle: BattalionBattle, unit: BattalionBattle.Soldier, targ
 		var spacing := reach * 0.66
 		if gap > reach * 0.90 or ((hunting or unit.pursuit_assigned) and gap < 270.0):
 			desired += forward * clampf(gap - spacing, -105.0, 105.0)
-		if battle.cover != null and gap < reach + 100.0:
-			var wall := battle.cover.firing_obstacle(unit.position, target.position)
+		if battle.cover != null:
+			var wall := battle.cover.firing_obstacle(unit.position, target.position) if obstruction == OBSTRUCTION_UNCHECKED else obstruction
 			if wall >= 0:
+				if unit.rear_blocked_since == -INF:
+					unit.rear_blocked_since = battle.clock
 				var post := _firing_post(battle, unit, target, wall)
-				if not hunting or post != unit.position:
+				if post.is_finite():
 					return post
-				if gap > 270.0 and desired.is_equal_approx(unit.position):
-					desired += forward * 105.0
+			else:
+				unit.rear_blocked_since = -INF
+				unit.rear_post = Vector2.INF
+				unit.rear_post_retry = -INF
+
 	var nearest := _neighbor_goal(battle, unit, forward)
 	if nearest != Vector2.INF and desired.distance_squared_to(unit.position) < 70.0 ** 2:
 		desired += (nearest - unit.position).limit_length(44.0) * 0.65
@@ -341,25 +395,82 @@ func screened(battle: BattalionBattle, team: int, point: Vector2, source: Vector
 						return true
 	return false
 
+func _clear_ranged_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> CombatTarget:
+	var best: CombatTarget
+	var best_gap := _reach(unit) ** 2
+	for enemy: CombatTarget in _targets[1 - unit.team]:
+		if not enemy.can_be_targeted_by(unit.team):
+			continue
+		var gap := unit.position.distance_squared_to(enemy.position)
+		if gap <= best_gap and battle.cover.firing_obstacle(unit.position, enemy.position) < 0:
+			best = enemy
+			best_gap = gap
+	return best
+
 func _firing_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget, wall: int) -> Vector2:
-	var best := unit.position
+	var origin := unit.position
+	var now := battle.clock
+	var age := maxf(0.0, now - unit.rear_blocked_since)
+	var reach := _reach(unit)
+	var clearance := unit.movement_clearance + 3.0
+	var area := battle.field.grow(-maxf(24.0, clearance))
+	if unit.personal_move_bounds.has_area():
+		area = area.intersection(unit.personal_move_bounds)
+	if not area.has_area():
+		return Vector2.INF
+	var cached := unit.rear_post
+	if cached.is_finite() and unit.rear_post_target == target.get_instance_id() and origin.distance_to(cached) > 16.0 and not unit.travel.avoids(cached, now) and area.has_point(cached):
+		if cached.distance_to(target.position) <= reach and battle.cover.firing_obstacle(cached, target.position) < 0 and battle.rear_safety.threat(battle, unit.team, cached, cached) == Vector2.INF:
+			return cached
+		# A fallback approach post can be kept until the next scheduled search.
+		if now < unit.rear_post_retry and age >= 2.5:
+			return cached
+	if now < unit.rear_post_retry:
+		return Vector2.INF
+	unit.rear_post_retry = now + REAR_SEARCH_INTERVAL + float(unit.steering_group % 4) * 0.035
+	unit.rear_post = Vector2.INF
+	var limit := 112.0 if age < 0.5 else (240.0 if age < 1.5 else 480.0)
+	if age >= 2.5:
+		limit = battle.field.size.length()
+	var best := Vector2.INF
 	var score := INF
-	for candidate in battle.cover.firing_positions(unit.position, unit.position, target.position, wall):
-		var point := battle._within_field(candidate)
-		var distance := unit.position.distance_to(point)
-		if distance > BattalionBattle.REAR_REPOSITION_REACH or unit.travel.avoids(point, battle.clock):
+	for candidate in battle.cover.expanded_firing_positions(origin, target.position, wall, limit, clearance, area, reach):
+		var point := candidate.clamp(area.position + Vector2.ONE, area.end - Vector2.ONE)
+		var distance := origin.distance_to(point)
+		if distance > limit or distance < 8.0 or unit.travel.avoids(point, now):
 			continue
-		if point.distance_to(target.position) > _reach(unit) or battle.cover.firing_obstacle(point, target.position) >= 0:
+		if now < unit.rear_failed_until and point.distance_squared_to(unit.rear_failed_post) < 32.0 ** 2:
 			continue
-		if not battle.cover.outside_ruins(point, point).is_equal_approx(point):
+		if point.distance_to(target.position) > reach or battle.cover.firing_obstacle(point, target.position) >= 0:
 			continue
-		var step := battle.cover.walk_target(unit.position, point, unit.travel.avoid_point(battle.clock))
-		if battle.rear_safety.threat(battle, unit.team, unit.position, step) != Vector2.INF:
+		if not battle.cover.outside_ruins(point, point, clearance).is_equal_approx(point):
 			continue
-		var cost := unit.position.distance_to(step) + step.distance_to(point)
+		if battle.rear_safety.threat(battle, unit.team, point, point) != Vector2.INF:
+			continue
+		var direct := battle.cover.clear_travel(origin, point, unit.movement_clearance)
+		if direct and battle.rear_safety.threat(battle, unit.team, origin, point) != Vector2.INF:
+			continue
+		var cost := distance * (1.0 if direct else 1.35)
 		if cost < score:
 			best = point
 			score = cost
+	if not best.is_finite() and age >= 2.5:
+		# No firing post yet: advance to a safe, reachable navigation corner.
+		for point in battle.cover.expanded_firing_positions(origin, target.position, wall, limit, clearance, area, reach):
+			if not area.has_point(point) or origin.distance_to(point) < 32.0 or unit.travel.avoids(point, now):
+				continue
+			if now < unit.rear_failed_until and point.distance_squared_to(unit.rear_failed_post) < 32.0 ** 2:
+				continue
+			if not battle.cover.clear_travel(origin, point, unit.movement_clearance) or not battle.cover.outside_ruins(point, point, clearance).is_equal_approx(point):
+				continue
+			if battle.rear_safety.threat(battle, unit.team, origin, point) != Vector2.INF:
+				continue
+			var cost := point.distance_to(target.position) + origin.distance_to(point) * 0.25
+			if cost < score:
+				score = cost
+				best = point
+	unit.rear_post = best
+	unit.rear_post_target = target.get_instance_id()
 	return best
 
 func _ranged(unit: BattalionBattle.Soldier) -> bool:

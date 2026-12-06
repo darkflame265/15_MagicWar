@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "MagicWar Art Import",
+  "version": "1.1.0",
+  "description": "Save a selected ChatGPT image to the MagicWar inbox.",
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://*.oaiusercontent.com/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*"
+      ],
+      "js": [
+        "content.js",
+        "detect.js",
+        "auto.js"
+      ]
+    }
+  ],
+  "action": {
+    "default_title": "MagicWar Art Import",
+    "default_popup": "popup.html"
+  }
+}

@@ -1,12 +1,13 @@
 class_name GravePriest
 extends RefCounted
 
-const CAST_RANGE := 300.0
+const CAST_RANGE := ClericAi.HEAL_RANGE
 const WINDUP := 0.60
 const COOLDOWN := 6.0
 const PLAN_INTERVAL := 0.24
-const APPROACH_TIMEOUT := 2.4
-const APPROACH_LIMIT := 140.0
+const APPROACH_TIMEOUT := 5.0
+const APPROACH_SPEED := ClericAi.HEAL_FOLLOW_SPEED
+const APPROACH_ANGLES := [0.0, -0.32, 0.32, -0.65, 0.65, -1.25, 1.25, -1.8, 1.8]
 
 var _graves: Array[BattalionBattle.Soldier] = []
 var _refresh_at := -INF
@@ -18,6 +19,9 @@ func advance_member(battle: BattalionBattle, priest: BattalionBattle.Soldier, st
 		cancel(priest)
 		return station
 	if grave != null and (not battle.has_grave(grave) or (priest.grave_cast_at == INF and battle.clock >= priest.grave_approach_until)):
+		if battle.has_grave(grave):
+			priest.support_failed_id = grave.get_instance_id()
+			priest.support_failed_until = battle.clock + 2.0
 		cancel(priest)
 		grave = null
 	if grave == null:
@@ -28,8 +32,15 @@ func advance_member(battle: BattalionBattle, priest: BattalionBattle.Soldier, st
 		grave = priest.grave_target
 		if grave == null:
 			return station
-	if not _has_cast_line(battle, priest.position, grave.position):
-		if priest.grave_cast_at != INF or battle.rear_safety.threat(battle, priest.team, priest.position, priest.grave_post) != Vector2.INF:
+	if not _in_cast_range(priest.position, grave.position):
+		priest.grave_cast_at = INF
+		if battle.clock >= priest.grave_plan_at:
+			priest.grave_plan_at = battle.clock + PLAN_INTERVAL
+			priest.grave_post = _safe_post(battle, priest, grave.position)
+		if not priest.grave_post.is_finite():
+			cancel(priest)
+			return station
+		if battle.cover.clear_travel(priest.position, priest.grave_post, priest.movement_clearance) and battle.rear_safety.threat(battle, priest.team, priest.position, priest.grave_post) != Vector2.INF:
 			cancel(priest)
 			return station
 		return priest.grave_post
@@ -75,10 +86,10 @@ func _reserve_grave(battle: BattalionBattle, priest: BattalionBattle.Soldier) ->
 						_graves.append(soldier)
 	var closest: BattalionBattle.Soldier
 	var cast_post := Vector2.INF
-	var distance_limit := (CAST_RANGE + APPROACH_LIMIT) ** 2
+	var distance_limit := INF
 	for grave in _graves:
 		var gap := priest.position.distance_squared_to(grave.position)
-		if gap >= distance_limit or not battle.has_grave(grave):
+		if gap >= distance_limit or not battle.has_grave(grave) or (battle.clock < priest.support_failed_until and grave.get_instance_id() == priest.support_failed_id):
 			continue
 		var other := _reservations.get(grave) as BattalionBattle.Soldier
 		if other != null:
@@ -95,19 +106,32 @@ func _reserve_grave(battle: BattalionBattle, priest: BattalionBattle.Soldier) ->
 		_reservations[closest] = priest
 		priest.grave_target = closest
 		priest.grave_post = cast_post
-		priest.grave_approach_until = battle.clock + APPROACH_TIMEOUT
+		priest.grave_approach_until = battle.clock + maxf(APPROACH_TIMEOUT, priest.position.distance_to(cast_post) / 100.0 + 2.0)
 
 func _safe_post(battle: BattalionBattle, priest: BattalionBattle.Soldier, grave: Vector2) -> Vector2:
-	if _has_cast_line(battle, priest.position, grave):
+	if _in_cast_range(priest.position, grave):
 		return priest.position
 	var rear := grave.direction_to(priest.position)
-	for angle in [0.0, -0.32, 0.32]:
-		var post := battle._within_field(grave + rear.rotated(angle) * (CAST_RANGE - 18.0))
-		if priest.position.distance_squared_to(post) <= APPROACH_LIMIT ** 2 and _has_cast_line(battle, post, grave) \
-			and battle.cover.clear_travel(priest.position, post, priest.movement_clearance) \
-			and battle.rear_safety.threat(battle, priest.team, priest.position, post) == Vector2.INF:
-			return post
-	return Vector2.INF
+	var best := Vector2.INF
+	var best_score := INF
+	for angle: float in APPROACH_ANGLES:
+		for reach: float in [CAST_RANGE - 25.0, ClericAi.HEAL_FOLLOW_STOP, 195.0]:
+			var post := battle._within_field(grave + rear.rotated(angle) * reach)
+			if not _in_cast_range(post, grave) or priest.travel.avoids(post, battle.clock):
+				continue
+			if not battle.cover.outside_ruins(post, post, priest.movement_clearance).is_equal_approx(post):
+				continue
+			if battle.rear_safety.threat(battle, priest.team, post, post) != Vector2.INF:
+				continue
+			var direct := battle.cover.clear_travel(priest.position, post, priest.movement_clearance)
+			if direct and battle.rear_safety.threat(battle, priest.team, priest.position, post) != Vector2.INF:
+				continue
+			var cost := priest.position.distance_to(post) * (1.0 if direct else 1.35)
+			if cost < best_score:
+				best = post
+				best_score = cost
+	return best
 
-static func _has_cast_line(battle: BattalionBattle, source: Vector2, grave: Vector2) -> bool:
-	return source.distance_squared_to(grave) <= CAST_RANGE ** 2 and battle.cover.firing_obstacle(source, grave) < 0
+# Like healing a soldier, resurrection does not require a projectile firing line.
+static func _in_cast_range(source: Vector2, grave: Vector2) -> bool:
+	return source.distance_squared_to(grave) <= CAST_RANGE ** 2

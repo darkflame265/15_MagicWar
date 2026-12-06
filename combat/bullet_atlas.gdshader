@@ -5,13 +5,23 @@ varying vec2 atlas_uv;
 varying vec3 bullet_tint;
 varying vec2 bolt_uv;
 varying float is_lightning;
+varying float is_boss;
+varying float is_blade;
+uniform sampler2D blade_texture : source_color, filter_linear;
 
 void vertex() {
 	// Native instance alpha selects the sprite without changing the buffer layout.
+	is_blade = (COLOR.a > 0.035 && COLOR.a < 0.09) ? 1.0 : 0.0;
 	float tile = floor((1.0 - COLOR.a) * 8.0 + 0.5);
-	atlas_uv = (UV * 62.0 + vec2(1.0 + tile * 64.0, 1.0)) / vec2(384.0, 64.0);
+	atlas_uv = (UV * 62.0 + vec2(1.0 + tile * 64.0, 1.0)) / vec2(512.0, 64.0);
 	bullet_tint = COLOR.rgb;
+	is_boss = tile >= 5.5 ? 1.0 : 0.0;
 	bolt_uv = UV;
+	// Visual-only scaling: native collision radii remain unchanged.
+	if (is_boss > 0.5 && is_blade < 0.5) {
+		float scale = tile > 6.5 ? 1.45 : (COLOR.r < 0.9 ? 1.20 : 1.30);
+		VERTEX *= scale;
+	}
 	// The native Lightning instance uses the yellow tint (1, .85, .18) on tile zero.
 	is_lightning = (tile < 0.5 && COLOR.r > 0.98 && abs(COLOR.g - 0.85) < 0.02 && abs(COLOR.b - 0.18) < 0.02) ? 1.0 : 0.0;
 	if (is_lightning > 0.5) {
@@ -20,7 +30,9 @@ void vertex() {
 }
 
 void fragment() {
-	if (is_lightning > 0.5) {
+	if (is_blade > 0.5) {
+		COLOR = texture(blade_texture, bolt_uv);
+	} else if (is_lightning > 0.5) {
 		float x = bolt_uv.x;
 		float spine = 0.5 + 0.20 * sin(x * 25.0) * sin(x * 3.14159);
 		float gap = abs(bolt_uv.y - spine);
@@ -34,6 +46,11 @@ void fragment() {
 			max(max(core, halo), branch) * tip);
 	} else {
 		vec4 glyph = texture(TEXTURE, atlas_uv);
-		COLOR = vec4(glyph.rgb * bullet_tint, glyph.a);
+		if (is_boss > 0.5) {
+			vec3 rim = mix(vec3(0.12, 0.035, 0.09), bullet_tint, glyph.g);
+			COLOR = vec4(mix(rim, vec3(1.0), glyph.r), glyph.a);
+		} else {
+			COLOR = vec4(glyph.rgb * bullet_tint, glyph.a);
+		}
 	}
 }

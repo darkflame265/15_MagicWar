@@ -1,26 +1,26 @@
 class_name CivilianPose
 extends RefCounted
 
-const MERCHANT_GESTURE := preload("res://art/environment/village_a/merchant_gesture.webp")
-const WELL_WORKER := preload("res://art/environment/village_a/well_worker.webp")
-const SHOPPER_BASKET := preload("res://art/environment/village_a/shopper_basket.webp")
+const MERCHANT_GESTURE := preload("res://art/units/civilians/merchant_gesture.webp")
+const WELL_WORKER := preload("res://art/units/civilians/well_worker.webp")
+const SHOPPER_BASKET := preload("res://art/units/civilians/shopper_basket.webp")
 const WELL_HANDS := [
 	[Vector2(86.927,107.799),Vector2(142.651,94.707)],
 	[Vector2(93.993,103.477),Vector2(144.886,85.973)],
 	[Vector2(99.215,97.686),Vector2(144.0,77.0)]]
-const FARMCOOK := preload("res://art/environment/village_a/farmcook_units.webp")
+const FARMCOOK := preload("res://art/units/civilians/farmcook_units.webp")
 const SOIL_CONTACT_PIXEL := Vector2(155.70,155.56)
 const COOK_GRIPS := [Vector2(131.88,87.4),Vector2(134.16,87.4),Vector2(132.32,93.8)]
 const COOK_TIPS := [Vector2(211,106),Vector2(216,108),Vector2(221,106)]
 const COOK_FRAMES := [0,1,2,1,0]
-const RESIDENTS := preload("res://art/environment/village_a/residents.webp")
-const ATLAS := preload("res://art/environment/forest_path/civilian_attack.webp")
+const RESIDENTS := preload("res://art/units/civilians/residents.webp")
+const ATLAS := preload("res://art/units/civilians/civilian_attack.webp")
 const CELL := Vector2(192, 192)
-const ENTRANCE_ATLAS := preload("res://art/environment/village_entrance/civilian_variants.webp")
-const ENTRANCE_PROFESSIONS := preload("res://art/environment/village_entrance/entrance_professions.webp")
+const ENTRANCE_ATLAS := preload("res://art/units/civilians/civilian_variants.webp")
+const ENTRANCE_PROFESSIONS := preload("res://art/units/civilians/entrance_professions.webp")
 const BODY := Rect2(-24, -30, 48, 48)
-const PROFESSION_WORK := preload("res://art/environment/village_entrance/profession_work.webp")
-const STABLEHAND_B_TRAVEL := preload("res://art/environment/village_entrance/stablehand_b_travel.webp")
+const PROFESSION_WORK := preload("res://art/units/civilians/profession_work.webp")
+const STABLEHAND_B_TRAVEL := preload("res://art/units/civilians/stablehand_b_travel.webp")
 const WORK_CELL := Vector2(256,192)
 const WORK_BODY := Rect2(-24,-30,64,48)
 # The two original hammer faces have different strike pixels. Keep them
@@ -28,10 +28,10 @@ const WORK_BODY := Rect2(-24,-30,64,48)
 const SMITH_CONTACTS := [Vector2(6.25,7.5),Vector2(4.75,7.0)]
 const STRAW_CONTACT := Vector2(24,14)
 # Measured on the existing painted axe downstroke, row 1 / column 2.
-const FIREWOOD_WORK := preload("res://art/environment/forest_path/forest_work.webp")
+const FIREWOOD_WORK := preload("res://art/units/civilians/forest_work.webp")
 const FIREWOOD_CELL := Vector2(160,160)
 const FIREWOOD_EDGE := Vector2(130,119)
-const FIREWOOD_RELOAD := preload("res://art/environment/village_a/firewood_reload.webp")
+const FIREWOOD_RELOAD := preload("res://art/units/civilians/firewood_reload.webp")
 const FIREWOOD_GRIPS := [Vector2(103,96),Vector2(112,110),Vector2(120,124),Vector2(120,129)]
 
 static func firewood_grip(point: Vector2, frame: int) -> Vector2:

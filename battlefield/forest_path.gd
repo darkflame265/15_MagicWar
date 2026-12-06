@@ -5,10 +5,31 @@ const FIELD := Rect2(0, 0, 1280, 720)
 const START := Vector2(195, 420)
 const WAKE_GRAVE := Vector2(147, 382)
 const CART := Vector2(740, 347)
-const CART_BODY := [Vector2(719, 320), Vector2(763, 296)]
+const CART_BODY := [Vector2(719, 314), Vector2(759, 296)]
+const CART_FOOTPRINT := [Vector2(711, 309), Vector2(759, 291), Vector2(781, 309), Vector2(750, 333), Vector2(724, 336), Vector2(708, 325)]
 const TREE_TRUNK := [Vector2(818, 246), Vector2(832, 238)]
-const CART_DEPTH := 321.0
-const TREE_DEPTH := 247.0
+const TREE_FOOTPRINT := [Vector2(800, 249), Vector2(806, 239), Vector2(818, 233), Vector2(833, 234), Vector2(845, 245), Vector2(850, 253), Vector2(837, 260), Vector2(816, 259)]
+const FOREST_FOUNDATIONS := [
+	[Vector2(0, 0), Vector2(0, 190), Vector2(45, 204), Vector2(90, 218), Vector2(145, 210), Vector2(180, 185), Vector2(230, 174), Vector2(274, 158), Vector2(310, 120), Vector2(350, 107), Vector2(390, 86), Vector2(430, 49), Vector2(430, 0)],
+	[Vector2(430, 0), Vector2(430, 48.6364), Vector2(480, 55), Vector2(535, 48), Vector2(600, 35), Vector2(670, 35), Vector2(730, 48), Vector2(790, 58), Vector2(850, 92), Vector2(850, 0)],
+	[Vector2(850, 0), Vector2(850, 92), Vector2(910, 112), Vector2(966, 122), Vector2(1020, 126), Vector2(1080, 158), Vector2(1140, 188), Vector2(1200, 190), Vector2(1280, 165), Vector2(1280, 0)],
+	[Vector2(0, 720), Vector2(0, 550), Vector2(65, 532), Vector2(120, 558), Vector2(180, 588), Vector2(240, 610), Vector2(295, 635), Vector2(350, 650), Vector2(410, 665), Vector2(430, 668), Vector2(430, 720)],
+	[Vector2(430, 720), Vector2(430, 668), Vector2(470, 674), Vector2(535, 686), Vector2(600, 688), Vector2(670, 690), Vector2(730, 675), Vector2(790, 660), Vector2(850, 642), Vector2(850, 720)],
+	[Vector2(850, 720), Vector2(850, 642), Vector2(910, 625), Vector2(975, 605), Vector2(1030, 590), Vector2(1080, 620), Vector2(1140, 652), Vector2(1200, 624), Vector2(1280, 520), Vector2(1280, 720)],
+]
+# Only the stone base, not the upright headstones or visual shadow.
+const GRAVE_FOOTPRINT := [Vector2(103, 365), Vector2(130, 350), Vector2(161, 354),
+	Vector2(190, 365), Vector2(198, 375), Vector2(173, 390), Vector2(141, 395), Vector2(114, 385)]
+const GRAVE_DEPTH := 395.0
+const CART_DEPTH := 333.0
+const TREE_DEPTH := 259.0
+# Rock/root atlas cell is shared by all three placed fern sprites.
+const ROOT_FOOTPRINTS := [
+	[Vector2(293, 460), Vector2(310, 449), Vector2(343, 450), Vector2(371, 465), Vector2(378, 478), Vector2(355, 483), Vector2(319, 480)],
+	[Vector2(451, 221), Vector2(472, 209), Vector2(504, 211), Vector2(532, 226), Vector2(540, 236), Vector2(513, 240), Vector2(475, 237)],
+	[Vector2(950, 428), Vector2(970, 414), Vector2(1005, 415), Vector2(1040, 431), Vector2(1050, 446), Vector2(1020, 453), Vector2(980, 450)]
+]
+const ROOT_DEPTHS := [483.0, 240.0, 453.0]
 const FOOT_OFFSET := 10.0
 const RECRUIT_COUNT := 5
 const NOTICE_RADIUS := 295.0
@@ -16,8 +37,8 @@ const NOTICE_HOLD := 0.23
 const NOTICE_DURATION := 0.51
 const WORK_IMPACT_PHASE := 0.56
 const CHOP_POINT := Vector2(817, 236)
-const ATLAS := preload("res://art/environment/forest_path/travelers.webp")
-const WORK_ATLAS := preload("res://art/environment/forest_path/forest_work.webp")
+const ATLAS := preload("res://art/units/civilians/travelers.webp")
+const WORK_ATLAS := preload("res://art/units/civilians/forest_work.webp")
 const CELL := Vector2(128, 128)
 const WORK_CELL := Vector2(160, 160)
 const BODIES := Rect2(-24, -30, 48, 48)
@@ -43,11 +64,8 @@ var tree_station: Workstation
 var travel_conversation := PreparationConversation.new()
 
 func deploy_travelers(battle: BattalionBattle) -> void:
-	for edge in [CART_BODY, TREE_TRUNK]:
-		var a: Vector2 = edge[0]
-		var b: Vector2 = edge[1]
-		var offset := a.direction_to(b).orthogonal() * (8.0 if edge == CART_BODY else 5.0)
-		battle.cover.add_footprint(PackedVector2Array([a + offset, b + offset, b - offset, a - offset]))
+	for footprint: Array in [CART_FOOTPRINT, TREE_FOOTPRINT]:
+		battle.cover.add_footprint(PackedVector2Array(footprint))
 	var stations := [CART + Vector2(53, 12), Vector2(582, 475), Vector2(663, 482), Vector2(855, 362), Vector2(786, 236)]
 	var trades: Array[Trade] = [Trade.MERCHANT, Trade.PORTER, Trade.PORTER, Trade.GUIDE, Trade.WOODCUTTER]
 	for index in stations.size():
@@ -67,6 +85,21 @@ func deploy_travelers(battle: BattalionBattle) -> void:
 			tree_station.period = _work_period(traveler.trade)
 			tree_station.impact_phase = WORK_IMPACT_PHASE
 	travel_conversation.begin([travelers[0].body,travelers[3].body],battle.clock)
+
+func setup_obstacles(map: BattleStage) -> void:
+	area = map
+	# Keep cart and trunk indices unchanged for their independent depth rendering.
+	map.battle.cover.add_footprint(PackedVector2Array(GRAVE_FOOTPRINT))
+	for footprint: Array in ROOT_FOOTPRINTS:
+		map.battle.cover.add_footprint(PackedVector2Array(footprint))
+	for foundation: Array in FOREST_FOUNDATIONS:
+		var polygon := PackedVector2Array(foundation)
+		map.battle.cover.add_footprint(polygon)
+		map.background_obstacles.register_footprint(polygon)
+	map.background_obstacles.load_atlas(
+		"res://art/environment/forest_path/forest_floor.webp",
+		"res://art/environment/forest_path/forest_obstacles.webp",
+		"res://art/environment/forest_path/forest_obstacles.json", FIELD, FOREST_FOUNDATIONS)
 
 func advance_preparation(battle: BattalionBattle, delta: float) -> void:
 	for traveler in travelers:

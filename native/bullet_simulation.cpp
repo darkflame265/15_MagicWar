@@ -222,7 +222,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("get_count"), &BulletSimulation::get_count);
 		ClassDB::bind_method(D_METHOD("spawn", "position", "velocity", "team", "damage", "life", "kind", "guidance_target", "retarget", "excluded_body", "player_owned", "range_circle", "army_contribution"), &BulletSimulation::spawn, DEFVAL(0), DEFVAL(false), DEFVAL(0), DEFVAL(false), DEFVAL(Vector3()), DEFVAL(0));
 		ClassDB::bind_method(D_METHOD("get_army_participation"), &BulletSimulation::get_army_participation);
-		ClassDB::bind_method(D_METHOD("advance", "delta", "bodies", "endpoints", "wall_data", "wall_half_width", "bounds", "units", "collect_impacts", "body_radii", "moving_shield", "guidance", "retargets", "body_ids", "defensive_contributions"), &BulletSimulation::advance, DEFVAL(PackedVector4Array()), DEFVAL(Dictionary()), DEFVAL(Dictionary()), DEFVAL(PackedInt64Array()), DEFVAL(PackedInt32Array()));
+		ClassDB::bind_method(D_METHOD("advance", "delta", "bodies", "endpoints", "wall_data", "wall_half_width", "bounds", "units", "collect_impacts", "body_radii", "moving_shield", "guidance", "retargets", "body_ids", "defensive_contributions", "player_dash_time"), &BulletSimulation::advance, DEFVAL(PackedVector4Array()), DEFVAL(Dictionary()), DEFVAL(Dictionary()), DEFVAL(PackedInt64Array()), DEFVAL(PackedInt32Array()), DEFVAL(0.0f));
 		ClassDB::bind_method(D_METHOD("guidance_requests", "lost"), &BulletSimulation::guidance_requests);
 		ClassDB::bind_method(D_METHOD("get_arcane_direct_damage"), &BulletSimulation::get_arcane_direct_damage);
 		ClassDB::bind_method(D_METHOD("get_shell_hits"), &BulletSimulation::get_shell_hits);
@@ -313,7 +313,7 @@ public:
 
 	PackedFloat32Array advance(float delta, const PackedVector2Array &bodies, const PackedVector4Array &endpoints,
 			const PackedVector4Array &wall_data, float wall_half_width, Rect2 bounds, const PackedVector4Array &units, bool collect_impacts, const PackedFloat32Array &body_radii,
-			const PackedVector4Array &moving_shield, const Dictionary &guidance, const Dictionary &retargets, const PackedInt64Array &body_ids, const PackedInt32Array &defensive_contributions) {
+			const PackedVector4Array &moving_shield, const Dictionary &guidance, const Dictionary &retargets, const PackedInt64Array &body_ids, const PackedInt32Array &defensive_contributions, float player_dash_time) {
 		army_participation = 0;
 		walls.clear();
 		segments.clear();
@@ -435,7 +435,17 @@ public:
 				if (center.x < low.x || center.x > high.x || center.y < low.y || center.y > high.y) {
 					return;
 				}
-				float hit = body_contact(bullet.previous, bullet.position, center, radius_for(target));
+				float hit = infinity;
+				// Only the player body is intangible. Allied bodies, terrain and shields still resolve normally.
+				if (target == 0 && bullet.team == 1 && player_dash_time > 0.0f) {
+					if (player_dash_time >= duration) return;
+					const float fraction = player_dash_time / duration;
+					const Vector2 after_dash = bullet.previous.lerp(bullet.position, fraction);
+					const float tail_hit = body_contact(after_dash, bullet.position, center, radius_for(target));
+					if (tail_hit < infinity) hit = fraction + tail_hit * (1.0f - fraction);
+				} else {
+					hit = body_contact(bullet.previous, bullet.position, center, radius_for(target));
+				}
 				if (mixed_teams && unit_data[target].w > 0.0f) {
 					const Vector2 facing(unit_data[target].y, unit_data[target].z);
 					hit = std::min(hit, shield_contact(bullet.previous, bullet.position, center, facing));

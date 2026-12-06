@@ -6,22 +6,22 @@ ROOT = Path(__file__).resolve().parents[1]
 # (name, project-relative atlas, cell, idle row, columns, runtime draw rect).
 # Keep these rectangles in sync with the corresponding Pose constants.
 SPECS = [
- ("Traveler", "art/environment/forest_path/travelers.webp",128,0,[0],(-24,-30,48,48)),
- ("Elder", "art/environment/village_a/residents.webp",192,0,[0],(-24,-30,48,48)),
- ("Elder woman", "art/environment/village_a/residents.webp",192,1,[0],(-24,-30,48,48)),
- ("Shopper", "art/environment/village_a/shopper_basket.webp",192,0,[0],(-24,-30,48,48)),
- ("Woodcutter", "art/environment/forest_path/forest_work.webp",160,1,[0],(-24,-30,48,48)),
- ("Royal archer", "art/troops/royal_archer_atlas.webp",128,0,list(range(5)),(-27,-27,54,54)),
- ("Skeleton archer", "art/troops/skeleton_archer_atlas.webp",128,0,list(range(5)),(-27,-27,54,54)),
- ("Royal shield", "art/troops/shield_infantry_atlas.webp",128,4,list(range(5)),(-27,-27,54,54)),
- ("Skeleton shield", "art/troops/skeleton_shield_atlas.webp",128,0,list(range(5)),(-27,-27,54,54)),
- ("Royal mage", "art/troops/royal_mage_atlas.webp",128,0,list(range(5)),(-27,-27,54,54)),
- ("Royal cleric", "art/troops/royal_cleric_atlas.webp",128,0,list(range(5)),(-27,-27,54,54)),
- ("Royal knight", "art/troops/royal_knight_atlas.webp",192,0,list(range(4)),(-34,-51,68,68)),
- ("Weak skeleton", "art/troops/skeleton_infantry_atlas.webp",128,0,list(range(4)),(-20.5,-25,41,41)),
- ("Archlich", "art/player/archmage_gold_atlas.webp",192,0,[2],(-27,-27.5625,54,54)),
+ ("Traveler", "art/units/civilians/travelers.webp",128,0,[0],(-24,-30,48,48)),
+ ("Elder", "art/units/civilians/residents.webp",192,0,[0],(-24,-30,48,48)),
+ ("Elder woman", "art/units/civilians/residents.webp",192,1,[0],(-24,-30,48,48)),
+ ("Shopper", "art/units/civilians/shopper_basket.webp",192,0,[0],(-24,-30,48,48)),
+ ("Woodcutter", "art/units/civilians/forest_work.webp",160,1,[0],(-24,-30,48,48)),
+ ("Royal archer", "art/units/troops/royal_archer_atlas.webp",128,0,list(range(5)),(-27,-27,54,54)),
+ ("Skeleton archer", "art/units/troops/skeleton_archer_atlas.webp",128,0,list(range(5)),(-27,-27,54,54)),
+ ("Royal shield", "art/units/troops/shield_infantry_atlas.webp",128,4,list(range(5)),(-27,-27,54,54)),
+ ("Skeleton shield", "art/units/troops/skeleton_shield_atlas.webp",128,0,list(range(5)),(-27,-27,54,54)),
+ ("Royal mage", "art/units/troops/royal_mage_atlas.webp",128,0,list(range(5)),(-27,-27,54,54)),
+ ("Royal cleric", "art/units/troops/royal_cleric_atlas.webp",128,0,list(range(5)),(-27,-27,54,54)),
+ ("Royal knight", "art/units/troops/royal_knight_atlas.webp",192,0,list(range(4)),(-34,-51,68,68)),
+ ("Weak skeleton", "art/units/troops/skeleton_infantry_atlas.webp",128,0,list(range(4)),(-20.5,-25,41,41)),
+ ("Archlich", "art/units/player/archmage_gold_atlas.webp",192,0,[2],(-27,-27.5625,54,54)),
  # GiantSkeletonPose applies FOOT_OFFSET 33 to the body draw.
- ("Giant skeleton", "art/troops/giant_skeleton_atlas.webp",640,0,[0,1,2,3],(-70,-86.22,140,140)),
+ ("Giant skeleton", "art/units/troops/giant_skeleton_atlas.webp",640,0,[0,1,2,3],(-70,-86.22,140,140)),
 ]
 
 def audit(out):

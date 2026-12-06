@@ -37,6 +37,16 @@ static func draw_impact_cells(canvas: CanvasItem, contact: Vector2, outward: Vec
 		canvas.draw_polyline(_hex_edge, Color(tint, fade * (1.0 if index == 0 else 0.86)), 1.7, true)
 	canvas.draw_set_transform(Vector2.ZERO)
 
+# Interior absorption is centered on the removed projectile, not the shield rim.
+static func draw_purge_cell(canvas: CanvasItem, point: Vector2, angle: float, age: float, ink: Color) -> void:
+	_cache_hexagons()
+	var fade := 1.0 - clampf(age, 0.0, 1.0)
+	var scale := lerpf(0.70, 1.35, smoothstep(0.0, 0.75, age))
+	canvas.draw_set_transform(point, angle, Vector2.ONE * scale)
+	canvas.draw_colored_polygon(_hexagon, Color(ink.lerp(Color.WHITE, fade * 0.7), fade * 0.48))
+	canvas.draw_polyline(_hex_edge, Color(ink.lerp(Color.WHITE, fade * 0.7), fade), 1.8, true)
+	canvas.draw_set_transform(Vector2.ZERO)
+
 static func draw_ward(canvas: CanvasItem, wall: BarrierSystem.Wall, clock: float, ink: Color) -> void:
 	var age := clock - wall.deploy_at
 	var time_left := wall.expires_at - clock

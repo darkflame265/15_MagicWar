@@ -3,6 +3,11 @@ extends Node2D
 
 const CAPACITY := 24000
 const DISPLAY_DIAMETER := 10.5
+const BOSS_RAIN := 24
+const BOSS_ORB := 25
+const BOSS_CRYSTAL := 26
+const BOSS_BLADE := 27
+const BOSS_SANCTUARY := 28
 const BULLET_SHADER := preload("res://combat/bullet_atlas.gdshader")
 
 static var _bullet_atlas: Texture2D
@@ -46,6 +51,7 @@ func _ready() -> void:
 		_bullet_atlas = _make_bullet_atlas()
 		_bullet_material = ShaderMaterial.new()
 		_bullet_material.shader = BULLET_SHADER
+		_bullet_material.set_shader_parameter("blade_texture", load("res://art/units/bosses/effects/blade_flight.webp"))
 	instance.texture = _bullet_atlas
 	instance.material = _bullet_material
 	instance.multimesh = _mesh
@@ -109,7 +115,7 @@ func _update_guidance(clock: float, retarget: Callable) -> void:
 			_guided_targets.erase(id)
 			_guided_until.erase(id)
 		else:
-			_guidance_points[id] = target.position
+			_guidance_points[id] = target.attack_center()
 	if lost.is_empty() or not retarget.is_valid():
 		return
 	var requests: Dictionary = _simulation.guidance_requests(lost)
@@ -121,7 +127,7 @@ func _update_guidance(clock: float, retarget: Callable) -> void:
 		var target: CombatTarget = replacement[0]
 		var life: float = replacement[1]
 		var id := _register_guidance(target, clock + life)
-		_guidance_points[id] = target.position
+		_guidance_points[id] = target.attack_center()
 		_retargets[serial] = [id, life]
 
 
@@ -130,6 +136,8 @@ func incoming_direction(center: Vector2, team: int) -> Vector2:
 
 func nearby_projectile_tracks(center: Vector2, radius: float, team: int, seconds: float, body_id: int) -> PackedFloat32Array:
 	return _simulation.nearby_projectile_tracks(center, radius, team, seconds, body_id)
+
+var player_dash_time := 0.0
 
 func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), body_radii := PackedFloat32Array(), shield: PlayerShield = null, previous_player := Vector2.ZERO, retarget := Callable(), body_ids := PackedInt64Array(), defensive_contributions := PackedInt32Array()) -> Vector2:
 	var active: Array[BarrierSystem.Wall] = []
@@ -152,7 +160,8 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 			moving_shield.append(Vector4(previous_player.x, previous_player.y, bodies[0].x, bodies[0].y))
 			moving_shield.append(Vector4(PlayerShield.RADIUS, barriers.mana[0], 0.0, 0.0))
 	_update_guidance(barriers.clock, retarget)
-	var results := _simulation.advance(delta, bodies, endpoints, wall_data, BarrierSystem.HALF_WIDTH, visible if stress else bounds, units, not stress, body_radii, moving_shield, _guidance_points, _retargets, body_ids, defensive_contributions)
+	var results := _simulation.advance(delta, bodies, endpoints, wall_data, BarrierSystem.HALF_WIDTH, visible if stress else bounds, units, not stress, body_radii, moving_shield, _guidance_points, _retargets, body_ids, defensive_contributions, player_dash_time)
+	player_dash_time = 0.0
 	if not moving_shield.is_empty():
 		barriers.mana[0] = results[-2]
 		if barriers.mana[0] <= 0.0:
@@ -196,7 +205,7 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 
 static func _make_bullet_atlas() -> ImageTexture:
 	const SIZE := 64
-	var image := Image.create_empty(SIZE * 6, SIZE, false, Image.FORMAT_RGBA8)
+	var image := Image.create_empty(SIZE * 8, SIZE, false, Image.FORMAT_RGBA8)
 	const CORE := 7.0 / DISPLAY_DIAMETER
 	for y in SIZE:
 		for x in SIZE:
@@ -212,6 +221,14 @@ static func _make_bullet_atlas() -> ImageTexture:
 			var white := maxf(head, tail * 0.35)
 			var ink := Color("#9d66ff").lerp(Color.WHITE, white)
 			image.set_pixel(x + SIZE, y, Color(ink, maxf(head, maxf(tail * 0.83, glow * 0.46))))
+			# Boss glyphs: white core, tinted rim, dark outline. Physical radius is unchanged.
+			for shape in 2:
+				var q := uv * 2.0 - Vector2.ONE
+				var d := q.length() if shape == 0 else absf(q.x) + absf(q.y)
+				var opacity := 1.0 - smoothstep(0.90, 1.0, d)
+				var band := 1.0 - smoothstep(0.72, 0.88, d)
+				var core := 1.0 - smoothstep(0.28, 0.44, d)
+				image.set_pixel(x + SIZE * (6 + shape), y, Color(core, band, 0.0, opacity))
 			for rank in range(1, 5):
 				image.set_pixel(x + SIZE * (rank + 1), y, _shell_pixel(uv, rank))
 	return ImageTexture.create_from_image(image)

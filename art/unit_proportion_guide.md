@@ -7,11 +7,11 @@
 **인간형 체형의 기준은 현재 실제 적용된 민간인이다.** 플레이어의 큰 후드·SD 비율은 플레이어 고유 디자인이며 일반 병력에 복제하지 않는다. 플레이어 아트는 붓질과 명암·시점 참고에 사용한다.
 
 기준 원화:
-- [기존 여행자](environment/forest_path/travelers.webp)
-- [목수 작업](environment/forest_path/forest_work.webp)
-- [노인 및 여성 주민](environment/village_a/residents.webp)
-- [약골 스켈레톤](troops/skeleton_infantry_atlas.webp)
-- [현재 왕국 궁수](troops/royal_archer_atlas.webp): 진영·장비 및 동작 구조 참고, 기존 과장 체형은 답습 금지.
+- [기존 여행자](units/civilians/travelers.webp)
+- [목수 작업](units/civilians/forest_work.webp)
+- [노인 및 여성 주민](units/civilians/residents.webp)
+- [약골 스켈레톤](units/troops/skeleton_infantry_atlas.webp)
+- [현재 왕국 궁수](units/troops/royal_archer_atlas.webp): 진영·장비 및 동작 구조 참고, 기존 과장 체형은 답습 금지.
 
 ## 체형 및 스케일
 

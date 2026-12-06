@@ -10,6 +10,8 @@ var remaining := 0.0
 var direction := Vector2.ZERO
 var started_at := -INF
 var origin := Vector2.ZERO
+# Duration spent dashing in the current physics tick, including the final partial tick.
+var protected_time := 0.0
 
 func try_start(movement: Vector2, point: Vector2, clock: float) -> bool:
 	if movement == Vector2.ZERO or clock < ready_at or remaining > 0.0:
@@ -23,12 +25,20 @@ func try_start(movement: Vector2, point: Vector2, clock: float) -> bool:
 
 func consume(delta: float) -> float:
 	var step := minf(remaining, delta)
-	remaining -= step
+	remaining = maxf(0.0,remaining-step)
+	protected_time = step
 	return step
 
 func cancel() -> void:
+	protected_time = 0.0
 	remaining = 0.0
 	started_at = -INF
+
+func protection(delta: float) -> float:
+	return clampf(protected_time/maxf(delta,0.000001),0.0,1.0)
+
+func finish_tick() -> void:
+	protected_time = 0.0
 
 func draw(canvas: CanvasItem, clock: float) -> void:
 	var age := clock - started_at

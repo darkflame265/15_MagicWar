@@ -8,7 +8,7 @@ The 192px cells are packing space, not newly painted high-resolution source art.
 from pathlib import Path
 from PIL import Image, ImageDraw
 PROJECT=Path(__file__).resolve().parents[1]
-ROOT=PROJECT/'art/environment/forest_path'
+ROOT=PROJECT/'art/units/civilians'
 A=Image.open(ROOT/'travelers.webp').convert('RGBA')
 W=Image.open(ROOT/'forest_work.webp').convert('RGBA')
 SIZE=192

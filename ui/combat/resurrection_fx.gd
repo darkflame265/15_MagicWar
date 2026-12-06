@@ -213,18 +213,6 @@ func draw_notice(canvas: CanvasItem, font: Font, point: Vector2, clock: float) -
 	canvas.draw_string_outline(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, 220.0, 20, 5, Color("#10251d", fade))
 	canvas.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, 220.0, 20, Color(JADE, fade))
 
-static func draw_reticle(canvas: CanvasItem, font: Font, center: Vector2, count: int, valid: bool) -> void:
-	var ink := (VIOLET if count > 0 else Color("#85749e")) if valid else Color("#ef8a9d")
-	var radius := BattleSpells.REVIVE_RADIUS
-	canvas.draw_arc(center, radius, 0.0, TAU, 72, Color(ink, 0.86), 1.9, true)
-	for i in 4:
-		var axis := Vector2.from_angle(i * TAU / 4.0)
-		canvas.draw_line(center + axis * (radius - 10.0), center + axis * (radius + 4.0), ink, 2.1, true)
-	var label := "REVIVE %d" % count if valid else "OUT OF RANGE"
-	var label_at := center + Vector2(14.0, -14.0)
-	canvas.draw_string_outline(font, label_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 4, Color("#151124"))
-	canvas.draw_string(font, label_at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, JADE if count > 0 else ink)
-
 static func draw_priest_cast(canvas: CanvasItem, lantern: Vector2, grave: Vector2, progress: float) -> void:
 	canvas.draw_circle(lantern, 3.5 + progress * 2.0, Color(JADE, 0.18 + progress * 0.28), true, -1.0, true)
 	canvas.draw_circle(lantern, 1.7 + progress, Color(JADE, 0.55 + progress * 0.40), true, -1.0, true)

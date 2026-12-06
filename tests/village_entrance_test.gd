@@ -524,6 +524,49 @@ func _test_lord_gate(gate: LordGate) -> void:
 		"another resurrection releases the reservation without charging the second priest")
 	courtyard_battle.advance_victory(SkeletonInfantry.RISE_TIME + 0.01)
 	check(nearby.active and nearby.field_role == role.SHIELD, "the revived guard re-enters as the same class")
+	# A separate empty room tests full-field search and the actual individual AI movement.
+	var revive_test := BattalionBattle.new()
+	revive_test.setup_gate_room(Rect2(0, 0, 1600, 960), BarrierSystem.new(), null)
+	revive_test._add_squad(0, role.CLERIC, Vector2(180, 480), Vector2.ZERO, 1, true)
+	revive_test._add_squad(0, role.SHIELD, Vector2(1100, 480), Vector2.ZERO, 1, true)
+	var distant_priest := revive_test.squads[0].soldiers[0]
+	var distant_grave := revive_test.squads[1].soldiers[0]
+	distant_grave.take_damage(distant_grave.hp, revive_test.clock)
+	revive_test.squads[1].count = 0
+	revive_test.counts.x -= 1
+	revive_test.clock += SkeletonInfantry.FALL_TIME + 0.05
+	var initial_gap := distant_priest.position.distance_to(distant_grave.position)
+	var approach := revive_test.grave_priests.advance_member(revive_test, distant_priest, distant_priest.position, false)
+	check(GravePriest.CAST_RANGE == ClericAi.HEAL_RANGE and initial_gap > 440.0
+		and distant_priest.grave_target == distant_grave and approach.distance_to(distant_grave.position) < initial_gap,
+		"grave priests search the entire field and approach beyond the old 440 range")
+	check(distant_priest.grave_approach_until >= revive_test.clock + 5.0,
+		"long approaches have a distance-scaled timeout")
+	# The existing steering system follows the selected post; test the range boundary
+	# independently of collision/physics timing.
+	distant_priest.position = distant_grave.position + Vector2.LEFT * 390.0
+	revive_test.grave_priests.advance_member(revive_test, distant_priest, distant_priest.position, false)
+	check(distant_priest.grave_cast_at < INF, "resurrection starts at the normal cleric heal range")
+	revive_test.clock += GravePriest.WINDUP + 0.01
+	revive_test.grave_priests.advance_member(revive_test, distant_priest, distant_priest.position, false)
+	check(distant_grave.hp == distant_grave.max_hp and distant_priest.grave_ready > revive_test.clock,
+		"long-range resurrection restores the original unit")
+	check(inner.ready_to_leave(), "cleared courtyard unlocks the hall after resurrection")
+	var carried: int = courtyard_battle.counts.x
+	arena.bodies[0] = inner.exit_point
+	arena._leave_village()
+	var hall := arena.village as LordGate
+	check(hall != null and hall.hall and hall.map_field == LordGate.HALL_FIELD and arena.battle.counts == Vector2i(carried, 15),
+		"courtyard transitions into the hall with its carried army and fourteen defenders")
+	if hall == null or not hall.hall:
+		return
+	check(not hall.ready_to_leave() and hall.pending_deployment() == carried, "hall uses its own preparation and cannot backtrack")
+	var defenders := {}
+	for squad in hall.area.battle.squads:
+		if squad.team == 1:
+			defenders[squad.role] = int(defenders.get(squad.role, 0)) + squad.count
+	check(defenders == {role.SHIELD: 4, role.RANGED: 6, role.MAGE: 2, role.CLERIC: 2},
+		"hall contains only the four requested defender classes")
 
 func _undead_roster(battle: BattalionBattle) -> Dictionary:
 	var roles := {}

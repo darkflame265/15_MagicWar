@@ -1,7 +1,7 @@
 class_name GiantSkeletonPose
 extends RefCounted
 
-const ATLAS := preload("res://art/troops/giant_skeleton_atlas.webp")
+const ATLAS := preload("res://art/units/troops/giant_skeleton_atlas.webp")
 const CELL := Vector2(640, 640)
 const PORTRAIT := Rect2(Vector2.ZERO, CELL)
 const BODY := Rect2(-70.0, -119.22, 140.0, 140.0)

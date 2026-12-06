@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageChops
 import math,random
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'.godot/life_art';OUT.mkdir(parents=True,exist_ok=True)
-SOURCE=ROOT/'art/environment/village_a/life_portraits.png'
+SOURCE=ROOT/'art/units/civilians/source/life_portraits.png'
 src=Image.open(SOURCE).convert('RGBA')
 rears=Image.open(SOURCE.with_name('life_rears.png')).convert('RGBA')
 S=192
@@ -20,11 +20,7 @@ def arm(a,poly,pivot,angle):
  return a
 def body(row,col):
  if col in (3,4,5):
-  a=rears.crop(((col-3)*48,row*52,(col-2)*48,(row+1)*52))
-  a=a.crop(a.getbbox())
-  a=a.resize((round(a.width*144/a.height),144),Image.Resampling.LANCZOS)
-  q=Image.new('RGBA',(S,S));q.alpha_composite(a,((S-a.width)//2,16))
-  return q
+  return rear_frames[row,col].copy()
  a=src.crop((row*S,0,(row+1)*S,S))
  # Basket and bucket are independent render objects. Retain hands, skirt and feet.
  if row in (2,3):
@@ -94,7 +90,7 @@ bench().save(OUT/'bench.png');bucket(False).save(OUT/'bucket_empty.png');bucket(
 print('Resident atlas and props baked:',atlas.size)
 
 # Preserve the merchant's existing painted body; only animate the far forearm.
-merchant=Image.open(ROOT/'art/environment/forest_path/travelers.webp').convert('RGBA')
+merchant=Image.open(ROOT/'art/units/civilians/travelers.webp').convert('RGBA')
 gestures=Image.new('RGBA',(192*3,192*2))
 for back in range(2):
  for c,angle in enumerate([0,67,35]):

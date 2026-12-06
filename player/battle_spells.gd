@@ -11,15 +11,13 @@ const FIELD_COOLDOWN := 9.0
 const LandingGrid = preload("res://battlefield/army/landing_grid.gd")
 const BLINK_LANDING_STEP := 16.0
 const BLINK_LANDING_RINGS := 4
-const REVIVE_RADIUS := 180.0
-const REVIVE_REACH := 800.0
 const GOLEM_HP := 104.0
 const GOLEM_HIT_RADIUS := 26.0
 const GOLEM_DAMAGE := 3.0
 const STRIKE_REACH := 65.0
 const STRIKE_START_REACH := 52.0
 const TAUNT_RADIUS := 620.0
-const COOLDOWNS := [0.0, 6.0, 12.0, 10.0]
+const COOLDOWNS := [0.0, 6.0, 30.0, 10.0]
 
 var ready := PackedFloat32Array([0, 0, 0, 0])
 var golem_target := _new_golem_target()

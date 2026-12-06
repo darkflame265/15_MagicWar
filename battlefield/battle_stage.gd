@@ -2,6 +2,14 @@ class_name BattleStage
 extends RefCounted
 
 enum Stage { MAP_A, MAP_B }
+enum CombatMode { STANDARD, BULLET_HELL }
+const BULLET_HELL_HIT_RADIUS := 3.0
+const BULLET_HELL_FOCUS_SPEED := 130.0
+var combat_mode := CombatMode.STANDARD
+
+func player_projectile_radius() -> float:
+	return BULLET_HELL_HIT_RADIUS if combat_mode == CombatMode.BULLET_HELL else CombatTarget.DEFAULT_HIT_RADIUS
+
 
 const TITLES := ["MAP A", "MAP B"]
 const MAP_A_FIELD := Rect2(0, 0, 2400, 1440)
@@ -25,6 +33,11 @@ var bullets: BulletField
 var boss: FieldBoss
 # Entry preparation is per battlefield and is never restored by returning to the spawn.
 const ENTRY_SAFE_SIZE := Vector2(250, 300)
+const Deployment = preload("res://battlefield/legion_deployment.gd")
+var deployment := Deployment.new()
+const BackgroundObstacles = preload("res://battlefield/background_obstacles.gd")
+var background_obstacles := BackgroundObstacles.new()
+var deployment_portals := PackedVector2Array()
 var entry_initialized := false
 var combat_started := false
 var entry_safe_zone := Rect2()
@@ -38,6 +51,8 @@ func prepare_entry(point: Vector2) -> void:
 	entry_initialized = true
 	entry_shown_at = barriers.clock
 	entry_safe_zone = Rect2(point - ENTRY_SAFE_SIZE * 0.5, ENTRY_SAFE_SIZE).intersection(battle.field)
+	if not cleared and (battle.counts.y > 0 or boss != null):
+		deployment.stage(battle, point, deployment_portals)
 
 func entry_edge_distance(point: Vector2) -> float:
 	return maxf(0.0, minf(minf(point.x - entry_safe_zone.position.x, entry_safe_zone.end.x - point.x),
@@ -58,6 +73,7 @@ func begin_combat(point: Vector2) -> void:
 	entry_end_opacity = entry_opacity(point)
 	entry_ended_at = barriers.clock
 	combat_started = true
+	deployment.start(battle.clock)
 
 var cleared := false
 var cleared_at := -INF

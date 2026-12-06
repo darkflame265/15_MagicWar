@@ -2,7 +2,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageChops
 import math, random
 ROOT=Path(__file__).resolve().parents[1]
-src=Image.open(ROOT/'art/environment/village_entrance/entrance_professions.webp').convert('RGBA')
+src=Image.open(ROOT/'art/units/civilians/entrance_professions.webp').convert('RGBA')
 OUT=ROOT/'.godot/profession_work'
 OUT.mkdir(parents=True,exist_ok=True)
 W,H=256,192

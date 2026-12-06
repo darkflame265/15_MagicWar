@@ -1,7 +1,7 @@
 class_name PlayerPose
 extends RefCounted
 
-const ATLAS := preload("res://art/player/archmage_gold_atlas.webp")
+const ATLAS := preload("res://art/units/player/archmage_gold_atlas.webp")
 const CELL := 192.0
 const DISPLAY_SIZE := 54.0
 const PIVOT := Vector2(96.0, 98.0)

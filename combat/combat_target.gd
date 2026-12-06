@@ -19,6 +19,12 @@ var danger_until := -INF
 var _burst_start := -INF
 var _burst_loss := 0.0
 
+func attack_center() -> Vector2:
+	return position
+
+func attack_radius() -> float:
+	return hit_radius
+
 func can_be_targeted_by(attacker_team: int) -> bool:
 	return active and hp > 0.0 and team != attacker_team
 

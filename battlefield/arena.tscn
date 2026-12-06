@@ -1,11 +1,11 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://cus0qt06qgm2m"]
 
-[ext_resource type="Script" path="res://battlefield/arena.gd" id="1"]
+[ext_resource type="Script" uid="uid://sfx77dwusldg" path="res://battlefield/arena.gd" id="1"]
 [ext_resource type="PackedScene" path="res://battlefield/forest_scenery.tscn" id="3_forest"]
 
-[node name="Arena" type="Node2D"]
+[node name="Arena" type="Node2D" unique_id=1026893042]
 script = ExtResource("1")
 
-[node name="ForestScenery" parent="." instance=ExtResource("3_forest")]
+[node name="ForestScenery" parent="." unique_id=439505431 instance=ExtResource("3_forest")]
 visible = false
 show_behind_parent = true

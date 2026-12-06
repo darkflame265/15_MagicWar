@@ -6,8 +6,8 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "art" / "environment" / "village_a"
 GROUPS = [
-    ("buildings", 640, 3, ("Timber house", "Thatched house", "Forge")),
-    ("buildings_extra", 640, 3, ("Stone storehouse", "Farm cottage", "Open storage shed")),
+    ("buildings", 1024, 3, ("Timber house", "Thatched house", "Forge")),
+    ("buildings_extra", 1024, 3, ("Stone storehouse", "Farm cottage", "Open storage shed")),
     ("props", 256, 4, ("Well", "Market stall", "Anvil", "Hearth", "Barrels", "Crates", "Haystack", "Firewood")),
     ("entrance_structures", 768, 3, ("Entrance palisade A", "Entrance end post", "Stable rail", "Entrance palisade B", "Entrance cottage")),
     ("roadside_stall", 768, 1, ("Entrance roadside stall",)),

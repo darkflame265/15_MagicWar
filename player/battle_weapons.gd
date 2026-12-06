@@ -10,7 +10,7 @@ const DEEP_DAMAGE := [7.2, 6.0, 4.8, 3.6, 3.0, 2.4]
 const TWIN_DAMAGE := [7.2, 6.0, 4.8]
 const LASER_REACH := 850.0
 const LASER_HALF_WIDTH := 6.0
-const VOLLEY_REACH := 1000.0
+const VOLLEY_REACH := 1000.0 # Automatic acquisition only; not projectile travel.
 const ARCANE_CHAIN_REACH := 760.0
 const VOLLEY_BOLT_DAMAGE := 2.2
 const FLAME_DAMAGE := 3.6
@@ -64,8 +64,13 @@ func attack_interval() -> float:
 func volley_speed() -> float:
 	return 1650.0 if growth.evolution == BattleGrowth.Card.PRECISION_CIRCLES else (1450.0 if growth.owned[BattleGrowth.Card.SWIFT_BOLTS] else 1280.0)
 
-static func volley_lifetime(caster: Vector2, muzzle: Vector2, direction: Vector2, speed: float) -> float:
-	return ArcaneVolley.distance_to_range(caster, muzzle, direction, VOLLEY_REACH) / speed
+# Finite map-sized safety budget, not a fixed weapon range. The native
+# simulation still removes projectiles leaving the active map bounds.
+static func volley_map_reach(bounds: Rect2) -> float:
+	return bounds.grow(180.0).size.length() + 350.0
+
+static func volley_lifetime(bounds: Rect2, speed: float, guided := false) -> float:
+	return volley_map_reach(bounds) * (2.0 if guided else 1.0) / maxf(speed, 1.0) + ArcaneTargeting.FLIGHT_MARGIN
 
 func apply_volley_focus(battle: BattalionBattle, boss: FieldBoss, bullets: BulletField, clock: float) -> void:
 	for i in range(0, bullets.impacts.size(), 6):
@@ -198,18 +203,18 @@ func follow_chain(hits: PackedVector4Array, as_beam: bool, battle: BattalionBatt
 		var target := _chain_target(source, origin, battle, barriers, candidates, width)
 		if target == null:
 			continue
-		var axis := origin.direction_to(target.position)
+		var axis := origin.direction_to(target.attack_center())
 		if axis == Vector2.ZERO:
 			continue
 		var source_id := battle.collision_ids[source]
 		var damage := hit.w * CHAIN_DAMAGE_FACTOR
 		var clock := barriers.clock
 		if as_beam:
-			beam.fire_relay(rank, origin, target.position, clock, damage, source_id)
+			beam.fire_relay(rank, origin, target.attack_center(), clock, damage, source_id)
 			chain_fx.depart_beam(origin, velocity, axis, clock)
 		else:
 			var speed := velocity.length()
-			var life := ArcaneTargeting.guided_lifetime(origin, target.position, speed, battle.field)
+			var life := ArcaneTargeting.guided_lifetime(origin, target.attack_center(), speed, battle.field)
 			bullets.spawn_guided(origin, axis * speed, 0, damage, life, CHAIN_FOLLOWUP_BOLT, target, clock, false, source_id, true,
 				ArcaneVolley.range_circle(origin, ARCANE_CHAIN_REACH))
 			battle.wards.track_projectile(0, origin, axis * speed, damage, life, clock)
@@ -247,8 +252,8 @@ func advance_shells(battle: BattalionBattle, barriers: BarrierSystem, bullets: B
 			candidates = battle.living_targets(1)
 		var target := _chain_target(source, blast.point, battle, barriers, candidates)
 		if target != null:
-			var axis := blast.point.direction_to(target.position)
-			var life := (blast.point.distance_to(target.position) + target.hit_radius) / ArcaneShell.SPEED
+			var axis := blast.point.direction_to(target.attack_center())
+			var life := (blast.point.distance_to(target.attack_center()) + target.attack_radius()) / ArcaneShell.SPEED
 			ArcaneShell.spawn(bullets, rank, blast.point, axis, hit.w * CHAIN_DAMAGE_FACTOR, life,
 				ArcaneShell.RELAY_KIND, clock, target, battle.collision_ids[source], ArcaneShell.SPEED,
 				ArcaneVolley.range_circle(blast.point, ARCANE_CHAIN_REACH))

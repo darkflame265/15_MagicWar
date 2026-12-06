@@ -49,9 +49,39 @@ enum State { ADVANCE, AIM, FIRE, FALL_BACK, WATCH }
 
 class Soldier extends CombatTarget:
 	var field_role: Role
+	const IRON_WILL_THRESHOLD := 0.5
+	const IRON_WILL_DURATION := 3.0
+	const IRON_WILL_DAMAGE_FACTOR := 0.5
+	var iron_will_used := false
+	var iron_will_started := -INF
+	var iron_will_until := -INF
+	var iron_will_sound_pending := false
+
+	func iron_will_active(now: float) -> bool:
+		return field_role == Role.KNIGHT and hp > 0.0 and now < iron_will_until
+
+	func check_iron_will(now: float) -> void:
+		if field_role != Role.KNIGHT or iron_will_used or not active or hp <= 0.0 or max_hp <= 0.0 or hp > max_hp * IRON_WILL_THRESHOLD:
+			return
+		iron_will_used = true
+		iron_will_started = now
+		iron_will_until = now + IRON_WILL_DURATION
+		iron_will_sound_pending = true
+		stun_until = 0.0
+		push = Vector2.ZERO
+
+	func take_damage(amount: float, now: float) -> void:
+		if amount <= 0.0 or hp <= 0.0:
+			return
+		check_iron_will(now)
+		super.take_damage(amount * IRON_WILL_DAMAGE_FACTOR if iron_will_active(now) else amount, now)
+		# The threshold-crossing hit is normal; the protection begins immediately afterward.
+		check_iron_will(now)
+
 	var recruitable_after_defeat := true
 	var undead := false
 	var deployment_pending := false
+	var resurrection_pending := false
 	var army_rank := 0
 	var movement_clearance := FormationCover.BODY_CLEARANCE
 	var rise_until := -INF
@@ -60,6 +90,15 @@ class Soldier extends CombatTarget:
 	var personal_target: WeakRef
 	var personal_plan_at := 0.0
 	var personal_goal := Vector2.INF
+	var rear_blocked_since := -INF
+	var rear_post := Vector2.INF
+	var rear_post_target := -1
+	var rear_post_retry := -INF
+	var rear_failed_post := Vector2.INF
+	var rear_failed_until := -INF
+	var rear_no_route_since := -INF
+	var support_failed_id := -1
+	var support_failed_until := -INF
 	var personal_move_bounds := Rect2()
 	var personal_fallback := Vector2.INF
 	var personal_fallback_until := -INF
@@ -191,6 +230,7 @@ var rally_count := 0
 var _rally_heading := Vector2.RIGHT
 var _shield_squads := 0
 var boss_body := -1
+var boss_army_combat := false
 var clock := 0.0
 var preparation_time := 0.0
 var xp := 0.0
@@ -203,8 +243,6 @@ var _reinforcements := Vector2i.ZERO
 var _broken_line := [false, false]
 var _stress := false
 var _grid := {}
-var _ai_targets: Array[Array] = [[], []]
-var _ai_targets_valid := false
 var skeleton_approaches := SkeletonInfantry.ApproachGrid.new()
 const LegionMotionBatch = preload("res://battlefield/army/legion_motion_batch.gd")
 var use_batched_legion_movement := true
@@ -256,7 +294,11 @@ var field := FIELD
 var _opening := false
 var _prologue := false
 var resurrection_sealed := false
+const ResurrectionQueue = preload("res://battlefield/army/resurrection_queue.gd")
+var resurrection_queue := ResurrectionQueue.new()
 var _rising: Array[Soldier] = []
+var _ai_targets: Array[Array] = [[], []]
+var _ai_targets_valid := false
 
 func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpells = null, map_b := false, local_allies := true, opening := false) -> void:
 	spells = battle_spells
@@ -637,6 +679,8 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		if order.count <= 0:
 			continue
 		if order.knight != null:
+			if not order.soldiers[0].active or order.soldiers[0].deployment_pending:
+				continue
 			order.knight.advance(self, order, delta, boss, bullets)
 			continue
 		if order.sentry != null or _prologue or order.role == Role.TRAVELER:
@@ -653,6 +697,8 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		if _collect_legion_motion:
 			_legion_motion.begin(order)
 		for soldier in order.soldiers:
+			if soldier.deployment_pending:
+				continue
 			if soldier.skeleton != null:
 				soldier.skeleton.advance(self, soldier, delta)
 			else:
@@ -1083,26 +1129,27 @@ func _rear_support_ready(guard: Squad, toward: Vector2) -> bool:
 	return false
 
 func has_grave(soldier: Soldier) -> bool:
-	return _fallen_undead(soldier) and clock >= soldier.last_damage_at + SkeletonInfantry.FALL_TIME
+	return not soldier.resurrection_pending and _fallen_undead(soldier) and clock >= soldier.last_damage_at + SkeletonInfantry.FALL_TIME
 
 func _fallen_undead(soldier: Soldier) -> bool:
 	return not resurrection_sealed and soldier.team == 0 and soldier.undead and soldier.active and (
 		soldier.hp <= 0.0 and is_finite(soldier.last_damage_at))
 
-func resurrection_plan(center: Vector2, occupied: PackedVector3Array) -> Dictionary[Soldier, Vector2]:
+func resurrection_plan(occupied: PackedVector3Array) -> Dictionary[Soldier, Vector2]:
 	var plan: Dictionary[Soldier, Vector2] = {}
 	if resurrection_sealed:
 		return plan
+	var grid := BattleSpells.LandingGrid.new(occupied)
 	for squad in squads:
 		if squad.team != 0:
 			continue
 		for soldier in squad.soldiers:
-			if not has_grave(soldier) or center.distance_squared_to(soldier.position) > BattleSpells.REVIVE_RADIUS ** 2:
+			if not has_grave(soldier):
 				continue
-			var landing := BattleSpells.nearby_landing(soldier.position, occupied, field, cover, soldier.hit_radius)
+			var landing := BattleSpells.nearby_landing_grid(soldier.position, grid, field, cover, soldier.hit_radius)
 			if landing.is_finite():
 				plan[soldier] = landing
-				occupied.append(Vector3(landing.x, landing.y, soldier.hit_radius))
+				grid.add(landing, soldier.hit_radius)
 	return plan
 
 func resurrect(soldier: Soldier, landing: Vector2) -> bool:
@@ -1112,19 +1159,21 @@ func resurrect(soldier: Soldier, landing: Vector2) -> bool:
 	return true
 
 func revive_victory_losses(occupied: PackedVector3Array) -> int:
+	resurrection_queue.cancel()
 	var revived := 0
+	var grid := BattleSpells.LandingGrid.new(occupied)
 	for squad in squads:
 		if squad.team != 0:
 			continue
 		for soldier in squad.soldiers:
 			if not _fallen_undead(soldier):
 				continue
-			var landing := BattleSpells.nearby_landing(soldier.position, occupied, field, cover, soldier.hit_radius)
+			var landing := BattleSpells.nearby_landing_grid(soldier.position, grid, field, cover, soldier.hit_radius)
 			# The battle has ended. An obstructed grave must still restore its roster slot.
 			if not landing.is_finite():
 				landing = soldier.position
 			_raise_soldier(soldier, landing)
-			occupied.append(Vector3(landing.x, landing.y, soldier.hit_radius))
+			grid.add(landing, soldier.hit_radius)
 			revived += 1
 	return revived
 
@@ -1143,9 +1192,7 @@ func _raise_soldier(soldier: Soldier, landing: Vector2) -> void:
 		grave_priests.cancel(soldier)
 	soldier.rise_until = clock + SkeletonInfantry.RISE_TIME
 	if soldier.skeleton != null:
-		var facing := soldier.skeleton.facing
-		soldier.skeleton = _new_skeleton_brain(soldier.field_role)
-		soldier.skeleton.facing = facing
+		soldier.skeleton.reset_for_resurrection(clock)
 	soldier.position = landing
 	soldier.previous = landing
 	soldier.velocity = Vector2.ZERO
@@ -1159,26 +1206,35 @@ func _raise_soldier(soldier: Soldier, landing: Vector2) -> void:
 	soldier.stun_until = 0.0
 	soldier.blink_until = 0.0
 	soldier.hit_at = -INF
-	soldier.support = SupportStatus.new()
+	soldier.support.reset()
+	soldier.personal_target = null
+	soldier.personal_goal = Vector2.INF
+	soldier.personal_plan_at = soldier.rise_until + float(soldier.steering_group % 6) * 0.025
 	_rising.append(soldier)
 	squads[soldier.squad_index].count += 1
 	counts.x += 1
 
 func _finish_resurrections() -> void:
-	for i in range(_rising.size() - 1, -1, -1):
-		var soldier := _rising[i]
-		if clock >= soldier.rise_until:
+	if _rising.is_empty():
+		return
+	var remaining: Array[Soldier] = []
+	var activated := 0
+	for soldier in _rising:
+		if clock >= soldier.rise_until and activated < 20:
 			soldier.active = true
-			_rising.remove_at(i)
+			activated += 1
+		else:
+			remaining.append(soldier)
+	_rising = remaining
 
-func collect_bodies(player: Vector2, boss: FieldBoss = null) -> void:
+func collect_bodies(player: Vector2, boss: FieldBoss = null, player_radius := CombatTarget.DEFAULT_HIT_RADIUS) -> void:
 	collision_positions = PackedVector2Array([player])
 	collision_units = PackedVector4Array([Vector4.ZERO])
 	collision_radii.clear()
 	collision_defensive_contributions.clear()
 	collision_ids = PackedInt64Array([0])
 	if not _stress:
-		collision_radii.append(CombatTarget.DEFAULT_HIT_RADIUS)
+		collision_radii.append(player_radius)
 		collision_defensive_contributions.append(0)
 	_body_owners.clear()
 	_body_teams.clear()
@@ -1200,11 +1256,11 @@ func collect_bodies(player: Vector2, boss: FieldBoss = null) -> void:
 	boss_body = -1
 	if boss != null and boss.active and boss.hp > 0.0:
 		boss_body = collision_positions.size()
-		collision_positions.append(boss.position)
+		collision_positions.append(boss.attack_center())
 		collision_ids.append(boss.get_instance_id())
 		collision_units.append(Vector4(boss.team, 0, 0, 0))
 		if not _stress:
-			collision_radii.append(boss.hit_radius)
+			collision_radii.append(boss.attack_radius())
 			collision_defensive_contributions.append(0)
 
 	golem_body = -1
@@ -2174,6 +2230,9 @@ func hit_lightning(body: int, now: float) -> void:
 
 func stun_lightning(soldier: Soldier, now: float, duration := BattleSpells.LIGHTNING_STUN) -> void:
 	if not soldier.can_be_targeted_by(0):
+		return
+	soldier.check_iron_will(now)
+	if soldier.iron_will_active(now):
 		return
 	soldier.stun_until = maxf(soldier.stun_until, now + duration)
 	SoldierFire.cancel_mobile(soldier)

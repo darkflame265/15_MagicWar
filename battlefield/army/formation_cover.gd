@@ -402,6 +402,27 @@ func firing_positions(origin: Vector2, station: Vector2, aim: Vector2, obstacle:
 		points.append(edge[1] + axis * 34.0 + back * 26.0)
 	return points
 
+# Candidate generation is cheap; actual graph routing stays in routed_step,
+# which already limits expensive route requests per simulation tick.
+func expanded_firing_positions(origin: Vector2, aim: Vector2, obstacle: int,
+		limit: float, clearance: float, area: Rect2, reach: float) -> PackedVector2Array:
+	var points := firing_positions(origin, origin, aim, obstacle)
+	var forward := origin.direction_to(aim)
+	for radius: float in [112.0, 240.0, 480.0]:
+		if radius > limit:
+			continue
+		for angle: float in [-PI * 0.5, PI * 0.5, -0.8, 0.8, -2.1, 2.1, 0.0]:
+			points.append(origin + forward.rotated(angle) * radius)
+	if limit >= 240.0:
+		for point in _route_graph(clearance, area).points:
+			if origin.distance_squared_to(point) <= limit * limit:
+				points.append(point)
+	if limit >= 480.0:
+		var rear := aim.direction_to(origin)
+		for angle: float in [-1.6, 1.6, -2.4, 2.4, PI, -0.8, 0.8]:
+			points.append(aim + rear.rotated(angle) * reach * 0.66)
+	return points
+
 func guard_station(station: Vector2, facing: Vector2) -> Vector2:
 	if outside_ruins(station, station).is_equal_approx(station):
 		return station

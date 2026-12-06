@@ -4,9 +4,16 @@
 
 일반 인간형 병력의 신체 비례와 민간인 대비 크기는 [인간형 전투 유닛 체형 가이드](unit_proportion_guide.md)를 우선 적용한다. 플레이어의 SD 체형은 일반 병력의 비례 기준이 아니다.
 
+## 유닛 및 환경 리소스 경로 규칙
+
+- 모든 유닛 이미지와 아틀라스는 `art/units/`에 저장한다. 플레이어는 `player/`, 전투 병력은 `troops/`, 민간인 및 직업 NPC는 `civilians/`를 사용한다. 향후 보스 등 새로운 분류가 필요하면 `units/` 아래에 추가한다.
+- 민간인 이동·공격·작업·운반 애니메이션은 처음 등장한 맵과 무관하게 `units/civilians/`의 공용 파일을 참조한다. 캐릭터 제작용 원본은 `units/civilians/source/`에 보관한다. 맵마다 같은 유닛 이미지를 복제하지 않는다.
+- 건물, 지면, 충돌 마스크, 환경 장애물, 작업 시설과 분리된 소품은 `art/environment/`에 유지한다. 맵별 배치와 등장 인원은 스테이지 데이터에서 관리한다.
+- 파일 이동 시 모든 게임 코드, 씬, 제작 스크립트, 가이드의 참조를 갱신하고 Godot UID와 원본 이미지 바이트를 보존한다. 신규 리소스가 실제 로드되는지 검증한다.
+
 ## 기준 이미지
 
-- [인게임에 적용된 플레이어 아틀라스](player/archmage_gold_atlas.webp)에서 붓질, 재질, 명암, 캐릭터 비율과 방향별 시점을 가져온다.
+- [인게임에 적용된 플레이어 아틀라스](units/player/archmage_gold_atlas.webp)에서 붓질, 재질, 명암, 캐릭터 비율과 방향별 시점을 가져온다.
 - [전장 콘셉트아트](concepts/magicwar_battlefield_concept.png)에서 전장 구도, 유닛의 상대 크기와 밀도, 배경과 캐릭터의 대비를 맞춘다.
 
 ## 시점과 작화
@@ -25,9 +32,9 @@ MagicWar의 레이아웃 기준은 **1920×1080**, 기본 테스트 창은 **128
 | 궁수 | 23–28px | 69–84px | 측면으로 드러나는 활. 활 당기기와 발사가 구분되는 자세 |
 | 스켈레톤 궁수 | 23–28px | 69–84px | 둥근 아이보리색 두개골, 차콜 두건, 청록 어깨 천과 밝은 목제 활. 왕국 궁수와 같은 5방향·6동작, 128×128px 셀 |
 | 마법사 | 23–28px | 69–84px | 마탑의 비대칭 마법사 모자, 겹친 자주색 로브와 뾰족한 수정 지팡이. 공격과 방어 시전의 손동작을 구분 |
-| [스켈레톤 마법사](troops/skeleton_mage_atlas.webp) | 23–28px | 69–84px | 한쪽으로 꺾인 넓은 챙 모자, 등에서도 보이는 청보라 망토, 뾰족한 자수정 지팡이. 5방향·6동작, 128×128px 셀 |
+| [스켈레톤 마법사](units/troops/skeleton_mage_atlas.webp) | 23–28px | 69–84px | 한쪽으로 꺾인 넓은 챙 모자, 등에서도 보이는 청보라 망토, 뾰족한 자수정 지팡이. 5방향·6동작, 128×128px 셀 |
 | 전장사제 | 23–28px | 69–84px | 밝은 천과 둥근 지팡이 머리. 치유 자세가 화면에서도 읽히는 형태 |
-| [묘지기 사제](troops/skeleton_cleric_atlas.webp) | 23–28px | 69–84px | 옆과 뒤를 덮는 아이보리 제의, 좁은 옥색 테두리와 사각 장례 등불. 5방향·5동작, 128×128px 셀 |
+| [묘지기 사제](units/troops/skeleton_cleric_atlas.webp) | 23–28px | 69–84px | 옆과 뒤를 덮는 아이보리 제의, 좁은 옥색 테두리와 사각 장례 등불. 5방향·5동작, 128×128px 셀 |
 | 방패병 | 26–30px | 78–90px | 넓은 어깨와 큰 방패. 방패가 향하는 방향이 선명한 윤곽 |
 | 스켈레톤 방패병 | 26–30px | 78–90px | 왕국 방패병의 후드와 소매, 청록색 카이트 실드. 후드 안에만 보이는 아이보리색 얼굴. 5방향·4동작, 128×128px 셀 |
 | 자이언트 스켈레톤 | 65–75px | 195–225px | 균열 난 두개골, 넓은 흉곽, 굵은 팔과 맨손. 640×640px 셀, 4방향 보행과 타격 자세 |
@@ -55,8 +62,8 @@ python art/convert_atlas_to_webp.py <원본_아틀라스.png> <게임용_아틀�
 공용 미니어처 아틀라스를 다시 만들 때는 그래픽 모드에서 베이크한 뒤 검증된 WebP로 교체한다.
 
 ```text
-godot --path . --script res://art/troops/bake_miniature_atlas.gd
-python art/convert_atlas_to_webp.py .godot/miniature_atlas.png art/troops/miniature_atlas.webp
+godot --path . --script res://art/units/troops/bake_miniature_atlas.gd
+python art/convert_atlas_to_webp.py .godot/miniature_atlas.png art/units/troops/miniature_atlas.webp
 ```
 
 ## 스프라이트와 동작

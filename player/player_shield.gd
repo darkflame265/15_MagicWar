@@ -6,12 +6,15 @@ const DRAIN_PER_SECOND := 12.0
 const INK := Color("#83fff2")
 const RIPPLE_LIFE := 0.25
 const MAX_RIPPLES := 12
+const MAX_PURGE_EFFECTS := 20
+const PURGE_LIFE := 0.28
 const RAISE_TIME := 0.18
 const RELEASE_TIME := 0.12
 const SHATTER_TIME := 0.28
 
 var active := false
 var _ripples: Array[Vector3] = []
+var _purges: Array[Vector4] = []
 var _raised_at := -INF
 var _released_at := -INF
 var _shattered_at := -INF
@@ -47,6 +50,7 @@ func reset() -> void:
 	_released_at = -INF
 	_shattered_at = -INF
 	_ripples.clear()
+	_purges.clear()
 
 func drain(barriers: BarrierSystem, delta: float, center: Vector2) -> void:
 	if not active:
@@ -61,6 +65,15 @@ func record_impact(outward: Vector2, now: float) -> void:
 	if _ripples.size() >= MAX_RIPPLES:
 		_ripples.pop_front()
 	_ripples.append(Vector3(outward.x, outward.y, now))
+
+func record_purge(point: Vector2, outward: Vector2, now: float) -> void:
+	# Keep world-space positions fixed even when the player moves or releases.
+	for i in range(_purges.size() - 1, -1, -1):
+		if now - _purges[i].w >= PURGE_LIFE:
+			_purges.remove_at(i)
+	if _purges.size() >= MAX_PURGE_EFFECTS:
+		return
+	_purges.append(Vector4(point.x, point.y, outward.angle(), now))
 
 func protects(center: Vector2, point: Vector2) -> bool:
 	return active and center.distance_squared_to(point) <= RADIUS ** 2
@@ -79,6 +92,10 @@ func draw(canvas: CanvasItem, center: Vector2, now: float) -> void:
 			continue
 		var normal := Vector2(ripple.x, ripple.y)
 		BarrierCastFx.draw_impact_cells(canvas, center + normal * RADIUS, normal, age, INK)
+	for effect in _purges:
+		var age := (now - effect.w) / PURGE_LIFE
+		if age >= 0.0 and age < 1.0:
+			BarrierCastFx.draw_purge_cell(canvas, Vector2(effect.x, effect.y), effect.z, age, INK)
 	var shatter_age := (now - _shattered_at) / SHATTER_TIME
 	if shatter_age < 1.0:
 		_draw_shatter(canvas, shatter_age)

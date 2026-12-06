@@ -9,7 +9,7 @@ const DESCRIPTIONS := [
 	"Scorch enemies in a short, forward arc.",
 	"Hold RMB to block incoming projectiles for you and nearby allies.",
 	"Fire a bolt that interrupts enemy casts.",
-	"Hold E to aim. Release to raise fallen skeletons at full health.",
+	"Press E to raise fallen allies across this map at full health.",
 	"Press to blink to the cursor on this map."
 ]
 const COLORS := [BattleWeapons.LASER_COLOR, Color("#bda6ff"), BattleWeapons.FLAME_COLOR, Color("#83fff2"), Color("#ffe17c"), Color("#91e7d4"), Color("#be9afa")]
@@ -17,6 +17,7 @@ const SLOT := 86.0
 const GAP := 9.0
 const WIDTH := SLOT * 7.0 + GAP * 6.0
 const FOOTPRINT := 150.0
+const HUD_SCALE := 0.8
 const WALL := 3
 const LIGHTNING_SLOT := WALL + 1
 const RESURRECTION_SLOT := WALL + 2
@@ -28,7 +29,9 @@ const HEALTH_INK := Color("#e88b9b")
 const ICONS := preload("res://ui/skill_bar/spell_icon_atlas.webp")
 
 static func screen_rect(size: Vector2) -> Rect2:
-	return Rect2(Vector2((size.x - WIDTH) * 0.5 - 8.0, size.y - FOOTPRINT), Vector2(WIDTH + 16.0, FOOTPRINT))
+	var width := (WIDTH + 16.0) * HUD_SCALE
+	var height := FOOTPRINT * HUD_SCALE
+	return Rect2(Vector2((size.x - width) * 0.5, size.y - height), Vector2(width, height))
 
 func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapons: BattleWeapons, spells: BattleSpells, barriers: BarrierSystem, shield: PlayerShield, playing: bool, health: Vector2, dash_seconds: float, field_lightning := false, resurrection_available := false) -> void:
 	var row := Vector2((size.x - WIDTH) * 0.5, size.y - 112.0)
@@ -196,7 +199,7 @@ func _draw_tooltip(canvas: CanvasItem, font: Font, viewport: Vector2, anchor: Ve
 	elif index == WALL:
 		extra = "%d MP/s plus 1–3 MP per blocked shot. Mana recovery pauses." % PlayerShield.DRAIN_PER_SECOND
 	elif index == RESURRECTION_SLOT:
-		extra = "%.0f px radius  /  %.0fs cooldown" % [BattleSpells.REVIVE_RADIUS, BattleSpells.COOLDOWNS[2]]
+		extra = "Map-wide / No unit limit / %.0fs cooldown" % BattleSpells.COOLDOWNS[2]
 	elif index == 6:
 		extra = "Holding to trigger slow motion uses %d MP." % BarrierSystem.FOCUS_COST
 	var width := maxf(font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x, font.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x) + 32.0

@@ -66,6 +66,7 @@ var _zoom_elapsed := CAMERA_ZOOM_TIME
 var _blink_camera_offset := Vector2.ZERO
 var _blink_camera_elapsed := BLINK_CAMERA_TIME
 var hud := Node2D.new()
+var skill_hud := Node2D.new()
 var bullets := BulletField.new()
 var bodies := PackedVector2Array()
 var old_player := Vector2.ZERO
@@ -92,7 +93,6 @@ var player_velocity := Vector2.ZERO
 var responsive_flight := false
 var lightning_field_enabled := false
 var lightning_aiming := false
-var resurrection_aiming := false
 var boss_hp := DUEL_OPPONENT_HP
 var stroke: BarrierStroke
 var pending_path := PackedVector2Array()
@@ -130,6 +130,9 @@ var _campaign_unlocks: BattleUnlocks
 @onready var _forest_scenery: Node2D = $ForestScenery
 @onready var _chopping_tree: Sprite2D = $ForestScenery/ChoppingTree
 @onready var _trade_cart: Sprite2D = $ForestScenery/TradeCart
+@onready var _wake_grave: Sprite2D = $ForestScenery/WakeGrave
+@onready var _forest_ground: Sprite2D = $ForestScenery/ForestGround
+@onready var _forest_roots: Array[Sprite2D] = [$ForestScenery/RoadsideFern, $ForestScenery/NorthFern, $ForestScenery/EastFern]
 
 func _ready() -> void:
 	_troop_rings.prepare()
@@ -148,6 +151,10 @@ func _ready() -> void:
 	hud.name = "Hud"
 	hud_layer.add_child(hud)
 	hud.draw.connect(_draw_hud)
+	skill_hud.name = "SkillHud"
+	skill_hud.scale = Vector2.ONE * BattleSkillBar.HUD_SCALE
+	hud_layer.add_child(skill_hud)
+	skill_hud.draw.connect(_draw_skill_hud)
 	var menu_layer := CanvasLayer.new()
 	menu_layer.name = "UpgradeLayer"
 	menu_layer.layer = 10
@@ -207,6 +214,8 @@ func _close_development_maps() -> void:
 	_development_maps.hide()
 	_resume_combat()
 
+const LORD_DUEL = preload("res://battlefield/lord_duel_arena.gd")
+
 func _start_development_map(location: int) -> void:
 	if _development_maps == null:
 		return
@@ -238,11 +247,24 @@ func _start_development_map(location: int) -> void:
 			_activate_village_from(forest.area, VILLAGE.new(), VILLAGE.ENTRY)
 		locations.LORD_GATE:
 			_activate_village_from(forest.area, LordGate.new(), LordGate.APPROACH_START)
-		locations.LORD_COURTYARD:
-			for group: Array in LordGate.APPROACH_FORMATION:
-				var role := BattalionBattle.recruited_role(group[0])
-				battle._add_squad(0, role, Vector2(190, 480), Vector2.ZERO, group[2], true)
-			_activate_village_from(forest.area, LordGate.new(true), LordGate.INTERIOR_START)
+		locations.LORD_COURTYARD, locations.LORD_HALL, locations.LORD_DUEL:
+			_add_development_recruits(LordGate.APPROACH_FORMATION)
+			if choice == locations.LORD_COURTYARD:
+				_activate_village_from(forest.area, LordGate.new(true), LordGate.INTERIOR_START)
+			else:
+				_add_development_recruits(LordGate.COURTYARD_FORMATION)
+				if choice == locations.LORD_HALL:
+					_activate_village_from(forest.area, LordGate.new(true, true), LordGate.HALL_START)
+				else:
+					_add_development_recruits(LordGate.HALL_FORMATION)
+					_activate_village_from(forest.area, LORD_DUEL.new(), Vector2.ZERO)
+
+# Development-only reconstruction of the preceding stage's complete recruitable roster.
+# Campaign transitions still send the actual surviving units through _move_village_army.
+func _add_development_recruits(formation: Array) -> void:
+	for group: Array in formation:
+		var role := BattalionBattle.recruited_role(group[0])
+		battle._add_squad(0, role, Vector2(190, 480), Vector2.ZERO, group[2], true)
 
 func _reset_forest() -> void:
 	_reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
@@ -278,6 +300,8 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	stress = use_stress
 	_forest_scenery.visible = forest_start
 	_chopping_tree.rotation = 0.0
+	_forest_prop_alpha.clear()
+	_forest_ground.texture = preload("res://art/environment/forest_path/forest_ground.webp")
 	battle = null
 	field_boss = null
 	stage = start_stage
@@ -314,10 +338,15 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		battle.collect_bodies(bodies[0])
 		if forest_start:
 			forest.area = _map_from_current()
+			forest.setup_obstacles(forest.area)
+			if forest.area.background_obstacles.floor != null:
+				# Keep the existing static scene and its shadows/ferns; replace only its ground texture.
+				_forest_ground.texture = forest.area.background_obstacles.floor
 			forest.area.prepare_entry(bodies[0])
 		elif not stress:
 			maps[stage] = _map_from_current()
 			maps[stage].prepare_entry(bodies[0])
+			battle.collect_bodies(bodies[0])
 	old_player = bodies[0]
 	combat_fx.reset(bodies[0])
 	player_pose.reset()
@@ -424,9 +453,8 @@ func _input(event: InputEvent) -> void:
 					return
 			KEY_ESCAPE:
 				get_viewport().set_input_as_handled()
-				if lightning_aiming or resurrection_aiming:
+				if lightning_aiming:
 					lightning_aiming = false
-					resurrection_aiming = false
 				elif stroke != null:
 					_cancel_focus()
 				else:
@@ -443,7 +471,9 @@ func _input(event: InputEvent) -> void:
 				if not stress and _playing() and not shop_open:
 					dash.try_start(_move_direction(), bodies[0], barriers.clock)
 			KEY_R:
-				if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
+				if _village_active and village is LORD_DUEL:
+					_restart_lord_duel()
+				elif _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
 					_start_development_map(_development_location)
 				elif forest != null:
 					_reset_forest()
@@ -520,7 +550,6 @@ func _handle_lightning_input(pressed: bool, cursor: Vector2) -> void:
 	if not _can_use_abilities() or barriers.clock < spells.ready[1]:
 		return
 	if lightning_field_enabled:
-		resurrection_aiming = false
 		lightning_aiming = true
 		return
 	var tracker := battle.wards if battle != null and not stress else null
@@ -556,7 +585,7 @@ func _try_lightning_field(center: Vector2) -> bool:
 func _resurrection_available() -> bool:
 	if not _can_use_abilities():
 		return false
-	if _village_active and not village is LordGate:
+	if _village_active and not village is LordGate and not village is LORD_DUEL:
 		return _playing() and village.can_raise()
 	if forest_start:
 		return _playing() and forest.can_raise()
@@ -572,8 +601,8 @@ func _resurrection_available() -> bool:
 				return true
 	return false
 
-func _handle_resurrection_input(pressed: bool, cursor: Vector2) -> void:
-	if _village_active and not village is LordGate:
+func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
+	if _village_active and not village is LordGate and not village is LORD_DUEL:
 		if pressed and _resurrection_available():
 			var center := village.raise_party(bodies[0])
 			battle.finish_battle(Vector2.RIGHT)
@@ -587,38 +616,38 @@ func _handle_resurrection_input(pressed: bool, cursor: Vector2) -> void:
 			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
 			player_pose.cast(center - bodies[0], barriers.clock)
 		return
-	if pressed:
-		resurrection_aiming = _resurrection_available() and barriers.clock >= spells.ready[2]
-		if resurrection_aiming:
-			lightning_aiming = false
-	elif resurrection_aiming:
-		resurrection_aiming = false
-		_try_resurrection(cursor)
+	if pressed and _try_resurrection():
+		lightning_aiming = false
 
-func _resurrection_plan(center: Vector2) -> Dictionary[BattalionBattle.Soldier, Vector2]:
-	if not _resurrection_available() or not BattleSpells.valid_area_target(bodies[0], center, _wall_bounds(), BattleSpells.REVIVE_REACH):
+func _resurrection_plan() -> Dictionary[BattalionBattle.Soldier, Vector2]:
+	if not _resurrection_available():
 		return {}
 	var occupied := _spell_occupants()
 	var player := bodies[0]
 	occupied.append(Vector3(player.x, player.y, BODY_RADIUS))
-	return battle.resurrection_plan(center, occupied)
+	return battle.resurrection_plan(occupied)
 
-func _try_resurrection(center: Vector2) -> bool:
-	if barriers.clock < spells.ready[2]:
+func _try_resurrection() -> bool:
+	if barriers.clock < spells.ready[2] or not _resurrection_available() or battle.resurrection_queue.running():
 		return false
-	var plan := _resurrection_plan(center)
-	if plan.is_empty():
+	if not battle.resurrection_queue.start(battle, bodies[0]):
 		return false
-	var from := bodies[0]
-	var revived := 0
-	for soldier: BattalionBattle.Soldier in plan:
-		revived += int(battle.resurrect(soldier, plan[soldier]))
-	if revived == 0:
-		return false
-	spells.resurrection_fx.cast(from, center, barriers.clock)
 	spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]
-	player_pose.cast(center - from, barriers.clock)
+	spells.resurrection_fx.cast_global(bodies[0], PackedVector2Array(), battle.field, barriers.clock)
+	player_pose.cast(Vector2.RIGHT, barriers.clock)
 	return true
+
+func _advance_resurrection_queue() -> void:
+	if not battle.resurrection_queue.running():
+		return
+	var occupied := _spell_occupants()
+	var player := bodies[0]
+	occupied.append(Vector3(player.x, player.y, BODY_RADIUS))
+	var raised := battle.resurrection_queue.advance(battle, occupied)
+	spells.resurrection_fx.add_global_landings(raised, barriers.clock)
+	if not battle.resurrection_queue.running() and battle.resurrection_queue.raised == 0:
+		spells.ready[2] = barriers.clock
+
 
 func _spell_occupants() -> PackedVector3Array:
 	var occupied := tactics.blink_obstacles() if tactics != null else battle.blink_obstacles()
@@ -658,7 +687,7 @@ func _try_blink(cursor: Vector2) -> bool:
 		tactics.collect(landing)
 	else:
 		battle.invalidate_player_aim()
-		battle.collect_bodies(landing, field_boss)
+		battle.collect_bodies(landing, field_boss, _player_projectile_radius())
 		_retarget_blink_camera(origin, landing)
 	return true
 
@@ -692,6 +721,9 @@ func _cast_support(skill: SupportStatus.Skill) -> void:
 	support_centers[skill] = center
 
 func _hurt_player(damage: float) -> void:
+	if dash.protected_time > 0.0:
+		_blocked_player_hit = false
+		return
 	var remaining := player_support.remaining_damage(damage, barriers.clock)
 	_blocked_player_hit = damage > 0.0 and remaining <= 0.0
 	var before := player_hp
@@ -729,7 +761,6 @@ func _end_slow_motion() -> void:
 
 func _cancel_focus() -> void:
 	lightning_aiming = false
-	resurrection_aiming = false
 	_end_slow_motion()
 	player_shield.reset()
 	stroke = null
@@ -785,7 +816,7 @@ func _combat_active() -> bool:
 	if _entry_preparing():
 		return false
 	if _village_active:
-		return _playing() and battle.counts.y > 0
+		return _playing() and (battle.counts.y > 0 or (field_boss != null and field_boss.hp > 0.0))
 	if forest_start:
 		return _playing() and battle.counts.y > 0
 	var map := _active_map()
@@ -868,6 +899,10 @@ func _close_pause_menu() -> void:
 	_resume_combat()
 
 func _restart_from_pause() -> void:
+	if _village_active and village is LORD_DUEL:
+		_restart_lord_duel()
+		_close_pause_menu()
+		return
 	if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
 		pause_menu.hide()
 		_start_development_map(_development_location)
@@ -877,6 +912,8 @@ func _restart_from_pause() -> void:
 	_close_pause_menu()
 
 func _can_restart_current_map() -> bool:
+	if _village_active and village is LORD_DUEL:
+		return true
 	if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
 		return true
 	var map := _active_map()
@@ -884,12 +921,13 @@ func _can_restart_current_map() -> bool:
 
 func _pause_combat() -> void:
 	lightning_aiming = false
-	resurrection_aiming = false
 	_inspected_target = null
 	CombatEffects.pause_clock()
 	get_tree().paused = true
 	queue_redraw()
+	_refresh_lord_visual()
 	hud.queue_redraw()
+	skill_hud.queue_redraw()
 
 func _resume_combat() -> void:
 	CombatEffects.resume_clock()
@@ -996,12 +1034,12 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 	if battle == source.battle:
 		_store_current_battle(source)
 	destination.setup(_new_area())
+	if destination is LORD_DUEL:
+		entry = destination.entry_point
 	_move_village_army(source, destination.area, entry - Vector2(60, 0))
 	var gate := destination as LordGate
 	if gate != null:
 		gate.stage_legion()
-	else:
-		destination.area.battle.place_preparation_allies(entry)
 	var previous := village
 	village = destination
 	forest_start = false
@@ -1009,7 +1047,9 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 	camera.zoom = Vector2.ONE
 	_zoom_target = 1.0
 	_zoom_elapsed = CAMERA_ZOOM_TIME
-	_activate_area(village.area, entry, Vector2.RIGHT)
+	_activate_area(village.area, entry, Vector2.UP if destination is LORD_DUEL else Vector2.RIGHT)
+	if destination is LORD_DUEL:
+		village.area.begin_combat(bodies[0])
 	if previous != null:
 		previous.area.bullets.queue_free()
 
@@ -1030,7 +1070,15 @@ func _leave_village() -> void:
 		_activate_village_from(village.area, VILLAGE.new(), VILLAGE.ENTRY)
 		return
 	if village is LordGate:
-		if not (village as LordGate).can_enter_interior(bodies[0]):
+		var gate := village as LordGate
+		if gate.hall:
+			_activate_village_from(gate.area, LORD_DUEL.new(), Vector2.ZERO)
+			return
+		if gate.inside:
+			if bodies[0].distance_squared_to(gate.exit_point) <= VILLAGE.REACH ** 2:
+				_activate_village_from(gate.area, LordGate.new(true, true), LordGate.HALL_START)
+			return
+		if not gate.can_enter_interior(bodies[0]):
 			return
 		_activate_village_from(village.area, LordGate.new(true), LordGate.INTERIOR_START)
 		return
@@ -1131,11 +1179,11 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
+	map.background_obstacles.reset_reveal()
 	_stop_work_audio()
 	_forest_scenery.visible = forest_start
 	_cancel_focus()
 	lightning_aiming = false
-	resurrection_aiming = false
 	pending_path.clear()
 	# Player deadlines travel with the player. Each battlefield keeps its own frozen clock.
 	var shift := map.barriers.clock - barriers.clock
@@ -1186,7 +1234,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	combat_fx.reset(inside_point)
 	player_pose.settle(facing)
 	damage_numbers.clear()
-	battle.collect_bodies(inside_point, field_boss)
+	battle.collect_bodies(inside_point, field_boss, map.player_projectile_radius())
 	_blink_camera_elapsed = BLINK_CAMERA_TIME
 	_blink_camera_offset = Vector2.ZERO
 	_set_camera_limits(battle.field)
@@ -1198,7 +1246,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 			camera.zoom = Vector2.ONE
 			_zoom_target = 1.0
 			_zoom_elapsed = CAMERA_ZOOM_TIME
-		camera.position = inside_point
+		camera.position = battle.field.get_center() if _village_active and village is LORD_DUEL else inside_point
 	camera.force_update_scroll()
 	_wait_for_attack_release = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
@@ -1209,6 +1257,22 @@ func _fresh_attempt(index: BattleStage.Stage, previous: BattleStage) -> BattleSt
 	replacement.deployment_ranks = previous.deployment_ranks
 	replacement.battle.deploy_survivors(replacement.deployed_roster, replacement.deployment_ranks)
 	return replacement
+
+func _restart_lord_duel() -> void:
+	var previous := village.area
+	var duel := LORD_DUEL.new()
+	duel.setup(_new_area())
+	duel.area.received_survivors = true
+	duel.area.deployed_roster = previous.deployed_roster
+	duel.area.deployment_ranks = previous.deployment_ranks
+	duel.area.battle.deploy_survivors(duel.area.deployed_roster, duel.area.deployment_ranks)
+	village = duel
+	_practice = true
+	player_hp = player_target.max_hp
+	_activate_area(duel.area, duel.entry_point, Vector2.UP)
+	barriers.mana[0] = 100.0
+	duel.area.begin_combat(bodies[0])
+	previous.bullets.queue_free()
 
 func _restart_current_map() -> void:
 	if not _can_restart_current_map():
@@ -1349,6 +1413,9 @@ func _advance_camera_zoom(delta: float) -> void:
 	camera.zoom = Vector2.ONE * lerpf(_zoom_origin, _zoom_target, blend)
 
 func _process(delta: float) -> void:
+	var active_stage := _entry_map()
+	if active_stage != null:
+		active_stage.background_obstacles.advance(bodies[0], delta)
 	if battle != null and not _compact_map_camera():
 		_advance_camera_zoom(delta)
 		_blink_camera_elapsed = minf(_blink_camera_elapsed + delta, BLINK_CAMERA_TIME)
@@ -1378,7 +1445,9 @@ func _process(delta: float) -> void:
 	if battle != null and not stress and get_window().has_focus() and Input.is_physical_key_pressed(KEY_ALT):
 		_inspected_target = _hovered_target(get_viewport().get_mouse_position(), Engine.get_physics_interpolation_fraction())
 	queue_redraw()
+	_refresh_lord_visual()
 	hud.queue_redraw()
+	skill_hud.queue_redraw()
 
 func _physics_process(delta: float) -> void:
 	if not _playing() or shop_open or upgrade_menu.visible:
@@ -1395,7 +1464,7 @@ func _physics_process(delta: float) -> void:
 		pending_path.clear()
 	var bounds := _wall_bounds()
 	var movement := _move_direction()
-	var dash_time := _move_player(movement, delta, bounds)
+	var dash_time := _move_player(movement, delta, bounds, _precision_flight())
 	_check_entry_boundary()
 	var aiming := _attack_requested()
 	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
@@ -1416,6 +1485,7 @@ func _physics_process(delta: float) -> void:
 		_advance_battle(delta)
 	else:
 		_update_boss(delta)
+		bullets.player_dash_time = dash.protected_time
 		var hits := bullets.advance(delta, barriers, bodies, false)
 		_hurt_player(hits.x)
 		var before := boss_hp
@@ -1425,6 +1495,7 @@ func _physics_process(delta: float) -> void:
 		_show_player_hit(-1, bodies[1], BODY_RADIUS, loss)
 	if not stress:
 		_play_impact_feedback()
+	dash.finish_tick()
 	if not _playing():
 		_cancel_focus()
 		if battle != null and not stress:
@@ -1447,10 +1518,11 @@ func _advance_tactics(delta: float) -> void:
 	tactics.advance(clock, bodies[0], bullets)
 	var area_damage := tactics.player_damage
 	tactics.collect(bodies[0])
+	bullets.player_dash_time = dash.protected_time
 	bullets.advance(delta, barriers, tactics.positions, false, tactics.units, TacticalTrial.FIELD.grow(120), TacticalTrial.FIELD)
 	tactics.apply_hits(bullets.damage_by_body, clock, bullets.player_damage_by_body, _show_player_hit)
 	_hurt_player(tactics.player_damage)
-	if area_damage > 0.0:
+	if area_damage > 0.0 and dash.protected_time <= 0.0:
 		var kind := CombatEffects.SHIELD if _blocked_player_hit else CombatEffects.PLAYER
 		combat_fx.emit_impact(bodies[0], tactics.hurt_direction, kind, CombatEffects.now())
 		if not _blocked_player_hit:
@@ -1459,6 +1531,7 @@ func _advance_tactics(delta: float) -> void:
 func _advance_counter(delta: float) -> void:
 	encounter.advance(delta, barriers.clock, bodies[0], bullets)
 	encounter.collect(bodies[0])
+	bullets.player_dash_time = dash.protected_time
 	var damage := bullets.advance(delta, barriers, encounter.positions, false, encounter.units)
 	_hurt_player(damage.x)
 	encounter.apply_hits(bullets.damage_by_body, barriers.clock, bullets.player_damage_by_body, _show_player_hit)
@@ -1468,6 +1541,8 @@ func _advance_counter(delta: float) -> void:
 func _play_impact_feedback() -> void:
 	var time := CombatEffects.now()
 	var ordinary := false
+	var player_hit := false
+	var personal_shield := false
 	var heavy := false
 	var shielded := false
 	var hurt := false
@@ -1477,11 +1552,14 @@ func _play_impact_feedback() -> void:
 		var kind := int(bullets.impacts[index + 4])
 		var body := int(bullets.impacts[index + 5])
 		if kind == CombatEffects.WALL and battle != null and battle.cover != null and battle.cover.is_terrain_contact(point):
-			ordinary = combat_fx.emit_terrain_impact(point, axis, time) or ordinary
+			combat_fx.emit_terrain_impact(point, axis, time)
 			continue
 		if kind == CombatEffects.PLAYER_SHIELD:
-			player_shield.record_impact(axis, time)
-			shielded = combat_fx.emit_impact(point, axis, CombatEffects.GUARD, time) or shielded
+			if body == CombatEffects.SHIELD_INTERIOR_CONTACT:
+				player_shield.record_purge(point, axis, time)
+			else:
+				player_shield.record_impact(axis, time)
+			personal_shield = combat_fx.emit_impact(point, axis, CombatEffects.GUARD, time) or personal_shield
 			continue
 		if kind == BattleSpells.LIGHTNING_IMPACT:
 			spells.lightning_fx.impact(point, axis, barriers.clock)
@@ -1494,6 +1572,7 @@ func _play_impact_feedback() -> void:
 					battle.hit_lightning(body, barriers.clock)
 			combat_fx.emit_impact(point, axis, CombatEffects.GUARD, time)
 			continue
+		var target_team := -1
 		if kind == CombatEffects.PLAYER and _blocked_player_hit:
 			kind = CombatEffects.SHIELD
 		if encounter != null and (kind == CombatEffects.BODY or kind == CombatEffects.COUNTER):
@@ -1502,8 +1581,12 @@ func _play_impact_feedback() -> void:
 				kind = CombatEffects.ALLY
 				hurt = hurt or time - encounter.artillery_hit_at < 0.08
 		elif battle != null and body > 0:
-			var team := battle.note_projectile_hit(body, axis, kind == CombatEffects.SHIELD or kind == BattleWeapons.PLAYER_BOLT_GUARDED, time)
-			if team == 0 and kind == CombatEffects.BODY:
+			target_team = battle.note_projectile_hit(body, axis, kind == CombatEffects.SHIELD or kind == BattleWeapons.PLAYER_BOLT_GUARDED, time)
+			if body == battle.boss_body and field_boss != null:
+				target_team = field_boss.team
+			elif body < battle.collision_units.size():
+				target_team = int(battle.collision_units[body].x)
+			if target_team == 0 and kind == CombatEffects.BODY:
 				kind = CombatEffects.ALLY
 		var emitted: bool
 		if weapons.beam.impact_fx.has(index):
@@ -1517,9 +1600,16 @@ func _play_impact_feedback() -> void:
 		else:
 			emitted = combat_fx.emit_impact(point, axis, kind, time)
 		if emitted:
-			ordinary = ordinary or kind == CombatEffects.BODY or kind == BattleWeapons.PLAYER_BOLT_HIT
-			heavy = heavy or kind == CombatEffects.COUNTER
-			shielded = shielded or kind == CombatEffects.SHIELD or kind == CombatEffects.WALL or kind == BattleWeapons.PLAYER_BOLT_GUARDED
+			var owned_hit := kind == BattleWeapons.PLAYER_BOLT_HIT or kind == BattleWeapons.PLAYER_BOLT_GUARDED or weapons.beam.impact_fx.has(index)
+			if body > 0 and body < bullets.player_damage_by_body.size():
+				owned_hit = owned_hit or bullets.player_damage_by_body[body] > 0.0
+			if target_team != 0:
+				player_hit = player_hit or (owned_hit and body > 0)
+				ordinary = ordinary or (not owned_hit and kind == CombatEffects.BODY)
+				heavy = heavy or kind == CombatEffects.COUNTER
+			# Soldier guards are not the player's barrier. Keep their sparks, not their sound.
+			shielded = shielded or (kind == CombatEffects.WALL and body < 0)
+			personal_shield = personal_shield or (kind == CombatEffects.SHIELD and body == 0)
 			hurt = hurt or kind == CombatEffects.PLAYER
 	if battle != null:
 		for impact in battle.charge_impacts:
@@ -1528,21 +1618,24 @@ func _play_impact_feedback() -> void:
 			var impact: Vector4 = battle.melee_impacts[index]
 			var blocked: bool = battle.melee_blocks[index] != 0
 			combat_fx.emit_melee_impact(Vector2(impact.x, impact.y), Vector2(impact.z, impact.w), blocked, time)
-			shielded = shielded or blocked
 			ordinary = ordinary or not blocked
-		if battle.charge_damage > 0.0:
+		if battle.charge_damage > 0.0 and dash.protected_time <= 0.0:
 			var kind := CombatEffects.SHIELD if _blocked_player_hit else CombatEffects.PLAYER
 			combat_fx.emit_impact(bodies[0], battle.charge_direction, kind, time)
-			shielded = shielded or _blocked_player_hit
+			personal_shield = personal_shield or _blocked_player_hit
 			hurt = hurt or not _blocked_player_hit
 	if hurt:
 		counter_feedback.hurt()
 	if shielded:
 		counter_feedback.shield()
+	if personal_shield:
+		counter_feedback.personal_shield()
 	if heavy:
 		counter_feedback.impact()
-	elif ordinary:
+	elif player_hit:
 		counter_feedback.light()
+	elif ordinary and not hurt and not shielded and not personal_shield:
+		counter_feedback.ambient()
 
 func _stop_work_audio() -> void:
 	for child in get_children():
@@ -1572,6 +1665,7 @@ func _play_work_sounds() -> void:
 		sound.play()
 
 func _advance_battle(delta: float) -> void:
+	_advance_resurrection_queue()
 	_check_entry_boundary()
 	if _entry_preparing():
 		battle.advance_preparation(delta, bodies[0], player_target, not _village_active)
@@ -1583,11 +1677,13 @@ func _advance_battle(delta: float) -> void:
 		elif _village_active:
 			village.advance_preparation(delta, bodies[0])
 		_play_work_sounds()
-		battle.collect_bodies(bodies[0])
+		battle.collect_bodies(bodies[0], null, _player_projectile_radius())
 		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
 		return
 	var map := _active_map()
 	var lord_gate := village as LordGate if _village_active else null
+	if map != null and map.combat_started and not map.cleared:
+		map.deployment.advance(battle, bodies[0], battle.clock + delta)
 	if lord_gate != null:
 		lord_gate.advance(bodies[0], delta)
 	var victory := not stress and (battle.victory_started
@@ -1599,7 +1695,7 @@ func _advance_battle(delta: float) -> void:
 		battle.melee_impacts.clear()
 		battle.melee_blocks.clear()
 		battle.charge_damage = 0.0
-		battle.collect_bodies(bodies[0])
+		battle.collect_bodies(bodies[0], null, _player_projectile_radius())
 		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
 		return
 	if not stress and unlocks.aura >= 0:
@@ -1610,6 +1706,8 @@ func _advance_battle(delta: float) -> void:
 		battle.apply_aura(unlocks.aura, bodies[0], delta, pulse)
 	var live_boss := field_boss if field_boss != null and field_boss.hp > 0.0 else null
 	if live_boss != null:
+		if live_boss is LORD_DUEL.LordMage:
+			live_boss.legion = battle
 		var front := battle.front_position(live_boss.position, bodies[0])
 		var fire_line := battle.front_position(live_boss.position, bodies[0], true)
 		var boss_taunted := spells.taunts(live_boss.position)
@@ -1620,23 +1718,36 @@ func _advance_battle(delta: float) -> void:
 			battle.rally_count > 0, boss_taunted, battle.cover, battle.field)
 	battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
 	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
+	if live_boss is LORD_DUEL.LordMage:
+		traveler_damage += live_boss.beam_damage + live_boss.pattern_damage
 	if _village_active and lord_gate == null:
 		traveler_damage += village.advance(bodies[0], delta)
 	if forest_start:
 		_chopping_tree.rotation = forest.tree_sway(battle.clock)
-	battle.collect_bodies(bodies[0], live_boss)
+	battle.collect_bodies(bodies[0], live_boss, _player_projectile_radius())
 	battle.apply_charge(live_boss, bodies[0])
 	if stress:
 		_stress_volley()
 	_advance_battle_weapons(delta, not stress and _attack_requested(), get_global_mouse_position(), live_boss, traveler_damage, peaceful)
+	if not stress:
+		for order in battle.knights:
+			var knight_unit: BattalionBattle.Soldier = order.soldiers[0]
+			if knight_unit.iron_will_sound_pending:
+				knight_unit.iron_will_sound_pending = false
+				if camera.get_screen_center_position().distance_squared_to(knight_unit.position) < 1000.0 ** 2:
+					counter_feedback.iron_will()
 	if stress:
 		return
 	if forest_start:
 		return
 	if _village_active:
-		if battle.counts.y > 0:
+		if village is LORD_DUEL and field_boss != null and field_boss.hp <= 0.0 and not map.cleared and player_hp > 0.0:
+			map.cleared = true
+			map.cleared_at = barriers.clock
+			bullets.clear()
+		elif battle.counts.y > 0:
 			battle.xp += delta * 0.45
-		elif lord_gate != null and not map.cleared and lord_gate.pending_deployment() == 0 and player_hp > 0.0:
+		elif lord_gate != null and not map.cleared and map.deployment.pending() == 0 and not battle.resurrection_queue.running() and player_hp > 0.0:
 			map.cleared = true
 			map.cleared_at = barriers.clock
 			_finish_cleared_battle(map, Vector2.RIGHT, LordGate.GATHER_COLUMNS)
@@ -1647,7 +1758,7 @@ func _advance_battle(delta: float) -> void:
 	if player_hp <= 0.0:
 		return
 	if stage == BattleStage.Stage.MAP_A or field_boss != null:
-		if battle.counts.y == 0 and (field_boss == null or field_boss.hp <= 0.0):
+		if battle.counts.y == 0 and (field_boss == null or field_boss.hp <= 0.0) and map.deployment.pending() == 0 and not battle.resurrection_queue.running():
 			_clear_current_map()
 	elif battle.counts.y == 0 or battle.combat_elapsed() + FieldBoss.WARNING_TIME >= BattalionBattle.DURATION:
 		field_boss = FieldBoss.new(BattleStage.MAP_B_BOSS_ENTRY, minf(battle.preparation_time + BattalionBattle.DURATION, barriers.clock + FieldBoss.WARNING_TIME))
@@ -1666,6 +1777,7 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		weapons.volley.cancel_pending()
 	if was_preparing and not _entry_preparing():
 		peaceful = false
+	bullets.player_dash_time = dash.protected_time
 	var hits := bullets.advance(delta, barriers, battle.collision_positions, stress, battle.collision_units, battle.field.grow(180), _view_bounds(), battle.collision_radii, player_shield, old_player, _retarget_arcane_bolts, battle.collision_ids, battle.collision_defensive_contributions)
 	if stress:
 		return
@@ -1707,6 +1819,15 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		return
 	_hurt_player(hits.x + battle.charge_damage + traveler_damage)
 	_player_damaged_targets.clear()
+	if live_boss is LORD_DUEL.LordMage:
+		for i in battle._body_owners.size():
+			var soldier: BattalionBattle.Soldier = battle._body_owners[i]
+			if soldier.team != 0:
+				continue
+			var extra: float = live_boss.pattern_field.damage_at(soldier.position,soldier.hit_radius)
+			if barriers.clock < live_boss.beam_until:
+				extra += live_boss.beam_damage_at(soldier.position,soldier.hit_radius,delta)
+			bullets.damage_by_body[i+1] += extra
 	battle.apply_damage(bullets.damage_by_body, bullets.absorbed, bodies[0], bullets.player_damage_by_body, _show_player_hit)
 	if barriers.clock >= field_next_counter:
 		for wall in barriers.walls:
@@ -1744,18 +1865,30 @@ func _record_final_beam_finishes() -> void:
 		var axis := Vector2(bullets.impacts[index + 2], bullets.impacts[index + 3])
 		combat_fx.emit_final_beam_finish(id, surface, axis, signed_rank < 0, time)
 
-func _move_player(movement: Vector2, delta: float, bounds: Rect2) -> float:
+func _bullet_hell_mode() -> bool:
+	var map := _entry_map()
+	return map != null and map.combat_mode == BattleStage.CombatMode.BULLET_HELL
+
+func _player_projectile_radius() -> float:
+	var map := _entry_map()
+	return map.player_projectile_radius() if map != null else BODY_RADIUS
+
+func _precision_flight() -> bool:
+	return _bullet_hell_mode() and get_window().has_focus() and Input.is_physical_key_pressed(KEY_CTRL)
+
+func _move_player(movement: Vector2, delta: float, bounds: Rect2, precision := false) -> float:
+	var speed := BattleStage.BULLET_HELL_FOCUS_SPEED if precision and _bullet_hell_mode() else FLIGHT_SPEED
 	var dash_time := dash.consume(delta)
 	var normal_time := delta - dash_time
 	var destination := bodies[0]
 	if dash_time > 0.0:
 		destination += dash.direction * FlightDash.SPEED * dash_time
-		player_velocity = dash.direction * (FlightDash.SPEED if dash.remaining > 0.0 else FLIGHT_SPEED)
-	if responsive_flight and dash.remaining <= 0.0:
-		player_velocity = movement * FLIGHT_SPEED
+		player_velocity = dash.direction * (FlightDash.SPEED if dash.remaining > 0.0 else speed)
+	if (responsive_flight or (precision and _bullet_hell_mode())) and dash.remaining <= 0.0:
+		player_velocity = movement * speed
 	elif normal_time > 0.0:
 		var acceleration := FLIGHT_BRAKING if movement == Vector2.ZERO else FLIGHT_ACCELERATION
-		player_velocity = player_velocity.move_toward(movement * FLIGHT_SPEED, acceleration * normal_time)
+		player_velocity = player_velocity.move_toward(movement * speed, acceleration * normal_time)
 	destination += player_velocity * normal_time
 	if (forest_start or _village_active):
 		var origin := bodies[0]
@@ -1766,7 +1899,9 @@ func _move_player(movement: Vector2, delta: float, bounds: Rect2) -> float:
 			var proposed := result + step
 			result = battle.cover.outside_ruins(proposed, result)
 			if dash_time > 0.0 and not result.is_equal_approx(proposed):
+				var travelled := minf(dash_time,origin.distance_to(result)/FlightDash.SPEED)
 				dash.cancel()
+				dash.protected_time = travelled
 				break
 		var correction := result - destination
 		if correction.length_squared() > 0.01:
@@ -1826,7 +1961,7 @@ func _advance_arcane_attack(requested: bool, target: Vector2) -> void:
 		volley.reserve_regular(clock, fire_at, weapons.volley_radius(), rng, windup)
 		if volley.auto_tracking and volley.beam_rank > 0 and not was_reserved and volley.regular_at != INF:
 			var locked := _pick_arcane_lock(target)
-			_arcane_charge_aim = locked.position if locked != null else Vector2.INF
+			_arcane_charge_aim = locked.attack_center() if locked != null else Vector2.INF
 	elif volley.beam_rank == 0:
 		volley.cancel_regular()
 	if clock + ArcaneVolley.TIME_EPSILON >= volley.regular_at:
@@ -1843,13 +1978,13 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 		locked = _pick_arcane_lock(target)
 		_arcane_lock_target = locked
 		_arcane_lock_until = barriers.clock + 0.18
-		_arcane_charge_aim = locked.position if locked != null else Vector2.INF
-	var aim := locked.position if locked != null else target
+		_arcane_charge_aim = locked.attack_center() if locked != null else Vector2.INF
+	var aim := locked.attack_center() if locked != null else target
 	if battle != null and not portals.is_empty():
 		battle.rear_safety.note_player_attack(bodies[0], aim, battle.clock)
 	match volley.projectile_type():
 		ArcaneVolley.Projectile.BEAM:
-			weapons.beam.fire(volley.beam_rank, bodies[0], aim, portals, barriers.clock, BattleWeapons.VOLLEY_REACH, PackedVector2Array(), volley.ricochet)
+			weapons.beam.fire(volley.beam_rank, bodies[0], aim, portals, barriers.clock, BattleWeapons.volley_map_reach(battle.field), PackedVector2Array(), volley.ricochet)
 		ArcaneVolley.Projectile.SHELL:
 			for origin in portals:
 				_launch_arcane_shell(origin, aim, locked)
@@ -1857,38 +1992,49 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 			for origin in portals:
 				_launch_arcane_bolt(origin, aim, locked)
 
+func _arcane_lock_candidates() -> Array[CombatTarget]:
+	var candidates: Array[CombatTarget] = []
+	if battle == null:
+		return candidates
+	if _bullet_hell_mode():
+		if field_boss != null and field_boss.can_be_targeted_by(0):
+			candidates.append(field_boss)
+		return candidates
+	var visible := _view_bounds()
+	for candidate in battle.living_targets(1):
+		if visible.has_point(candidate.position) and bodies[0].distance_squared_to(candidate.position) <= BattleWeapons.VOLLEY_REACH ** 2:
+			candidates.append(candidate)
+	return candidates
+
 func _pick_arcane_lock(cursor: Vector2) -> CombatTarget:
-	return ArcaneTargeting.pick(cursor, battle.living_targets(1), bodies[0], BattleWeapons.VOLLEY_REACH, true)
+	return ArcaneTargeting.pick(cursor, _arcane_lock_candidates())
 
 func _retarget_arcane_bolts(requests: Dictionary) -> Dictionary:
 	var replacements := {}
-	var targets := battle.living_targets(1)
+	var targets := _arcane_lock_candidates()
 	for serial in requests:
 		var payload: Variant = requests[serial]
 		var flight: Vector4 = payload[0] if payload is Array else payload
 		var origin := Vector2(flight.x, flight.y)
+		var remaining := flight.z * maxf(0.0, flight.w)
+		var selected: CombatTarget
 		if payload is Array:
 			var circle: Vector3 = payload[1]
-			var selected := ArcaneTargeting.pick(origin, targets, Vector2(circle.x, circle.y), circle.z,
-				true, flight.z * maxf(0.0, flight.w))
-			if selected != null:
-				replacements[serial] = [selected, flight.w]
+			selected = ArcaneTargeting.pick(origin, targets, Vector2(circle.x, circle.y), circle.z, true, remaining)
 		else:
-			var selected := ArcaneTargeting.pick(origin, targets)
-			if selected != null:
-				var lifetime := ArcaneTargeting.guided_lifetime(origin, selected.position, flight.z, battle.field)
-				replacements[serial] = [selected, lifetime]
+			selected = ArcaneTargeting.pick(origin, targets, Vector2.ZERO, INF, false, remaining)
+		if selected != null:
+			replacements[serial] = [selected, flight.w]
 	return replacements
 
 func _launch_arcane_shell(origin: Vector2, target: Vector2, tracked: CombatTarget) -> void:
 	var axis := ArcaneVolley.axis(origin, target)
 	var clock := barriers.clock
 	var rank := weapons.volley.shell_rank
-	var life := ArcaneVolley.distance_to_range(bodies[0], origin, axis, BattleWeapons.VOLLEY_REACH) / ArcaneShell.SPEED
+	var life := BattleWeapons.volley_lifetime(battle.field, ArcaneShell.SPEED, tracked != null)
 	var power: float = ArcaneShell.DIRECT[rank] * player_support.attack_multiplier(clock)
 	var kind := ArcaneShell.CHAIN_KIND if weapons.volley.ricochet else ArcaneShell.FIRST_KIND
-	ArcaneShell.spawn(bullets, rank, origin, axis, power, life, kind, clock, tracked, 0, ArcaneShell.SPEED,
-		ArcaneVolley.range_circle(bodies[0], BattleWeapons.VOLLEY_REACH))
+	ArcaneShell.spawn(bullets, rank, origin, axis, power, life, kind, clock, tracked, 0, ArcaneShell.SPEED)
 	battle.wards.track_projectile(0, origin, axis * ArcaneShell.SPEED, power, life, clock)
 	arcane_fx.fire(origin, axis, clock)
 	combat_fx.emit_volley_muzzle(origin, axis, CombatEffects.now())
@@ -1897,15 +2043,14 @@ func _launch_arcane_bolt(origin: Vector2, target: Vector2, tracked: CombatTarget
 	var direction := ArcaneVolley.axis(origin, target)
 	var speed := weapons.volley_speed()
 	var clock := barriers.clock
-	var lifetime := BattleWeapons.volley_lifetime(bodies[0], origin, direction, speed)
+	var lifetime := BattleWeapons.volley_lifetime(battle.field, speed, tracked != null)
 	var velocity := direction * speed
 	var power := BattleWeapons.VOLLEY_BOLT_DAMAGE * player_support.attack_multiplier(clock)
 	var kind := BattleWeapons.CHAIN_SOURCE_BOLT if weapons.volley.ricochet else BattleWeapons.PLAYER_BOLT
-	var range_circle := ArcaneVolley.range_circle(bodies[0], BattleWeapons.VOLLEY_REACH)
 	if tracked == null:
-		bullets.spawn(origin, velocity, 0, power, lifetime, kind, true, range_circle)
+		bullets.spawn(origin, velocity, 0, power, lifetime, kind, true)
 	else:
-		bullets.spawn_guided(origin, velocity, 0, power, lifetime, kind, tracked, clock, true, 0, true, range_circle)
+		bullets.spawn_guided(origin, velocity, 0, power, lifetime, kind, tracked, clock, true, 0, true)
 	battle.wards.track_projectile(0, origin, velocity, power, lifetime, clock)
 	arcane_fx.fire(origin, direction, clock)
 	combat_fx.emit_volley_muzzle(origin, direction, CombatEffects.now())
@@ -1918,7 +2063,7 @@ func _advance_constellation(target: Vector2) -> void:
 	var forward := ArcaneVolley.axis(bodies[0], target)
 	if was_empty and volley.auto_tracking and volley.beam_rank > 0:
 		var locked := _pick_arcane_lock(target)
-		_arcane_charge_aim = locked.position if locked != null else Vector2.INF
+		_arcane_charge_aim = locked.attack_center() if locked != null else Vector2.INF
 	while not volley.pending.is_empty() and volley.pending[0].fire_at <= clock:
 		var portal: ArcaneVolley.Portal = volley.pending.pop_front()
 		var position := bodies[0] + ArcaneVolley.world_offset(forward, portal.offset)
@@ -1957,7 +2102,8 @@ func _stress_volley() -> void:
 func _draw_field() -> void:
 	if _village_active:
 		village.draw_ground(self)
-		if village is LordGate:
+
+		if village is LordGate or village is LORD_DUEL:
 			return
 		var ready := village.ready_to_leave()
 		PassageView.draw_exit(self, _font, village.exit_point, village.map_field.end.x, ready, bodies[0].distance_squared_to(village.exit_point) <= VILLAGE.REACH ** 2, village.exit_label, "적 전멸 및 소생 완료 후 열림")
@@ -1965,6 +2111,9 @@ func _draw_field() -> void:
 	if forest_start:
 		forest.draw_arrival(self, barriers.clock)
 		PassageView.draw_exit(self, _font, VILLAGE.FOREST_GATE, FOREST.FIELD.end.x, forest.recruited, bodies[0].distance_squared_to(VILLAGE.FOREST_GATE) <= VILLAGE.REACH ** 2, "[G] 마을 입구로 이동", "해골을 소생시키면 열림")
+		return
+	var active_stage := _entry_map()
+	if active_stage != null and active_stage.background_obstacles.draw_floor(self):
 		return
 	if encounter != null or tactics != null:
 		draw_rect(get_viewport_rect(), Color("#101624"))
@@ -2055,12 +2204,43 @@ func _draw_navigation_debug(soldier: BattalionBattle.Soldier, center: Vector2) -
 		label += " %.2fs" % (clock - travel.progress_at)
 	draw_string(_font, center + Vector2(22.0, -23.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, route_color)
 
+var _lord_visual: Node2D
+const ConvergenceWarning = preload("res://battlefield/encounters/convergence_warning.gd")
+var _convergence_warning: ConvergenceWarning
+
+func _draw_lord_visual() -> void:
+	if field_boss is LORD_DUEL.LordMage:
+		var point := field_boss.previous.lerp(field_boss.position, _render_fraction())
+		field_boss.draw_lord(_lord_visual, point, barriers.clock)
+		var hover := get_global_mouse_position().distance_to(point + field_boss.BODY_OFFSET) <= field_boss.attack_radius() + 4.0
+		field_boss.draw_attack_marker(_lord_visual, point, show_battle_debug or hover or (_arcane_lock_target == field_boss and barriers.clock < _arcane_lock_until))
+
+func _refresh_lord_visual() -> void:
+	if _lord_visual == null:
+		_lord_visual = Node2D.new()
+		_lord_visual.name = "LordVisual"
+		_lord_visual.z_index = 2
+		add_child(_lord_visual)
+		_lord_visual.draw.connect(_draw_lord_visual)
+		_convergence_warning = ConvergenceWarning.new()
+		_convergence_warning.name = "ConvergenceWarnings"
+		_lord_visual.add_child(_convergence_warning)
+	_lord_visual.visible = field_boss is LORD_DUEL.LordMage
+	if _lord_visual.visible:
+		_lord_visual.queue_redraw()
+		_convergence_warning.sync(field_boss.get_instance_id(),field_boss.convergence_queue,barriers.clock)
+	else:
+		_convergence_warning.clear()
+
 func _draw() -> void:
 	spells.resurrection_fx.begin_draw()
 	var fraction := _render_fraction()
 	var player := old_player.lerp(bodies[0], fraction)
 	_draw_field()
 	_draw_entry_boundary(player)
+	var deployment_map := _entry_map()
+	if deployment_map != null:
+		deployment_map.deployment.draw(self, battle.clock, _view_bounds())
 	for wall in barriers.walls:
 		if wall.terrain and not forest_start and not _village_active:
 			_draw_wall(wall)
@@ -2094,6 +2274,9 @@ func _draw() -> void:
 		draw_circle(boss, BODY_RADIUS, ENEMY_COLOR, true, -1.0, true)
 	combat_fx.draw_trail(self, player, player_velocity.length(), PLAYER_COLOR)
 	dash.draw(self, barriers.clock)
+	if dash.remaining > 0.0:
+		draw_circle(player, 32.0, Color("#a2f3ff",0.13),true,-1,true)
+		draw_arc(player, 30.0,0.0,TAU,32,Color("#c5f8ff",0.85),2.0,true)
 	player_pose.draw_dash_echoes(self, player, dash, barriers.clock)
 	if not (forest_start or _village_active):
 		_draw_player(player)
@@ -2116,8 +2299,8 @@ func _draw() -> void:
 		arcane_fx.draw(self, barriers.clock, arcane_view, player, get_global_mouse_position(), weapons.volley, Vector2.ONE, _arcane_charge_aim)
 		if weapons.selected == BattleWeapons.Weapon.VOLLEY and _arcane_lock_target != null and _arcane_lock_target.can_be_targeted_by(0):
 			var lock_fade := clampf((_arcane_lock_until - barriers.clock) / 0.10, 0.0, 1.0)
-			if lock_fade > 0.0 and arcane_view.has_point(_arcane_lock_target.position):
-				ArcaneVolleyFx.draw_tracking_mark(self, _arcane_lock_target.position, _arcane_lock_target.hit_radius + 8.0, lock_fade)
+			if lock_fade > 0.0 and arcane_view.has_point(_arcane_lock_target.attack_center()):
+				ArcaneVolleyFx.draw_tracking_mark(self, _arcane_lock_target.attack_center(), _arcane_lock_target.attack_radius() + 8.0, lock_fade)
 	for circle in circles:
 		var origin := Vector2(circle.x, circle.y)
 		draw_arc(origin, 17, 0, TAU, 20, PLAYER_COLOR, 2.0, true)
@@ -2140,6 +2323,9 @@ func _draw() -> void:
 			draw_polyline(stroke.points, color, 4.0, true)
 		draw_circle(stroke.points[0], 5.0, color)
 		draw_string(_font, stroke.points[-1] + Vector2(15, -12), "%.0f MP / %s HP" % [barriers.cost(stroke.length), CombatHealthView.format_amount(barriers.health(stroke.length))], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, color)
+	var active_stage := _entry_map()
+	if active_stage != null:
+		active_stage.background_obstacles.draw_foreground(self, _view_bounds(), show_battle_debug)
 
 func _draw_support_casts() -> void:
 	for skill in support_cast_at.size():
@@ -2312,20 +2498,13 @@ func _draw_wall_breaks(view: Rect2) -> void:
 func _draw_graves() -> void:
 	if stress or battle.resurrection_sealed:
 		return
-	var cursor := get_global_mouse_position()
-	var selected: Dictionary[BattalionBattle.Soldier, Vector2] = {}
-	if resurrection_aiming:
-		selected = _resurrection_plan(cursor)
 	var view := _view_bounds().grow(30.0)
 	for squad in battle.squads:
 		if squad.team != 0:
 			continue
 		for soldier in squad.soldiers:
 			if view.has_point(soldier.position) and battle.has_grave(soldier):
-				SkeletonPose.draw_grave(self, soldier.position, selected.has(soldier))
-	if resurrection_aiming:
-		var valid := BattleSpells.valid_area_target(bodies[0], cursor, _wall_bounds(), BattleSpells.REVIVE_REACH)
-		ResurrectionFx.draw_reticle(self, _font, cursor, selected.size(), valid)
+				SkeletonPose.draw_grave(self, soldier.position, false)
 
 func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	village.draw_graves(self)
@@ -2346,7 +2525,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 			slice_index += 1
 		var bounds := lord_gate.scenery_bounds(item) if lord_gate != null else VillageA.prop_rect(item)
 		if view.intersects(bounds):
-			var opacity := village.update_prop_alpha(item, frame.occluders, get_process_delta_time())
+			var opacity := village.update_prop_alpha(item, frame.occluders, get_process_delta_time(), player)
 			village.draw_prop(self, item, opacity)
 			battle.cover.draw_footprint(self, village.scenery_footprint(item), player, show_battle_debug, village.prop_occludes(item, player))
 		else:
@@ -2366,14 +2545,20 @@ func _scenery_actor_points(player: Vector2, fraction: float) -> PackedVector2Arr
 	return _collect_troop_draw_slices(fraction, [], player).occluders
 
 func _draw_forest_actors(fraction: float, player: Vector2) -> void:
-	var frame := _collect_troop_draw_slices(fraction, [FOREST.TREE_DEPTH, FOREST.CART_DEPTH], player)
-	_draw_forest_slice(frame.slices[0], fraction, player, -INF, FOREST.TREE_DEPTH, 0)
-	_draw_forest_prop(_chopping_tree, frame.occluders, FOREST.TREE_DEPTH)
-	battle.cover.draw_footprint(self, battle.cover.solid_footprints[1], player, show_battle_debug, float(_forest_prop_alpha.get(_chopping_tree, 1.0)) < 0.95)
-	_draw_forest_slice(frame.slices[1], fraction, player, FOREST.TREE_DEPTH, FOREST.CART_DEPTH, 1)
-	_draw_forest_prop(_trade_cart, frame.occluders, FOREST.CART_DEPTH)
-	battle.cover.draw_footprint(self, battle.cover.solid_footprints[0], player, show_battle_debug, float(_forest_prop_alpha.get(_trade_cart, 1.0)) < 0.95)
-	_draw_forest_slice(frame.slices[2], fraction, player, FOREST.CART_DEPTH, INF, 2)
+	# Fixed ordering by the bottom of each ground footprint, independent of sprite height.
+	var props: Array[Sprite2D] = [_forest_roots[1], _chopping_tree, _trade_cart, _wake_grave, _forest_roots[2], _forest_roots[0]]
+	var depths: Array[float] = [FOREST.ROOT_DEPTHS[1], FOREST.TREE_DEPTH, FOREST.CART_DEPTH, FOREST.GRAVE_DEPTH, FOREST.ROOT_DEPTHS[2], FOREST.ROOT_DEPTHS[0]]
+	var indices := [4, 1, 0, 2, 5, 3]
+	var frame := _collect_troop_draw_slices(fraction, depths, player)
+	var back := -INF
+	for i in props.size():
+		var depth := depths[i]
+		_draw_forest_slice(frame.slices[i], fraction, player, back, depth, i)
+		var footprint := battle.cover.solid_footprints[indices[i]]
+		_draw_forest_prop(props[i], frame.occluders, depth, player, footprint)
+		battle.cover.draw_footprint(self, footprint, player, show_battle_debug, float(_forest_prop_alpha.get(props[i], 1.0)) < 0.95)
+		back = depth
+	_draw_forest_slice(frame.slices[props.size()], fraction, player, back, INF, props.size())
 
 func _draw_forest_slice(troops: TroopDrawSlice, fraction: float, player: Vector2, back: float, front: float, layer: int) -> void:
 	forest.draw_party(self, battle.clock, fraction, back, front)
@@ -2394,17 +2579,26 @@ func _forest_prop_image(sprite: Sprite2D) -> Image:
 
 func _forest_prop_target_alpha(sprite: Sprite2D, actors: PackedVector2Array, depth: float) -> float:
 	var pixels := _forest_prop_image(sprite)
+	var transform := sprite.transform
+	if sprite.flip_h:
+		transform = transform.scaled_local(Vector2(-1, 1))
 	return OCCLUSION.target_alpha(actors, depth, sprite.get_rect(), pixels,
-		Rect2i(Vector2i.ZERO, pixels.get_size()), sprite.transform.affine_inverse())
+		Rect2i(Vector2i.ZERO, pixels.get_size()), transform.affine_inverse())
 
-func _draw_forest_prop(sprite: Sprite2D, actors: PackedVector2Array, depth: float) -> void:
+func _draw_forest_prop(sprite: Sprite2D, actors: PackedVector2Array, depth: float, player := Vector2.INF, footprint := PackedVector2Array()) -> void:
 	if not _view_bounds().grow(30.0).intersects(sprite.transform * sprite.get_rect()):
 		_forest_prop_alpha.erase(sprite)
 		return
 	var target := _forest_prop_target_alpha(sprite, actors, depth)
+	if player.is_finite() and not footprint.is_empty():
+		var distance := FormationCover.footprint_distance(player, footprint)
+		target = minf(target, lerpf(0.4, 1.0, smoothstep(19.0, 58.0, distance)))
 	var alpha := OCCLUSION.fade(float(_forest_prop_alpha.get(sprite, OCCLUSION.NORMAL_ALPHA)), target, get_process_delta_time())
 	_forest_prop_alpha[sprite] = alpha
-	draw_set_transform_matrix(sprite.transform)
+	var transform := sprite.transform
+	if sprite.flip_h:
+		transform = transform.scaled_local(Vector2(-1, 1))
+	draw_set_transform_matrix(transform)
 	draw_texture_rect(sprite.texture, sprite.get_rect(), false, Color(1.0, 1.0, 1.0, alpha))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
@@ -2640,6 +2834,8 @@ func _draw_player(center: Vector2) -> void:
 	var direction := combat_fx.player_hit_direction
 	var attack_pose := not shop_open and not upgrade_menu.visible and not pause_menu.visible and _playing() and _attack_requested()
 	player_pose.draw(self, center, barriers.clock, hit_fade, direction, attack_pose)
+	if spells != null:
+		spells.resurrection_fx.draw_notice(self, _font, center, barriers.clock)
 	if hit_fade > 0.0:
 		var tip := center + direction * 35.0
 		var side := direction.orthogonal() * 7.0
@@ -2673,12 +2869,18 @@ func _draw_hud() -> void:
 	var help := "WASD / Arrows   Move     LMB   Fire     RMB   Drag wall     R   Reset     F1   Duel     F2   Stress     F3   Battle     F4   Siege     F6   Tactics"
 	hud.draw_string(_font, Vector2(48, 111), help, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#a3bdd8"))
 
+func _draw_skill_hud() -> void:
+	if battle == null or stress or tactics != null:
+		return
+	var size := get_viewport_rect().size / BattleSkillBar.HUD_SCALE
+	var cursor := get_viewport().get_mouse_position() / BattleSkillBar.HUD_SCALE
+	var dash_seconds := maxf(0.0, dash.ready_at - barriers.clock)
+	_battle_skill_bar.draw(skill_hud, _font, size, cursor, weapons, spells, barriers, player_shield, _can_use_abilities(),
+		Vector2(player_hp, player_target.max_hp), dash_seconds, lightning_field_enabled, _resurrection_available())
+
 func _draw_campaign_hud() -> void:
 	var size := get_viewport_rect().size
 	var cursor := get_viewport().get_mouse_position()
-	var dash_seconds := maxf(0.0, dash.ready_at - barriers.clock)
-	_battle_skill_bar.draw(hud, _font, size, cursor, weapons, spells, barriers, player_shield, _can_use_abilities(),
-		Vector2(player_hp, player_target.max_hp), dash_seconds, lightning_field_enabled, _resurrection_available())
 	var stage_text := "숲길" if forest_start else "%d / 2   %s" % [stage + 1, BattleStage.TITLES[stage]]
 	if _village_active:
 		stage_text = village.map_title
@@ -2690,23 +2892,34 @@ func _draw_campaign_hud() -> void:
 		stage_text += "   PRACTICE"
 	_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN), stage_text, Color("#d6e2f6"))
 
-	var enemy_width := _hud_label_width("ENEMIES %d" % battle.counts.y)
-	_draw_hud_tag(Vector2(size.x - HUD_MARGIN - enemy_width, HUD_MARGIN), "ENEMIES %d" % battle.counts.y, BattalionBattle.ENEMY_COLOR)
-	var ally_label := "ALLIES %d" % battle.counts.x
-	var lord_gate := village as LordGate if _village_active else null
-	if lord_gate != null and lord_gate.pending_deployment() > 0:
-		ally_label = "출전 대기 %d" % lord_gate.pending_deployment()
-	_draw_hud_tag(Vector2(size.x - HUD_MARGIN - enemy_width - 8.0 - _hud_label_width(ally_label), HUD_MARGIN),
-		ally_label, BattalionBattle.ALLY_COLOR)
+	if not (_village_active and village is LORD_DUEL):
+		var enemy_width := _hud_label_width("ENEMIES %d" % battle.counts.y)
+		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - enemy_width, HUD_MARGIN), "ENEMIES %d" % battle.counts.y, BattalionBattle.ENEMY_COLOR)
+		var ally_label := "ALLIES %d" % battle.counts.x
+		var deployment_map := _entry_map()
+		if deployment_map != null and deployment_map.deployment.pending() > 0:
+			ally_label = "\ucd9c\uc804 \ub300\uae30 %d / %d" % [deployment_map.deployment.pending(), battle.counts.x]
+		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - enemy_width - 8.0 - _hud_label_width(ally_label), HUD_MARGIN),
+			ally_label, BattalionBattle.ALLY_COLOR)
 	var metrics := "%d FPS" % Engine.get_frames_per_second()
 	if show_battle_debug:
 		metrics += "  /  %d BULLETS" % bullets.count
-	_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(metrics), HUD_MARGIN + 42.0), metrics, Color("#c0cde0"))
+	_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(metrics), HUD_MARGIN + (0.0 if _village_active and village is LORD_DUEL else 42.0)), metrics, Color("#c0cde0"))
 	if show_battle_debug and (forest_start or _village_active):
 		var terrain_label := "오브젝트 충돌"
 		var clearance_label := "플레이어 이동 제한"
 		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(terrain_label), HUD_MARGIN + 84.0), terrain_label, Color("#ffb863"))
 		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(clearance_label), HUD_MARGIN + 126.0), clearance_label, Color("#66dbf2"))
+
+	if _bullet_hell_mode():
+		var point := get_global_transform_with_canvas() * old_player.lerp(bodies[0], _render_fraction())
+		var radius := BattleStage.BULLET_HELL_HIT_RADIUS * get_canvas_transform().get_scale().x
+		hud.draw_circle(point, radius + 2.5, Color("#24121b"), true, -1.0, true)
+		hud.draw_circle(point, radius + 1.2, Color("#ff4568"), true, -1.0, true)
+		hud.draw_circle(point, radius, Color.WHITE, true, -1.0, true)
+		if _precision_flight():
+			hud.draw_arc(point, radius + 6.0, 0.0, TAU, 24, Color("#ffa2b6"), 1.0, true)
+		_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN + 42.0), "CTRL: FOCUS  /  SHIFT: DASH", Color("#f5d1de"))
 
 	_draw_campaign_notice(size)
 	_draw_threats()
@@ -2725,6 +2938,12 @@ func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -
 	hud.draw_string(_font, origin + Vector2(14.0, 24.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(ink, opacity))
 
 func _campaign_notice() -> String:
+	if _village_active and village is LORD_DUEL:
+		if player_hp <= 0.0:
+			return "DEFEAT / R"
+		if field_boss != null and field_boss.hp <= 0.0:
+			return "VICTORY / R"
+		return ""
 	if _playing() and _entry_preparing():
 		if _entry_map().entry_edge_distance(bodies[0]) <= 20.0:
 			return "경계 이탈 시 전투 시작"
@@ -2782,15 +3001,25 @@ func _draw_campaign_notice(size: Vector2) -> void:
 			opacity = clampf((HUD_CLEAR_NOTICE_TIME - (barriers.clock - map.cleared_at)) / 0.35, 0.0, 1.0)
 		_draw_hud_tag(Vector2((size.x - _hud_label_width(label)) * 0.5, HUD_MARGIN), label, Color("#ffce84"), opacity)
 	elif field_boss != null and field_boss.active and field_boss.hp > 0.0:
-		var width := minf(size.x * 0.25, 440.0)
+		var width := minf(size.x * 0.48, 720.0) if field_boss is LORD_DUEL.LordMage else minf(size.x * 0.25, 440.0)
 		var origin := Vector2((size.x - width) * 0.5, HUD_MARGIN)
 		var panel := Rect2(origin, Vector2(width, 47.0))
 		var track := Rect2(origin + Vector2(12.0, 31.0), Vector2(width - 24.0, 6.0))
 		hud.draw_rect(panel, Color("#0b1120", 0.70))
-		hud.draw_string(_font, origin + Vector2(0.0, 24.0), "VANGUARD", HORIZONTAL_ALIGNMENT_CENTER, width, 19, Color("#ffe4b2"))
+		hud.draw_string(_font, origin + Vector2(0.0, 24.0), ("LORD MAGE P%d  /  %s  /  %.0f / %.0f" % [field_boss.phase, LORD_DUEL.LordMage.NAMES[field_boss.spell], field_boss.hp, field_boss.max_hp] if field_boss is LORD_DUEL.LordMage else "VANGUARD"), HORIZONTAL_ALIGNMENT_CENTER, width, 19, Color("#ffe4b2"))
 		hud.draw_rect(track, Color("#39334a"))
 		hud.draw_rect(Rect2(track.position, Vector2(track.size.x * clampf(field_boss.hp / field_boss.max_hp, 0.0, 1.0), track.size.y)),
 			BattalionBattle.ENEMY_COLOR)
+
+		if field_boss is LORD_DUEL.LordMage:
+			hud.draw_line(track.get_center()-Vector2(0,5),track.get_center()+Vector2(0,5),Color("#ffe8bf"),2.0)
+			var ink: Color = field_boss.spell_color()
+			var status: String = field_boss.defense_label()
+			if status.is_empty():
+				status = "CASTING" if field_boss.aiming else ("ATTACK" if field_boss.wave > 0 or barriers.clock < field_boss.beam_until else "RECOVERY")
+			hud.draw_string(_font,origin+Vector2(0,65),status,HORIZONTAL_ALIGNMENT_CENTER,width,15,ink)
+			if field_boss.aiming:
+				hud.draw_rect(Rect2(origin+Vector2(12,70),Vector2((width-24)*field_boss.cast_progress(barriers.clock),3)),ink)
 
 func _troop_at(cursor: Vector2, fraction: float) -> BattalionBattle.Soldier:
 	var selected: BattalionBattle.Soldier
@@ -2819,9 +3048,9 @@ func _hovered_target(cursor: Vector2, fraction: float) -> CombatTarget:
 	var world_cursor := get_canvas_transform().affine_inverse() * cursor
 	var soldier := _troop_at(world_cursor, fraction)
 	if field_boss != null and field_boss.active and field_boss.hp > 0.0:
-		var boss_position := field_boss.previous.lerp(field_boss.position, fraction)
+		var boss_position := field_boss.previous.lerp(field_boss.position, fraction) + field_boss.attack_center() - field_boss.position
 		var distance := world_cursor.distance_squared_to(boss_position)
-		if distance <= (field_boss.hit_radius + 4.0) ** 2 and (soldier == null or distance <= world_cursor.distance_squared_to(soldier.previous.lerp(soldier.position, fraction))):
+		if distance <= (field_boss.attack_radius() + 4.0) ** 2 and (soldier == null or distance <= world_cursor.distance_squared_to(soldier.previous.lerp(soldier.position, fraction))):
 			return field_boss
 	return soldier
 
@@ -2849,6 +3078,10 @@ func _draw_health_tooltip(cursor: Vector2, target: CombatTarget) -> void:
 
 func _troop_status_label(soldier: BattalionBattle.Soldier) -> String:
 	var role := battle.squads[soldier.squad_index].role
+	if role == BattalionBattle.Role.KNIGHT:
+		if soldier.iron_will_active(battle.clock):
+			return "Iron Will %.1fs" % maxf(0.0, soldier.iron_will_until - battle.clock)
+		return "Iron Will spent" if soldier.iron_will_used else "Iron Will ready"
 	if role == BattalionBattle.Role.SENTRY:
 		return "Rear Guard"
 	if role == BattalionBattle.Role.SHIELD and soldier.undead:

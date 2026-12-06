@@ -1,7 +1,7 @@
 class_name TroopPose
 extends RefCounted
 
-const MINIATURE_ATLAS := preload("res://art/troops/miniature_atlas.webp")
+const MINIATURE_ATLAS := preload("res://art/units/troops/miniature_atlas.webp")
 const MINIATURE_REGION := Vector2(112, 80)
 const BODY_SCALE := 1.25
 const MINIATURE_BODY := Rect2(-23 * BODY_SCALE, -20 * BODY_SCALE, 56 * BODY_SCALE, 40 * BODY_SCALE)
@@ -10,8 +10,8 @@ const ENEMY_FOOT_RING := Color("#e87984bf")
 const RING_FLATTEN := 0.49
 const ENEMY_RING_GAP := 0.23
 const STATUS_OFFSET := BarrierCastFx.TIMER_OFFSET - Vector2(0, 4)
-const SHIELD_ATLAS := preload("res://art/troops/shield_infantry_atlas.webp")
-const SKELETON_SHIELD_ATLAS := preload("res://art/troops/skeleton_shield_atlas.webp")
+const SHIELD_ATLAS := preload("res://art/units/troops/shield_infantry_atlas.webp")
+const SKELETON_SHIELD_ATLAS := preload("res://art/units/troops/skeleton_shield_atlas.webp")
 const DIRECTIONAL_CELL := Vector2(128, 128)
 const DIRECTIONAL_RECT := Rect2(-27, -27, 54, 54)
 const DIRECTIONAL_FACINGS := [2, 1, 0, 1, 2, 3, 4, 3]
@@ -20,15 +20,15 @@ const SHIELD_READY_ROW := 0
 const SHIELD_LEFT_STEP_ROW := 1
 const SHIELD_RIGHT_STEP_ROW := 2
 const SHIELD_BRACE_ROW := 3
-const ROYAL_ARCHER_ATLAS := preload("res://art/troops/royal_archer_atlas.webp")
-const SKELETON_ARCHER_ATLAS := preload("res://art/troops/skeleton_archer_atlas.webp")
+const ROYAL_ARCHER_ATLAS := preload("res://art/units/troops/royal_archer_atlas.webp")
+const SKELETON_ARCHER_ATLAS := preload("res://art/units/troops/skeleton_archer_atlas.webp")
 enum ArcherPose { IDLE, STEP_LEFT, STEP_RIGHT, DRAW, FULL_DRAW, RELEASE }
 const ARCHER_IDLE_ROW := 2
 const ARCHER_RELEASE_ROW := 6
 const ARCHER_POWER_OFFSET := 6
 const MAGE_ROW := 14
-const ROYAL_MAGE_ATLAS := preload("res://art/troops/royal_mage_atlas.webp")
-const SKELETON_MAGE_ATLAS := preload("res://art/troops/skeleton_mage_atlas.webp")
+const ROYAL_MAGE_ATLAS := preload("res://art/units/troops/royal_mage_atlas.webp")
+const SKELETON_MAGE_ATLAS := preload("res://art/units/troops/skeleton_mage_atlas.webp")
 enum MagePose { IDLE, STEP_LEFT, STEP_RIGHT, CHARGE, RELEASE, WARD }
 # Atlas pixel centers for the crystals in CHARGE and RELEASE, and the palm in WARD.
 const MAGE_ATTACK_TIPS := [
@@ -46,8 +46,8 @@ const SKELETON_MAGE_WARD_HAND := [
 	Vector2(93.8, 64.8), Vector2(98.9, 61.4), Vector2(90.5, 61.6), Vector2(98.1, 61.8), Vector2(101.8, 63.8),
 ]
 const CLERIC_ROW := 15
-const ROYAL_CLERIC_ATLAS := preload("res://art/troops/royal_cleric_atlas.webp")
-const SKELETON_CLERIC_ATLAS := preload("res://art/troops/skeleton_cleric_atlas.webp")
+const ROYAL_CLERIC_ATLAS := preload("res://art/units/troops/royal_cleric_atlas.webp")
+const SKELETON_CLERIC_ATLAS := preload("res://art/units/troops/skeleton_cleric_atlas.webp")
 enum ClericPose { IDLE, STEP_LEFT, STEP_RIGHT, RAISE, HEAL }
 const SKELETON_CLERIC_LANTERNS := [
 	[Vector2(96.0, 32.4), Vector2(97.5, 33.0), Vector2(101.6, 33.0), Vector2(92.5, 28.5), Vector2(36.9, 29.3)],

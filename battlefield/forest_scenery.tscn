@@ -53,6 +53,7 @@ scale = Vector2(0.96, 0.42)
 texture = SubResource("GradientTexture2D_shadow")
 
 [node name="WakeGrave" type="Sprite2D" parent="."]
+visible = false
 position = Vector2(147, 398)
 scale = Vector2(0.22, 0.22)
 texture = SubResource("AtlasTexture_grave")
@@ -66,12 +67,14 @@ texture = SubResource("AtlasTexture_cart")
 offset = Vector2(0, -220)
 
 [node name="RoadsideFern" type="Sprite2D" parent="."]
+visible = false
 position = Vector2(333, 484)
 scale = Vector2(0.18, 0.18)
 texture = SubResource("AtlasTexture_ferns")
 offset = Vector2(0, -177)
 
 [node name="NorthFern" type="Sprite2D" parent="."]
+visible = false
 position = Vector2(493, 240)
 scale = Vector2(0.19, 0.19)
 texture = SubResource("AtlasTexture_ferns")
@@ -79,6 +82,7 @@ offset = Vector2(0, -177)
 flip_h = true
 
 [node name="EastFern" type="Sprite2D" parent="."]
+visible = false
 position = Vector2(999, 455)
 scale = Vector2(0.22, 0.22)
 texture = SubResource("AtlasTexture_ferns")
