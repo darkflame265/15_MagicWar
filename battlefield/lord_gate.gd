@@ -14,19 +14,20 @@ const INTERIOR_START := Vector2(185, 360)
 const HALL_FIELD := Rect2(0, 0, 1600, 960)
 const HALL_START := Vector2(200, 480)
 const COURTYARD_EXIT := Vector2(1060, 530)
-const HALL_BACKGROUND_PATH := "res://art/environment/lord_hall/hall_background_wide.webp"
+const HALL_BACKGROUND_PATH := "res://art/environment/lord_hall/hall_corridor.webp"
+const HALL_EXIT := Vector2(105, 350)
 const BACKGROUND_SIDE_PAD_RATIO := 54.0 / 1619.0
 
 static func wide_background_rect(bounds: Rect2) -> Rect2:
 	var pad := bounds.size.x * BACKGROUND_SIDE_PAD_RATIO
 	return Rect2(bounds.position-Vector2(pad,0),bounds.size+Vector2(pad*2.0,0))
-# Painted foundations retain existing physics; layered art uses the common reveal manager.
+# New corridor artwork: perimeter structures only; the old throne platform is gone.
+# Coordinates are measured in the unchanged 1600 x 960 playable field.
 const HALL_FOUNDATIONS := [
-	[Vector2(0, 0), Vector2(1600, 0), Vector2(1600, 245), Vector2(1150, 245), Vector2(1040, 245), Vector2(570, 263), Vector2(0, 255)],
-	[Vector2(0, 865), Vector2(1600, 865), Vector2(1600, 960), Vector2(0, 960)],
-	[Vector2(1140, 302), Vector2(1600, 220), Vector2(1600, 650), Vector2(1340, 660), Vector2(1240, 600), Vector2(1190, 470)],
-	[Vector2(0, 645), Vector2(60, 645), Vector2(180, 850), Vector2(0, 880)],
-	[Vector2(1360, 690), Vector2(1600, 650), Vector2(1600, 865), Vector2(1320, 865)],
+	[Vector2(0, 0), Vector2(1600, 0), Vector2(1600, 268), Vector2(180, 268), Vector2(110, 318), Vector2(0, 318)],
+	[Vector2(0, 875), Vector2(1600, 875), Vector2(1600, 960), Vector2(0, 960)],
+	[Vector2(0, 652), Vector2(60, 652), Vector2(150, 820), Vector2(150, 875), Vector2(0, 875)],
+	[Vector2(775, 835), Vector2(875, 835), Vector2(900, 875), Vector2(750, 875)],
 ]
 const HALL_PROP_SPECS := [
 	["hall_low_wall.webp", Vector2(640, 345), 155.0,
@@ -215,7 +216,7 @@ func setup(map: BattleStage) -> void:
 	if hall:
 		map_field = HALL_FIELD
 		entry_point = HALL_START
-		exit_point = Vector2(map_field.end.x - 150.0, map_field.get_center().y)
+		exit_point = HALL_EXIT
 		map_title = "영주성 알현실"
 		battle.setup_gate_room(map_field, area.barriers, area.spells)
 		_setup_hall_scenery()
@@ -264,11 +265,7 @@ func _setup_hall_scenery() -> void:
 		var polygon := PackedVector2Array(outline)
 		area.battle.cover.add_footprint(polygon)
 		area.background_obstacles.register_footprint(polygon)
-	if area.background_obstacles.load_atlas(
-		"res://art/environment/lord_hall/hall_floor_wide.webp",
-		"res://art/environment/lord_hall/hall_obstacles.webp",
-		"res://art/environment/lord_hall/hall_obstacles.json", map_field, HALL_FOUNDATIONS):
-		hall_background = null
+	# Perimeter art is baked into the approved corridor; do not overlay the old throne atlas.
 	for spec: Array in HALL_PROP_SPECS:
 		var path: String = "res://art/environment/lord_hall/" + str(spec[0])
 		if not ResourceLoader.exists(path):
@@ -399,13 +396,14 @@ func notice() -> String:
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000), Color("#252b24"))
 	if hall:
-		# Draw the expanded floor separately from the unchanged obstacle atlas and footprints.
-		if area.background_obstacles.floor != null:
-			canvas.draw_texture_rect(area.background_obstacles.floor, wide_background_rect(map_field), false)
-		elif hall_background != null:
-			canvas.draw_texture_rect(hall_background, wide_background_rect(map_field), false)
+		# The new native 16:9 composition covers the fixed camera without stretching
+		# the playable field or changing the original combat coordinates.
+		var display_width := map_field.size.y * 16.0 / 9.0
+		var display_rect := Rect2(map_field.get_center()-Vector2(display_width,map_field.size.y)*0.5,Vector2(display_width,map_field.size.y))
+		if hall_background != null:
+			canvas.draw_texture_rect(hall_background, display_rect, false)
 		else:
-			canvas.draw_rect(wide_background_rect(map_field), Color("#343238"))
+			canvas.draw_rect(display_rect, Color("#343238"))
 		_draw_contact_shadows(canvas)
 		return
 	if inside:
@@ -430,7 +428,14 @@ func _draw_contact_shadows(canvas: CanvasItem) -> void:
 
 func draw_gate(canvas: CanvasItem, font: Font, player: Vector2, debug: bool) -> void:
 	if hall:
-		PassageView.draw_exit(canvas,font,exit_point,map_field.end.x,ready_to_leave(),player.distance_squared_to(exit_point)<=REACH**2,"[G] Lord duel","Defeat the guards first")
+		var unlocked := ready_to_leave()
+		var ink := Color("#79e6b5") if unlocked else Color("#a69aa5")
+		canvas.draw_arc(exit_point, 24.0, 0.0, TAU, 48, ink, 2.0, true)
+		if player.distance_squared_to(exit_point)<=REACH**2:
+			var title := "[G] " + "\uC601\uC8FC\uC2E4" if unlocked else "Defeat the guards first"
+			var label_point := Vector2(maxf(14.0,exit_point.x-65.0),exit_point.y+54.0)
+			canvas.draw_string_outline(font,label_point,title,HORIZONTAL_ALIGNMENT_LEFT,-1,23,6,Color("#101624"))
+			canvas.draw_string(font,label_point,title,HORIZONTAL_ALIGNMENT_LEFT,-1,23,ink)
 		return
 	if inside:
 		PassageView.draw_exit(canvas, font, exit_point, map_field.end.x, ready_to_leave(),
