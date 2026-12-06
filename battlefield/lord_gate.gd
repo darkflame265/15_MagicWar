@@ -14,7 +14,12 @@ const INTERIOR_START := Vector2(185, 360)
 const HALL_FIELD := Rect2(0, 0, 1600, 960)
 const HALL_START := Vector2(200, 480)
 const COURTYARD_EXIT := Vector2(1060, 530)
-const HALL_BACKGROUND_PATH := "res://art/environment/lord_hall/hall_background.webp"
+const HALL_BACKGROUND_PATH := "res://art/environment/lord_hall/hall_background_wide.webp"
+const BACKGROUND_SIDE_PAD_RATIO := 54.0 / 1619.0
+
+static func wide_background_rect(bounds: Rect2) -> Rect2:
+	var pad := bounds.size.x * BACKGROUND_SIDE_PAD_RATIO
+	return Rect2(bounds.position-Vector2(pad,0),bounds.size+Vector2(pad*2.0,0))
 # Painted foundations retain existing physics; layered art uses the common reveal manager.
 const HALL_FOUNDATIONS := [
 	[Vector2(0, 0), Vector2(1600, 0), Vector2(1600, 245), Vector2(1150, 245), Vector2(1040, 245), Vector2(570, 263), Vector2(0, 255)],
@@ -62,7 +67,7 @@ const WAVE_INTERVAL := 0.19
 const LANES_PER_PORTAL := 5
 const PORTAL_FADE_TIME := 0.28
 const DEPLOYMENT_FX := preload("res://ui/combat/legion_arrival_fx.gd")
-const APPROACH_GROUND := preload("res://art/environment/lord_gate/approach_road.webp")
+const APPROACH_GROUND := preload("res://art/environment/lord_gate/approach_road_wide.webp")
 const GATEHOUSE := preload("res://art/environment/lord_gate/connected_gatehouse.webp")
 const OAK_DOOR := preload("res://art/environment/lord_gate/oak_gate_leaf.webp")
 const WORN_GROUND := preload("res://art/environment/lord_gate/guard_footpath.webp")
@@ -260,7 +265,7 @@ func _setup_hall_scenery() -> void:
 		area.battle.cover.add_footprint(polygon)
 		area.background_obstacles.register_footprint(polygon)
 	if area.background_obstacles.load_atlas(
-		"res://art/environment/lord_hall/hall_floor.webp",
+		"res://art/environment/lord_hall/hall_floor_wide.webp",
 		"res://art/environment/lord_hall/hall_obstacles.webp",
 		"res://art/environment/lord_hall/hall_obstacles.json", map_field, HALL_FOUNDATIONS):
 		hall_background = null
@@ -394,11 +399,13 @@ func notice() -> String:
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000), Color("#252b24"))
 	if hall:
-		if not area.background_obstacles.draw_floor(canvas):
-			if hall_background != null:
-				canvas.draw_texture_rect(hall_background, map_field, false)
-			else:
-				canvas.draw_rect(map_field, Color("#343238"))
+		# Draw the expanded floor separately from the unchanged obstacle atlas and footprints.
+		if area.background_obstacles.floor != null:
+			canvas.draw_texture_rect(area.background_obstacles.floor, wide_background_rect(map_field), false)
+		elif hall_background != null:
+			canvas.draw_texture_rect(hall_background, wide_background_rect(map_field), false)
+		else:
+			canvas.draw_rect(wide_background_rect(map_field), Color("#343238"))
 		_draw_contact_shadows(canvas)
 		return
 	if inside:
@@ -406,7 +413,7 @@ func draw_ground(canvas: CanvasItem) -> void:
 			canvas.draw_texture_rect(COURTYARD, map_field, false)
 		_draw_contact_shadows(canvas)
 		return
-	canvas.draw_texture_rect(APPROACH_GROUND, map_field, false)
+	canvas.draw_texture_rect(APPROACH_GROUND, wide_background_rect(map_field), false)
 	gate_paving.draw(canvas, 1.0, GATEHOUSE)
 	canvas.draw_set_transform(GUARD_POST_POINT + Vector2(-43, 45), -0.84)
 	canvas.draw_texture_rect(WORN_GROUND, Rect2(-79, -27, 158, 54), false, Color(0.76, 0.73, 0.66, 0.58))
