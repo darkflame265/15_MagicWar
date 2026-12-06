@@ -400,15 +400,20 @@ static func sanctuary_columns(field: Rect2, wave_index: int, spacing := SANCTUAR
 			result.append(x)
 	return result
 
-# Start outside the arena; only sanctuary projectiles ignore terrain walls.
-static func sanctuary_spawn_y(field: Rect2) -> float:
-	return field.position.y-80.0
+# Start outside the arena; all boss projectile kinds ignore neutral terrain.
+const OFFSCREEN_SPAWN_MARGIN := 80.0
+
+static func sanctuary_spawn_y(field: Rect2, down := true) -> float:
+	return field.position.y-OFFSCREEN_SPAWN_MARGIN if down else field.end.y+OFFSCREEN_SPAWN_MARGIN
+
+static func wall_spawn_x(field: Rect2, left: bool) -> float:
+	return field.position.x-OFFSCREEN_SPAWN_MARGIN if left else field.end.x+OFFSCREEN_SPAWN_MARGIN
 
 func _advance_sanctuary(now: float, bullets: BulletField) -> void:
 	if now < sanctuary_next:
 		return
 	var down := phase==1 or sanctuary_wave%2==0
-	var y := sanctuary_active_y if down else sanctuary_field.end.y+80.0
+	var y := sanctuary_active_y if down else sanctuary_spawn_y(sanctuary_field,false)
 	var direction := Vector2.DOWN if down else Vector2.UP
 	for x in sanctuary_columns(sanctuary_field,sanctuary_wave,tuning.sanctuary[0],tuning.sanctuary[1]):
 		bullets.spawn(Vector2(x,y),direction*float(tuning.sanctuary[4]),1,tuning.sanctuary[5],12.0,BulletField.BOSS_SANCTUARY)
@@ -417,10 +422,10 @@ func _advance_sanctuary(now: float, bullets: BulletField) -> void:
 	sanctuary_next = now+float(tuning.sanctuary[3]) if sanctuary_wave < int(tuning.sanctuary[2]) else INF
 
 func _emit_wall(bullets: BulletField, field: Rect2, left: bool, gap: float) -> void:
-	var x := field.position.x+20.0 if left else field.end.x-20.0
+	var x := wall_spawn_x(field,left)
 	var direction := Vector2.RIGHT if left else Vector2.LEFT
 	for y in wall_rows(field,gap,tuning.wall[0],tuning.wall[1]):
-		_emit(bullets,Vector2(x,y),direction,tuning.wall[4],tuning.wall[5],BulletField.BOSS_WALL)
+		bullets.spawn(Vector2(x,y),direction*float(tuning.wall[4]),1,float(tuning.wall[5]),12.0,BulletField.BOSS_WALL)
 
 func _advance_wall_queue(now: float, bullets: BulletField) -> void:
 	for i in range(wall_queue.size()-1,-1,-1):
@@ -654,7 +659,7 @@ func _beam_contact(axis: Vector2, started: float, barriers: BarrierSystem, delta
 	var blocker: BarrierSystem.Wall
 	if extension>0.0:
 		for wall in barriers.walls:
-			if wall.team!=0 or (wall.hp<=0.0 and not damaged_walls.has(wall)) or wall.deploy_at>barriers.clock:
+			if wall.terrain or wall.team!=0 or (wall.hp<=0.0 and not damaged_walls.has(wall)) or wall.deploy_at>barriers.clock:
 				continue
 			for i in range(1,wall.points.size()):
 				var hit: Variant = Geometry2D.segment_intersects_segment(position,end,wall.points[i-1],wall.points[i])

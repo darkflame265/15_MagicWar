@@ -2927,7 +2927,28 @@ func _draw_player(center: Vector2) -> void:
 		var side := direction.orthogonal() * 7.0
 		draw_polyline(PackedVector2Array([tip - direction * 7.0 - side, tip, tip - direction * 7.0 + side]), Color(ENEMY_COLOR, hit_fade), 3.0, true)
 
+# Mask only the unused viewport margins of the fixed lord arena.
+# World simulation and projectile spawn distances remain resolution independent.
+func _draw_lord_arena_margins() -> void:
+	if not _village_active or not village is LORD_DUEL or battle == null:
+		return
+	var view := get_viewport_rect()
+	var screen_field: Rect2 = get_canvas_transform() * battle.field
+	var inner := screen_field.intersection(view)
+	if not inner.has_area():
+		return
+	var ink := Color("#080b12")
+	for margin in [
+		Rect2(view.position,Vector2(view.size.x,inner.position.y-view.position.y)),
+		Rect2(Vector2(view.position.x,inner.end.y),Vector2(view.size.x,view.end.y-inner.end.y)),
+		Rect2(Vector2(view.position.x,inner.position.y),Vector2(inner.position.x-view.position.x,inner.size.y)),
+		Rect2(Vector2(inner.end.x,inner.position.y),Vector2(view.end.x-inner.end.x,inner.size.y))
+	]:
+		if margin.has_area():
+			hud.draw_rect(margin,ink)
+
 func _draw_hud() -> void:
+	_draw_lord_arena_margins()
 	if tactics != null:
 		_draw_tactical_hud()
 		return

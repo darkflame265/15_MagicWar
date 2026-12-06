@@ -105,20 +105,35 @@ func run() -> void:
 
 	check(Mage.sanctuary_spawn_y(Rect2(0,0,2400,1350)) == -80.0,"sanctuary spawns outside top edge")
 	check(Mage.sanctuary_spawn_y(Rect2(0,100,1600,2200)) == 20.0,"sanctuary uses field offset")
-	# Real native wall discrimination: sanctuary ignores neutral terrain, not a player wall.
+	for field in [Rect2(0,0,2400,1350),Rect2(100,200,1600,2200)]:
+		check(Mage.wall_spawn_x(field,true)==field.position.x-80.0,"wall starts outside left edge")
+		check(Mage.wall_spawn_x(field,false)==field.end.x+80.0,"wall starts outside right edge")
+		check(Mage.sanctuary_spawn_y(field,false)==field.end.y+80.0,"sanctuary starts outside bottom edge")
+		check(field.grow(180.0).has_point(Vector2(Mage.wall_spawn_x(field,true),field.get_center().y)),"left wall survives native bounds")
+		check(field.grow(180.0).has_point(Vector2(Mage.wall_spawn_x(field,false),field.get_center().y)),"right wall survives native bounds")
+	# All boss projectile kinds ignore neutral terrain, but not player wards.
 	var rain_bodies := PackedVector2Array([Vector2(200,200),Vector2(500,500)])
 	var rain_segments := PackedVector4Array([Vector4(100,50,300,50)])
 	var terrain := PackedVector4Array([Vector4(-1,1000000,0,1)])
 	var ward := PackedVector4Array([Vector4(0,100,0,1)])
-	for kind in [BulletField.BOSS_SANCTUARY,BulletField.BOSS_WALL,BulletField.BOSS_CRYSTAL,BulletField.BOSS_RING]:
+	for kind in range(BulletField.BOSS_RAIN,BulletField.BOSS_WALL+1):
 		sim.clear()
 		sim.spawn(Vector2(200,-80),Vector2.DOWN*245.0,1,1.2,12.0,kind)
 		var rain_hit: PackedFloat32Array = sim.advance(1.3,rain_bodies,rain_segments,terrain,4.0,bounds.grow(180),units,false,PackedFloat32Array([3.0,14.0]))
-		check((rain_hit[0]>0.0)==(kind in [BulletField.BOSS_SANCTUARY,BulletField.BOSS_WALL]),"terrain distinction %d" % kind)
+		check(rain_hit[0]==1.0 and rain_hit[2]==1000000.0,"boss terrain pass %d" % kind)
+		sim.clear()
+		sim.spawn(Vector2(200,-80),Vector2.DOWN*245.0,1,1.0,12.0,kind)
+		var ward_hit: PackedFloat32Array = sim.advance(1.3,rain_bodies,rain_segments,ward,4.0,bounds.grow(180),units,false,PackedFloat32Array([3.0,14.0]))
+		check(ward_hit[0]==0.0 and ward_hit[2]==99.0,"boss ward block %d" % kind)
+		sim.clear()
+		sim.spawn(Vector2(200,-80),Vector2.DOWN*245.0,1,1.0,12.0,kind)
+		var shield := PackedVector4Array([Vector4(200,200,200,200),Vector4(96,20,0,0)])
+		var shield_hit: PackedFloat32Array = sim.advance(1.3,rain_bodies,PackedVector4Array(),PackedVector4Array(),4.0,bounds.grow(180),units,false,PackedFloat32Array([3.0,14.0]),shield)
+		check(shield_hit[0]==0.0 and shield_hit[-2]==19.0,"boss personal shield block %d" % kind)
 	sim.clear()
-	sim.spawn(Vector2(200,-80),Vector2.DOWN*245.0,1,1.2,12.0,BulletField.BOSS_SANCTUARY)
-	var ward_hit: PackedFloat32Array = sim.advance(1.3,rain_bodies,rain_segments,ward,4.0,bounds.grow(180),units,false,PackedFloat32Array([3.0,14.0]))
-	check(ward_hit[0]==0.0 and ward_hit[2]<100.0,"sanctuary still blocked by player ward")
+	sim.spawn(Vector2(200,-80),Vector2.DOWN*245.0,1,1.0,12.0,0)
+	var ordinary_hit: PackedFloat32Array = sim.advance(1.3,rain_bodies,rain_segments,terrain,4.0,bounds.grow(180),units,false,PackedFloat32Array([3.0,14.0]))
+	check(ordinary_hit[0]==0.0 and ordinary_hit[2]<1000000.0,"ordinary enemy projectile still hits terrain")
 	check(CombatTarget.health_after_hit(SkeletonInfantry.MAX_HP,1.2)==0.0,"unprotected skeleton dies to sanctuary")
 	var columns := Mage.sanctuary_columns(Rect2(0,0,2400,1350),0)
 	var safe_count := 0

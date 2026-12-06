@@ -45,6 +45,10 @@ constexpr int boss_sanctuary = 28;
 constexpr int boss_ring = 29;
 constexpr int boss_wall = 30;
 
+bool is_boss_projectile(int team, int kind) {
+	return team == 1 && kind >= boss_rain && kind <= boss_wall;
+}
+
 bool is_arcane_shell(int kind) {
 	return kind >= arcane_shell && kind < arcane_shell_end;
 }
@@ -441,7 +445,7 @@ public:
 			const Vector2 low = bullet.previous.min(bullet.position) - Vector2(reach, reach);
 			const Vector2 high = bullet.previous.max(bullet.position) + Vector2(reach, reach);
 			float body_time = infinity;
-			const bool boss_piercing = bullet.team == 1 && bullet.kind >= boss_rain && bullet.kind <= boss_wall && mixed_teams && body_keys != nullptr;
+			const bool boss_piercing = is_boss_projectile(bullet.team, bullet.kind) && mixed_teams && body_keys != nullptr;
 			const auto try_body = [&](int target) {
 				if (bullet.excluded_body != 0 && body_keys != nullptr && body_keys[target] == bullet.excluded_body) {
 					return;
@@ -500,7 +504,7 @@ public:
 			bullet.stop_time = body_time == infinity ? infinity : body_time * duration;
 			for (int wall_index = 0; wall_index < static_cast<int>(walls.size()); ++wall_index) {
 				const Wall &wall = walls[wall_index];
-				if (wall.team == bullet.team || (bullet.team == 1 && (bullet.kind == boss_sanctuary || bullet.kind == boss_wall) && wall.team == -1)) {
+				if (wall.team == bullet.team || (is_boss_projectile(bullet.team, bullet.kind) && wall.team == -1)) {
 					continue;
 				}
 				const float width = wall_half_width + bullet_radius;
