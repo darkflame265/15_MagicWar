@@ -557,7 +557,7 @@ func _test_lord_gate(gate: LordGate) -> void:
 	arena._leave_village()
 	var hall := arena.village as LordGate
 	check(hall != null and hall.hall and hall.map_field == LordGate.HALL_FIELD and arena.battle.counts == Vector2i(carried, 15),
-		"courtyard transitions into the hall with its carried army and fourteen defenders")
+		"courtyard transitions into the hall with its carried army and fifteen defenders")
 	if hall == null or not hall.hall:
 		return
 	check(not hall.ready_to_leave() and hall.pending_deployment() == carried, "hall uses its own preparation and cannot backtrack")
@@ -565,8 +565,20 @@ func _test_lord_gate(gate: LordGate) -> void:
 	for squad in hall.area.battle.squads:
 		if squad.team == 1:
 			defenders[squad.role] = int(defenders.get(squad.role, 0)) + squad.count
-	check(defenders == {role.SHIELD: 4, role.RANGED: 6, role.MAGE: 2, role.CLERIC: 2},
-		"hall contains only the four requested defender classes")
+	check(defenders == {role.KNIGHT: 1, role.SHIELD: 4, role.RANGED: 6, role.MAGE: 2, role.CLERIC: 2},
+		"hall preserves all fifteen defenders and their five classes")
+	check(hall.scenery.is_empty() and hall.contact_shadows.is_empty() and hall.scenery_pixels.is_empty(),
+		"hall has no independent obstacle props or contact shadows")
+	check(hall.area.battle.cover.solid_footprints.size() == LordGate.HALL_FOUNDATIONS.size(),
+		"hall retains only perimeter collision footprints")
+	for squad in hall.area.battle.squads:
+		if squad.team != 1:
+			continue
+		check(squad.home.x >= 1200.0 and squad.home.x <= 1470.0,
+			"hall defenders start at the right end")
+		for unit in squad.soldiers:
+			check(LordGate.HALL_FIELD.grow(-unit.movement_clearance).has_point(unit.position),
+				"hall defender formation remains within map bounds")
 
 func _undead_roster(battle: BattalionBattle) -> Dictionary:
 	var roles := {}

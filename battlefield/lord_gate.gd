@@ -29,27 +29,13 @@ const HALL_FOUNDATIONS := [
 	[Vector2(0, 652), Vector2(60, 652), Vector2(150, 820), Vector2(150, 875), Vector2(0, 875)],
 	[Vector2(775, 835), Vector2(875, 835), Vector2(900, 875), Vector2(750, 875)],
 ]
-const HALL_PROP_SPECS := [
-	["hall_low_wall.webp", Vector2(640, 345), 155.0,
-		[Vector2(0.02, 0.76), Vector2(0.14, 0.60), Vector2(0.88, 0.39), Vector2(0.98, 0.56), Vector2(0.98, 0.70), Vector2(0.13, 0.98)]],
-	["hall_low_wall.webp", Vector2(730, 690), 155.0,
-		[Vector2(0.02, 0.76), Vector2(0.14, 0.60), Vector2(0.88, 0.39), Vector2(0.98, 0.56), Vector2(0.98, 0.70), Vector2(0.13, 0.98)]],
-	["hall_brazier.webp", Vector2(480, 765), 42.0,
-		[Vector2(0.12, 0.78), Vector2(0.82, 0.78), Vector2(0.90, 0.90), Vector2(0.5, 0.99), Vector2(0.08, 0.91)]],
-	["hall_brazier.webp", Vector2(960, 765), 42.0,
-		[Vector2(0.12, 0.78), Vector2(0.82, 0.78), Vector2(0.90, 0.90), Vector2(0.5, 0.99), Vector2(0.08, 0.91)]],
-	["hall_brazier.webp", Vector2(420, 315), 42.0,
-		[Vector2(0.12, 0.78), Vector2(0.82, 0.78), Vector2(0.90, 0.90), Vector2(0.5, 0.99), Vector2(0.08, 0.91)]],
-	["hall_brazier.webp", Vector2(875, 315), 42.0,
-		[Vector2(0.12, 0.78), Vector2(0.82, 0.78), Vector2(0.90, 0.90), Vector2(0.5, 0.99), Vector2(0.08, 0.91)]],
-]
 const HALL_FORMATION := [
-	[BattalionBattle.Role.KNIGHT, Vector2(850, 480), 1],
-	[BattalionBattle.Role.SHIELD, Vector2(950, 480), 4],
-	[BattalionBattle.Role.RANGED, Vector2(1030, 350), 3],
-	[BattalionBattle.Role.RANGED, Vector2(1050, 625), 3],
-	[BattalionBattle.Role.MAGE, Vector2(1080, 435), 2],
-	[BattalionBattle.Role.CLERIC, Vector2(1120, 560), 2],
+	[BattalionBattle.Role.KNIGHT, Vector2(1200, 480), 1],
+	[BattalionBattle.Role.SHIELD, Vector2(1300, 480), 4],
+	[BattalionBattle.Role.RANGED, Vector2(1380, 350), 3],
+	[BattalionBattle.Role.RANGED, Vector2(1400, 625), 3],
+	[BattalionBattle.Role.MAGE, Vector2(1430, 435), 2],
+	[BattalionBattle.Role.CLERIC, Vector2(1470, 560), 2],
 ]
 const HALL_PORTALS := [Vector2(225, 340), Vector2(225, 620)]
 const COURTYARD_FORMATION := [
@@ -186,7 +172,6 @@ class GateLayer:
 var inside := false
 var hall := false
 var hall_background: Texture2D
-var hall_textures: Array[Texture2D] = []
 var closed_gate: BarrierSystem.Wall
 var _door_reveal := 0.0
 const BackgroundReveal = preload("res://ui/combat/background_collision_outline.gd")
@@ -265,23 +250,8 @@ func _setup_hall_scenery() -> void:
 		var polygon := PackedVector2Array(outline)
 		area.battle.cover.add_footprint(polygon)
 		area.background_obstacles.register_footprint(polygon)
-	# Perimeter art is baked into the approved corridor; do not overlay the old throne atlas.
-	for spec: Array in HALL_PROP_SPECS:
-		var path: String = "res://art/environment/lord_hall/" + str(spec[0])
-		if not ResourceLoader.exists(path):
-			push_error("Missing hall prop: " + path)
-			return
-		var texture := load(path) as Texture2D
-		if texture == null:
-			push_error("Invalid hall prop: " + path)
-			return
-		var index := hall_textures.size()
-		hall_textures.append(texture)
-		scenery_pixels.append(texture.get_image())
-		footprints.append(PackedVector2Array(spec[3]))
-		var size := Vector2(texture.get_size()) * (float(spec[2]) / texture.get_width())
-		_add_scenery([spec[1], index, size, false])
-	scenery.sort_custom(func(a, b): return a[0].y < b[0].y)
+	# The corridor has no independent combat obstacles or contact shadows.
+
 
 func _setup_courtyard() -> void:
 	var battle := area.battle
@@ -482,7 +452,7 @@ func prop_occludes(item: Array, point: Vector2) -> bool:
 		return OCCLUSION.occludes(point, item[0].y, gatehouse_rect, gate_pixels,
 			Rect2i(Vector2i.ZERO, gate_pixels.get_size()), Transform2D.IDENTITY, OCCLUSION.SAMPLE_OFFSETS, layer.vertices)
 	var pixels := scenery_pixels[item[1]]
-	var samples: Array = OCCLUSION.LOW_SAMPLE_OFFSETS if (hall and HALL_PROP_SPECS[item[1]][0] == "hall_low_wall.webp") or (not hall and item[1] == Prop.LOW_WALL) else OCCLUSION.SAMPLE_OFFSETS
+	var samples: Array = OCCLUSION.LOW_SAMPLE_OFFSETS if item[1] == Prop.LOW_WALL else OCCLUSION.SAMPLE_OFFSETS
 	return OCCLUSION.occludes(point, item[0].y, prop_rect(item), pixels, Rect2i(Vector2i.ZERO, pixels.get_size()),
 		Transform2D.IDENTITY, samples)
 
@@ -498,14 +468,13 @@ func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
 		return OCCLUSION.target_alpha(actors, item[0].y, gatehouse_rect, gate_pixels,
 			Rect2i(Vector2i.ZERO, gate_pixels.get_size()), Transform2D.IDENTITY, OCCLUSION.SAMPLE_OFFSETS, layer.vertices)
 	var pixels := scenery_pixels[item[1]]
-	var samples: Array = OCCLUSION.LOW_SAMPLE_OFFSETS if (hall and HALL_PROP_SPECS[item[1]][0] == "hall_low_wall.webp") or (not hall and item[1] == Prop.LOW_WALL) else OCCLUSION.SAMPLE_OFFSETS
+	var samples: Array = OCCLUSION.LOW_SAMPLE_OFFSETS if item[1] == Prop.LOW_WALL else OCCLUSION.SAMPLE_OFFSETS
 	return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), pixels, Rect2i(Vector2i.ZERO, pixels.get_size()),
 		Transform2D.IDENTITY, samples)
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	if hall:
-		canvas.draw_texture_rect(hall_textures[item[1]], prop_rect(item), false, Color(1, 1, 1, opacity))
-		return
+		return # No independent hall props.
 	if item[1] >= Prop.UPPER_WALL:
 		var index: int = item[1] - Prop.UPPER_WALL
 		gate_layers[index].draw(canvas, opacity, GATEHOUSE)
