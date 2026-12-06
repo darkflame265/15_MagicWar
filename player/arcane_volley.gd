@@ -102,6 +102,18 @@ static func portal_positions(caster: Vector2, target: Vector2, offsets: PackedVe
 		positions.append(caster + (world_offset(heading, offset) if follows_aim else offset))
 	return positions
 
+# Deterministic inward fallback, shared by preview and actual launch.
+static func safe_origin(desired: Vector2, caster: Vector2, field: Rect2, cover: FormationCover) -> Vector2:
+	var safe := field.grow(-18.0)
+	var candidate := desired.clamp(safe.position, safe.end)
+	if cover == null:
+		return candidate
+	for i in range(9):
+		var point := candidate.lerp(caster, float(i) / 8.0)
+		if safe.has_point(point) and cover.outside_ruins(point, caster, 18.0).is_equal_approx(point):
+			return point
+	return caster
+
 static func range_circle(center: Vector2, radius: float) -> Vector3:
 	return Vector3(center.x, center.y, radius)
 

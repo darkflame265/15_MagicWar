@@ -73,12 +73,12 @@ func _run() -> void:
 	arena.set_physics_process(false)
 	arena._reset_forest()
 	arena.bodies[0] = VillageA.FOREST_GATE
-	press(KEY_G)
+	arena._advance_stage_exit(0.26)
 	check(arena.forest_start,"forest exit locked before resurrection")
 	eliminate()
 	raise_all()
-	press(KEY_G)
-	check(arena._village_active and arena.village is VillageEntrance and not arena.forest_start,"actual forest G gate enters village entrance")
+	arena._advance_stage_exit(0.26)
+	check(arena._village_active and arena.village is VillageEntrance and not arena.forest_start,"forest floor zone enters village entrance")
 	var entrance: VillageEntrance = arena.village
 	check(arena.battle.field == Rect2(0,0,1280,720) and arena.battle.counts == Vector2i(5,8),"compact map with five allies and eight opponents")
 	check(entrance.civilians.size()==6 and entrance.archers.size()==2 and entrance.archers[0].field_role==BattalionBattle.Role.RANGED and entrance.archers[1].field_role==BattalionBattle.Role.RANGED,"six civilians plus exactly two royal archers")
@@ -224,7 +224,7 @@ func _run() -> void:
 		arena._physics_process(1.0/60.0)
 	check(entrance.conversation.active and entrance.archers[0].position==start[0] and entrance.archers[1].position==start[1],"player movement inside preparation does not interrupt conversation")
 	arena.bodies[0]=entrance.exit_point
-	press(KEY_G)
+	arena._advance_stage_exit(0.26)
 	check(arena.village==entrance,"entrance exit locked while enemies remain")
 	arena.bodies[0]=Vector2(405,378)
 	arena.player_hp=1000.0
@@ -240,17 +240,17 @@ func _run() -> void:
 	check(fired[0] and fired[1],"both royal archers fire through existing ranged AI")
 	eliminate()
 	arena.bodies[0]=entrance.exit_point
-	press(KEY_G)
+	arena._advance_stage_exit(0.26)
 	check(arena.village==entrance and entrance.can_raise(),"clear still requires E resurrection")
 	raise_all()
 	check(roster()==Vector2i(11,2) and arena.battle.counts==Vector2i(13,0),"six civilians and two undead archers raised exactly once")
 	raise_all()
 	check(roster()==Vector2i(11,2),"repeated resurrection cannot duplicate recruits")
 	arena.bodies[0]=entrance.entry_point
-	press(KEY_G)
+	arena._advance_stage_exit(0.26)
 	check(arena.village==entrance,"entry cannot return to forest")
 	arena.bodies[0]=entrance.exit_point
-	press(KEY_G)
+	arena._advance_stage_exit(0.26)
 	check(arena.village is VillageA and not arena.village is VillageEntrance and arena.battle.counts==Vector2i(13,28) and roster()==Vector2i(11,2),"entrance to Village A preserves both unit roles")
 	check(arena._entry_preparing() and arena.bullets.count==0,"Village A has fresh preparation and no old projectiles")
 	var smiths := 0
@@ -284,7 +284,7 @@ func _run() -> void:
 	raise_all()
 	check(roster()==Vector2i(39,2) and arena.battle.counts.x==41,"Village A adds twenty-eight weak skeletons without changing archer")
 	arena.bodies[0]=VillageA.EXIT_GATE
-	press(KEY_G)
+	arena._advance_stage_exit(0.26)
 	check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 9) and roster() == Vector2i(39, 2),
 		"Village A sends the whole legion to the lord's gate")
 	var gate := arena.village as LordGate
@@ -297,7 +297,7 @@ func _run() -> void:
 	eliminate()
 	raise_all()
 	arena.bodies[0]=VillageA.FOREST_GATE
-	press(KEY_G)
+	arena._advance_stage_exit(0.26)
 	var second: VillageEntrance = arena.village
 	check(second.conversation.active and second.conversation != entrance.conversation,"new entrance has a fresh conversation")
 	var sample := PreparationConversation.new()
@@ -395,7 +395,7 @@ func _test_lord_gate(gate: LordGate) -> void:
 		arena._move_player(Vector2.RIGHT, 1.0 / 120.0, gate.map_field)
 	check(arena.bodies[0].x < gate.door_hinges[1].x, "walking east cannot cross the closed gate")
 	arena.bodies[0] = far
-	press(KEY_G)
+	arena._advance_stage_exit(0.26)
 	check(arena.village == gate, "interior stays locked while guards are alive")
 	arena._check_entry_boundary()
 	check(arena._combat_active() and arena._resurrection_available(), "gate combat uses normal legion resurrection")
@@ -438,14 +438,14 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(gate.area.battle._victory_routes.keys().any(func(unit): return unit.field_role == role.MAGE),
 		"the newly raised mage joins the central gathering")
 	arena.bodies[0] = near
-	press(KEY_G)
+	arena._advance_stage_exit(0.26)
 	check(arena.village == gate and not gate.can_enter_interior(near),
 		"after opening the gate, the player must cross the arch before entering")
 	arena.player_velocity = Vector2.ZERO
 	for i in 65:
 		arena._move_player(Vector2.RIGHT, 1.0 / 120.0, gate.map_field)
 	check(gate.can_enter_interior(arena.bodies[0]), "walking east across the visible arch reaches the courtyard interaction")
-	press(KEY_G)
+	arena._advance_stage_exit(0.26)
 	var inner := arena.village as LordGate
 	check(inner != null and inner.inside and arena.bodies[0] == LordGate.INTERIOR_START
 		and arena.battle.counts == Vector2i(50, 12) and _undead_roster(arena.battle) == expected,

@@ -184,7 +184,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	_check(porter.work_hit_at == last_dig and forest.travelers.all(func(traveler: ForestPath.Traveler) -> bool:
 		return traveler.notice_at <= battle.clock), "noticed travelers stop work and enter the encounter")
 	arena.bodies[0] = VillageA.FOREST_GATE
-	_stage_key(arena, KEY_G)
+	arena._advance_stage_exit(0.26)
 	arena._switch_map(BattleStage.Stage.MAP_B)
 	_check(arena.forest_start and arena.battle == battle and arena.maps[1] == null,
 		"the forest exit stays closed until recruitment")
@@ -195,7 +195,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena._physics_process(1.0 / 60.0)
 	_check(battle.counts == Vector2i.ZERO and arena._resurrection_available() and arena.maps[0] == null,
 		"the first ritual becomes available without recording a Map A clear")
-	_stage_key(arena, KEY_G)
+	arena._advance_stage_exit(0.26)
 	_check(arena.forest_start, "defeating the travelers alone does not open the forest exit")
 	_stage_key(arena, KEY_E)
 	_stage_key(arena, KEY_E)
@@ -205,7 +205,8 @@ func _test_forest_start(arena: Node2D) -> void:
 	_check(arena.upgrade_menu.visible and arena.upgrade_menu.army_live_by_role == PackedInt32Array([5, 0, 0, 0, 0]),
 		"Tab shows the forest recruits before departure")
 	arena._close_upgrade_menu()
-	_stage_key(arena, KEY_G)
+	arena.battle.clock += SkeletonInfantry.RISE_TIME + 0.1
+	arena._advance_stage_exit(0.26)
 	_check(not arena.forest_start and arena.village is VillageEntrance and not arena.get_node("ForestScenery").visible
 		and arena.battle.counts == Vector2i(5, 8) and battle.resurrection_sealed and battle.counts == Vector2i.ZERO,
 		"forest exit transfers rising recruits straight into the village entrance")
@@ -215,7 +216,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.battle.clock += 1.0
 	arena.battle._finish_resurrections()
 	arena.bodies[0] = VillageEntrance.GATE
-	_stage_key(arena, KEY_G)
+	arena._advance_stage_exit(0.26)
 	_check(arena.village is VillageA and not arena.village is VillageEntrance
 		and arena.battle.counts == Vector2i(13,28), "entrance forwards thirteen recruits to Village A")
 	_kill_enemy_army(arena.battle)
@@ -224,7 +225,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.battle.clock += 1.0
 	arena.battle._finish_resurrections()
 	arena.bodies[0] = VillageA.EXIT_GATE
-	_stage_key(arena, KEY_G)
+	arena._advance_stage_exit(0.26)
 	_check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 9),
 		"Village A forwards the expanded army to the lord's gate")
 	var village_map: BattleStage = arena.village.area
@@ -254,23 +255,23 @@ func _test_treasure_gate(arena: Node2D) -> void:
 	arena.unlocks = profile
 	var exit := BattleStage.link_center(BattleStage.Stage.MAP_A, arena.battle.field)
 	arena.bodies[0] = CampaignGates.choice_point(exit, CampaignGates.Kind.TREASURE)
-	_stage_key(arena, KEY_G)
+	arena._advance_stage_exit(0.26)
 	_check(arena._route_choice == -1, "campaign gates wait until the field is clear")
 	_kill_enemy_army(arena.battle)
 	arena._physics_process(1.0 / 120.0)
 	var army_count: int = arena.battle.counts.x
-	_stage_key(arena, KEY_G)
+	arena._advance_stage_exit(0.26)
 	_check(arena._route_choice == CampaignGates.Kind.TREASURE and arena.battle.counts == Vector2i(army_count, 0),
 		"the treasure gate transfers the legion into a safe room")
 	arena.bodies[0] = BattleStage.link_center(BattleStage.Stage.MAP_A, arena.battle.field)
-	_stage_key(arena, KEY_G)
+	arena._advance_stage_exit(0.26)
 	_check(arena.maps[1] == null, "the boss gate waits for the chest to be claimed")
 	arena.bodies[0] = CampaignGates.CHEST
 	_stage_key(arena, KEY_G)
 	_stage_key(arena, KEY_G)
 	_check(profile.gold == CampaignGates.TREASURE_GOLD, "the treasure chest only pays out once")
 	arena.bodies[0] = BattleStage.link_center(BattleStage.Stage.MAP_A, arena.battle.field)
-	_stage_key(arena, KEY_G)
+	arena._advance_stage_exit(0.26)
 	_check(arena.stage == BattleStage.Stage.MAP_B and arena.field_boss != null and arena.battle.counts == Vector2i(army_count, 0),
 		"the boss gate transfers the surviving legion and starts the boss encounter")
 	arena.unlocks = original_profile
@@ -406,7 +407,7 @@ func _test_army_formation(arena: Node2D) -> void:
 		"unit upgrades still consume their own mastery and keep the roster size fixed")
 	arena._close_upgrade_menu()
 	arena.bodies[0] = CampaignGates.choice_point(exit, CampaignGates.Kind.BOSS)
-	_stage_key(arena, KEY_G)
+	arena._advance_stage_exit(0.26)
 	var map_b: BattleStage = arena.maps[1]
 	_check(skeleton.army_rank == 1, "buying a rank updates the current soldier before travel")
 	_check(map_b != null and arena.stage == BattleStage.Stage.MAP_B, "the boss gate sends the legion directly into the boss stage")

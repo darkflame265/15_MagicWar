@@ -94,7 +94,7 @@ func setup_obstacles(map: BattleStage) -> void:
 		map.battle.cover.add_footprint(PackedVector2Array(footprint))
 	for foundation: Array in FOREST_FOUNDATIONS:
 		var polygon := PackedVector2Array(foundation)
-		map.battle.cover.add_footprint(polygon)
+		map.battle.cover.add_footprint(polygon, true)
 		map.background_obstacles.register_footprint(polygon)
 	map.background_obstacles.load_atlas(
 		"res://art/environment/forest_path/forest_floor.webp",

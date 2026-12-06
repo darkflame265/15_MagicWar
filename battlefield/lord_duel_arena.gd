@@ -95,7 +95,7 @@ func _add_outline(edge: Array, outer_y: float) -> void:
 	# A consistent winding also gives correct normals at a point exactly on an edge.
 	if outer_y == 0.0:
 		polygon.reverse()
-	area.battle.cover.add_footprint(polygon)
+	area.battle.cover.add_footprint(polygon, true)
 	area.background_obstacles.register_footprint(polygon)
 
 # Split at architectural bay boundaries. The physics footprints stay unchanged.

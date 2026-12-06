@@ -381,7 +381,7 @@ func _first_wall(from: Vector2, to: Vector2, half_width: float, barriers: Barrie
 	var index := -1
 	for i in barriers.walls.size():
 		var wall := barriers.walls[i]
-		if wall.team == 0 or (wall.hp <= 0.0 and not same_tick_walls.has(wall)) or wall.deploy_at > barriers.clock or wall.expires_at <= barriers.clock:
+		if wall.team == 0 or wall.background_terrain or (wall.hp <= 0.0 and not same_tick_walls.has(wall)) or wall.deploy_at > barriers.clock or wall.expires_at <= barriers.clock:
 			continue
 		var contact := _wall_contact(from, to, half_width, wall)
 		if contact < first:

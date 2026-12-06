@@ -42,7 +42,7 @@ func clear() -> void:
 	for muzzle in _muzzles:
 		muzzle.fired_at = -INF
 
-func draw(canvas: CanvasItem, clock: float, view: Rect2, player: Vector2, aim: Vector2, volley: ArcaneVolley, constellation_scale := Vector2.ONE, locked_aim := Vector2.INF) -> void:
+func draw(canvas: CanvasItem, clock: float, view: Rect2, player: Vector2, aim: Vector2, volley: ArcaneVolley, constellation_scale := Vector2.ONE, locked_aim := Vector2.INF, resolve_origin := Callable()) -> void:
 	for muzzle in _muzzles:
 		var age := clock - muzzle.fired_at
 		if age >= 0.0 and age < LIFETIME and view.has_point(muzzle.origin):
@@ -50,7 +50,8 @@ func draw(canvas: CanvasItem, clock: float, view: Rect2, player: Vector2, aim: V
 	var heading := ArcaneVolley.axis(player, aim)
 	var charge_aim := locked_aim if volley.auto_tracking and volley.beam_rank > 0 and locked_aim != Vector2.INF else aim
 	if volley.regular_at > clock and not volley.regular_offsets.is_empty():
-		for origin in volley.regular_positions(player, aim):
+		for raw_origin in volley.regular_positions(player, aim):
+			var origin: Vector2 = resolve_origin.call(raw_origin) if resolve_origin.is_valid() else raw_origin
 			if view.has_point(origin):
 				_draw_charge(canvas, clock, origin, charge_aim, volley.regular_at, volley.beam_rank)
 	for portal in volley.pending:
@@ -58,6 +59,8 @@ func draw(canvas: CanvasItem, clock: float, view: Rect2, player: Vector2, aim: V
 		if wait < 0.0 or (volley.beam_rank > 0 and wait > ArcaneVolley.WINDUP):
 			continue
 		var origin := player + ArcaneVolley.world_offset(heading, portal.offset * constellation_scale)
+		if resolve_origin.is_valid():
+			origin = resolve_origin.call(origin)
 		if not view.has_point(origin):
 			continue
 		if wait <= 0.13:

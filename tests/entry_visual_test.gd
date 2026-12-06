@@ -73,7 +73,7 @@ func _run() -> void:
 	arena._input(g)
 	check(arena._village_active and arena.battle.counts.x == 33, "entry cannot return to forest")
 	arena.bodies[0] = VillageA.EXIT_GATE
-	arena._input(g)
+	arena._advance_stage_exit(0.26)
 	check(arena.village is LordGate and arena.battle.counts.x == 33, "village exit carries army to the lord's gate")
 	arena._begin_entry_combat()
 	var lord_gate := arena.village as LordGate

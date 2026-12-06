@@ -168,7 +168,7 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 				var a := wall.points[i - 1]
 				var b := wall.points[i]
 				endpoints.append(Vector4(a.x, a.y, b.x, b.y))
-			wall_data.append(Vector4(wall.team, wall.hp, first, endpoints.size()))
+			wall_data.append(Vector4(-2 if wall.background_terrain else wall.team, wall.hp, first, endpoints.size()))
 	var moving_shield := PackedVector4Array()
 	if shield != null and shield.active:
 		if barriers.mana[0] <= 0.0:

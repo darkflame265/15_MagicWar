@@ -504,7 +504,7 @@ public:
 			bullet.stop_time = body_time == infinity ? infinity : body_time * duration;
 			for (int wall_index = 0; wall_index < static_cast<int>(walls.size()); ++wall_index) {
 				const Wall &wall = walls[wall_index];
-				if (wall.team == bullet.team || (is_boss_projectile(bullet.team, bullet.kind) && wall.team == -1)) {
+				if (wall.team == bullet.team || (is_boss_projectile(bullet.team, bullet.kind) && wall.team < 0) || (bullet.team == 0 && bullet.player_owned && wall.team == -2)) {
 					continue;
 				}
 				const float width = wall_half_width + bullet_radius;

@@ -56,7 +56,7 @@ func setup(map: BattleStage) -> void:
 	entry_point = START
 	exit_point = GATE
 	map_title = "\ub9c8\uc744 \uc785\uad6c"
-	exit_label = "[G] \ub9c8\uc744 A\ub85c \uc774\ub3d9"
+	exit_label = "\ub9c8\uc744 A\ub85c \uc774\ub3d9"
 	compact_camera = true
 	safe_field = Rect2(60, 60, 1160, 600)
 	shelter_centers = [Vector2(1120, 230), Vector2(1160, 600), Vector2(805, 610)]

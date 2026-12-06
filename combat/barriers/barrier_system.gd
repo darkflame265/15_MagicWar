@@ -21,6 +21,7 @@ class Wall:
 			points = value
 			if terrain:
 				_update_terrain_bounds()
+	var background_terrain := false
 	var terrain := false:
 		set(value):
 			terrain = value
@@ -192,9 +193,10 @@ func _commit(team: int, points: PackedVector2Array, price: float, hp: float, del
 	ready_at[team] = clock + COOLDOWN
 	return wall
 
-func add_ruin(a: Vector2, b: Vector2) -> Wall:
+func add_ruin(a: Vector2, b: Vector2, background := false) -> Wall:
 	var wall := _add_wall(-1, PackedVector2Array([a, b]), INF, 0.0, INF)
 	wall.terrain = true
+	wall.background_terrain = background
 	return wall
 
 func cast_ward(team: int, center: Vector2, threat: Vector2) -> void:

@@ -99,7 +99,7 @@ var _flank_graph: RouteGraph
 var _flank_area := Rect2()
 var _flank_wall_points := PackedVector2Array()
 
-func add_footprint(polygon: PackedVector2Array) -> void:
+func add_footprint(polygon: PackedVector2Array, background := false) -> void:
 	if polygon.size() < 3:
 		return
 	_route_graphs.clear()
@@ -110,7 +110,7 @@ func add_footprint(polygon: PackedVector2Array) -> void:
 		bounds = bounds.expand(vertex)
 	_solid_bounds.append(bounds)
 	for i in polygon.size():
-		var wall := barriers.add_ruin(polygon[i], polygon[(i + 1) % polygon.size()])
+		var wall := barriers.add_ruin(polygon[i], polygon[(i + 1) % polygon.size()], background)
 		ruins.append(wall)
 		_solid_edges[wall] = true
 

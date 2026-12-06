@@ -48,6 +48,8 @@ var _gate_campaign := false
 var _route_choice := -1
 var _side_room: BattleStage
 var _chest_opened := false
+const ExitZone = preload("res://battlefield/stage_exit_zone.gd")
+var _exit_zone := ExitZone.new()
 var _practice := false
 var field_counter_point := Vector2.ZERO
 var field_counter_until := 0.0
@@ -58,6 +60,7 @@ var spells := BattleSpells.new()
 var counter_feedback := CounterFeedback.new()
 var combat_fx := CombatEffects.new()
 var _player_damaged_targets: Dictionary[int, bool] = {}
+var _damage_visual := Node2D.new()
 var damage_numbers := preload("res://ui/combat/damage_numbers.gd").new()
 var camera := Camera2D.new()
 var _zoom_target := 1.0
@@ -147,6 +150,10 @@ func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	add_child(bullets)
 	add_child(counter_feedback)
+	_damage_visual.name = "DamageNumbers"
+	_damage_visual.z_index = 100
+	add_child(_damage_visual)
+	_damage_visual.draw.connect(_draw_damage_visual)
 	camera.name = "BattleCamera"
 	camera.enabled = false
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -214,6 +221,7 @@ func _ready() -> void:
 		_reset(use_stress, use_battle, use_counter, use_tactics, start_stage)
 
 func _open_development_maps() -> void:
+	_exit_zone.reset()
 	_pause_combat()
 	_development_maps.open()
 
@@ -284,6 +292,7 @@ func _exit_tree() -> void:
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
+	_exit_zone.reset()
 	if forest != null and forest.area.bullets != bullets:
 		forest.area.bullets.queue_free()
 	if village != null and village.area.bullets != bullets:
@@ -423,21 +432,11 @@ func _input(event: InputEvent) -> void:
 		_open_upgrade_menu()
 		return
 	if battle != null and not stress and not shop_open and _playing() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
-		if _village_active:
-			if village.ready_to_leave() and bodies[0].distance_squared_to(village.exit_point) <= VILLAGE.REACH ** 2:
-				_leave_village()
-			get_viewport().set_input_as_handled()
-			return
-		if forest_start:
-			if bodies[0].distance_squared_to(VILLAGE.FOREST_GATE) <= VILLAGE.REACH ** 2:
+		# G remains a chest interaction, not a stage transition.
+		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened:
+			if _interact_with_gate():
 				get_viewport().set_input_as_handled()
-				if forest.recruited:
-					_enter_village_entrance()
 				return
-			return
-		if _interact_with_gate():
-			get_viewport().set_input_as_handled()
-			return
 	if battle != null and not stress and _arsenal_input(event):
 		return
 	if battle != null and not stress and _camera_zoom_input(event):
@@ -853,6 +852,7 @@ func _run_won() -> bool:
 	return maps[0] != null and maps[1] != null and maps[0].cleared and maps[1].cleared
 
 func _open_upgrade_menu() -> void:
+	_exit_zone.reset()
 	weapons.volley.cancel_pending()
 	upgrade_menu.player_base_values = {
 		&"health": player_target.max_hp,
@@ -913,6 +913,7 @@ func _close_upgrade_menu() -> void:
 	_resume_combat()
 
 func _open_pause_menu() -> void:
+	_exit_zone.reset()
 	_pause_combat()
 	pause_menu.open(_can_restart_current_map(), battle != null and not stress)
 
@@ -950,6 +951,7 @@ func _pause_combat() -> void:
 	_refresh_lord_visual()
 	hud.queue_redraw()
 	skill_hud.queue_redraw()
+	_damage_visual.queue_redraw()
 
 func _resume_combat() -> void:
 	CombatEffects.resume_clock()
@@ -1097,8 +1099,7 @@ func _leave_village() -> void:
 			_activate_village_from(gate.area, LORD_DUEL.new(), Vector2.ZERO)
 			return
 		if gate.inside:
-			if bodies[0].distance_squared_to(gate.exit_point) <= VILLAGE.REACH ** 2:
-				_activate_village_from(gate.area, LordGate.new(true, true), LordGate.HALL_START)
+			_activate_village_from(gate.area, LordGate.new(true, true), LordGate.HALL_START)
 			return
 		if not gate.can_enter_interior(bodies[0]):
 			return
@@ -1106,35 +1107,93 @@ func _leave_village() -> void:
 		return
 	_activate_village_from(village.area, LordGate.new(), LordGate.APPROACH_START)
 
+# Only explicit treasure interactions use G. Routes use the same floor zones as the campaign.
 func _interact_with_gate() -> bool:
 	if not _gate_campaign or stage != BattleStage.Stage.MAP_A:
 		return false
-	if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened:
-		if bodies[0].distance_squared_to(CampaignGates.CHEST) > CampaignGates.REACH ** 2:
-			return false
-		_chest_opened = true
-		_side_room.cleared_at = barriers.clock
-		unlocks.gold += CampaignGates.TREASURE_GOLD
-		if not unlocks.save_profile():
-			push_warning("Treasure gold could not be saved.")
-		return true
-	if not _can_switch_map(BattleStage.Stage.MAP_B):
+	if _side_room == null or _route_choice != CampaignGates.Kind.TREASURE or _chest_opened:
 		return false
-	var center := BattleStage.link_center(stage, battle.field)
-	if _route_choice >= 0:
-		if bodies[0].distance_squared_to(center) > CampaignGates.REACH ** 2:
-			return false
-		_switch_map(BattleStage.Stage.MAP_B)
-		return true
-	var choice := CampaignGates.nearby_choice(center, bodies[0])
-	if choice < 0:
+	if bodies[0].distance_squared_to(CampaignGates.CHEST) > CampaignGates.REACH ** 2:
 		return false
-	_route_choice = choice
-	if choice == CampaignGates.Kind.BOSS:
-		_switch_map(BattleStage.Stage.MAP_B)
-	else:
-		_enter_side_room()
+	_chest_opened = true
+	_side_room.cleared_at = barriers.clock
+	unlocks.gold += CampaignGates.TREASURE_GOLD
+	if not unlocks.save_profile():
+		push_warning("Treasure gold could not be saved.")
 	return true
+
+func _stage_exit_regions() -> Array[Rect2]:
+	var zones: Array[Rect2] = []
+	if battle == null or stress or not _playing() or tactics != null or encounter != null:
+		return zones
+	var field := battle.field
+	if forest_start:
+		if forest.recruited and battle.clock >= forest.area.cleared_at + SkeletonInfantry.RISE_TIME:
+			# The forest's lower-right terrain narrows the walkable exit.
+			zones.append(Rect2(1090, 465, 130, 125))
+		return zones
+	if _village_active:
+		if not village.ready_to_leave():
+			return zones
+		if village is LordGate:
+			var gate := village as LordGate
+			if gate.hall:
+				zones.append(Rect2(1490,290,110,545))
+			elif gate.inside:
+				zones.append(Rect2(gate.exit_point-Vector2(65,65),Vector2(130,130)).intersection(field))
+			elif gate.door_hinges.size() == 2:
+				var x := gate.door_hinges[1].x + CombatTarget.DEFAULT_HIT_RADIUS + 1.0
+				zones.append(Rect2(x,gate.door_hinges[0].y+18.0,field.end.x-x,gate.door_hinges[1].y-gate.door_hinges[0].y-36.0))
+		else:
+			zones.append(Rect2(village.exit_point-Vector2(65,90),Vector2(130,180)).intersection(field))
+		return zones
+	if not _can_switch_map(BattleStage.Stage.MAP_B):
+		return zones
+	if _gate_campaign and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened:
+		return zones
+	if _gate_campaign and _route_choice < 0:
+		var center := BattleStage.link_center(stage,field)
+		for kind in CampaignGates.CHOICES:
+			zones.append(ExitZone.east(field,CampaignGates.choice_point(center,kind).y,180.0,180.0))
+	else:
+		zones.append(ExitZone.east(field,BattleStage.link_center(stage,field).y,270.0,180.0))
+	return zones
+
+func _advance_stage_exit(delta: float) -> bool:
+	if not _can_use_abilities() or (_development_maps != null and _development_maps.visible):
+		_exit_zone.reset()
+		return false
+	var index := _exit_zone.advance(delta,bodies[0],_stage_exit_regions())
+	if index < 0:
+		return false
+	if forest_start:
+		_enter_village_entrance()
+	elif _village_active:
+		var previous := village
+		_leave_village()
+		return village != previous
+	elif _gate_campaign and _route_choice < 0:
+		_route_choice = CampaignGates.CHOICES[index]
+		if _route_choice == CampaignGates.Kind.BOSS:
+			_switch_map(BattleStage.Stage.MAP_B)
+		else:
+			_enter_side_room()
+	else:
+		_switch_map(BattleStage.Stage.MAP_B)
+	return true
+
+func _draw_stage_exit_zones() -> void:
+	var zones := _stage_exit_regions()
+	for i in zones.size():
+		var label := "다음 스테이지"
+		if forest_start:
+			label = "마을 입구"
+		elif _village_active:
+			label = village.exit_label
+		elif _gate_campaign:
+			label = CampaignGates.TITLES[CampaignGates.CHOICES[i]] if _route_choice < 0 else "보스 방"
+		var progress := clampf(_exit_zone.elapsed/ExitZone.DWELL,0.0,1.0) if _exit_zone.active_index == i else 0.0
+		ExitZone.draw_zone(self,_font,zones[i],label,barriers.clock,progress)
 
 func _new_side_room() -> BattleStage:
 	var room := _new_area()
@@ -1201,6 +1260,7 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
+	_exit_zone.reset()
 	map.background_obstacles.reset_reveal()
 	_stop_work_audio()
 	_forest_scenery.visible = forest_start
@@ -1493,9 +1553,11 @@ func _process(delta: float) -> void:
 	_refresh_lord_visual(delta)
 	hud.queue_redraw()
 	skill_hud.queue_redraw()
+	_damage_visual.queue_redraw()
 
 func _physics_process(delta: float) -> void:
-	if not _playing() or shop_open or upgrade_menu.visible:
+	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible:
+		_exit_zone.reset()
 		return
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_wait_for_attack_release = false
@@ -1515,10 +1577,8 @@ func _physics_process(delta: float) -> void:
 	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
 	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock)
 	combat_fx.record_position(bodies[0])
-	if battle != null and not stress:
-		if not _gate_campaign and stage == BattleStage.Stage.MAP_A and _can_switch_map(BattleStage.Stage.MAP_B) and BattleStage.crossed_link(BattleStage.exit_direction(stage), bounds, old_player, bodies[0]):
-			_switch_map(BattleStage.Stage.MAP_B)
-			return
+	if battle != null and not stress and _advance_stage_exit(delta):
+		return
 	if (battle == null or stress) and _attack_held():
 		_fire_player(get_global_mouse_position())
 		fire_at = barriers.clock + (0.13 if encounter != null else 0.075)
@@ -1998,7 +2058,7 @@ func _fire_player(target: Vector2) -> void:
 			var portals := weapons.volley.take_regular(bodies[0], target, weapons.volley_radius(), rng)
 			_emit_arcane_portals(portals, target)
 		return
-	var origin := bodies[0] + _roll_muzzle_offset(BarrierSystem.REACH)
+	var origin := _safe_arcane_origin(bodies[0] + _roll_muzzle_offset(BarrierSystem.REACH))
 	var direction := ArcaneVolley.axis(origin, target)
 	var power := (1.0 if encounter != null or tactics != null else BattleWeapons.VOLLEY_BOLT_DAMAGE) + player_support.attack_bonus(barriers.clock)
 	bullets.spawn(origin, direction * 1280.0, 0, power, 2.1, 0, true)
@@ -2027,7 +2087,12 @@ func _advance_arcane_attack(requested: bool, target: Vector2) -> void:
 		_fire_player(target)
 
 
+func _safe_arcane_origin(desired: Vector2) -> Vector2:
+	return ArcaneVolley.safe_origin(desired, bodies[0], _wall_bounds(), battle.cover if battle != null else null)
+
 func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
+	for i in portals.size():
+		portals[i] = _safe_arcane_origin(portals[i])
 	if not portals.is_empty():
 		_begin_entry_combat()
 	var volley := weapons.volley
@@ -2161,14 +2226,9 @@ func _draw_field() -> void:
 	if _village_active:
 		village.draw_ground(self)
 
-		if village is LordGate or village is LORD_DUEL:
-			return
-		var ready := village.ready_to_leave()
-		PassageView.draw_exit(self, _font, village.exit_point, village.map_field.end.x, ready, bodies[0].distance_squared_to(village.exit_point) <= VILLAGE.REACH ** 2, village.exit_label, "적 전멸 및 소생 완료 후 열림")
 		return
 	if forest_start:
 		forest.draw_arrival(self, barriers.clock)
-		PassageView.draw_exit(self, _font, VILLAGE.FOREST_GATE, FOREST.FIELD.end.x, forest.recruited, bodies[0].distance_squared_to(VILLAGE.FOREST_GATE) <= VILLAGE.REACH ** 2, "[G] 마을 입구로 이동", "해골을 소생시키면 열림")
 		return
 	var active_stage := _entry_map()
 	if active_stage != null and active_stage.background_obstacles.draw_floor(self):
@@ -2195,31 +2255,9 @@ func _draw_field() -> void:
 		for y in range(160, int(field.end.y), 80):
 			draw_line(Vector2(field.position.x, y), Vector2(field.end.x, y), Color("#1d2a40"))
 	draw_rect(field, Color("#314764"), false, 2.0)
-	if battle != null and not stress:
-		if stage == BattleStage.Stage.MAP_A:
-			var exit := BattleStage.link_center(stage, field)
-			if _gate_campaign:
-				_draw_campaign_gates(exit, field.end.x)
-			else:
-				PassageView.draw_exit(self, _font, exit, field.end.x, _can_switch_map(BattleStage.Stage.MAP_B),
-					bodies[0].distance_squared_to(exit) <= 235.0 ** 2, "Map B로 이동", "전투를 마치면 열림")
-
-func _draw_campaign_gates(exit: Vector2, right_edge: float) -> void:
-	if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE:
-		PassageView.draw_chest(self, _font, CampaignGates.CHEST, _chest_opened, bodies[0].distance_squared_to(CampaignGates.CHEST) <= CampaignGates.REACH ** 2)
-		if not _chest_opened:
-			return
-	if not _can_switch_map(BattleStage.Stage.MAP_B):
-		return
-	if _route_choice < 0:
-		var selected := CampaignGates.nearby_choice(exit, bodies[0])
-		for kind: CampaignGates.Kind in CampaignGates.CHOICES:
-			PassageView.draw_room_gate(self, _font, CampaignGates.choice_point(exit, kind), right_edge, kind, selected == kind)
-	else:
-		var map := _active_map()
-		var age := barriers.clock - map.cleared_at
-		PassageView.draw_room_gate(self, _font, exit, right_edge, CampaignGates.Kind.BOSS,
-			bodies[0].distance_squared_to(exit) <= CampaignGates.REACH ** 2, age)
+	if battle != null and not stress and _gate_campaign and stage == BattleStage.Stage.MAP_A:
+		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE:
+			PassageView.draw_chest(self, _font, CampaignGates.CHEST, _chest_opened, bodies[0].distance_squared_to(CampaignGates.CHEST) <= CampaignGates.REACH ** 2)
 
 # Render the exact activation rectangle, under units, without tinting the interior.
 func _draw_entry_boundary(player: Vector2) -> void:
@@ -2271,6 +2309,10 @@ const LordPresentation = preload("res://battlefield/encounters/lord_mage_present
 var _lord_presentation: LordPresentation
 var _lord_palette_field: BulletField
 
+func _draw_damage_visual() -> void:
+	if not stress:
+		damage_numbers.draw(_damage_visual, _font, _view_bounds().grow(45.0), CombatEffects.now())
+
 func _draw_lord_visual() -> void:
 	if field_boss is LORD_DUEL.LordMage:
 		var point := field_boss.previous.lerp(field_boss.position, _render_fraction())
@@ -2320,6 +2362,7 @@ func _draw() -> void:
 	var fraction := _render_fraction()
 	var player := old_player.lerp(bodies[0], fraction)
 	_draw_field()
+	_draw_stage_exit_zones()
 	_draw_entry_boundary(player)
 	var deployment_map := _entry_map()
 	if deployment_map != null:
@@ -2379,7 +2422,7 @@ func _draw() -> void:
 		var arcane_view := _view_bounds().grow(50.0)
 		var beam_time := barriers.clock + (_render_fraction() / Engine.physics_ticks_per_second if not get_tree().paused else 0.0)
 		weapons.beam.draw(self, beam_time, arcane_fx.draw_active_beam_portal.bind(arcane_view))
-		arcane_fx.draw(self, barriers.clock, arcane_view, player, get_global_mouse_position(), weapons.volley, Vector2.ONE, _arcane_charge_aim)
+		arcane_fx.draw(self, barriers.clock, arcane_view, player, get_global_mouse_position(), weapons.volley, Vector2.ONE, _arcane_charge_aim, _safe_arcane_origin)
 		if weapons.selected == BattleWeapons.Weapon.VOLLEY and _arcane_lock_target != null and _arcane_lock_target.can_be_targeted_by(0):
 			var lock_fade := clampf((_arcane_lock_until - barriers.clock) / 0.10, 0.0, 1.0)
 			if lock_fade > 0.0 and arcane_view.has_point(_arcane_lock_target.attack_center()):
@@ -2397,7 +2440,6 @@ func _draw() -> void:
 	if not stress:
 		weapons.shell.draw(self, barriers.clock, view.grow(75.0))
 		weapons.chain_fx.draw(self, barriers.clock, view.grow(55.0))
-		damage_numbers.draw(self, _font, view.grow(45.0), CombatEffects.now())
 	if stroke != null:
 		var reserved := 0.0 if focus_paid else BarrierSystem.FOCUS_COST
 		var valid := barriers.can_place_path(stroke.points, _wall_bounds(), reserved)

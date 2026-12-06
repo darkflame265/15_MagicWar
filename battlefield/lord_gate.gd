@@ -15,7 +15,7 @@ const HALL_FIELD := Rect2(0, 0, 1600, 960)
 const HALL_START := Vector2(200, 480)
 const COURTYARD_EXIT := Vector2(1060, 530)
 const HALL_BACKGROUND_PATH := "res://art/environment/lord_hall/hall_corridor.webp"
-const HALL_EXIT := Vector2(105, 350)
+const HALL_EXIT := Vector2(1545, 562.5)
 const BACKGROUND_SIDE_PAD_RATIO := 54.0 / 1619.0
 
 static func wide_background_rect(bounds: Rect2) -> Rect2:
@@ -195,13 +195,14 @@ func setup(map: BattleStage) -> void:
 	entry_point = INTERIOR_START if inside else APPROACH_START
 	exit_point = GATE_EXIT
 	map_title = "영주성 내부" if inside else "영주성 성문 앞"
-	exit_label = "[G] 영주성 내부로 이동"
+	exit_label = "영주성 내부로 이동"
 	compact_camera = true
 	var battle := area.battle
 	if hall:
 		map_field = HALL_FIELD
 		entry_point = HALL_START
 		exit_point = HALL_EXIT
+		exit_label = "영주실로 이동"
 		map_title = "영주성 알현실"
 		battle.setup_gate_room(map_field, area.barriers, area.spells)
 		_setup_hall_scenery()
@@ -211,7 +212,7 @@ func setup(map: BattleStage) -> void:
 	battle.setup_gate_room(map_field, area.barriers, area.spells)
 	if inside:
 		exit_point = COURTYARD_EXIT
-		exit_label = "[G] 영주성 알현실로 이동"
+		exit_label = "영주성 알현실로 이동"
 		_setup_courtyard()
 		return
 	for texture: Texture2D in SCENERY_TEXTURES:
@@ -248,7 +249,7 @@ func _setup_hall_scenery() -> void:
 		return
 	for outline: Array in HALL_FOUNDATIONS:
 		var polygon := PackedVector2Array(outline)
-		area.battle.cover.add_footprint(polygon)
+		area.battle.cover.add_footprint(polygon, true)
 		area.background_obstacles.register_footprint(polygon)
 	# The corridor has no independent combat obstacles or contact shadows.
 
@@ -259,7 +260,7 @@ func _setup_courtyard() -> void:
 	footprints.append(mask_shapes(LOW_WALL_MASK, LOW_WALL_CELL, 1, 1)[0])
 	for foundation: Array in COURTYARD_FOUNDATIONS:
 		var polygon := PackedVector2Array(foundation)
-		battle.cover.add_footprint(polygon)
+		battle.cover.add_footprint(polygon, true)
 		area.background_obstacles.register_footprint(polygon)
 	area.background_obstacles.load_atlas(
 		"res://art/environment/lord_gate/courtyard_floor.webp",
@@ -354,11 +355,11 @@ func notice() -> String:
 	if area.victory_recruits > 0 and area.barriers.clock - area.cleared_at < 2.5:
 		return "수비대 %d기 소생" % area.victory_recruits
 	if hall:
-		return "알현실 확보 완료" if area.cleared else "알현실 수비대 격파  /  남은 병력 %d" % area.battle.counts.y
+		return "알현실 확보 완료 / 우측 이동 구역" if area.cleared else "알현실 수비대 격파  /  남은 병력 %d" % area.battle.counts.y
 	if inside:
-		return "알현실 입구에서 [G]" if ready_to_leave() else ("연무장 확보 완료" if area.cleared else "연무장 수비대 격파  /  남은 병력 %d" % area.battle.counts.y)
+		return "알현실 이동 구역으로 이동" if ready_to_leave() else ("연무장 확보 완료" if area.cleared else "연무장 수비대 격파  /  남은 병력 %d" % area.battle.counts.y)
 	if ready_to_leave():
-		return "성문을 지나 안뜰에서 [G]"
+		return "성문을 지나 이동 구역으로 이동"
 	if area.cleared:
 		return "성문 개방 중"
 	return "성문 수비대를 격파하라  /  남은 병력 %d" % area.battle.counts.y
@@ -397,19 +398,7 @@ func _draw_contact_shadows(canvas: CanvasItem) -> void:
 		canvas.draw_texture_rect(_contact_shadow, shadow, false, Color("#242522", 0.78))
 
 func draw_gate(canvas: CanvasItem, font: Font, player: Vector2, debug: bool) -> void:
-	if hall:
-		var unlocked := ready_to_leave()
-		var ink := Color("#79e6b5") if unlocked else Color("#a69aa5")
-		canvas.draw_arc(exit_point, 24.0, 0.0, TAU, 48, ink, 2.0, true)
-		if player.distance_squared_to(exit_point)<=REACH**2:
-			var title := "[G] " + "\uC601\uC8FC\uC2E4" if unlocked else "Defeat the guards first"
-			var label_point := Vector2(maxf(14.0,exit_point.x-65.0),exit_point.y+54.0)
-			canvas.draw_string_outline(font,label_point,title,HORIZONTAL_ALIGNMENT_LEFT,-1,23,6,Color("#101624"))
-			canvas.draw_string(font,label_point,title,HORIZONTAL_ALIGNMENT_LEFT,-1,23,ink)
-		return
 	if inside:
-		PassageView.draw_exit(canvas, font, exit_point, map_field.end.x, ready_to_leave(),
-			player.distance_squared_to(exit_point) <= REACH ** 2, exit_label, "수비대 격파 후 개방")
 		return
 	var progress := smoothstep(0.0, OPEN_TIME, area.barriers.clock - opening_at)
 	var target := 0.0
@@ -427,7 +416,7 @@ func draw_gate(canvas: CanvasItem, font: Font, player: Vector2, debug: bool) -> 
 		FormationCover.draw_segment_debug(canvas, closed_gate.points)
 	if player.distance_squared_to(GATE_EXIT) > REACH ** 2:
 		return
-	var label := exit_label if can_enter_interior(player) else notice()
+	var label := notice()
 	var anchor := GATE_EXIT - Vector2(35, 114)
 	canvas.draw_string_outline(font, anchor - Vector2(220, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 440, 22, 5, Color("#171916"))
 	canvas.draw_string(font, anchor - Vector2(220, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 440, 22, Color("#e7d4a6"))
