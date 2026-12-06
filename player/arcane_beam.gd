@@ -24,6 +24,7 @@ const DAMAGE_PER_TICK := [0.0, 2.0, 3.0, 4.0, 5.0]
 const TICK_COUNTS := [0, 1, 2, 3, 5]
 
 var origins := PackedVector2Array()
+var _hidden_portals := PackedByteArray()
 var impact_fx: Dictionary[int, Vector4] = {}
 var chain_hits := PackedVector4Array()
 var chain_profiles := PackedVector4Array()
@@ -56,6 +57,9 @@ func start(rank: int, caster: Vector2, target: Vector2, portals: PackedVector2Ar
 	_relay_damage = 0.0
 	_relay_arrived = false
 	origins = portals.duplicate()
+	_hidden_portals.resize(origins.size())
+	for i in origins.size():
+		_hidden_portals[i] = int(origins[i].is_equal_approx(caster))
 	_axes.resize(origins.size())
 	for i in origins.size():
 		_axes[i] = ArcaneVolley.axis(origins[i], aims[i] if i < aims.size() else target)
@@ -159,7 +163,7 @@ func draw(canvas: CanvasItem, clock: float, draw_portal: Callable, scale := 1.0)
 		var age := clock - _started_at
 		if _lengths[i] > EPSILON:
 			_draw_ray(canvas, i, age, pulse_age, fade, ending, scale)
-		if relay_source == 0:
+		if relay_source == 0 and _hidden_portals[i] == 0:
 			var portal_fade := fade * (1.0 - smoothstep(0.0, 0.052, pulse_age)) if retracting else fade
 			if portal_fade > 0.0:
 				draw_portal.call(canvas, origins[i], _axes[i], _rank, portal_fade, age, clock - _last_impact_at[i])

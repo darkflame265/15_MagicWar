@@ -102,17 +102,46 @@ static func portal_positions(caster: Vector2, target: Vector2, offsets: PackedVe
 		positions.append(caster + (world_offset(heading, offset) if follows_aim else offset))
 	return positions
 
-# Deterministic inward fallback, shared by preview and actual launch.
-static func safe_origin(desired: Vector2, caster: Vector2, field: Rect2, cover: FormationCover) -> Vector2:
-	var safe := field.grow(-18.0)
-	var candidate := desired.clamp(safe.position, safe.end)
+# Keep the portal separated from the caster, even against walls.
+const PORTAL_MIN_DISTANCE := 64.0
+const PORTAL_CLEARANCE := 30.0
+const PORTAL_ANGLE_STEP := PI / 6.0
+
+static func _valid_origin(point: Vector2, caster: Vector2, safe: Rect2, cover: FormationCover, clearance: float) -> bool:
+	if not safe.has_point(point):
+		return false
 	if cover == null:
-		return candidate
-	for i in range(9):
-		var point := candidate.lerp(caster, float(i) / 8.0)
-		if safe.has_point(point) and cover.outside_ruins(point, caster, 18.0).is_equal_approx(point):
-			return point
-	return caster
+		return true
+	if not cover.outside_ruins(point, caster, clearance).is_equal_approx(point):
+		return false
+	return cover.clear_travel(caster, point, 0.5)
+
+static func safe_origin(desired: Vector2, caster: Vector2, field: Rect2, cover: FormationCover, max_distance := INF) -> Vector2:
+	var offset := desired - caster
+	var direction := offset.normalized() if offset.length_squared() > 0.001 else Vector2.RIGHT
+	var limit := maxf(PORTAL_MIN_DISTANCE, max_distance) if is_finite(max_distance) else maxf(PORTAL_MIN_DISTANCE, offset.length())
+	var radius := clampf(offset.length(), PORTAL_MIN_DISTANCE, limit)
+	# Prefer the original radius and bearing; alternate clockwise/counterclockwise.
+	var radii: Array[float] = [radius, PORTAL_MIN_DISTANCE, minf(limit, radius + 32.0), limit]
+	for clearance: float in [PORTAL_CLEARANCE, 18.0]:
+		var safe := field.grow(-clearance)
+		for i in radii.size():
+			var distance := radii[i]
+			if radii.find(distance) < i:
+				continue
+			for step in 12:
+				var turn := 0 if step == 0 else (ceili(float(step) * 0.5) if step % 2 == 1 else -floori(float(step) * 0.5))
+				var point := caster + direction.rotated(float(turn) * PORTAL_ANGLE_STEP) * distance
+				if _valid_origin(point, caster, safe, cover, clearance):
+					return point
+	# Only in a genuinely confined space relax distance and visual clearance.
+	for distance: float in [48.0, 32.0, 20.0]:
+		for step in 12:
+			var point := caster + direction.rotated(float(step) * PORTAL_ANGLE_STEP) * distance
+			if _valid_origin(point, caster, field.grow(-8.0), cover, 8.0):
+				return point
+	# No legal portal: the caller can still cast directly, without a fake portal on the body.
+	return Vector2.INF
 
 static func range_circle(center: Vector2, radius: float) -> Vector3:
 	return Vector3(center.x, center.y, radius)

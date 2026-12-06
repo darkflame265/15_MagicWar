@@ -52,7 +52,7 @@ func draw(canvas: CanvasItem, clock: float, view: Rect2, player: Vector2, aim: V
 	if volley.regular_at > clock and not volley.regular_offsets.is_empty():
 		for raw_origin in volley.regular_positions(player, aim):
 			var origin: Vector2 = resolve_origin.call(raw_origin) if resolve_origin.is_valid() else raw_origin
-			if view.has_point(origin):
+			if origin.is_finite() and view.has_point(origin):
 				_draw_charge(canvas, clock, origin, charge_aim, volley.regular_at, volley.beam_rank)
 	for portal in volley.pending:
 		var wait := portal.fire_at - clock
@@ -61,7 +61,7 @@ func draw(canvas: CanvasItem, clock: float, view: Rect2, player: Vector2, aim: V
 		var origin := player + ArcaneVolley.world_offset(heading, portal.offset * constellation_scale)
 		if resolve_origin.is_valid():
 			origin = resolve_origin.call(origin)
-		if not view.has_point(origin):
+		if not origin.is_finite() or not view.has_point(origin):
 			continue
 		if wait <= 0.13:
 			_draw_charge(canvas, clock, origin, charge_aim, portal.fire_at, volley.beam_rank)

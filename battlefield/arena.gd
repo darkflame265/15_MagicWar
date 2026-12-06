@@ -1260,6 +1260,7 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
+	_portal_cache.clear()
 	_exit_zone.reset()
 	map.background_obstacles.reset_reveal()
 	_stop_work_audio()
@@ -2059,10 +2060,14 @@ func _fire_player(target: Vector2) -> void:
 			_emit_arcane_portals(portals, target)
 		return
 	var origin := _safe_arcane_origin(bodies[0] + _roll_muzzle_offset(BarrierSystem.REACH))
+	var has_portal := origin.is_finite()
+	if not has_portal:
+		origin = bodies[0]
 	var direction := ArcaneVolley.axis(origin, target)
 	var power := (1.0 if encounter != null or tactics != null else BattleWeapons.VOLLEY_BOLT_DAMAGE) + player_support.attack_bonus(barriers.clock)
 	bullets.spawn(origin, direction * 1280.0, 0, power, 2.1, 0, true)
-	circles.append(Vector3(origin.x, origin.y, barriers.clock + 0.16))
+	if has_portal:
+		circles.append(Vector3(origin.x, origin.y, barriers.clock + 0.16))
 
 func _advance_arcane_attack(requested: bool, target: Vector2) -> void:
 	var volley := weapons.volley
@@ -2087,12 +2092,29 @@ func _advance_arcane_attack(requested: bool, target: Vector2) -> void:
 		_fire_player(target)
 
 
+var _portal_cache_frame := -1
+var _portal_cache: Dictionary[Vector2, Vector2] = {}
+var _portal_cache_caster := Vector2.INF
+
 func _safe_arcane_origin(desired: Vector2) -> Vector2:
-	return ArcaneVolley.safe_origin(desired, bodies[0], _wall_bounds(), battle.cover if battle != null else null)
+	var frame := Engine.get_physics_frames()
+	if frame != _portal_cache_frame or bodies[0] != _portal_cache_caster:
+		_portal_cache_frame = frame
+		_portal_cache_caster = bodies[0]
+		_portal_cache.clear()
+	if _portal_cache.has(desired):
+		return _portal_cache[desired]
+	var limit := maxf(64.0, desired.distance_to(bodies[0]))
+	if weapons.volley.rank == ArcaneVolley.SURROUNDING:
+		limit = weapons.volley_radius()
+	var resolved := ArcaneVolley.safe_origin(desired, bodies[0], _wall_bounds(), battle.cover if battle != null else null, limit)
+	_portal_cache[desired] = resolved
+	return resolved
 
 func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 	for i in portals.size():
-		portals[i] = _safe_arcane_origin(portals[i])
+		var resolved := _safe_arcane_origin(portals[i])
+		portals[i] = resolved if resolved.is_finite() else bodies[0]
 	if not portals.is_empty():
 		_begin_entry_combat()
 	var volley := weapons.volley
@@ -2159,8 +2181,9 @@ func _launch_arcane_shell(origin: Vector2, target: Vector2, tracked: CombatTarge
 	var kind := ArcaneShell.CHAIN_KIND if weapons.volley.ricochet else ArcaneShell.FIRST_KIND
 	ArcaneShell.spawn(bullets, rank, origin, axis, power, life, kind, clock, tracked, 0, ArcaneShell.SPEED)
 	battle.wards.track_projectile(0, origin, axis * ArcaneShell.SPEED, power, life, clock)
-	arcane_fx.fire(origin, axis, clock)
-	combat_fx.emit_volley_muzzle(origin, axis, CombatEffects.now())
+	if not origin.is_equal_approx(bodies[0]):
+		arcane_fx.fire(origin, axis, clock)
+		combat_fx.emit_volley_muzzle(origin, axis, CombatEffects.now())
 
 func _launch_arcane_bolt(origin: Vector2, target: Vector2, tracked: CombatTarget = null) -> void:
 	var direction := ArcaneVolley.axis(origin, target)
@@ -2175,8 +2198,9 @@ func _launch_arcane_bolt(origin: Vector2, target: Vector2, tracked: CombatTarget
 	else:
 		bullets.spawn_guided(origin, velocity, 0, power, lifetime, kind, tracked, clock, true, 0, true)
 	battle.wards.track_projectile(0, origin, velocity, power, lifetime, clock)
-	arcane_fx.fire(origin, direction, clock)
-	combat_fx.emit_volley_muzzle(origin, direction, CombatEffects.now())
+	if not origin.is_equal_approx(bodies[0]):
+		arcane_fx.fire(origin, direction, clock)
+		combat_fx.emit_volley_muzzle(origin, direction, CombatEffects.now())
 
 func _advance_constellation(target: Vector2) -> void:
 	var volley := weapons.volley
@@ -2422,7 +2446,7 @@ func _draw() -> void:
 		var arcane_view := _view_bounds().grow(50.0)
 		var beam_time := barriers.clock + (_render_fraction() / Engine.physics_ticks_per_second if not get_tree().paused else 0.0)
 		weapons.beam.draw(self, beam_time, arcane_fx.draw_active_beam_portal.bind(arcane_view))
-		arcane_fx.draw(self, barriers.clock, arcane_view, player, get_global_mouse_position(), weapons.volley, Vector2.ONE, _arcane_charge_aim, _safe_arcane_origin)
+		arcane_fx.draw(self, barriers.clock, arcane_view, bodies[0], get_global_mouse_position(), weapons.volley, Vector2.ONE, _arcane_charge_aim, _safe_arcane_origin)
 		if weapons.selected == BattleWeapons.Weapon.VOLLEY and _arcane_lock_target != null and _arcane_lock_target.can_be_targeted_by(0):
 			var lock_fade := clampf((_arcane_lock_until - barriers.clock) / 0.10, 0.0, 1.0)
 			if lock_fade > 0.0 and arcane_view.has_point(_arcane_lock_target.attack_center()):
