@@ -13,11 +13,12 @@ signal lightning_field_changed(enabled: bool)
 signal army_upgrade_requested(role: int)
 signal army_count_requested(role: int, count: int)
 signal dominion_upgrade_requested
+signal artifact_chosen(id: int)
 
-enum Tab { WEAPONS, SPELLS, PLAYER, ARMY }
+enum Tab { WEAPONS, SPELLS, PLAYER, ARMY, ARTIFACTS }
 
-const TABS := ["무기", "스킬", "플레이어", "병력"]
-const TAB_ORDER := [Tab.ARMY, Tab.WEAPONS, Tab.SPELLS, Tab.PLAYER]
+const TABS := ["무기", "스킬", "플레이어", "병력", "유물"]
+const TAB_ORDER := [Tab.ARMY, Tab.WEAPONS, Tab.SPELLS, Tab.PLAYER, Tab.ARTIFACTS]
 const ARMY_OVERVIEW := -1
 const ARMY_PAGES := ["군단 편성"] + ArmyFormation.SHORT_NAMES
 const ARMY_DESCRIPTIONS := [
@@ -97,6 +98,7 @@ var army_capacity_by_role := PackedInt32Array(ArmyFormation.SIZES)
 var army_profile: BattleUnlocks
 var legion: LegionRoster
 var souls: SoulEconomy
+var artifacts: ArtifactInventory
 var dominion_flash_at := -INF
 var army_editable := false
 var _army_hold_role := -1
@@ -187,7 +189,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func _advance_preview(step: float) -> void:
-	if active_tab == Tab.ARMY or not _has_arcane_preview(NODES[selected[active_tab]]):
+	if active_tab in [Tab.ARMY, Tab.ARTIFACTS] or not _has_arcane_preview(NODES[selected[active_tab]]):
 		return
 	_preview_debt += step
 	var interval := UPDATE_STEP * 0.5 if _preview.beam_rank > 0 else UPDATE_STEP
@@ -200,7 +202,7 @@ func _sync_preview() -> void:
 	_preview_debt = 0.0
 	if not visible:
 		return
-	if active_tab == Tab.ARMY:
+	if active_tab in [Tab.ARMY, Tab.ARTIFACTS]:
 		_preview_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	var node: Dictionary = NODES[selected[active_tab]]
@@ -247,6 +249,18 @@ func _input(event: InputEvent) -> void:
 
 func _select_at(point: Vector2) -> void:
 	var panel := _panel_rect()
+	if artifacts != null and not artifacts.pending.is_empty():
+		for i in artifacts.pending.size():
+			if _artifact_card(panel,i,artifacts.pending.size()).has_point(point):
+				artifact_chosen.emit(artifacts.pending[i])
+				return
+		return
+	if active_tab == Tab.ARTIFACTS:
+		for tab in TABS.size():
+			if _tab_rect(panel,tab).has_point(point):
+				active_tab = tab
+				return
+		return
 	for tab in TABS.size():
 		if _tab_rect(panel, tab).has_point(point):
 			active_tab = tab
@@ -383,7 +397,7 @@ func _panel_rect() -> Rect2:
 	return get_viewport_rect()
 
 func _tab_rect(panel: Rect2, tab: int) -> Rect2:
-	var width := clampf(panel.size.x * 0.12, 165.0, 230.0)
+	var width := clampf((panel.size.x-700.0)/5.0-10.0, 105.0, 200.0)
 	var stride := width + 10.0
 	var left := panel.get_center().x - (stride * TAB_ORDER.size() - 10.0) * 0.5
 	return Rect2(Vector2(left + TAB_ORDER.find(tab) * stride, 29.0), Vector2(width, 62.0))
@@ -421,7 +435,7 @@ func _node_rect(node: Dictionary, panel: Rect2) -> Rect2:
 	return Rect2(Vector2(center_x - width * 0.5, y), Vector2.ONE * width)
 
 func _node_at(point: Vector2, panel: Rect2) -> StringName:
-	if active_tab == Tab.ARMY:
+	if active_tab in [Tab.ARMY, Tab.ARTIFACTS]:
 		return &""
 	for id: StringName in NODES:
 		var node: Dictionary = NODES[id]
@@ -451,10 +465,15 @@ func _draw_item_icon(node: Dictionary, frame: Rect2, ink: Color) -> void:
 		UpgradeArt.ability_icon(self, frame, node.slot, ink)
 
 func _is_visible_node(node: Dictionary) -> bool:
-	return active_tab != Tab.ARMY and _root_id(node) == _root_id(NODES[selected[active_tab]])
+	return active_tab not in [Tab.ARMY, Tab.ARTIFACTS] and _root_id(node) == _root_id(NODES[selected[active_tab]])
 
 func _draw() -> void:
 	var panel := _panel_rect()
+	if active_tab == Tab.ARTIFACTS:
+		_draw_artifacts(panel)
+		_draw_header(panel,get_local_mouse_position())
+		_draw_footer(panel)
+		return
 	var cursor := get_local_mouse_position()
 	if active_tab == Tab.ARMY:
 		var roster := _army_roster_rect(panel)
@@ -890,12 +909,15 @@ func _draw_header(panel: Rect2, cursor: Vector2) -> void:
 		var label_width := _font.get_string_size(TABS[tab], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 		var group_x := frame.get_center().x - (label_width + 48.0) * 0.5
 		var icon_center := Vector2(group_x + 17.0, frame.get_center().y)
-		UpgradeArt.tab_icon(self, icon_center, tab, current)
+		if tab == Tab.ARTIFACTS:
+			UpgradeArt.points_crystal(self,icon_center)
+		else:
+			UpgradeArt.tab_icon(self, icon_center, tab, current)
 		draw_string(_font, Vector2(group_x + 48.0, frame.position.y + 41.0), TABS[tab], HORIZONTAL_ALIGNMENT_LEFT, -1, 30, text_ink)
 	_draw_points(panel)
 
 func _draw_points(panel: Rect2) -> void:
-	var overview := active_tab == Tab.ARMY and army_page == ARMY_OVERVIEW
+	var overview := active_tab == Tab.ARTIFACTS or (active_tab == Tab.ARMY and army_page == ARMY_OVERVIEW)
 	if overview and souls == null:
 		return
 	var label := "업그레이드 포인트"
@@ -903,7 +925,7 @@ func _draw_points(panel: Rect2) -> void:
 	if active_tab == Tab.ARMY and not overview:
 		label = "병과 강화 포인트"
 		amount = army_profile.army_points(army_page) if army_profile != null else 0
-	var last_tab := _tab_rect(panel, Tab.PLAYER)
+	var last_tab := _tab_rect(panel, Tab.ARTIFACTS)
 	var available: float = panel.end.x-last_tab.end.x-38.0
 	var width := minf(300.0,available)
 	if width < 100.0:
@@ -1235,7 +1257,7 @@ func _draw_footer(panel: Rect2) -> void:
 	var y := panel.end.y - FOOTER_HEIGHT
 	draw_rect(Rect2(0.0, y, panel.size.x, FOOTER_HEIGHT), Color("#090e1c"))
 	draw_line(Vector2(0.0, y), Vector2(panel.end.x, y), Color("#4c3b6e"), 1.5, true)
-	if active_tab != Tab.ARMY:
+	if active_tab not in [Tab.ARMY, Tab.ARTIFACTS]:
 		var player_root_only := active_tab == Tab.PLAYER and _root_id(NODES[selected[active_tab]]) != &"utility"
 		var controls := "좌클릭  선택" if player_root_only else "좌클릭  선택 · 적용     우클릭  취소"
 		draw_string(_font, Vector2(25.0, y + 33.0), controls, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
@@ -1243,7 +1265,7 @@ func _draw_footer(panel: Rect2) -> void:
 			HORIZONTAL_ALIGNMENT_CENTER, 200.0, 19, GOLD)
 	if active_tab == Tab.ARMY and army_page == ARMY_OVERVIEW:
 		draw_string(_font,Vector2(25,y+33),"Shift + 클릭  5기 조절   ·   길게 누르기  연속 조절",HORIZONTAL_ALIGNMENT_LEFT,-1,18,MUTED)
-	var return_hint := "TAB / ESC   전장으로 돌아가기"
+	var return_hint := "유물을 선택하세요" if artifacts != null and not artifacts.pending.is_empty() else "TAB / ESC   전장으로 돌아가기"
 	draw_string(_font, Vector2(panel.end.x - 259.0, y + 33.0), return_hint, HORIZONTAL_ALIGNMENT_RIGHT, 232.0, 17, PAPER)
 
 func _draw_tooltip(node: Dictionary, panel: Rect2) -> void:
@@ -1267,3 +1289,43 @@ func _draw_tooltip(node: Dictionary, panel: Rect2) -> void:
 	UpgradeArt.plate(self, box, Color("#161e34"), Color(_node_ink(node), 0.87), 9.0, true)
 	draw_string(_font, box.position + Vector2(18, 33), node.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, PAPER)
 	draw_string(_font, box.position + Vector2(18, 61), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#dae6f5"))
+
+
+func _artifact_card(panel: Rect2, index: int, count: int) -> Rect2:
+	var width := minf(360.0,(panel.size.x-100.0)/maxi(1,count)-24.0)
+	var height := minf(420.0,panel.size.y-260.0)
+	return Rect2(Vector2(panel.get_center().x-(width*count+24.0*(count-1))*0.5+index*(width+24.0),220.0),Vector2(width,height))
+
+func _draw_artifacts(panel: Rect2) -> void:
+	var choosing := artifacts != null and not artifacts.pending.is_empty()
+	_draw_army_center("정복자의 유산" if choosing else "보유 유물",Vector2(panel.get_center().x,155),36,GOLD)
+	_draw_army_center("유물 하나를 선택하십시오" if choosing else "획득한 유물은 자동으로 적용됩니다",Vector2(panel.get_center().x,190),22,MUTED)
+	var ids: Array[int] = []
+	if artifacts != null:
+		ids = artifacts.pending if choosing else artifacts.owned
+	if ids.is_empty():
+		_draw_army_center("아직 획득한 유물이 없습니다",panel.get_center(),26,MUTED)
+	for i in ids.size():
+		var id := ids[i]
+		var frame := _artifact_card(panel,i,ids.size())
+		var ink: Color = ArtifactInventory.COLORS[id]
+		UpgradeArt.plate(self,frame,Color("#29223d") if choosing and frame.has_point(get_local_mouse_position()) else Color("#171b30"),ink,14.0)
+		var center := frame.get_center().x
+		var texture := ArtifactInventory.icon(id)
+		if texture != null:
+			draw_texture_rect(texture,Rect2(Vector2(center-82,frame.position.y+12),Vector2(164,164)),false)
+		_draw_army_center(ArtifactInventory.NAMES[id],Vector2(center,frame.position.y+195),25,ink)
+		var lines: PackedStringArray = ArtifactInventory.DETAILS[id].split(" ",false)
+		var line := ""
+		var y := frame.position.y+235.0
+		for word in lines:
+			var candidate := line+" "+word if not line.is_empty() else word
+			if _font.get_string_size(candidate,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x > frame.size.x-32:
+				_draw_army_center(line,Vector2(center,y),19,PAPER)
+				y += 27.0
+				line = word
+			else:
+				line = candidate
+		if not line.is_empty():
+			_draw_army_center(line,Vector2(center,y),19,PAPER)
+		_draw_army_center("클릭하여 획득" if choosing else "활성화",Vector2(center,frame.end.y-24),19,ink)

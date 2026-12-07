@@ -88,6 +88,7 @@ class Soldier extends CombatTarget:
 
 	var soul_paid := false
 	var soul_defeated: Callable
+	var relic_raised := false
 	var recruitable_after_defeat := true
 	var undead := false
 	var deployment_pending := false
@@ -188,6 +189,7 @@ class Soldier extends CombatTarget:
 	var lead_origin := Vector2.INF
 
 class Squad:
+	var temporary_relic := false
 	var team := 0
 	var role := Role.SHIELD
 	var center := Vector2.ZERO
@@ -475,7 +477,7 @@ func spawn_traveler(point: Vector2) -> Soldier:
 	_add_squad(1, Role.TRAVELER, point, Vector2.ZERO, 1)
 	return squads[-1].soldiers[0]
 
-func raise_fallen_enemies(player: Vector2, limits := PackedInt32Array()) -> PackedVector2Array:
+func raise_fallen_enemies(player: Vector2, limits := PackedInt32Array(), temporary := false) -> PackedVector2Array:
 	var remaining := limits.duplicate()
 	var occupied := blink_obstacles()
 	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
@@ -486,7 +488,7 @@ func raise_fallen_enemies(player: Vector2, limits := PackedInt32Array()) -> Pack
 		if squad.team != 1:
 			continue
 		for soldier in squad.soldiers:
-			if soldier.hp > 0.0 or not soldier.recruitable_after_defeat:
+			if soldier.hp > 0.0 or not soldier.recruitable_after_defeat or soldier.relic_raised:
 				continue
 			var role := recruited_role(soldier.field_role)
 			if not remaining.is_empty():
@@ -504,6 +506,7 @@ func raise_fallen_enemies(player: Vector2, limits := PackedInt32Array()) -> Pack
 				landing = BattleSpells.nearby_landing_grid(field.get_center(), grid, field, cover, soldier.hit_radius)
 			if not landing.is_finite():
 				landing = cover.outside_ruins(_within_field(soldier.position), soldier.position, soldier.movement_clearance)
+			soldier.relic_raised = true
 			var group := arrivals.get(role, PackedVector2Array()) as PackedVector2Array
 			group.append(landing)
 			arrivals[role] = group
@@ -515,6 +518,7 @@ func raise_fallen_enemies(player: Vector2, limits := PackedInt32Array()) -> Pack
 		var squad_size := 1 if role == Role.KNIGHT else (3 if role == Role.CLERIC else group.size())
 		for first in range(0, group.size(), squad_size):
 			_raise_role_party(role, group.slice(first, first + squad_size))
+			squads[-1].temporary_relic = temporary
 	return positions
 
 static func recruited_role(role: Role) -> Role:
@@ -529,11 +533,20 @@ func _raise_role_party(role: Role, landings: PackedVector2Array) -> void:
 	for index in landings.size():
 		_raise_soldier(squad.soldiers[index], landings[index])
 
+func temporary_relic_count() -> int:
+	var total := 0
+	for squad in squads:
+		if squad.temporary_relic:
+			for unit in squad.soldiers:
+				if unit.hp > 0.0:
+					total += 1
+	return total
+
 func legion_counts() -> PackedInt32Array:
 	var result := PackedInt32Array([0,0,0,0,0])
 	for squad in squads:
 		var role := ArmyFormation.BATTLE_ROLES.find(squad.role)
-		if squad.team == 0 and role >= 0:
+		if squad.team == 0 and role >= 0 and not squad.temporary_relic:
 			for unit in squad.soldiers:
 				if unit.undead and unit.hp > 0.0:
 					result[role] += 1
@@ -542,7 +555,7 @@ func legion_counts() -> PackedInt32Array:
 func reconcile_legion(desired: PackedInt32Array, ranks: PackedInt32Array, player: Vector2, preparing: bool) -> void:
 	var actual := legion_counts()
 	for squad in squads:
-		if squad.team != 0:
+		if squad.team != 0 or squad.temporary_relic:
 			continue
 		var role := ArmyFormation.BATTLE_ROLES.find(squad.role)
 		if role < 0:
@@ -604,6 +617,13 @@ func send_survivors(destination_entry: Vector2, source_anchor := Vector2.INF, di
 	var roster: Array[SurvivorSquad] = []
 	for squad in squads:
 		if squad.team != 0 or squad.count == 0:
+			continue
+		if squad.temporary_relic:
+			for unit in squad.soldiers:
+				unit.hp = 0.0
+				unit.active = false
+				unit.last_damage_at = -INF
+			squad.count = 0
 			continue
 		var group := SurvivorSquad.new()
 		group.role = squad.role
