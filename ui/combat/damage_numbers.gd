@@ -81,7 +81,7 @@ func record(target_id: int, anchor: Vector2, amount: float, clock: float, incomi
 	slot.lane = (previous.lane + 1) % 3 if previous != null else 0
 
 func _baseline(entry: Entry, font: Font, view: Rect2, clock: float) -> Vector2:
-	var t := clampf((clock - entry.started) / DURATIONS[entry.kind], 0.0, 1.0)
+	var t: float = clampf((clock - entry.started) / float(DURATIONS[entry.kind]), 0.0, 1.0)
 	var size: int = SIZES[entry.kind]
 	var width := font.get_string_size(entry.label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var lane := 0.0 if entry.lane == 0 else (-1.0 if entry.lane == 1 else 1.0)
@@ -95,8 +95,8 @@ func draw(canvas: CanvasItem, font: Font, view: Rect2, clock: float) -> void:
 			var age := clock - entry.started
 			if entry.incoming != incoming or age >= DURATIONS[entry.kind] or not view.grow(150.0 if entry.kind == Kind.BOSS else 75.0).has_point(entry.anchor):
 				continue
-			var t := age / DURATIONS[entry.kind]
-			var alpha := 1.0 - smoothstep(0.40, 1.0, t)
+			var t: float = age / float(DURATIONS[entry.kind])
+			var alpha: float = 1.0 - smoothstep(0.40, 1.0, t)
 			var size: int = SIZES[entry.kind]
 			var ink := INCOMING_INK if entry.incoming else OUTGOING_INK
 			var baseline := _baseline(entry, font, view, clock)
