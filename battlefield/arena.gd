@@ -184,6 +184,7 @@ func _ready() -> void:
 	upgrade_menu.responsive_flight_changed.connect(_set_responsive_flight)
 	upgrade_menu.lightning_field_changed.connect(_set_lightning_field)
 	upgrade_menu.army_upgrade_requested.connect(_upgrade_army_role)
+	upgrade_menu.army_count_requested.connect(_change_legion_count)
 	pause_menu.name = "PauseMenu"
 	menu_layer.add_child(pause_menu)
 	pause_menu.resume_requested.connect(_close_pause_menu)
@@ -252,9 +253,10 @@ func _start_development_map(location: int) -> void:
 
 	# Roster at the end of the previous scene, using the normal transfer pipeline.
 	var skeletons := 5 if choice == locations.VILLAGE_ENTRANCE else (11 if choice == locations.VILLAGE_A else 39)
-	battle._add_squad(0, BattalionBattle.Role.SKELETON, Vector2(190, 480), Vector2.ZERO, skeletons, true)
+	_legion.credit(ArmyFormation.WEAK, skeletons)
 	if choice != locations.VILLAGE_ENTRANCE:
-		battle._add_squad(0, BattalionBattle.Role.RANGED, Vector2(190, 570), Vector2.ZERO, 2, true)
+		_legion.credit(ArmyFormation.ARCHER, 2)
+	_legion.capacity = clampi(5 + 2 * (int(choice) - int(locations.VILLAGE_ENTRANCE)), 5, 15)
 	match choice:
 		locations.VILLAGE_ENTRANCE:
 			_activate_village_from(forest.area, ENTRANCE.new(), ENTRANCE.START)
@@ -279,7 +281,10 @@ func _start_development_map(location: int) -> void:
 func _add_development_recruits(formation: Array) -> void:
 	for group: Array in formation:
 		var role := BattalionBattle.recruited_role(group[0])
-		battle._add_squad(0, role, Vector2(190, 480), Vector2.ZERO, group[2], true)
+		_legion.credit(LegionRoster.role_index(role), group[2])
+
+var _legion: LegionRoster
+var _legion_dirty := false
 
 func _reset_forest() -> void:
 	_reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
@@ -292,6 +297,8 @@ func _exit_tree() -> void:
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
+	_legion_dirty = false
+	_legion = LegionRoster.new() if start_in_forest else null
 	_exit_zone.reset()
 	if forest != null and forest.area.bullets != bullets:
 		forest.area.bullets.queue_free()
@@ -354,6 +361,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		battle.collect_bodies(bodies[0])
 		if forest_start:
 			forest.area = _map_from_current()
+			forest.area.legion_intro = true
 			forest.setup_obstacles(forest.area)
 			if forest.area.background_obstacles.floor != null:
 				# Keep the existing static scene and its shadows/ferns; replace only its ground texture.
@@ -891,17 +899,68 @@ func _open_upgrade_menu() -> void:
 func _sync_army_menu() -> void:
 	var army := battle
 	upgrade_menu.army_location = village.map_title if _village_active else ("숲길" if forest_start else BattleStage.TITLES[stage])
-	var living := PackedInt32Array()
-	living.resize(ArmyFormation.BATTLE_ROLES.size())
-	if army != null:
-		for squad in army.squads:
-			var role := ArmyFormation.BATTLE_ROLES.find(squad.role)
-			if squad.team == 0 and squad.count > 0 and role >= 0 and squad.soldiers[0].undead:
-				living[role] += squad.count
+	var living := army.legion_counts() if army != null else PackedInt32Array([0,0,0,0,0])
 	upgrade_menu.army_live_by_role = living
-	upgrade_menu.army_capacity_by_role = PackedInt32Array([FOREST.RECRUIT_COUNT, 0, 0, 0, 0]) if forest != null else PackedInt32Array(ArmyFormation.SIZES)
+	upgrade_menu.army_capacity_by_role = _legion.assigned.duplicate() if _legion != null else living.duplicate()
+	upgrade_menu.legion = _legion
+	upgrade_menu.army_editable = _can_edit_legion()
 	upgrade_menu.army_profile = unlocks
 	upgrade_menu.queue_redraw()
+
+func _can_edit_legion() -> bool:
+	if _legion == null or battle == null or stress or not _playing():
+		return false
+	if _legion.owned.count(0) == _legion.owned.size():
+		return false
+	if battle.resurrection_queue.running():
+		return false
+	var map := _entry_map()
+	if map == null:
+		return false
+	return _entry_preparing() or (map.cleared and battle.clock >= map.cleared_at + SkeletonInfantry.RISE_TIME)
+
+func _change_legion_count(role: int, count: int) -> void:
+	if not upgrade_menu.visible or upgrade_menu.active_tab != UpgradeMenu.Tab.ARMY or not _can_edit_legion():
+		return
+	if _legion.set_count(role, count):
+		_legion_dirty = true
+		_sync_army_menu()
+
+func _apply_legion_changes() -> void:
+	if not _legion_dirty:
+		return
+	_legion_dirty = false
+	if not _can_edit_legion():
+		return
+	var map := _entry_map()
+	var preparing := _entry_preparing()
+	battle.reconcile_legion(_legion.assigned, unlocks.army_ranks, bodies[0], preparing)
+	if preparing:
+		# Rebuild arrival queue; no stale references to withdrawn reserves.
+		map.deployment = BattleStage.Deployment.new()
+		if village is LORD_DUEL:
+			map.deployment.forward = Vector2.UP
+		map.deployment.stage(battle, bodies[0], map.deployment_portals)
+		map.deployed_roster = _legion_snapshot(battle)
+		map.deployment_ranks = unlocks.army_ranks.duplicate()
+	battle.collect_bodies(bodies[0], field_boss, map.player_projectile_radius())
+
+func _legion_snapshot(army: BattalionBattle) -> Array[BattalionBattle.SurvivorSquad]:
+	var roster: Array[BattalionBattle.SurvivorSquad] = []
+	for squad in army.squads:
+		if squad.team != 0 or squad.count <= 0:
+			continue
+		var group := BattalionBattle.SurvivorSquad.new()
+		group.role = squad.role
+		group.undead = squad.soldiers[0].undead
+		group.rank = squad.soldiers[0].army_rank
+		group.entry = squad.home
+		for unit in squad.soldiers:
+			if unit.hp > 0.0:
+				group.health.append(unit.hp)
+		if not group.health.is_empty():
+			roster.append(group)
+	return roster
 
 func _upgrade_army_role(role: int) -> void:
 	if battle != null and upgrade_menu.visible and upgrade_menu.active_tab == UpgradeMenu.Tab.ARMY and unlocks.invest_army_role(role):
@@ -927,6 +986,7 @@ func _set_responsive_flight(enabled: bool) -> void:
 func _close_upgrade_menu() -> void:
 	if not upgrade_menu.visible:
 		return
+	_apply_legion_changes()
 	upgrade_menu.hide()
 	weapons.volley.cancel_pending()
 	_resume_combat()
@@ -1033,6 +1093,7 @@ func _arsenal_input(event: InputEvent) -> bool:
 
 func _map_from_current() -> BattleStage:
 	var map := BattleStage.new()
+	map.legion = _legion
 	map.battle = battle
 	map.barriers = barriers
 	map.spells = spells
@@ -1042,6 +1103,7 @@ func _map_from_current() -> BattleStage:
 
 func _new_area() -> BattleStage:
 	var map := BattleStage.new()
+	map.legion = _legion
 	map.barriers = BarrierSystem.new()
 	map.spells = BattleSpells.new()
 	map.bullets = BulletField.new()
@@ -1097,6 +1159,11 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 		previous.area.bullets.queue_free()
 
 func _move_village_army(source: BattleStage, target: BattleStage, entry: Vector2) -> void:
+	if _legion != null and forest != null and source == forest.area and not forest.recruited and _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
+		for role in [ArmyFormation.SHIELD, ArmyFormation.ARCHER, ArmyFormation.MAGE, ArmyFormation.GIANT]:
+			_legion.set_count(role, mini(1, _legion.maximum(role)))
+		_legion.fill_available()
+		source.battle.reconcile_legion(_legion.assigned, unlocks.army_ranks, entry, true)
 	var roster := source.battle.send_survivors(entry)
 	for i in roster.size():
 		roster[i].entry = target.battle._within_field(entry + Vector2(0, (i % 5 - 2) * 45))

@@ -11,13 +11,14 @@ signal arcane_ricochet_changed(enabled: bool)
 signal responsive_flight_changed(enabled: bool)
 signal lightning_field_changed(enabled: bool)
 signal army_upgrade_requested(role: int)
+signal army_count_requested(role: int, count: int)
 
 enum Tab { WEAPONS, SPELLS, PLAYER, ARMY }
 
 const TABS := ["무기", "스킬", "플레이어", "병력"]
 const TAB_ORDER := [Tab.ARMY, Tab.WEAPONS, Tab.SPELLS, Tab.PLAYER]
 const ARMY_OVERVIEW := -1
-const ARMY_PAGES := ["군단 현황"] + ArmyFormation.SHORT_NAMES
+const ARMY_PAGES := ["군단 편성"] + ArmyFormation.SHORT_NAMES
 const ARMY_DESCRIPTIONS := [
 	"맨손으로 적에게 달라붙는 근접 병사. 물러나는 적을 여러 방향에서 쫓는다.",
 	"거대한 몸으로 적에게 달려들고, 큰 손을 휘둘러 전방의 적을 쓸어낸다.",
@@ -93,6 +94,12 @@ var army_location := ""
 var army_live_by_role := PackedInt32Array([0, 0, 0, 0, 0])
 var army_capacity_by_role := PackedInt32Array(ArmyFormation.SIZES)
 var army_profile: BattleUnlocks
+var legion: LegionRoster
+var army_editable := false
+var _army_hold_role := -1
+var _army_hold_delta := 0
+var _army_hold_at := 0.0
+var _army_hold_rect := Rect2()
 var _font: Font
 var _preview_view: SubViewport
 var _preview: UpgradeSpellPreview
@@ -136,6 +143,7 @@ func _ready() -> void:
 func _on_visibility_changed() -> void:
 	set_process(visible)
 	if not visible:
+		_army_hold_role = -1
 		_preview_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	_elapsed = 0.0
@@ -152,6 +160,12 @@ func _process(_delta: float) -> void:
 	var step := minf(0.10, (now - _last_tick) / 1000000.0)
 	_last_tick = now
 	_elapsed += step
+	if _army_hold_role >= 0:
+		if active_tab != Tab.ARMY or army_page != ARMY_OVERVIEW or not army_editable or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or not _army_hold_rect.has_point(get_local_mouse_position()):
+			_army_hold_role = -1
+		elif _elapsed >= _army_hold_at:
+			_request_army_delta(_army_hold_role, _army_hold_delta)
+			_army_hold_at = _elapsed + 0.095
 	_draw_debt += step
 	self_modulate.a = smoothstep(0.0, 0.19, _elapsed)
 	_advance_preview(step)
@@ -216,6 +230,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			close_requested.emit()
 			return
+	if event is InputEventMouseButton and not event.pressed:
+		_army_hold_role = -1
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_select_at(event.position)
@@ -482,7 +498,7 @@ func _draw() -> void:
 func _army_roster_rect(panel: Rect2) -> Rect2:
 	var top := HEADER_HEIGHT + 30.0
 	var bottom := panel.end.y - FOOTER_HEIGHT - 32.0 if army_page == ARMY_OVERVIEW else _detail_rect(panel).position.y - 26.0
-	var width := clampf(panel.size.x * 0.23, 330.0, 460.0)
+	var width := clampf(panel.size.x * 0.285, 420.0, 600.0) if army_page == ARMY_OVERVIEW else clampf(panel.size.x * 0.23, 330.0, 460.0)
 	return Rect2(Vector2(panel.end.x - width - 26.0, top), Vector2(width, bottom - top))
 
 func _can_upgrade_army_role(role: int) -> bool:
@@ -492,6 +508,33 @@ func _army_rank(role: int) -> int:
 	return army_profile.army_ranks[role] if army_profile != null else 0
 
 func _select_army(point: Vector2, panel: Rect2) -> void:
+	_army_hold_role = -1
+	if army_page == ARMY_OVERVIEW:
+		var roster := _army_roster_rect(panel)
+		for role in ArmyFormation.SIZES.size():
+			var row := _army_card_rect(roster, role)
+			if not row.has_point(point):
+				continue
+			for action: int in [0,1,3,4]:
+				var button := _army_control_rect(row, action)
+				if not button.has_point(point):
+					continue
+				if not _army_action_enabled(role, action):
+					return
+				match action:
+					0: army_count_requested.emit(role, 0)
+					4: army_count_requested.emit(role, legion.maximum(role))
+					1, 3:
+						var delta := (-1 if action == 1 else 1) * (5 if Input.is_physical_key_pressed(KEY_SHIFT) else 1)
+						_request_army_delta(role, delta)
+						_army_hold_role = role
+						_army_hold_delta = delta
+						_army_hold_at = _elapsed + 0.35
+						_army_hold_rect = button
+				return
+			if point.y < _army_control_rect(row, 0).position.y:
+				army_page = role
+			return
 	for row in ARMY_PAGES.size():
 		if _sidebar_rect(panel, row).has_point(point):
 			army_page = row - 1
@@ -502,56 +545,114 @@ func _select_army(point: Vector2, panel: Rect2) -> void:
 func _draw_army_formation(box: Rect2) -> void:
 	UpgradeArt.plate(self, box, Color("#151b30"), Color("#645187"), 16.0, true)
 	draw_string(_font, box.position + Vector2(24, 46), "출전 진형", HORIZONTAL_ALIGNMENT_LEFT, -1, 29, PAPER)
-	var center := box.get_center() + Vector2(0, 26)
-	var spread := clampf(minf((box.size.x - 72.0) / 410.0, (box.size.y - 116.0) / 365.0), 0.55, 1.62)
-	UpgradeArt.sigil(self, center, minf(box.size.x * 0.45, box.size.y * 0.50), Color("#9275df52"))
-	for mark: float in [-0.30, 0.23]:
-		var y := center.y + box.size.y * mark
-		draw_line(Vector2(box.position.x + 30, y), Vector2(box.end.x - 30, y), Color("#524778"), 1.5, true)
-	draw_string(_font, box.position + Vector2(26, box.size.y * 0.26), "전방", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, MUTED)
-	draw_string(_font, box.position + Vector2(26, box.size.y * 0.84), "후방", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, MUTED)
-	for role: int in [ArmyFormation.GIANT, ArmyFormation.SHIELD, ArmyFormation.WEAK, ArmyFormation.ARCHER, ArmyFormation.MAGE]:
-		var anchor: Vector2 = ArmyFormation.OFFSETS[role]
-		var slots := army_capacity_by_role[role]
-		var selected := army_page == role
-		var ink := Color.WHITE if army_page == ARMY_OVERVIEW or selected else Color("#8b86a3")
-		for index in slots:
-			var column := float(index % 5) - (mini(5, slots) - 1) * 0.5
-			var depth := floori(index / 5.0) * 40.0
-			var point := center + Vector2(anchor.y + column * 41.0, -(anchor.x - depth) * 0.78) * spread
-			var radius := (32.0 if role == ArmyFormation.GIANT else 23.0) * spread
-			if selected:
-				UpgradeArt.halo(self, point, radius * 1.35, Color("#8f63f151"))
-			TroopPose.draw_team_ring(self, point + Vector2(0, radius * 0.44), radius * 0.82, true)
-			_draw_army_portrait(Rect2(point - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), role, ink)
+	var inner := box.grow(-30.0)
+	inner.position.y += 48.0
+	inner.size.y -= 84.0
+	UpgradeArt.sigil(self, inner.get_center(), minf(inner.size.x * 0.46, inner.size.y * 0.48), Color("#9275df38"))
+	var bands := [[ArmyFormation.GIANT,ArmyFormation.SHIELD],[ArmyFormation.WEAK],[ArmyFormation.ARCHER,ArmyFormation.MAGE]]
+	var names := ["전방","중앙","후방"]
+	for band in 3:
+		var area := Rect2(inner.position + Vector2(0, inner.size.y * band / 3.0), Vector2(inner.size.x, inner.size.y / 3.0))
+		if band > 0:
+			draw_line(area.position, area.position + Vector2(area.size.x,0), Color("#524778"), 1.5, true)
+		draw_string(_font, area.position + Vector2(2,24), names[band], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
+		var count := 0
+		for role: int in bands[band]:
+			count += army_capacity_by_role[role]
+		if count == 0:
+			continue
+		var columns := mini(count, maxi(1, floori((area.size.x - 40.0) / 58.0)))
+		var rows := ceili(float(count) / float(columns))
+		var spacing := minf(58.0, minf((area.size.x - 36.0) / columns, (area.size.y - 30.0) / rows))
+		var index := 0
+		for role: int in bands[band]:
+			for i in army_capacity_by_role[role]:
+				var row := floori(float(index) / columns)
+				var row_count := mini(columns, count - row * columns)
+				var point := area.get_center() + Vector2((index % columns - (row_count - 1)*0.5)*spacing, (row-(rows-1)*0.5)*spacing + 9.0)
+				var radius := spacing * (0.49 if role == ArmyFormation.GIANT else 0.40)
+				var ink := Color.WHITE if army_page == ARMY_OVERVIEW or army_page == role else Color("#8b86a3")
+				TroopPose.draw_team_ring(self, point + Vector2(0,radius*0.44), radius*0.82, true)
+				_draw_army_portrait(Rect2(point-Vector2.ONE*radius,Vector2.ONE*radius*2.0),role,ink)
+				index += 1
+	var total := 0
+	for count in army_capacity_by_role:
+		total += count
+	_draw_army_center("출전 %d기 · 자동 진형" % total, Vector2(box.get_center().x,box.end.y-18.0), 20, MUTED)
+
+func _army_card_rect(box: Rect2, role: int) -> Rect2:
+	var height := minf(132.0, (box.size.y - 186.0) / ArmyFormation.SIZES.size())
+	return Rect2(box.position + Vector2(16.0, 168.0 + height*role), Vector2(box.size.x-32.0,height-7.0))
+
+func _army_control_rect(row: Rect2, action: int) -> Rect2:
+	var gap := 5.0
+	var width := (row.size.x - 24.0 - gap*4.0) / 5.0
+	var height := minf(42.0, row.size.y*0.42)
+	return Rect2(row.position + Vector2(12.0+action*(width+gap),row.size.y-height-7.0), Vector2(width,height))
+
+func _army_action_enabled(role: int, action: int) -> bool:
+	if legion == null or not army_editable:
+		return false
+	return legion.assigned[role] > 0 if action < 2 else legion.assigned[role] < legion.maximum(role)
+
+func _request_army_delta(role: int, delta: int) -> void:
+	if legion != null and army_editable:
+		army_count_requested.emit(role, legion.assigned[role]+delta)
 
 func _draw_army_roster(box: Rect2) -> void:
 	UpgradeArt.plate(self, box, Color("#151b30"), Color("#645187"), 16.0, true)
-	draw_string(_font, box.position + Vector2(24, 46), "병력 현황", HORIZONTAL_ALIGNMENT_LEFT, -1, 29, PAPER)
-	draw_string(_font, box.position + Vector2(24, 79), army_location, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
-	var living := 0
-	for count in army_live_by_role:
-		living += count
-	var capacity_total := 0
+	draw_string(_font, box.position + Vector2(24, 42), "군단 편성" if army_page == ARMY_OVERVIEW else "병력 현황", HORIZONTAL_ALIGNMENT_LEFT, -1, 29, PAPER)
+	draw_string(_font, box.position + Vector2(24, 70), army_location, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, MUTED)
+	var total := 0
 	for count in army_capacity_by_role:
-		capacity_total += count
-	draw_string(_font, box.position + Vector2(24, 125), "전체  %d / %d기" % [living, capacity_total],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 29, GOLD)
-	draw_string(_font, box.position + Vector2(24, 155), "생존 수 / 출전 정원", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, MUTED)
-	var row_height := minf(100.0, (box.size.y - 187.0) / ArmyFormation.SIZES.size())
+		total += count
+	if legion != null:
+		var used := legion.used()
+		draw_string(_font, box.position + Vector2(24,105), "지배력  %d / %d" % [used,legion.capacity], HORIZONTAL_ALIGNMENT_LEFT,-1,28,GOLD)
+		var bar := Rect2(box.position+Vector2(24,116),Vector2(box.size.x-48,9))
+		draw_rect(bar,Color("#302b43"))
+		draw_rect(Rect2(bar.position,Vector2(bar.size.x*float(used)/maxi(1,legion.capacity),bar.size.y)),Color("#a78ada"))
+		var status := "잔여 %d · 출전 %d기" % [legion.capacity-used,total]
+		draw_string(_font,box.position+Vector2(24,149),status,HORIZONTAL_ALIGNMENT_LEFT,-1,19,MUTED)
+	else:
+		draw_string(_font,box.position+Vector2(24,120),"출전 %d기" % total,HORIZONTAL_ALIGNMENT_LEFT,-1,25,GOLD)
+	if army_page != ARMY_OVERVIEW:
+		var height := minf(88.0,(box.size.y-174.0)/ArmyFormation.SIZES.size())
+		for role in ArmyFormation.SIZES.size():
+			var row := Rect2(box.position+Vector2(16,166+height*role),Vector2(box.size.x-32,height-6))
+			UpgradeArt.plate(self,row,Color("#292347") if army_page==role else Color("#202640"),STROKE,9.0)
+			var icon_size := minf(46.0,row.size.y-6)
+			_draw_army_portrait(Rect2(row.position+Vector2(7,3),Vector2.ONE*icon_size),role)
+			draw_string(_font,row.position+Vector2(icon_size+13,row.size.y*0.5+6),ArmyFormation.SHORT_NAMES[role],HORIZONTAL_ALIGNMENT_LEFT,-1,20,PAPER)
+			draw_string(_font,row.position+Vector2(0,row.size.y*0.5+6),"%d / %d" % [army_live_by_role[role],army_capacity_by_role[role]],HORIZONTAL_ALIGNMENT_RIGHT,row.size.x-12,20,GOLD)
+		return
+	var cursor := get_local_mouse_position()
 	for role in ArmyFormation.SIZES.size():
-		var row := Rect2(box.position + Vector2(16.0, 174.0 + row_height * role), Vector2(box.size.x - 32.0, row_height - 8.0))
-		var selected := army_page == role
-		UpgradeArt.plate(self, row, Color("#292347") if selected else Color("#202640"),
-			Color("#ab83ec") if selected else STROKE, 9.0)
-		var icon_size := minf(row.size.y - 8.0, 54.0)
-		_draw_army_portrait(Rect2(row.get_center() + Vector2(-row.size.x * 0.5 + 9.0, -icon_size * 0.5), Vector2.ONE * icon_size), role)
-		var text_origin := row.position + Vector2(18.0 + icon_size, row.size.y * 0.5 + 8.0)
-		draw_string(_font, text_origin, ArmyFormation.ROLE_NAMES[role], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, PAPER)
-		var count := army_live_by_role[role]
-		var capacity := army_capacity_by_role[role]
-		draw_string(_font, text_origin, "%d / %d기" % [count, capacity], HORIZONTAL_ALIGNMENT_RIGHT,
-			row.end.x - text_origin.x - 15.0, 23, GOLD if count == capacity else Color("#f4a8aa"))
+		var row := _army_card_rect(box,role)
+		UpgradeArt.plate(self,row,Color("#202640"),Color("#8b75b6") if row.has_point(cursor) else STROKE,9.0)
+		var controls_y := _army_control_rect(row,0).position.y
+		var icon_size := minf(46.0,controls_y-row.position.y-5.0)
+		_draw_army_portrait(Rect2(row.position+Vector2(8,3),Vector2.ONE*icon_size),role)
+		var name_x := row.position.x+icon_size+13.0
+		var cost: int = LegionRoster.COSTS[role]
+		var owned: int = legion.owned[role] if legion != null else army_live_by_role[role]
+		draw_string(_font,Vector2(name_x,row.position.y+22),ArmyFormation.ROLE_NAMES[role],HORIZONTAL_ALIGNMENT_LEFT,-1,21,PAPER if owned>0 else MUTED)
+		draw_string(_font,Vector2(name_x,row.position.y+43),"보유 %d · 생존 %d · 지배력 %d/기" % [owned,army_live_by_role[role],cost],HORIZONTAL_ALIGNMENT_LEFT,-1,17,MUTED)
+		var titles: Array[String] = ["MIN","−",str(army_capacity_by_role[role]),"+","MAX"]
+		for action in 5:
+			var button := _army_control_rect(row,action)
+			if action == 2:
+				UpgradeArt.plate(self,button,Color("#382c53"),Color("#9278c3"),5.0)
+				_draw_army_center(titles[action],button.get_center()+Vector2(0,8),25,GOLD)
+			else:
+				_draw_army_button(button,titles[action],_army_action_enabled(role,action))
+	var hint := "변경 즉시 미리보기 · 닫으면 출전 반영" if army_editable else "전투 준비 또는 소생 완료 후 편성 가능"
+	if army_editable and legion != null:
+		for role in ArmyFormation.SIZES.size():
+			var row := _army_card_rect(box,role)
+			if (_army_control_rect(row,3).has_point(cursor) or _army_control_rect(row,4).has_point(cursor)) and not _army_action_enabled(role,3):
+				hint = "보유 병력 한도 도달" if legion.assigned[role] >= legion.owned[role] else "지배력 부족 · %d 필요" % int(LegionRoster.COSTS[role])
+	_draw_army_center(hint,Vector2(box.get_center().x,box.end.y-12),17,Color("#a8d9bd") if army_editable else MUTED)
 
 func _draw_army_center(label: String, origin: Vector2, size: int, ink: Color) -> void:
 	draw_string(_font, origin - Vector2(220.0, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 440.0, size, ink)
@@ -1093,6 +1194,8 @@ func _draw_footer(panel: Rect2) -> void:
 		draw_string(_font, Vector2(25.0, y + 33.0), controls, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
 		draw_string(_font, Vector2(panel.get_center().x - 100.0, y + 33.0), "런 XP  %d" % run_xp,
 			HORIZONTAL_ALIGNMENT_CENTER, 200.0, 19, GOLD)
+	if active_tab == Tab.ARMY and army_page == ARMY_OVERVIEW:
+		draw_string(_font,Vector2(25,y+33),"Shift + 클릭  5기 조절   ·   길게 누르기  연속 조절",HORIZONTAL_ALIGNMENT_LEFT,-1,18,MUTED)
 	var return_hint := "TAB / ESC   전장으로 돌아가기"
 	draw_string(_font, Vector2(panel.end.x - 259.0, y + 33.0), return_hint, HORIZONTAL_ALIGNMENT_RIGHT, 232.0, 17, PAPER)
 
