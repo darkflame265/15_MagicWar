@@ -1338,7 +1338,7 @@ func apply_damage(hits: PackedFloat32Array, absorbed: float, player: Vector2,
 		soldier.take_damage(soldier.support.remaining_damage(hits[index], clock), clock)
 		if index < player_hits.size() and player_hits[index] > 0.0 and before > soldier.hp and report_player_hit.is_valid():
 			var loss := BulletField.player_loss(before - soldier.hp, hits[index], player_hits[index])
-			report_player_hit.call(soldier.get_instance_id(), soldier.position, soldier.hit_radius, loss)
+			report_player_hit.call(soldier.get_instance_id(), soldier.position, soldier.hit_radius, loss, soldier.field_role)
 		if was_alive and soldier.hp <= 0.0 and cover != null:
 			cover.release(soldier.cover_slot, soldier.get_instance_id())
 		if was_alive and soldier.hp <= 0.0 and _body_teams[i] == 1 and player.distance_squared_to(soldier.position) < 360.0 * 360.0:

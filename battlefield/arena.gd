@@ -751,13 +751,32 @@ func _hurt_player(damage: float) -> void:
 	if before > player_hp:
 		_player_hit_immune_until = barriers.clock + PLAYER_HIT_INVULNERABILITY
 	if not stress and before > player_hp:
-		damage_numbers.record(player_target.get_instance_id(), bodies[0] - Vector2(0, 35),
+		damage_numbers.record(player_target.get_instance_id(), DamageNumbers.anchor_for(bodies[0], DamageNumbers.Kind.PLAYER, Rect2(-PlayerPose.PIVOT * (PlayerPose.DISPLAY_SIZE / PlayerPose.CELL), Vector2.ONE * PlayerPose.DISPLAY_SIZE)),
 			before - player_hp, CombatEffects.now(), true)
 
-func _show_player_hit(id: int, point: Vector2, radius: float, loss: float) -> void:
+func _show_player_hit(id: int, point: Vector2, radius: float, loss: float, role: int = -1) -> void:
 	if battle != null and loss > 0.0 and not weapons.beam.impact_fx.is_empty():
 		_player_damaged_targets[id] = true
-	damage_numbers.record(id, point - Vector2(0, radius + 12.0), loss, CombatEffects.now())
+	var kind := DamageNumbers.Kind.NORMAL
+	var body := TroopPose.DIRECTIONAL_RECT
+	if field_boss != null and id == field_boss.get_instance_id():
+		kind = DamageNumbers.Kind.BOSS
+		body = Rect2(-78, -129, 156, 156) if field_boss is LORD_DUEL.LordMage else Rect2(-radius, -radius, radius * 2, radius * 2)
+	elif id == -1:
+		kind = DamageNumbers.Kind.BOSS
+		body = Rect2(-radius, -radius, radius * 2, radius * 2)
+	elif role == BattalionBattle.Role.KNIGHT:
+		kind = DamageNumbers.Kind.ELITE
+		body = KnightPose.BODY
+	elif role == BattalionBattle.Role.GIANT_SKELETON:
+		kind = DamageNumbers.Kind.GIANT
+		body = GiantSkeletonPose.BODY
+	elif role == BattalionBattle.Role.TRAVELER:
+		body = CivilianPose.BODY
+	elif role == BattalionBattle.Role.SKELETON:
+		body = SkeletonPose.BODY
+	if loss > 0.0 and _view_bounds().has_point(point):
+		damage_numbers.record(id, DamageNumbers.anchor_for(point, kind, body), loss, CombatEffects.now(), false, kind)
 
 func _begin_focus(cursor: Vector2) -> void:
 	stroke = BarrierStroke.new(cursor)
@@ -2335,7 +2354,7 @@ var _lord_palette_field: BulletField
 
 func _draw_damage_visual() -> void:
 	if not stress:
-		damage_numbers.draw(_damage_visual, _font, _view_bounds().grow(45.0), CombatEffects.now())
+		damage_numbers.draw(_damage_visual, _font, _view_bounds(), CombatEffects.now())
 
 func _draw_lord_visual() -> void:
 	if field_boss is LORD_DUEL.LordMage:
