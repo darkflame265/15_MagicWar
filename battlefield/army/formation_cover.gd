@@ -90,6 +90,10 @@ var occupied := {}
 var solid_footprints: Array[PackedVector2Array] = []
 var _solid_bounds: Array[Rect2] = []
 var _solid_edges := {}
+var use_shot_cache := true
+var _shot_cache := {}
+var _shot_cache_clock := -INF
+var _shot_cache_walls := PackedVector2Array()
 var _route_tick := -INF
 var _route_requests := 0
 var _route_time_left := 0
@@ -247,7 +251,39 @@ func clip_weapon(from: Vector2, to: Vector2, radius: float) -> Vector2:
 		fraction = minf(fraction, BulletSimulation.screen_contact(from, to, wall.points[0], wall.points[1], radius + BarrierSystem.HALF_WIDTH))
 	return from.lerp(to, fraction)
 
+# Cache only exact endpoint pairs; snapshot all obstacle endpoints before use.
+# Changed terrain (including opening gates) invalidates the cache immediately.
+func begin_shot_queries(clock: float) -> void:
+	_shot_cache.clear()
+	_shot_cache_clock = clock
+	_shot_cache_walls.clear()
+	if not use_shot_cache:
+		return
+	for wall in ruins:
+		_shot_cache_walls.append(wall.points[0])
+		_shot_cache_walls.append(wall.points[1])
+
+func end_shot_queries() -> void:
+	_shot_cache_clock = -INF
+	_shot_cache.clear()
+
 func firing_obstacle(from: Vector2, to: Vector2) -> int:
+	if not use_shot_cache or _shot_cache_clock == -INF or _shot_cache_walls.size() != ruins.size()*2:
+		return _firing_obstacle_uncached(from,to)
+	# Terrain may change in the middle of the tick; do not reuse stale results.
+	var key := Vector4(from.x,from.y,to.x,to.y)
+	if _shot_cache.has(key):
+		for index in ruins.size():
+			if ruins[index].points[0] != _shot_cache_walls[index*2] or ruins[index].points[1] != _shot_cache_walls[index*2+1]:
+				end_shot_queries()
+				return _firing_obstacle_uncached(from,to)
+		return int(_shot_cache[key])
+	var result := _firing_obstacle_uncached(from,to)
+	if _shot_cache.size() < 4096:
+		_shot_cache[key] = result
+	return result
+
+func _firing_obstacle_uncached(from: Vector2, to: Vector2) -> int:
 	var first := -1
 	var nearest := INF
 	var sweep := Rect2(from, Vector2.ZERO).expand(to).grow(SHOT_CLEARANCE + 0.01)

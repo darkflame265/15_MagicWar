@@ -20,6 +20,12 @@ static func draw_idle(canvas: CanvasItem, point: Vector2, facing: Vector2) -> vo
 	_draw_cell(canvas, facing, Pose.IDLE, point, 0.0, Vector2.ONE, Color.WHITE)
 
 static func draw(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, flash: float) -> void:
+	var frame := live_frame(soldier,point,clock,flash)
+	canvas.draw_set_transform_matrix(frame[0])
+	canvas.draw_texture_rect_region(ATLAS,BODY,frame[1],frame[2])
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+static func live_frame(soldier: BattalionBattle.Soldier, point: Vector2, clock: float, flash: float) -> Array:
 	var brain := soldier.skeleton
 	var moving := soldier.velocity.length_squared() > 38.0 ** 2
 	var phase := clock * 8.5 + soldier.formation_index * 0.67
@@ -49,7 +55,11 @@ static func draw(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Ve
 		pose = Pose.STEP if sin(phase) > 0.06 else Pose.IDLE
 		bob = absf(sin(phase)) * 2.4
 	var brightness := 1.0 + flash * 0.55
-	_draw_cell(canvas, brain.facing, pose, point + (lean - Vector2(0, bob)) * MOTION_SCALE, rotation, Vector2.ONE, Color(brightness, brightness, brightness))
+	var sector := posmod(roundi(brain.facing.angle()*4.0/PI),8)
+	var flip := -1.0 if sector in [3,4,5] else 1.0
+	var tilt := -0.19 if sector == 5 else (0.19 if sector == 7 else 0.0)
+	var transform := Transform2D(rotation+tilt,Vector2(flip,1.0),0.0,point+(lean-Vector2(0,bob))*MOTION_SCALE)
+	return [transform,Rect2(Vector2(COLUMNS[sector],pose)*CELL,CELL),Color(brightness,brightness,brightness)]
 
 static func draw_death(canvas: CanvasItem, soldier: BattalionBattle.Soldier, age: float) -> void:
 	if age < 0.0 or age >= SkeletonInfantry.FALL_TIME:

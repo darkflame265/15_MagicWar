@@ -494,7 +494,7 @@ func _draw_army_formation(box: Rect2) -> void:
 		draw_string(_font, area.position + Vector2(2,24), names[band], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
 		var count := 0
 		for role: int in bands[band]:
-			count += army_total_by_role[role]
+			count += mini(army_total_by_role[role],24)
 		if count == 0:
 			continue
 		var columns := mini(count, maxi(1, floori((area.size.x - 40.0) / 58.0)))
@@ -502,7 +502,7 @@ func _draw_army_formation(box: Rect2) -> void:
 		var spacing := minf(58.0, minf((area.size.x - 36.0) / columns, (area.size.y - 30.0) / rows))
 		var index := 0
 		for role: int in bands[band]:
-			for i in army_total_by_role[role]:
+			for i in mini(army_total_by_role[role],24):
 				var row := floori(float(index) / columns)
 				var row_count := mini(columns, count - row * columns)
 				var point := area.get_center() + Vector2((index % columns - (row_count - 1)*0.5)*spacing, (row-(rows-1)*0.5)*spacing + 9.0)
@@ -514,7 +514,7 @@ func _draw_army_formation(box: Rect2) -> void:
 	var total := 0
 	for count in army_total_by_role:
 		total += count
-	_draw_army_center("출전 %d기 · 자동 진형" % total, Vector2(box.get_center().x,box.end.y-18.0), 20, MUTED)
+	_draw_army_center("출전 %d기 · 자동 진형 (병과별 최대 24기 미리보기)" % total, Vector2(box.get_center().x,box.end.y-18.0), 20, MUTED)
 
 func _draw_army_roster(box: Rect2) -> void:
 	UpgradeArt.plate(self,box,Color("#151b30"),Color("#645187"),16.0,true)

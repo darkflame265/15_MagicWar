@@ -21,6 +21,10 @@ const FACING_STEP := PI / 4.0
 const FACING_TURN_DOT := cos(FACING_STEP * 0.5 + 0.08)
 
 var active := false
+var use_target_grid := true
+var target_grid := preload("res://battlefield/army/target_query_grid.gd").new()
+var candidate_checks := 0
+var query_count := 0
 var pursue_lone_player := false
 var _targets: Array[Array] = [[], []]
 var _fallback_player := CombatTarget.new()
@@ -54,6 +58,10 @@ func prepare(battle: BattalionBattle, player: Vector2, player_hp: float) -> void
 		_targets[battle.boss_target.team].append(battle.boss_target)
 	if battle.spells != null and battle.spells.hp > 0.0:
 		_targets[0].append(battle.spells.golem_target)
+	if use_target_grid and maxi(_targets[0].size(),_targets[1].size()) >= 24:
+		target_grid.rebuild(_targets)
+	else:
+		target_grid.clear()
 
 func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: BattalionBattle.Soldier,
 		delta: float, bullets: BulletField) -> void:
@@ -203,11 +211,24 @@ func _choose_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> C
 		return player
 	if unit.pursuit_assigned and player in _targets[0] and player.can_be_targeted_by(unit.team):
 		return player
-	var best: CombatTarget
-	var best_score := INF
 	var ranged := _ranged(unit)
 	var reach := _reach(unit)
-	for enemy: CombatTarget in _targets[1 - unit.team]:
+	var candidates: Array = _targets[1-unit.team]
+	if use_target_grid and candidates.size() >= 24:
+		var radius := maxf(240.0,reach)
+		var local := target_grid.within(1-unit.team,unit.position,radius)
+		var nearby_result := _score_targets(battle,unit,player,ranged,reach,local)
+		if nearby_result[0] != null and float(nearby_result[1]) < 0.55*radius*radius:
+			return nearby_result[0]
+	var result := _score_targets(battle,unit,player,ranged,reach,candidates)
+	return result[0]
+
+func _score_targets(battle: BattalionBattle, unit: BattalionBattle.Soldier, player: CombatTarget, ranged: bool, reach: float, candidates: Array) -> Array:
+	var best: CombatTarget
+	var best_score := INF
+	query_count += 1
+	candidate_checks += candidates.size()
+	for enemy: CombatTarget in candidates:
 		if not enemy.can_be_targeted_by(unit.team):
 			continue
 		var gap := unit.position.distance_squared_to(enemy.position)
@@ -228,7 +249,7 @@ func _choose_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> C
 		if score < best_score:
 			best = enemy
 			best_score = score
-	return best
+	return [best,best_score]
 
 # Align periodic reviews to each soldier's phase, even after a shared event
 # made several units replan together. Losing a target still triggers an immediate review.
@@ -285,7 +306,8 @@ func _guard_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, forward
 		return unit.position + forward * clampf(gap - 200.0, -100.0, 105.0)
 	var protected_unit: BattalionBattle.Soldier
 	var nearest := SUPPORT_REACH ** 2
-	for ally in _targets[unit.team]:
+	var candidates: Array = target_grid.within(unit.team,unit.position,SUPPORT_REACH) if use_target_grid and _targets[unit.team].size() >= 24 else _targets[unit.team]
+	for ally in candidates:
 		if not ally is BattalionBattle.Soldier or not (_ranged(ally) or ally.field_role == BattalionBattle.Role.CLERIC):
 			continue
 		var offset: Vector2 = ally.position - unit.position
@@ -398,7 +420,8 @@ func screened(battle: BattalionBattle, team: int, point: Vector2, source: Vector
 func _clear_ranged_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> CombatTarget:
 	var best: CombatTarget
 	var best_gap := _reach(unit) ** 2
-	for enemy: CombatTarget in _targets[1 - unit.team]:
+	var candidates: Array = target_grid.within(1-unit.team,unit.position,_reach(unit)) if use_target_grid and _targets[1-unit.team].size() >= 24 else _targets[1-unit.team]
+	for enemy: CombatTarget in candidates:
 		if not enemy.can_be_targeted_by(unit.team):
 			continue
 		var gap := unit.position.distance_squared_to(enemy.position)

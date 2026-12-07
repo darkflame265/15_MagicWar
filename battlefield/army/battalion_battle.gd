@@ -271,6 +271,8 @@ var _grid := {}
 var skeleton_approaches := SkeletonInfantry.ApproachGrid.new()
 const LegionMotionBatch = preload("res://battlefield/army/legion_motion_batch.gd")
 var use_batched_legion_movement := true
+var expanded_legion_movement := true
+var distribute_plans := true
 var _legion_motion := LegionMotionBatch.new()
 var _collect_legion_motion := false
 var clerics := ClericAi.new()
@@ -746,6 +748,8 @@ func advance_preparation(delta: float, player: Vector2, player_body: CombatTarge
 func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss = null, player_hp := CombatTarget.PLAYER_STARTING_HP, player_velocity := Vector2.ZERO, player_body: CombatTarget = null) -> void:
 	var phase_started: int = performance.stamp() if performance != null else 0
 	clock += delta
+	if cover != null:
+		cover.begin_shot_queries(clock)
 	_finish_resurrections()
 	_player_velocity = player_velocity
 	player_target = player_body
@@ -783,6 +787,9 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		_refresh_rear_pressure()
 	if not sentries.is_empty():
 		_advance_sentries(delta, player, player_hp > 0.0)
+		if individual.use_target_grid:
+			for sentry in sentries:
+				individual.target_grid.moved(sentry.soldiers[0])
 	if rally_count > 0:
 		rally_point = player
 		var threat := boss.position if boss != null and boss.active else nearest_threat(player)
@@ -801,6 +808,8 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			if not order.soldiers[0].active or order.soldiers[0].deployment_pending:
 				continue
 			order.knight.advance(self, order, delta, boss, bullets)
+			if individual.use_target_grid:
+				individual.target_grid.moved(order.soldiers[0])
 			if performance != null:
 				performance.record("ai_role_knight",squad_started)
 			continue
@@ -813,8 +822,8 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			for soldier in order.soldiers:
 				_move_soldier(order, soldier, delta, boss)
 			continue
-		_collect_legion_motion = use_batched_legion_movement and order.role == Role.SKELETON \
-			and order.count >= LegionMotionBatch.MIN_SQUAD_SIZE and not cover.solid_footprints.is_empty()
+		_collect_legion_motion = use_batched_legion_movement and (order.role == Role.SKELETON or (expanded_legion_movement and order.role == Role.GIANT_SKELETON)) \
+			and order.count >= LegionMotionBatch.MIN_SQUAD_SIZE and (expanded_legion_movement or not cover.solid_footprints.is_empty())
 		if _collect_legion_motion:
 			_legion_motion.begin(order)
 		for soldier in order.soldiers:
@@ -841,6 +850,8 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		wards.advance(self, player, player_target.hp if player_target != null else player_hp)
 	if performance != null:
 		performance.record("ai_wards",phase_started)
+	if cover != null:
+		cover.end_shot_queries()
 	_ai_targets_valid = false
 	_tick += 1
 
@@ -1382,11 +1393,14 @@ func _finish_resurrections() -> void:
 	_rising = remaining
 
 func collect_bodies(player: Vector2, boss: FieldBoss = null, player_radius := CombatTarget.DEFAULT_HIT_RADIUS) -> void:
-	collision_positions = PackedVector2Array([player])
-	collision_units = PackedVector4Array([Vector4.ZERO])
+	collision_positions.resize(1)
+	collision_positions[0] = player
+	collision_units.resize(1)
+	collision_units[0] = Vector4.ZERO
 	collision_radii.clear()
 	collision_defensive_contributions.clear()
-	collision_ids = PackedInt64Array([0])
+	collision_ids.resize(1)
+	collision_ids[0] = 0
 	if not _stress:
 		collision_radii.append(player_radius)
 		collision_defensive_contributions.append(0)
@@ -2152,6 +2166,8 @@ func _constrain_soldier_step(soldier: Soldier, next: Vector2) -> void:
 		next = cover.constrain_step(soldier.position, next, clearance)
 	var inset := Vector2.ONE * maxf(clearance, 24.0)
 	soldier.position = next.clamp(field.position + inset, field.end - inset)
+	if _ai_targets_valid and individual.use_target_grid:
+		individual.target_grid.moved(soldier)
 
 static func windup(role: Role) -> float:
 	return 0.60 if role == Role.MAGE else 0.32

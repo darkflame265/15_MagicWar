@@ -81,7 +81,8 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 			_draw_formation_body(canvas, squad, soldier, point, color, clock, hit, miniatures)
 	if clock - soldier.cleric_heal_at < 0.48:
 		_draw_heal_burst(canvas, point, clock - soldier.cleric_heal_at)
-	soldier.support.draw_on(canvas, point, 20.0 if miniatures else 17.0, clock)
+	if soldier.support.shielded(clock) or clock < soldier.support.absorb_flash_until or clock < soldier.support.heal_until or clock < soldier.support.power_until or soldier.support.aura_power:
+		soldier.support.draw_on(canvas, point, 20.0 if miniatures else 17.0, clock)
 
 static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier,
 		point: Vector2, color: Color, clock: float, hit: float, miniatures: bool) -> void:

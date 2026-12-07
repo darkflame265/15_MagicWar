@@ -220,6 +220,9 @@ func _update_approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, ta
 		BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE, BattalionBattle.Role.CLERIC,
 	]
 	if unit.field_role != BattalionBattle.Role.SKELETON or chasing_rear:
+		if battle.distribute_plans:
+			var phase_time := float((unit.formation_index+unit.squad_index)%PLAN_PHASES)*PLAN_INTERVAL/PLAN_PHASES
+			_next_plan = (floorf((battle.clock-phase_time+0.00001)/PLAN_INTERVAL)+1.0)*PLAN_INTERVAL+phase_time
 		_goal = _approach(battle, unit, target, enemies)
 		_planned_target_position = target.position
 		battle.skeleton_approaches.reserve(battle.clock, unit, _goal)

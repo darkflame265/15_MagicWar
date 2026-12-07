@@ -122,6 +122,13 @@ var stress := false
 var benchmark := false
 var _combat_profile := preload("res://battlefield/army/battle_performance.gd").new()
 var _profile_fixture := false
+var _war_test := false
+var _war_baseline := false
+var _war_last_ms := 0.0
+var _war_peak_ms := 0.0
+var _war_report := false
+var _war_original_fps := 120
+var _war_original_vsync := DisplayServer.VSYNC_ENABLED
 var show_battle_debug := false
 var _forest_prop_alpha := {}
 var _forest_prop_pixels := {}
@@ -228,7 +235,7 @@ func _ready() -> void:
 	var start_stage := BattleStage.Stage.MAP_B if "--stage-2" in args else BattleStage.Stage.MAP_A
 	var start_campaign := use_battle and not use_stress and start_stage == BattleStage.Stage.MAP_A and not "--battle" in args
 	if profile_count > 0:
-		_start_combat_profile(profile_count,"--uncapped" in args)
+		_start_combat_profile(profile_count,"--uncapped" in args,"--baseline-ai" in args)
 		return
 	# Normal F5 startup plays the prologue; explicit debug modes retain their fixtures.
 	if start_campaign:
@@ -239,22 +246,37 @@ func _ready() -> void:
 		_reset(use_stress, use_battle, use_counter, use_tactics, start_stage)
 
 # A real, non-stress AI fixture. No persistent rewards or campaign writes.
-func _start_combat_profile(total: int, uncapped: bool) -> void:
+func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interactive := false) -> void:
 	unlocks = BattleUnlocks.new()
 	unlocks.saves_enabled = false
 	_reset(false,true,false,false,BattleStage.Stage.MAP_A)
 	_profile_fixture = true
+	_war_test = interactive
+	_war_baseline = baseline
+	_war_last_ms = 0.0
+	_war_peak_ms = 0.0
+	_war_report = false
 	_practice = true
+	_war_original_fps = Engine.max_fps
+	_war_original_vsync = DisplayServer.window_get_vsync_mode()
 	Engine.max_fps = 0 if uncapped else 120
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	DisplayServer.window_set_size(Vector2i(1920,1080))
+	if not interactive:
+		DisplayServer.window_set_size(Vector2i(1920,1080))
 	var map := maps[stage]
 	battle = BattalionBattle.new()
 	battle.setup_gate_room(Rect2(0,0,1920,1080),barriers,spells)
 	battle.pursuit_enabled = true
-	map.battle = battle
+	battle.individual.use_target_grid = not baseline
+	battle.expanded_legion_movement = not baseline
+	battle.distribute_plans = not baseline
+	battle.cover.use_shot_cache = not baseline
+	use_batched_troop_bodies = not baseline
+	map = _map_from_current()
+	maps[stage] = map
 	map.cleared = false
-	map.prepare_entry(Vector2(960,930))
+	map.entry_initialized = true
+	map.combat_started = true
 	bodies[0] = Vector2(960,930)
 	old_player = bodies[0]
 	player_target.position = bodies[0]
@@ -262,22 +284,25 @@ func _start_combat_profile(total: int, uncapped: bool) -> void:
 	player_hp = player_target.max_hp
 	var roles := [BattalionBattle.Role.SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC]
 	for team in 2:
-		var remaining := total/2 if team == 0 else total-total/2
+		var half := floori(total/2.0)
+		var remaining := half if team == 0 else total-half
 		var group_index := 0
 		while remaining > 0:
 			var role: BattalionBattle.Role = roles[group_index%roles.size()]
-			var amount := mini(remaining,3 if role == BattalionBattle.Role.CLERIC else 8)
-			var x := 740.0 if team == 0 else 1180.0
-			var y := 145.0+float(group_index%12)*67.0
-			x += (-1.0 if team == 0 else 1.0)*float(group_index/12)*105.0
+			var amount := mini(remaining,3 if role == BattalionBattle.Role.CLERIC else (16 if role == BattalionBattle.Role.SKELETON else 8))
+			var x := 720.0 if team == 0 else 1200.0
+			var y := 170.0+float(group_index%6)*130.0
+			x += (-1.0 if team == 0 else 1.0)*float(floori(group_index/6.0))*105.0
 			battle._add_squad(team,role,Vector2(x,y),Vector2.ZERO,amount,team==0)
 			remaining -= amount
 			group_index += 1
-	map.begin_combat(bodies[0])
 	battle.collect_bodies(bodies[0])
-	camera.position = battle.field.get_center()
+	_fit_forest_camera()
+	camera.force_update_scroll()
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 	_combat_profile.begin()
 	_combat_profile.initial_units = total
+	_combat_profile.variant = "baseline" if baseline else "optimized"
 	battle.performance = _combat_profile
 
 func _open_development_maps() -> void:
@@ -296,6 +321,11 @@ func _start_development_map(location: int) -> void:
 		return
 	var choice := location as DevelopmentMapMenu.Location
 	var locations := DevelopmentMapMenu.Location
+	if choice in [locations.WAR_TEST,locations.WAR_TEST_BASELINE]:
+		_close_development_maps()
+		_start_combat_profile(100,false,choice == locations.WAR_TEST_BASELINE,true)
+		_development_location = choice
+		return
 	if choice == locations.CAMPAIGN:
 		unlocks = _campaign_unlocks
 	else:
@@ -376,6 +406,14 @@ func _exit_tree() -> void:
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
+	if _profile_fixture:
+		_combat_profile.enabled = false
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
+		Engine.max_fps = _war_original_fps
+		DisplayServer.window_set_vsync_mode(_war_original_vsync)
+	_profile_fixture = false
+	_war_test = false
+	use_batched_troop_bodies = true
 	_artifact_drop.reset()
 	if _artifact_reward.visible:
 		_close_artifact_reward()
@@ -1761,7 +1799,7 @@ func _render_fraction() -> float:
 	return 1.0 if shop_open or get_tree().paused else Engine.get_physics_interpolation_fraction()
 
 func _compact_map_camera() -> bool:
-	return (forest_start or (_village_active and village.compact_camera))
+	return (_profile_fixture or forest_start or (_village_active and village.compact_camera))
 
 func _fit_forest_camera() -> void:
 	var size := get_viewport_rect().size
@@ -1853,9 +1891,18 @@ func _process(delta: float) -> void:
 	_damage_visual.queue_redraw()
 	_artifact_visual.queue_redraw()
 	_combat_profile.record("process_cpu",profile_started)
-	if _profile_fixture and _combat_profile.frame(battle.counts.x+battle.counts.y,bullets.count):
-		_combat_profile.report()
-		get_tree().quit()
+	if _war_test:
+		_war_last_ms = delta*1000.0
+		if battle.clock > 2.0:
+			_war_peak_ms = maxf(_war_peak_ms,_war_last_ms)
+	if _profile_fixture and _combat_profile.enabled:
+		_combat_profile.render_sample(get_viewport().get_viewport_rid())
+	if _profile_fixture and _combat_profile.frame(battle.counts.x+battle.counts.y,bullets.count,battle.counts.x,battle.counts.y,battle.clock):
+		_combat_profile.candidate_checks = battle.individual.candidate_checks
+		_combat_profile.query_count = battle.individual.query_count
+		_war_report = _combat_profile.report()
+		if not _war_test:
+			get_tree().quit()
 
 func _physics_process(delta: float) -> void:
 	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible or _artifact_reward.visible:
@@ -1880,7 +1927,7 @@ func _physics_process(delta: float) -> void:
 	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
 	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock)
 	combat_fx.record_position(bodies[0])
-	if battle != null and not stress and _advance_stage_exit(delta):
+	if battle != null and not stress and not _profile_fixture and _advance_stage_exit(delta):
 		return
 	if (battle == null or stress) and _attack_held():
 		_fire_player(get_global_mouse_position())
@@ -2775,6 +2822,8 @@ func _draw_artifact_drop() -> void:
 
 func _draw() -> void:
 	var draw_started := _combat_profile.stamp()
+	_troop_bodies.begin_frame()
+	_troop_health.begin_frame()
 	spells.resurrection_fx.begin_draw()
 	var fraction := _render_fraction()
 	var player := old_player.lerp(bodies[0], fraction)
@@ -3149,6 +3198,9 @@ func _draw_forest_prop(sprite: Sprite2D, actors: PackedVector2Array, depth: floa
 const TroopRingBatch = preload("res://ui/combat/troop_ring_batch.gd")
 var _troop_rings := TroopRingBatch.new()
 var use_batched_troop_rings := true
+var use_batched_troop_bodies := true
+var _troop_bodies := preload("res://ui/combat/troop_body_batch.gd").new()
+var _troop_health := preload("res://ui/combat/troop_health_batch.gd").new()
 
 class TroopDrawSlice:
 	var soldiers: Array[BattalionBattle.Soldier] = []
@@ -3250,6 +3302,11 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 		var point := layer.points[index]
 		var squad := battle.squads[soldier.squad_index]
 		var giant := squad.role == BattalionBattle.Role.GIANT_SKELETON
+		var plain := use_batched_troop_bodies and batch_rings and _troop_bodies.eligible(soldier,battle.clock,now) \
+			and not (squad.team == 0 and player_shield.protects(player,point)) \
+			and soldier.victory_healed_at <= battle.clock-ResurrectionFx.RECOVERY_DURATION
+		if not plain:
+			_troop_bodies.flush(self)
 		if soldier.hp <= 0.0:
 			var age := battle.clock - soldier.last_damage_at
 			if giant:
@@ -3272,13 +3329,17 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 			var foot := point + Vector2(0, GiantSkeletonPose.FOOT_OFFSET if giant else 10.0)
 			ResurrectionFx.draw_recovery(self, foot, soldier.hit_radius, battle.clock - soldier.victory_healed_at)
 		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
-		TroopPose.draw(self, squad, soldier, point, color, battle.clock, now, not stress, not batch_rings)
+		if plain:
+			_troop_bodies.add(self,soldier,point,battle.clock)
+		else:
+			TroopPose.draw(self, squad, soldier, point, color, battle.clock, now, not stress, not batch_rings)
 		if soldier.slowed_until > battle.clock:
 			_draw_slow_mark(point, soldier, battle.clock)
 		if soldier.lead_aim != Vector2.INF and (soldier.mobile_warning != null or battle.clock <= soldier.aim_lock_until):
 			warning_lines.append(soldier)
 		if not stress and CombatHealthView.is_visible(soldier, battle.clock):
 			health_indices.append(index)
+	_troop_bodies.flush(self)
 	var heal_view := _view_bounds() if not layer.healers.is_empty() else Rect2()
 	for index in layer.healers.size():
 		var healer := layer.healers[index]
@@ -3291,7 +3352,11 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 		var offset := GiantSkeletonPose.HEALTH_OFFSET if giant else Vector2(0, 38.0 if knight else 19.0)
 		var size := GiantSkeletonPose.HEALTH_SIZE if giant else (Vector2(40, 4) if knight else Vector2(23, 3.5))
 		var ink := BattalionBattle.ALLY_COLOR if soldier.team == 0 else BattalionBattle.ENEMY_COLOR
-		CombatHealthView.draw(self, soldier, layer.points[index] + offset, size, ink, battle.clock)
+		if use_batched_troop_bodies:
+			_troop_health.add(self,soldier,layer.points[index]+offset,size,ink,battle.clock)
+		else:
+			CombatHealthView.draw(self, soldier, layer.points[index] + offset, size, ink, battle.clock)
+	_troop_health.flush(self)
 	if not warning_lines.is_empty():
 		warning_lines.sort_custom(_warning_is_sooner)
 		var visible_limit := 2 if field_boss != null and field_boss.aiming else 4
@@ -3414,6 +3479,9 @@ func _draw_lord_arena_margins() -> void:
 			hud.draw_rect(margin,ink)
 
 func _draw_hud() -> void:
+	if _war_test:
+		_draw_war_test_hud()
+		return
 	_draw_lord_arena_margins()
 	if tactics != null:
 		_draw_tactical_hud()
@@ -3441,6 +3509,18 @@ func _draw_hud() -> void:
 	hud.draw_string(_font, Vector2(1450, 48), "%d FPS    %d bullets" % [Engine.get_frames_per_second(), bullets.count], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
 	var help := "WASD / Arrows   Move     LMB   Fire     RMB   Drag wall     R   Reset     F1   Duel     F2   Stress     F3   Battle     F4   Siege     F6   Tactics"
 	hud.draw_string(_font, Vector2(48, 111), help, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#a3bdd8"))
+
+func _draw_war_test_hud() -> void:
+	var width := get_viewport_rect().size.x
+	hud.draw_rect(Rect2(0,0,width,112),Color("#101624ed"))
+	var mode := "기존 방식 비교" if _war_baseline else "최적화 적용"
+	var fps := Engine.get_frames_per_second()
+	var ink := Color("#89e5af") if fps >= 118 else Color("#ffbd75")
+	hud.draw_string(_font,Vector2(30,34),"50 vs 50 전쟁 테스트 · "+mode,HORIZONTAL_ALIGNMENT_LEFT,-1,26,Color.WHITE)
+	hud.draw_string(_font,Vector2(30,70),"아군 %d / 50     적군 %d / 50     탄막 %d" % [battle.counts.x,battle.counts.y,bullets.count],HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("#c2d8ed"))
+	hud.draw_string(_font,Vector2(width*0.57,34),"%d FPS   %.2f ms" % [fps,_war_last_ms],HORIZONTAL_ALIGNMENT_LEFT,-1,28,ink)
+	hud.draw_string(_font,Vector2(width*0.57,70),"최대 %.2f ms  |  %s" % [_war_peak_ms,"기록 저장 완료" if _war_report else ("성능 기록 중" if _combat_profile.enabled else "저장 실패")],HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("#a3bdd8"))
+	hud.draw_string(_font,Vector2(30,100),"R 재시작  ·  F10 맵 선택  ·  WASD 이동  ·  마우스 공격/방벽  ·  E 소생",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#a3bdd8"))
 
 func _draw_skill_hud() -> void:
 	if battle == null or stress or tactics != null:

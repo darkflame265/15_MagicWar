@@ -4,7 +4,7 @@ extends Control
 signal map_selected(location: int)
 signal close_requested
 
-enum Location { CAMPAIGN, FOREST_PATH, VILLAGE_ENTRANCE, VILLAGE_A, LORD_GATE, LORD_COURTYARD, LORD_HALL, LORD_DUEL }
+enum Location { CAMPAIGN, FOREST_PATH, VILLAGE_ENTRANCE, VILLAGE_A, LORD_GATE, LORD_COURTYARD, LORD_HALL, LORD_DUEL, WAR_TEST, WAR_TEST_BASELINE }
 
 const CHOICES := [
 	["정상 시나리오 시작", "숲길부터 순서대로 플레이"],
@@ -15,6 +15,8 @@ const CHOICES := [
 	["영주성 안뜰", "내부 입장"],
 	["영주성 알현실", "수비대 15기"],
 	["영주 결투장", "보스전"],
+	["전쟁 테스트 50 vs 50", "최적화 적용 · 실제 AI"],
+	["전쟁 테스트 50 vs 50 (비교)", "기존 탐색 및 렌더링"],
 ]
 
 var preferences_path := "user://development_map.cfg"
@@ -63,7 +65,7 @@ func _ready() -> void:
 		var choice: Array = CHOICES[index]
 		var button := Button.new()
 		button.text = "%s   ·   %s" % [choice[0], choice[1]]
-		button.custom_minimum_size.y = 50
+		button.custom_minimum_size.y = 44
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.pressed.connect(_select.bind(index))
 		column.add_child(button)
