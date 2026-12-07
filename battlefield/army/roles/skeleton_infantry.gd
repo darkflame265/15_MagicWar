@@ -185,7 +185,7 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 			facing = aim
 		if clock >= ready_at:
 			swing_at = clock + windup_time
-			ready_at = clock + attack_interval
+			ready_at = clock + attack_interval/battle.item_attack_speed(unit)
 		return
 
 	var waypoint := _waypoint(battle, unit, clock)

@@ -87,6 +87,8 @@ func apply_volley_focus(battle: BattalionBattle, boss: FieldBoss, bullets: Bulle
 		var remaining := 1.0 - battle.collision_units[body].w if kind == PLAYER_BOLT_GUARDED else 1.0
 		bullets.add_player_hit(body, _focus_streak * remaining)
 
+var item_damage_multiplier := 1.0
+
 func strike(origin: Vector2, axis: Vector2, battle: BattalionBattle, barriers: BarrierSystem, bullets: BulletField, multiplier: float) -> void:
 	_effect_at = barriers.clock
 	_effect = selected
@@ -207,7 +209,7 @@ func follow_chain(hits: PackedVector4Array, as_beam: bool, battle: BattalionBatt
 		if axis == Vector2.ZERO:
 			continue
 		var source_id := battle.collision_ids[source]
-		var damage := CHAIN_DAMAGE
+		var damage := CHAIN_DAMAGE*item_damage_multiplier
 		var clock := barriers.clock
 		if as_beam:
 			beam.fire_relay(rank, origin, target.attack_center(), clock, damage, source_id)
@@ -398,6 +400,7 @@ func _wall_contact(from: Vector2, to: Vector2, half_width: float, wall: BarrierS
 
 
 func _hit(index: int, point: Vector2, axis: Vector2, damage: float, battle: BattalionBattle, bullets: BulletField, draw_contact := true) -> void:
+	damage *= item_damage_multiplier
 	var unit := battle.collision_units[index]
 	var guarded := unit.w > 0.0 and -axis.dot(Vector2(unit.y, unit.z)) > BattalionBattle.SHIELD_FACING_DOT
 	if draw_contact:
@@ -406,6 +409,7 @@ func _hit(index: int, point: Vector2, axis: Vector2, damage: float, battle: Batt
 	bullets.impacts.append_array(PackedFloat32Array([point.x, point.y, axis.x, axis.y, CombatEffects.SHIELD if guarded else CombatEffects.BODY, index]))
 
 func _hit_wall(wall: BarrierSystem.Wall, point: Vector2, axis: Vector2, damage: float, barriers: BarrierSystem, bullets: BulletField, draw_contact := true) -> void:
+	damage *= item_damage_multiplier
 	if not wall.terrain:
 		var segment := _closest_wall_segment(wall, point)
 		point = Geometry2D.get_closest_point_to_segment(point, wall.points[segment - 1], wall.points[segment]) if segment > 0 else wall.points[0]

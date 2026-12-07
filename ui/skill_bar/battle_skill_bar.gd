@@ -36,7 +36,7 @@ static func screen_rect(size: Vector2) -> Rect2:
 func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapons: BattleWeapons, spells: BattleSpells, barriers: BarrierSystem, shield: PlayerShield, playing: bool, health: Vector2, dash_seconds: float, field_lightning := false, resurrection_available := false) -> void:
 	var row := Vector2((size.x - WIDTH) * 0.5, size.y - 112.0)
 	var mana := barriers.mana[0]
-	_draw_resources(canvas, font, row, health, mana, shield.active, dash_seconds)
+	_draw_resources(canvas, font, row, health, mana, shield.active, dash_seconds, barriers.item_max_mana)
 	var hovered := -1
 	for i in KEY_LABELS.size():
 		var frame := Rect2(row + Vector2(i * (SLOT + GAP), 0), Vector2.ONE * SLOT)
@@ -150,7 +150,7 @@ func _draw_cooldown(canvas: CanvasItem, font: Font, center: Vector2, remaining: 
 	canvas.draw_string(font, offset, label, HORIZONTAL_ALIGNMENT_CENTER, 76, 26, Color("#fff4e5"))
 
 func _draw_resources(canvas: CanvasItem, font: Font, row: Vector2, health: Vector2, mana: float,
-		shielding: bool, dash_seconds: float) -> void:
+		shielding: bool, dash_seconds: float, max_mana := BarrierSystem.MAX_MANA) -> void:
 	var gap := 16.0
 	var width := (WIDTH - gap) * 0.5
 	var dash_hint := "SHIFT %.1fs" % dash_seconds if dash_seconds > 0.0 else ""
@@ -158,7 +158,7 @@ func _draw_resources(canvas: CanvasItem, font: Font, row: Vector2, health: Vecto
 	_draw_resource(canvas, font, row, width, "HP", health, health_color, dash_hint)
 	var mana_color := PlayerShield.INK if shielding else (ALERT if mana <= 0.0 else MANA_INK)
 	var mana_hint := "SHIELD ACTIVE" if shielding else ""
-	_draw_resource(canvas, font, row + Vector2(width + gap, 0.0), width, "MANA", Vector2(mana, BarrierSystem.MAX_MANA), mana_color, mana_hint)
+	_draw_resource(canvas, font, row + Vector2(width + gap, 0.0), width, "MANA", Vector2(mana, max_mana), mana_color, mana_hint)
 
 func _draw_resource(canvas: CanvasItem, font: Font, position: Vector2, width: float, label: String,
 		values: Vector2, ink: Color, hint: String) -> void:

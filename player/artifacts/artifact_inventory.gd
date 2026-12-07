@@ -3,7 +3,7 @@ extends RefCounted
 
 enum Relic { CROWN, GRIMOIRE, MIRROR }
 const NAMES := ["망자의 왕관","무한의 마도서","반역의 거울"]
-const DETAILS := ["E키로 쓰러진 적을 임시 언데드로 소생. 지배력 무시, 다음 맵에는 이전되지 않음.","전투 중 0.65초마다 자동 마법탄을 발사.","방어벽 또는 원형 쉴드로 막은 탄막 일부를 반격탄으로 변환."]
+const DETAILS := ["E키로 쓰러진 적을 임시 언데드로 소생. 다음 맵에는 이전되지 않음.","전투 중 0.65초마다 자동 마법탄을 발사.","방어벽 또는 원형 쉴드로 막은 탄막 일부를 반격탄으로 변환."]
 const COLORS := [Color("#8ed6ae"),Color("#bda1ff"),Color("#92cef5")]
 const ICONS := [
 	preload("res://art/items/crown_of_the_dead.webp"),

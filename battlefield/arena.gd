@@ -120,6 +120,8 @@ var _arcane_lock_until := -INF
 var _arcane_charge_aim := Vector2.INF
 var stress := false
 var benchmark := false
+var _combat_profile := preload("res://battlefield/army/battle_performance.gd").new()
+var _profile_fixture := false
 var show_battle_debug := false
 var _forest_prop_alpha := {}
 var _forest_prop_pixels := {}
@@ -190,9 +192,6 @@ func _ready() -> void:
 	upgrade_menu.arcane_ricochet_changed.connect(_set_arcane_ricochet)
 	upgrade_menu.responsive_flight_changed.connect(_set_responsive_flight)
 	upgrade_menu.lightning_field_changed.connect(_set_lightning_field)
-	upgrade_menu.army_upgrade_requested.connect(_upgrade_army_role)
-	upgrade_menu.army_count_requested.connect(_change_legion_count)
-	upgrade_menu.dominion_upgrade_requested.connect(_upgrade_dominion)
 	menu_layer.add_child(_artifact_reward)
 	_artifact_reward.chosen.connect(_choose_artifact)
 	_artifact_reward.dismissed.connect(_close_artifact_reward)
@@ -212,6 +211,10 @@ func _ready() -> void:
 		_development_maps.map_selected.connect(_start_development_map)
 		_development_maps.close_requested.connect(_close_development_maps)
 	benchmark = "--benchmark" in args
+	var profile_count := 0
+	for arg in args:
+		if arg.begins_with("--combat-profile="):
+			profile_count = clampi(int(arg.get_slice("=",1)),25,1000)
 	if benchmark:
 		Engine.max_fps = 0 if "--uncapped" in args else 120
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -224,6 +227,9 @@ func _ready() -> void:
 	var use_battle := not use_counter and not use_tactics and not "--duel" in args
 	var start_stage := BattleStage.Stage.MAP_B if "--stage-2" in args else BattleStage.Stage.MAP_A
 	var start_campaign := use_battle and not use_stress and start_stage == BattleStage.Stage.MAP_A and not "--battle" in args
+	if profile_count > 0:
+		_start_combat_profile(profile_count,"--uncapped" in args)
+		return
 	# Normal F5 startup plays the prologue; explicit debug modes retain their fixtures.
 	if start_campaign:
 		_reset_forest()
@@ -231,6 +237,48 @@ func _ready() -> void:
 			_open_development_maps()
 	else:
 		_reset(use_stress, use_battle, use_counter, use_tactics, start_stage)
+
+# A real, non-stress AI fixture. No persistent rewards or campaign writes.
+func _start_combat_profile(total: int, uncapped: bool) -> void:
+	unlocks = BattleUnlocks.new()
+	unlocks.saves_enabled = false
+	_reset(false,true,false,false,BattleStage.Stage.MAP_A)
+	_profile_fixture = true
+	_practice = true
+	Engine.max_fps = 0 if uncapped else 120
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DisplayServer.window_set_size(Vector2i(1920,1080))
+	var map := maps[stage]
+	battle = BattalionBattle.new()
+	battle.setup_gate_room(Rect2(0,0,1920,1080),barriers,spells)
+	battle.pursuit_enabled = true
+	map.battle = battle
+	map.cleared = false
+	map.prepare_entry(Vector2(960,930))
+	bodies[0] = Vector2(960,930)
+	old_player = bodies[0]
+	player_target.position = bodies[0]
+	player_target.max_hp = 1000000.0
+	player_hp = player_target.max_hp
+	var roles := [BattalionBattle.Role.SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC]
+	for team in 2:
+		var remaining := total/2 if team == 0 else total-total/2
+		var group_index := 0
+		while remaining > 0:
+			var role: BattalionBattle.Role = roles[group_index%roles.size()]
+			var amount := mini(remaining,3 if role == BattalionBattle.Role.CLERIC else 8)
+			var x := 740.0 if team == 0 else 1180.0
+			var y := 145.0+float(group_index%12)*67.0
+			x += (-1.0 if team == 0 else 1.0)*float(group_index/12)*105.0
+			battle._add_squad(team,role,Vector2(x,y),Vector2.ZERO,amount,team==0)
+			remaining -= amount
+			group_index += 1
+	map.begin_combat(bodies[0])
+	battle.collect_bodies(bodies[0])
+	camera.position = battle.field.get_center()
+	_combat_profile.begin()
+	_combat_profile.initial_units = total
+	battle.performance = _combat_profile
 
 func _open_development_maps() -> void:
 	_exit_zone.reset()
@@ -264,12 +312,10 @@ func _start_development_map(location: int) -> void:
 
 	# Roster at the end of the previous scene, using the normal transfer pipeline.
 	var skeletons := 5 if choice == locations.VILLAGE_ENTRANCE else (11 if choice == locations.VILLAGE_A else 39)
-	_legion.credit(ArmyFormation.WEAK, skeletons)
+	_credit_debug_recruit(BattalionBattle.Role.SKELETON, skeletons)
 	if choice != locations.VILLAGE_ENTRANCE:
-		_legion.credit(ArmyFormation.ARCHER, 2)
+		_credit_debug_recruit(BattalionBattle.Role.RANGED, 2)
 	var completed := maxi(0,int(choice)-int(locations.VILLAGE_ENTRANCE))
-	for i in completed:
-		_legion.advance_clear()
 	_souls.grant(15 + completed * 25)
 	match choice:
 		locations.VILLAGE_ENTRANCE:
@@ -292,19 +338,32 @@ func _start_development_map(location: int) -> void:
 
 # Development-only reconstruction of the preceding stage's complete recruitable roster.
 # Campaign transitions still send the actual surviving units through _move_village_army.
+func _credit_debug_recruit(role: int, count: int) -> void:
+	_debug_recruits[role] = _debug_recruits.get(role,0)+count
+
 func _add_development_recruits(formation: Array) -> void:
 	for group: Array in formation:
 		var role := BattalionBattle.recruited_role(group[0])
-		_legion.credit(LegionRoster.role_index(role), group[2])
+		_credit_debug_recruit(role, group[2])
 
 var _artifacts := ArtifactInventory.new()
+var _items := ItemInventory.new()
+var _item_rng := RandomNumberGenerator.new()
+var _item_clear_keys: Dictionary[String,bool] = {}
+var _item_gold_bonus := 0
+var _item_prism_at := -INF
+var _item_arcane_at := -INF
+var _item_notice_at := -INF
+var _item_notice := ""
+var _item_power_notice := ""
+var _item_recent_id := -1
+var _item_last_stand: Dictionary[String,bool] = {}
 var _relic_fire_at := 0.0
 var _relic_reflect_at := 0.0
 var _souls: SoulEconomy
 var _soul_flash_at := -INF
 var _soul_display_balance := 0
-var _legion: LegionRoster
-var _legion_dirty := false
+var _debug_recruits: Dictionary[int,int] = {}
 
 func _reset_forest() -> void:
 	_reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
@@ -321,10 +380,22 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	if _artifact_reward.visible:
 		_close_artifact_reward()
 	_artifacts = ArtifactInventory.new()
+	_items = ItemInventory.new()
+	weapons.item_damage_multiplier = 1.0
+	weapons.volley.item_speed_multiplier = 1.0
+	_item_rng.randomize()
+	_item_clear_keys.clear()
+	_item_gold_bonus = 0
+	_item_prism_at = -INF
+	_item_arcane_at = -INF
+	_item_last_stand.clear()
+	_item_notice_at = -INF
+	_item_notice = ""
+	_item_power_notice = ""
+	_item_recent_id = -1
 	_relic_fire_at = 0.0
 	_relic_reflect_at = 0.0
-	_legion_dirty = false
-	_legion = LegionRoster.new() if start_in_forest else null
+	_debug_recruits.clear()
 	_souls = SoulEconomy.new() if start_in_forest else null
 	_soul_flash_at = -INF
 	_soul_display_balance = 0
@@ -390,7 +461,6 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		battle.collect_bodies(bodies[0])
 		if forest_start:
 			forest.area = _map_from_current()
-			forest.area.legion_intro = true
 			forest.setup_obstacles(forest.area)
 			if forest.area.background_obstacles.floor != null:
 				# Keep the existing static scene and its shadows/ferns; replace only its ground texture.
@@ -593,6 +663,13 @@ func _set_lightning_field(enabled: bool) -> void:
 	upgrade_menu.lightning_field = enabled
 	lightning_aiming = false
 
+func _item_skill_cast(slot: int) -> void:
+	if not ItemEffects.has_major(_items,"순환"):
+		return
+	for other in range(1,4):
+		if other != slot and spells.ready[other] > barriers.clock:
+			spells.ready[other] = barriers.clock+(spells.ready[other]-barriers.clock)*0.85
+
 func _handle_lightning_input(pressed: bool, cursor: Vector2) -> void:
 	if not pressed:
 		if lightning_aiming:
@@ -608,6 +685,8 @@ func _handle_lightning_input(pressed: bool, cursor: Vector2) -> void:
 	var ready_before := spells.ready[1]
 	spells.shoot(bodies[0], cursor, barriers.clock, bullets, tracker)
 	if spells.ready[1] > ready_before:
+		spells.ready[1] = barriers.clock+(spells.ready[1]-barriers.clock)*ItemEffects.cooldown(_items,1)
+		_item_skill_cast(1)
 		_begin_entry_combat()
 		player_pose.cast(cursor - bodies[0], barriers.clock)
 
@@ -631,6 +710,8 @@ func _try_lightning_field(center: Vector2) -> bool:
 			field_boss.hit_lightning(now, BattleSpells.FIELD_STUN)
 			contacts.append(field_boss.position)
 	spells.cast_field(bodies[0], center, contacts, now)
+	spells.ready[1] = now+(spells.ready[1]-now)*ItemEffects.cooldown(_items,1)
+	_item_skill_cast(1)
 	player_pose.cast(center - bodies[0], now)
 	return true
 
@@ -663,6 +744,7 @@ func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
 	if _village_active and not village is LordGate and not village is LORD_DUEL:
 		if pressed and _resurrection_available():
 			var center := village.raise_party(bodies[0])
+			_item_stage_clear()
 			if _artifacts.has_relic(ArtifactInventory.Relic.CROWN):
 				battle.raise_fallen_enemies(bodies[0],PackedInt32Array(),true)
 			battle.finish_battle(Vector2.RIGHT)
@@ -685,7 +767,8 @@ func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
 				spells.resurrection_fx.cast_global(bodies[0], landings, battle.field, barriers.clock)
 		if _try_resurrection() or raised:
 			player_pose.cast(Vector2.RIGHT,barriers.clock)
-			spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]
+			spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]*ItemEffects.cooldown(_items,2)
+			_item_skill_cast(2)
 			lightning_aiming = false
 
 func _resurrection_plan() -> Dictionary[BattalionBattle.Soldier, Vector2]:
@@ -701,7 +784,7 @@ func _try_resurrection() -> bool:
 		return false
 	if not battle.resurrection_queue.start(battle, bodies[0]):
 		return false
-	spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]
+	spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]*ItemEffects.cooldown(_items,2)
 	spells.resurrection_fx.cast_global(bodies[0], PackedVector2Array(), battle.field, barriers.clock)
 	player_pose.cast(Vector2.RIGHT, barriers.clock)
 	return true
@@ -742,7 +825,8 @@ func _try_blink(cursor: Vector2) -> bool:
 	spells.blink_from = origin
 	spells.blink_to = landing
 	spells.blink_at = barriers.clock
-	spells.ready[3] = barriers.clock + BattleSpells.COOLDOWNS[3]
+	spells.ready[3] = barriers.clock + BattleSpells.COOLDOWNS[3]*ItemEffects.cooldown(_items,3)
+	_item_skill_cast(3)
 	bodies[0] = landing
 	_check_entry_boundary()
 	old_player = landing
@@ -804,11 +888,16 @@ func _hurt_player(damage: float) -> void:
 	if dash.protected_time > 0.0 or _player_hit_immune():
 		_ignored_player_hit = true
 		return
-	var remaining := player_support.remaining_damage(damage, barriers.clock)
+	var remaining := player_support.remaining_damage(damage*(0.9 if _items.has(ItemCatalog.Id.SHIELD) else 1.0), barriers.clock)
 	_blocked_player_hit = damage > 0.0 and remaining <= 0.0
 	var before := player_hp
 	if remaining > 0.0:
 		player_hp = CombatTarget.health_after_hit(player_hp, remaining)
+		if player_hp <= 0.0 and ItemEffects.has_major(_items,"불멸"):
+			var key := _item_stage_key()
+			if not _item_last_stand.has(key):
+				_item_last_stand[key] = true
+				player_hp = minf(1.0,player_target.max_hp)
 	if before > player_hp:
 		_player_hit_immune_until = barriers.clock + PLAYER_HIT_INVULNERABILITY
 	if not stress and before > player_hp:
@@ -938,12 +1027,62 @@ func _offer_artifacts(key: String) -> void:
 	_artifact_drop.spawn(point,barriers.clock)
 	_exit_zone.reset()
 
+func _offer_items(key: String, tier := 0) -> void:
+	if _souls == null or _artifact_drop.active or not _items.offer(key,_item_rng,tier):
+		return
+	_artifact_drop.spawn(bodies[0],barriers.clock)
+	_artifact_drop.is_item = true
+	_exit_zone.reset()
+
+func _item_stage_key() -> String:
+	if _side_room != null and not _village_active:
+		return "side_%d" % _route_choice
+	if _village_active:
+		return village.map_title
+	return "stage_%d" % stage
+
+func _item_stage_clear() -> void:
+	if _souls == null or forest_start:
+		return
+	var key := _item_stage_key()
+	if _item_clear_keys.has(key):
+		return
+	_item_clear_keys[key] = true
+	if _items.has(ItemCatalog.Id.RING):
+		player_hp = minf(player_target.max_hp,player_hp+player_target.max_hp*0.1)
+	if _village_active and village is LordGate and village.hall:
+		return
+	if field_boss == null:
+		_offer_items(key,2 if _side_room != null else (1 if _village_active and village is LordGate and village.inside else 0))
+
+func _apply_item_effects() -> void:
+	if _souls != null:
+		_souls.item_rate = ItemEffects.soul_rate(_items)
+		_souls.item_clear_bonus = ItemEffects.clear_bonus(_items)
+	barriers.set_item_stats(ItemEffects.mana(_items),ItemEffects.wall(_items))
+	weapons.item_damage_multiplier = ItemEffects.weapon_damage(_items)
+	weapons.volley.item_speed_multiplier = ItemEffects.weapon_speed(_items)
+	spells.item_lightning_multiplier = ItemEffects.lightning(_items)
+	var ratio := player_hp/maxf(1.0,player_target.max_hp)
+	player_target.max_hp = CombatTarget.PLAYER_STARTING_HP*ItemEffects.health(_items)
+	player_hp = player_target.max_hp*ratio
+	if battle != null:
+		battle.item_resurrection_haste = _items.has(ItemCatalog.Id.COFFIN)
+		battle.item_resurrection_speed = ItemEffects.resurrection_speed(_items)
+		battle.item_global_speed = ItemEffects.army_speed(_items)
+		battle.item_death_pulse = ItemEffects.has_major(_items,"파멸")
+		battle.set_item_damage(ItemEffects.army_damage(_items))
+		battle.set_item_health(ItemEffects.army_health(_items))
+
 func _open_artifact_reward() -> void:
-	if _artifacts.pending.is_empty() or _artifact_reward.visible:
+	if _artifact_reward.visible:
+		return
+	var pending := _items.pending if _artifact_drop.is_item else _artifacts.pending
+	if pending.is_empty():
 		return
 	_exit_zone.reset()
 	weapons.volley.cancel_pending()
-	_artifact_reward.open(_artifacts.pending)
+	_artifact_reward.open(pending,_items if _artifact_drop.is_item else null)
 	_pause_combat()
 
 func _close_artifact_reward() -> void:
@@ -951,17 +1090,31 @@ func _close_artifact_reward() -> void:
 	_resume_combat()
 
 func _choose_artifact(id: int) -> void:
-	if _artifact_reward.visible and _artifacts.choose(id):
-		_artifact_drop.collect(id,barriers.clock)
-		_close_artifact_reward()
-		hud.queue_redraw()
+	if not _artifact_reward.visible:
+		return
+	if _artifact_drop.is_item:
+		var slot: int = _artifact_reward.replace_slot
+		var activated := _items.newly_active(_items.preview(id,slot))
+		if not _items.choose(id,slot):
+			return
+		_apply_item_effects()
+		_item_notice_at = CombatEffects.now()
+		_item_recent_id = id
+		_item_notice = "아이템 획득 · "+ItemCatalog.NAMES[id]
+		_item_power_notice = "권능 활성화 · "+" / ".join(activated) if not activated.is_empty() else ""
+	else:
+		if not _artifacts.choose(id):
+			return
+	_artifact_drop.collect(id,barriers.clock)
+	_close_artifact_reward()
+	hud.queue_redraw()
 
 func _open_upgrade_menu() -> void:
 	_exit_zone.reset()
 	weapons.volley.cancel_pending()
 	upgrade_menu.player_base_values = {
 		&"health": player_target.max_hp,
-		&"mana": BarrierSystem.MAX_MANA,
+		&"mana": barriers.item_max_mana,
 		&"utility": FLIGHT_SPEED,
 	}
 	upgrade_menu.arcane_rank = weapons.volley.rank
@@ -979,80 +1132,11 @@ func _sync_army_menu() -> void:
 	upgrade_menu.army_location = village.map_title if _village_active else ("숲길" if forest_start else BattleStage.TITLES[stage])
 	var living := army.legion_counts() if army != null else PackedInt32Array([0,0,0,0,0])
 	upgrade_menu.army_live_by_role = living
-	upgrade_menu.army_capacity_by_role = _legion.assigned.duplicate() if _legion != null else living.duplicate()
-	upgrade_menu.legion = _legion
+	upgrade_menu.army_total_by_role = army.legion_total_counts() if army != null else living.duplicate()
 	upgrade_menu.souls = _souls
 	upgrade_menu.artifacts = _artifacts
-	upgrade_menu.army_editable = _can_edit_legion()
-	upgrade_menu.army_profile = unlocks
+	upgrade_menu.items = _items
 	upgrade_menu.queue_redraw()
-
-func _can_edit_legion() -> bool:
-	if _legion == null or battle == null or stress or not _playing():
-		return false
-	if _legion.owned.count(0) == _legion.owned.size():
-		return false
-	if battle.resurrection_queue.running():
-		return false
-	var map := _entry_map()
-	if map == null:
-		return false
-	return _entry_preparing() or (map.cleared and battle.clock >= map.cleared_at + SkeletonInfantry.RISE_TIME)
-
-func _upgrade_dominion() -> void:
-	if not upgrade_menu.visible or upgrade_menu.active_tab != UpgradeMenu.Tab.ARMY or not _can_edit_legion():
-		return
-	if _legion.upgrade(_souls):
-		upgrade_menu.dominion_flash_at = upgrade_menu._elapsed
-		_sync_army_menu()
-
-func _change_legion_count(role: int, count: int) -> void:
-	if not upgrade_menu.visible or upgrade_menu.active_tab != UpgradeMenu.Tab.ARMY or not _can_edit_legion():
-		return
-	if _legion.set_count(role, count):
-		_legion_dirty = true
-		_sync_army_menu()
-
-func _apply_legion_changes() -> void:
-	if not _legion_dirty:
-		return
-	_legion_dirty = false
-	if not _can_edit_legion():
-		return
-	var map := _entry_map()
-	var preparing := _entry_preparing()
-	battle.reconcile_legion(_legion.assigned, unlocks.army_ranks, bodies[0], preparing)
-	if preparing:
-		# Rebuild arrival queue; no stale references to withdrawn reserves.
-		map.deployment = BattleStage.Deployment.new()
-		if village is LORD_DUEL:
-			map.deployment.forward = Vector2.UP
-		map.deployment.stage(battle, bodies[0], map.deployment_portals)
-		map.deployed_roster = _legion_snapshot(battle)
-		map.deployment_ranks = unlocks.army_ranks.duplicate()
-	battle.collect_bodies(bodies[0], field_boss, map.player_projectile_radius())
-
-func _legion_snapshot(army: BattalionBattle) -> Array[BattalionBattle.SurvivorSquad]:
-	var roster: Array[BattalionBattle.SurvivorSquad] = []
-	for squad in army.squads:
-		if squad.team != 0 or squad.count <= 0 or squad.temporary_relic:
-			continue
-		var group := BattalionBattle.SurvivorSquad.new()
-		group.role = squad.role
-		group.undead = squad.soldiers[0].undead
-		group.rank = squad.soldiers[0].army_rank
-		group.entry = squad.home
-		for unit in squad.soldiers:
-			if unit.hp > 0.0:
-				group.health.append(unit.hp)
-		if not group.health.is_empty():
-			roster.append(group)
-	return roster
-
-func _upgrade_army_role(role: int) -> void:
-	if battle != null and upgrade_menu.visible and upgrade_menu.active_tab == UpgradeMenu.Tab.ARMY and unlocks.invest_army_role(role):
-		battle.apply_army_ranks(unlocks.army_ranks)
-		_sync_army_menu()
 
 func _base_flight_inertia() -> Vector3:
 	var tick := 1.0 / Engine.physics_ticks_per_second
@@ -1073,7 +1157,6 @@ func _set_responsive_flight(enabled: bool) -> void:
 func _close_upgrade_menu() -> void:
 	if not upgrade_menu.visible:
 		return
-	_apply_legion_changes()
 	upgrade_menu.hide()
 	weapons.volley.cancel_pending()
 	_resume_combat()
@@ -1186,7 +1269,6 @@ func _arsenal_input(event: InputEvent) -> bool:
 
 func _map_from_current() -> BattleStage:
 	var map := BattleStage.new()
-	map.legion = _legion
 	map.battle = battle
 	map.barriers = barriers
 	map.spells = spells
@@ -1197,7 +1279,6 @@ func _map_from_current() -> BattleStage:
 
 func _new_area() -> BattleStage:
 	var map := BattleStage.new()
-	map.legion = _legion
 	map.barriers = BarrierSystem.new()
 	map.spells = BattleSpells.new()
 	map.bullets = BulletField.new()
@@ -1254,19 +1335,25 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 		previous.area.bullets.queue_free()
 
 func _move_village_army(source: BattleStage, target: BattleStage, entry: Vector2) -> void:
-	if _legion != null and forest != null and source == forest.area and not forest.recruited and _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
-		for role in [ArmyFormation.SHIELD, ArmyFormation.ARCHER, ArmyFormation.MAGE, ArmyFormation.GIANT]:
-			_legion.set_count(role, mini(1, _legion.maximum(role)))
-		_legion.fill_available()
-		source.battle.reconcile_legion(_legion.assigned, unlocks.army_ranks, entry, true)
 	var roster := source.battle.send_survivors(entry)
+	if forest != null and source == forest.area and not forest.recruited and _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
+		for role: int in _debug_recruits:
+			var group := BattalionBattle.SurvivorSquad.new()
+			group.role = role as BattalionBattle.Role
+			group.undead = true
+			group.rank = 0
+			group.entry = entry
+			group.health.resize(_debug_recruits[role])
+			group.health.fill(BattalionBattle.role_health(group.role))
+			roster.append(group)
+		_debug_recruits.clear()
 	for i in roster.size():
 		roster[i].entry = target.battle._within_field(entry + Vector2(0, (i % 5 - 2) * 45))
 	target.battle.resurrection_sealed = false
-	target.battle.deploy_survivors(roster, unlocks.army_ranks)
+	target.battle.deploy_survivors(roster, PackedInt32Array([0,0,0,0,0]))
 	target.received_survivors = true
 	target.deployed_roster = roster
-	target.deployment_ranks = unlocks.army_ranks.duplicate()
+	target.deployment_ranks = PackedInt32Array([0,0,0,0,0]).duplicate()
 
 func _leave_village() -> void:
 	if not _village_active or not village.ready_to_leave():
@@ -1298,7 +1385,8 @@ func _interact_with_gate() -> bool:
 		return false
 	_chest_opened = true
 	_side_room.cleared_at = barriers.clock
-	unlocks.gold += CampaignGates.TREASURE_GOLD
+	unlocks.gold += roundi(CampaignGates.TREASURE_GOLD*(1.25 if _items.has(ItemCatalog.Id.COIN) else 1.0))
+	_offer_items("treasure",1)
 	if not unlocks.save_profile():
 		push_warning("Treasure gold could not be saved.")
 	return true
@@ -1440,7 +1528,7 @@ func _army_transfer_available(destination: BattleStage) -> bool:
 	return destination == null or not (destination.cleared or destination.standalone_allies or destination.received_survivors)
 
 func _deploy_campaign_army(destination: BattleStage) -> void:
-	destination.deployment_ranks = unlocks.army_ranks.duplicate()
+	destination.deployment_ranks = PackedInt32Array([0,0,0,0,0]).duplicate()
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
@@ -1485,11 +1573,22 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	_inspected_target = null
 	bullets.hide()
 	battle = map.battle
+	battle.item_resurrection_haste = _items.has(ItemCatalog.Id.COFFIN)
+	battle.item_resurrection_speed = ItemEffects.resurrection_speed(_items)
+	battle.item_global_speed = ItemEffects.army_speed(_items)
+	battle.item_death_pulse = ItemEffects.has_major(_items,"파멸")
+	_item_arcane_at = -INF
+	_item_prism_at = -INF
+	battle.set_item_damage(ItemEffects.army_damage(_items))
+	battle.set_item_health(ItemEffects.army_health(_items))
 	map.bind_souls(_souls)
 	_relic_fire_at = 0.0
 	_relic_reflect_at = 0.0
 	barriers = map.barriers
+	barriers.item_max_mana = BarrierSystem.MAX_MANA*ItemEffects.mana(_items)
+	barriers.item_wall_multiplier = ItemEffects.wall(_items)
 	spells = map.spells
+	spells.item_lightning_multiplier = ItemEffects.lightning(_items)
 	bullets = map.bullets
 	bullets.show()
 	field_boss = map.boss
@@ -1583,8 +1682,6 @@ func _clear_current_map() -> void:
 		return
 	map.cleared = true
 	map.cleared_at = barriers.clock
-	if _gate_campaign and not _practice and map != _side_room:
-		map.army_rewards = unlocks.reward_army_clear(stage, battle.army_participation)
 	if battle.allied_deployed > 0:
 		map.survival_gold = floori(BattleStage.MAX_SURVIVAL_GOLD * float(battle.counts.x) / battle.allied_deployed)
 	if field_boss != null and field_boss.hp <= 0.0:
@@ -1603,6 +1700,7 @@ func _finish_cleared_battle(map: BattleStage, direction: Vector2, gather_columns
 	map.victory_revived = battle.revive_victory_losses(occupied)
 	battle.heal_victory_survivors()
 	map.recruit_fallen_enemies(player)
+	_item_stage_clear()
 	_cancel_focus()
 	pending_path.clear()
 	bullets.clear()
@@ -1629,6 +1727,7 @@ func _reward_battle() -> void:
 			reward += map.survival_gold
 	if _side_room != null:
 		reward += _side_room.survival_gold
+	reward = roundi(reward*(1.25 if _items.has(ItemCatalog.Id.COIN) else 1.0))
 	unlocks.gold += reward
 	if reward > 0 and not unlocks.save_profile():
 		# Keep this session's reward available so a later purchase can retry saving it.
@@ -1714,6 +1813,7 @@ func _advance_camera_zoom(delta: float) -> void:
 	camera.zoom = Vector2.ONE * lerpf(_zoom_origin, _zoom_target, blend)
 
 func _process(delta: float) -> void:
+	var profile_started := _combat_profile.stamp()
 	var active_stage := _entry_map()
 	if active_stage != null:
 		active_stage.background_obstacles.advance(bodies[0], delta)
@@ -1752,6 +1852,10 @@ func _process(delta: float) -> void:
 	skill_hud.queue_redraw()
 	_damage_visual.queue_redraw()
 	_artifact_visual.queue_redraw()
+	_combat_profile.record("process_cpu",profile_started)
+	if _profile_fixture and _combat_profile.frame(battle.counts.x+battle.counts.y,bullets.count):
+		_combat_profile.report()
+		get_tree().quit()
 
 func _physics_process(delta: float) -> void:
 	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible or _artifact_reward.visible:
@@ -1760,6 +1864,7 @@ func _physics_process(delta: float) -> void:
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_wait_for_attack_release = false
 	var started := Time.get_ticks_usec()
+	var profile_started := _combat_profile.stamp()
 	barriers.advance(delta, not player_shield.active)
 	player_shield.drain(barriers, delta, bodies[0])
 	old_player = bodies[0]
@@ -1807,6 +1912,7 @@ func _physics_process(delta: float) -> void:
 		circles.pop_front()
 	if benchmark and benchmark_start != 0 and started - benchmark_start >= 2000000:
 		worst_tick = maxf(worst_tick, (Time.get_ticks_usec() - started) / 1000.0)
+	_combat_profile.record("physics_total",profile_started)
 
 func _placement_bodies() -> PackedVector2Array:
 	if encounter != null:
@@ -2025,7 +2131,9 @@ func _advance_battle(delta: float) -> void:
 			fire_line = spells.point
 		live_boss.advance(delta, bodies[0], front, fire_line, barriers, bullets, battle.collision_positions,
 			battle.rally_count > 0, boss_taunted, battle.cover, battle.field)
+	var ai_started := _combat_profile.stamp()
 	battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
+	_combat_profile.record("battle_ai_total",ai_started)
 	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
 	if live_boss is LORD_DUEL.LordMage:
 		traveler_damage += live_boss.beam_damage + live_boss.pattern_damage
@@ -2033,11 +2141,17 @@ func _advance_battle(delta: float) -> void:
 		traveler_damage += village.advance(bodies[0], delta)
 	if forest_start:
 		_chopping_tree.rotation = forest.tree_sway(battle.clock)
+	var bodies_started := _combat_profile.stamp()
 	battle.collect_bodies(bodies[0], live_boss, _player_projectile_radius())
+	_combat_profile.record("body_collection",bodies_started)
 	battle.apply_charge(live_boss, bodies[0])
 	if stress:
 		_stress_volley()
+	var weapons_started := _combat_profile.stamp()
 	_advance_battle_weapons(delta, not stress and _attack_requested(), get_global_mouse_position(), live_boss, traveler_damage, peaceful)
+	_combat_profile.record("weapons_total",weapons_started)
+	if _profile_fixture:
+		return
 	if not stress:
 		for order in battle.knights:
 			var knight_unit: BattalionBattle.Soldier = order.soldiers[0]
@@ -2074,6 +2188,32 @@ func _advance_battle(delta: float) -> void:
 	elif battle.counts.y == 0 or battle.combat_elapsed() + FieldBoss.WARNING_TIME >= BattalionBattle.DURATION:
 		field_boss = FieldBoss.new(BattleStage.MAP_B_BOSS_ENTRY, minf(battle.preparation_time + BattalionBattle.DURATION, barriers.clock + FieldBoss.WARNING_TIME))
 
+func _item_arcane_bonus(aim: Vector2) -> void:
+	if not ItemEffects.has_major(_items,"마력") or barriers.clock < _item_arcane_at:
+		return
+	var axis := ArcaneVolley.axis(bodies[0],aim)
+	var origin := _safe_arcane_origin(bodies[0]+axis*65.0)
+	if not origin.is_finite():
+		origin = bodies[0]
+	bullets.spawn(origin,ArcaneVolley.axis(origin,aim)*1280.0,0,2.0*ItemEffects.weapon_damage(_items),2.1,0,true)
+	_item_arcane_at = barriers.clock+0.8
+
+func _item_death_bursts() -> void:
+	if battle.item_death_events.is_empty():
+		return
+	var points := battle.item_death_events.duplicate()
+	battle.item_death_events.clear()
+	if not ItemEffects.has_major(_items,"파멸"):
+		return
+	# Damage caused by a burst cannot recursively generate more bursts.
+	battle.item_death_pulse = false
+	for point in points:
+		for target in battle.living_targets(1):
+			if target.hp > 0.0 and target.position.distance_squared_to(point) <= 110.0*110.0:
+				target.take_damage(3.0,battle.clock)
+		combat_fx.emit_volley_muzzle(point,Vector2.RIGHT,CombatEffects.now())
+	battle.item_death_pulse = true
+
 func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2, live_boss: FieldBoss, traveler_damage: float, peaceful: bool) -> void:
 	if not peaceful and not stress and _artifacts.has_relic(ArtifactInventory.Relic.GRIMOIRE) and barriers.clock >= _relic_fire_at:
 		var nearest: CombatTarget
@@ -2097,7 +2237,7 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 	if fire_weapon:
 		_begin_entry_combat()
 		barriers.mana[0] -= BattleWeapons.COSTS[weapons.selected]
-		fire_at = barriers.clock + weapons.attack_interval()
+		fire_at = barriers.clock + (weapons.attack_interval()/ItemEffects.weapon_speed(_items))
 	if arcane and not stress:
 		_advance_arcane_attack(attack_requested, aim)
 	else:
@@ -2112,7 +2252,9 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		boss_guard = live_boss.personal_shield
 		boss_center = live_boss.attack_center()
 		boss_previous = live_boss.previous+live_boss.BODY_OFFSET
+	var bullet_started := _combat_profile.stamp()
 	var hits := bullets.advance(delta, barriers, battle.collision_positions, stress, battle.collision_units, battle.field.grow(180), _view_bounds(), battle.collision_radii, player_shield, old_player, _retarget_arcane_bolts, battle.collision_ids, battle.collision_defensive_contributions,boss_guard,boss_previous,boss_center)
+	_combat_profile.record("bullet_update",bullet_started)
 	if stress:
 		return
 	if not peaceful:
@@ -2144,6 +2286,13 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		var kind := int(bullets.impacts[impact + 4])
 		if kind == BattleWeapons.PLAYER_BOLT_HIT or kind == BattleWeapons.PLAYER_BOLT_GUARDED:
 			battle.note_player_attack(int(bullets.impacts[impact + 5]), bodies[0])
+			if not peaceful and _items.has(ItemCatalog.Id.PRISM) and barriers.clock >= _item_prism_at and _item_rng.randf() < 0.15:
+				var point := Vector2(bullets.impacts[impact],bullets.impacts[impact+1])
+				var axis := Vector2(bullets.impacts[impact+2],bullets.impacts[impact+3]).normalized()
+				if axis != Vector2.ZERO:
+					# Generic projectile kind cannot trigger this bolt-only proc again.
+					bullets.spawn(point+axis*12.0,axis.rotated(_item_rng.randf_range(-0.25,0.25))*1280.0,0,2.0*ItemEffects.weapon_damage(_items),1.0,0,true)
+					_item_prism_at = barriers.clock+0.08
 		elif kind == BattleSpells.LIGHTNING_IMPACT or kind == CombatEffects.COUNTER:
 			battle.note_player_attack(int(bullets.impacts[impact + 5]), bodies[0])
 	if focused and not bullets.impacts.is_empty():
@@ -2163,6 +2312,7 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		var axis := bodies[0].direction_to(aim)
 		battle.rear_safety.note_player_attack(bodies[0], aim, battle.clock)
 		weapons.strike(bodies[0], axis if axis != Vector2.ZERO else Vector2.RIGHT, battle, barriers, bullets, multiplier)
+		_item_arcane_bonus(aim)
 		counter_feedback.weapon(weapons.selected)
 	for impact in range(first_contact, bullets.impacts.size(), 6):
 		battle.note_player_attack(int(bullets.impacts[impact + 5]), bodies[0])
@@ -2198,6 +2348,7 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		field_boss.take_damage(bullets.damage_by_body[index], battle.clock)
 		var loss := BulletField.player_loss(before - field_boss.hp, bullets.damage_by_body[index], bullets.player_damage_by_body[index])
 		_show_player_hit(field_boss.get_instance_id(), field_boss.position, field_boss.hit_radius, loss)
+	_item_death_bursts()
 	_record_final_beam_finishes()
 
 func _record_final_beam_finishes() -> void:
@@ -2324,7 +2475,7 @@ func _advance_arcane_attack(requested: bool, target: Vector2) -> void:
 	elif volley.beam_rank == 0:
 		volley.cancel_regular()
 	if clock + ArcaneVolley.TIME_EPSILON >= volley.regular_at:
-		fire_at = volley.regular_at + weapons.attack_interval()
+		fire_at = volley.regular_at + (weapons.attack_interval()/ItemEffects.weapon_speed(_items))
 		_fire_player(target)
 
 
@@ -2353,6 +2504,7 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 		portals[i] = resolved if resolved.is_finite() else bodies[0]
 	if not portals.is_empty():
 		_begin_entry_combat()
+		_item_arcane_bonus(target)
 	var volley := weapons.volley
 	var locked: CombatTarget
 	if volley.auto_tracking:
@@ -2413,7 +2565,7 @@ func _launch_arcane_shell(origin: Vector2, target: Vector2, tracked: CombatTarge
 	var clock := barriers.clock
 	var rank := weapons.volley.shell_rank
 	var life := BattleWeapons.volley_lifetime(battle.field, ArcaneShell.SPEED, tracked != null)
-	var power: float = ArcaneShell.DIRECT[rank] + player_support.attack_bonus(clock)
+	var power: float = (ArcaneShell.DIRECT[rank] + player_support.attack_bonus(clock))*ItemEffects.weapon_damage(_items)
 	var kind := ArcaneShell.CHAIN_KIND if weapons.volley.ricochet else ArcaneShell.FIRST_KIND
 	ArcaneShell.spawn(bullets, rank, origin, axis, power, life, kind, clock, tracked, 0, ArcaneShell.SPEED)
 	battle.wards.track_projectile(0, origin, axis * ArcaneShell.SPEED, power, life, clock)
@@ -2427,7 +2579,7 @@ func _launch_arcane_bolt(origin: Vector2, target: Vector2, tracked: CombatTarget
 	var clock := barriers.clock
 	var lifetime := BattleWeapons.volley_lifetime(battle.field, speed, tracked != null)
 	var velocity := direction * speed
-	var power := BattleWeapons.VOLLEY_BOLT_DAMAGE + player_support.attack_bonus(clock)
+	var power := (BattleWeapons.VOLLEY_BOLT_DAMAGE + player_support.attack_bonus(clock))*ItemEffects.weapon_damage(_items)
 	var kind := BattleWeapons.CHAIN_SOURCE_BOLT if weapons.volley.ricochet else BattleWeapons.PLAYER_BOLT
 	if tracked == null:
 		bullets.spawn(origin, velocity, 0, power, lifetime, kind, true)
@@ -2622,6 +2774,7 @@ func _draw_artifact_drop() -> void:
 		_artifact_drop.draw_world(_artifact_visual,_font,old_player.lerp(bodies[0],_render_fraction()),barriers.clock)
 
 func _draw() -> void:
+	var draw_started := _combat_profile.stamp()
 	spells.resurrection_fx.begin_draw()
 	var fraction := _render_fraction()
 	var player := old_player.lerp(bodies[0], fraction)
@@ -2715,6 +2868,8 @@ func _draw() -> void:
 	var active_stage := _entry_map()
 	if active_stage != null:
 		active_stage.background_obstacles.draw_foreground(self, _view_bounds(), show_battle_debug)
+	_combat_profile.record("world_draw_cpu",draw_started)
+
 
 func _draw_support_casts() -> void:
 	for skill in support_cast_at.size():
@@ -3013,6 +3168,7 @@ func _draw_battalions(fraction: float, player: Vector2) -> void:
 	_draw_troop_slice(frame.slices[0], fraction, player, 0)
 
 func _collect_troop_draw_slices(fraction: float, depths: Array[float], player := Vector2.INF) -> TroopDrawFrame:
+	var started := _combat_profile.stamp()
 	var frame := TroopDrawFrame.new()
 	var gather_occluders := player.is_finite()
 	var visible_risers := 0
@@ -3073,9 +3229,11 @@ func _collect_troop_draw_slices(fraction: float, depths: Array[float], player :=
 	if visible_risers > 0:
 		for layer in frame.slices:
 			layer.visible_risers = visible_risers
+	_combat_profile.record("troop_culling_cpu",started)
 	return frame
 
 func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, depth_index: int) -> void:
+	var started := _combat_profile.stamp()
 	var now := CombatEffects.now()
 	var health_indices: Array[int] = []
 	var warning_lines: Array[BattalionBattle.Soldier] = []
@@ -3140,6 +3298,8 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 		for index in mini(warning_lines.size(), visible_limit):
 			var soldier := warning_lines[index]
 			draw_dashed_line(soldier.lead_origin, soldier.lead_aim, Color("#ffd097c8"), 2.0, 12.0)
+	_combat_profile.record("troop_draw_slice_cpu",started)
+
 
 func _draw_field_counter() -> void:
 	if barriers.clock < field_counter_until:
@@ -3273,7 +3433,7 @@ func _draw_hud() -> void:
 		status = "VICTORY / R to restart" if player_hp > 0.0 else "DEFEAT / R to restart"
 	hud.draw_string(_font, Vector2(48, 83), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#a3bdd8"))
 	_draw_meter(Vector2(490, 38), "PLAYER", player_hp, player_target.max_hp, PLAYER_COLOR)
-	_draw_meter(Vector2(720, 38), "FOCUS", barriers.mana[0], BarrierSystem.MAX_MANA, Color("#a897ff"))
+	_draw_meter(Vector2(720, 38), "FOCUS", barriers.mana[0], barriers.item_max_mana, Color("#a897ff"))
 	if battle != null:
 		hud.draw_string(_font, Vector2(950, 38), "ALLIES %d    ENEMIES %d" % [battle.counts.x, battle.counts.y], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 	else:
@@ -3365,12 +3525,51 @@ func _draw_campaign_hud() -> void:
 		var temporary_count := battle.temporary_relic_count()
 		if temporary_count > 0:
 			_draw_hud_tag(Vector2(HUD_MARGIN,relic_y+100),"임시 군단 %d기" % temporary_count,Color("#8ed6ae"))
+	_draw_item_hud(size,cursor)
 	_draw_campaign_notice(size)
 	_draw_threats()
 	if _inspected_target != null:
 		_draw_health_tooltip(cursor, _inspected_target)
 	if shop_open:
 		BattleGrowthView.draw(hud, _font, size, weapons.growth, unlocks, true)
+
+func _draw_item_hud(size: Vector2, cursor: Vector2) -> void:
+	if _souls == null:
+		return
+	var y := HUD_MARGIN+84.0 if _artifacts.owned.is_empty() else HUD_MARGIN+224.0
+	var side := 44.0
+	var step := side+6.0
+	var hovered := -1
+	var ink := Color("#aab7c3")
+	var elapsed := CombatEffects.now()-_item_notice_at
+	for i in ItemInventory.CAPACITY:
+		var frame := Rect2(Vector2(HUD_MARGIN+i*step,y),Vector2.ONE*side)
+		var id := _items.owned[i] if i < _items.owned.size() else -1
+		ink = ItemCatalog.COLORS[ItemCatalog.RARITY[id]] if id >= 0 else Color("#4c5064")
+		hud.draw_rect(frame,Color("#111525dc"))
+		hud.draw_rect(frame,ink,false,1.5)
+		if id >= 0:
+			var texture := ItemCatalog.icon(id)
+			if texture != null:
+				hud.draw_texture_rect(texture,frame.grow(-2.0),false)
+			if id == _item_recent_id and elapsed < 1.25:
+				hud.draw_rect(frame.grow(2.0),Color(ink,1.0-elapsed/1.25),false,3.0)
+		if frame.has_point(cursor):
+			hovered = id
+	if hovered >= 0:
+		ink = ItemCatalog.COLORS[ItemCatalog.RARITY[hovered]]
+		_draw_hud_tag(Vector2(HUD_MARGIN,y+52),ItemCatalog.NAMES[hovered]+" · "+ItemCatalog.RARITY_NAMES[ItemCatalog.RARITY[hovered]],ink)
+		_draw_hud_tag(Vector2(HUD_MARGIN,y+88),ItemCatalog.DETAILS[hovered],Color("#e0d9ed"))
+		var tags := PackedStringArray()
+		for tag in ItemCatalog.TAGS[hovered]:
+			tags.append("%s %d" % [tag,_items.count_power(tag)])
+		_draw_hud_tag(Vector2(HUD_MARGIN,y+124),"권능: "+" / ".join(tags),Color("#c5a7f4"))
+	if elapsed < 3.0 and not _item_notice.is_empty():
+		var alpha := minf(1.0,(3.0-elapsed)*2.0)
+		var top := HUD_MARGIN+145.0
+		_draw_hud_tag(Vector2((size.x-_hud_label_width(_item_notice))*0.5,top),_item_notice,Color("#efd5a1"),alpha)
+		if not _item_power_notice.is_empty():
+			_draw_hud_tag(Vector2((size.x-_hud_label_width(_item_power_notice))*0.5,top+38),_item_power_notice,Color("#c7a4ff"),alpha)
 
 func _hud_label_width(label: String) -> float:
 	return ceili(_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x) + 28.0
@@ -3383,7 +3582,7 @@ func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -
 
 func _campaign_notice() -> String:
 	if _artifact_drop.active:
-		return "승리 · 영혼 결정체에 접근하여 [G] 유물 획득"
+		return "승리 · 영혼 결정체에 접근하여 [G] 아이템 획득" if _artifact_drop.is_item else "승리 · 영혼 결정체에 접근하여 [G] 유물 획득"
 	if _village_active and village is LORD_DUEL:
 		if player_hp <= 0.0:
 			return "DEFEAT / R"

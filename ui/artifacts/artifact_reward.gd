@@ -3,6 +3,10 @@ extends Control
 signal chosen(id: int)
 signal dismissed
 var options: Array[int] = []
+var items: ItemInventory
+var replace_slot := -1
+var _candidate := -1
+var _error := ""
 var _age := 0.0
 var _selected := -1
 var _selected_at := 0.0
@@ -15,7 +19,11 @@ func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	hide()
 
-func open(ids: Array[int]) -> void:
+func open(ids: Array[int], inventory: ItemInventory = null) -> void:
+	items = inventory
+	replace_slot = -1
+	_candidate = -1
+	_error = ""
 	options = ids.duplicate()
 	_age = 0.0
 	_selected = -1
@@ -35,11 +43,50 @@ func _process(delta: float) -> void:
 func _select(index: int) -> void:
 	if _age < 0.25 or _selected >= 0 or index < 0 or index >= options.size():
 		return
+	if items != null and items.owned.size() >= ItemInventory.CAPACITY:
+		_candidate = options[index]
+		_error = ""
+		return
 	_selected = options[index]
+	_selected_at = _age
+
+func reject(message: String) -> void:
+	_selected = -1
+	_candidate = -1
+	replace_slot = -1
+	_error = message
+
+func _replace_rect(index: int) -> Rect2:
+	var panel := _panel()
+	var w := (panel.size.x-60.0)/3.0
+	var h := panel.size.y*0.275
+	return Rect2(panel.position+Vector2(30+(index%3)*w,panel.size.y*0.26+floori(index/3.0)*(h+12)),Vector2(w-10,h))
+
+func _replace(index: int) -> void:
+	if items == null or index < 0 or index >= items.owned.size():
+		return
+	replace_slot = index
+	_selected = _candidate
 	_selected_at = _age
 
 func _input(event: InputEvent) -> void:
 	if not visible:
+		return
+	if _candidate >= 0 and _selected < 0:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.physical_keycode == KEY_ESCAPE:
+				_candidate = -1
+			elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_6:
+				_replace(event.physical_keycode-KEY_1)
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if _close_rect().has_point(get_local_mouse_position()):
+				_candidate = -1
+			else:
+				for i in items.owned.size():
+					if _replace_rect(i).has_point(get_local_mouse_position()):
+						_replace(i)
+						break
+		get_viewport().set_input_as_handled()
 		return
 	if _selected < 0:
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -103,18 +150,47 @@ func _draw() -> void:
 	UpgradeArt.plate(self,panel,Color("#171321f5"),Color("#c4a46e"),22.0,true)
 	var scale_factor := minf(1.0,minf(panel.size.y/740.0,panel.size.x/1250.0))
 	var center := panel.get_center().x
-	_text("◆   BOSS DEFEATED   ◆",Vector2(center,panel.position.y+panel.size.y*0.065),roundi(22*scale_factor),Color("#c8a873"))
-	_text("정복자의 유산",Vector2(center,panel.position.y+panel.size.y*0.125),roundi(48*scale_factor),Color("#f4dfb6"))
-	_text("쓰러진 자의 권능을 계승하십시오.",Vector2(center,panel.position.y+panel.size.y*0.17),roundi(23*scale_factor),Color("#c4b9d6"))
+	_text("◆   STAGE CLEARED   ◆" if items != null else "◆   BOSS DEFEATED   ◆",Vector2(center,panel.position.y+panel.size.y*0.065),roundi(22*scale_factor),Color("#c8a873"))
+	_text("전리품 선택" if items != null else "정복자의 유산",Vector2(center,panel.position.y+panel.size.y*0.125),roundi(48*scale_factor),Color("#f4dfb6"))
+	_text("보유 %d / 6 · 아이템 하나를 선택하십시오." % items.owned.size() if items != null else "쓰러진 자의 권능을 계승하십시오.",Vector2(center,panel.position.y+panel.size.y*0.17),roundi(23*scale_factor),Color("#c4b9d6"))
 	var close := _close_rect()
 	UpgradeArt.plate(self,close,Color("#292335"),Color("#8c7899"),6.0)
 	_text("×",close.get_center()+Vector2(0,10),30,Color("#eee4f7"))
+	if _candidate >= 0:
+		var candidate_texture := ItemCatalog.icon(_candidate)
+		var icon_side := panel.size.y*0.075
+		var candidate_y := panel.position.y+panel.size.y*0.215
+		if candidate_texture != null:
+			draw_texture_rect(candidate_texture,Rect2(Vector2(panel.position.x+35,candidate_y-icon_side*0.65),Vector2.ONE*icon_side),false)
+		_text("획득: "+ItemCatalog.NAMES[_candidate]+" · "+ItemCatalog.DETAILS[_candidate],Vector2(center+15,candidate_y+7),maxi(12,roundi(21*scale_factor)),Color("#e4c8ff"))
+		for i in items.owned.size():
+			var id := items.owned[i]
+			var rect := _replace_rect(i)
+			var hovered := rect.has_point(get_local_mouse_position())
+			var ink: Color = ItemCatalog.COLORS[ItemCatalog.RARITY[id]]
+			UpgradeArt.plate(self,rect,Color("#30253f") if hovered else Color("#242235"),ink,10.0,hovered)
+			var old_texture := ItemCatalog.icon(id)
+			var side := minf(rect.size.y*0.35,rect.size.x*0.30)
+			if old_texture != null:
+				draw_texture_rect(old_texture,Rect2(Vector2(rect.get_center().x-side*0.5,rect.position.y+5),Vector2.ONE*side),false)
+			_text("[%d] %s" % [i+1,ItemCatalog.NAMES[id]],Vector2(rect.get_center().x,rect.position.y+rect.size.y*0.49),maxi(11,roundi(20*scale_factor)),ink)
+			_text("제거: "+ItemCatalog.DETAILS[id],Vector2(rect.get_center().x,rect.position.y+rect.size.y*0.66),maxi(10,roundi(17*scale_factor)),Color("#e0d9ed"))
+			var changes := items.power_changes(items.preview(_candidate,i))
+			if changes.is_empty():
+				_text("권능 변화 없음",Vector2(rect.get_center().x,rect.position.y+rect.size.y*0.85),maxi(10,roundi(17*scale_factor)),Color("#b9abc9"))
+			elif hovered:
+				_description(" / ".join(changes),Rect2(Vector2(panel.position.x+30,panel.end.y-panel.size.y*0.12),Vector2(panel.size.x-60,panel.size.y*0.07)),maxi(12,roundi(19*scale_factor)))
+			else:
+				_text("권능 변화 %d종 · 마우스로 확인" % changes.size(),Vector2(rect.get_center().x,rect.position.y+rect.size.y*0.85),maxi(10,roundi(16*scale_factor)),Color("#c7b5e9"))
+		_text("교체한 아이템은 소멸합니다. ESC: 후보로 돌아가기",Vector2(center,panel.end.y-18),maxi(11,roundi(20*scale_factor)),Color("#d5b6e9"))
+		draw_set_transform(Vector2.ZERO)
+		return
 	for i in options.size():
 		var id := options[i]
 		var box := _card(i)
 		var hover := box.has_point(get_local_mouse_position()) and _selected < 0
 		var active := _selected == id
-		var ink: Color = ArtifactInventory.COLORS[id]
+		var ink: Color = ItemCatalog.COLORS[ItemCatalog.RARITY[id]] if items != null else ArtifactInventory.COLORS[id]
 		if hover or active:
 			box = box.grow(box.size.x*0.02)
 		var edge := ink.lerp(Color("#ffe6b0"),0.5) if hover or active else ink.darkened(0.35)
@@ -122,9 +198,20 @@ func _draw() -> void:
 		var icon_size := minf(256.0,minf(box.size.x*0.8,box.size.y*0.48))
 		var icon_center := Vector2(box.get_center().x,box.position.y+box.size.y*0.26)
 		UpgradeArt.halo(self,icon_center,icon_size*0.53,Color(ink,0.24))
-		draw_texture_rect(ArtifactInventory.icon(id),Rect2(icon_center-Vector2.ONE*icon_size*0.5,Vector2.ONE*icon_size),false)
-		_text(ArtifactInventory.NAMES[id],Vector2(box.get_center().x,box.position.y+box.size.y*0.57),roundi(31*scale_factor),ink)
-		_description(ArtifactInventory.DETAILS[id],Rect2(box.position+Vector2(18,box.size.y*0.65),Vector2(box.size.x-36,box.size.y*0.20)),roundi(22*scale_factor))
-		_text("획득 완료" if active else "[%d]  유물 선택" % (i+1),Vector2(box.get_center().x,box.end.y-24*scale_factor),roundi(23*scale_factor),Color("#ffe1a6") if active or hover else ink)
-	_text("하나만 획득 가능   ·   ESC 닫기 / 다시 G로 열기",Vector2(center,panel.end.y-panel.size.y*0.035),roundi(20*scale_factor),Color("#b9abc9"))
+		var texture := ItemCatalog.icon(id) if items != null else ArtifactInventory.icon(id)
+		if texture != null:
+			draw_texture_rect(texture,Rect2(icon_center-Vector2.ONE*icon_size*0.5,Vector2.ONE*icon_size),false)
+		elif items != null:
+			_text(ItemCatalog.RARITY_NAMES[ItemCatalog.RARITY[id]],icon_center,27,ink)
+			_text(" / ".join(ItemCatalog.TAGS[id]),icon_center+Vector2(0,35),20,ink)
+		_text(ItemCatalog.NAMES[id] if items != null else ArtifactInventory.NAMES[id],Vector2(box.get_center().x,box.position.y+box.size.y*0.57),roundi(31*scale_factor),ink)
+		_description(ItemCatalog.DETAILS[id] if items != null else ArtifactInventory.DETAILS[id],Rect2(box.position+Vector2(18,box.size.y*0.65),Vector2(box.size.x-36,box.size.y*0.20)),roundi(22*scale_factor))
+		if items != null:
+			var tags := items.power_changes(items.preview(id))
+			if items.owned.size() >= ItemInventory.CAPACITY:
+				tags = PackedStringArray([" / ".join(ItemCatalog.TAGS[id]),"교체 대상에 따라 권능 변화"])
+			_text(" · ".join(tags),Vector2(box.get_center().x,box.end.y-60*scale_factor),maxi(10,roundi(17*scale_factor)),ink)
+			_text(ItemCatalog.RARITY_NAMES[ItemCatalog.RARITY[id]],Vector2(box.get_center().x,box.position.y+24*scale_factor),maxi(12,roundi(19*scale_factor)),ink)
+		_text("획득 완료" if active else ("[%d]  아이템 선택" if items != null else "[%d]  유물 선택") % (i+1),Vector2(box.get_center().x,box.end.y-24*scale_factor),roundi(23*scale_factor),Color("#ffe1a6") if active or hover else ink)
+	_text(_error if not _error.is_empty() else "하나만 획득 가능   ·   ESC 닫기 / 다시 G로 열기",Vector2(center,panel.end.y-panel.size.y*0.035),roundi(20*scale_factor),Color("#b9abc9"))
 	draw_set_transform(Vector2.ZERO)

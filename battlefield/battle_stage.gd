@@ -82,8 +82,6 @@ var army_rewards := 0
 var victory_revived := 0
 var victory_recruits := 0
 var _recruited_at_victory := false
-var legion: LegionRoster
-var legion_intro := false
 var souls: SoulEconomy
 var soul_ledger := SoulEconomy.StageLedger.new()
 var soul_elite := false
@@ -119,23 +117,7 @@ func recruit_fallen_enemies(player: Vector2) -> Vector2:
 		return player
 	_recruited_at_victory = true
 	award_soul_clear()
-	var landings := PackedVector2Array()
-	if legion != null:
-		var was_empty := legion.owned.count(0) == legion.owned.size()
-		for squad in battle.squads:
-			if squad.team != 1:
-				continue
-			for unit in squad.soldiers:
-				if unit.hp <= 0.0 and unit.recruitable_after_defeat:
-					legion.credit(LegionRoster.role_index(BattalionBattle.recruited_role(unit.field_role)))
-		if legion_intro and was_empty:
-			legion.fill_available()
-			landings = battle.raise_fallen_enemies(player, legion.assigned)
-		elif not legion_intro:
-			legion.advance_clear()
-			# Only inventory grows; deployment is chosen in the existing menu.
-	else:
-		landings = battle.raise_fallen_enemies(player)
+	var landings := battle.raise_fallen_enemies(player)
 	victory_recruits = landings.size()
 	if landings.is_empty():
 		return player

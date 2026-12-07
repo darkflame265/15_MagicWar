@@ -6,11 +6,13 @@ const APPEAR_DELAY := 1.2
 var point := Vector2.ZERO
 var appeared_at := 0.0
 var active := false
+var is_item := false
 var absorbed_at := -INF
 var absorbed_id := -1
 
 func spawn(at: Vector2, clock: float) -> void:
 	point = at
+	is_item = false
 	appeared_at = clock + APPEAR_DELAY
 	active = true
 	absorbed_id = -1
@@ -43,7 +45,7 @@ func draw_world(canvas: CanvasItem, font: Font, player: Vector2, clock: float) -
 		var polygon := PackedVector2Array([center+Vector2(0,-29),center+Vector2(20,-5),center+Vector2(0,28),center+Vector2(-20,-5)])
 		canvas.draw_colored_polygon(polygon,Color("#a379e7",alpha))
 		canvas.draw_polyline(PackedVector2Array([polygon[0],polygon[1],polygon[2],polygon[3],polygon[0]]),Color("#f4d8ff",alpha),2.0,true)
-		var label := "[G] 유물 획득" if can_interact(player,clock) else "영혼 결정체"
+		var label := ("[G] 아이템 획득" if is_item else "[G] 유물 획득") if can_interact(player,clock) else "영혼 결정체"
 		var width := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
 		var anchor := point+Vector2(-width*0.5,-98)
 		canvas.draw_rect(Rect2(anchor-Vector2(10,24),Vector2(width+20,34)),Color("#101021df"))
@@ -52,7 +54,9 @@ func draw_world(canvas: CanvasItem, font: Font, player: Vector2, clock: float) -
 		var t := clampf((clock-absorbed_at)/0.8,0.0,1.0)
 		if t >= 1.0:
 			return
-		var ink: Color = ArtifactInventory.COLORS[absorbed_id]
+		var ink: Color = ItemCatalog.COLORS[ItemCatalog.RARITY[absorbed_id]] if is_item else ArtifactInventory.COLORS[absorbed_id]
 		var center := point.lerp(player,smoothstep(0.0,1.0,t))+Vector2(0,-45)
 		UpgradeArt.halo(canvas,center,65*(1.0-t)+15,Color(ink,1.0-t))
-		canvas.draw_texture_rect(ArtifactInventory.icon(absorbed_id),Rect2(center-Vector2.ONE*32,Vector2.ONE*64),false,Color(1,1,1,1.0-t))
+		var texture := ItemCatalog.icon(absorbed_id) if is_item else ArtifactInventory.icon(absorbed_id)
+		if texture != null:
+			canvas.draw_texture_rect(texture,Rect2(center-Vector2.ONE*32,Vector2.ONE*64),false,Color(1,1,1,1.0-t))
