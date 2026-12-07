@@ -12,6 +12,7 @@ signal responsive_flight_changed(enabled: bool)
 signal lightning_field_changed(enabled: bool)
 signal army_upgrade_requested(role: int)
 signal army_count_requested(role: int, count: int)
+signal dominion_upgrade_requested
 
 enum Tab { WEAPONS, SPELLS, PLAYER, ARMY }
 
@@ -95,6 +96,8 @@ var army_live_by_role := PackedInt32Array([0, 0, 0, 0, 0])
 var army_capacity_by_role := PackedInt32Array(ArmyFormation.SIZES)
 var army_profile: BattleUnlocks
 var legion: LegionRoster
+var souls: SoulEconomy
+var dominion_flash_at := -INF
 var army_editable := false
 var _army_hold_role := -1
 var _army_hold_delta := 0
@@ -511,6 +514,10 @@ func _select_army(point: Vector2, panel: Rect2) -> void:
 	_army_hold_role = -1
 	if army_page == ARMY_OVERVIEW:
 		var roster := _army_roster_rect(panel)
+		if legion != null and _dominion_button_rect(roster).has_point(point):
+			if army_editable and legion.can_upgrade(souls):
+				dominion_upgrade_requested.emit()
+			return
 		for role in ArmyFormation.SIZES.size():
 			var row := _army_card_rect(roster, role)
 			if not row.has_point(point):
@@ -581,13 +588,37 @@ func _draw_army_formation(box: Rect2) -> void:
 	_draw_army_center("출전 %d기 · 자동 진형" % total, Vector2(box.get_center().x,box.end.y-18.0), 20, MUTED)
 
 func _army_card_rect(box: Rect2, role: int) -> Rect2:
-	var height := minf(132.0, (box.size.y - 186.0) / ArmyFormation.SIZES.size())
-	return Rect2(box.position + Vector2(16.0, 168.0 + height*role), Vector2(box.size.x-32.0,height-7.0))
+	var top := 222.0 if legion != null else 168.0
+	var height := minf(132.0, (box.size.y - top - 22.0) / ArmyFormation.SIZES.size())
+	return Rect2(box.position + Vector2(16.0, top + height*role), Vector2(box.size.x-32.0,height-7.0))
+
+func _dominion_button_rect(box: Rect2) -> Rect2:
+	return Rect2(box.position+Vector2(16,166),Vector2(box.size.x-32,46))
+
+func _draw_dominion_button(box: Rect2) -> void:
+	var frame := _dominion_button_rect(box)
+	var enabled := army_editable and legion.can_upgrade(souls)
+	var hover := frame.has_point(get_local_mouse_position())
+	var flash := 1.0-clampf((_elapsed-dominion_flash_at)/0.45,0.0,1.0)
+	var edge := Color("#b79be7") if enabled else STROKE
+	UpgradeArt.plate(self,frame,Color("#42315e") if enabled and hover else Color("#29243e"),edge.lerp(Color("#e7caff"),flash),8.0,flash>0.0)
+	var label := "지배력 강화 +3 (%d/5)" % legion.upgrade_rank
+	var cost := "%d 영혼" % legion.next_cost()
+	if legion.next_cost() == 0:
+		label = "지배력 최대 강화"
+		cost = "완료"
+	elif not army_editable:
+		cost = "편성 가능 시 강화"
+	elif souls == null or souls.balance < legion.next_cost():
+		cost = "%d 영혼 필요" % legion.next_cost()
+	draw_string(_font,frame.position+Vector2(13,29),label,HORIZONTAL_ALIGNMENT_LEFT,-1,20,PAPER if enabled else MUTED)
+	draw_string(_font,frame.position+Vector2(0,29),cost,HORIZONTAL_ALIGNMENT_RIGHT,frame.size.x-13,19,GOLD if enabled else MUTED)
+
 
 func _army_control_rect(row: Rect2, action: int) -> Rect2:
 	var gap := 5.0
 	var width := (row.size.x - 24.0 - gap*4.0) / 5.0
-	var height := minf(42.0, row.size.y*0.42)
+	var height := minf(40.0, row.size.y*0.38)
 	return Rect2(row.position + Vector2(12.0+action*(width+gap),row.size.y-height-7.0), Vector2(width,height))
 
 func _army_action_enabled(role: int, action: int) -> bool:
@@ -626,6 +657,8 @@ func _draw_army_roster(box: Rect2) -> void:
 			draw_string(_font,row.position+Vector2(icon_size+13,row.size.y*0.5+6),ArmyFormation.SHORT_NAMES[role],HORIZONTAL_ALIGNMENT_LEFT,-1,20,PAPER)
 			draw_string(_font,row.position+Vector2(0,row.size.y*0.5+6),"%d / %d" % [army_live_by_role[role],army_capacity_by_role[role]],HORIZONTAL_ALIGNMENT_RIGHT,row.size.x-12,20,GOLD)
 		return
+	if legion != null:
+		_draw_dominion_button(box)
 	var cursor := get_local_mouse_position()
 	for role in ArmyFormation.SIZES.size():
 		var row := _army_card_rect(box,role)
@@ -862,19 +895,33 @@ func _draw_header(panel: Rect2, cursor: Vector2) -> void:
 	_draw_points(panel)
 
 func _draw_points(panel: Rect2) -> void:
+	var overview := active_tab == Tab.ARMY and army_page == ARMY_OVERVIEW
+	if overview and souls == null:
+		return
 	var label := "업그레이드 포인트"
 	var amount := UPGRADE_POINTS
-	if active_tab == Tab.ARMY:
-		if army_page == ARMY_OVERVIEW:
-			return
+	if active_tab == Tab.ARMY and not overview:
 		label = "병과 강화 포인트"
 		amount = army_profile.army_points(army_page) if army_profile != null else 0
-	var width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 145.0
-	var box := Rect2(Vector2(panel.end.x - width - 24.0, 28.0), Vector2(width, 56.0))
-	UpgradeArt.plate(self, box, Color("#17172e"), Color("#554280"), 13.0)
-	UpgradeArt.points_crystal(self, box.position + Vector2(36.0, box.size.y * 0.5))
-	draw_string(_font, box.position + Vector2(65.0, 36.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, PAPER)
-	draw_string(_font, Vector2(box.end.x - 79.0, box.position.y + 38.0), str(amount), HORIZONTAL_ALIGNMENT_RIGHT, 55.0, 29, Color("#f5eaff"))
+	var last_tab := _tab_rect(panel, Tab.PLAYER)
+	var available: float = panel.end.x-last_tab.end.x-38.0
+	var width := minf(300.0,available)
+	if width < 100.0:
+		return
+	var box := Rect2(Vector2(panel.end.x-width-24.0,20.0),Vector2(width,64.0))
+	UpgradeArt.plate(self,box,Color("#17172e"),Color("#554280"),10.0)
+	if souls != null:
+		UpgradeArt.points_crystal(self,box.position+Vector2(24.0,32.0))
+		var y := 41.0 if overview else 27.0
+		draw_string(_font,box.position+Vector2(45,y),"영혼",HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("#c5a7f4"))
+		draw_string(_font,box.position+Vector2(0,y),str(souls.balance),HORIZONTAL_ALIGNMENT_RIGHT,box.size.x-13,26,Color("#e3ceff"))
+		if overview:
+			return
+		draw_string(_font,box.position+Vector2(45,50),"병과 포인트" if active_tab==Tab.ARMY else "강화 포인트",HORIZONTAL_ALIGNMENT_LEFT,-1,15,MUTED)
+		draw_string(_font,box.position+Vector2(0,50),str(amount),HORIZONTAL_ALIGNMENT_RIGHT,box.size.x-13,17,PAPER)
+	else:
+		draw_string(_font,box.position+Vector2(12,40),label,HORIZONTAL_ALIGNMENT_LEFT,-1,18,PAPER)
+		draw_string(_font,box.position+Vector2(0,40),str(amount),HORIZONTAL_ALIGNMENT_RIGHT,box.size.x-12,23,GOLD)
 
 func _draw_sidebar_backdrop(panel: Rect2, bottom: float) -> void:
 	var width := _sidebar_width(panel)

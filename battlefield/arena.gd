@@ -185,6 +185,7 @@ func _ready() -> void:
 	upgrade_menu.lightning_field_changed.connect(_set_lightning_field)
 	upgrade_menu.army_upgrade_requested.connect(_upgrade_army_role)
 	upgrade_menu.army_count_requested.connect(_change_legion_count)
+	upgrade_menu.dominion_upgrade_requested.connect(_upgrade_dominion)
 	pause_menu.name = "PauseMenu"
 	menu_layer.add_child(pause_menu)
 	pause_menu.resume_requested.connect(_close_pause_menu)
@@ -256,7 +257,10 @@ func _start_development_map(location: int) -> void:
 	_legion.credit(ArmyFormation.WEAK, skeletons)
 	if choice != locations.VILLAGE_ENTRANCE:
 		_legion.credit(ArmyFormation.ARCHER, 2)
-	_legion.capacity = clampi(5 + 2 * (int(choice) - int(locations.VILLAGE_ENTRANCE)), 5, 15)
+	var completed := maxi(0,int(choice)-int(locations.VILLAGE_ENTRANCE))
+	for i in completed:
+		_legion.advance_clear()
+	_souls.grant(15 + completed * 25)
 	match choice:
 		locations.VILLAGE_ENTRANCE:
 			_activate_village_from(forest.area, ENTRANCE.new(), ENTRANCE.START)
@@ -283,6 +287,9 @@ func _add_development_recruits(formation: Array) -> void:
 		var role := BattalionBattle.recruited_role(group[0])
 		_legion.credit(LegionRoster.role_index(role), group[2])
 
+var _souls: SoulEconomy
+var _soul_flash_at := -INF
+var _soul_display_balance := 0
 var _legion: LegionRoster
 var _legion_dirty := false
 
@@ -299,6 +306,9 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
 	_legion_dirty = false
 	_legion = LegionRoster.new() if start_in_forest else null
+	_souls = SoulEconomy.new() if start_in_forest else null
+	_soul_flash_at = -INF
+	_soul_display_balance = 0
 	_exit_zone.reset()
 	if forest != null and forest.area.bullets != bullets:
 		forest.area.bullets.queue_free()
@@ -903,6 +913,7 @@ func _sync_army_menu() -> void:
 	upgrade_menu.army_live_by_role = living
 	upgrade_menu.army_capacity_by_role = _legion.assigned.duplicate() if _legion != null else living.duplicate()
 	upgrade_menu.legion = _legion
+	upgrade_menu.souls = _souls
 	upgrade_menu.army_editable = _can_edit_legion()
 	upgrade_menu.army_profile = unlocks
 	upgrade_menu.queue_redraw()
@@ -918,6 +929,13 @@ func _can_edit_legion() -> bool:
 	if map == null:
 		return false
 	return _entry_preparing() or (map.cleared and battle.clock >= map.cleared_at + SkeletonInfantry.RISE_TIME)
+
+func _upgrade_dominion() -> void:
+	if not upgrade_menu.visible or upgrade_menu.active_tab != UpgradeMenu.Tab.ARMY or not _can_edit_legion():
+		return
+	if _legion.upgrade(_souls):
+		upgrade_menu.dominion_flash_at = upgrade_menu._elapsed
+		_sync_army_menu()
 
 func _change_legion_count(role: int, count: int) -> void:
 	if not upgrade_menu.visible or upgrade_menu.active_tab != UpgradeMenu.Tab.ARMY or not _can_edit_legion():
@@ -1099,6 +1117,7 @@ func _map_from_current() -> BattleStage:
 	map.spells = spells
 	map.bullets = bullets
 	map.standalone_allies = stage == BattleStage.Stage.MAP_B
+	map.bind_souls(_souls)
 	return map
 
 func _new_area() -> BattleStage:
@@ -1109,6 +1128,7 @@ func _new_area() -> BattleStage:
 	map.bullets = BulletField.new()
 	add_child(map.bullets)
 	map.battle = BattalionBattle.new()
+	map.bind_souls(_souls)
 	return map
 
 func _new_map(index: BattleStage.Stage, standalone_allies := false, opening_allies := true) -> BattleStage:
@@ -1284,6 +1304,7 @@ func _draw_stage_exit_zones() -> void:
 func _new_side_room() -> BattleStage:
 	var room := _new_area()
 	var elite := _route_choice == CampaignGates.Kind.ELITE
+	room.soul_elite = elite
 	room.battle.setup_gate_room(CampaignGates.ROOM_FIELD, room.barriers, room.spells, elite)
 	return room
 
@@ -1387,6 +1408,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	_inspected_target = null
 	bullets.hide()
 	battle = map.battle
+	map.bind_souls(_souls)
 	barriers = map.barriers
 	spells = map.spells
 	bullets = map.bullets
@@ -1422,6 +1444,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 
 func _fresh_attempt(index: BattleStage.Stage, previous: BattleStage) -> BattleStage:
 	var replacement := _new_map(index, previous.standalone_allies, not previous.received_survivors)
+	replacement.soul_ledger = previous.soul_ledger
 	replacement.received_survivors = previous.received_survivors
 	replacement.deployed_roster = previous.deployed_roster
 	replacement.deployment_ranks = previous.deployment_ranks
@@ -1432,6 +1455,7 @@ func _restart_lord_duel() -> void:
 	var previous := village.area
 	var duel := LORD_DUEL.new()
 	duel.setup(_new_area())
+	duel.area.soul_ledger = previous.soul_ledger
 	duel.area.received_survivors = true
 	duel.area.deployed_roster = previous.deployed_roster
 	duel.area.deployment_ranks = previous.deployment_ranks
@@ -1453,6 +1477,7 @@ func _restart_current_map() -> void:
 	if stage == BattleStage.Stage.MAP_A and _side_room != null:
 		var previous := _side_room
 		_side_room = _new_side_room()
+		_side_room.soul_ledger = previous.soul_ledger
 		_side_room.received_survivors = true
 		_side_room.deployed_roster = previous.deployed_roster
 		_side_room.deployment_ranks = previous.deployment_ranks
@@ -1481,6 +1506,8 @@ func _clear_current_map() -> void:
 		map.army_rewards = unlocks.reward_army_clear(stage, battle.army_participation)
 	if battle.allied_deployed > 0:
 		map.survival_gold = floori(BattleStage.MAX_SURVIVAL_GOLD * float(battle.counts.x) / battle.allied_deployed)
+	if field_boss != null and field_boss.hp <= 0.0:
+		map.award_soul_boss()
 	_finish_cleared_battle(map, BattleStage.exit_direction(stage))
 	if _run_won():
 		_reward_battle()
@@ -1942,6 +1969,7 @@ func _advance_battle(delta: float) -> void:
 		if village is LORD_DUEL and field_boss != null and field_boss.hp <= 0.0 and not map.cleared and player_hp > 0.0:
 			map.cleared = true
 			map.cleared_at = barriers.clock
+			map.award_soul_boss()
 			bullets.clear()
 		elif battle.counts.y > 0:
 			battle.xp += delta * 0.45
@@ -3169,6 +3197,22 @@ func _draw_campaign_hud() -> void:
 		var clearance_label := "플레이어 이동 제한"
 		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(terrain_label), HUD_MARGIN + 84.0), terrain_label, Color("#ffb863"))
 		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(clearance_label), HUD_MARGIN + 126.0), clearance_label, Color("#66dbf2"))
+
+	if _souls != null:
+		var soul_label := "영혼 %d" % _souls.balance
+		if _soul_display_balance != _souls.balance:
+			if _souls.balance > _soul_display_balance:
+				_soul_flash_at = CombatEffects.now()
+			_soul_display_balance = _souls.balance
+		var glow := 1.0 - clampf((CombatEffects.now()-_soul_flash_at)/0.45,0.0,1.0)
+		var soul_y := 168.0 if show_battle_debug and (forest_start or _village_active) else (42.0 if _village_active and village is LORD_DUEL else 84.0)
+		_draw_hud_tag(Vector2(size.x-HUD_MARGIN-_hud_label_width(soul_label),HUD_MARGIN+soul_y),soul_label,Color("#c5a7f4").lerp(Color.WHITE,glow))
+		var soul_map := _entry_map()
+		if soul_map != null and soul_map.cleared and barriers.clock-soul_map.cleared_at < HUD_CLEAR_NOTICE_TIME:
+			var gained := soul_map.soul_ledger.kill_earned + soul_map.soul_ledger.clear_reward + (SoulEconomy.BOSS_REWARD if soul_map.soul_ledger.boss_paid else 0)
+			if gained > 0:
+				var reward_label := "스테이지 영혼 +%d" % gained
+				_draw_hud_tag(Vector2(size.x-HUD_MARGIN-_hud_label_width(reward_label),HUD_MARGIN+soul_y+42.0),reward_label,Color("#ddc6ff"))
 
 	if _bullet_hell_mode():
 		var point := get_global_transform_with_canvas() * old_player.lerp(bodies[0], _render_fraction())

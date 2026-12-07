@@ -16,7 +16,11 @@ func _initialize() -> void:
 	ok = ok and not roster.set_count(ArmyFormation.MAGE, 1)
 	for i in 20:
 		roster.advance_clear()
-	ok = ok and roster.capacity == 15
+	ok = ok and roster.capacity == 10
+	var souls := SoulEconomy.new()
+	souls.grant(50)
+	ok = ok and roster.upgrade(souls) and roster.upgrade(souls)
+	ok = ok and roster.capacity == 16 and souls.balance == 0
 	var battle := BattalionBattle.new()
 	battle.setup_prologue(Rect2(0,0,1200,900),BarrierSystem.new(),BattleSpells.new())
 	roster.set_count(ArmyFormation.WEAK, 7)

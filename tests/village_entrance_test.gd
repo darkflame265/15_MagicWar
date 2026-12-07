@@ -243,15 +243,15 @@ func _run() -> void:
 	arena._advance_stage_exit(0.26)
 	check(arena.village==entrance and entrance.can_raise(),"clear still requires E resurrection")
 	raise_all()
-	check(roster()==Vector2i(11,2) and arena.battle.counts==Vector2i(13,0),"six civilians and two undead archers raised exactly once")
+	check(roster()==Vector2i(5,0) and arena._legion.owned == PackedInt32Array([11,0,2,0,0]) and arena._legion.capacity == 6,"entrance registers recruits without exceeding deployment")
 	raise_all()
-	check(roster()==Vector2i(11,2),"repeated resurrection cannot duplicate recruits")
+	check(arena._legion.owned == PackedInt32Array([11,0,2,0,0]),"repeated resurrection cannot duplicate recruits")
 	arena.bodies[0]=entrance.entry_point
 	arena._advance_stage_exit(0.26)
 	check(arena.village==entrance,"entry cannot return to forest")
 	arena.bodies[0]=entrance.exit_point
 	arena._advance_stage_exit(0.26)
-	check(arena.village is VillageA and not arena.village is VillageEntrance and arena.battle.counts==Vector2i(13,28) and roster()==Vector2i(11,2),"entrance to Village A preserves both unit roles")
+	check(arena.village is VillageA and not arena.village is VillageEntrance and arena.battle.counts==Vector2i(5,28) and roster()==Vector2i(5,0),"entrance to Village A preserves both unit roles")
 	check(arena._entry_preparing() and arena.bullets.count==0,"Village A has fresh preparation and no old projectiles")
 	var smiths := 0
 	var custom_rows: Array[int] = []
@@ -282,10 +282,10 @@ func _run() -> void:
 	check(smiths==2 and custom_rows==[0,1] and anvil_count==2,"both former masons are distinct smiths at separate anvils")
 	eliminate()
 	raise_all()
-	check(roster()==Vector2i(39,2) and arena.battle.counts.x==41,"Village A adds twenty-eight weak skeletons without changing archer")
+	check(roster()==Vector2i(5,0) and arena._legion.owned[ArmyFormation.WEAK]==39 and arena._legion.capacity==7,"Village A registers reserves and raises base dominion")
 	arena.bodies[0]=VillageA.EXIT_GATE
 	arena._advance_stage_exit(0.26)
-	check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 9) and roster() == Vector2i(39, 2),
+	check(arena.village is LordGate and arena.battle.counts == Vector2i(5, 9) and roster() == Vector2i(5, 0),
 		"Village A sends the whole legion to the lord's gate")
 	var gate := arena.village as LordGate
 	if gate != null:
@@ -346,7 +346,7 @@ func _test_lord_gate(gate: LordGate) -> void:
 	var battle := gate.area.battle
 	battle.collect_bodies(arena.bodies[0])
 	var is_soldier := func(target: CombatTarget) -> bool: return target is BattalionBattle.Soldier
-	check(gate.pending_deployment() == 41 and not battle.living_targets(0).any(is_soldier) and battle.collision_positions.size() == 10,
+	check(gate.pending_deployment() == 5 and not battle.living_targets(0).any(is_soldier) and battle.collision_positions.size() == 10,
 		"waiting allies have no live targets or collision bodies during preparation")
 	var far := LordGate.GATE_EXIT
 	var near := far - Vector2(180, 0)
@@ -401,11 +401,11 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(arena._combat_active() and arena._resurrection_available(), "gate combat uses normal legion resurrection")
 	for i in 18:
 		arena._physics_process(1.0 / 120.0)
-	check(gate.pending_deployment() == 41, "the rifts open before the first troops arrive")
+	check(gate.pending_deployment() == 5, "the rifts open before the first troops arrive")
 	for i in 18:
 		arena._physics_process(1.0 / 120.0)
-	check(gate.pending_deployment() == 31 and battle.living_targets(0).filter(is_soldier).size() == 10,
-		"the first ten troops become active and targetable through both rifts")
+	check(gate.pending_deployment() == 0 and battle.living_targets(0).filter(is_soldier).size() == 5,
+		"the five troops become active and targetable through both rifts")
 	var existing_ally := gate.area.battle.squads.filter(func(squad): return squad.team == 0)[0] as BattalionBattle.Squad
 	var casualty := existing_ally.soldiers[0]
 	casualty.take_damage(casualty.hp, gate.area.battle.clock)
@@ -414,19 +414,19 @@ func _test_lord_gate(gate: LordGate) -> void:
 	eliminate()
 	arena.bullets.clear()
 	arena._physics_process(1.0 / 120.0)
-	check(not gate.area.cleared and gate.pending_deployment() > 0, "an instant win does not strand waiting troops")
+	check(gate.pending_deployment() == 0, "all limited troops arrived before victory")
 	for i in 120:
 		if gate.area.cleared:
 			break
 		arena._physics_process(1.0 / 120.0)
 	check(gate.area.cleared and not gate.ready_to_leave(), "victory starts opening the physical gate")
 	check(gate.pending_deployment() == 0, "the full deployment completes before victory gathering")
-	var expected := {role.SKELETON: 39, role.SHIELD: 2, role.RANGED: 8, role.MAGE: 1}
-	check(gate.area.victory_recruits == 9 and arena.battle.counts == Vector2i(50, 0)
+	var expected := {role.SKELETON: 5}
+	check(gate.area.victory_recruits == 0 and arena.battle.counts == Vector2i(5, 0) and arena._legion.owned[ArmyFormation.ARCHER] == 8
 		and _undead_roster(gate.area.battle) == expected and is_equal_approx(casualty.hp, casualty.max_hp),
-		"victory restores fallen allies and recruits all nine defenders with their original roles")
+		"victory restores fallen allies and credits nine defenders to reserves")
 	gate.area.recruit_fallen_enemies(arena.bodies[0])
-	check(arena.battle.counts == Vector2i(50, 0), "defenders can only be recruited once")
+	check(arena.battle.counts == Vector2i(5, 0), "defenders can only be recruited once")
 	for i in 140:
 		arena._physics_process(1.0 / 120.0)
 	check(gate.ready_to_leave() and cover.clear_travel(near, far, GiantSkeleton.MOVEMENT_CLEARANCE)
@@ -435,8 +435,7 @@ func _test_lord_gate(gate: LordGate) -> void:
 		and not cover.clear_travel(Vector2(1334, 901), Vector2(1474, 901), 18.0),
 		"stone wings still block movement when the gate opens")
 	check(not gate.area.battle._victory_routes.is_empty(), "the gate opens while the legion is still gathering")
-	check(gate.area.battle._victory_routes.keys().any(func(unit): return unit.field_role == role.MAGE),
-		"the newly raised mage joins the central gathering")
+	check(arena._legion.owned[ArmyFormation.MAGE] == 1, "the captured mage is available in reserve")
 	arena.bodies[0] = near
 	arena._advance_stage_exit(0.26)
 	check(arena.village == gate and not gate.can_enter_interior(near),
@@ -448,12 +447,12 @@ func _test_lord_gate(gate: LordGate) -> void:
 	arena._advance_stage_exit(0.26)
 	var inner := arena.village as LordGate
 	check(inner != null and inner.inside and arena.bodies[0] == LordGate.INTERIOR_START
-		and arena.battle.counts == Vector2i(50, 12) and _undead_roster(arena.battle) == expected,
+		and arena.battle.counts == Vector2i(5, 12) and _undead_roster(arena.battle) == expected,
 		"interior landing receives every surviving unit with the same roles")
 	if inner == null or not inner.inside:
 		return
 	var courtyard_cover := inner.area.battle.cover
-	check(arena._entry_preparing() and not inner.area.cleared and inner.pending_deployment() == 50,
+	check(arena._entry_preparing() and not inner.area.cleared and inner.pending_deployment() == 5,
 		"courtyard starts with its own guards and the carried legion ready to deploy")
 	check(courtyard_cover.clear_travel(LordGate.INTERIOR_START, Vector2(1050, 360), GiantSkeleton.MOVEMENT_CLEARANCE)
 		and courtyard_cover.firing_obstacle(LordGate.INTERIOR_START, Vector2(1050, 360)) < 0,
@@ -474,12 +473,14 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(inner.area.cleared and inner.closed_gate == null and not inner.ready_to_leave(),
 		"winning the courtyard ends combat without running the exterior gate opening")
 	var courtyard_battle := inner.area.battle
-	check(inner.area.victory_recruits == 12 and courtyard_battle.counts == Vector2i(62, 0)
-		and _undead_roster(courtyard_battle) == {role.SKELETON: 39, role.SHIELD: 5, role.RANGED: 14, role.MAGE: 3, role.CLERIC: 1},
-		"courtyard victory raises all 12 guards in their original roles")
+	check(inner.area.victory_recruits == 0 and courtyard_battle.counts == Vector2i(5, 0)
+		and arena._legion.owned == PackedInt32Array([39,0,14,4,5]),
+		"courtyard victory registers all 12 guards as reserves")
 	inner.area.recruit_fallen_enemies(arena.bodies[0])
-	check(courtyard_battle.counts == Vector2i(62, 0), "courtyard guards can only be recruited once")
+	check(courtyard_battle.counts == Vector2i(5, 0), "courtyard guards can only be recruited once")
 	courtyard_battle.advance_victory(SkeletonInfantry.RISE_TIME + 0.1)
+	courtyard_battle._add_squad(0, role.CLERIC, Vector2(660,360), Vector2.ZERO, 1, true)
+	courtyard_battle._add_squad(0, role.SHIELD, Vector2(760,360), Vector2.ZERO, 2, true)
 	var healers := courtyard_battle.squads.filter(func(squad): return squad.team == 0 and squad.role == role.CLERIC)
 	if healers.size() != 1:
 		return
@@ -552,6 +553,15 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(distant_grave.hp == distant_grave.max_hp and distant_priest.grave_ready > revive_test.clock,
 		"long-range resurrection restores the original unit")
 	check(inner.ready_to_leave(), "cleared courtyard unlocks the hall after resurrection")
+	courtyard_battle.reconcile_legion(arena._legion.assigned, arena.unlocks.army_ranks, arena.bodies[0], false)
+	# Clerics are legacy test-only roles outside the five-role roster.
+	for squad in courtyard_battle.squads:
+		if squad.team == 0 and squad.role == role.CLERIC:
+			courtyard_battle.counts.x -= squad.count
+			squad.count = 0
+			for unit in squad.soldiers:
+				unit.hp = 0.0
+				unit.active = false
 	var carried: int = courtyard_battle.counts.x
 	arena.bodies[0] = inner.exit_point
 	arena._leave_village()

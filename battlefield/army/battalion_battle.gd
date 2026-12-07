@@ -74,9 +74,20 @@ class Soldier extends CombatTarget:
 			return
 		check_iron_will(now)
 		super.take_damage(amount, now)
+		if team == 1 and hp <= 0.0 and not soul_paid:
+			soul_paid = true
+			if soul_defeated.is_valid():
+				var value := 2
+				match field_role:
+					Role.TRAVELER: value = 1
+					Role.SHIELD, Role.MAGE, Role.CLERIC: value = 3
+					Role.KNIGHT, Role.SENTRY, Role.GIANT_SKELETON: value = 5
+				soul_defeated.call(value, Vector2i(squad_index,formation_index))
 		# The threshold-crossing hit is normal; the protection begins immediately afterward.
 		check_iron_will(now)
 
+	var soul_paid := false
+	var soul_defeated: Callable
 	var recruitable_after_defeat := true
 	var undead := false
 	var deployment_pending := false
@@ -218,6 +229,7 @@ class SurvivorSquad:
 	var health := PackedFloat32Array()
 	var undead := false
 
+var soul_defeated: Callable
 var squads: Array[Squad] = []
 var knights: Array[Squad] = []
 var sentries: Array[Squad] = []
@@ -387,6 +399,8 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 	for index in size:
 		var soldier := Soldier.new()
 		soldier.team = team
+		if team == 1:
+			soldier.soul_defeated = soul_defeated
 		soldier.field_role = role
 		soldier.undead = undead or is_skeleton_melee(role)
 		soldier.personal_plan_at = clock + ((squads.size() * 7 + index) % 13) * 0.015
