@@ -132,6 +132,9 @@ var rng := RandomNumberGenerator.new()
 var _font: Font
 var _battle_skill_bar := BattleSkillBar.new()
 var upgrade_menu := UpgradeMenu.new()
+var _artifact_reward := preload("res://ui/artifacts/artifact_reward.tscn").instantiate()
+var _artifact_drop := ArtifactDrop.new()
+var _artifact_visual := Node2D.new()
 var pause_menu := preload("res://ui/pause/pause_menu.gd").new()
 var _development_maps: DevelopmentMapMenu
 var _development_location := DevelopmentMapMenu.Location.CAMPAIGN
@@ -154,6 +157,10 @@ func _ready() -> void:
 	_damage_visual.z_index = 100
 	add_child(_damage_visual)
 	_damage_visual.draw.connect(_draw_damage_visual)
+	_artifact_visual.name = "ArtifactDropVisual"
+	_artifact_visual.z_index = 90
+	add_child(_artifact_visual)
+	_artifact_visual.draw.connect(_draw_artifact_drop)
 	camera.name = "BattleCamera"
 	camera.enabled = false
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -186,7 +193,9 @@ func _ready() -> void:
 	upgrade_menu.army_upgrade_requested.connect(_upgrade_army_role)
 	upgrade_menu.army_count_requested.connect(_change_legion_count)
 	upgrade_menu.dominion_upgrade_requested.connect(_upgrade_dominion)
-	upgrade_menu.artifact_chosen.connect(_choose_artifact)
+	menu_layer.add_child(_artifact_reward)
+	_artifact_reward.chosen.connect(_choose_artifact)
+	_artifact_reward.dismissed.connect(_close_artifact_reward)
 	pause_menu.name = "PauseMenu"
 	menu_layer.add_child(pause_menu)
 	pause_menu.resume_requested.connect(_close_pause_menu)
@@ -308,6 +317,9 @@ func _exit_tree() -> void:
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
+	_artifact_drop.reset()
+	if _artifact_reward.visible:
+		_close_artifact_reward()
 	_artifacts = ArtifactInventory.new()
 	_relic_fire_at = 0.0
 	_relic_reflect_at = 0.0
@@ -446,7 +458,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_arcane_charge_aim = Vector2.INF
 
 func _input(event: InputEvent) -> void:
-	if upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible):
+	if _artifact_reward.visible or upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible):
 		return
 	if _development_maps != null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F10:
 		get_viewport().set_input_as_handled()
@@ -457,6 +469,11 @@ func _input(event: InputEvent) -> void:
 		_open_upgrade_menu()
 		return
 	if battle != null and not stress and not shop_open and _playing() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
+		if _artifact_drop.active:
+			get_viewport().set_input_as_handled()
+			if _artifact_drop.can_interact(bodies[0],barriers.clock):
+				_open_artifact_reward()
+			return
 		# G remains a chest interaction, not a stage transition.
 		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened:
 			if _interact_with_gate():
@@ -504,6 +521,8 @@ func _input(event: InputEvent) -> void:
 				if not stress and _playing() and not shop_open:
 					dash.try_start(_move_direction(), bodies[0], barriers.clock)
 			KEY_R:
+				if _artifact_drop.active:
+					return
 				if _village_active and village is LORD_DUEL:
 					_restart_lord_duel()
 				elif _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
@@ -866,7 +885,7 @@ func _playing() -> bool:
 
 # Victory controls the encounter lifecycle, not the player's ability to act.
 func _can_use_abilities() -> bool:
-	return _playing() and not shop_open and not upgrade_menu.visible and not pause_menu.visible
+	return _playing() and not shop_open and not upgrade_menu.visible and not pause_menu.visible and not _artifact_reward.visible
 
 func _entry_map() -> BattleStage:
 	if battle == null or stress:
@@ -913,15 +932,29 @@ func _run_won() -> bool:
 	return maps[0] != null and maps[1] != null and maps[0].cleared and maps[1].cleared
 
 func _offer_artifacts(key: String) -> void:
-	if _souls == null or not _artifacts.offer(key):
+	if _souls == null or field_boss == null or not _artifacts.offer(key):
 		return
-	_open_upgrade_menu()
-	upgrade_menu.active_tab = UpgradeMenu.Tab.ARTIFACTS
-	upgrade_menu.queue_redraw()
+	var point := battle.cover.outside_ruins(field_boss.position.clamp(battle.field.position+Vector2.ONE*BODY_RADIUS,battle.field.end-Vector2.ONE*BODY_RADIUS),bodies[0],BODY_RADIUS)
+	_artifact_drop.spawn(point,barriers.clock)
+	_exit_zone.reset()
+
+func _open_artifact_reward() -> void:
+	if _artifacts.pending.is_empty() or _artifact_reward.visible:
+		return
+	_exit_zone.reset()
+	weapons.volley.cancel_pending()
+	_artifact_reward.open(_artifacts.pending)
+	_pause_combat()
+
+func _close_artifact_reward() -> void:
+	_artifact_reward.hide()
+	_resume_combat()
 
 func _choose_artifact(id: int) -> void:
-	if upgrade_menu.visible and _artifacts.choose(id):
-		upgrade_menu.queue_redraw()
+	if _artifact_reward.visible and _artifacts.choose(id):
+		_artifact_drop.collect(id,barriers.clock)
+		_close_artifact_reward()
+		hud.queue_redraw()
 
 func _open_upgrade_menu() -> void:
 	_exit_zone.reset()
@@ -1040,8 +1073,6 @@ func _set_responsive_flight(enabled: bool) -> void:
 func _close_upgrade_menu() -> void:
 	if not upgrade_menu.visible:
 		return
-	if not _artifacts.pending.is_empty():
-		return
 	_apply_legion_changes()
 	upgrade_menu.hide()
 	weapons.volley.cancel_pending()
@@ -1057,6 +1088,9 @@ func _close_pause_menu() -> void:
 	_resume_combat()
 
 func _restart_from_pause() -> void:
+	if _artifact_drop.active:
+		_close_pause_menu()
+		return
 	if _village_active and village is LORD_DUEL:
 		_restart_lord_duel()
 		_close_pause_menu()
@@ -1070,6 +1104,8 @@ func _restart_from_pause() -> void:
 	_close_pause_menu()
 
 func _can_restart_current_map() -> bool:
+	if _artifact_drop.active:
+		return false
 	if _village_active and village is LORD_DUEL:
 		return true
 	if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
@@ -1087,6 +1123,7 @@ func _pause_combat() -> void:
 	hud.queue_redraw()
 	skill_hud.queue_redraw()
 	_damage_visual.queue_redraw()
+	_artifact_visual.queue_redraw()
 
 func _resume_combat() -> void:
 	CombatEffects.resume_clock()
@@ -1268,6 +1305,8 @@ func _interact_with_gate() -> bool:
 
 func _stage_exit_regions() -> Array[Rect2]:
 	var zones: Array[Rect2] = []
+	if _artifact_drop.active:
+		return zones
 	if battle == null or stress or not _playing() or tactics != null or encounter != null:
 		return zones
 	var field := battle.field
@@ -1492,6 +1531,8 @@ func _fresh_attempt(index: BattleStage.Stage, previous: BattleStage) -> BattleSt
 	return replacement
 
 func _restart_lord_duel() -> void:
+	if _artifact_drop.active:
+		return
 	var previous := village.area
 	var duel := LORD_DUEL.new()
 	duel.setup(_new_area())
@@ -1710,9 +1751,10 @@ func _process(delta: float) -> void:
 	hud.queue_redraw()
 	skill_hud.queue_redraw()
 	_damage_visual.queue_redraw()
+	_artifact_visual.queue_redraw()
 
 func _physics_process(delta: float) -> void:
-	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible:
+	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible or _artifact_reward.visible:
 		_exit_zone.reset()
 		return
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -2575,6 +2617,10 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 	if is_instance_valid(bullets):
 		bullets.set_lord_phase_two(field_boss is LORD_DUEL.LordMage and field_boss.phase==2 and field_boss.hp>0.0)
 
+func _draw_artifact_drop() -> void:
+	if barriers != null and _font != null:
+		_artifact_drop.draw_world(_artifact_visual,_font,old_player.lerp(bodies[0],_render_fraction()),barriers.clock)
+
 func _draw() -> void:
 	spells.resurrection_fx.begin_draw()
 	var fraction := _render_fraction()
@@ -3336,6 +3382,8 @@ func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -
 	hud.draw_string(_font, origin + Vector2(14.0, 24.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(ink, opacity))
 
 func _campaign_notice() -> String:
+	if _artifact_drop.active:
+		return "승리 · 영혼 결정체에 접근하여 [G] 유물 획득"
 	if _village_active and village is LORD_DUEL:
 		if player_hp <= 0.0:
 			return "DEFEAT / R"

@@ -13,7 +13,6 @@ signal lightning_field_changed(enabled: bool)
 signal army_upgrade_requested(role: int)
 signal army_count_requested(role: int, count: int)
 signal dominion_upgrade_requested
-signal artifact_chosen(id: int)
 
 enum Tab { WEAPONS, SPELLS, PLAYER, ARMY, ARTIFACTS }
 
@@ -249,12 +248,6 @@ func _input(event: InputEvent) -> void:
 
 func _select_at(point: Vector2) -> void:
 	var panel := _panel_rect()
-	if artifacts != null and not artifacts.pending.is_empty():
-		for i in artifacts.pending.size():
-			if _artifact_card(panel,i,artifacts.pending.size()).has_point(point):
-				artifact_chosen.emit(artifacts.pending[i])
-				return
-		return
 	if active_tab == Tab.ARTIFACTS:
 		for tab in TABS.size():
 			if _tab_rect(panel,tab).has_point(point):
@@ -1265,7 +1258,7 @@ func _draw_footer(panel: Rect2) -> void:
 			HORIZONTAL_ALIGNMENT_CENTER, 200.0, 19, GOLD)
 	if active_tab == Tab.ARMY and army_page == ARMY_OVERVIEW:
 		draw_string(_font,Vector2(25,y+33),"Shift + 클릭  5기 조절   ·   길게 누르기  연속 조절",HORIZONTAL_ALIGNMENT_LEFT,-1,18,MUTED)
-	var return_hint := "유물을 선택하세요" if artifacts != null and not artifacts.pending.is_empty() else "TAB / ESC   전장으로 돌아가기"
+	var return_hint := "TAB / ESC   전장으로 돌아가기"
 	draw_string(_font, Vector2(panel.end.x - 259.0, y + 33.0), return_hint, HORIZONTAL_ALIGNMENT_RIGHT, 232.0, 17, PAPER)
 
 func _draw_tooltip(node: Dictionary, panel: Rect2) -> void:
@@ -1297,19 +1290,18 @@ func _artifact_card(panel: Rect2, index: int, count: int) -> Rect2:
 	return Rect2(Vector2(panel.get_center().x-(width*count+24.0*(count-1))*0.5+index*(width+24.0),220.0),Vector2(width,height))
 
 func _draw_artifacts(panel: Rect2) -> void:
-	var choosing := artifacts != null and not artifacts.pending.is_empty()
-	_draw_army_center("정복자의 유산" if choosing else "보유 유물",Vector2(panel.get_center().x,155),36,GOLD)
-	_draw_army_center("유물 하나를 선택하십시오" if choosing else "획득한 유물은 자동으로 적용됩니다",Vector2(panel.get_center().x,190),22,MUTED)
+	_draw_army_center("보유 유물",Vector2(panel.get_center().x,155),36,GOLD)
+	_draw_army_center("획득한 유물은 자동으로 적용됩니다",Vector2(panel.get_center().x,190),22,MUTED)
 	var ids: Array[int] = []
 	if artifacts != null:
-		ids = artifacts.pending if choosing else artifacts.owned
+		ids = artifacts.owned
 	if ids.is_empty():
 		_draw_army_center("아직 획득한 유물이 없습니다",panel.get_center(),26,MUTED)
 	for i in ids.size():
 		var id := ids[i]
 		var frame := _artifact_card(panel,i,ids.size())
 		var ink: Color = ArtifactInventory.COLORS[id]
-		UpgradeArt.plate(self,frame,Color("#29223d") if choosing and frame.has_point(get_local_mouse_position()) else Color("#171b30"),ink,14.0)
+		UpgradeArt.plate(self,frame,Color("#171b30"),ink,14.0)
 		var center := frame.get_center().x
 		var texture := ArtifactInventory.icon(id)
 		if texture != null:
@@ -1328,4 +1320,4 @@ func _draw_artifacts(panel: Rect2) -> void:
 				line = candidate
 		if not line.is_empty():
 			_draw_army_center(line,Vector2(center,y),19,PAPER)
-		_draw_army_center("클릭하여 획득" if choosing else "활성화",Vector2(center,frame.end.y-24),19,ink)
+		_draw_army_center("활성화",Vector2(center,frame.end.y-24),19,ink)
