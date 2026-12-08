@@ -41,3 +41,20 @@ comparison of equivalent AI or equivalent graphics.
 
 All previous performance reports are preserved. No Godot launch is
 performed by the implementation itself.
+
+## Courtyard integration baseline
+
+- Launch MagicWar with the user argument `--engine5-courtyard-play` (after
+  Godot's `--` separator). The actual courtyard scene hosts a 100 vs 100
+  match, a movable player with a basic shot, and a win/loss indicator.
+- The stage is isolated from campaign progression and saving. The player
+  uses the stage's obstacle bounds, but native troops and shots still
+  use open-field rules. Native soldiers currently render above scenery,
+  and the legacy player damage and skill systems are not connected.
+- Capture each migration step with
+  `benchmark_campaign_release.ps1 -Exe <release-exe> -Stages courtyard -Counts 100,200 -Modes roster,engine5_stage -Seconds 5`.
+  The default is headless. Compare the same Engine 5 mode before and
+  after each rule addition using native completed/requested ticks,
+  physics p99, native compute and snapshot publication times. Treat
+  the legacy roster as a reference with different rules. Compare
+  presentation and GPU cost separately with an actual renderer.

@@ -146,4 +146,18 @@ func _run() -> void:
 		print("CAMPAIGN_PARITY ",stage_name," comparisons=",comparisons," failures=",failures)
 		arena._campaign_profile = false
 		root.get_node("GameSettings").end_benchmark()
+	arena._start_campaign_profile("courtyard",PackedStringArray(["--campaign-count=200","--campaign-mode=engine5_stage","--engine5-courtyard-play"]))
+	var fixture: Node2D = arena._engine5_fixture
+	check(is_instance_valid(fixture) and bool(fixture.get("valid")),"courtyard native stage initializes")
+	if is_instance_valid(fixture) and bool(fixture.get("valid")):
+		check(fixture.get("current_counts") == Vector2i(100,100),"courtyard starts at 100 vs 100")
+		check(not arena._combat_profile.enabled,"courtyard play mode has no automatic exit")
+		check(bool(fixture.call("fire_player",arena.bodies[0],Vector2.UP)),"courtyard player shot queued")
+		for tick in 120:
+			arena._physics_process(1.0/60.0)
+		fixture.call("present",1.0)
+		var counts: Dictionary = fixture.call("statistics")
+		check(int(counts.get("completed",0)) == 120,"courtyard native stage completes 120 ticks")
+		check(float(fixture.get("current_clock")) >= 1.99,"courtyard native clock reaches two seconds")
+		print("ENGINE5_COURTYARD checks=",comparisons," failures=",failures)
 	quit(1 if failures > 0 else 0)
