@@ -1,6 +1,10 @@
 extends RefCounted
 const CELL := 160.0
 var use_native := true
+var share_cell_queries := false
+var shared_query_hits := 0
+var shared_query_misses := 0
+var _cell_queries: Array[Dictionary] = [{},{}]
 var _native: RefCounted
 var _ordered: Array[CombatTarget] = []
 var _indices := {}
@@ -27,6 +31,7 @@ func clear() -> void:
 	sequence.clear()
 	for team in 2:
 		buckets[team].clear()
+		_cell_queries[team].clear()
 
 func rebuild(targets: Array[Array]) -> void:
 	clear()
@@ -53,7 +58,12 @@ func rebuild(targets: Array[Array]) -> void:
 func moved(target: CombatTarget) -> void:
 	if use_native and _native != null:
 		if _indices.has(target):
-			_native.move_index(int(_indices[target]),target.position)
+			var index := int(_indices[target])
+			if share_cell_queries:
+				if cell(_points[index]) != cell(target.position):
+					_cell_queries[_teams[index]].clear()
+				_points[index] = target.position
+			_native.move_index(index,target.position)
 		return
 	if not entries.has(target):
 		return
@@ -62,6 +72,8 @@ func moved(target: CombatTarget) -> void:
 	if key == old:
 		return
 	var team := target.team
+	if share_cell_queries:
+		_cell_queries[team].clear()
 	buckets[team][old].erase(target)
 	if buckets[team][old].is_empty():
 		buckets[team].erase(old)
@@ -71,6 +83,27 @@ func moved(target: CombatTarget) -> void:
 	entries[target] = key
 
 func within(team: int, point: Vector2, radius: float) -> Array[CombatTarget]:
+	if not share_cell_queries:
+		return _within_exact(team,point,radius)
+	var origin_cell := cell(point)
+	var key := Vector3(origin_cell.x,origin_cell.y,radius)
+	var cache := _cell_queries[team]
+	if not cache.has(key):
+		var center := (Vector2(origin_cell)+Vector2(0.5,0.5))*CELL
+		# Query centers move by half a diagonal and a target can move
+		# by a full diagonal before leaving its cell and clearing this cache.
+		cache[key] = _within_exact(team,center,radius+CELL*sqrt(4.5)+0.01)
+		shared_query_misses += 1
+	else:
+		shared_query_hits += 1
+	var found: Array[CombatTarget] = []
+	var radius_sq := radius*radius
+	for target: CombatTarget in cache[key]:
+		if target.position.distance_squared_to(point) <= radius_sq:
+			found.append(target)
+	return found
+
+func _within_exact(team: int, point: Vector2, radius: float) -> Array[CombatTarget]:
 	var found: Array[CombatTarget] = []
 	if use_native and _native != null:
 		if _ordered.is_empty():

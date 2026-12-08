@@ -329,7 +329,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 			cap = int(arg.get_slice("=",1))
 		elif arg.begins_with("--profile-output="):
 			output = arg.trim_prefix("--profile-output=")
-	if location not in ["duel","courtyard"] or count not in [10,50,100,200] or mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"] or cap not in [0,120]:
+	if location not in ["duel","courtyard"] or count not in [10,50,100,200] or mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries"] or cap not in [0,120]:
 		push_error("Invalid campaign profile arguments")
 		get_tree().quit(2)
 		return
@@ -2387,6 +2387,8 @@ func _process(delta: float) -> void:
 		_combat_profile.ordered_body_sprites = _troop_bodies.submitted if use_ordered_troop_triangles else 0
 		_combat_profile.ordered_body_batches = _troop_bodies.batches if use_ordered_troop_triangles else 0
 		if _combat_profile.frame(battle.counts.x+battle.counts.y,measured_bullets,battle.counts.x,battle.counts.y,battle.clock):
+			_combat_profile.initial_metadata["campaign_shared_query_hits"] = battle.individual.target_grid.shared_query_hits
+			_combat_profile.initial_metadata["campaign_shared_query_misses"] = battle.individual.target_grid.shared_query_misses
 			_combat_profile.initial_metadata["campaign_gpu_instance_uploads"] = _campaign_gpu_instance_uploads
 			_combat_profile.initial_metadata["campaign_gpu_instance_reuses"] = _campaign_gpu_instance_reuses
 			_combat_profile.initial_metadata["campaign_final_clock"] = battle.clock
@@ -3398,7 +3400,8 @@ func _draw_artifact_drop() -> void:
 func _configure_campaign_paths() -> void:
 	if battle == null:
 		return
-	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"])
+	var profile_queries := _campaign_profile and _campaign_profile_mode in ["exact_queries","shared_queries"]
+	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"])
 	battle.campaign_fast_paths = fast_ai
 	battle.campaign_shared_roster = _campaign_profile and _campaign_profile_mode == "shared_roster"
 	if battle.cover != null:
@@ -3407,6 +3410,8 @@ func _configure_campaign_paths() -> void:
 	# traversal are enabled in the normal campaign. Other experiments
 	# require explicit profile modes.
 	if _campaign_profile:
+		battle.individual.use_target_grid = profile_queries
+		battle.individual.target_grid.share_cell_queries = _campaign_profile_mode == "shared_queries"
 		battle.individual.use_role_index = _campaign_profile_mode in ["optimized","ai"]
 		battle.individual.use_local_query_reuse = _campaign_profile_mode in ["optimized","ai"]
 		use_batched_troop_bodies = _campaign_profile_mode in ["batch","roster_batch","gpu_instances"]
@@ -3415,7 +3420,7 @@ func _configure_campaign_paths() -> void:
 	_campaign_snapshot_tick = -1
 
 func _campaign_cache_enabled() -> bool:
-	return battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_profile_mode in ["optimized","render","roster","roster_batch","gpu_instances","shared_roster"])
+	return battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_profile_mode in ["optimized","render","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries"])
 
 func _campaign_pose_cache_enabled() -> bool:
 	return _campaign_profile and _campaign_profile_mode in ["optimized","render","gpu_instances"]
