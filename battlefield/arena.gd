@@ -127,8 +127,6 @@ var _war_baseline := false
 var _war_last_ms := 0.0
 var _war_peak_ms := 0.0
 var _war_report := false
-var _war_original_fps := 120
-var _war_original_vsync := DisplayServer.VSYNC_ENABLED
 var show_battle_debug := false
 var _forest_prop_alpha := {}
 var _forest_prop_pixels := {}
@@ -207,6 +205,7 @@ func _ready() -> void:
 	pause_menu.resume_requested.connect(_close_pause_menu)
 	pause_menu.restart_requested.connect(_restart_from_pause)
 	pause_menu.quit_requested.connect(get_tree().quit)
+	GameSettings.changed.connect(hud.queue_redraw)
 	rng.randomize()
 	unlocks.load_profile()
 	var args := OS.get_cmdline_user_args()
@@ -223,9 +222,7 @@ func _ready() -> void:
 		if arg.begins_with("--combat-profile="):
 			profile_count = clampi(int(arg.get_slice("=",1)),25,1000)
 	if benchmark:
-		Engine.max_fps = 0 if "--uncapped" in args else 120
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-		DisplayServer.window_set_size(Vector2i(1920, 1080))
+		GameSettings.begin_benchmark(0 if "--uncapped" in args else 120,Vector2i(1920,1080))
 	get_window().focus_exited.connect(_lose_focus)
 	get_viewport().size_changed.connect(_resize_forest_camera)
 	var use_stress := "--stress" in args or benchmark
@@ -257,12 +254,7 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 	_war_peak_ms = 0.0
 	_war_report = false
 	_practice = true
-	_war_original_fps = Engine.max_fps
-	_war_original_vsync = DisplayServer.window_get_vsync_mode()
-	Engine.max_fps = 0 if uncapped else 120
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	if not interactive:
-		DisplayServer.window_set_size(Vector2i(1920,1080))
+	GameSettings.begin_benchmark(0 if uncapped else 120,Vector2i.ZERO if interactive else Vector2i(1920,1080))
 	var map := maps[stage]
 	battle = BattalionBattle.new()
 	battle.setup_gate_room(Rect2(0,0,1920,1080),barriers,spells)
@@ -399,6 +391,8 @@ func _reset_forest() -> void:
 	_reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
 
 func _exit_tree() -> void:
+	GameSettings.cancel_preview()
+	GameSettings.end_benchmark()
 	if get_tree().paused and (upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible)):
 		CombatEffects.resume_clock()
 		get_tree().paused = false
@@ -409,8 +403,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	if _profile_fixture:
 		_combat_profile.enabled = false
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
-		Engine.max_fps = _war_original_fps
-		DisplayServer.window_set_vsync_mode(_war_original_vsync)
+		GameSettings.end_benchmark()
 	_profile_fixture = false
 	_war_test = false
 	use_batched_troop_bodies = true
@@ -651,9 +644,11 @@ func _input(event: InputEvent) -> void:
 			KEY_F6: _reset(false, false, false, true)
 			KEY_F7: _reset(false, true, false, false, BattleStage.Stage.MAP_B)
 			KEY_F9:
-				if battle != null and not stress:
+				if event.shift_pressed and battle != null and not stress:
 					show_battle_debug = not show_battle_debug
-					get_viewport().set_input_as_handled()
+				elif not event.shift_pressed:
+					GameSettings.toggle_fps()
+				get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and encounter != null and _playing():
 		var aim: Vector2 = get_canvas_transform().affine_inverse() * event.position
 		if encounter.fire_counter(aim, barriers.clock, bullets, player_support.attack_bonus(barriers.clock)):
@@ -1901,6 +1896,9 @@ func _process(delta: float) -> void:
 		_combat_profile.candidate_checks = battle.individual.candidate_checks
 		_combat_profile.query_count = battle.individual.query_count
 		_war_report = _combat_profile.report()
+		if _war_report and _war_test:
+			# The report has already captured the benchmark conditions.
+			GameSettings.end_benchmark()
 		if not _war_test:
 			get_tree().quit()
 
@@ -3506,7 +3504,8 @@ func _draw_hud() -> void:
 		hud.draw_string(_font, Vector2(950, 38), "ALLIES %d    ENEMIES %d" % [battle.counts.x, battle.counts.y], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 	else:
 		_draw_meter(Vector2(950, 38), "OPPONENT", boss_hp, DUEL_OPPONENT_HP, ENEMY_COLOR)
-	hud.draw_string(_font, Vector2(1450, 48), "%d FPS    %d bullets" % [Engine.get_frames_per_second(), bullets.count], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
+	if benchmark or bool(GameSettings.values.get("show_fps",false)):
+		hud.draw_string(_font, Vector2(1450, 48), "%d FPS    %d bullets" % [Engine.get_frames_per_second(), bullets.count], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
 	var help := "WASD / Arrows   Move     LMB   Fire     RMB   Drag wall     R   Reset     F1   Duel     F2   Stress     F3   Battle     F4   Siege     F6   Tactics"
 	hud.draw_string(_font, Vector2(48, 111), help, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#a3bdd8"))
 
@@ -3554,10 +3553,10 @@ func _draw_campaign_hud() -> void:
 			ally_label = "\ucd9c\uc804 \ub300\uae30 %d / %d" % [deployment_map.deployment.pending(), battle.counts.x]
 		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - enemy_width - 8.0 - _hud_label_width(ally_label), HUD_MARGIN),
 			ally_label, BattalionBattle.ALLY_COLOR)
-	var metrics := "%d FPS" % Engine.get_frames_per_second()
-	if show_battle_debug:
-		metrics += "  /  %d BULLETS" % bullets.count
-	_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(metrics), HUD_MARGIN + (0.0 if _village_active and village is LORD_DUEL else 42.0)), metrics, Color("#c0cde0"))
+	var metrics_visible: bool = bool(GameSettings.values.get("show_fps",false)) or show_battle_debug
+	if metrics_visible:
+		var metrics := "%d FPS  /  %d BULLETS" % [Engine.get_frames_per_second(),bullets.count]
+		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(metrics), HUD_MARGIN + (0.0 if _village_active and village is LORD_DUEL else 42.0)), metrics, Color("#c0cde0"))
 	if show_battle_debug and (forest_start or _village_active):
 		var terrain_label := "오브젝트 충돌"
 		var clearance_label := "플레이어 이동 제한"
@@ -3571,7 +3570,7 @@ func _draw_campaign_hud() -> void:
 				_soul_flash_at = CombatEffects.now()
 			_soul_display_balance = _souls.balance
 		var glow := 1.0 - clampf((CombatEffects.now()-_soul_flash_at)/0.45,0.0,1.0)
-		var soul_y := 168.0 if show_battle_debug and (forest_start or _village_active) else (42.0 if _village_active and village is LORD_DUEL else 84.0)
+		var soul_y := 168.0 if show_battle_debug and (forest_start or _village_active) else ((42.0 if _village_active and village is LORD_DUEL else 84.0) if metrics_visible else (0.0 if _village_active and village is LORD_DUEL else 42.0))
 		_draw_hud_tag(Vector2(size.x-HUD_MARGIN-_hud_label_width(soul_label),HUD_MARGIN+soul_y),soul_label,Color("#c5a7f4").lerp(Color.WHITE,glow))
 		var soul_map := _entry_map()
 		if soul_map != null and soul_map.cleared and barriers.clock-soul_map.cleared_at < HUD_CLEAR_NOTICE_TIME:
