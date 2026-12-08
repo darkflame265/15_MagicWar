@@ -45,6 +45,9 @@ var _run_colors := PackedColorArray()
 var _run_axes := PackedVector4Array()
 var _run_origins := PackedVector2Array()
 var _run_regions := PackedVector4Array()
+var _run_motion := PackedVector4Array()
+var _run_starts := PackedVector2Array()
+var _run_interpolated := false
 var _retained_slots: Array[MultiMesh] = []
 var _retained_inputs: Array[Array] = []
 var _retained_cursor := 0
@@ -72,6 +75,10 @@ func prepare_material(canvas: CanvasItem) -> void:
 func shader_active(canvas: CanvasItem) -> bool:
 	return use_atlas_shader and _material != null and canvas.material == _material
 
+func set_interpolation_fraction(fraction: float) -> void:
+	if use_retained_instances and _material != null:
+		_material.set_shader_parameter("troop_fraction", fraction)
+
 func _instance_quad() -> ArrayMesh:
 	if _atlas_mesh != null:
 		return _atlas_mesh
@@ -96,6 +103,9 @@ func begin_frame() -> void:
 	_run_axes.clear()
 	_run_origins.clear()
 	_run_regions.clear()
+	_run_motion.clear()
+	_run_starts.clear()
+	_run_interpolated = false
 	_cursor = 0
 	_atlas_cursor = 0
 	_retained_cursor = 0
@@ -114,7 +124,7 @@ func eligible(soldier: BattalionBattle.Soldier, clock: float, now: float) -> boo
 		and clock >= soldier.support.power_until and not soldier.support.aura_power \
 		and clock >= soldier.slowed_until
 
-func add_sprite(canvas: CanvasItem, atlas: Texture2D, body: Rect2, region: Rect2, pose: Transform2D, ink := Color.WHITE, ordered_overlap := false) -> void:
+func add_sprite(canvas: CanvasItem, atlas: Texture2D, body: Rect2, region: Rect2, pose: Transform2D, ink := Color.WHITE, ordered_overlap := false, tick_origin := Vector2.INF, travel := Vector2.ZERO) -> void:
 	if use_ordered_triangles:
 		if ink.r > 1.0 or ink.g > 1.0 or ink.b > 1.0:
 			_flush_run(canvas)
@@ -127,9 +137,11 @@ func add_sprite(canvas: CanvasItem, atlas: Texture2D, body: Rect2, region: Rect2
 			if mapped.has_area() and region.has_area() and Rect2(Vector2.ZERO,mapped.size).encloses(region):
 				region.position += mapped.position
 				atlas = _shared_texture
-		if _run_atlas != null and _run_atlas != atlas:
+		var interpolate := use_retained_instances and atlas == _shared_texture and region.size == Vector2(128,128) and tick_origin.is_finite() and shader_active(canvas)
+		if _run_atlas != null and (_run_atlas != atlas or _run_interpolated != interpolate):
 			_flush_run(canvas)
 		_run_atlas = atlas
+		_run_interpolated = interpolate
 		_run_poses.append(pose)
 		_run_bodies.append(body)
 		_run_cells.append(region)
@@ -138,6 +150,10 @@ func add_sprite(canvas: CanvasItem, atlas: Texture2D, body: Rect2, region: Rect2
 		_run_axes.append(Vector4(transform.x.x,transform.x.y,transform.y.x,transform.y.y))
 		_run_origins.append(transform.origin)
 		_run_regions.append(Vector4(region.position.x,region.position.y,region.size.x,region.size.y))
+		if interpolate:
+			var local_travel := transform.affine_inverse().basis_xform(travel)
+			_run_starts.append(tick_origin + pose.basis_xform(body.get_center()))
+			_run_motion.append(Vector4(region.position.x,region.position.y,local_travel.x,local_travel.y))
 		submitted += 1
 		return
 	var bounds := pose * body
@@ -184,7 +200,7 @@ func _flush_run(canvas: CanvasItem) -> void:
 			canvas.draw_set_transform_matrix(_run_poses[i])
 			canvas.draw_texture_rect_region(_run_atlas,_run_bodies[i],_run_cells[i],_run_colors[i])
 		canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
-	elif use_retained_instances and _run_atlas == _shared_texture and shader_active(canvas):
+	elif _run_interpolated:
 		_draw_retained_run(canvas,n)
 	else:
 		var packed: Dictionary = _native.pack_triangles(_run_axes,_run_origins,_run_colors,_run_regions,Vector2(_run_atlas.get_size()))
@@ -205,6 +221,9 @@ func _flush_run(canvas: CanvasItem) -> void:
 	_run_axes.clear()
 	_run_origins.clear()
 	_run_regions.clear()
+	_run_motion.clear()
+	_run_starts.clear()
+	_run_interpolated = false
 
 func _draw_retained_run(canvas: CanvasItem, count: int) -> void:
 	var slot := _retained_cursor
@@ -221,9 +240,9 @@ func _draw_retained_run(canvas: CanvasItem, count: int) -> void:
 	if mesh.instance_count < count:
 		mesh.instance_count = maxi(8,maxi(count,mesh.instance_count * 2))
 		_retained_inputs[slot] = []
-	var inputs := [_run_axes,_run_origins,_run_colors,_run_regions]
+	var inputs := [_run_axes,_run_starts,_run_colors,_run_motion]
 	if _retained_inputs[slot] != inputs:
-		mesh.buffer = _native.pack_atlas(_run_axes,_run_origins,_run_colors,_run_regions,mesh.instance_count)
+		mesh.buffer = _native.pack_atlas(_run_axes,_run_starts,_run_colors,_run_motion,mesh.instance_count)
 		_retained_inputs[slot] = inputs
 		instance_uploads += 1
 	else:

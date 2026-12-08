@@ -3524,6 +3524,8 @@ func _draw() -> void:
 	if not split_draw:
 		spells.resurrection_fx.begin_draw()
 	var fraction: float = _engine2_layer.fraction if split_draw else _render_fraction()
+	if _troop_bodies.use_retained_instances:
+		_troop_bodies.set_interpolation_fraction(fraction)
 	var player: Vector2 = _engine2_layer.player if split_draw else old_player.lerp(bodies[0], fraction)
 	if not split_draw:
 		_draw_world_background(self,player)
@@ -4180,9 +4182,10 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 		if cached_poses and _campaign_snapshot_poses.has(soldier) and (plain or _troop_bodies.eligible(soldier,battle.clock,now)):
 			var packet: Array = _campaign_snapshot_poses[soldier]
 			var pose: Transform2D = packet[3]
+			var tick_origin := pose.origin + soldier.previous
 			pose.origin += point
 			if plain and _troop_bodies.use_retained_instances:
-				_troop_bodies.add_sprite(self,packet[0],packet[1],packet[2],pose,packet[4])
+				_troop_bodies.add_sprite(self,packet[0],packet[1],packet[2],pose,packet[4],false,tick_origin,soldier.position-soldier.previous)
 			else:
 				draw_set_transform_matrix(pose)
 				draw_texture_rect_region(packet[0],packet[1],packet[2],packet[4])
