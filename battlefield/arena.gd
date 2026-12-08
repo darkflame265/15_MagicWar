@@ -333,7 +333,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 			cap = int(arg.get_slice("=",1))
 		elif arg.begins_with("--profile-output="):
 			output = arg.trim_prefix("--profile-output=")
-	var native_stage := mode in ["engine5_stage","engine5_terrain"]
+	var native_stage := mode in ["engine5_stage","engine5_terrain","engine5_detour"]
 	if location not in ["duel","courtyard"] or count not in [10,50,100,200] or (not native_stage and mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries"]) or cap not in [0,120] or (native_stage and (location != "courtyard" or "--campaign-freeze-roster" in args)):
 		push_error("Invalid campaign profile arguments")
 		get_tree().quit(2)
@@ -401,7 +401,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 		if not _engine5_fixture.call("setup",battle,false,false,true):
 			get_tree().quit(2)
 			return
-		if mode == "engine5_terrain" and not _engine5_fixture.call("configure_terrain",battle.cover.solid_footprints):
+		if mode in ["engine5_terrain","engine5_detour"] and not _engine5_fixture.call("configure_terrain",battle.cover.solid_footprints,mode == "engine5_detour"):
 			push_error("Engine 5 failed to load courtyard terrain")
 			get_tree().quit(2)
 			return
@@ -427,7 +427,8 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_combat_profile.initial_metadata["campaign_mode"] = mode
 	if native_stage:
 		_combat_profile.initial_metadata["campaign_workload"] = "engine5_courtyard_non_parity"
-		_combat_profile.initial_metadata["engine5_terrain"] = mode == "engine5_terrain"
+		_combat_profile.initial_metadata["engine5_terrain"] = mode in ["engine5_terrain","engine5_detour"]
+		_combat_profile.initial_metadata["engine5_detours"] = mode == "engine5_detour"
 	_combat_profile.initial_metadata["campaign_revision"] = 2
 	_combat_profile.initial_metadata["campaign_fast_geometry"] = roster.cover.campaign_fast_geometry
 	_combat_profile.initial_metadata["campaign_fast_targets"] = roster.campaign_fast_paths
@@ -649,7 +650,7 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 	battle.performance = _combat_profile
 
 func _play_engine5_courtyard() -> void:
-	_start_campaign_profile("courtyard",PackedStringArray(["--campaign-mode=engine5_terrain","--campaign-count=200","--engine5-courtyard-play"]))
+	_start_campaign_profile("courtyard",PackedStringArray(["--campaign-mode=engine5_detour","--campaign-count=200","--engine5-courtyard-play"]))
 
 func _start_war_options(total: int, mode: String, uncapped: bool, replenish: bool) -> void:
 	_close_development_maps()
@@ -2425,7 +2426,7 @@ func _process(delta: float) -> void:
 		_combat_profile.ordered_body_batches = _troop_bodies.batches if use_ordered_troop_triangles else 0
 		if _combat_profile.frame(battle.counts.x+battle.counts.y,measured_bullets,battle.counts.x,battle.counts.y,battle.clock):
 			var core_ok := true
-			if _campaign_profile_mode in ["engine5_stage","engine5_terrain"]:
+			if _campaign_profile_mode in ["engine5_stage","engine5_terrain","engine5_detour"]:
 				var stats: Dictionary = _engine5_fixture.call("statistics")
 				_combat_profile.initial_metadata["independent_core_counts"] = stats
 				core_ok = int(stats.get("completed",0)) > 0
@@ -2494,7 +2495,7 @@ func _physics_process(delta: float) -> void:
 	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible or _artifact_reward.visible:
 		_exit_zone.reset()
 		return
-	if is_instance_valid(_engine5_fixture) and (_profile_fixture or (_campaign_profile and _campaign_profile_mode in ["engine5_stage","engine5_terrain"])):
+	if is_instance_valid(_engine5_fixture) and (_profile_fixture or (_campaign_profile and _campaign_profile_mode in ["engine5_stage","engine5_terrain","engine5_detour"])):
 		var core_started := _combat_profile.stamp()
 		if not _courtyard_core_play or (battle.counts.x > 0 and battle.counts.y > 0):
 			if _war_mode == "engine5_playable" or _courtyard_core_play:
@@ -3949,7 +3950,7 @@ func _draw_graves(canvas: CanvasItem = null) -> void:
 				SkeletonPose.draw_grave(canvas, soldier.position, false)
 
 func _draw_village_actors(fraction: float, player: Vector2) -> void:
-	var engine5 := _campaign_profile and _campaign_profile_mode in ["engine5_stage","engine5_terrain"]
+	var engine5 := _campaign_profile and _campaign_profile_mode in ["engine5_stage","engine5_terrain","engine5_detour"]
 	if not engine5:
 		village.draw_graves(self)
 	var view := _view_bounds().grow(30.0)

@@ -51,14 +51,17 @@ performed by the implementation itself.
   match, a movable player with a basic shot, and a win/loss indicator.
 - The stage is isolated from campaign progression and saving. Native troop
   movement sweeps body circles against the courtyard's solid footprint
-  edges. Troops stop at obstacles; detours, blocked melee attacks and
-  projectile interception by terrain are separate migration steps.
+  edges. In the F10 playtest, a troop that hits an edge can choose a
+  reachable endpoint waypoint and retry on a cooldown. This is local
+  steering; it does not find routes through complex obstacle layouts.
+  Terrain interception of melee attacks and projectiles is still separate.
   Native soldiers currently render above scenery,
   and the legacy player damage and skill systems are not connected.
 - Capture each migration step with
-  `benchmark_campaign_release.ps1 -Exe <release-exe> -Stages courtyard -Counts 100,200 -Modes engine5_stage,engine5_terrain -Seconds 5`.
+  `benchmark_campaign_release.ps1 -Exe <release-exe> -Stages courtyard -Counts 200 -Modes engine5_terrain,engine5_detour,engine5_terrain -Seconds 5`.
   The default is headless. Compare the same Engine 5 mode before and
   after each rule addition using native completed/requested ticks,
-  physics p99, native compute and snapshot publication times. Treat
+  physics p99, native compute and snapshot publication times.
+  `detour_requests`, `detour_found` and `detour_us` measure the local search separately. Treat
   the legacy roster as a reference with different rules. Compare
   presentation and GPU cost separately with an actual renderer.

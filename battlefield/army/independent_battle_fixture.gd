@@ -70,13 +70,13 @@ func advance_tick() -> void:
 			break
 		pending_ticks -= 1
 
-func configure_terrain(footprints: Array[PackedVector2Array]) -> bool:
+func configure_terrain(footprints: Array[PackedVector2Array], enable_detours := false) -> bool:
 	var edges := PackedVector2Array()
 	for polygon in footprints:
 		for i in polygon.size():
 			edges.append(polygon[i])
 			edges.append(polygon[(i+1)%polygon.size()])
-	if not valid or edges.is_empty() or not host.configure_terrain(edges):
+	if not valid or edges.is_empty() or not host.configure_terrain(edges,enable_detours):
 		return false
 	terrain_edges = edges.size()/2
 	return true

@@ -100,6 +100,18 @@ static void check_terrain(){
  assert(s.units[0].position.x>150.f&&s.units[0].position.x<=184.01f);
  assert(s.units[1].position.x>=215.99f&&s.units[1].position.x<250.f);
  assert(open.snapshot().event_counts[Damage]>0);
+ Core routed;
+ assert(routed.setup(units,{0,0},{600,600},false));
+ routed.set_terrain({{135,40},{135,360}},true);
+ bool reached_end=false;
+ for(int i=0;i<450;++i){
+  routed.step();
+  const auto frame=routed.snapshot();
+  for(const auto& unit:frame.units) if(unit.position.y>376.f)reached_end=true;
+ }
+ auto routed_result=routed.snapshot();
+ assert(reached_end&&routed_result.detour_found>0);
+ assert(routed_result.event_counts[Damage]>0);
  std::cout<<"PASS: native army movement stops at terrain with body clearance\n";
 }
 int main(){check_events();check_terrain();for(int n:{200,500,1000})compare(n);return 0;}

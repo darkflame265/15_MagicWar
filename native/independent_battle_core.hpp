@@ -8,6 +8,7 @@
 #include <array>
 #include <unordered_map>
 #include <cstring>
+#include <chrono>
 
 // Engine 5 experimental open-field fixture, NOT a parity port of campaign
 // tactics. Pure C++ ownership, stable IDs and deterministic sequential ticks.
@@ -40,6 +41,7 @@ struct Snapshot {
  uint64_t tick=0,hash=0;float clock=0;int allies=0,enemies=0;
  std::vector<Pose> units;std::vector<Bullet> bullets;std::vector<Event> events;
  std::array<uint64_t,8> event_counts{};uint64_t checks=0;
+ uint64_t detour_requests=0,detour_found=0,detour_us=0;
 };
 struct Store {
  std::vector<int64_t> id;std::vector<int> team,role,squad,formation,target,patient;
@@ -59,6 +61,9 @@ struct Store {
 class Core {
  struct TerrainEdge { Vec a,b,axis;float length; };
  std::vector<TerrainEdge> terrain;
+ struct Detour { Vec point{};float retry_at=0.f,expires_at=0.f; };
+ std::vector<Detour> detours;
+ uint64_t detour_requests=0,detour_found=0,detour_us=0;
  Store u;
  Vec low{},high{};
  uint64_t tick_=0,checks=0;
@@ -72,6 +77,7 @@ class Core {
   ++event_counts[kind];events.push_back({tick_,kind,source,u.id[i],value,point});
  }
  void reset_actions(int i){
+  if(!detours.empty())detours[i]={};
   u.swing[i]=u.strike[i]=u.fire[i]=u.flash[i]=u.heal[i]=u.ward[i]=-INF;
   u.target[i]=u.patient[i]=-1;u.ready[i]=clock;u.plan[i]=clock;u.velocity[i]={};
  }
@@ -115,23 +121,59 @@ class Core {
   }
   return push.limit(62);
  }
+ float terrain_contact(Vec start,Vec travel,float radius,const TerrainEdge **obstacle=nullptr)const{
+  float first=INF;
+  for(const auto& edge:terrain){
+   const float hit=ProjectileContact::capsule(start,travel,edge.a,edge.b,edge.axis,edge.axis.orthogonal(),edge.length,radius);
+   if(hit==0.f){
+    const Vec closest=edge.a+edge.axis*std::clamp((start-edge.a).dot(edge.axis),0.f,edge.length);
+    if((start-closest).dot(travel)>0.f)continue;
+   }
+   if(hit<first){first=hit;if(obstacle)*obstacle=&edge;}
+  }
+  return first;
+ }
+ void find_detour(int i,Vec goal,const TerrainEdge& edge){
+  auto& detour=detours[i];
+  if(clock<detour.retry_at)return;
+  const auto started=std::chrono::steady_clock::now();
+  ++detour_requests;
+  detour.retry_at=clock+.35f;
+  detour.expires_at=0.f;
+  const Vec start=u.position[i];
+  Vec normal=edge.axis.orthogonal();
+  if((start-edge.a).dot(normal)<0.f)normal=normal*(-1.f);
+  const float clearance=u.radius[i]+8.f;
+  float best=INF;
+  for(const auto candidate:{edge.a-edge.axis*(clearance+10.f)+normal*clearance,
+                            edge.b+edge.axis*(clearance+10.f)+normal*clearance}){
+   if(candidate.x<low.x+24||candidate.x>high.x-24||candidate.y<low.y+24||candidate.y>high.y-24)continue;
+   if(terrain_contact(start,candidate-start,u.radius[i])<=1.f)continue;
+   const float cost=(candidate-start).length()+(goal-candidate).length();
+   if(cost<best){best=cost;detour.point=candidate;}
+  }
+  if(best<INF){detour.expires_at=clock+5.f;++detour_found;}
+  detour_us+=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count();
+ }
  void move(int i,Vec goal,float speed,Vec push={}){
+  const Vec requested=goal;
+  if(!detours.empty()&&clock<detours[i].expires_at){
+   if((detours[i].point-u.position[i]).length_squared()>36.f)goal=detours[i].point;
+   else detours[i].expires_at=0.f;
+  }
   Vec off=goal-u.position[i];Vec desired=off.normalized()*(speed*std::clamp(off.length()/21.f,0.f,1.f))+push;
   desired=desired.limit(speed+25);u.velocity[i]=u.velocity[i]+(desired-u.velocity[i]).limit(1150*DT);
   Vec p=u.position[i]+u.velocity[i]*DT;
   Vec clamped{std::clamp(p.x,low.x+24,high.x-24),std::clamp(p.y,low.y+24,high.y-24)};
   if(!terrain.empty()){
    const Vec start=u.position[i],travel=clamped-start;
-   float first=INF;
-   for(const auto& edge:terrain){
-    const float hit=ProjectileContact::capsule(start,travel,edge.a,edge.b,edge.axis,edge.axis.orthogonal(),edge.length,u.radius[i]);
-    if(hit==0.f){
-     const Vec closest=edge.a+edge.axis*std::clamp((start-edge.a).dot(edge.axis),0.f,edge.length);
-     if((start-closest).dot(travel)>0.f)continue;
-    }
-    first=std::min(first,hit);
+   const TerrainEdge* obstacle=nullptr;
+   const float first=terrain_contact(start,travel,u.radius[i],&obstacle);
+   if(first<=1.f){
+    u.position[i]=start+travel*std::max(0.f,first-.005f);u.velocity[i]={};
+    if(!detours.empty()&&obstacle)find_detour(i,requested,*obstacle);
+    return;
    }
-   if(first<=1.f){u.position[i]=start+travel*std::max(0.f,first-.005f);u.velocity[i]={};return;}
   }
   Vec normal=(clamped-p).normalized();u.velocity[i]=u.velocity[i]-normal*std::min(0.f,u.velocity[i].dot(normal));u.position[i]=clamped;
  }
@@ -244,8 +286,10 @@ class Core {
   }bullets.resize(out);
  }
 public:
- void set_terrain(const std::vector<Vec>& endpoints){
+ void set_terrain(const std::vector<Vec>& endpoints,bool enable_detours=false){
   terrain.clear();
+  detours.clear();
+  if(enable_detours)detours.resize(u.size());
   for(size_t i=1;i<endpoints.size();i+=2){
    const Vec a=endpoints[i-1],b=endpoints[i];
    const float length=(b-a).length();
@@ -254,6 +298,7 @@ public:
  }
  bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill){
   terrain.clear();
+  detours.clear();detour_requests=detour_found=detour_us=0;
   if(units.empty()||!std::isfinite(lo.x)||!std::isfinite(lo.y)||!std::isfinite(hi.x)||!std::isfinite(hi.y)||hi.x-lo.x<=48||hi.y-lo.y<=48)return false;
   Store next;
   for(const auto&v:units){
@@ -287,12 +332,14 @@ public:
  }
  void snapshot_into(Snapshot&s)const{
   s.tick=tick_;s.clock=clock;s.bullets=bullets;s.events=events;s.event_counts=event_counts;s.checks=checks;
+  s.detour_requests=detour_requests;s.detour_found=detour_found;s.detour_us=detour_us;
   s.allies=s.enemies=0;s.units.clear();s.units.reserve(u.size());uint64_t hash=1469598103934665603ull;
   auto mix=[&](uint64_t v){hash^=v;hash*=1099511628211ull;};
   auto mf=[&](float v){uint32_t n;std::memcpy(&n,&v,sizeof(n));mix(n);};
   auto mv=[&](Vec v){mf(v.x);mf(v.y);};
   mix(tick_);mix(replenish);mv(low);mv(high);mix(checks);
   for(int i=0;i<int(u.size());++i){
+   if(!detours.empty()){mv(detours[i].point);mf(detours[i].retry_at);mf(detours[i].expires_at);}
    s.units.push_back({u.id[i],u.team[i],u.role[i],u.squad[i],u.formation[i],bool(u.undead[i]),bool(u.active[i]),u.previous[i],u.position[i],u.velocity[i],u.facing[i],u.aim[i],u.hit_direction[i],u.hp[i],u.max_hp[i],u.swing[i],u.strike[i],u.fire[i],u.ready[i],u.flash[i],u.heal[i],u.ward[i],u.hit[i],bool(u.guarded[i])});
    if(u.hp[i]>0)(u.team[i]==0?s.allies:s.enemies)++;
    mix(u.id[i]);mix(u.team[i]);mix(u.role[i]);mix(u.squad[i]);mix(u.formation[i]);mix(u.undead[i]);mix(u.active[i]);mix(u.guarded[i]);mix(u.target[i]);mix(u.patient[i]);

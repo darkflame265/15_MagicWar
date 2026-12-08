@@ -35,7 +35,7 @@ protected:
   using namespace godot;
   ClassDB::bind_method(D_METHOD("setup","ids","positions","facings","meta","field","refill","threaded"),&IndependentBattleHost::setup);
   ClassDB::bind_method(D_METHOD("configure_render","parent","textures"),&IndependentBattleHost::configure_render);
-  ClassDB::bind_method(D_METHOD("configure_terrain","edges"),&IndependentBattleHost::configure_terrain);
+  ClassDB::bind_method(D_METHOD("configure_terrain","edges","detours"),&IndependentBattleHost::configure_terrain,DEFVAL(false));
   ClassDB::bind_method(D_METHOD("request_tick"),&IndependentBattleHost::request_tick);
   ClassDB::bind_method(D_METHOD("queue_command","kind","id","amount","direction"),&IndependentBattleHost::queue_command);
   ClassDB::bind_method(D_METHOD("queue_player_shot","origin","direction"),&IndependentBattleHost::queue_player_shot);
@@ -62,14 +62,14 @@ public:
   for(int i=0;i<9;++i){RID r=atlases[i];if(!r.is_valid())return false;textures[i]=r;}
   parent=root;overlay=rs->canvas_item_create();rs->canvas_item_set_parent(overlay,parent);rs->canvas_item_set_draw_index(overlay,100000);configured=true;return true;
  }
- bool configure_terrain(const godot::PackedVector2Array& edges){
+ bool configure_terrain(const godot::PackedVector2Array& edges,bool enable_detours){
   if(edges.size()%2!=0)return false;
   std::vector<IndependentBattle::Vec> points;points.reserve(edges.size());
   for(int i=0;i<edges.size();++i){
    if(!edges[i].is_finite())return false;
    points.push_back(pure(edges[i]));
   }
-  return runner.configure_terrain(points);
+  return runner.configure_terrain(points,enable_detours);
  }
  bool queue_command(int kind,int64_t id,double amount,V direction){
   if(kind<1||kind>3||id<=0||!std::isfinite(amount)||amount<0||!direction.is_finite()||commands.size()>=4096)return false;
@@ -136,6 +136,7 @@ public:
   d["compute_us"]=int64_t(x.compute_us);d["compute_max_us"]=int64_t(x.compute_max_us);d["publish_us"]=int64_t(x.publish_us);d["buffer_reallocations"]=int64_t(x.buffer_reallocations);
   d["render_frames"]=int64_t(frames);d["command_updates"]=int64_t(draw_updates);d["transforms"]=int64_t(transform_updates);d["events_drained"]=int64_t(events_drained);
   if(s){d["snapshot_tick"]=int64_t(s->tick);d["checksum"]=godot::String::num_uint64(s->hash);d["candidate_checks"]=int64_t(s->checks);
+   d["detour_requests"]=int64_t(s->detour_requests);d["detour_found"]=int64_t(s->detour_found);d["detour_us"]=int64_t(s->detour_us);
    godot::PackedInt64Array counts;for(auto n:s->event_counts)counts.append(int64_t(n));d["event_counts"]=counts;}
   return d;
  }
