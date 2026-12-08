@@ -35,7 +35,7 @@ protected:
   using namespace godot;
   ClassDB::bind_method(D_METHOD("setup","ids","positions","facings","meta","field","refill","threaded"),&IndependentBattleHost::setup);
   ClassDB::bind_method(D_METHOD("configure_render","parent","textures"),&IndependentBattleHost::configure_render);
-  ClassDB::bind_method(D_METHOD("configure_terrain","edges","detours","block_attacks"),&IndependentBattleHost::configure_terrain,DEFVAL(false),DEFVAL(false));
+  ClassDB::bind_method(D_METHOD("configure_terrain","edges","detours","block_attacks","tactical_motion"),&IndependentBattleHost::configure_terrain,DEFVAL(false),DEFVAL(false),DEFVAL(false));
   ClassDB::bind_method(D_METHOD("request_tick"),&IndependentBattleHost::request_tick);
   ClassDB::bind_method(D_METHOD("queue_command","kind","id","amount","direction"),&IndependentBattleHost::queue_command);
   ClassDB::bind_method(D_METHOD("queue_player_shot","origin","direction"),&IndependentBattleHost::queue_player_shot);
@@ -63,14 +63,14 @@ public:
   for(int i=0;i<9;++i){RID r=atlases[i];if(!r.is_valid())return false;textures[i]=r;}
   parent=root;overlay=rs->canvas_item_create();rs->canvas_item_set_parent(overlay,parent);rs->canvas_item_set_draw_index(overlay,100000);configured=true;return true;
  }
- bool configure_terrain(const godot::PackedVector2Array& edges,bool enable_detours,bool block_attacks){
+ bool configure_terrain(const godot::PackedVector2Array& edges,bool enable_detours,bool block_attacks,bool improve_motion){
   if(edges.size()%2!=0)return false;
   std::vector<IndependentBattle::Vec> points;points.reserve(edges.size());
   for(int i=0;i<edges.size();++i){
    if(!edges[i].is_finite())return false;
    points.push_back(pure(edges[i]));
   }
-  return runner.configure_terrain(points,enable_detours,block_attacks);
+  return runner.configure_terrain(points,enable_detours,block_attacks,improve_motion);
  }
  bool queue_command(int kind,int64_t id,double amount,V direction){
   if(kind<1||kind>3||id<=0||!std::isfinite(amount)||amount<0||!direction.is_finite()||commands.size()>=4096)return false;

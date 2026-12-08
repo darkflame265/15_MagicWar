@@ -67,6 +67,13 @@ class Core {
  std::vector<Detour> detours;
  uint64_t detour_requests=0,detour_found=0,detour_us=0;
  bool terrain_combat=false;
+ bool tactical_motion=false;
+ static constexpr float crowd_cell=64.f;
+ int crowd_columns=0,crowd_rows=0;
+ std::vector<int> crowd_heads,crowd_next;
+ std::vector<Vec> crowd_positions;
+ struct FiringPost { Vec point{};float retry_at=0.f;bool valid=false; };
+ std::vector<FiringPost> firing_posts;
  uint64_t terrain_projectile_blocks=0,terrain_melee_blocks=0;
  Vec player_position{};
  float player_hp=-1.f,player_radius=0.f;
@@ -84,6 +91,7 @@ class Core {
  }
  void reset_actions(int i){
   if(!detours.empty())detours[i]={};
+  if(tactical_motion)firing_posts[i]={};
   u.swing[i]=u.strike[i]=u.fire[i]=u.flash[i]=u.heal[i]=u.ward[i]=-INF;
   u.target[i]=u.patient[i]=-1;u.ready[i]=clock;u.plan[i]=clock;u.velocity[i]={};
  }
@@ -119,6 +127,7 @@ class Core {
   return chosen;
  }
  Vec separation(int i){
+  if(tactical_motion)return {};
   Vec push{};
   for(int j:teams[u.team[i]]){
    if(i==j||!alive(j)||u.squad[i]!=u.squad[j])continue;
@@ -126,6 +135,36 @@ class Core {
    if(sq>0&&sq<34*34){float gap=std::sqrt(sq);push=push+offset*((34-gap)*5/gap);}
   }
   return push.limit(62);
+ }
+ int crowd_x(float x)const{return std::clamp(int((x-low.x)/crowd_cell),0,crowd_columns-1);}
+ int crowd_y(float y)const{return std::clamp(int((y-low.y)/crowd_cell),0,crowd_rows-1);}
+ void rebuild_crowd(){
+  std::fill(crowd_heads.begin(),crowd_heads.end(),-1);
+  for(int i=0;i<int(u.size());++i){
+   if(!alive(i))continue;
+   const Vec p=u.position[i];
+   crowd_positions[i]=p;
+   const int cell=crowd_y(p.y)*crowd_columns+crowd_x(p.x);
+   crowd_next[i]=crowd_heads[cell];crowd_heads[cell]=i;
+  }
+ }
+ Vec crowd_push(int i)const{
+  const Vec p=crowd_positions[i];
+  Vec push{};
+  const int cx=crowd_x(p.x),cy=crowd_y(p.y);
+  for(int y=std::max(0,cy-1);y<=std::min(crowd_rows-1,cy+1);++y)
+   for(int x=std::max(0,cx-1);x<=std::min(crowd_columns-1,cx+1);++x)
+    for(int j=crowd_heads[y*crowd_columns+x];j!=-1;j=crowd_next[j]){
+     if(i==j||!alive(j))continue;
+     const float spacing=std::clamp(u.radius[i]+u.radius[j],20.f,42.f);
+     const Vec delta=p-crowd_positions[j];
+     const float squared=delta.length_squared();
+     if(squared>=spacing*spacing)continue;
+     const float gap=std::sqrt(squared);
+     const Vec normal=gap>0.001f?delta/gap:Vec{i<j?-1.f:1.f,0};
+     push=push+normal*((spacing-gap)*5.f);
+    }
+  return push.limit(62.f);
  }
  float terrain_contact(Vec start,Vec travel,float radius,const TerrainEdge **obstacle=nullptr,bool allow_escape=true)const{
   float first=INF;
@@ -167,6 +206,7 @@ class Core {
    if((detours[i].point-u.position[i]).length_squared()>36.f)goal=detours[i].point;
    else detours[i].expires_at=0.f;
   }
+  if(tactical_motion)push=crowd_push(i);
   Vec off=goal-u.position[i];Vec desired=off.normalized()*(speed*std::clamp(off.length()/21.f,0.f,1.f))+push;
   desired=desired.limit(speed+25);u.velocity[i]=u.velocity[i]+(desired-u.velocity[i]).limit(1150*DT);
   Vec p=u.position[i]+u.velocity[i]*DT;
@@ -182,6 +222,36 @@ class Core {
    }
   }
   Vec normal=(clamped-p).normalized();u.velocity[i]=u.velocity[i]-normal*std::min(0.f,u.velocity[i].dot(normal));u.position[i]=clamped;
+ }
+ bool line_blocked(Vec from,Vec to,float radius)const{
+  return terrain_combat&&terrain_contact(from,to-from,radius,nullptr,false)<=1.f;
+ }
+ Vec melee_post(int i,int target,float reach,Vec aim)const{
+  Vec face=(u.home[i]-u.home[target]).normalized();
+  if(face.length_squared()==0.f)face=aim*(-1.f);
+  constexpr float offsets[]={0.f,-.42f,.42f,-.84f,.84f,-1.25f,1.25f};
+  const float angle=offsets[uint64_t(u.id[i])%7];
+  return u.position[target]+(face*std::cos(angle)+face.orthogonal()*std::sin(angle))*(reach-3.f);
+ }
+ void seek_firing_post(int i,int target,Vec aim){
+  auto& post=firing_posts[i];
+  const Vec start=u.position[i];
+  if(clock>=post.retry_at){
+   post.retry_at=clock+.32f+float(i%8)*.013f;
+   post.valid=false;
+   Vec side=aim.orthogonal();
+   if(side.y<0.f||(side.y==0.f&&side.x<0.f))side=side*(-1.f);
+   for(float distance:{85.f,155.f,240.f}){
+    for(float sign:{-1.f,1.f}){
+     const Vec candidate=start+side*(sign*distance)+aim*25.f;
+     if(candidate.x<low.x+24||candidate.x>high.x-24||candidate.y<low.y+24||candidate.y>high.y-24)continue;
+     if(terrain_contact(start,candidate-start,u.radius[i])<=1.f||line_blocked(candidate,u.position[target],ProjectileContact::bullet_radius))continue;
+     post.point=candidate;post.valid=true;break;
+    }
+    if(post.valid)break;
+   }
+  }
+  move(i,post.valid?post.point:u.position[target],145.f);
  }
  void shoot(int i,int j){
   const bool mage=u.role[i]==Mage;Vec dir=(u.position[j]-u.position[i]).normalized();
@@ -216,6 +286,18 @@ class Core {
    if(clock<u.strike[i])return;
    if(!target){u.velocity[i]={};return;}
    float reach=u.radius[i]+u.radius[j]+8;
+   if(tactical_motion){
+    const bool close=gap<=reach;
+    if(!close||line_blocked(u.position[i],u.position[j],0.f)){
+     move(i,close?u.position[j]:melee_post(i,j,reach,aim),150);
+     if(u.velocity[i].length_squared()>900)u.facing[i]=u.velocity[i].normalized();
+     return;
+    }
+    if(crowd_push(i).length_squared()>28.f*28.f){
+     move(i,u.position[i],150);
+     return;
+    }
+   }
    if(gap<=reach){u.velocity[i]={};u.facing[i]=aim;if(clock>=u.ready[i]){u.swing[i]=clock+.23f;u.ready[i]=clock+1.25f;}return;}
    move(i,u.position[j]-aim*(reach-3),150,separation(i));
    if(u.velocity[i].length_squared()>900)u.facing[i]=u.velocity[i].normalized();return;
@@ -271,6 +353,12 @@ class Core {
   }
   if(clock<u.ward[i]){u.velocity[i]={};return;}
   if(gap<=690){
+   if(tactical_motion&&line_blocked(u.position[i],u.position[j],ProjectileContact::bullet_radius)){
+    u.fire[i]=-INF;
+    seek_firing_post(i,j,aim);
+    return;
+   }
+   if(tactical_motion)firing_posts[i].valid=false;
    move(i,u.position[i],145);
    if(clock>=u.ready[i]){
     if(u.fire[i]==-INF)u.fire[i]=clock+(u.role[i]==Mage?.60f:.32f);
@@ -306,9 +394,17 @@ class Core {
   }bullets.resize(out);
  }
 public:
- void set_terrain(const std::vector<Vec>& endpoints,bool enable_detours=false,bool block_attacks=false){
+ void set_terrain(const std::vector<Vec>& endpoints,bool enable_detours=false,bool block_attacks=false,bool improve_motion=false){
   terrain.clear();
   terrain_combat=block_attacks;
+  tactical_motion=improve_motion;
+  if(tactical_motion){
+   crowd_columns=std::max(1,int((high.x-low.x)/crowd_cell)+1);
+   crowd_rows=std::max(1,int((high.y-low.y)/crowd_cell)+1);
+   crowd_heads.resize(size_t(crowd_columns)*crowd_rows);
+   crowd_next.resize(u.size());crowd_positions.resize(u.size());
+   firing_posts.assign(u.size(),{});
+  }
   detours.clear();
   if(enable_detours)detours.resize(u.size());
   for(size_t i=1;i<endpoints.size();i+=2){
@@ -319,7 +415,7 @@ public:
  }
  bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill){
   terrain.clear();
-  terrain_combat=false;terrain_projectile_blocks=terrain_melee_blocks=0;
+  terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
   player_hp=-1.f;player_radius=0.f;player_position={};
   detours.clear();detour_requests=detour_found=detour_us=0;
   if(units.empty()||!std::isfinite(lo.x)||!std::isfinite(lo.y)||!std::isfinite(hi.x)||!std::isfinite(hi.y)||hi.x-lo.x<=48||hi.y-lo.y<=48)return false;
@@ -355,6 +451,7 @@ public:
    if(u.hp[i]<=0&&replenish)restore(i,false);
    if(u.hp[i]>0&&!u.active[i]&&clock>=u.rise[i])u.active[i]=1;
   }
+  if(tactical_motion)rebuild_crowd();
   for(int i=0;i<int(u.size());++i)step_unit(i);
   step_bullets();
  }
@@ -371,6 +468,7 @@ public:
   if(player_hp>=0.f){mf(player_hp);mf(player_radius);mv(player_position);}
   for(int i=0;i<int(u.size());++i){
    if(!detours.empty()){mv(detours[i].point);mf(detours[i].retry_at);mf(detours[i].expires_at);}
+   if(tactical_motion){mv(firing_posts[i].point);mf(firing_posts[i].retry_at);mix(firing_posts[i].valid);}
    s.units.push_back({u.id[i],u.team[i],u.role[i],u.squad[i],u.formation[i],bool(u.undead[i]),bool(u.active[i]),u.previous[i],u.position[i],u.velocity[i],u.facing[i],u.aim[i],u.hit_direction[i],u.hp[i],u.max_hp[i],u.swing[i],u.strike[i],u.fire[i],u.ready[i],u.flash[i],u.heal[i],u.ward[i],u.hit[i],bool(u.guarded[i])});
    if(u.hp[i]>0)(u.team[i]==0?s.allies:s.enemies)++;
    mix(u.id[i]);mix(u.team[i]);mix(u.role[i]);mix(u.squad[i]);mix(u.formation[i]);mix(u.undead[i]);mix(u.active[i]);mix(u.guarded[i]);mix(u.target[i]);mix(u.patient[i]);

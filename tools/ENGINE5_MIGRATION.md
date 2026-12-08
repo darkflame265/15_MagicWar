@@ -54,6 +54,8 @@ performed by the implementation itself.
   edges. In the F10 playtest, a troop that hits an edge can choose a
   reachable endpoint waypoint and retry on a cooldown. This is local
   steering; it does not find routes through complex obstacle layouts.
+  The F10 tactical variant also spaces nearby troops from both armies,
+  distributes melee approaches, and makes ranged troops seek clear sightlines.
   Terrain now blocks melee contact and can intercept projectiles before
   they hit a unit. Enemy projectiles can also hit the player body.
   Native soldiers currently render above scenery,

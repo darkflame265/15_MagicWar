@@ -152,4 +152,42 @@ static void check_player_collision(){
  assert(covered.snapshot().terrain_projectile_blocks>0);
  std::cout<<"PASS: hostile shots hit player, cover intercepts first\n";
 }
-int main(){check_events();check_terrain();check_terrain_combat();check_player_collision();for(int n:{200,500,1000})compare(n);return 0;}
+static void check_tactical_motion(){
+ Core crowd;
+ const std::vector<UnitInit> grouped={
+  {1,0,Skeleton,0,0,true,{120,200},{1,0},20,16},
+  {2,0,Skeleton,1,0,true,{120,200},{1,0},20,16},
+  {3,1,Skeleton,2,0,true,{390,200},{-1,0},20,16}
+ };
+ assert(crowd.setup(grouped,{0,0},{600,600},false));
+ crowd.set_terrain({},false,false,true);
+ for(int i=0;i<85;++i)crowd.step();
+ const auto opened=crowd.snapshot();
+ assert((opened.units[0].position-opened.units[1].position).length()>16.f);
+ assert(std::abs(opened.units[0].position.y-opened.units[1].position.y)>8.f);
+
+ Core close_wall;
+ const std::vector<UnitInit> melee={
+  {1,0,Skeleton,0,0,true,{181,200},{1,0},30,16},
+  {2,1,Skeleton,1,0,true,{219,200},{-1,0},30,16}
+ };
+ assert(close_wall.setup(melee,{0,0},{600,600},false));
+ close_wall.set_terrain({{200,180},{200,220}},true,true,true);
+ for(int i=0;i<210;++i)close_wall.step();
+ assert(close_wall.snapshot().detour_found>0);
+ assert(close_wall.snapshot().event_counts[Damage]>0);
+
+ Core archers;
+ const std::vector<UnitInit> ranged={
+  {1,0,Archer,0,0,false,{120,200},{1,0},20,16},
+  {2,1,Archer,1,0,false,{280,200},{-1,0},20,16}
+ };
+ assert(archers.setup(ranged,{0,0},{600,600},false));
+ archers.set_terrain({{200,165},{200,235}},true,true,true);
+ for(int i=0;i<150;++i)archers.step();
+ const auto firing=archers.snapshot();
+ assert(std::abs(firing.units[0].position.y-200.f)>35.f);
+ assert(firing.event_counts[Shot]>0&&firing.event_counts[Damage]>0);
+ std::cout<<"PASS: mixed-squad spacing, melee wall detour, and ranged relocation\n";
+}
+int main(){check_events();check_terrain();check_terrain_combat();check_player_collision();check_tactical_motion();for(int n:{200,500,1000})compare(n);return 0;}

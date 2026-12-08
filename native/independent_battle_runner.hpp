@@ -61,10 +61,10 @@ public:
   {std::lock_guard<std::mutex> guard(lock);stop=false;async=threaded;accepted=completed=rejected=max_backlog=compute_us=compute_max_us=publish_us=0;pending_events.clear();buffers[0]=std::make_shared<Snapshot>();buffers[1]=std::make_shared<Snapshot>();core.snapshot_into(*buffers[0]);published=buffers[0];write_index=1;buffer_reallocations=0;}
   if(async)worker=std::thread([this]{loop();});return true;
  }
- bool configure_terrain(const std::vector<Vec>& endpoints,bool enable_detours,bool block_attacks){
+ bool configure_terrain(const std::vector<Vec>& endpoints,bool enable_detours,bool block_attacks,bool improve_motion){
   std::lock_guard<std::mutex> guard(lock);
   if(stop||!published||accepted!=0)return false;
-  core.set_terrain(endpoints,enable_detours,block_attacks);
+  core.set_terrain(endpoints,enable_detours,block_attacks,improve_motion);
   return true;
  }
  // Backpressure is explicit. Callers must retry a rejected tick, never

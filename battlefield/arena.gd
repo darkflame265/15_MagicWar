@@ -150,7 +150,7 @@ var _campaign_profile := false
 var _campaign_profile_hidden := false
 var _campaign_profile_frozen := false
 var _courtyard_core_play := false
-const ENGINE5_STAGE_MODES := ["engine5_stage","engine5_terrain","engine5_detour","engine5_cover","engine5_player"]
+const ENGINE5_STAGE_MODES := ["engine5_stage","engine5_terrain","engine5_detour","engine5_cover","engine5_player","engine5_tactical"]
 var _campaign_gpu_instance_uploads := 0
 var _campaign_gpu_instance_reuses := 0
 var _campaign_profile_stage := ""
@@ -402,7 +402,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 		if not _engine5_fixture.call("setup",battle,false,false,true):
 			get_tree().quit(2)
 			return
-		if mode != "engine5_stage" and not _engine5_fixture.call("configure_terrain",battle.cover.solid_footprints,mode != "engine5_terrain",mode in ["engine5_cover","engine5_player"]):
+		if mode != "engine5_stage" and not _engine5_fixture.call("configure_terrain",battle.cover.solid_footprints,mode != "engine5_terrain",mode in ["engine5_cover","engine5_player","engine5_tactical"],mode == "engine5_tactical"):
 			push_error("Engine 5 failed to load courtyard terrain")
 			get_tree().quit(2)
 			return
@@ -429,9 +429,9 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	if native_stage:
 		_combat_profile.initial_metadata["campaign_workload"] = "engine5_courtyard_non_parity"
 		_combat_profile.initial_metadata["engine5_terrain"] = mode != "engine5_stage"
-		_combat_profile.initial_metadata["engine5_detours"] = mode in ["engine5_detour","engine5_cover","engine5_player"]
-		_combat_profile.initial_metadata["engine5_terrain_combat"] = mode in ["engine5_cover","engine5_player"]
-		_combat_profile.initial_metadata["engine5_player_collision"] = mode == "engine5_player"
+		_combat_profile.initial_metadata["engine5_detours"] = mode in ["engine5_detour","engine5_cover","engine5_player","engine5_tactical"]
+		_combat_profile.initial_metadata["engine5_terrain_combat"] = mode in ["engine5_cover","engine5_player","engine5_tactical"]
+		_combat_profile.initial_metadata["engine5_player_collision"] = mode in ["engine5_player","engine5_tactical"]
 	_combat_profile.initial_metadata["campaign_revision"] = 2
 	_combat_profile.initial_metadata["campaign_fast_geometry"] = roster.cover.campaign_fast_geometry
 	_combat_profile.initial_metadata["campaign_fast_targets"] = roster.campaign_fast_paths
@@ -653,7 +653,7 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 	battle.performance = _combat_profile
 
 func _play_engine5_courtyard() -> void:
-	_start_campaign_profile("courtyard",PackedStringArray(["--campaign-mode=engine5_player","--campaign-count=200","--engine5-courtyard-play"]))
+	_start_campaign_profile("courtyard",PackedStringArray(["--campaign-mode=engine5_tactical","--campaign-count=200","--engine5-courtyard-play"]))
 
 func _start_war_options(total: int, mode: String, uncapped: bool, replenish: bool) -> void:
 	_close_development_maps()
@@ -2397,7 +2397,7 @@ func _process(delta: float) -> void:
 		_engine5_fixture.call("present",_render_fraction())
 		battle.clock = float(_engine5_fixture.get("current_clock"))
 		battle.counts = _engine5_fixture.get("current_counts")
-		if _campaign_profile and _campaign_profile_mode == "engine5_player":
+		if _campaign_profile and _campaign_profile_mode in ["engine5_player","engine5_tactical"]:
 			var core_player_hp := float(_engine5_fixture.get("current_player_hp"))
 			if core_player_hp >= 0.0:
 				player_hp = core_player_hp
@@ -2507,7 +2507,7 @@ func _physics_process(delta: float) -> void:
 		if not _courtyard_core_play or (battle.counts.x > 0 and battle.counts.y > 0):
 			if _war_mode == "engine5_playable" or _courtyard_core_play:
 				_advance_engine5_player(delta)
-			elif _campaign_profile_mode == "engine5_player":
+			elif _campaign_profile_mode in ["engine5_player","engine5_tactical"]:
 				_engine5_fixture.call("update_player_body",bodies[0],_player_projectile_radius())
 			_engine5_fixture.call("advance_tick")
 			if _campaign_profile:
