@@ -6,6 +6,7 @@ param(
     [string[]]$Modes = @("baseline","safe"),
     [int[]]$Caps = @(0),
     [int]$Seconds = 10,
+    [switch]$FreezeRoster,
     [string]$Output = (Join-Path $PSScriptRoot "..\performance_reports")
 )
 $ErrorActionPreference = "Stop"
@@ -20,6 +21,7 @@ foreach($stage in $Stages) {
       foreach($cap in $Caps) {
         $log = Join-Path $logs ("{0}_{1}_{2}_{3}.log" -f $stage,$count,$mode,$cap)
         $args = @("--fullscreen","--resolution","2560x1440","--rendering-method","gl_compatibility","--log-file",('"' + $log + '"'),"--","--campaign-profile=$stage","--campaign-count=$count","--campaign-mode=$mode","--campaign-seconds=$Seconds","--campaign-cap=$cap",('"--profile-output='+$Output+'"'))
+        if ($FreezeRoster) { $args += "--campaign-freeze-roster" }
         $p = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -ArgumentList $args -PassThru
         if(-not $p.WaitForExit(($Seconds+40)*1000)) {
             $p.Kill(); $p.WaitForExit()

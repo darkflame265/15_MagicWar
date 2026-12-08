@@ -148,6 +148,7 @@ var _war_peak_ms := 0.0
 var _war_report := false
 var _campaign_profile := false
 var _campaign_profile_hidden := false
+var _campaign_profile_frozen := false
 var _campaign_profile_stage := ""
 var _campaign_profile_mode := "baseline"
 var _campaign_visible := 0
@@ -326,7 +327,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 			cap = int(arg.get_slice("=",1))
 		elif arg.begins_with("--profile-output="):
 			output = arg.trim_prefix("--profile-output=")
-	if location not in ["duel","courtyard"] or count not in [10,50,100] or mode not in ["baseline","optimized","hidden","render","ai","safe","batch"] or cap not in [0,120]:
+	if location not in ["duel","courtyard"] or count not in [10,50,100] or mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster"] or cap not in [0,120]:
 		push_error("Invalid campaign profile arguments")
 		get_tree().quit(2)
 		return
@@ -383,6 +384,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_campaign_profile_stage = location
 	_campaign_profile_mode = mode
 	_campaign_profile_hidden = mode == "hidden"
+	_campaign_profile_frozen = "--campaign-freeze-roster" in args
 	_configure_campaign_paths()
 	GameSettings.begin_benchmark(cap)
 	_combat_profile.report_directory = output
@@ -390,6 +392,9 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_combat_profile.campaign_detail = true
 	_combat_profile.initial_units = count
 	_combat_profile.variant = "campaign_%s_%s_%s" % [location,mode,"uncapped" if cap == 0 else "120"]
+	if _campaign_profile_frozen:
+		_combat_profile.variant += "_frozen"
+	_combat_profile.initial_metadata["campaign_frozen"] = _campaign_profile_frozen
 	_combat_profile.initial_metadata["campaign_stage"] = location
 	_combat_profile.initial_metadata["campaign_mode"] = mode
 	_combat_profile.initial_metadata["campaign_revision"] = 2
@@ -2418,6 +2423,8 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 
 func _physics_process(delta: float) -> void:
+	if _campaign_profile and _campaign_profile_frozen:
+		return
 	# Diagnostic only: measure a static post-warmup battle snapshot.
 	# No simulation results from this mode are valid gameplay comparisons.
 	if _profile_fixture and _engine2_frozen and battle != null and battle.clock >= _engine2_freeze_clock:
@@ -3377,7 +3384,7 @@ func _draw_artifact_drop() -> void:
 func _configure_campaign_paths() -> void:
 	if battle == null:
 		return
-	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or _campaign_profile_mode in ["optimized","ai","safe","batch"])
+	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or _campaign_profile_mode in ["optimized","ai","safe","batch","roster"])
 	battle.campaign_fast_paths = fast_ai
 	if battle.cover != null:
 		battle.cover.campaign_fast_geometry = fast_ai
@@ -3393,7 +3400,10 @@ func _configure_campaign_paths() -> void:
 	_campaign_snapshot_tick = -1
 
 func _campaign_cache_enabled() -> bool:
-	return battle != null and not stress and not _profile_fixture and not get_tree().paused and _campaign_profile and _campaign_profile_mode in ["optimized","render"]
+	return battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_profile_mode in ["optimized","render","roster"])
+
+func _campaign_pose_cache_enabled() -> bool:
+	return _campaign_profile and _campaign_profile_mode in ["optimized","render"]
 
 func _build_campaign_snapshot() -> void:
 	var started := _combat_profile.stamp()
@@ -3406,7 +3416,8 @@ func _build_campaign_snapshot() -> void:
 	_campaign_snapshot_current.clear()
 	_campaign_snapshot_aims.clear()
 	_campaign_snapshot_poses.clear()
-	var now := CombatEffects.now()
+	var cache_poses := _campaign_pose_cache_enabled()
+	var now := CombatEffects.now() if cache_poses else 0.0
 	# Preserve giant-first and original squad/member order. No depth sorting
 	# until interpolation, so units crossing scenery boundaries stay exact.
 	for pass_index in 2:
@@ -3436,7 +3447,7 @@ func _build_campaign_snapshot() -> void:
 				_campaign_snapshot_current.append(soldier.position)
 				# These roles' effect-free body transforms depend only on
 				# tick state and translation. Other roles/effects use legacy.
-				if draw_troops and squad.role in [BattalionBattle.Role.SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED] and _troop_bodies.eligible(soldier,battle.clock,now):
+				if cache_poses and draw_troops and squad.role in [BattalionBattle.Role.SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED] and _troop_bodies.eligible(soldier,battle.clock,now):
 					var packet := TroopPose.capture_plain_body(squad,soldier,Vector2.ZERO,battle.clock,now)
 					if packet.size() == 5:
 						_campaign_snapshot_poses[soldier] = packet
@@ -3444,7 +3455,8 @@ func _build_campaign_snapshot() -> void:
 	_combat_profile.record("campaign_snapshot_build",started)
 
 func _fill_campaign_snapshot(frame: TroopDrawFrame, fraction: float, depths: Array[float], gather_occluders: bool, view: Rect2, giant_view: Rect2) -> void:
-	if _campaign_snapshot_battle != battle or _campaign_snapshot_tick != Engine.get_physics_frames() or _campaign_snapshot_clock != battle.clock:
+	var new_tick := _campaign_snapshot_tick != Engine.get_physics_frames() and not (_campaign_profile and _campaign_profile_frozen)
+	if _campaign_snapshot_battle != battle or new_tick or _campaign_snapshot_clock != battle.clock:
 		_build_campaign_snapshot()
 	else:
 		_campaign_snapshot_hits += 1
@@ -4110,6 +4122,7 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
 		draw_dashed_line(squad.center, squad.aiming_at, Color(color, 0.35), 2.0, 12.0)
 	var batch_rings := not stress and use_batched_troop_rings
+	var cached_poses := _campaign_snapshot_active and batch_rings and not _campaign_snapshot_poses.is_empty()
 	if batch_rings:
 		_troop_rings.draw(self, depth_index, layer.soldiers, layer.points)
 	if not layer.rise_markers.is_empty():
@@ -4150,8 +4163,8 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 			var foot := point + Vector2(0, GiantSkeletonPose.FOOT_OFFSET if giant else 10.0)
 			ResurrectionFx.draw_recovery(self, foot, soldier.hit_radius, battle.clock - soldier.victory_healed_at)
 		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
-		var packet: Array = _campaign_snapshot_poses.get(soldier,[]) if _campaign_snapshot_active and batch_rings else []
-		if packet.size() == 5 and _troop_bodies.eligible(soldier,battle.clock,now):
+		if cached_poses and _campaign_snapshot_poses.has(soldier) and _troop_bodies.eligible(soldier,battle.clock,now):
+			var packet: Array = _campaign_snapshot_poses[soldier]
 			var pose: Transform2D = packet[3]
 			pose.origin += point
 			draw_set_transform_matrix(pose)
