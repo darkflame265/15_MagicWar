@@ -149,6 +149,8 @@ var _war_report := false
 var _campaign_profile := false
 var _campaign_profile_hidden := false
 var _campaign_profile_frozen := false
+var _campaign_gpu_instance_uploads := 0
+var _campaign_gpu_instance_reuses := 0
 var _campaign_profile_stage := ""
 var _campaign_profile_mode := "baseline"
 var _campaign_visible := 0
@@ -327,7 +329,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 			cap = int(arg.get_slice("=",1))
 		elif arg.begins_with("--profile-output="):
 			output = arg.trim_prefix("--profile-output=")
-	if location not in ["duel","courtyard"] or count not in [10,50,100,200] or mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch"] or cap not in [0,120]:
+	if location not in ["duel","courtyard"] or count not in [10,50,100,200] or mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances"] or cap not in [0,120]:
 		push_error("Invalid campaign profile arguments")
 		get_tree().quit(2)
 		return
@@ -406,7 +408,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_combat_profile.initial_metadata["campaign_fast_geometry"] = roster.cover.campaign_fast_geometry
 	_combat_profile.initial_metadata["campaign_fast_targets"] = roster.campaign_fast_paths
 	_combat_profile.initial_metadata["campaign_snapshot"] = _campaign_cache_enabled()
-	_combat_profile.initial_metadata["campaign_atlas_batch"] = mode in ["batch","roster_batch"]
+	_combat_profile.initial_metadata["campaign_atlas_batch"] = mode in ["batch","roster_batch","gpu_instances"]
 	_combat_profile.initial_metadata["campaign_seed"] = seed_value
 	_combat_profile.initial_metadata["campaign_target_units"] = count
 	_combat_profile.initial_metadata["campaign_custom_roster"] = true
@@ -2376,12 +2378,16 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_engine5_fixture):
 		measured_bullets = int(_engine5_fixture.get("current_bullets"))
 	if _campaign_profile and _combat_profile.enabled:
+		_campaign_gpu_instance_uploads += _troop_bodies.instance_uploads
+		_campaign_gpu_instance_reuses += _troop_bodies.instance_reuses
 		_combat_profile.visible_units = _campaign_visible
 		_combat_profile.visible_alive = _campaign_visible_alive
 		_combat_profile.visible_drawn = _campaign_drawn
 		_combat_profile.ordered_body_sprites = _troop_bodies.submitted if use_ordered_troop_triangles else 0
 		_combat_profile.ordered_body_batches = _troop_bodies.batches if use_ordered_troop_triangles else 0
 		if _combat_profile.frame(battle.counts.x+battle.counts.y,measured_bullets,battle.counts.x,battle.counts.y,battle.clock):
+			_combat_profile.initial_metadata["campaign_gpu_instance_uploads"] = _campaign_gpu_instance_uploads
+			_combat_profile.initial_metadata["campaign_gpu_instance_reuses"] = _campaign_gpu_instance_reuses
 			_combat_profile.initial_metadata["campaign_final_clock"] = battle.clock
 			_combat_profile.initial_metadata["campaign_snapshot_builds"] = _campaign_snapshot_builds
 			_combat_profile.initial_metadata["campaign_snapshot_hits"] = _campaign_snapshot_hits
@@ -3391,7 +3397,7 @@ func _draw_artifact_drop() -> void:
 func _configure_campaign_paths() -> void:
 	if battle == null:
 		return
-	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch"])
+	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances"])
 	battle.campaign_fast_paths = fast_ai
 	if battle.cover != null:
 		battle.cover.campaign_fast_geometry = fast_ai
@@ -3401,16 +3407,16 @@ func _configure_campaign_paths() -> void:
 	if _campaign_profile:
 		battle.individual.use_role_index = _campaign_profile_mode in ["optimized","ai"]
 		battle.individual.use_local_query_reuse = _campaign_profile_mode in ["optimized","ai"]
-		use_batched_troop_bodies = _campaign_profile_mode in ["batch","roster_batch"]
+		use_batched_troop_bodies = _campaign_profile_mode in ["batch","roster_batch","gpu_instances"]
 		use_ordered_troop_triangles = use_batched_troop_bodies
 		_troop_bodies.prepare_shared_atlas(use_batched_troop_bodies)
 	_campaign_snapshot_tick = -1
 
 func _campaign_cache_enabled() -> bool:
-	return battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_profile_mode in ["optimized","render","roster","roster_batch"])
+	return battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_profile_mode in ["optimized","render","roster","roster_batch","gpu_instances"])
 
 func _campaign_pose_cache_enabled() -> bool:
-	return _campaign_profile and _campaign_profile_mode in ["optimized","render"]
+	return _campaign_profile and _campaign_profile_mode in ["optimized","render","gpu_instances"]
 
 func _build_campaign_snapshot() -> void:
 	var started := _combat_profile.stamp()
@@ -3507,7 +3513,8 @@ func _draw() -> void:
 		_campaign_visible_alive = 0
 		_campaign_drawn = 0
 	_troop_bodies.use_ordered_triangles = use_ordered_troop_triangles
-	_troop_bodies.use_atlas_shader = use_batched_troop_bodies and not use_ordered_troop_triangles and (not _profile_fixture or _war_mode != "mesh")
+	_troop_bodies.use_retained_instances = _campaign_profile and _campaign_profile_mode == "gpu_instances"
+	_troop_bodies.use_atlas_shader = _troop_bodies.use_retained_instances or (use_batched_troop_bodies and not use_ordered_troop_triangles and (not _profile_fixture or _war_mode != "mesh"))
 	_troop_bodies.prepare_material(self)
 	_troop_bodies.begin_frame()
 	_troop_health.begin_frame()
@@ -4170,13 +4177,16 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 			var foot := point + Vector2(0, GiantSkeletonPose.FOOT_OFFSET if giant else 10.0)
 			ResurrectionFx.draw_recovery(self, foot, soldier.hit_radius, battle.clock - soldier.victory_healed_at)
 		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
-		if cached_poses and _campaign_snapshot_poses.has(soldier) and _troop_bodies.eligible(soldier,battle.clock,now):
+		if cached_poses and _campaign_snapshot_poses.has(soldier) and (plain or _troop_bodies.eligible(soldier,battle.clock,now)):
 			var packet: Array = _campaign_snapshot_poses[soldier]
 			var pose: Transform2D = packet[3]
 			pose.origin += point
-			draw_set_transform_matrix(pose)
-			draw_texture_rect_region(packet[0],packet[1],packet[2],packet[4])
-			draw_set_transform_matrix(Transform2D.IDENTITY)
+			if plain and _troop_bodies.use_retained_instances:
+				_troop_bodies.add_sprite(self,packet[0],packet[1],packet[2],pose,packet[4])
+			else:
+				draw_set_transform_matrix(pose)
+				draw_texture_rect_region(packet[0],packet[1],packet[2],packet[4])
+				draw_set_transform_matrix(Transform2D.IDENTITY)
 			_campaign_pose_hits += 1
 		else:
 			TroopPose.body_batch = _troop_bodies if plain else null
@@ -4201,7 +4211,7 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 		var offset := GiantSkeletonPose.HEALTH_OFFSET if giant else Vector2(0, 38.0 if knight else 19.0)
 		var size := GiantSkeletonPose.HEALTH_SIZE if giant else (Vector2(40, 4) if knight else Vector2(23, 3.5))
 		var ink := BattalionBattle.ALLY_COLOR if soldier.team == 0 else BattalionBattle.ENEMY_COLOR
-		if (use_batched_troop_bodies and not use_ordered_troop_triangles) or (_profile_fixture and _war_mode == "health_only") or (_campaign_profile and _campaign_profile_mode in ["batch","roster_batch"]):
+		if (use_batched_troop_bodies and not use_ordered_troop_triangles) or (_profile_fixture and _war_mode == "health_only") or (_campaign_profile and _campaign_profile_mode in ["batch","roster_batch","gpu_instances"]):
 			_troop_health.add(self,soldier,layer.points[index]+offset,size,ink,battle.clock)
 		else:
 			CombatHealthView.draw(self, soldier, layer.points[index] + offset, size, ink, battle.clock)

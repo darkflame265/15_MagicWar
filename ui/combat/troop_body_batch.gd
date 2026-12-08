@@ -15,6 +15,7 @@ var _regions := PackedVector4Array()
 var _atlas_mesh: ArrayMesh
 var use_atlas_shader := true
 var use_ordered_triangles := false
+var use_retained_instances := false
 var use_shared_atlas := false
 const SHARED_ATLAS := preload("res://ui/combat/troop_render_atlas.gd")
 var _shared_texture: Texture2D
@@ -44,9 +45,15 @@ var _run_colors := PackedColorArray()
 var _run_axes := PackedVector4Array()
 var _run_origins := PackedVector2Array()
 var _run_regions := PackedVector4Array()
+var _retained_slots: Array[MultiMesh] = []
+var _retained_inputs: Array[Array] = []
+var _retained_cursor := 0
+var instance_uploads := 0
+var instance_reuses := 0
 
 const ATLAS_SHADER := preload("res://ui/combat/troop_atlas.gdshader")
 var _material: ShaderMaterial
+var _material_inset := false
 
 func prepare_material(canvas: CanvasItem) -> void:
 	if not use_atlas_shader:
@@ -56,6 +63,9 @@ func prepare_material(canvas: CanvasItem) -> void:
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = ATLAS_SHADER
+	if _material_inset != use_retained_instances:
+		_material_inset = use_retained_instances
+		_material.set_shader_parameter("inset_raw_cells",_material_inset)
 	if canvas.material == null:
 		canvas.material = _material
 
@@ -88,6 +98,9 @@ func begin_frame() -> void:
 	_run_regions.clear()
 	_cursor = 0
 	_atlas_cursor = 0
+	_retained_cursor = 0
+	instance_uploads = 0
+	instance_reuses = 0
 	_groups.clear()
 	_bounds.clear()
 	submitted = 0
@@ -171,6 +184,8 @@ func _flush_run(canvas: CanvasItem) -> void:
 			canvas.draw_set_transform_matrix(_run_poses[i])
 			canvas.draw_texture_rect_region(_run_atlas,_run_bodies[i],_run_cells[i],_run_colors[i])
 		canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+	elif use_retained_instances and _run_atlas == _shared_texture and shader_active(canvas):
+		_draw_retained_run(canvas,n)
 	else:
 		var packed: Dictionary = _native.pack_triangles(_run_axes,_run_origins,_run_colors,_run_regions,Vector2(_run_atlas.get_size()))
 		canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -190,6 +205,33 @@ func _flush_run(canvas: CanvasItem) -> void:
 	_run_axes.clear()
 	_run_origins.clear()
 	_run_regions.clear()
+
+func _draw_retained_run(canvas: CanvasItem, count: int) -> void:
+	var slot := _retained_cursor
+	_retained_cursor += 1
+	if slot == _retained_slots.size():
+		var created := MultiMesh.new()
+		created.transform_format = MultiMesh.TRANSFORM_2D
+		created.use_colors = true
+		created.use_custom_data = true
+		created.mesh = _instance_quad()
+		_retained_slots.append(created)
+		_retained_inputs.append([])
+	var mesh := _retained_slots[slot]
+	if mesh.instance_count < count:
+		mesh.instance_count = maxi(8,maxi(count,mesh.instance_count * 2))
+		_retained_inputs[slot] = []
+	var inputs := [_run_axes,_run_origins,_run_colors,_run_regions]
+	if _retained_inputs[slot] != inputs:
+		mesh.buffer = _native.pack_atlas(_run_axes,_run_origins,_run_colors,_run_regions,mesh.instance_count)
+		_retained_inputs[slot] = inputs
+		instance_uploads += 1
+	else:
+		instance_reuses += 1
+	mesh.visible_instance_count = count
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+	canvas.draw_multimesh(mesh,_run_atlas)
+	batches += 1
 
 func flush(canvas: CanvasItem) -> void:
 	if use_ordered_triangles:

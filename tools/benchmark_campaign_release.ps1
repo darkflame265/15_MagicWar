@@ -16,7 +16,7 @@ $ErrorActionPreference = "Stop"
 if ($Headless -and $Visible) { throw "Choose one of -Headless or -Visible." }
 $background = -not $Visible
 $Exe = (Resolve-Path $Exe).Path
-$Output = [IO.Path]::GetFullPath($Output)
+$Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 New-Item -ItemType Directory -Force $Output | Out-Null
 $logs = Join-Path $env:TEMP ("MagicWar-campaign-logs-"+[guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory $logs | Out-Null
