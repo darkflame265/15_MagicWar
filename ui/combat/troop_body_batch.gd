@@ -41,6 +41,9 @@ var _run_poses: Array[Transform2D] = []
 var _run_bodies: Array[Rect2] = []
 var _run_cells: Array[Rect2] = []
 var _run_colors := PackedColorArray()
+var _run_axes := PackedVector4Array()
+var _run_origins := PackedVector2Array()
+var _run_regions := PackedVector4Array()
 
 const ATLAS_SHADER := preload("res://ui/combat/troop_atlas.gdshader")
 var _material: ShaderMaterial
@@ -80,6 +83,9 @@ func begin_frame() -> void:
 	_run_bodies.clear()
 	_run_cells.clear()
 	_run_colors.clear()
+	_run_axes.clear()
+	_run_origins.clear()
+	_run_regions.clear()
 	_cursor = 0
 	_atlas_cursor = 0
 	_groups.clear()
@@ -115,6 +121,10 @@ func add_sprite(canvas: CanvasItem, atlas: Texture2D, body: Rect2, region: Rect2
 		_run_bodies.append(body)
 		_run_cells.append(region)
 		_run_colors.append(ink)
+		var transform := pose * Transform2D(0.0,body.size,0.0,body.get_center())
+		_run_axes.append(Vector4(transform.x.x,transform.x.y,transform.y.x,transform.y.y))
+		_run_origins.append(transform.origin)
+		_run_regions.append(Vector4(region.position.x,region.position.y,region.size.x,region.size.y))
 		submitted += 1
 		return
 	var bounds := pose * body
@@ -162,17 +172,7 @@ func _flush_run(canvas: CanvasItem) -> void:
 			canvas.draw_texture_rect_region(_run_atlas,_run_bodies[i],_run_cells[i],_run_colors[i])
 		canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 	else:
-		_axes.resize(n)
-		_origins.resize(n)
-		_regions.resize(n)
-		for i in n:
-			var body := _run_bodies[i]
-			var transform := _run_poses[i] * Transform2D(0.0,body.size,0.0,body.get_center())
-			_axes[i] = Vector4(transform.x.x,transform.x.y,transform.y.x,transform.y.y)
-			_origins[i] = transform.origin
-			var cell := _run_cells[i]
-			_regions[i] = Vector4(cell.position.x,cell.position.y,cell.size.x,cell.size.y)
-		var packed: Dictionary = _native.pack_triangles(_axes,_origins,_run_colors,_regions,Vector2(_run_atlas.get_size()))
+		var packed: Dictionary = _native.pack_triangles(_run_axes,_run_origins,_run_colors,_run_regions,Vector2(_run_atlas.get_size()))
 		canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 		if not packed.is_empty():
 			RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),packed["indices"],packed["points"],packed["colors"],packed["uvs"],PackedInt32Array(),PackedFloat32Array(),_run_atlas.get_rid())
@@ -187,6 +187,9 @@ func _flush_run(canvas: CanvasItem) -> void:
 	_run_bodies.clear()
 	_run_cells.clear()
 	_run_colors.clear()
+	_run_axes.clear()
+	_run_origins.clear()
+	_run_regions.clear()
 
 func flush(canvas: CanvasItem) -> void:
 	if use_ordered_triangles:

@@ -29,6 +29,8 @@ var completed_ticks := 0
 var visible_units := -1
 var visible_alive := -1
 var visible_drawn := -1
+var ordered_body_sprites := 0
+var ordered_body_batches := 0
 var visible_min := 2147483647
 var visible_max := 0
 var min_units := 2147483647
@@ -43,6 +45,8 @@ func begin(seconds: float = 20.0) -> void:
 	visible_units = -1
 	visible_alive = -1
 	visible_drawn = -1
+	ordered_body_sprites = 0
+	ordered_body_batches = 0
 	visible_min = 2147483647
 	visible_max = 0
 	duration = maxf(5.0,seconds)
@@ -113,6 +117,9 @@ func frame(units: int, bullets: int, allies: int = -1, enemies: int = -1, sim_cl
 		return false
 	var now := Time.get_ticks_usec()
 	if now-start_usec >= WARMUP*1000000.0:
+		if campaign_detail:
+			initial_metadata["campaign_ordered_body_sprites"] = int(initial_metadata.get("campaign_ordered_body_sprites",0)) + ordered_body_sprites
+			initial_metadata["campaign_ordered_body_batches"] = int(initial_metadata.get("campaign_ordered_body_batches",0)) + ordered_body_batches
 		if last_frame_usec >= start_usec+WARMUP*1000000.0:
 			var interval := (now-last_frame_usec)/1000.0
 			_add("frame_interval",interval)

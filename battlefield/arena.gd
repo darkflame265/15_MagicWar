@@ -327,7 +327,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 			cap = int(arg.get_slice("=",1))
 		elif arg.begins_with("--profile-output="):
 			output = arg.trim_prefix("--profile-output=")
-	if location not in ["duel","courtyard"] or count not in [10,50,100] or mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster"] or cap not in [0,120]:
+	if location not in ["duel","courtyard"] or count not in [10,50,100,200] or mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch"] or cap not in [0,120]:
 		push_error("Invalid campaign profile arguments")
 		get_tree().quit(2)
 		return
@@ -387,6 +387,8 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_campaign_profile_frozen = "--campaign-freeze-roster" in args
 	_configure_campaign_paths()
 	GameSettings.begin_benchmark(cap)
+	if "--campaign-headless" in args and DisplayServer.get_name() == "headless":
+		Engine.max_fps = 120
 	_combat_profile.report_directory = output
 	_combat_profile.begin(seconds)
 	_combat_profile.campaign_detail = true
@@ -395,13 +397,16 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	if _campaign_profile_frozen:
 		_combat_profile.variant += "_frozen"
 	_combat_profile.initial_metadata["campaign_frozen"] = _campaign_profile_frozen
+	_combat_profile.initial_metadata["campaign_headless"] = DisplayServer.get_name() == "headless"
+	if _combat_profile.initial_metadata["campaign_headless"]:
+		_combat_profile.variant += "_headless"
 	_combat_profile.initial_metadata["campaign_stage"] = location
 	_combat_profile.initial_metadata["campaign_mode"] = mode
 	_combat_profile.initial_metadata["campaign_revision"] = 2
 	_combat_profile.initial_metadata["campaign_fast_geometry"] = roster.cover.campaign_fast_geometry
 	_combat_profile.initial_metadata["campaign_fast_targets"] = roster.campaign_fast_paths
 	_combat_profile.initial_metadata["campaign_snapshot"] = _campaign_cache_enabled()
-	_combat_profile.initial_metadata["campaign_atlas_batch"] = mode == "batch"
+	_combat_profile.initial_metadata["campaign_atlas_batch"] = mode in ["batch","roster_batch"]
 	_combat_profile.initial_metadata["campaign_seed"] = seed_value
 	_combat_profile.initial_metadata["campaign_target_units"] = count
 	_combat_profile.initial_metadata["campaign_custom_roster"] = true
@@ -2374,6 +2379,8 @@ func _process(delta: float) -> void:
 		_combat_profile.visible_units = _campaign_visible
 		_combat_profile.visible_alive = _campaign_visible_alive
 		_combat_profile.visible_drawn = _campaign_drawn
+		_combat_profile.ordered_body_sprites = _troop_bodies.submitted if use_ordered_troop_triangles else 0
+		_combat_profile.ordered_body_batches = _troop_bodies.batches if use_ordered_troop_triangles else 0
 		if _combat_profile.frame(battle.counts.x+battle.counts.y,measured_bullets,battle.counts.x,battle.counts.y,battle.clock):
 			_combat_profile.initial_metadata["campaign_final_clock"] = battle.clock
 			_combat_profile.initial_metadata["campaign_snapshot_builds"] = _campaign_snapshot_builds
@@ -3384,7 +3391,7 @@ func _draw_artifact_drop() -> void:
 func _configure_campaign_paths() -> void:
 	if battle == null:
 		return
-	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or _campaign_profile_mode in ["optimized","ai","safe","batch","roster"])
+	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch"])
 	battle.campaign_fast_paths = fast_ai
 	if battle.cover != null:
 		battle.cover.campaign_fast_geometry = fast_ai
@@ -3394,13 +3401,13 @@ func _configure_campaign_paths() -> void:
 	if _campaign_profile:
 		battle.individual.use_role_index = _campaign_profile_mode in ["optimized","ai"]
 		battle.individual.use_local_query_reuse = _campaign_profile_mode in ["optimized","ai"]
-		use_batched_troop_bodies = _campaign_profile_mode == "batch"
+		use_batched_troop_bodies = _campaign_profile_mode in ["batch","roster_batch"]
 		use_ordered_troop_triangles = use_batched_troop_bodies
 		_troop_bodies.prepare_shared_atlas(use_batched_troop_bodies)
 	_campaign_snapshot_tick = -1
 
 func _campaign_cache_enabled() -> bool:
-	return battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_profile_mode in ["optimized","render","roster"])
+	return battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_profile_mode in ["optimized","render","roster","roster_batch"])
 
 func _campaign_pose_cache_enabled() -> bool:
 	return _campaign_profile and _campaign_profile_mode in ["optimized","render"]
@@ -4194,7 +4201,7 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 		var offset := GiantSkeletonPose.HEALTH_OFFSET if giant else Vector2(0, 38.0 if knight else 19.0)
 		var size := GiantSkeletonPose.HEALTH_SIZE if giant else (Vector2(40, 4) if knight else Vector2(23, 3.5))
 		var ink := BattalionBattle.ALLY_COLOR if soldier.team == 0 else BattalionBattle.ENEMY_COLOR
-		if (use_batched_troop_bodies and not use_ordered_troop_triangles) or (_profile_fixture and _war_mode == "health_only") or (_campaign_profile and _campaign_profile_mode == "batch"):
+		if (use_batched_troop_bodies and not use_ordered_troop_triangles) or (_profile_fixture and _war_mode == "health_only") or (_campaign_profile and _campaign_profile_mode in ["batch","roster_batch"]):
 			_troop_health.add(self,soldier,layer.points[index]+offset,size,ink,battle.clock)
 		else:
 			CombatHealthView.draw(self, soldier, layer.points[index] + offset, size, ink, battle.clock)
