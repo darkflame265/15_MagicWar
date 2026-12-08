@@ -146,7 +146,17 @@ func _run() -> void:
 		print("CAMPAIGN_PARITY ",stage_name," comparisons=",comparisons," failures=",failures)
 		arena._campaign_profile = false
 		root.get_node("GameSettings").end_benchmark()
-	arena._start_campaign_profile("courtyard",PackedStringArray(["--campaign-count=200","--campaign-mode=engine5_stage","--engine5-courtyard-play"]))
+	if arena._development_maps != null:
+		var courtyard_button: Button
+		for button in arena._development_maps.find_children("*","Button",true,false):
+			if button.text == "Engine 5 안뜰 100 vs 100 (지형 실험)":
+				courtyard_button = button
+				break
+		check(courtyard_button != null,"Engine 5 courtyard entry exists in F10 menu")
+		if courtyard_button != null:
+			courtyard_button.pressed.emit()
+	else:
+		arena._play_engine5_courtyard()
 	var fixture: Node2D = arena._engine5_fixture
 	check(is_instance_valid(fixture) and bool(fixture.get("valid")),"courtyard native stage initializes")
 	if is_instance_valid(fixture) and bool(fixture.get("valid")):
@@ -157,6 +167,7 @@ func _run() -> void:
 			arena._physics_process(1.0/60.0)
 		fixture.call("present",1.0)
 		var counts: Dictionary = fixture.call("statistics")
+		check(int(counts.get("terrain_edges",0)) > 0,"courtyard terrain uploaded")
 		check(int(counts.get("completed",0)) == 120,"courtyard native stage completes 120 ticks")
 		check(float(fixture.get("current_clock")) >= 1.99,"courtyard native clock reaches two seconds")
 		print("ENGINE5_COURTYARD checks=",comparisons," failures=",failures)

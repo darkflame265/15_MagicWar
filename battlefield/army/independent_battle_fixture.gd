@@ -12,6 +12,7 @@ var current_counts := Vector2i.ZERO
 var current_bullets := 0
 var draw_troops := true
 var setup_error := ""
+var terrain_edges := 0
 
 func _reject_setup(reason: String) -> bool:
 	setup_error = reason
@@ -23,6 +24,7 @@ func _reject_setup(reason: String) -> bool:
 func setup(battle: BattalionBattle, refill: bool, threaded: bool, render_units: bool) -> bool:
 	draw_troops = render_units
 	setup_error = ""
+	terrain_edges = 0
 	var ids := PackedInt64Array()
 	var points := PackedVector2Array()
 	var facings := PackedVector2Array()
@@ -68,6 +70,17 @@ func advance_tick() -> void:
 			break
 		pending_ticks -= 1
 
+func configure_terrain(footprints: Array[PackedVector2Array]) -> bool:
+	var edges := PackedVector2Array()
+	for polygon in footprints:
+		for i in polygon.size():
+			edges.append(polygon[i])
+			edges.append(polygon[(i+1)%polygon.size()])
+	if not valid or edges.is_empty() or not host.configure_terrain(edges):
+		return false
+	terrain_edges = edges.size()/2
+	return true
+
 func fire_player(origin: Vector2, direction: Vector2) -> bool:
 	return valid and host.queue_player_shot(origin,direction)
 
@@ -88,6 +101,7 @@ func statistics() -> Dictionary:
 	result["pending_ticks"] = pending_ticks
 	result["max_pending_ticks"] = max_pending_ticks
 	result["workload"] = "independent_open_field_non_parity"
+	result["terrain_edges"] = terrain_edges
 	return result
 
 func shutdown() -> void:

@@ -103,6 +103,10 @@ func _ready() -> void:
 	play_engine5.text = "Engine 5 100 vs 100 체험"
 	play_engine5.pressed.connect(func() -> void: war_selected.emit(200,"engine5_playable",true,true))
 	column.add_child(play_engine5)
+	var play_engine5_courtyard := Button.new()
+	play_engine5_courtyard.text = "Engine 5 안뜰 100 vs 100 (지형 실험)"
+	play_engine5_courtyard.pressed.connect(func() -> void: war_selected.emit(200,"engine5_terrain",true,false))
+	column.add_child(play_engine5_courtyard)
 	var flags := HBoxContainer.new()
 	column.add_child(flags)
 	_war_uncapped = CheckBox.new()

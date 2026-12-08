@@ -57,6 +57,8 @@ struct Store {
  }
 };
 class Core {
+ struct TerrainEdge { Vec a,b,axis;float length; };
+ std::vector<TerrainEdge> terrain;
  Store u;
  Vec low{},high{};
  uint64_t tick_=0,checks=0;
@@ -118,6 +120,19 @@ class Core {
   desired=desired.limit(speed+25);u.velocity[i]=u.velocity[i]+(desired-u.velocity[i]).limit(1150*DT);
   Vec p=u.position[i]+u.velocity[i]*DT;
   Vec clamped{std::clamp(p.x,low.x+24,high.x-24),std::clamp(p.y,low.y+24,high.y-24)};
+  if(!terrain.empty()){
+   const Vec start=u.position[i],travel=clamped-start;
+   float first=INF;
+   for(const auto& edge:terrain){
+    const float hit=ProjectileContact::capsule(start,travel,edge.a,edge.b,edge.axis,edge.axis.orthogonal(),edge.length,u.radius[i]);
+    if(hit==0.f){
+     const Vec closest=edge.a+edge.axis*std::clamp((start-edge.a).dot(edge.axis),0.f,edge.length);
+     if((start-closest).dot(travel)>0.f)continue;
+    }
+    first=std::min(first,hit);
+   }
+   if(first<=1.f){u.position[i]=start+travel*std::max(0.f,first-.005f);u.velocity[i]={};return;}
+  }
   Vec normal=(clamped-p).normalized();u.velocity[i]=u.velocity[i]-normal*std::min(0.f,u.velocity[i].dot(normal));u.position[i]=clamped;
  }
  void shoot(int i,int j){
@@ -229,7 +244,16 @@ class Core {
   }bullets.resize(out);
  }
 public:
+ void set_terrain(const std::vector<Vec>& endpoints){
+  terrain.clear();
+  for(size_t i=1;i<endpoints.size();i+=2){
+   const Vec a=endpoints[i-1],b=endpoints[i];
+   const float length=(b-a).length();
+   if(length>0.0001f)terrain.push_back({a,b,(b-a)/length,length});
+  }
+ }
  bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill){
+  terrain.clear();
   if(units.empty()||!std::isfinite(lo.x)||!std::isfinite(lo.y)||!std::isfinite(hi.x)||!std::isfinite(hi.y)||hi.x-lo.x<=48||hi.y-lo.y<=48)return false;
   Store next;
   for(const auto&v:units){

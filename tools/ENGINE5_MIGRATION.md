@@ -44,15 +44,19 @@ performed by the implementation itself.
 
 ## Courtyard integration baseline
 
-- Launch MagicWar with the user argument `--engine5-courtyard-play` (after
-  Godot's `--` separator). The actual courtyard scene hosts a 100 vs 100
+- In developer mode, open F10 and select **Engine 5 안뜰 100 vs 100 (지형 실험)**.
+  The ordinary courtyard entry still runs the existing battle. The user
+  argument `--engine5-courtyard-play` (after Godot's `--` separator) also
+  opens the Engine 5 courtyard. The actual courtyard scene hosts a 100 vs 100
   match, a movable player with a basic shot, and a win/loss indicator.
-- The stage is isolated from campaign progression and saving. The player
-  uses the stage's obstacle bounds, but native troops and shots still
-  use open-field rules. Native soldiers currently render above scenery,
+- The stage is isolated from campaign progression and saving. Native troop
+  movement sweeps body circles against the courtyard's solid footprint
+  edges. Troops stop at obstacles; detours, blocked melee attacks and
+  projectile interception by terrain are separate migration steps.
+  Native soldiers currently render above scenery,
   and the legacy player damage and skill systems are not connected.
 - Capture each migration step with
-  `benchmark_campaign_release.ps1 -Exe <release-exe> -Stages courtyard -Counts 100,200 -Modes roster,engine5_stage -Seconds 5`.
+  `benchmark_campaign_release.ps1 -Exe <release-exe> -Stages courtyard -Counts 100,200 -Modes engine5_stage,engine5_terrain -Seconds 5`.
   The default is headless. Compare the same Engine 5 mode before and
   after each rule addition using native completed/requested ticks,
   physics p99, native compute and snapshot publication times. Treat

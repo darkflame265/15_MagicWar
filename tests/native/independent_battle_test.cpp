@@ -86,4 +86,20 @@ static void compare(int n){
   <<" worker_compute_mean_ms="<<double(y.compute_us)/ticks/1000<<" worker_max_ms="<<double(y.compute_max_us)/1000
   <<" publish_mean_ms="<<double(y.publish_us)/ticks/1000<<" max_queue="<<y.max_backlog<<" copy_on_write="<<y.buffer_reallocations<<"\n";
 }
-int main(){check_events();for(int n:{200,500,1000})compare(n);return 0;}
+static void check_terrain(){
+ const std::vector<UnitInit> units={
+  {1,0,Skeleton,0,0,true,{100,200},{1,0},10,16},
+  {2,1,Skeleton,1,0,true,{300,200},{-1,0},10,16}
+ };
+ Core blocked,open;
+ assert(blocked.setup(units,{0,0},{600,600},false));
+ assert(open.setup(units,{0,0},{600,600},false));
+ blocked.set_terrain({{200,40},{200,360}});
+ for(int i=0;i<160;++i){blocked.step();open.step();}
+ auto s=blocked.snapshot();
+ assert(s.units[0].position.x>150.f&&s.units[0].position.x<=184.01f);
+ assert(s.units[1].position.x>=215.99f&&s.units[1].position.x<250.f);
+ assert(open.snapshot().event_counts[Damage]>0);
+ std::cout<<"PASS: native army movement stops at terrain with body clearance\n";
+}
+int main(){check_events();check_terrain();for(int n:{200,500,1000})compare(n);return 0;}
