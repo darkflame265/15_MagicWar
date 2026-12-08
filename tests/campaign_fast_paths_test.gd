@@ -170,5 +170,6 @@ func _run() -> void:
 		check(int(counts.get("terrain_edges",0)) > 0,"courtyard terrain uploaded")
 		check(int(counts.get("completed",0)) == 120,"courtyard native stage completes 120 ticks")
 		check(float(fixture.get("current_clock")) >= 1.99,"courtyard native clock reaches two seconds")
+		check(float(fixture.get("current_player_hp")) >= 0.0,"courtyard native player body active")
 		print("ENGINE5_COURTYARD checks=",comparisons," failures=",failures)
 	quit(1 if failures > 0 else 0)

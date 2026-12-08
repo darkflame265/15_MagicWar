@@ -114,4 +114,42 @@ static void check_terrain(){
  assert(routed_result.event_counts[Damage]>0);
  std::cout<<"PASS: native army movement stops at terrain with body clearance\n";
 }
-int main(){check_events();check_terrain();for(int n:{200,500,1000})compare(n);return 0;}
+static void check_terrain_combat(){
+ const std::vector<UnitInit> units={
+  {1,0,Skeleton,0,0,true,{181,200},{1,0},10,16},
+  {2,1,Skeleton,1,0,true,{219,200},{-1,0},10,16}
+ };
+ Core separated;
+ assert(separated.setup(units,{0,0},{600,600},false));
+ separated.set_terrain({{200,40},{200,360}},true,true);
+ separated.step({{PlayerShot,0,4,{1,0},{185,200}}});
+ for(int i=0;i<120;++i)separated.step();
+ const auto blocked=separated.snapshot();
+ assert(blocked.terrain_projectile_blocks==1);
+ assert(blocked.terrain_melee_blocks>0);
+ assert(blocked.event_counts[Damage]==0);
+ Core exposed;
+ assert(exposed.setup(units,{0,0},{600,600},false));
+ exposed.set_terrain({{245,40},{245,360}},true,true);
+ exposed.step({{PlayerShot,0,4,{1,0},{193,200}}});
+ assert(exposed.snapshot().event_counts[Damage]==1);
+ assert(exposed.snapshot().terrain_projectile_blocks==0);
+ std::cout<<"PASS: terrain blocks melee and shots, earliest body hit still wins\n";
+}
+static void check_player_collision(){
+ const std::vector<UnitInit> units={
+  {1,0,Archer,0,0,false,{80,200},{1,0},10,16},
+  {2,1,Archer,1,0,false,{300,200},{-1,0},10,16}
+ };
+ Core exposed,covered;
+ assert(exposed.setup(units,{0,0},{600,600},false));
+ assert(covered.setup(units,{0,0},{600,600},false));
+ covered.set_terrain({{240,40},{240,360}},true,true);
+ const Command player{PlayerBody,0,14,{},Vec{180,200}};
+ for(int i=0;i<90;++i){exposed.step({player});covered.step({player});}
+ assert(exposed.snapshot().player_hp==19.f);
+ assert(covered.snapshot().player_hp==20.f);
+ assert(covered.snapshot().terrain_projectile_blocks>0);
+ std::cout<<"PASS: hostile shots hit player, cover intercepts first\n";
+}
+int main(){check_events();check_terrain();check_terrain_combat();check_player_collision();for(int n:{200,500,1000})compare(n);return 0;}

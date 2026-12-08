@@ -54,11 +54,13 @@ performed by the implementation itself.
   edges. In the F10 playtest, a troop that hits an edge can choose a
   reachable endpoint waypoint and retry on a cooldown. This is local
   steering; it does not find routes through complex obstacle layouts.
-  Terrain interception of melee attacks and projectiles is still separate.
+  Terrain now blocks melee contact and can intercept projectiles before
+  they hit a unit. Enemy projectiles can also hit the player body.
   Native soldiers currently render above scenery,
-  and the legacy player damage and skill systems are not connected.
+  and enemies still use troop targets. Player melee damage, defense,
+  legacy skills, boss interactions and progression remain disconnected.
 - Capture each migration step with
-  `benchmark_campaign_release.ps1 -Exe <release-exe> -Stages courtyard -Counts 200 -Modes engine5_terrain,engine5_detour,engine5_terrain -Seconds 5`.
+  `benchmark_campaign_release.ps1 -Exe <release-exe> -Stages courtyard -Counts 200 -Modes engine5_detour,engine5_cover,engine5_player,engine5_detour -Seconds 5`.
   The default is headless. Compare the same Engine 5 mode before and
   after each rule addition using native completed/requested ticks,
   physics p99, native compute and snapshot publication times.

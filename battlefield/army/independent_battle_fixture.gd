@@ -10,6 +10,7 @@ var max_pending_ticks := 0
 var current_clock := 0.0
 var current_counts := Vector2i.ZERO
 var current_bullets := 0
+var current_player_hp := -1.0
 var draw_troops := true
 var setup_error := ""
 var terrain_edges := 0
@@ -70,19 +71,22 @@ func advance_tick() -> void:
 			break
 		pending_ticks -= 1
 
-func configure_terrain(footprints: Array[PackedVector2Array], enable_detours := false) -> bool:
+func configure_terrain(footprints: Array[PackedVector2Array], enable_detours := false, block_attacks := false) -> bool:
 	var edges := PackedVector2Array()
 	for polygon in footprints:
 		for i in polygon.size():
 			edges.append(polygon[i])
 			edges.append(polygon[(i+1)%polygon.size()])
-	if not valid or edges.is_empty() or not host.configure_terrain(edges,enable_detours):
+	if not valid or edges.is_empty() or not host.configure_terrain(edges,enable_detours,block_attacks):
 		return false
 	terrain_edges = edges.size()/2
 	return true
 
 func fire_player(origin: Vector2, direction: Vector2) -> bool:
 	return valid and host.queue_player_shot(origin,direction)
+
+func update_player_body(position: Vector2, radius: float) -> bool:
+	return valid and host.queue_player_body(position,radius)
 
 func present(fraction: float) -> void:
 	if not valid:
@@ -92,6 +96,7 @@ func present(fraction: float) -> void:
 	current_clock = float(frame.get("clock",0.0))
 	current_counts = Vector2i(int(frame.get("allies",0)),int(frame.get("enemies",0)))
 	current_bullets = int(frame.get("bullets",0))
+	current_player_hp = float(frame.get("player_hp",-1.0))
 
 func statistics() -> Dictionary:
 	var result: Dictionary = host.statistics()

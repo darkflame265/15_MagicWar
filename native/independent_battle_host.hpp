@@ -35,10 +35,11 @@ protected:
   using namespace godot;
   ClassDB::bind_method(D_METHOD("setup","ids","positions","facings","meta","field","refill","threaded"),&IndependentBattleHost::setup);
   ClassDB::bind_method(D_METHOD("configure_render","parent","textures"),&IndependentBattleHost::configure_render);
-  ClassDB::bind_method(D_METHOD("configure_terrain","edges","detours"),&IndependentBattleHost::configure_terrain,DEFVAL(false));
+  ClassDB::bind_method(D_METHOD("configure_terrain","edges","detours","block_attacks"),&IndependentBattleHost::configure_terrain,DEFVAL(false),DEFVAL(false));
   ClassDB::bind_method(D_METHOD("request_tick"),&IndependentBattleHost::request_tick);
   ClassDB::bind_method(D_METHOD("queue_command","kind","id","amount","direction"),&IndependentBattleHost::queue_command);
   ClassDB::bind_method(D_METHOD("queue_player_shot","origin","direction"),&IndependentBattleHost::queue_player_shot);
+  ClassDB::bind_method(D_METHOD("queue_player_body","position","radius"),&IndependentBattleHost::queue_player_body);
   ClassDB::bind_method(D_METHOD("present","fraction","draw_troops"),&IndependentBattleHost::present);
   ClassDB::bind_method(D_METHOD("frame_info"),&IndependentBattleHost::frame_info);
   ClassDB::bind_method(D_METHOD("statistics"),&IndependentBattleHost::statistics);
@@ -62,14 +63,14 @@ public:
   for(int i=0;i<9;++i){RID r=atlases[i];if(!r.is_valid())return false;textures[i]=r;}
   parent=root;overlay=rs->canvas_item_create();rs->canvas_item_set_parent(overlay,parent);rs->canvas_item_set_draw_index(overlay,100000);configured=true;return true;
  }
- bool configure_terrain(const godot::PackedVector2Array& edges,bool enable_detours){
+ bool configure_terrain(const godot::PackedVector2Array& edges,bool enable_detours,bool block_attacks){
   if(edges.size()%2!=0)return false;
   std::vector<IndependentBattle::Vec> points;points.reserve(edges.size());
   for(int i=0;i<edges.size();++i){
    if(!edges[i].is_finite())return false;
    points.push_back(pure(edges[i]));
   }
-  return runner.configure_terrain(points,enable_detours);
+  return runner.configure_terrain(points,enable_detours,block_attacks);
  }
  bool queue_command(int kind,int64_t id,double amount,V direction){
   if(kind<1||kind>3||id<=0||!std::isfinite(amount)||amount<0||!direction.is_finite()||commands.size()>=4096)return false;
@@ -79,6 +80,11 @@ public:
  bool queue_player_shot(V origin,V direction){
   if(!origin.is_finite()||!direction.is_finite()||direction==V()||commands.size()>=4096)return false;
   commands.push_back({IndependentBattle::PlayerShot,0,3.f,pure(direction.normalized()),pure(origin)});
+  return true;
+ }
+ bool queue_player_body(V position,double radius){
+  if(!position.is_finite()||!std::isfinite(radius)||radius<=0||radius>256||commands.size()>=4096)return false;
+  commands.push_back({IndependentBattle::PlayerBody,0,float(radius),{},pure(position)});
   return true;
  }
  void present(double fraction,bool draw_troops){
@@ -128,7 +134,7 @@ public:
  godot::Dictionary frame_info()const{
   godot::Dictionary d;if(!displayed)return d;
   d["clock"]=double(displayed->clock);d["allies"]=displayed->allies;d["enemies"]=displayed->enemies;d["bullets"]=int64_t(displayed->bullets.size());
-  d["tick"]=int64_t(displayed->tick);return d;
+  d["tick"]=int64_t(displayed->tick);d["player_hp"]=displayed->player_hp;return d;
  }
  godot::Dictionary statistics(){
   auto x=runner.stats();auto s=runner.read();godot::Dictionary d;
@@ -137,6 +143,7 @@ public:
   d["render_frames"]=int64_t(frames);d["command_updates"]=int64_t(draw_updates);d["transforms"]=int64_t(transform_updates);d["events_drained"]=int64_t(events_drained);
   if(s){d["snapshot_tick"]=int64_t(s->tick);d["checksum"]=godot::String::num_uint64(s->hash);d["candidate_checks"]=int64_t(s->checks);
    d["detour_requests"]=int64_t(s->detour_requests);d["detour_found"]=int64_t(s->detour_found);d["detour_us"]=int64_t(s->detour_us);
+   d["terrain_projectile_blocks"]=int64_t(s->terrain_projectile_blocks);d["terrain_melee_blocks"]=int64_t(s->terrain_melee_blocks);
    godot::PackedInt64Array counts;for(auto n:s->event_counts)counts.append(int64_t(n));d["event_counts"]=counts;}
   return d;
  }
