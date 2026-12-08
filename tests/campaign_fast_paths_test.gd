@@ -68,6 +68,22 @@ func _compare_targets(battle: BattalionBattle) -> void:
 	check(a == battle._ai_targets[0],"allied ordered live targets")
 	check(b == battle._ai_targets[1],"enemy ordered live targets")
 
+func _compare_shared_roster(battle: BattalionBattle, player: Vector2) -> void:
+	var individual := battle.individual
+	individual.use_role_index = true
+	individual.prepare(battle,player,20.0)
+	var targets := individual._targets.duplicate(true)
+	var guards := individual._guard_targets.duplicate(true)
+	var escorts := individual._escort_targets.duplicate(true)
+	var frontline := individual._frontline.duplicate()
+	battle._rebuild_grid(true,true)
+	individual.prepare(battle,player,20.0,battle._campaign_living)
+	check(targets == individual._targets,"shared roster target order")
+	check(guards == individual._guard_targets,"shared roster guard candidates")
+	check(escorts == individual._escort_targets,"shared roster escort candidates")
+	check(frontline == individual._frontline,"shared roster frontline counts")
+	individual.use_role_index = false
+
 func _compare_render(arena: Node) -> void:
 	var battle: BattalionBattle = arena.battle
 	var depths: Array[float] = [battle.field.get_center().y-100.0,battle.field.get_center().y+100.0]
@@ -109,6 +125,7 @@ func _run() -> void:
 		var battle: BattalionBattle = arena.battle
 		_compare_geometry(battle)
 		_compare_targets(battle)
+		_compare_shared_roster(battle,arena.bodies[0])
 		_compare_grave_posts(battle)
 		_compare_render(arena)
 		for squad in battle.squads:
@@ -124,6 +141,7 @@ func _run() -> void:
 					soldier.rise_until = battle.clock+0.25
 					break
 		_compare_targets(battle)
+		_compare_shared_roster(battle,arena.bodies[0])
 		_compare_render(arena)
 		print("CAMPAIGN_PARITY ",stage_name," comparisons=",comparisons," failures=",failures)
 		arena._campaign_profile = false

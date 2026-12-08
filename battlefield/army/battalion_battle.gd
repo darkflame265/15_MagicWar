@@ -271,6 +271,8 @@ var _grid := {}
 var skeleton_approaches := SkeletonInfantry.ApproachGrid.new()
 const LegionMotionBatch = preload("res://battlefield/army/legion_motion_batch.gd")
 var campaign_fast_paths := false
+var campaign_shared_roster := false
+var _campaign_living: Array[Soldier] = []
 var use_batched_legion_movement := true
 var expanded_legion_movement := false
 var distribute_plans := false
@@ -758,6 +760,7 @@ func advance_preparation(delta: float, player: Vector2, player_body: CombatTarge
 			order.center = _live_center(order)
 
 func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss = null, player_hp := CombatTarget.PLAYER_STARTING_HP, player_velocity := Vector2.ZERO, player_body: CombatTarget = null) -> void:
+	var share_roster := campaign_shared_roster and not _stress and not individual.use_native_army
 	var phase_started: int = performance.stamp() if performance != null else 0
 	clock += delta
 	if cover != null:
@@ -783,11 +786,14 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			pursuit.sync_individual(self)
 		elif not pursuit.members.is_empty():
 			pursuit.clear()
-		individual.prepare(self, player, player_hp)
+		if not share_roster:
+			individual.prepare(self, player, player_hp)
 	if performance != null:
 		performance.record("ai_prepare",phase_started)
 		phase_started = performance.stamp()
-	_rebuild_grid(campaign_fast_paths and not _stress)
+	_rebuild_grid(campaign_fast_paths and not _stress,share_roster)
+	if share_roster:
+		individual.prepare(self,player,player_hp,_campaign_living)
 	if not _stress:
 		if not campaign_fast_paths:
 			_ai_targets[0] = living_targets(0)
@@ -2496,18 +2502,21 @@ func _advance_golem(delta: float, boss: FieldBoss) -> void:
 func _slot_offset(squad: Squad, soldier: Soldier) -> Vector2:
 	return squad.facing * soldier.slot.x + squad.side * soldier.slot.y
 
-func _rebuild_grid(build_targets := false) -> void:
+func _rebuild_grid(build_targets := false, collect_roster := false) -> void:
 	if not _motion_checked:
 		_motion_checked = true
 		if ClassDB.class_exists("ArmyQueries"):
 			_motion_queries = ClassDB.instantiate("ArmyQueries") as RefCounted
 	_grid.clear()
 	_grid_pool_used = 0
+	_campaign_living.clear()
 	var allies: Array[CombatTarget] = []
 	var enemies: Array[CombatTarget] = []
 	for squad in squads:
 		for soldier in squad.soldiers:
 			if soldier.hp > 0.0 and soldier.active:
+				if collect_roster and soldier.team >= 0 and soldier.team <= 1:
+					_campaign_living.append(soldier)
 				if build_targets and squad.count != 0:
 					if squad.team == 0:
 						allies.append(soldier)

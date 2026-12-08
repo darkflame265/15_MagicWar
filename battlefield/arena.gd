@@ -329,7 +329,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 			cap = int(arg.get_slice("=",1))
 		elif arg.begins_with("--profile-output="):
 			output = arg.trim_prefix("--profile-output=")
-	if location not in ["duel","courtyard"] or count not in [10,50,100,200] or mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances"] or cap not in [0,120]:
+	if location not in ["duel","courtyard"] or count not in [10,50,100,200] or mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"] or cap not in [0,120]:
 		push_error("Invalid campaign profile arguments")
 		get_tree().quit(2)
 		return
@@ -407,6 +407,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_combat_profile.initial_metadata["campaign_revision"] = 2
 	_combat_profile.initial_metadata["campaign_fast_geometry"] = roster.cover.campaign_fast_geometry
 	_combat_profile.initial_metadata["campaign_fast_targets"] = roster.campaign_fast_paths
+	_combat_profile.initial_metadata["campaign_shared_roster"] = roster.campaign_shared_roster
 	_combat_profile.initial_metadata["campaign_snapshot"] = _campaign_cache_enabled()
 	_combat_profile.initial_metadata["campaign_atlas_batch"] = mode in ["batch","roster_batch","gpu_instances"]
 	_combat_profile.initial_metadata["campaign_seed"] = seed_value
@@ -3397,8 +3398,9 @@ func _draw_artifact_drop() -> void:
 func _configure_campaign_paths() -> void:
 	if battle == null:
 		return
-	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances"])
+	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"])
 	battle.campaign_fast_paths = fast_ai
+	battle.campaign_shared_roster = _campaign_profile and _campaign_profile_mode == "shared_roster"
 	if battle.cover != null:
 		battle.cover.campaign_fast_geometry = fast_ai
 	# Only the individually verified geometry and ordered live target
@@ -3413,7 +3415,7 @@ func _configure_campaign_paths() -> void:
 	_campaign_snapshot_tick = -1
 
 func _campaign_cache_enabled() -> bool:
-	return battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_profile_mode in ["optimized","render","roster","roster_batch","gpu_instances"])
+	return battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_profile_mode in ["optimized","render","roster","roster_batch","gpu_instances","shared_roster"])
 
 func _campaign_pose_cache_enabled() -> bool:
 	return _campaign_profile and _campaign_profile_mode in ["optimized","render","gpu_instances"]

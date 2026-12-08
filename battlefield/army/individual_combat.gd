@@ -163,7 +163,7 @@ var _escort_targets: Array[Array] = [[],[]]
 var _guard_targets: Array[Array] = [[],[]]
 
 
-func prepare(battle: BattalionBattle, player: Vector2, player_hp: float) -> void:
+func prepare(battle: BattalionBattle, player: Vector2, player_hp: float, living: Variant = null) -> void:
 	active = true
 	for targets in _targets:
 		targets.clear()
@@ -171,17 +171,14 @@ func prepare(battle: BattalionBattle, player: Vector2, player_hp: float) -> void
 	for team in 2:
 		_escort_targets[team].clear()
 		_guard_targets[team].clear()
-	for order in battle.squads:
-		for unit in order.soldiers:
-			if unit.can_be_targeted_by(1 - unit.team):
-				_targets[unit.team].append(unit)
-				if use_role_index:
-					if unit.field_role in [BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.KNIGHT]:
-						_escort_targets[unit.team].append(unit)
-					if _ranged(unit) or unit.field_role == BattalionBattle.Role.CLERIC:
-						_guard_targets[unit.team].append(unit)
-				if unit.field_role == BattalionBattle.Role.SHIELD and not unit.pursuit_assigned:
-					_frontline[unit.team] += 1
+	if living == null:
+		for order in battle.squads:
+			for unit in order.soldiers:
+				if unit.can_be_targeted_by(1 - unit.team):
+					_index_target(unit)
+	else:
+		for unit: BattalionBattle.Soldier in living:
+			_index_target(unit)
 	var pursue := player_hp > 0.0 and _targets[0].is_empty()
 	if pursue != pursue_lone_player:
 		pursue_lone_player = pursue
@@ -205,6 +202,16 @@ func prepare(battle: BattalionBattle, player: Vector2, player_hp: float) -> void
 		target_grid.rebuild(_targets)
 	else:
 		target_grid.clear()
+
+func _index_target(unit: BattalionBattle.Soldier) -> void:
+	_targets[unit.team].append(unit)
+	if use_role_index:
+		if unit.field_role in [BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.KNIGHT]:
+			_escort_targets[unit.team].append(unit)
+		if _ranged(unit) or unit.field_role == BattalionBattle.Role.CLERIC:
+			_guard_targets[unit.team].append(unit)
+	if unit.field_role == BattalionBattle.Role.SHIELD and not unit.pursuit_assigned:
+		_frontline[unit.team] += 1
 
 # One native copy per physics tick, not one packed allocation per target query.
 func _sync_native_army(battle: BattalionBattle) -> void:
