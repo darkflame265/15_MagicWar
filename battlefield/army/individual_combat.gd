@@ -21,7 +21,136 @@ const FACING_STEP := PI / 4.0
 const FACING_TURN_DOT := cos(FACING_STEP * 0.5 + 0.08)
 
 var active := false
-var use_target_grid := true
+var use_target_grid := false
+var use_native_scores := false
+var use_native_army := false
+var use_squad_melee := false
+var use_squad_motion := false
+var use_native_approach := false
+var use_local_query_reuse := false
+var _squad_targets := {}
+var _squad_origins := PackedVector2Array()
+var _squad_units: Array[BattalionBattle.Soldier] = []
+var _enemy_points := PackedVector2Array()
+var _enemy_radii := PackedFloat64Array()
+var squad_batches := 0
+var squad_queries := 0
+var approach_batches := 0
+var local_queries_skipped := 0
+var squad_motion_batches := 0
+var squad_motion_queries := 0
+var _motion_slots: Dictionary[BattalionBattle.Soldier,int] = {}
+var _motion_points := PackedVector2Array()
+var _motion_eligible := PackedInt32Array()
+
+func prepare_squad_motion(battle: BattalionBattle, order: BattalionBattle.Squad) -> void:
+	_motion_slots.clear()
+	if not use_squad_motion or _native_queries == null or battle.boss_target != null or battle._collect_legion_motion or order.role != BattalionBattle.Role.SKELETON or order.soldiers.size() < 4:
+		return
+	_motion_points.resize(order.soldiers.size())
+	_motion_eligible.resize(order.soldiers.size())
+	for i in order.soldiers.size():
+		var unit := order.soldiers[i]
+		_motion_slots[unit] = i
+		_motion_points[i] = unit.position
+		# The original separation loop includes inactive living allies.
+		_motion_eligible[i] = int(unit.hp > 0.0 and not unit.deployment_pending)
+	if not _native_queries.begin_melee_motion(_motion_points,_motion_eligible):
+		_motion_slots.clear()
+		return
+	squad_motion_batches += 1
+
+func squad_motion_velocity(unit: BattalionBattle.Soldier, waypoint: Vector2, speed: float, delta: float, spacing: float) -> Vector2:
+	if not _motion_slots.has(unit):
+		return Vector2.INF
+	var velocity: Vector2 = _native_queries.melee_motion_velocity(_motion_slots[unit],unit.velocity,waypoint,speed,delta,spacing)
+	if velocity.is_finite():
+		squad_motion_queries += 1
+	return velocity
+
+func sync_squad_motion(unit: BattalionBattle.Soldier) -> void:
+	if _motion_slots.has(unit):
+		var slot: int = _motion_slots[unit]
+		# Keep subsequent units' separation queries at the same live positions
+		# as the original sequential simulation.
+		if _motion_points[slot] != unit.position or _motion_eligible[slot] != int(unit.hp > 0.0 and not unit.deployment_pending):
+			_motion_points[slot] = unit.position
+			_motion_eligible[slot] = int(unit.hp > 0.0 and not unit.deployment_pending)
+			_native_queries.update_melee_member(slot,unit.position,_motion_eligible[slot] != 0)
+
+func finish_squad_motion() -> void:
+	_motion_slots.clear()
+
+# A single squad acts sequentially. Opposing ordinary bodies do not move from
+# melee damage; bosses and summoned bodies retain the original live query.
+func prepare_squad_melee(battle: BattalionBattle, order: BattalionBattle.Squad) -> void:
+	_squad_targets.clear()
+	if not use_squad_melee or _native_queries == null or order.role != BattalionBattle.Role.SKELETON or battle.boss_target != null:
+		return
+	var enemies := battle.melee_targets(1-order.team)
+	if enemies.size() < 16:
+		return
+	for enemy in enemies:
+		if not enemy is BattalionBattle.Soldier and enemy != battle.player_target:
+			return
+	_squad_units.clear()
+	_squad_origins.clear()
+	for unit in order.soldiers:
+		if unit.skeleton != null and unit.active and unit.hp > 0.0 and not unit.deployment_pending and unit.skeleton.needs_target_plan(battle.clock,unit):
+			_squad_units.append(unit)
+			_squad_origins.append(unit.position)
+	if _squad_units.size() < 2:
+		return
+	_enemy_points.resize(enemies.size())
+	_enemy_radii.resize(enemies.size())
+	for i in enemies.size():
+		_enemy_points[i] = enemies[i].position
+		_enemy_radii[i] = enemies[i].hit_radius
+	var choices: PackedInt32Array = _native_queries.melee_targets_batch(_squad_origins,_enemy_points,_enemy_radii)
+	if choices.size() != _squad_units.size():
+		return
+	squad_batches += 1
+	squad_queries += choices.size()
+	for i in choices.size():
+		if choices[i] >= 0 and choices[i] < enemies.size():
+			_squad_targets[_squad_units[i]] = enemies[choices[i]]
+
+func finish_squad_melee() -> void:
+	_squad_targets.clear()
+	_squad_units.clear()
+
+func squad_melee_target(unit: BattalionBattle.Soldier) -> CombatTarget:
+	return _squad_targets.get(unit) as CombatTarget
+
+func approach_scores(origin: Vector2, candidates: PackedVector2Array, reserved: PackedVector2Array, spacing: float) -> PackedFloat64Array:
+	if not use_native_approach or _native_queries == null:
+		return PackedFloat64Array()
+	var scores: PackedFloat64Array = _native_queries.approach_scores(origin,candidates,reserved,spacing)
+	if scores.size() == candidates.size():
+		approach_batches += 1
+	return scores
+var _army: RefCounted
+var _army_objects: Array[CombatTarget] = []
+var _army_keys := PackedInt64Array()
+var _army_points := PackedVector2Array()
+var _army_motions := PackedVector2Array()
+var _army_state := PackedVector4Array()
+var _army_roles := PackedInt32Array()
+var _army_radii := PackedFloat64Array()
+var _melee_ids: Array[PackedInt64Array] = [PackedInt64Array(),PackedInt64Array()]
+var _melee_sources: Array[Array] = [[],[]]
+
+
+var _native_queries: RefCounted
+var _score_points := PackedVector2Array()
+var _score_flags := PackedInt32Array()
+
+func _init() -> void:
+	if ClassDB.class_exists("ArmySimulation"):
+		_army = ClassDB.instantiate("ArmySimulation") as RefCounted
+	if ClassDB.class_exists("ArmyQueries"):
+		_native_queries = ClassDB.instantiate("ArmyQueries") as RefCounted
+
 var target_grid := preload("res://battlefield/army/target_query_grid.gd").new()
 var candidate_checks := 0
 var query_count := 0
@@ -29,16 +158,28 @@ var pursue_lone_player := false
 var _targets: Array[Array] = [[], []]
 var _fallback_player := CombatTarget.new()
 var _frontline := PackedInt32Array([0, 0])
+var use_role_index := false
+var _escort_targets: Array[Array] = [[],[]]
+var _guard_targets: Array[Array] = [[],[]]
+
 
 func prepare(battle: BattalionBattle, player: Vector2, player_hp: float) -> void:
 	active = true
 	for targets in _targets:
 		targets.clear()
 	_frontline.fill(0)
+	for team in 2:
+		_escort_targets[team].clear()
+		_guard_targets[team].clear()
 	for order in battle.squads:
 		for unit in order.soldiers:
 			if unit.can_be_targeted_by(1 - unit.team):
 				_targets[unit.team].append(unit)
+				if use_role_index:
+					if unit.field_role in [BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.KNIGHT]:
+						_escort_targets[unit.team].append(unit)
+					if _ranged(unit) or unit.field_role == BattalionBattle.Role.CLERIC:
+						_guard_targets[unit.team].append(unit)
 				if unit.field_role == BattalionBattle.Role.SHIELD and not unit.pursuit_assigned:
 					_frontline[unit.team] += 1
 	var pursue := player_hp > 0.0 and _targets[0].is_empty()
@@ -58,10 +199,97 @@ func prepare(battle: BattalionBattle, player: Vector2, player_hp: float) -> void
 		_targets[battle.boss_target.team].append(battle.boss_target)
 	if battle.spells != null and battle.spells.hp > 0.0:
 		_targets[0].append(battle.spells.golem_target)
+	if use_native_army and _army != null:
+		_sync_native_army(battle)
 	if use_target_grid and maxi(_targets[0].size(),_targets[1].size()) >= 24:
 		target_grid.rebuild(_targets)
 	else:
 		target_grid.clear()
+
+# One native copy per physics tick, not one packed allocation per target query.
+func _sync_native_army(battle: BattalionBattle) -> void:
+	var count := _targets[0].size()+_targets[1].size()
+	_army_objects.resize(count)
+	_army_keys.resize(count)
+	_army_points.resize(count)
+	_army_motions.resize(count)
+	_army_state.resize(count)
+	_army_roles.resize(count)
+	_army_radii.resize(count)
+	var slot := 0
+	_melee_sources[0] = []
+	_melee_sources[1] = []
+	var player := battle.player_target if battle.player_target != null else _fallback_player
+	var golem := battle.spells.golem_target if battle.spells != null else null
+	for team in 2:
+		for target: CombatTarget in _targets[team]:
+			var unit := target as BattalionBattle.Soldier
+			var flags := int(target == player) | (2 if target == golem else 0)
+			_army_objects[slot] = target
+			_army_keys[slot] = target.get_instance_id()
+			_army_points[slot] = target.position
+			_army_motions[slot] = unit.velocity if unit != null else Vector2.ZERO
+			_army_state[slot] = Vector4(target.hp,target.max_hp,team,flags)
+			_army_roles[slot] = unit.field_role if unit != null else -1
+			_army_radii[slot] = target.hit_radius
+			slot += 1
+	_army.sync(_army_keys,_army_points,_army_motions,_army_state,_army_roles,_army_radii)
+
+func sync_moved(target: CombatTarget) -> void:
+	if use_target_grid:
+		target_grid.moved(target)
+	if use_native_army and _army != null:
+		_army.move(target.get_instance_id(),target.position)
+
+func native_melee_separation(unit: BattalionBattle.Soldier, allies: Array, spacing: float) -> Vector2:
+	if not use_native_army or _army == null:
+		return Vector2.INF
+	var ids := PackedInt64Array()
+	for ally: BattalionBattle.Soldier in allies:
+		if ally == unit or ally.hp <= 0.0 or ally.deployment_pending:
+			continue
+		if not ally.active:
+			return Vector2.INF
+		ids.append(ally.get_instance_id())
+	return _army.melee_separation(unit.position,spacing,ids)
+
+func native_melee_target(unit: BattalionBattle.Soldier, enemies: Array[CombatTarget]) -> CombatTarget:
+	if not use_native_army or _army == null or enemies.is_empty():
+		return null
+	var team := 1-unit.team
+	if not is_same(_melee_sources[team],enemies):
+		_melee_sources[team] = enemies
+		var ids := PackedInt64Array()
+		for enemy in enemies:
+			ids.append(enemy.get_instance_id())
+		_melee_ids[team] = ids
+	var choice: int = _army.melee_target(unit.position,_melee_ids[team])
+	return enemies[choice] if choice >= 0 and choice < enemies.size() else null
+
+func _score_native_army(battle: BattalionBattle, unit: BattalionBattle.Soldier, player: CombatTarget, ranged: bool, reach: float) -> Array:
+	var taunting := battle.spells != null and battle.spells.taunts(unit.position)
+	var ranks: PackedFloat64Array = _army.rank_targets(1-unit.team,unit.position,ranged,reach,taunting)
+	var best: CombatTarget
+	var best_score := INF
+	var best_index := 2147483647
+	var reach_sq := reach*reach
+	query_count += 1
+	for row in range(0,ranks.size(),3):
+		var index := int(ranks[row])
+		var score := ranks[row+1]
+		if score > best_score:
+			break
+		var target := _army_objects[index]
+		candidate_checks += 1
+		if not target.can_be_targeted_by(unit.team):
+			continue
+		if ranged and ranks[row+2] < reach_sq and battle.cover != null and battle.cover.firing_obstacle(unit.position,target.position) >= 0:
+			score += reach_sq
+		if score < best_score or (score == best_score and index < best_index):
+			best = target
+			best_score = score
+			best_index = index
+	return [best,best_score]
 
 func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: BattalionBattle.Soldier,
 		delta: float, bullets: BulletField) -> void:
@@ -100,8 +328,12 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 	var goal := unit.personal_goal if unit.personal_goal != Vector2.INF else unit.position
 	var charge := battle.boss_target != null and unit.team == 0 and battle.boss_target.charge_threatens(unit.position)
 	var escaping := battle.clock < unit.close_escape_until
+	var local_hazard := Vector2.INF
+	var local_hazard_checked := false
 	if unit.field_role == BattalionBattle.Role.CLERIC:
 		var hazard := battle.rear_safety.threat(battle, unit.team, unit.position, unit.position)
+		local_hazard = hazard
+		local_hazard_checked = true
 		if unit.undead:
 			goal = battle.grave_priests.advance_member(battle, unit, goal, hazard != Vector2.INF or charge)
 		else:
@@ -126,8 +358,12 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		if unit.position.distance_squared_to(target.position) <= _reach(unit) ** 2:
 			if obstruction == OBSTRUCTION_UNCHECKED:
 				obstruction = battle.cover.firing_obstacle(unit.position, target.position)
-			if obstruction < 0 and battle.rear_safety.threat(battle, unit.team, unit.position, unit.position) == Vector2.INF:
-				goal = unit.position
+			if obstruction < 0:
+				if not local_hazard_checked:
+					local_hazard = battle.rear_safety.threat(battle,unit.team,unit.position,unit.position)
+					local_hazard_checked = true
+				if local_hazard == Vector2.INF:
+					goal = unit.position
 	if battle.boss_army_combat and unit.team == 0 and battle.boss_target != null:
 		var hazard_goal: Vector2 = battle.boss_target.pattern_field.escape_goal(unit.position,unit.hit_radius,battle.clock)
 		if hazard_goal.is_finite():
@@ -152,9 +388,14 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		speed *= RETREAT_FIRE_SPEED_FACTOR
 	var separation := Vector2.ZERO if escaping or charge or retreat_fire or unit.grave_cast_at < INF else unit.push * 2.5
 	var waypoint := battle.navigation_target(unit, goal)
-	if not escaping and not charge and (ranged or unit.field_role == BattalionBattle.Role.CLERIC) and battle.rear_safety.threat(battle, unit.team, unit.position, waypoint, false, true) != Vector2.INF:
-		waypoint = unit.position
-		separation = Vector2.ZERO
+	if not escaping and not charge and (ranged or unit.field_role == BattalionBattle.Role.CLERIC):
+		# No threat of any kind on a point implies no imminent threat there.
+		var known_clear := use_local_query_reuse and ranged and local_hazard_checked and local_hazard == Vector2.INF and waypoint == unit.position
+		if known_clear:
+			local_queries_skipped += 1
+		if not known_clear and battle.rear_safety.threat(battle, unit.team, unit.position, waypoint, false, true) != Vector2.INF:
+			waypoint = unit.position
+			separation = Vector2.ZERO
 	if ranged and goal.is_equal_approx(unit.position) and target != null and not escaping and not charge:
 		if obstruction == OBSTRUCTION_UNCHECKED:
 			obstruction = battle.cover.firing_obstacle(unit.position, target.position)
@@ -204,6 +445,14 @@ static func update_ranged_facing(unit: BattalionBattle.Soldier, target: CombatTa
 		unit.ranged_facing = Vector2.from_angle(sector_angle)
 
 func _choose_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> CombatTarget:
+	if battle.performance == null or not battle.performance.campaign_detail:
+		return _choose_target_impl(battle,unit)
+	var started: int = battle.performance.stamp()
+	var target := _choose_target_impl(battle,unit)
+	battle.performance.record("campaign_target_search",started)
+	return target
+
+func _choose_target_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> CombatTarget:
 	var player := battle.player_target if battle.player_target != null else _fallback_player
 	if pursue_lone_player and player.can_be_targeted_by(unit.team):
 		if battle.spells != null and battle.spells.taunts(unit.position):
@@ -213,7 +462,18 @@ func _choose_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> C
 		return player
 	var ranged := _ranged(unit)
 	var reach := _reach(unit)
+	if use_native_army and _army != null and _army.size() == _army_objects.size() and not _army_objects.is_empty():
+		return _score_native_army(battle,unit,player,ranged,reach)[0]
 	var candidates: Array = _targets[1-unit.team]
+	if battle.native_world.enabled:
+		var phase_target: CombatTarget = battle.native_world.candidate(unit,false)
+		if phase_target != null:
+			if battle.native_world.shadow:
+				var reference := _score_targets(battle,unit,player,ranged,reach,candidates)
+				battle.native_world.verify(phase_target,reference[0])
+				return reference[0]
+			query_count += 1
+			return phase_target
 	if use_target_grid and candidates.size() >= 24:
 		var radius := maxf(240.0,reach)
 		var local := target_grid.within(1-unit.team,unit.position,radius)
@@ -228,6 +488,8 @@ func _score_targets(battle: BattalionBattle, unit: BattalionBattle.Soldier, play
 	var best_score := INF
 	query_count += 1
 	candidate_checks += candidates.size()
+	if use_native_scores and _native_queries != null and candidates.size() >= 8:
+		return _score_targets_native(battle,unit,player,ranged,reach,candidates)
 	for enemy: CombatTarget in candidates:
 		if not enemy.can_be_targeted_by(unit.team):
 			continue
@@ -246,6 +508,36 @@ func _score_targets(battle: BattalionBattle, unit: BattalionBattle.Soldier, play
 			score += reach ** 2
 		if ranged and gap > reach ** 2:
 			score += reach ** 2
+		if score < best_score:
+			best = enemy
+			best_score = score
+	return [best,best_score]
+
+# Preserve original candidate order and exact live obstruction rules.
+func _score_targets_native(battle: BattalionBattle, unit: BattalionBattle.Soldier, player: CombatTarget, ranged: bool, reach: float, candidates: Array) -> Array:
+	_score_points.resize(candidates.size())
+	_score_flags.resize(candidates.size())
+	var taunting := battle.spells != null and battle.spells.taunts(unit.position)
+	for index in candidates.size():
+		var enemy: CombatTarget = candidates[index]
+		_score_points[index] = enemy.position
+		var flags := 0 if enemy.can_be_targeted_by(unit.team) else 4
+		if enemy == player:
+			flags |= 1
+		if taunting and enemy == battle.spells.golem_target:
+			flags |= 2
+		_score_flags[index] = flags
+	var scores: PackedFloat64Array = _native_queries.target_scores(unit.position,_score_points,_score_flags,ranged,reach)
+	var best: CombatTarget
+	var best_score := INF
+	var reach_sq := reach*reach
+	for index in candidates.size():
+		var score := scores[index*2]
+		if score < 0.0 or score >= best_score:
+			continue
+		var enemy: CombatTarget = candidates[index]
+		if ranged and scores[index*2+1] < reach_sq and battle.cover != null and battle.cover.firing_obstacle(unit.position,enemy.position) >= 0:
+			score += reach_sq
 		if score < best_score:
 			best = enemy
 			best_score = score
@@ -306,7 +598,7 @@ func _guard_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, forward
 		return unit.position + forward * clampf(gap - 200.0, -100.0, 105.0)
 	var protected_unit: BattalionBattle.Soldier
 	var nearest := SUPPORT_REACH ** 2
-	var candidates: Array = target_grid.within(unit.team,unit.position,SUPPORT_REACH) if use_target_grid and _targets[unit.team].size() >= 24 else _targets[unit.team]
+	var candidates: Array = target_grid.within(unit.team,unit.position,SUPPORT_REACH) if use_target_grid and _targets[unit.team].size() >= 24 else (_guard_targets[unit.team] if use_role_index else _targets[unit.team])
 	for ally in candidates:
 		if not ally is BattalionBattle.Soldier or not (_ranged(ally) or ally.field_role == BattalionBattle.Role.CLERIC):
 			continue
@@ -344,7 +636,8 @@ func _exposed_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, hazar
 func _cleric_escort(unit: BattalionBattle.Soldier, threat: Vector2) -> Vector2:
 	var escort: BattalionBattle.Soldier
 	var closest := INF
-	for ally in _targets[unit.team]:
+	var candidates: Array = _escort_targets[unit.team] if use_role_index else _targets[unit.team]
+	for ally in candidates:
 		if not ally is BattalionBattle.Soldier or ally.field_role not in [BattalionBattle.Role.SHIELD, BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE, BattalionBattle.Role.KNIGHT]:
 			continue
 		if ally.hp <= 0.0 or not ally.active:

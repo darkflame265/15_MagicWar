@@ -90,7 +90,14 @@ var occupied := {}
 var solid_footprints: Array[PackedVector2Array] = []
 var _solid_bounds: Array[Rect2] = []
 var _solid_edges := {}
-var use_shot_cache := true
+var use_shot_cache := false
+var use_native_screened := false
+var use_empty_navigation := false
+var campaign_fast_geometry := false
+var _navigation_scope := false
+var _navigation_wall_count := -1
+var _navigation_walls: Array[BarrierSystem.Wall] = []
+var _closed_footprints: Array[PackedVector2Array] = []
 var _shot_cache := {}
 var _shot_cache_clock := -INF
 var _shot_cache_walls := PackedVector2Array()
@@ -109,6 +116,10 @@ func add_footprint(polygon: PackedVector2Array, background := false) -> void:
 	_route_graphs.clear()
 	_flank_graph = null
 	solid_footprints.append(polygon)
+	var closed := polygon.duplicate()
+	closed.append(polygon[0])
+	_closed_footprints.append(closed)
+	_navigation_scope = false
 	var bounds := Rect2(polygon[0], Vector2.ZERO)
 	for vertex in polygon:
 		bounds = bounds.expand(vertex)
@@ -156,6 +167,8 @@ static func footprint_outside(point: Vector2, polygon: PackedVector2Array, clear
 
 # Subdivide only actual movement, never navigation goal selection or blink landing.
 func constrain_step(previous: Vector2, proposed: Vector2, clearance: float) -> Vector2:
+	if use_empty_navigation and ruins.is_empty() and solid_footprints.is_empty():
+		return proposed
 	if solid_footprints.is_empty():
 		return outside_ruins(proposed, previous, clearance)
 	var count := maxi(1, ceili(previous.distance_to(proposed) / maxf(3.0, clearance * 0.45)))
@@ -222,10 +235,18 @@ func _init(system: BarrierSystem, small_field: bool, map_b := false, opening := 
 
 # Every candidate is judged against the same faces used by the projectile simulation.
 func screened(source: Vector2, point: Vector2, team: int) -> bool:
+	var sweep := Rect2(source,Vector2.ZERO).expand(point).grow(SHOT_CLEARANCE+0.1)
 	for wall in barriers.walls:
 		if wall.team != team and not wall.terrain:
 			continue
 		if wall.hp <= 0 or wall.deploy_at > barriers.clock or wall.expires_at <= barriers.clock:
+			continue
+		if campaign_fast_geometry and wall.terrain and not sweep.intersects(wall.terrain_bounds,true):
+			continue
+		if use_native_screened and wall.points.size() > 2:
+			# One native call for the whole live wall instead of one per segment.
+			if BulletSimulation.polyline_contact(source,point,wall.points,SHOT_CLEARANCE) < INF:
+				return true
 			continue
 		for i in range(1, wall.points.size()):
 			if BulletSimulation.screen_contact(source, point, wall.points[i - 1], wall.points[i], SHOT_CLEARANCE) < INF:
@@ -254,6 +275,13 @@ func clip_weapon(from: Vector2, to: Vector2, radius: float) -> Vector2:
 # Cache only exact endpoint pairs; snapshot all obstacle endpoints before use.
 # Changed terrain (including opening gates) invalidates the cache immediately.
 func begin_shot_queries(clock: float) -> void:
+	_navigation_scope = campaign_fast_geometry
+	if _navigation_scope:
+		_navigation_walls.clear()
+		for wall in ruins:
+			if not _solid_edges.has(wall):
+				_navigation_walls.append(wall)
+		_navigation_wall_count = ruins.size()
 	_shot_cache.clear()
 	_shot_cache_clock = clock
 	_shot_cache_walls.clear()
@@ -264,6 +292,7 @@ func begin_shot_queries(clock: float) -> void:
 		_shot_cache_walls.append(wall.points[1])
 
 func end_shot_queries() -> void:
+	_navigation_scope = false
 	_shot_cache_clock = -INF
 	_shot_cache.clear()
 
@@ -329,7 +358,10 @@ func cover_point(slot: int, threat: Vector2, peek: bool) -> Vector2:
 	return end - outward * 18.0 + away * 26.0
 
 func walk_target(point: Vector2, goal: Vector2, avoid := Vector2.INF) -> Vector2:
+	var sweep := Rect2(point,Vector2.ZERO).expand(goal).grow(BODY_CLEARANCE+0.1)
 	for wall in ruins:
+		if campaign_fast_geometry and wall.terrain and not sweep.intersects(wall.terrain_bounds,true):
+			continue
 		var a := wall.points[0]
 		var b := wall.points[1]
 		if BulletSimulation.screen_contact(point, goal, a, b, BODY_CLEARANCE - 1.0) == INF:
@@ -360,6 +392,13 @@ func travel_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, a
 
 func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, clearance: float, area: Rect2, incremental := false) -> Vector2:
 	var destination := goal.clamp(area.position + Vector2.ONE, area.end - Vector2.ONE)
+	if use_empty_navigation and ruins.is_empty() and solid_footprints.is_empty() and area.has_point(destination):
+		travel.destination = destination
+		travel.checked_at = clock
+		travel.path.clear()
+		travel.search = null
+		travel.progress_at = -INF
+		return travel.record_step(destination,RouteState.DIRECT)
 	destination = outside_ruins(destination, origin, clearance + 3.0)
 	var sweep_radius := clearance - 0.2
 	travel.destination = destination
@@ -476,17 +515,23 @@ func clear_travel(from: Vector2, to: Vector2, clearance: float, graph: RouteGrap
 		var polygon := solid_footprints[i]
 		if (_solid_bounds[i].has_point(from) and Geometry2D.is_point_in_polygon(from, polygon)) or (_solid_bounds[i].has_point(to) and Geometry2D.is_point_in_polygon(to, polygon)):
 			return false
-		for edge in polygon.size():
-			if BulletSimulation.screen_contact(from, to, polygon[edge], polygon[(edge + 1) % polygon.size()], clearance) < INF:
+		if campaign_fast_geometry and _closed_footprints.size() == solid_footprints.size():
+			if BulletSimulation.polyline_contact(from,to,_closed_footprints[i],clearance) < INF:
 				return false
+		else:
+			for edge in polygon.size():
+				if BulletSimulation.screen_contact(from, to, polygon[edge], polygon[(edge + 1) % polygon.size()], clearance) < INF:
+					return false
 	if graph != null and graph.has_terrain_snapshot:
 		var edges := graph.terrain_edges
 		for index in range(0, edges.size(), 2):
 			if BulletSimulation.screen_contact(from, to, edges[index], edges[index + 1], clearance) < INF:
 				return false
 		return true
-	for wall in ruins:
-		if _solid_edges.has(wall) or (wall.terrain and not sweep.intersects(wall.terrain_bounds, true)):
+	var scoped := _navigation_scope and _navigation_wall_count == ruins.size()
+	var walls := _navigation_walls if scoped else ruins
+	for wall in walls:
+		if (not scoped and _solid_edges.has(wall)) or (wall.terrain and not sweep.intersects(wall.terrain_bounds, true)):
 			continue
 		if BulletSimulation.screen_contact(from, to, wall.points[0], wall.points[1], clearance) < INF:
 			return false
@@ -691,8 +736,10 @@ func outside_ruins(point: Vector2, previous: Vector2, clearance := BODY_CLEARANC
 		for i in range(0, graph.terrain_edges.size(), 2):
 			point = _push_outside_edge(point, previous, graph.terrain_edges[i], graph.terrain_edges[i + 1], clearance)
 	else:
-		for wall in ruins:
-			if not _solid_edges.has(wall):
+		var scoped := _navigation_scope and _navigation_wall_count == ruins.size()
+		var walls := _navigation_walls if scoped else ruins
+		for wall in walls:
+			if scoped or not _solid_edges.has(wall):
 				point = _push_outside_edge(point, previous, wall.points[0], wall.points[1], clearance)
 	for i in 3:
 		var before := point

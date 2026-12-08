@@ -1,0 +1,284 @@
+#pragma once
+#include "projectile_contact_kernel.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <vector>
+#include <array>
+#include <unordered_map>
+#include <cstring>
+
+// Engine 5 experimental open-field fixture, NOT a parity port of campaign
+// tactics. Pure C++ ownership, stable IDs and deterministic sequential ticks.
+// No Godot objects, callbacks, clocks or rendering calls in this module.
+namespace IndependentBattle {
+constexpr float INF=std::numeric_limits<float>::infinity();
+constexpr float DT=1.f/60.f;
+struct Vec {
+ float x=0,y=0;
+ Vec operator+(Vec b)const{return {x+b.x,y+b.y};}
+ Vec operator-(Vec b)const{return {x-b.x,y-b.y};}
+ Vec operator*(float s)const{return {x*s,y*s};}
+ Vec operator/(float s)const{return {x/s,y/s};}
+ Vec orthogonal()const{return {y,-x};}
+ float dot(Vec b)const{return x*b.x+y*b.y;}
+ float length_squared()const{return dot(*this);}
+ float length()const{return std::sqrt(length_squared());}
+ Vec normalized()const{float l=length();return l>0?*this*(1/l):Vec{};}
+ Vec limit(float m)const{float l=length();return l>m?*this*(m/l):*this;}
+};
+enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Skeleton=6 };
+enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7 };
+enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4 };
+struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius; };
+struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};};
+struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;};
+struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source; };
+struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;};
+struct Snapshot {
+ uint64_t tick=0,hash=0;float clock=0;int allies=0,enemies=0;
+ std::vector<Pose> units;std::vector<Bullet> bullets;std::vector<Event> events;
+ std::array<uint64_t,8> event_counts{};uint64_t checks=0;
+};
+struct Store {
+ std::vector<int64_t> id;std::vector<int> team,role,squad,formation,target,patient;
+ std::vector<uint8_t> undead,active,guarded;
+ std::vector<Vec> position,previous,velocity,facing,home,goal,aim,hit_direction;
+ std::vector<float> hp,max_hp,radius,swing,strike,ready,plan,fire,flash,heal,ward,ward_ready,rise,hit;
+ std::unordered_map<int64_t,int> index;
+ size_t size()const{return id.size();}
+ void add(const UnitInit&u){
+  index[u.id]=int(size());id.push_back(u.id);team.push_back(u.team);role.push_back(u.role);squad.push_back(u.squad);formation.push_back(u.formation);target.push_back(-1);patient.push_back(-1);
+  undead.push_back(u.undead);active.push_back(1);guarded.push_back(0);
+  position.push_back(u.position);previous.push_back(u.position);velocity.push_back({});facing.push_back(u.facing);home.push_back(u.position);goal.push_back(u.position);aim.push_back({});hit_direction.push_back({});
+  hp.push_back(u.hp);max_hp.push_back(u.hp);radius.push_back(u.radius);
+  swing.push_back(-INF);strike.push_back(-INF);ready.push_back(0);plan.push_back(float(size()%13)*.015f);fire.push_back(-INF);flash.push_back(-INF);heal.push_back(-INF);ward.push_back(-INF);ward_ready.push_back(0);rise.push_back(-INF);hit.push_back(-INF);
+ }
+};
+class Core {
+ Store u;
+ Vec low{},high{};
+ uint64_t tick_=0,checks=0;
+ float clock=0;bool replenish=false;
+ std::vector<Bullet> bullets;
+ std::vector<Event> events;
+ std::array<uint64_t,8> event_counts{};
+ std::array<std::vector<int>,2> teams;
+ bool alive(int i)const{return i>=0&&size_t(i)<u.size()&&u.hp[i]>0&&u.active[i];}
+ void event(EventKind kind,int64_t source,int i,float value,Vec point){
+  ++event_counts[kind];events.push_back({tick_,kind,source,u.id[i],value,point});
+ }
+ void reset_actions(int i){
+  u.swing[i]=u.strike[i]=u.fire[i]=u.flash[i]=u.heal[i]=u.ward[i]=-INF;
+  u.target[i]=u.patient[i]=-1;u.ready[i]=clock;u.plan[i]=clock;u.velocity[i]={};
+ }
+ void restore(int i,bool raised){
+  u.hp[i]=u.max_hp[i];u.active[i]=!raised;u.rise[i]=raised?clock+.4f:-INF;reset_actions(i);
+  if(!raised)u.position[i]=u.previous[i]=u.home[i];
+  event(raised?Revive:Replenish,0,i,u.hp[i],u.position[i]);
+ }
+ void damage(int i,float value,Vec direction,int64_t source){
+  if(!alive(i)||value<=0||!std::isfinite(value))return;
+  const bool guarded=u.role[i]==Shield&&u.facing[i].dot(direction*(-1))>.58f;
+  float amount=std::round(value);if(amount<=0)return;
+  if(guarded&&amount>0)amount=std::max(1.f,std::round(amount*(1.f-.82f)));
+  const float lost=std::min(u.hp[i],amount);
+  u.hp[i]=std::max(0.f,u.hp[i]-amount);u.guarded[i]=guarded;u.hit[i]=clock;u.hit_direction[i]=direction;
+  event(Damage,source,i,lost,u.position[i]);
+  if(u.hp[i]<=0){u.active[i]=0;reset_actions(i);event(Death,source,i,0,u.position[i]);}
+ }
+ void heal(int i,float amount,int64_t source){
+  if(!alive(i)||amount<=0||!std::isfinite(amount))return;
+  float before=u.hp[i];u.hp[i]=std::min(u.max_hp[i],before+amount);
+  if(u.hp[i]>before)event(Heal,source,i,u.hp[i]-before,u.position[i]);
+ }
+ int nearest(int i,bool allies,bool injured=false,bool dead=false){
+  float best=INF;int chosen=-1;
+  for(int j:teams[allies?u.team[i]:1-u.team[i]]){
+   if(j==i||(!dead&&!alive(j))||(dead&&u.hp[j]>0)||(injured&&u.hp[j]>=u.max_hp[j]))continue;
+   ++checks;
+   float score=(u.position[j]-u.position[i]).length();
+   if(!allies&&u.role[i]==Skeleton)score-=u.radius[j];
+   if(score<best){best=score;chosen=j;}
+  }
+  return chosen;
+ }
+ Vec separation(int i){
+  Vec push{};
+  for(int j:teams[u.team[i]]){
+   if(i==j||!alive(j)||u.squad[i]!=u.squad[j])continue;
+   Vec offset=u.position[i]-u.position[j];float sq=offset.length_squared();
+   if(sq>0&&sq<34*34){float gap=std::sqrt(sq);push=push+offset*((34-gap)*5/gap);}
+  }
+  return push.limit(62);
+ }
+ void move(int i,Vec goal,float speed,Vec push={}){
+  Vec off=goal-u.position[i];Vec desired=off.normalized()*(speed*std::clamp(off.length()/21.f,0.f,1.f))+push;
+  desired=desired.limit(speed+25);u.velocity[i]=u.velocity[i]+(desired-u.velocity[i]).limit(1150*DT);
+  Vec p=u.position[i]+u.velocity[i]*DT;
+  Vec clamped{std::clamp(p.x,low.x+24,high.x-24),std::clamp(p.y,low.y+24,high.y-24)};
+  Vec normal=(clamped-p).normalized();u.velocity[i]=u.velocity[i]-normal*std::min(0.f,u.velocity[i].dot(normal));u.position[i]=clamped;
+ }
+ void shoot(int i,int j){
+  const bool mage=u.role[i]==Mage;Vec dir=(u.position[j]-u.position[i]).normalized();
+  if(dir.length_squared()==0)return;
+  Vec origin=u.position[i]+dir*std::min(mage?29.f:20.f,(u.position[j]-u.position[i]).length()*.5f);
+  bullets.push_back({origin,origin,dir*(mage?565.f:710.f),mage?2.f:1.f,mage?1.6f:1.15f,u.team[i],u.role[i],u.id[i]});
+  u.flash[i]=clock+.12f;u.ready[i]=clock+(mage?2.4f:1.35f);event(Shot,u.id[i],j,0,origin);
+ }
+ void step_unit(int i){
+  if(!alive(i))return;
+  u.previous[i]=u.position[i];
+  if(clock>=u.plan[i]||!alive(u.target[i])){
+   u.target[i]=nearest(i,false);u.plan[i]=clock+.2f+float(i%8)*.002f;
+  }
+  int j=u.target[i];
+  const bool target=alive(j);
+  Vec aim=target?(u.position[j]-u.position[i]).normalized():u.facing[i];
+  float gap=target?(u.position[j]-u.position[i]).length():INF;
+  if(u.role[i]==Skeleton){
+   if(u.swing[i]!=-INF){
+    if(clock>=u.swing[i]){
+     if(target&&gap<=u.radius[i]+u.radius[j]+8&&u.facing[i].dot(aim)>=.72f)damage(j,2,aim,u.id[i]);
+     u.swing[i]=-INF;u.strike[i]=clock+.18f;
+    }u.velocity[i]={};return;
+   }
+   if(clock<u.strike[i])return;
+   if(!target){u.velocity[i]={};return;}
+   float reach=u.radius[i]+u.radius[j]+8;
+   if(gap<=reach){u.velocity[i]={};u.facing[i]=aim;if(clock>=u.ready[i]){u.swing[i]=clock+.23f;u.ready[i]=clock+1.25f;}return;}
+   move(i,u.position[j]-aim*(reach-3),150,separation(i));
+   if(u.velocity[i].length_squared()>900)u.facing[i]=u.velocity[i].normalized();return;
+  }
+  if(u.role[i]==Shield){
+   // Guard is an escort, not an invented melee attacker.
+   if(target)u.facing[i]=aim;
+   int escort=-1;float best=360*360;
+   for(int k:teams[u.team[i]])if(alive(k)&&(u.role[k]==Archer||u.role[k]==Mage||u.role[k]==Cleric)){
+    Vec d=u.position[k]-u.position[i];float s=d.length_squared();if(d.dot(aim)<=0&&s<best){best=s;escort=k;}
+   }
+   Vec goal=target?u.position[i]+aim*std::clamp(gap-155.f,-75.f,105.f):u.home[i];
+   if(escort>=0&&target&&gap<155)goal=u.position[escort]+aim*100;
+   move(i,goal,145,separation(i));return;
+  }
+  if(u.role[i]==Cleric){
+   if(!u.undead[i]){
+    if(!alive(u.patient[i])||u.hp[u.patient[i]]>=u.max_hp[u.patient[i]]){u.patient[i]=nearest(i,true,true);u.heal[i]=-INF;}
+    int k=u.patient[i];
+    if(alive(k)){
+     Vec d=u.position[k]-u.position[i];float len=d.length();
+     if(len<=405&&clock>=u.ready[i]){
+      if(u.heal[i]==-INF)u.heal[i]=clock+.6f;
+      if(clock>=u.heal[i]){heal(k,3.6f*DT,u.id[i]);if(u.hp[k]>=u.max_hp[k]){u.heal[i]=-INF;u.ready[i]=clock+3;}}
+      u.facing[i]=d.normalized();
+     }
+     move(i,len>320?u.position[k]-d.normalized()*275:u.position[i],175,separation(i));return;
+    }
+   }else{
+    int k=u.patient[i];
+    if(k<0||u.hp[k]>0){u.patient[i]=nearest(i,true,false,true);u.heal[i]=-INF;}
+    k=u.patient[i];
+    if(k>=0){
+     Vec d=u.position[k]-u.position[i];float len=d.length();
+     if(len<=405&&clock>=u.ready[i]){
+      if(u.heal[i]==-INF)u.heal[i]=clock+.6f;
+      u.velocity[i]={};u.facing[i]=d.normalized();
+      if(clock>=u.heal[i]){restore(k,true);u.heal[i]=-INF;u.ready[i]=clock+6;u.patient[i]=-1;}return;
+     }
+     move(i,u.position[k]-d.normalized()*320,175,separation(i));return;
+    }
+   }
+   move(i,target?u.position[j]-aim*580:u.home[i],145,separation(i));return;
+  }
+  if(!target){u.fire[i]=-INF;move(i,u.position[i],145);return;}
+  u.facing[i]=aim;u.aim[i]=u.position[j];
+  if(u.role[i]==Mage&&clock>=u.ward_ready[i]){
+   // Diagnostic approximation: reactive local ward, not the existing
+   // multi-trajectory victim/candidate planner.
+   for(const auto&b:bullets)if(b.team!=u.team[i]&&(b.position-u.position[i]).length_squared()<180*180&&b.velocity.dot(u.position[i]-b.position)>0){
+    u.ward[i]=clock+.65f;u.ward_ready[i]=clock+3.f;u.fire[i]=-INF;event(Ward,u.id[i],i,0,u.position[i]);break;
+   }
+  }
+  if(clock<u.ward[i]){u.velocity[i]={};return;}
+  if(gap<=690){
+   move(i,u.position[i],145);
+   if(clock>=u.ready[i]){
+    if(u.fire[i]==-INF)u.fire[i]=clock+(u.role[i]==Mage?.60f:.32f);
+    if(clock>=u.fire[i]){shoot(i,j);u.fire[i]=-INF;}
+   }
+  }else{u.fire[i]=-INF;move(i,u.position[i]+aim*std::min(105.f,gap-690*.66f),145,separation(i));}
+ }
+ void step_bullets(){
+  size_t out=0;
+  for(auto b:bullets){
+   b.previous=b.position;Vec travel=b.velocity*DT;float best=INF;int hit=-1;bool ward=false;
+   for(int j:teams[1-b.team])if(alive(j)){
+    ++checks;
+    bool blocked=u.role[j]==Mage&&clock<u.ward[j];
+    const float radius=blocked?85.f:u.radius[j]+ProjectileContact::bullet_radius;
+    float t=ProjectileContact::circle(b.position,travel,u.position[j],radius);
+    if(u.role[j]==Shield){
+     t=std::min(t,ProjectileContact::shield(b.position,b.position+travel,u.position[j],u.facing[j]));
+    }
+    if(t<best){best=t;hit=j;ward=blocked;}
+   }
+   if(hit>=0){if(!ward)damage(hit,b.damage,b.velocity.normalized(),b.source);continue;}
+   b.position=b.position+travel;b.life-=DT;
+   if(b.life>0&&b.position.x>=low.x-120&&b.position.x<=high.x+120&&b.position.y>=low.y-120&&b.position.y<=high.y+120)bullets[out++]=b;
+  }bullets.resize(out);
+ }
+public:
+ bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill){
+  if(units.empty()||!std::isfinite(lo.x)||!std::isfinite(lo.y)||!std::isfinite(hi.x)||!std::isfinite(hi.y)||hi.x-lo.x<=48||hi.y-lo.y<=48)return false;
+  Store next;
+  for(const auto&v:units){
+   if(v.id<=0||next.index.count(v.id)||v.team<0||v.team>1||!(v.role==0||v.role==1||v.role==2||v.role==3||v.role==6)||!std::isfinite(v.hp)||v.hp<=0||!std::isfinite(v.radius)||v.radius<=0||!std::isfinite(v.position.x)||!std::isfinite(v.position.y))return false;
+   next.add(v);
+  }
+  u=std::move(next);low=lo;high=hi;replenish=refill;tick_=0;clock=0;checks=0;bullets.clear();events.clear();event_counts={};teams={};
+  for(int i=0;i<int(u.size());++i)teams[u.team[i]].push_back(i);
+  return true;
+ }
+ void step(const std::vector<Command>&commands={}){
+  ++tick_;clock=float(tick_)/60.f;events.clear();
+  for(const auto&c:commands){
+   if(c.kind==PlayerShot){
+    const Vec direction=c.direction.normalized();
+    if(direction.length_squared()>0.f)
+     bullets.push_back({c.origin,c.origin,direction*710.f,c.amount,1.6f,0,Archer,0});
+    continue;
+   }
+   auto it=u.index.find(c.id);if(it==u.index.end())continue;int i=it->second;
+   if(c.kind==Hit)damage(i,c.amount,c.direction,0);
+   else if(c.kind==Restore)heal(i,c.amount,0);
+   else if(c.kind==Raise&&u.hp[i]<=0)restore(i,true);
+  }
+  for(int i=0;i<int(u.size());++i){
+   if(u.hp[i]<=0&&replenish)restore(i,false);
+   if(u.hp[i]>0&&!u.active[i]&&clock>=u.rise[i])u.active[i]=1;
+  }
+  for(int i=0;i<int(u.size());++i)step_unit(i);
+  step_bullets();
+ }
+ void snapshot_into(Snapshot&s)const{
+  s.tick=tick_;s.clock=clock;s.bullets=bullets;s.events=events;s.event_counts=event_counts;s.checks=checks;
+  s.allies=s.enemies=0;s.units.clear();s.units.reserve(u.size());uint64_t hash=1469598103934665603ull;
+  auto mix=[&](uint64_t v){hash^=v;hash*=1099511628211ull;};
+  auto mf=[&](float v){uint32_t n;std::memcpy(&n,&v,sizeof(n));mix(n);};
+  auto mv=[&](Vec v){mf(v.x);mf(v.y);};
+  mix(tick_);mix(replenish);mv(low);mv(high);mix(checks);
+  for(int i=0;i<int(u.size());++i){
+   s.units.push_back({u.id[i],u.team[i],u.role[i],u.squad[i],u.formation[i],bool(u.undead[i]),bool(u.active[i]),u.previous[i],u.position[i],u.velocity[i],u.facing[i],u.aim[i],u.hit_direction[i],u.hp[i],u.max_hp[i],u.swing[i],u.strike[i],u.fire[i],u.ready[i],u.flash[i],u.heal[i],u.ward[i],u.hit[i],bool(u.guarded[i])});
+   if(u.hp[i]>0)(u.team[i]==0?s.allies:s.enemies)++;
+   mix(u.id[i]);mix(u.team[i]);mix(u.role[i]);mix(u.squad[i]);mix(u.formation[i]);mix(u.undead[i]);mix(u.active[i]);mix(u.guarded[i]);mix(u.target[i]);mix(u.patient[i]);
+   mv(u.position[i]);mv(u.previous[i]);mv(u.velocity[i]);mv(u.facing[i]);mv(u.home[i]);mv(u.goal[i]);mv(u.aim[i]);mv(u.hit_direction[i]);
+   mf(u.hp[i]);mf(u.max_hp[i]);mf(u.radius[i]);mf(u.swing[i]);mf(u.strike[i]);mf(u.ready[i]);mf(u.plan[i]);mf(u.fire[i]);mf(u.flash[i]);mf(u.heal[i]);mf(u.ward[i]);mf(u.ward_ready[i]);mf(u.rise[i]);mf(u.hit[i]);
+  }
+  for(const auto&b:bullets){mix(b.source);mix(b.team);mix(b.role);mv(b.previous);mv(b.position);mv(b.velocity);mf(b.damage);mf(b.life);}
+  for(const auto&e:events){mix(e.tick);mix(e.kind);mix(e.source);mix(e.target);mf(e.value);mv(e.point);}
+  for(auto n:event_counts)mix(n);s.hash=hash;
+ }
+ Snapshot snapshot()const{Snapshot s;snapshot_into(s);return s;}
+};
+}

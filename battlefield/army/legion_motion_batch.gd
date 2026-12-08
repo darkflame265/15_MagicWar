@@ -41,6 +41,7 @@ func finish(battle: BattalionBattle, delta: float) -> void:
 		battle.move_unit_step(unit, delta)
 		if unit.velocity.length_squared() > 30.0 ** 2:
 			unit.skeleton.facing = unit.velocity.normalized()
+			unit.skeleton.mark_native_dirty()
 	_orders.clear()
 	_participants.clear()
 	_squad = null

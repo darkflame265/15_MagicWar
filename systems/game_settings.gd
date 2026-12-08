@@ -20,7 +20,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var explicit_benchmark := "--benchmark" in args
 	for arg in args:
-		if arg.begins_with("--combat-profile="):
+		if arg.begins_with("--combat-profile=") or arg.begins_with("--campaign-profile="):
 			explicit_benchmark = true
 	if not explicit_benchmark and DisplayServer.get_name() != "headless":
 		_apply(values)

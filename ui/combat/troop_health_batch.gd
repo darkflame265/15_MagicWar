@@ -4,6 +4,10 @@ var _pool: Array[MultiMesh] = []
 var _cursor := 0
 var _rects: Array[Rect2] = []
 var _colors: Array[Color] = []
+var _native := LegionSpriteBuffer.new()
+var _axes := PackedVector4Array()
+var _origins := PackedVector2Array()
+var _packed_colors := PackedColorArray()
 
 func _init() -> void:
 	_quad.size = Vector2.ONE
@@ -45,12 +49,17 @@ func flush(canvas: CanvasItem) -> void:
 	var mesh := _pool[_cursor]
 	_cursor += 1
 	if mesh.instance_count < _rects.size():
-		mesh.instance_count = maxi(32,_rects.size())
-	mesh.visible_instance_count = _rects.size()
+		mesh.instance_count = maxi(32,maxi(_rects.size(),mesh.instance_count*2))
+	_axes.resize(_rects.size())
+	_origins.resize(_rects.size())
+	_packed_colors.resize(_rects.size())
 	for i in _rects.size():
 		var box := _rects[i]
-		mesh.set_instance_transform_2d(i,Transform2D(0.0,box.size,0.0,box.get_center()))
-		mesh.set_instance_color(i,_colors[i])
+		_axes[i] = Vector4(box.size.x,0.0,0.0,box.size.y)
+		_origins[i] = box.get_center()
+		_packed_colors[i] = _colors[i]
+	mesh.buffer = _native.pack_live(_axes,_origins,_packed_colors,mesh.instance_count)
+	mesh.visible_instance_count = _rects.size()
 	canvas.draw_multimesh(mesh, null)
 	_rects.clear()
 	_colors.clear()

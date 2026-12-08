@@ -75,6 +75,31 @@ func _check_ward(battle: BattalionBattle) -> void:
 		_check(expected.victim == actual.victim and expected.victim_center == actual.victim_center
 			and expected.to == actual.to and expected.damage == actual.damage, "ward keeps exact interception result for ray %s" % index)
 
+	# Grouped predictions must match the previous per-warning native path,
+	# including warning order, spent rays, shield damage and moving targets.
+	planner.use_native_victims = true
+	var second := VolleyWarning.new(1,Vector2(-350,0),battle.clock+0.04,1.6)
+	second.add_ray(Vector2(-350,280),Vector2(800,0),7.0)
+	second.add_ray(Vector2(-350,0),Vector2(800,0),8.0)
+	second.add_ray(Vector2(-350,250),Vector2(800,30),9.0)
+	second.spent[1] = 1
+	var eligible: Array[VolleyWarning] = [warning,second]
+	var grid := planner._defender_grid(defenders)
+	var expected_group: Array[WardPlanner.Crossing] = []
+	for shot in eligible:
+		expected_group.append_array(planner._crossings(battle,shot,defenders,grid))
+	for workers in [1,2,4,6]:
+		planner.native_workers = workers
+		var grouped := planner._grouped_crossings(battle,eligible,defenders,grid)
+		var actual_group: Array = grouped[1]
+		var equal := bool(grouped[0]) and actual_group.size() == expected_group.size()
+		if equal:
+			for i in expected_group.size():
+				var a: WardPlanner.Crossing = actual_group[i]
+				var b: WardPlanner.Crossing = expected_group[i]
+				equal = equal and a.warning == b.warning and a.victim == b.victim and a.to.is_equal_approx(b.to) and a.victim_center.is_equal_approx(b.victim_center) and is_equal_approx(a.damage,b.damage) and is_equal_approx(a.duration,b.duration)
+		_check(equal,"grouped ward parity (%d workers)" % workers)
+
 func _check_terrain(cover: FormationCover) -> void:
 	cover.ruins.clear()
 	cover.ruins.append(cover.barriers.add_ruin(Vector2(-92, -40), Vector2(-92, 40)))

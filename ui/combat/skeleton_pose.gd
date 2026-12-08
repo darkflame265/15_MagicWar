@@ -19,11 +19,84 @@ enum Pose { IDLE, STEP, WINDUP, LEADING_CLAW, TRAILING_CLAW, RECOVER, RISE_HANDS
 static func draw_idle(canvas: CanvasItem, point: Vector2, facing: Vector2) -> void:
 	_draw_cell(canvas, facing, Pose.IDLE, point, 0.0, Vector2.ONE, Color.WHITE)
 
-static func draw(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, flash: float) -> void:
+static func draw(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, flash: float, batch: RefCounted = null) -> void:
 	var frame := live_frame(soldier,point,clock,flash)
+	if batch != null and frame[2] == Color.WHITE:
+		batch.add_sprite(canvas,ATLAS,BODY,frame[1],frame[0])
+		return
+	if batch != null:
+		batch.flush(canvas)
 	canvas.draw_set_transform_matrix(frame[0])
 	canvas.draw_texture_rect_region(ATLAS,BODY,frame[1],frame[2])
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+# Cache local pose separately from interpolated world position and hit tint.
+# This retains the original draw ordering and exact original texture sampling.
+static var _retained_hits := 0
+static var _retained_misses := 0
+static var _retained_mesh_draws := 0
+
+static func reset_retained_counters() -> void:
+	_retained_hits = 0
+	_retained_misses = 0
+	_retained_mesh_draws = 0
+
+static func retained_counters() -> Dictionary:
+	return {"pose_hits":_retained_hits,"pose_misses":_retained_misses,"mesh_draws":_retained_mesh_draws,"mesh_cells":_retained_meshes.size()}
+
+static func retained_frame(soldier: BattalionBattle.Soldier, clock: float) -> Array:
+	var brain := soldier.skeleton
+	var moving := soldier.velocity.length_squared() > 38.0 ** 2
+	if brain.render_packet.is_empty() or brain.render_clock != clock or brain.render_facing != brain.facing \
+			or brain.render_moving != moving or brain.render_swing != brain.swing_at \
+			or brain.render_strike != brain.strike_until or brain.render_formation != soldier.formation_index:
+		_retained_misses += 1
+		brain.render_packet = live_frame(soldier,Vector2.ZERO,clock,0.0)
+		brain.render_clock = clock
+		brain.render_facing = brain.facing
+		brain.render_moving = moving
+		brain.render_swing = brain.swing_at
+		brain.render_strike = brain.strike_until
+		brain.render_formation = soldier.formation_index
+	else:
+		_retained_hits += 1
+	return brain.render_packet
+
+static var _retained_meshes: Dictionary[Vector2i, ArrayMesh] = {}
+
+# Immutable per-cell geometry persists for the whole session. Only the
+# transform/tint are submitted each frame; no per-frame triangle packing.
+static func _retained_mesh(region: Rect2) -> ArrayMesh:
+	var key := Vector2i(region.position)
+	if _retained_meshes.has(key):
+		return _retained_meshes[key]
+	var size := Vector2(ATLAS.get_size())
+	var uv0 := (region.position+Vector2(0.5,0.5))/size
+	var uv1 := (region.end-Vector2(0.5,0.5))/size
+	var data := []
+	data.resize(Mesh.ARRAY_MAX)
+	data[Mesh.ARRAY_VERTEX] = PackedVector2Array([BODY.position,Vector2(BODY.end.x,BODY.position.y),BODY.end,Vector2(BODY.position.x,BODY.end.y)])
+	data[Mesh.ARRAY_TEX_UV] = PackedVector2Array([uv0,Vector2(uv1.x,uv0.y),uv1,Vector2(uv0.x,uv1.y)])
+	data[Mesh.ARRAY_INDEX] = PackedInt32Array([0,1,2,0,2,3])
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data,[],{},Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	_retained_meshes[key] = mesh
+	return mesh
+
+static func draw_retained(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, flash: float, use_mesh: bool) -> void:
+	var frame := retained_frame(soldier,clock)
+	var transform: Transform2D = frame[0]
+	transform.origin += point
+	var region: Rect2 = frame[1]
+	var brightness := 1.0+flash*0.55
+	var ink := Color(brightness,brightness,brightness)
+	if use_mesh and flash <= 0.0:
+		_retained_mesh_draws += 1
+		canvas.draw_mesh(_retained_mesh(region),ATLAS,transform,ink)
+	else:
+		canvas.draw_set_transform_matrix(transform)
+		canvas.draw_texture_rect_region(ATLAS,BODY,region,ink)
+		canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 static func live_frame(soldier: BattalionBattle.Soldier, point: Vector2, clock: float, flash: float) -> Array:
 	var brain := soldier.skeleton

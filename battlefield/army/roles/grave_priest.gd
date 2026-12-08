@@ -119,14 +119,21 @@ func _safe_post(battle: BattalionBattle, priest: BattalionBattle.Soldier, grave:
 			var post := battle._within_field(grave + rear.rotated(angle) * reach)
 			if not _in_cast_range(post, grave) or priest.travel.avoids(post, battle.clock):
 				continue
+			var base_cost := priest.position.distance_to(post)
+			# The final cost is either base_cost or base_cost * 1.35.
+			# Reject only candidates which cannot win, preserving strict ties.
+			if battle.cover.campaign_fast_geometry and base_cost >= best_score:
+				continue
 			if not battle.cover.outside_ruins(post, post, priest.movement_clearance).is_equal_approx(post):
 				continue
 			if battle.rear_safety.threat(battle, priest.team, post, post) != Vector2.INF:
 				continue
 			var direct := battle.cover.clear_travel(priest.position, post, priest.movement_clearance)
+			var cost := base_cost * (1.0 if direct else 1.35)
+			if battle.cover.campaign_fast_geometry and cost >= best_score:
+				continue
 			if direct and battle.rear_safety.threat(battle, priest.team, priest.position, post) != Vector2.INF:
 				continue
-			var cost := priest.position.distance_to(post) * (1.0 if direct else 1.35)
 			if cost < best_score:
 				best = post
 				best_score = cost

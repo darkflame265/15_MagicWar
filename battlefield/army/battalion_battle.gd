@@ -270,14 +270,24 @@ var _stress := false
 var _grid := {}
 var skeleton_approaches := SkeletonInfantry.ApproachGrid.new()
 const LegionMotionBatch = preload("res://battlefield/army/legion_motion_batch.gd")
+var campaign_fast_paths := false
 var use_batched_legion_movement := true
-var expanded_legion_movement := true
-var distribute_plans := true
+var expanded_legion_movement := false
+var distribute_plans := false
 var _legion_motion := LegionMotionBatch.new()
 var _collect_legion_motion := false
 var clerics := ClericAi.new()
 var rear_safety := RearSafety.new()
+var use_native_steering := false
+var _motion_queries: RefCounted
+var _motion_checked := false
+var _neighbor_points := PackedVector2Array()
+var _grid_pool: Array[Array] = []
+var _grid_pool_used := 0
+
 var individual := IndividualCombat.new()
+var native_world := preload("res://battlefield/army/battle_world_bridge.gd").new()
+var native_skeletons := preload("res://battlefield/army/skeleton_runtime_bridge.gd").new()
 var _tick := 0
 var victory_started := false
 var _victory_elapsed := 0.0
@@ -450,6 +460,7 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 		if is_skeleton_melee(role):
 			soldier.skeleton = _new_skeleton_brain(role)
 			soldier.skeleton.facing = squad.facing
+			soldier.skeleton.mark_native_dirty()
 		soldier.max_hp = role_health(role)*(item_health if team == 0 and soldier.undead else 1.0)
 		soldier.hp = soldier.max_hp
 		squad.soldiers.append(soldier)
@@ -741,6 +752,7 @@ func advance_preparation(delta: float, player: Vector2, player_body: CombatTarge
 			_steer_soldier(unit, goal, 150.0, delta)
 			if unit.skeleton != null and unit.velocity.length_squared() > 4.0:
 				unit.skeleton.facing = unit.velocity.normalized()
+				unit.skeleton.mark_native_dirty()
 			index += 1
 		if order.count > 0:
 			order.center = _live_center(order)
@@ -775,10 +787,11 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 	if performance != null:
 		performance.record("ai_prepare",phase_started)
 		phase_started = performance.stamp()
-	_rebuild_grid()
+	_rebuild_grid(campaign_fast_paths and not _stress)
 	if not _stress:
-		_ai_targets[0] = living_targets(0)
-		_ai_targets[1] = living_targets(1)
+		if not campaign_fast_paths:
+			_ai_targets[0] = living_targets(0)
+			_ai_targets[1] = living_targets(1)
 		_ai_targets_valid = true
 	if performance != null:
 		performance.record("ai_grid_and_targets",phase_started)
@@ -787,9 +800,9 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		_refresh_rear_pressure()
 	if not sentries.is_empty():
 		_advance_sentries(delta, player, player_hp > 0.0)
-		if individual.use_target_grid:
+		if individual.use_target_grid or individual.use_native_army:
 			for sentry in sentries:
-				individual.target_grid.moved(sentry.soldiers[0])
+				individual.sync_moved(sentry.soldiers[0])
 	if rally_count > 0:
 		rally_point = player
 		var threat := boss.position if boss != null and boss.active else nearest_threat(player)
@@ -799,17 +812,26 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 	if performance != null:
 		performance.record("ai_rear_and_rally",phase_started)
 	var target_group := _tick % TARGET_GROUPS
+	native_skeletons.begin_tick()
+	var profile_roles: Array = Role.keys() if performance != null and performance.enabled and performance.detailed else []
+	var phase_team := -1
 	for index in squads.size():
 		var order := squads[index]
 		if order.count <= 0:
 			continue
+		if native_world.enabled and not _stress and phase_team != order.team:
+			phase_team = order.team
+			var native_started: int = performance.stamp() if performance != null else 0
+			native_world.begin_block(self,index)
+			if performance != null:
+				performance.record("ai_native_world_phase",native_started)
 		var squad_started: int = performance.stamp() if performance != null else 0
 		if order.knight != null:
 			if not order.soldiers[0].active or order.soldiers[0].deployment_pending:
 				continue
 			order.knight.advance(self, order, delta, boss, bullets)
-			if individual.use_target_grid:
-				individual.target_grid.moved(order.soldiers[0])
+			if individual.use_target_grid or individual.use_native_army:
+				individual.sync_moved(order.soldiers[0])
 			if performance != null:
 				performance.record("ai_role_knight",squad_started)
 			continue
@@ -826,13 +848,20 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			and order.count >= LegionMotionBatch.MIN_SQUAD_SIZE and (expanded_legion_movement or not cover.solid_footprints.is_empty())
 		if _collect_legion_motion:
 			_legion_motion.begin(order)
-		for soldier in order.soldiers:
-			if soldier.deployment_pending:
-				continue
-			if soldier.skeleton != null:
-				soldier.skeleton.advance(self, soldier, delta)
-			else:
-				individual.advance(self, order, soldier, delta, bullets)
+		if individual.use_squad_melee:
+			individual.prepare_squad_melee(self,order)
+		if individual.use_squad_motion:
+			individual.prepare_squad_motion(self,order)
+		if not native_skeletons.advance_squad(self,order,delta) and (not native_world.motion_enabled or not native_world.advance_squad(self,order,delta)):
+			for soldier in order.soldiers:
+				if soldier.deployment_pending:
+					continue
+				if soldier.skeleton != null:
+					soldier.skeleton.advance(self, soldier, delta)
+					if individual.use_squad_motion:
+						individual.sync_squad_motion(soldier)
+				else:
+					individual.advance(self, order, soldier, delta, bullets)
 		if _collect_legion_motion:
 			var movement_started: int = performance.stamp() if performance != null else 0
 			_legion_motion.finish(self, delta)
@@ -840,8 +869,15 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 				performance.record("ai_native_movement",movement_started)
 			_collect_legion_motion = false
 		order.center = _live_center(order)
-		if performance != null:
-			performance.record("ai_role_"+str(Role.keys()[order.role]).to_lower(),squad_started)
+		if not profile_roles.is_empty():
+			performance.record("ai_role_"+str(profile_roles[order.role]).to_lower(),squad_started)
+	native_skeletons.end_tick()
+	if native_world.enabled:
+		native_world.end_tick()
+	if individual.use_squad_melee:
+		individual.finish_squad_melee()
+	if individual.use_squad_motion:
+		individual.finish_squad_motion()
 	phase_started = performance.stamp() if performance != null else 0
 	if not _stress:
 		if boss != null:
@@ -1197,6 +1233,7 @@ static func _face_victory_gathering(soldier: Soldier, heading: Vector2) -> void:
 	soldier.attack_direction = heading
 	if soldier.skeleton != null:
 		soldier.skeleton.facing = heading
+		soldier.skeleton.mark_native_dirty()
 	elif soldier.field_role == Role.SHIELD:
 		soldier.guard_facing = heading
 	else:
@@ -2147,11 +2184,16 @@ func queue_legion_approach(soldier: Soldier, waypoint: Vector2, speed: float) ->
 
 func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: float, separation := Vector2.ZERO) -> void:
 	speed *= soldier.movement_factor(clock)
-	var desired := BattleSteering.seek(soldier.position, waypoint, speed, 21.0) + separation
-	soldier.velocity = BattleSteering.accelerate(soldier.velocity, desired.limit_length(speed + 25.0), 1150.0, delta)
+	if use_native_steering and _motion_queries != null:
+		soldier.velocity = _motion_queries.steer(soldier.position,soldier.velocity,waypoint,speed,delta,separation)
+	else:
+		var desired := BattleSteering.seek(soldier.position, waypoint, speed, 21.0) + separation
+		soldier.velocity = BattleSteering.accelerate(soldier.velocity, desired.limit_length(speed + 25.0), 1150.0, delta)
 	move_unit_step(soldier, delta)
 
 func move_unit_step(soldier: Soldier, delta: float) -> void:
+	var measured: bool = performance != null and performance.campaign_detail
+	var move_started: int = performance.stamp() if measured else 0
 	var proposed := soldier.position + soldier.velocity * delta
 	_constrain_soldier_step(soldier, proposed)
 	if not soldier.position.is_equal_approx(proposed):
@@ -2159,6 +2201,8 @@ func move_unit_step(soldier: Soldier, delta: float) -> void:
 		soldier.travel.contact_at = clock
 		var normal := proposed.direction_to(soldier.position)
 		soldier.velocity -= normal * minf(0.0, soldier.velocity.dot(normal))
+	if measured:
+		performance.record("campaign_movement_collision",move_started)
 
 func _constrain_soldier_step(soldier: Soldier, next: Vector2) -> void:
 	var clearance := soldier.movement_clearance
@@ -2166,8 +2210,8 @@ func _constrain_soldier_step(soldier: Soldier, next: Vector2) -> void:
 		next = cover.constrain_step(soldier.position, next, clearance)
 	var inset := Vector2.ONE * maxf(clearance, 24.0)
 	soldier.position = next.clamp(field.position + inset, field.end - inset)
-	if _ai_targets_valid and individual.use_target_grid:
-		individual.target_grid.moved(soldier)
+	if _ai_targets_valid and (individual.use_target_grid or individual.use_native_army):
+		individual.sync_moved(soldier)
 
 static func windup(role: Role) -> float:
 	return 0.60 if role == Role.MAGE else 0.32
@@ -2452,19 +2496,50 @@ func _advance_golem(delta: float, boss: FieldBoss) -> void:
 func _slot_offset(squad: Squad, soldier: Soldier) -> Vector2:
 	return squad.facing * soldier.slot.x + squad.side * soldier.slot.y
 
-func _rebuild_grid() -> void:
+func _rebuild_grid(build_targets := false) -> void:
+	if not _motion_checked:
+		_motion_checked = true
+		if ClassDB.class_exists("ArmyQueries"):
+			_motion_queries = ClassDB.instantiate("ArmyQueries") as RefCounted
 	_grid.clear()
+	_grid_pool_used = 0
+	var allies: Array[CombatTarget] = []
+	var enemies: Array[CombatTarget] = []
 	for squad in squads:
 		for soldier in squad.soldiers:
 			if soldier.hp > 0.0 and soldier.active:
+				if build_targets and squad.count != 0:
+					if squad.team == 0:
+						allies.append(soldier)
+					else:
+						enemies.append(soldier)
 				soldier.previous = soldier.position
 				var cell := _cell(soldier.position)
 				if not _grid.has(cell):
-					_grid[cell] = []
+					if _grid_pool_used == _grid_pool.size():
+						_grid_pool.append([])
+					var bucket := _grid_pool[_grid_pool_used]
+					_grid_pool_used += 1
+					bucket.clear()
+					_grid[cell] = bucket
 				_grid[cell].append(soldier)
+	if build_targets:
+		if player_target != null and player_target.active and player_target.hp > 0.0:
+			allies.append(player_target)
+		if spells != null and spells.hp > 0.0:
+			allies.append(spells.golem_target)
+		if boss_target != null and boss_target.active and boss_target.hp > 0.0:
+			if boss_target.team == 0:
+				allies.append(boss_target)
+			else:
+				enemies.append(boss_target)
+		_ai_targets[0] = allies
+		_ai_targets[1] = enemies
 
 func _update_steering(soldier: Soldier) -> void:
 	var push := Vector2.ZERO
+	var native := use_native_steering and _motion_queries != null
+	_neighbor_points.clear()
 	var cell := _cell(soldier.position)
 	for y in range(-1, 2):
 		for x in range(-1, 2):
@@ -2474,12 +2549,18 @@ func _update_steering(soldier: Soldier) -> void:
 			for other: Soldier in _grid[coordinate]:
 				if other == soldier or other.hp <= 0.0:
 					continue
+				if native:
+					_neighbor_points.append(other.previous)
+					continue
 				var gap := soldier.position - other.previous
 				var distance := gap.length_squared()
 				if distance > 0.01 and distance < 29.0 * 29.0:
 					var length := sqrt(distance)
 					push += gap / length * (29.0 - length)
-	soldier.push = push.limit_length(36.0)
+	if native:
+		soldier.push = _motion_queries.separation(soldier.position,_neighbor_points)
+	else:
+		soldier.push = push.limit_length(36.0)
 
 func _cell(point: Vector2) -> Vector2i:
 	return Vector2i(point / GRID_SIZE)

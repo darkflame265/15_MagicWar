@@ -19,8 +19,19 @@ class Pressure:
 	var radius: float
 	var imminent: bool
 
+var use_native_pressure := false
+var _native_queries: RefCounted
+var _pressure_starts := PackedVector2Array()
+var _pressure_ends := PackedVector2Array()
+var _pressure_params := PackedVector2Array()
+
+func _init() -> void:
+	if ClassDB.class_exists("ArmyQueries"):
+		_native_queries = ClassDB.instantiate("ArmyQueries") as RefCounted
+
 var _emitters: Array[Callable] = []
 var _areas: Array[Pressure] = []
+var _pressure_pool: Array[Pressure] = []
 var _pressure_grids: Array[BattleBoundsGrid] = [BattleBoundsGrid.new(), BattleBoundsGrid.new()]
 var _sample_at := -INF
 var _player_press_until := -INF
@@ -32,7 +43,10 @@ func register(emitter: Callable) -> void:
 	_sample_at = -INF
 
 func add_pressure(source: CombatTarget, start: Vector2, end: Vector2, radius: float, imminent := false) -> void:
-	var area := Pressure.new()
+	var index := _areas.size()
+	if index == _pressure_pool.size():
+		_pressure_pool.append(Pressure.new())
+	var area := _pressure_pool[index]
 	area.source = source
 	area.start = start
 	area.end = end
@@ -64,6 +78,9 @@ func _sample(battle: BattalionBattle) -> void:
 		battle.spells.emit_close_pressure(self)
 	if battle.player_target != null and battle.clock < _player_press_until:
 		add_pressure(battle.player_target, _player_attack_origin, _player_attack_end, PLAYER_HALF_WIDTH)
+	# Clear retained object references for slots not used this tick.
+	for i in range(_areas.size(), _pressure_pool.size()):
+		_pressure_pool[i].source = null
 
 func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 		escaping := false, imminent_only := false, allow_partial_exit := false) -> Vector2:
@@ -72,6 +89,10 @@ func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 	var best := INF
 	var grid := _pressure_grids[1 - team]
 	var candidates := grid.at(from) if from == to else grid.overlapping(from.min(to), from.max(to))
+	if use_native_pressure and _native_queries != null and candidates.size() >= 4:
+		_pack_pressure(candidates,team)
+		var result: Vector2 = _native_queries.path_pressure(from,to,_pressure_starts,_pressure_ends,_pressure_params,escaping,imminent_only,allow_partial_exit)
+		return result
 	for index in candidates:
 		var area := _areas[index]
 		if (imminent_only and not area.imminent) or not area.source.can_be_targeted_by(team):
@@ -94,7 +115,12 @@ func point_threats(battle: BattalionBattle, team: int, position: Vector2) -> Vec
 	var closest := Vector2.INF
 	var best := INF
 	var imminent := false
-	for index in _pressure_grids[1 - team].at(position):
+	var candidates := _pressure_grids[1-team].at(position)
+	if use_native_pressure and _native_queries != null and candidates.size() >= 4:
+		_pack_pressure(candidates,team)
+		var pressure: Vector3 = _native_queries.point_pressure(position,_pressure_starts,_pressure_ends,_pressure_params)
+		return pressure
+	for index in candidates:
 		var area := _areas[index]
 		if not area.source.can_be_targeted_by(team):
 			continue
@@ -109,6 +135,18 @@ func point_threats(battle: BattalionBattle, team: int, position: Vector2) -> Vec
 			best = urgency
 			closest = point
 	return Vector3(closest.x, closest.y, float(imminent))
+
+func _pack_pressure(candidates: PackedInt32Array, team: int) -> void:
+	_pressure_starts.clear()
+	_pressure_ends.clear()
+	_pressure_params.clear()
+	for index in candidates:
+		var area := _areas[index]
+		if not area.source.can_be_targeted_by(team):
+			continue
+		_pressure_starts.append(area.start)
+		_pressure_ends.append(area.end)
+		_pressure_params.append(Vector2(area.radius,float(area.imminent)))
 
 func retreat(battle: BattalionBattle, squad: BattalionBattle.Squad, origin: Vector2, hazard: Vector2,
 		keeps_link := Callable(), avoid := Vector2.INF, step := RETREAT_STEP) -> Vector2:

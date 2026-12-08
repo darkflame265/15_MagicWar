@@ -44,6 +44,41 @@ class Placement:
 
 var warnings: Array[VolleyWarning] = []
 var next_plan := 0.0
+var use_native_contacts := true
+var stagger_safe_plans := false
+var _contact_rays := PackedVector4Array()
+var _contact_times := PackedFloat64Array()
+var use_trajectory_cache := true
+var use_native_victims := false
+var use_grouped_victims := false
+var use_native_score := false
+var use_batch_plan := false
+var native_workers := 1
+var _score_paths: Array[Crossing] = []
+var _score_valid := false
+var _score_rays := PackedVector4Array()
+var _score_times := PackedFloat64Array()
+var _score_data := PackedVector4Array()
+var _score_victims := PackedInt32Array()
+var _score_health := PackedVector2Array()
+var _score_lanes := {}
+
+var _trajectory_cache: Array[Array] = [[],[]]
+var _trajectory_cached := PackedByteArray([0,0])
+var _trajectory_scope := false
+var _packed_paths: Array[Crossing] = []
+var _packed_valid := false
+
+var _deferred_team := -1
+var _ready_buffer: Array[BattalionBattle.Soldier] = []
+var _pending_buffer: Array[BattalionBattle.Soldier] = []
+var _has_ready_team := PackedByteArray([0,0])
+
+var _defender_grid_buffer := BattleBoundsGrid.new()
+var _packed_defenders: Array[CombatTarget] = []
+var _defender_positions := PackedVector2Array()
+var _defender_motions := PackedVector2Array()
+var _defender_shapes := PackedVector4Array()
 var _player := CombatTarget.new()
 var _golem: CombatTarget
 var _player_velocity := Vector2.ZERO
@@ -109,6 +144,25 @@ func leave_player(battle: BattalionBattle) -> void:
 					cancel(mage)
 
 func advance(battle: BattalionBattle, player := Vector2.ZERO, player_hp := 0.0) -> void:
+	_trajectory_scope = true
+	_packed_defenders = []
+	_score_valid = false
+	_trajectory_cached.fill(0)
+	_trajectory_cache[0].clear()
+	_trajectory_cache[1].clear()
+	_packed_valid = false
+	_advance_plans(battle,player,player_hp)
+	_trajectory_scope = false
+	_packed_defenders = []
+	_score_paths = []
+	_score_valid = false
+	_score_lanes.clear()
+	_trajectory_cache[0].clear()
+	_trajectory_cache[1].clear()
+	_packed_paths = []
+	_packed_valid = false
+
+func _advance_plans(battle: BattalionBattle, player: Vector2, player_hp: float) -> void:
 	var clock := battle.clock
 	_player.position = player
 	_player.hp = player_hp
@@ -118,9 +172,12 @@ func advance(battle: BattalionBattle, player := Vector2.ZERO, player_hp := 0.0) 
 	_golem = battle.spells.golem_target if battle.spells != null else null
 	for wall in battle.cover.barriers.walls:
 		wall.sync_ward()
-	var ready: Array[BattalionBattle.Soldier] = []
-	var pending: Array[BattalionBattle.Soldier] = []
-	var planning := clock >= next_plan
+	_ready_buffer.clear()
+	_pending_buffer.clear()
+	_has_ready_team.fill(0)
+	var ready := _ready_buffer
+	var pending := _pending_buffer
+	var planning := clock >= next_plan or _deferred_team >= 0
 	for squad in battle.squads:
 		if squad.role != BattalionBattle.Role.MAGE:
 			continue
@@ -132,16 +189,34 @@ func advance(battle: BattalionBattle, player := Vector2.ZERO, player_hp := 0.0) 
 			elif planning and _can_cast(mage, clock):
 				mage.ward_status = Status.READY
 				ready.append(mage)
+				_has_ready_team[mage.team] = 1
 	if not planning:
 		return
-	next_plan = clock + PLAN_INTERVAL
+	var deferred := _deferred_team
+	_deferred_team = -1
+	if deferred < 0:
+		next_plan = clock + PLAN_INTERVAL
 	for index in range(warnings.size() - 1, -1, -1):
 		if warnings[index].expired(clock):
 			warnings.remove_at(index)
-	if ready.is_empty():
+	if ready.is_empty() or warnings.is_empty():
 		return
-	for defense_team in 2:
-		if not ready.any(func(mage: BattalionBattle.Soldier) -> bool: return mage.team == defense_team):
+	var teams := [0,1]
+	if stagger_safe_plans and deferred >= 0:
+		teams = [deferred]
+	elif stagger_safe_plans and _has_ready_team[0] != 0 and _has_ready_team[1] != 0:
+		# Deferring by one physics tick is allowed only for unreleased,
+		# sufficiently distant launches. Released shots always plan now.
+		var safe := true
+		for warning in warnings:
+			if warning.released or warning.launch_at <= clock+WINDUP+ARRIVAL_MARGIN+PLAN_INTERVAL:
+				safe = false
+				break
+		if safe:
+			teams = [0]
+			_deferred_team = 1
+	for defense_team in teams:
+		if _has_ready_team[defense_team] == 0:
 			continue
 		var incoming := _collect_trajectories(battle, defense_team)
 		if not _has_victims(incoming):
@@ -149,9 +224,21 @@ func advance(battle: BattalionBattle, player := Vector2.ZERO, player_hp := 0.0) 
 		_reserve_casts(battle, defense_team, incoming, ready, pending)
 
 func _collect_trajectories(battle: BattalionBattle, defense_team: int) -> Array[Crossing]:
+	if use_trajectory_cache and _trajectory_scope and _trajectory_cached[defense_team] != 0:
+		var cached: Array[Crossing] = []
+		cached.assign(_trajectory_cache[defense_team])
+		return cached
+	var result := _build_trajectories(battle,defense_team)
+	if use_trajectory_cache and _trajectory_scope:
+		_trajectory_cache[defense_team].assign(result)
+		_trajectory_cached[defense_team] = 1
+	return result
+
+func _build_trajectories(battle: BattalionBattle, defense_team: int) -> Array[Crossing]:
 	var threats: Array[Crossing] = []
 	var targets: Array[CombatTarget] = []
 	var grid: BattleBoundsGrid
+	var eligible: Array[VolleyWarning] = []
 	for warning in warnings:
 		if warning.team == defense_team or warning.launch_at > battle.clock + WINDUP + ARRIVAL_MARGIN + PLAN_INTERVAL or warning.expired(battle.clock):
 			continue
@@ -160,14 +247,85 @@ func _collect_trajectories(battle: BattalionBattle, defense_team: int) -> Array[
 			if targets.is_empty():
 				break
 			grid = _defender_grid(targets)
+		if use_native_victims and use_grouped_victims and targets.size() >= 12:
+			eligible.append(warning)
+		else:
+			threats.append_array(_crossings(battle,warning,targets,grid))
+	if not eligible.is_empty():
+		var grouped := _grouped_crossings(battle,eligible,targets,grid)
+		if grouped[0]:
+			threats.assign(grouped[1])
+			return threats
+	for warning in eligible:
 		threats.append_array(_crossings(battle, warning, targets, grid))
 	return threats
+
+# Flatten all eligible warnings for a team into one immutable numeric job.
+# Preserve warning/ray order and the broad-phase candidate ordering.
+func _grouped_crossings(battle: BattalionBattle, eligible: Array[VolleyWarning], defenders: Array[CombatTarget], grid: BattleBoundsGrid) -> Array:
+	_pack_defenders(battle,defenders)
+	var rays := PackedVector4Array()
+	var timing := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var offsets := PackedInt32Array([0])
+	var counts := PackedInt32Array()
+	var all_indices := PackedInt32Array(range(defenders.size())) if grid == null else PackedInt32Array()
+	for warning in eligible:
+		var start := rays.size()
+		var begins := maxf(battle.clock,warning.launch_at)
+		var elapsed := begins-warning.launch_at
+		var duration := minf(warning.lifetime-elapsed,0.86)
+		if duration > 0.0:
+			for index in warning.rays.size():
+				if warning.spent[index] != 0:
+					continue
+				var ray := warning.rays[index]
+				var velocity := Vector2(ray.z,ray.w)
+				var from := Vector2(ray.x,ray.y)+velocity*elapsed
+				var to := from+velocity*duration
+				rays.append(Vector4(from.x,from.y,to.x,to.y))
+				timing.append(Vector2(begins-battle.clock,duration))
+				indices.append_array(grid.overlapping(from.min(to),from.max(to)) if grid != null else all_indices)
+				offsets.append(indices.size())
+		counts.append(rays.size()-start)
+	var result: Array[Crossing] = []
+	if rays.is_empty():
+		return [true,result]
+	var hits := BulletSimulation.ward_victims(rays,timing,_defender_positions,_defender_motions,_defender_shapes,indices,offsets,BattalionBattle.SHIELD_FACING_DOT,BattalionBattle.SHIELD_REDUCTION,native_workers)
+	if hits.size() != rays.size()*3:
+		return [false,result]
+	var cursor := 0
+	for i in eligible.size():
+		if counts[i] > 0:
+			result.append_array(_crossings(battle,eligible[i],defenders,grid,hits,cursor,counts[i]))
+		cursor += counts[i]
+	return [true,result]
+
+func _pack_defenders(battle: BattalionBattle, defenders: Array[CombatTarget]) -> void:
+	_packed_defenders = defenders
+	_defender_positions.resize(defenders.size())
+	_defender_motions.resize(defenders.size())
+	_defender_shapes.resize(defenders.size())
+	for i in defenders.size():
+		var defender := defenders[i]
+		_defender_positions[i] = defender.position
+		_defender_motions[i] = _velocity_of(defender)
+		var facing := Vector2.ZERO
+		var soldier := defender as BattalionBattle.Soldier
+		if soldier != null:
+			var squad := battle.squads[soldier.squad_index]
+			if squad.role == BattalionBattle.Role.SHIELD:
+				facing = soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else squad.facing
+		_defender_shapes[i] = Vector4(defender.hit_radius,facing.x,facing.y,0.0)
 
 func _collect_threats(battle: BattalionBattle, team: int) -> Array[Crossing]:
 	return _uncovered(_collect_trajectories(battle, team), battle.cover.barriers.walls, team, battle.clock)
 
 func _has_victims(paths: Array[Crossing]) -> bool:
-	return paths.any(func(path: Crossing) -> bool: return path.victim != null)
+	for path in paths:
+		if path.victim != null:
+			return true
+	return false
 
 func _living_defenders(battle: BattalionBattle, team: int) -> Array[CombatTarget]:
 	var targets: Array[CombatTarget] = []
@@ -226,7 +384,12 @@ func _reserve_casts(battle: BattalionBattle, team: int, incoming: Array[Crossing
 		ready.erase(caster)
 		pending.append(caster)
 		coverage.append(_forecast_ward(caster))
-		if not ready.any(func(mage: BattalionBattle.Soldier) -> bool: return mage.team == team):
+		var remaining_ready := false
+		for mage in ready:
+			if mage.team == team:
+				remaining_ready = true
+				break
+		if not remaining_ready:
 			break
 		threats = _uncovered(incoming, coverage, team, battle.clock)
 
@@ -243,6 +406,8 @@ func _forecast_ward(mage: BattalionBattle.Soldier) -> BarrierSystem.Wall:
 	return wall
 
 func _best_incoming_lane(battle: BattalionBattle, team: int, threats: Array[Crossing], lane: Array, ready: Array[BattalionBattle.Soldier], deploy_at: float, outer_limit: float) -> Placement:
+	if use_batch_plan:
+		return _best_incoming_lane_batch(battle,team,threats,lane,ready,deploy_at,outer_limit)
 	var best := Placement.new()
 	var checked := {}
 	for outside_first in [true, false]:
@@ -293,6 +458,117 @@ func _best_incoming_lane(battle: BattalionBattle, team: int, threats: Array[Cros
 			break
 	return best
 
+func _best_incoming_lane_batch(battle: BattalionBattle, team: int, threats: Array[Crossing], lane: Array, ready: Array[BattalionBattle.Soldier], deploy_at: float, outer_limit: float) -> Placement:
+	var best := Placement.new()
+	var checked := {}
+	for outside_first in [true, false]:
+		var candidate_curves: Array[PackedVector2Array] = []
+		var candidate_targets: Array[CombatTarget] = []
+		var candidate_casters: Array[BattalionBattle.Soldier] = []
+		var candidate_centers := PackedVector2Array()
+		var status_events: Array[Vector2] = []
+		var event_offsets := PackedInt32Array()
+		var geometry := PackedVector4Array()
+		var targets: Array[CombatTarget] = []
+		var team_mages: Array[BattalionBattle.Soldier] = []
+		var caster_points := PackedVector2Array()
+		for mage in ready:
+			if mage.team == team:
+				team_mages.append(mage)
+				caster_points.append(mage.position)
+		for crossing: Crossing in lane:
+			if (crossing.depth <= outer_limit) != outside_first:
+				continue
+			var outward := crossing.to.direction_to(crossing.from)
+			if outward == Vector2.ZERO:
+				continue
+			var key := Vector2i(crossing.victim.get_instance_id(),roundi(outward.angle()*8.0))
+			if checked.has(key):
+				continue
+			checked[key] = true
+			var target := crossing.victim
+			var side := outward.orthogonal()
+			var base := target.position + side*clampf((crossing.to-crossing.victim_center).dot(side),-28.0,28.0)
+			var motion := _velocity_of(target)
+			geometry.append(Vector4(target.position.x,target.position.y,outward.x,outward.y))
+			geometry.append(Vector4(base.x,base.y,0,0))
+			geometry.append(Vector4(motion.x,motion.y,0,0))
+			geometry.append(Vector4(target.hit_radius,0,0,0))
+			targets.append(target)
+		var options := BulletSimulation.ward_options(geometry,caster_points,BarrierSystem.WARD_HALF_SPAN,WALL_DEPTH,CAST_REACH,deploy_at-battle.clock)
+		var owners: PackedInt32Array = options["owners"]
+		var centers: PackedVector2Array = options["centers"]
+		var casters: PackedInt32Array = options["casters"]
+		var all_curves: PackedVector2Array = options["curves"]
+		var direct_events: PackedVector2Array = options["events"]
+		var direct_offsets: PackedInt32Array = options["event_ends"]
+		var direct_cursor := 0
+		for i in owners.size():
+			while direct_cursor < direct_offsets[i]:
+				status_events.append(direct_events[direct_cursor])
+				direct_cursor += 1
+			var center := centers[i]
+			if not battle.field.grow(-8.0).has_point(center) or not battle.cover.outside_ruins(center,center).is_equal_approx(center):
+				continue
+			status_events.append(center)
+			if casters[i] < 0:
+				continue
+			candidate_curves.append(all_curves.slice(i*9,i*9+9))
+			candidate_targets.append(targets[owners[i]])
+			candidate_casters.append(team_mages[casters[i]])
+			candidate_centers.append(center)
+			event_offsets.append(status_events.size())
+		var scores := PackedFloat64Array()
+		if use_batch_plan and not candidate_curves.is_empty() and threats.size() >= 4:
+			if not _score_valid or not is_same(_score_paths,threats):
+				_pack_score_paths(threats)
+			var curves := PackedVector2Array()
+			var motions := PackedVector2Array()
+			for i in candidate_curves.size():
+				curves.append_array(candidate_curves[i])
+				motions.append(_velocity_of(candidate_targets[i]))
+			var warning: VolleyWarning = lane[0].warning
+			scores = BulletSimulation.ward_score_batch(_score_rays,_score_times,_score_data,_score_victims,_score_health,curves,motions,deploy_at,battle.clock,FormationCover.SHOT_CLEARANCE,BarrierSystem.CURVED_WARD_HP,IMPACT_WINDOW,int(_score_lanes.get(warning,-1)),outer_limit,native_workers)
+		var event_cursor := 0
+		for i in candidate_curves.size():
+			while event_cursor < event_offsets[i]:
+				_nearest_caster(ready,team,status_events[event_cursor])
+				event_cursor += 1
+			var points := candidate_curves[i]
+			var target := candidate_targets[i]
+			var caster := candidate_casters[i]
+			var center := candidate_centers[i]
+			var placement: Placement
+			var j := i*7
+			if scores.size() == candidate_curves.size()*7 and scores[j] > 0.0:
+				placement = Placement.new()
+				placement.points = points
+				placement.risk = scores[j+1]
+				placement.first_contact = scores[j+2]
+				placement.lane_contact = scores[j+3]
+				placement.lane_hits = int(scores[j+4])
+				placement.outer_hits = int(scores[j+5])
+				placement.too_late = scores[j+6] > 0.0
+			else:
+				placement = _score(threats,points,deploy_at,battle.clock,target,lane[0].warning,outer_limit)
+			if placement.too_late and placement.lane_hits == 0:
+				for mage in ready:
+					if mage.team == team and mage.position.distance_squared_to(center) < CAST_REACH ** 2:
+						mage.ward_status = Status.TOO_LATE
+			if placement.lane_contact > deploy_at + IMPACT_WINDOW:
+				continue
+			if not _better_placement(placement, best):
+				continue
+			best = placement
+			best.caster = caster
+			best.target = target
+		while event_cursor < status_events.size():
+			_nearest_caster(ready,team,status_events[event_cursor])
+			event_cursor += 1
+		if best.outer_hits > 0:
+			break
+	return best
+
 func _better_placement(candidate: Placement, current: Placement) -> bool:
 	if (candidate.outer_hits > 0) != (current.outer_hits > 0):
 		return candidate.outer_hits > 0
@@ -300,13 +576,25 @@ func _better_placement(candidate: Placement, current: Placement) -> bool:
 		return candidate.risk > current.risk
 	return candidate.risk > 0.0 and candidate.first_contact < current.first_contact
 
+func _nearest_caster_readonly(ready: Array[BattalionBattle.Soldier], team: int, point: Vector2) -> BattalionBattle.Soldier:
+	var nearest: BattalionBattle.Soldier
+	var closest := CAST_REACH ** 2
+	for mage in ready:
+		if mage.team != team:
+			continue
+		var distance := mage.position.distance_squared_to(point)
+		if distance < closest:
+			closest = distance
+			nearest = mage
+	return nearest
+
 func _nearest_caster(ready: Array[BattalionBattle.Soldier], team: int, point: Vector2) -> BattalionBattle.Soldier:
 	var nearest: BattalionBattle.Soldier
 	var closest := CAST_REACH ** 2
 	for mage in ready:
-		var distance := mage.position.distance_squared_to(point)
 		if mage.team != team:
 			continue
+		var distance := mage.position.distance_squared_to(point)
 		if distance < closest:
 			closest = distance
 			nearest = mage
@@ -363,6 +651,27 @@ func _curve(target: Vector2, outward: Vector2, gap: float = 42.0) -> PackedVecto
 	return points
 
 func _intercepts(paths: Array[Crossing], points: PackedVector2Array, deploy_at: float, expires_at: float, now: float, velocity := Vector2.ZERO) -> Array[Intercept]:
+	if use_native_contacts and paths.size() >= 4 and points.size() >= 2:
+		if not _packed_valid or not is_same(_packed_paths,paths):
+			_packed_paths = paths
+			_packed_valid = true
+			_contact_rays.resize(paths.size())
+			_contact_times.resize(paths.size()*2)
+			for i in paths.size():
+				var path := paths[i]
+				_contact_rays[i] = Vector4(path.from.x,path.from.y,path.to.x,path.to.y)
+				_contact_times[i*2] = path.starts_at
+				_contact_times[i*2+1] = path.duration
+		var arrivals := BulletSimulation.ward_contacts(_contact_rays,_contact_times,points,deploy_at,expires_at,now,velocity,FormationCover.SHOT_CLEARANCE)
+		var batch_hits: Array[Intercept] = []
+		for i in arrivals.size():
+			if arrivals[i] >= expires_at:
+				continue
+			var hit := Intercept.new()
+			hit.crossing = paths[i]
+			hit.arrival = arrivals[i]
+			batch_hits.append(hit)
+		return batch_hits
 	var hits: Array[Intercept] = []
 	var bounds := Rect2(points[0], Vector2.ZERO)
 	for point in points:
@@ -399,6 +708,12 @@ func _ward_contact(crossing: Crossing, points: PackedVector2Array, bounds: Rect2
 	return lerpf(begins, ends, contact) if contact < INF else INF
 
 func _uncovered(paths: Array[Crossing], walls: Array[BarrierSystem.Wall], team: int, now: float) -> Array[Crossing]:
+	if use_batch_plan and paths.size() >= 4:
+		var packed := _uncovered_native(paths,walls,team,now)
+		if packed[0]:
+			var result: Array[Crossing] = []
+			result.assign(packed[1])
+			return result
 	var contacts: Array[Intercept] = []
 	var remaining_hp: Dictionary[BarrierSystem.Wall, float] = {}
 	for wall in walls:
@@ -427,9 +742,82 @@ func _uncovered(paths: Array[Crossing], walls: Array[BarrierSystem.Wall], team: 
 			remaining.append(path)
 	return remaining
 
+# A single native coverage pass replaces per-wall Intercept allocation.
+func _uncovered_native(paths: Array[Crossing], walls: Array[BarrierSystem.Wall], team: int, now: float) -> Array:
+	var points := PackedVector2Array()
+	var offsets := PackedInt32Array([0])
+	var wall_times := PackedFloat64Array()
+	var motions := PackedVector2Array()
+	for wall in walls:
+		if wall.team == 1-team or wall.hp <= 0.0:
+			continue
+		if wall.points.size() < 2:
+			return [false,[]]
+		var target := wall.ward_anchor.get_ref() as CombatTarget if wall.ward_anchor != null else null
+		points.append_array(wall.points)
+		offsets.append(points.size())
+		wall_times.append(wall.deploy_at)
+		wall_times.append(wall.expires_at)
+		wall_times.append(wall.hp)
+		motions.append(_velocity_of(target))
+	if motions.is_empty():
+		return [true,paths]
+	if not _score_valid or not is_same(_score_paths,paths):
+		_pack_score_paths(paths)
+	var powers := PackedFloat64Array()
+	for crossing in paths:
+		powers.append(crossing.power)
+	var blocked := BulletSimulation.ward_uncovered(_score_rays,_score_times,powers,points,offsets,wall_times,motions,now,FormationCover.SHOT_CLEARANCE)
+	if blocked.size() != paths.size()+1:
+		return [false,[]]
+	var remaining: Array[Crossing] = []
+	for i in paths.size():
+		if blocked[i+1] == 0:
+			remaining.append(paths[i])
+	return [true,remaining]
+
+# Build one immutable packed scoring input per threat set during a planning pass.
+func _pack_score_paths(threats: Array[Crossing]) -> void:
+	_score_paths = threats
+	_score_valid = true
+	_score_rays.resize(threats.size())
+	_score_times.resize(threats.size()*2)
+	_score_data.resize(threats.size())
+	_score_victims.resize(threats.size())
+	_score_health.clear()
+	_score_lanes.clear()
+	var ids := {}
+	for i in threats.size():
+		var crossing := threats[i]
+		var v := -1
+		if crossing.victim != null:
+			if not ids.has(crossing.victim):
+				ids[crossing.victim] = _score_health.size()
+				_score_health.append(Vector2(crossing.victim.hp,crossing.victim.max_hp))
+			v = ids[crossing.victim]
+		if not _score_lanes.has(crossing.warning):
+			_score_lanes[crossing.warning] = _score_lanes.size()
+		_score_rays[i] = Vector4(crossing.from.x,crossing.from.y,crossing.to.x,crossing.to.y)
+		_score_times[i*2] = crossing.starts_at
+		_score_times[i*2+1] = crossing.duration
+		_score_data[i] = Vector4(crossing.power,crossing.damage,crossing.depth,float(_score_lanes[crossing.warning]))
+		_score_victims[i] = v
+
 func _score(threats: Array[Crossing], points: PackedVector2Array, deploy_at: float, now: float, target: CombatTarget, lane: VolleyWarning = null, outer_limit := 0.0) -> Placement:
 	var placement := Placement.new()
 	placement.points = points
+	if use_native_score and _trajectory_scope and threats.size() >= 4:
+		if not _score_valid or not is_same(_score_paths,threats):
+			_pack_score_paths(threats)
+		var result := BulletSimulation.ward_score(_score_rays,_score_times,_score_data,_score_victims,_score_health,points,deploy_at,now,_velocity_of(target),FormationCover.SHOT_CLEARANCE,BarrierSystem.CURVED_WARD_HP,IMPACT_WINDOW,int(_score_lanes.get(lane,-1)),outer_limit)
+		if result.size() == 6:
+			placement.risk = result[0]
+			placement.first_contact = result[1]
+			placement.lane_contact = result[2]
+			placement.lane_hits = int(result[3])
+			placement.outer_hits = int(result[4])
+			placement.too_late = result[5] > 0.0
+			return placement
 	var blocked_damage := {}
 	var hp := BarrierSystem.CURVED_WARD_HP
 	var hits := _intercepts(threats, points, -INF, deploy_at + IMPACT_WINDOW, now, _velocity_of(target))
@@ -462,7 +850,8 @@ func _score(threats: Array[Crossing], points: PackedVector2Array, deploy_at: flo
 func _defender_grid(defenders: Array[CombatTarget]) -> BattleBoundsGrid:
 	if defenders.size() < 12:
 		return null
-	var grid := BattleBoundsGrid.new()
+	var grid := _defender_grid_buffer
+	grid.clear()
 	for index in defenders.size():
 		var defender := defenders[index]
 		var predicted := defender.position + _velocity_of(defender) * PURSUIT_FORECAST_TIME
@@ -472,7 +861,7 @@ func _defender_grid(defenders: Array[CombatTarget]) -> BattleBoundsGrid:
 	return grid
 
 func _crossings(battle: BattalionBattle, warning: VolleyWarning, defenders: Array[CombatTarget],
-		grid: BattleBoundsGrid = null) -> Array[Crossing]:
+		grid: BattleBoundsGrid = null, precomputed := PackedFloat64Array(), hit_offset := 0, hit_count := -1) -> Array[Crossing]:
 	var clock := battle.clock
 	var targets: Array[Crossing] = []
 	if warning.expired(clock):
@@ -484,6 +873,32 @@ func _crossings(battle: BattalionBattle, warning: VolleyWarning, defenders: Arra
 	if duration <= 0.0:
 		return targets
 	var all_indices := PackedInt32Array(range(defenders.size())) if grid == null else PackedInt32Array()
+	var native_hits := precomputed
+	var native_ray_count := hit_count if not precomputed.is_empty() else 0
+	if precomputed.is_empty() and use_native_victims and defenders.size() >= 12:
+		# Defenders are unchanged while collecting a team's warnings in one pass.
+		# Outside that scope, always repack for callers such as standalone tests.
+		if not _trajectory_scope or not is_same(_packed_defenders,defenders):
+			_pack_defenders(battle,defenders)
+		var rays := PackedVector4Array()
+		var timing := PackedVector2Array()
+		var indices := PackedInt32Array()
+		var offsets := PackedInt32Array([0])
+		for index in warning.rays.size():
+			if warning.spent[index] != 0:
+				continue
+			var ray := warning.rays[index]
+			var velocity := Vector2(ray.z,ray.w)
+			var from := Vector2(ray.x,ray.y)+velocity*elapsed
+			var to := from+velocity*duration
+			rays.append(Vector4(from.x,from.y,to.x,to.y))
+			timing.append(Vector2(begins-clock,duration))
+			native_ray_count += 1
+			indices.append_array(grid.overlapping(from.min(to),from.max(to)) if grid != null else all_indices)
+			offsets.append(indices.size())
+		native_hits = BulletSimulation.ward_victims(rays,timing,_defender_positions,_defender_motions,_defender_shapes,indices,offsets,BattalionBattle.SHIELD_FACING_DOT,BattalionBattle.SHIELD_REDUCTION,native_workers)
+	var native_cursor := hit_offset
+	var native_valid := native_ray_count > 0 and hit_offset >= 0 and native_hits.size() >= (hit_offset+native_ray_count)*3
 	for index in warning.rays.size():
 		if warning.spent[index] != 0:
 			continue
@@ -497,32 +912,44 @@ func _crossings(battle: BattalionBattle, warning: VolleyWarning, defenders: Arra
 		var victim: CombatTarget
 		var victim_center := Vector2.ZERO
 		var damage := warning.damage[index]
-		var candidates := grid.overlapping(from.min(to), from.max(to)) if grid != null else all_indices
-		for candidate: int in candidates:
-			var defender := defenders[candidate]
-			var soldier := defender as BattalionBattle.Soldier
-			var reduction := 1.0
-			var facing := Vector2.ZERO
-			if soldier != null:
-				var squad := battle.squads[soldier.squad_index]
-				if squad.role == BattalionBattle.Role.SHIELD:
-					facing = soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else squad.facing
-					if incoming_direction.dot(facing) > BattalionBattle.SHIELD_FACING_DOT:
-						reduction = 1.0 - BattalionBattle.SHIELD_REDUCTION
-			var contact := INF
-			var motion := _velocity_of(defender)
-			var moving := motion.length_squared() > 1.0
-			if moving:
-				contact = _moving_contact(from, to, defender, facing, motion, begins - clock, duration)
-			else:
-				contact = _defender_contact(from, to, defender.position, defender.hit_radius, facing)
-			if contact < cheapest:
-				cheapest = contact
-				victim = defender
-				victim_center = defender.position
+		if native_valid and native_cursor < hit_offset+native_ray_count:
+			var hit_index := int(native_hits[native_cursor*3])
+			cheapest = native_hits[native_cursor*3+1]
+			if hit_index >= 0:
+				victim = defenders[hit_index]
+				var motion := _velocity_of(victim)
+				victim_center = victim.position
+				if motion.length_squared() > 1.0:
+					victim_center += motion * minf(PURSUIT_FORECAST_TIME,begins-clock+duration*cheapest)
+				damage *= native_hits[native_cursor*3+2]
+			native_cursor += 1
+		else:
+			var candidates := grid.overlapping(from.min(to), from.max(to)) if grid != null else all_indices
+			for candidate: int in candidates:
+				var defender := defenders[candidate]
+				var soldier := defender as BattalionBattle.Soldier
+				var reduction := 1.0
+				var facing := Vector2.ZERO
+				if soldier != null:
+					var squad := battle.squads[soldier.squad_index]
+					if squad.role == BattalionBattle.Role.SHIELD:
+						facing = soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else squad.facing
+						if incoming_direction.dot(facing) > BattalionBattle.SHIELD_FACING_DOT:
+							reduction = 1.0 - BattalionBattle.SHIELD_REDUCTION
+				var contact := INF
+				var motion := _velocity_of(defender)
+				var moving := motion.length_squared() > 1.0
 				if moving:
-					victim_center += motion * minf(PURSUIT_FORECAST_TIME, begins - clock + duration * contact)
-				damage = warning.damage[index] * reduction
+					contact = _moving_contact(from, to, defender, facing, motion, begins - clock, duration)
+				else:
+					contact = _defender_contact(from, to, defender.position, defender.hit_radius, facing)
+				if contact < cheapest:
+					cheapest = contact
+					victim = defender
+					victim_center = defender.position
+					if moving:
+						victim_center += motion * minf(PURSUIT_FORECAST_TIME, begins - clock + duration * contact)
+					damage = warning.damage[index] * reduction
 		var crossing := Crossing.new()
 		crossing.victim = victim
 		crossing.victim_center = victim_center
@@ -568,6 +995,8 @@ func _defender_contact(from: Vector2, to: Vector2, center: Vector2, radius: floa
 	return contact
 
 func _contact(from: Vector2, to: Vector2, points: PackedVector2Array) -> float:
+	if use_native_contacts:
+		return BulletSimulation.polyline_contact(from,to,points,FormationCover.SHOT_CLEARANCE)
 	var first := INF
 	for index in range(1, points.size()):
 		first = minf(first, BulletSimulation.screen_contact(from, to, points[index - 1], points[index], FormationCover.SHOT_CLEARANCE))
