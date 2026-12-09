@@ -58,12 +58,12 @@ public:
  ~IndependentBattleHost(){shutdown();}
  bool setup(const godot::PackedInt64Array&ids,const godot::PackedVector2Array&positions,const godot::PackedVector2Array&facings,
   const godot::PackedFloat64Array&meta,godot::Rect2 field,bool refill,bool threaded,bool director,bool campaign_mode){
-  campaign=campaign_mode;const int stride=campaign?10:7;
+  campaign=campaign_mode;const int stride=campaign?(meta.size()==ids.size()*13?13:10):7;
   const int n=ids.size();if(positions.size()!=n||facings.size()!=n||meta.size()!=n*stride)return false;
   std::vector<IndependentBattle::UnitInit> units;units.reserve(n);
   for(int i=0;i<n;++i){
    const double*a=meta.ptr()+i*stride;
-   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f});
+   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride==13?int(a[10]):-1,stride==13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{}});
   }
   commands.clear();displayed.reset();frames=draw_updates=transform_updates=events_drained=0;
   return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);

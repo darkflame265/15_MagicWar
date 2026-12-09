@@ -54,6 +54,33 @@ func test_native() -> void:
 	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(100,100)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([0,ROLE.SKELETON,0,0,1,10,14]),Rect2(0,0,600,600),false,false,true),"Engine5 compatibility")
 	h.shutdown()
 
+func test_sentry() -> void:
+	var h:=IndependentBattleHost.new()
+	var ids:=PackedInt64Array([1,2])
+	var points:=PackedVector2Array([Vector2(250,300),Vector2(250,400)])
+	var facings:=PackedVector2Array([Vector2.RIGHT,Vector2.RIGHT])
+	var meta:=PackedFloat64Array([1,ROLE.SENTRY,0,0,0,19,14,19,1,1,-1,0,0,1,ROLE.SENTRY,1,0,0,19,14,19,1,1,-1,0,0])
+	check(h.setup(ids,points,facings,meta,Rect2(0,0,900,700),false,false,true,true),"sentry metadata setup")
+	check(h.campaign_player_init(Vector2(350,300),20.0,14.0),"sentry player target")
+	for i in 15:
+		h.request_tick()
+		h.campaign_sync()
+	check(h.frame_info().player_hp==20.0,"sentry windup does not damage player")
+	check(h.campaign_unit(1)[1].distance_to(points[0])<1.0,"sentry holds during windup")
+	for i in 24:
+		h.request_tick()
+		h.campaign_sync()
+	check(h.frame_info().player_hp==16.0,"sentry dash hits once for four")
+	check(h.campaign_unit(2)[1].distance_to(points[1])<1.0,"only one sentry engages")
+	# Player leaves the leash while the first guard returns to its post.
+	h.campaign_player_body(Vector2(700,650),14.0,false)
+	for i in 180:
+		h.request_tick()
+		h.campaign_sync()
+	check(h.campaign_unit(1)[1].distance_to(points[0])<20.0,"sentry returns to guard post")
+	check(h.frame_info().player_hp==16.0,"no repeat damage outside leash")
+	h.shutdown()
+
 func start_map(arena,loc: int,loot: int=1) -> void:
 	arena._development_maps._campaign_ai.select(5)
 	arena._development_maps._loot_count.select(loot)
@@ -83,6 +110,7 @@ func start_map(arena,loc: int,loot: int=1) -> void:
 
 func run() -> void:
 	test_native()
+	test_sentry()
 	var arena=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)
 	arena.set_process(false)
