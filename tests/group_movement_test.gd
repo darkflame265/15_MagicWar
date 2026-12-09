@@ -175,7 +175,7 @@ func run() -> void:
 		arena.set_process(false)
 		arena.set_physics_process(false)
 		var menu = arena._development_maps
-		check(menu!=null and not menu._group_movement.button_pressed,"default off")
+		check(menu!=null and menu._group_movement.button_pressed,"validated movement skips default on")
 		menu._group_movement.button_pressed=true
 		check(arena.battle.individual.use_group_movement and arena.battle.cover.use_group_open_navigation,"F10 enable")
 		arena._start_development_map(DevelopmentMapMenu.Location.LORD_DUEL)

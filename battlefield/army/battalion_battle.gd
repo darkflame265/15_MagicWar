@@ -808,6 +808,9 @@ func advance_preparation(delta: float, player: Vector2, player_body: CombatTarge
 func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss = null, player_hp := CombatTarget.PLAYER_STARTING_HP, player_velocity := Vector2.ZERO, player_body: CombatTarget = null) -> void:
 	var share_roster := campaign_shared_roster and not _stress and not individual.use_native_army
 	var phase_started: int = performance.stamp() if performance != null else 0
+	var deep: bool = performance != null and performance.enabled and performance.deep_ai
+	if deep:
+		performance.begin_ai_tick(phase_started)
 	clock += delta
 	_campaign_native_open = use_campaign_native_motion and cover!=null and cover.ruins.is_empty() and cover.solid_footprints.is_empty()
 	if cover != null:
@@ -884,6 +887,9 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			native_world.begin_block(self,index)
 			if performance != null:
 				performance.record("ai_native_world_phase",native_started)
+		if deep:
+			var role_name := ("ally_" if order.team==0 else "enemy_")+str(Role.keys()[order.role]).to_lower()
+			performance.set_ai_role(role_name,order.count)
 		var squad_started: int = performance.stamp() if performance != null else 0
 		if order.knight != null:
 			if not order.soldiers[0].active or order.soldiers[0].deployment_pending:
@@ -942,6 +948,8 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		individual.finish_squad_melee()
 	if individual.use_squad_motion:
 		individual.finish_squad_motion()
+	if deep:
+		performance.set_ai_role("shared",0)
 	if not _stress and wards.enabled:
 		phase_started = performance.stamp() if performance != null else 0
 		if boss != null:
@@ -953,6 +961,8 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 	if cover != null:
 		cover.end_shot_queries()
 	_ai_targets_valid = false
+	if deep:
+		performance.end_ai_tick()
 	_tick += 1
 
 func melee_targets(team: int) -> Array[CombatTarget]:
@@ -2273,9 +2283,17 @@ func _steer_soldier(soldier: Soldier, destination: Vector2, speed: float, delta:
 	_steer_toward(soldier, navigation_target(soldier, destination), speed, delta, separation)
 
 func navigation_target(soldier: Soldier, destination: Vector2) -> Vector2:
+	var ai_profile = performance
+	var ai_started: int = ai_profile.ai_stamp() if ai_profile != null and ai_profile.deep_ai else 0
 	if cover == null or not destination.is_finite() or destination.is_equal_approx(soldier.position):
-		return soldier.position if not destination.is_finite() else destination
-	return cover.routed_step(soldier.travel, soldier.position, destination, clock, soldier.movement_clearance, field.grow(-maxf(24.0, soldier.movement_clearance)))
+		var ai_result: Vector2 = soldier.position if not destination.is_finite() else destination
+		if ai_started != 0:
+			ai_profile.ai_record("movement_navigation",ai_started)
+		return ai_result
+	var ai_result: Vector2 = cover.routed_step(soldier.travel, soldier.position, destination, clock, soldier.movement_clearance, field.grow(-maxf(24.0, soldier.movement_clearance)))
+	if ai_started != 0:
+		ai_profile.ai_record("movement_navigation",ai_started)
+	return ai_result
 
 func queue_legion_approach(soldier: Soldier, waypoint: Vector2, speed: float) -> bool:
 	if not _collect_legion_motion:
@@ -2284,6 +2302,8 @@ func queue_legion_approach(soldier: Soldier, waypoint: Vector2, speed: float) ->
 	return true
 
 func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: float, separation := Vector2.ZERO, prevent_compression := true) -> void:
+	var ai_profile = performance
+	var ai_started: int = ai_profile.ai_stamp() if ai_profile != null and ai_profile.deep_ai else 0
 	speed *= soldier.movement_factor(clock)
 	if use_campaign_native_motion and _campaign_motion_available and _campaign_native_open:
 		# No seek or integration work is needed for a stationary body.
@@ -2291,6 +2311,8 @@ func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: flo
 		if waypoint==soldier.position and separation==Vector2.ZERO and soldier.velocity==Vector2.ZERO:
 			campaign_native_stationary_skips+=1
 			move_unit_step(soldier,delta)
+			if ai_started != 0:
+				ai_profile.ai_record("movement_steer",ai_started)
 			return
 		var result: Vector4 = _motion_queries.campaign_steer_step(soldier.position,soldier.velocity,waypoint,speed,delta,separation,crowd_spacing and prevent_compression)
 		soldier.velocity=Vector2(result.x,result.y)
@@ -2302,8 +2324,12 @@ func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: flo
 			soldier.travel.stationary_position=Vector2.INF
 			soldier.position=proposed
 			campaign_native_open_steps+=1
+			if ai_started != 0:
+				ai_profile.ai_record("movement_steer",ai_started)
 			return
 		move_unit_step(soldier,delta)
+		if ai_started != 0:
+			ai_profile.ai_record("movement_steer",ai_started)
 		return
 	if use_native_steering and _motion_queries != null:
 		soldier.velocity = _motion_queries.steer(soldier.position,soldier.velocity,waypoint,speed,delta,separation)
@@ -2318,6 +2344,8 @@ func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: flo
 		desired += separation
 		soldier.velocity = BattleSteering.accelerate(soldier.velocity, desired.limit_length(speed + 25.0), 1150.0, delta)
 	move_unit_step(soldier, delta)
+	if ai_started != 0:
+		ai_profile.ai_record("movement_steer",ai_started)
 
 func move_unit_step(soldier: Soldier, delta: float) -> void:
 	var measured: bool = performance != null and performance.campaign_detail

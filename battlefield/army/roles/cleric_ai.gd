@@ -16,6 +16,30 @@ const HEAL_RECONNECT_TIME := 0.25
 const HEAL_PLAN_INTERVAL := 0.24
 
 var reservations: Dictionary[CombatTarget, BattalionBattle.Soldier] = {}
+var _wounded: Array[Array] = [[],[]]
+var _wounded_clock := PackedFloat64Array([-INF,-INF])
+var _wounded_revision := PackedInt64Array([-1,-1])
+var _wounded_target_revision := PackedInt64Array([-1,-1])
+var wounded_cache_builds := 0
+var wounded_cache_hits := 0
+
+# Keep original target order. Blink, reservations, live HP and range are
+# checked on each query. Same-tick damage, healing and team changes invalidate.
+func patient_candidates(battle: BattalionBattle, team: int) -> Array:
+	if not battle.individual.use_group_movement or not battle._ai_targets_valid:
+		return battle.melee_targets(team)
+	if _wounded_clock[team] == battle.clock and _wounded_revision[team] == CombatTarget.wounded_revision and _wounded_target_revision[team] == CombatTarget.targetability_revision:
+		wounded_cache_hits += 1
+		return _wounded[team]
+	_wounded[team].clear()
+	for patient in battle.melee_targets(team):
+		if patient.hp > 0.0 and patient.hp < patient.max_hp:
+			_wounded[team].append(patient)
+	_wounded_clock[team] = battle.clock
+	_wounded_revision[team] = CombatTarget.wounded_revision
+	_wounded_target_revision[team] = CombatTarget.targetability_revision
+	wounded_cache_builds += 1
+	return _wounded[team]
 
 func advance(battle: BattalionBattle, squad: BattalionBattle.Squad) -> void:
 	for cleric in squad.soldiers:
@@ -23,6 +47,15 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad) -> void:
 			advance_member(battle, squad, cleric)
 
 func advance_member(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier, hazard_known := false, known_hazard := Vector2.INF) -> void:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		advance_member_ai_impl(battle, squad, cleric, hazard_known, known_hazard)
+		return
+	var started: int = profile.ai_stamp()
+	advance_member_ai_impl(battle, squad, cleric, hazard_known, known_hazard)
+	profile.ai_record("special_heal_total",started)
+
+func advance_member_ai_impl(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier, hazard_known := false, known_hazard := Vector2.INF) -> void:
 	if cleric.undead:
 		return
 	var patient := cleric.heal_patient
@@ -65,6 +98,15 @@ func advance_member(battle: BattalionBattle, squad: BattalionBattle.Squad, cleri
 		cleric.heal_last_tick = cleric.heal_at
 
 func _advance_channel(battle: BattalionBattle, cleric: BattalionBattle.Soldier, patient: CombatTarget) -> void:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		_advance_channel_ai_impl(battle, cleric, patient)
+		return
+	var started: int = profile.ai_stamp()
+	_advance_channel_ai_impl(battle, cleric, patient)
+	profile.ai_record("special_heal_channel",started)
+
+func _advance_channel_ai_impl(battle: BattalionBattle, cleric: BattalionBattle.Soldier, patient: CombatTarget) -> void:
 	if patient == null or not _has_heal_link(battle, cleric.position, patient):
 		clear_treatment(battle, cleric)
 		return
@@ -125,12 +167,22 @@ func _valid_patient(battle: BattalionBattle, patient: CombatTarget) -> bool:
 
 func _find_patient(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier,
 		mobile: bool, escape_post: Vector2) -> void:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		_find_patient_ai_impl(battle, squad, cleric, mobile, escape_post)
+		return
+	var started: int = profile.ai_stamp()
+	_find_patient_ai_impl(battle, squad, cleric, mobile, escape_post)
+	profile.ai_record("special_patient_search",started)
+
+func _find_patient_ai_impl(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier,
+		mobile: bool, escape_post: Vector2) -> void:
 	var chosen: CombatTarget
 	var position := Vector2.ZERO
 	var ready_to_cast := false
 	var health_band := 9
 	var nearest := INF
-	var targets := battle.melee_targets(squad.team)
+	var targets := patient_candidates(battle, squad.team)
 	for local_search in [true, false]:
 		for patient in targets:
 			if reservations.has(patient) or not _valid_patient(battle, patient) or (battle.clock < cleric.support_failed_until and patient.get_instance_id() == cleric.support_failed_id):
@@ -142,6 +194,10 @@ func _find_patient(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric
 			var band := floori(patient.hp / patient.max_hp * 10)
 			if cleric.pursuit_assigned and troop != null and troop.pursuit_assigned:
 				band -= 2
+			# Once an immediate patient is selected, a worse-ranked candidate
+			# cannot win even if it is immediately treatable.
+			if battle.individual.use_group_movement and ready_to_cast and (band > health_band or (band == health_band and gap >= nearest)):
+				continue
 			var immediate := _can_start_treatment(battle, squad, cleric, patient, mobile)
 			if ready_to_cast and not immediate:
 				continue
@@ -192,6 +248,15 @@ func _patient_rear(battle: BattalionBattle, squad: BattalionBattle.Squad, patien
 	return -formation.facing
 
 func _heal_post(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier, patient: CombatTarget) -> Vector2:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return _heal_post_ai_impl(battle, squad, cleric, patient)
+	var started: int = profile.ai_stamp()
+	var result: Vector2 = _heal_post_ai_impl(battle, squad, cleric, patient)
+	profile.ai_record("special_heal_post",started)
+	return result
+
+func _heal_post_ai_impl(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier, patient: CombatTarget) -> Vector2:
 	if patient == cleric:
 		return Vector2.ZERO
 	var origin := cleric.position
@@ -229,6 +294,16 @@ func _heal_post(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: B
 	return best
 
 func retreat(battle: BattalionBattle, squad: BattalionBattle.Squad, position: Vector2, threat: Vector2,
+		patient: CombatTarget = null, avoid := Vector2.INF) -> Vector2:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return retreat_ai_impl(battle, squad, position, threat, patient, avoid)
+	var started: int = profile.ai_stamp()
+	var result: Vector2 = retreat_ai_impl(battle, squad, position, threat, patient, avoid)
+	profile.ai_record("defense_cleric_retreat",started)
+	return result
+
+func retreat_ai_impl(battle: BattalionBattle, squad: BattalionBattle.Squad, position: Vector2, threat: Vector2,
 		patient: CombatTarget = null, avoid := Vector2.INF) -> Vector2:
 	var keeps_link := Callable()
 	if patient != null:
@@ -269,6 +344,16 @@ func _can_start_treatment(battle: BattalionBattle, squad: BattalionBattle.Squad,
 	return _safe_to_treat(battle, squad, patient, healer.position)
 
 func channel_goal(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier,
+		station: Vector2, keep_station: bool) -> Vector2:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return channel_goal_ai_impl(battle, squad, cleric, station, keep_station)
+	var started: int = profile.ai_stamp()
+	var result: Vector2 = channel_goal_ai_impl(battle, squad, cleric, station, keep_station)
+	profile.ai_record("special_heal_follow",started)
+	return result
+
+func channel_goal_ai_impl(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier,
 		station: Vector2, keep_station: bool) -> Vector2:
 	var patient := cleric.heal_patient
 	var origin := cleric.position

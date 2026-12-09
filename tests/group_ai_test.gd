@@ -204,7 +204,7 @@ func run() -> void:
 		var menu = arena._development_maps
 		check(menu!=null,"F10 exists")
 		if menu!=null:
-			check(not menu._group_ai.button_pressed and not menu._group_fire.button_pressed,"experiments default off")
+			check(menu._group_ai.button_pressed and not menu._group_fire.button_pressed,"validated group AI on; fire stagger off")
 			menu._group_ai.button_pressed=true
 			menu._group_fire.button_pressed=true
 			check(arena.battle.individual.use_group_ai and arena.battle.individual.group_fire_stagger,"F10 enables both")

@@ -8,6 +8,7 @@ const SLOW_FACTOR := 0.85
 const SLOW_TIME := 0.35
 
 static var targetability_revision := 0
+static var wounded_revision := 0
 
 var team := 0:
 	set(value):
@@ -19,8 +20,14 @@ var hp := 0.0:
 	set(value):
 		if (hp > 0.0) != (value > 0.0):
 			targetability_revision += 1
+		if (hp > 0.0 and hp < max_hp) != (value > 0.0 and value < max_hp):
+			wounded_revision += 1
 		hp = value
-var max_hp := 0.0
+var max_hp := 0.0:
+	set(value):
+		if (hp > 0.0 and hp < max_hp) != (hp > 0.0 and hp < value):
+			wounded_revision += 1
+		max_hp = value
 var active := true:
 	set(value):
 		if active != value:

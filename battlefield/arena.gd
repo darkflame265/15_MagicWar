@@ -153,9 +153,9 @@ var _war_peak_ms := 0.0
 var _war_report := false
 var _campaign_profile := false
 var _crowd_spacing_preview := false
-var _group_ai_preview := false
+var _group_ai_preview := true
 var _group_fire_preview := false
-var _group_movement_preview := false
+var _group_movement_preview := true
 var _native_motion_preview := false
 var _campaign_profile_hidden := false
 var _campaign_profile_frozen := false
@@ -267,9 +267,9 @@ func _ready() -> void:
 	unlocks.load_profile()
 	var args := OS.get_cmdline_user_args()
 	_crowd_spacing_preview = "--crowd-spacing" in args
-	_group_ai_preview = "--group-ai" in args
+	_group_ai_preview = "--no-group-ai" not in args
 	_group_fire_preview = "--group-fire-stagger" in args
-	_group_movement_preview = "--group-movement" in args
+	_group_movement_preview = "--no-group-movement" not in args
 	_native_motion_preview = "--native-motion" in args
 	if "--engine5-courtyard-play" in args:
 		_play_engine5_courtyard()
@@ -3620,7 +3620,7 @@ func _configure_campaign_paths() -> void:
 	battle.wards.enabled = false
 	battle.rear_safety.reuse_point_queries = true
 	battle.distribute_plans = true
-	# Keep an explicit A/B switch until rendered performance is verified.
+	# Enable validated result-preserving AI paths; explicit A/B switches remain.
 	battle.set_crowd_spacing(_crowd_spacing_preview and _group_preview_allowed())
 	battle.individual.use_group_ai=_group_ai_preview and _group_preview_allowed()
 	battle.individual.group_fire_stagger=_group_fire_preview and _group_preview_allowed()

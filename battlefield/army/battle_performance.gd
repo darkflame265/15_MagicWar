@@ -26,6 +26,42 @@ var peak_bullets := 0
 var initial_units := 0
 var campaign_detail := false
 var deep_ai := false
+# Scope is set by the authoritative squad loop, not by the renderer.
+var ai_role := ""
+var ai_role_unit_ticks: Dictionary = {}
+var ai_measured_ticks := 0
+var ai_tick_start := 0
+var ai_tick_totals: Dictionary = {}
+var ai_tick_samples: Dictionary[String, PackedFloat64Array] = {}
+
+func begin_ai_tick(started: int) -> void:
+	ai_tick_totals.clear()
+	ai_role = "shared"
+	ai_tick_start = started
+	if started != 0 and started-start_usec >= WARMUP*1000000.0:
+		ai_measured_ticks += 1
+
+func set_ai_role(role: String, count: int) -> void:
+	ai_role = role
+	if ai_tick_start != 0 and ai_tick_start-start_usec >= WARMUP*1000000.0:
+		ai_role_unit_ticks[role] = int(ai_role_unit_ticks.get(role,0))+count
+
+func end_ai_tick() -> void:
+	if ai_tick_start != 0 and ai_tick_start-start_usec >= WARMUP*1000000.0:
+		for label in ai_tick_totals:
+			if not ai_tick_samples.has(label):
+				ai_tick_samples[label] = PackedFloat64Array()
+			ai_tick_samples[label].append(float(ai_tick_totals[label]))
+	ai_tick_totals.clear()
+	ai_role = ""
+	ai_tick_start = 0
+
+func ai_stamp() -> int:
+	return stamp() if deep_ai else 0
+
+func ai_record(label: String, started: int) -> void:
+	if started != 0:
+		record("detail_"+label,started)
 var completed_ticks := 0
 var visible_units := -1
 var visible_alive := -1
@@ -43,6 +79,11 @@ func begin(seconds: float = 20.0) -> void:
 	detailed = true
 	campaign_detail = false
 	deep_ai = false
+	ai_role_unit_ticks.clear()
+	ai_tick_samples.clear()
+	ai_measured_ticks = 0
+	ai_tick_start = 0
+	end_ai_tick()
 	completed_ticks = 0
 	visible_units = -1
 	visible_alive = -1
@@ -85,6 +126,11 @@ func begin(seconds: float = 20.0) -> void:
 # Frozen diagnostics use the same in-combat simulation timestamp, then
 # measure a fresh warmup + duration without including the active lead-in.
 func restart_measurement() -> void:
+	ai_role_unit_ticks.clear()
+	ai_tick_samples.clear()
+	ai_measured_ticks = 0
+	ai_tick_start = 0
+	end_ai_tick()
 	start_usec = Time.get_ticks_usec()
 	last_frame_usec = 0
 	samples.clear()
@@ -105,6 +151,10 @@ func record(label: String, started: int) -> void:
 		return
 	var elapsed := (Time.get_ticks_usec()-started)/1000.0
 	_add(label,elapsed)
+	if deep_ai and not ai_role.is_empty() and ai_tick_start != 0 and ai_tick_start-start_usec >= WARMUP*1000000.0 and (label.begins_with("detail_") or label.begins_with("campaign_") or label.begins_with("ai_")):
+		var scoped := "ai_detail/"+ai_role+"/"+label
+		_add(scoped,elapsed)
+		ai_tick_totals[scoped] = float(ai_tick_totals.get(scoped,0.0))+elapsed
 	phase_totals[label] = float(phase_totals.get(label,0.0))+elapsed
 
 
@@ -196,6 +246,23 @@ func report() -> bool:
 				if ms > 1000.0/60.0:
 					output.metrics[label]["over_16_67_ms"] += 1
 		print("%s n=%d mean=%.3f p95=%.3f p99=%.3f max=%.3f over8.33=%d" % [label,n,mean,p95,p99,values[-1],over])
+	if deep_ai:
+		output["ai_breakdown"] = {"measured_ticks":ai_measured_ticks,"role_unit_ticks":ai_role_unit_ticks.duplicate(),"timings":{},"note":"Inclusive nested function timings: do not sum overlapping scopes. Unit-ticks count the live roster by team and role. Call percentiles are per invocation; tick_p95_ms and tick_p99_ms include zero-work ticks."}
+		for label in output.metrics:
+			if not label.begins_with("ai_detail/"):
+				continue
+			var role: String = label.get_slice("/",1)
+			var metric: Dictionary = output.metrics[label].duplicate()
+			metric["ms_per_tick"] = metric.total_ms/maxi(1,ai_measured_ticks)
+			metric["calls_per_tick"] = float(metric.samples)/maxi(1,ai_measured_ticks)
+			metric["us_per_live_unit_tick"] = metric.total_ms*1000.0/int(ai_role_unit_ticks[role]) if int(ai_role_unit_ticks.get(role,0))>0 else null
+			var ticks: PackedFloat64Array = ai_tick_samples.get(label,PackedFloat64Array())
+			ticks.sort()
+			var zeros := maxi(0,ai_measured_ticks-ticks.size())
+			for percentile in [95,99]:
+				var index := ceili(ai_measured_ticks*float(percentile)/100.0)-1-zeros
+				metric["tick_p%d_ms" % percentile] = ticks[index] if index>=0 and index<ticks.size() else 0.0
+			output.ai_breakdown.timings[label] = metric
 	if file != null:
 		file.store_string(JSON.stringify(output,"  "))
 		file.flush()

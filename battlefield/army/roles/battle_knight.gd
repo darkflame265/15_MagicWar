@@ -207,6 +207,15 @@ func _can_dash_to_attack(battle: BattalionBattle, unit: BattalionBattle.Soldier,
 	return _can_engage(battle,guards,goal,victim) and _route_clear(battle,guards,unit.position,goal,ignored)
 
 func _track_whirl(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float, boss: FieldBoss) -> void:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		_track_whirl_ai_impl(battle, squad, delta, boss)
+		return
+	var started: int = profile.ai_stamp()
+	_track_whirl_ai_impl(battle, squad, delta, boss)
+	profile.ai_record("attack_knight_track",started)
+
+func _track_whirl_ai_impl(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float, boss: FieldBoss) -> void:
 	var unit := squad.soldiers[0]
 	unit.velocity = Vector2.ZERO
 	# During the last 0.10 s the attack center is committed; never move during the sweep.
@@ -238,6 +247,15 @@ func _track_whirl(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: 
 	squad.side = axis.orthogonal()
 
 func _thrust_target(battle: BattalionBattle, unit: BattalionBattle.Soldier, boss: FieldBoss) -> CombatTarget:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return _thrust_target_ai_impl(battle, unit, boss)
+	var started: int = profile.ai_stamp()
+	var result: CombatTarget = _thrust_target_ai_impl(battle, unit, boss)
+	profile.ai_record("attack_thrust_target",started)
+	return result
+
+func _thrust_target_ai_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, boss: FieldBoss) -> CombatTarget:
 	var selected: CombatTarget
 	var best := INF
 	var hunting := unit.team==1 and battle.individual.pursue_lone_player
@@ -273,6 +291,16 @@ func _keeps_route(battle: BattalionBattle, unit: BattalionBattle.Soldier, guards
 	return _route_clear(battle, guards, unit.position, flank_path[path_index], ignored)
 
 func _engageable_target(battle: BattalionBattle, unit: BattalionBattle.Soldier, guards: PackedVector2Array,
+		boss: FieldBoss) -> CombatTarget:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return _engageable_target_ai_impl(battle, unit, guards, boss)
+	var started: int = profile.ai_stamp()
+	var result: CombatTarget = _engageable_target_ai_impl(battle, unit, guards, boss)
+	profile.ai_record("attack_engagement_target",started)
+	return result
+
+func _engageable_target_ai_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, guards: PackedVector2Array,
 		boss: FieldBoss) -> CombatTarget:
 	var candidates := battle.living_targets(1 - unit.team, false)
 	if boss != null and boss.can_be_targeted_by(unit.team):
@@ -320,6 +348,16 @@ func _living_guards(battle: BattalionBattle, team: int) -> PackedVector2Array:
 
 # Returns true when the current plan request has completed.
 func _plan_engagement(battle: BattalionBattle, order: BattalionBattle.Squad, unit: BattalionBattle.Soldier,
+		guards: PackedVector2Array, boss: FieldBoss = null) -> bool:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return _plan_engagement_ai_impl(battle, order, unit, guards, boss)
+	var started: int = profile.ai_stamp()
+	var result: bool = _plan_engagement_ai_impl(battle, order, unit, guards, boss)
+	profile.ai_record("movement_knight_route",started)
+	return result
+
+func _plan_engagement_ai_impl(battle: BattalionBattle, order: BattalionBattle.Squad, unit: BattalionBattle.Soldier,
 		guards: PackedVector2Array, boss: FieldBoss = null) -> bool:
 	if route_search == null:
 		var search := RouteSearch.new()
@@ -548,6 +586,15 @@ func _blade_tip(origin: Vector2, direction: Vector2, reach: float) -> Vector2:
 	return _swing_cover.clip_weapon(origin, tip, BLADE_RADIUS) if _swing_cover != null else tip
 
 func _advance_swing(battle: BattalionBattle, unit: BattalionBattle.Soldier, boss: FieldBoss, delta: float) -> void:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		_advance_swing_ai_impl(battle, unit, boss, delta)
+		return
+	var started: int = profile.ai_stamp()
+	_advance_swing_ai_impl(battle, unit, boss, delta)
+	profile.ai_record("attack_knight_swing",started)
+
+func _advance_swing_ai_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, boss: FieldBoss, delta: float) -> void:
 	_swing_cover = battle.cover
 	var span := _active_time(attack)
 	var progress := clampf((battle.clock - attack_resolves) / span, 0.0, 1.0)
@@ -613,6 +660,15 @@ func _land_hit(battle: BattalionBattle, unit: BattalionBattle.Soldier, enemy: Co
 	BattleMelee.apply_contact(battle, unit, enemy, power, contact, direction, guarded)
 
 func _move(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2, delta: float, guards := PackedVector2Array(), ignored := Vector2.INF, allow_dash := false) -> void:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		_move_ai_impl(battle, squad, goal, delta, guards, ignored, allow_dash)
+		return
+	var started: int = profile.ai_stamp()
+	_move_ai_impl(battle, squad, goal, delta, guards, ignored, allow_dash)
+	profile.ai_record("movement_knight",started)
+
+func _move_ai_impl(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2, delta: float, guards := PackedVector2Array(), ignored := Vector2.INF, allow_dash := false) -> void:
 	var unit := squad.soldiers[0]
 	_movement_clock = battle.clock
 	var destination := battle.navigation_target(unit, goal)

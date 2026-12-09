@@ -14,6 +14,15 @@ var _refresh_at := -INF
 var _reservations: Dictionary[BattalionBattle.Soldier, BattalionBattle.Soldier] = {}
 
 func advance_member(battle: BattalionBattle, priest: BattalionBattle.Soldier, station: Vector2, threatened: bool) -> Vector2:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return advance_member_ai_impl(battle, priest, station, threatened)
+	var started: int = profile.ai_stamp()
+	var result: Vector2 = advance_member_ai_impl(battle, priest, station, threatened)
+	profile.ai_record("special_resurrect_total",started)
+	return result
+
+func advance_member_ai_impl(battle: BattalionBattle, priest: BattalionBattle.Soldier, station: Vector2, threatened: bool) -> Vector2:
 	var grave := priest.grave_target
 	if threatened or not priest.active or priest.hp <= 0.0 or battle.clock < maxf(priest.grave_ready, maxf(priest.stun_until, priest.blink_until)):
 		cancel(priest)
@@ -76,6 +85,15 @@ func clear() -> void:
 	_refresh_at = -INF
 
 func _reserve_grave(battle: BattalionBattle, priest: BattalionBattle.Soldier) -> void:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		_reserve_grave_ai_impl(battle, priest)
+		return
+	var started: int = profile.ai_stamp()
+	_reserve_grave_ai_impl(battle, priest)
+	profile.ai_record("special_grave_search",started)
+
+func _reserve_grave_ai_impl(battle: BattalionBattle, priest: BattalionBattle.Soldier) -> void:
 	if battle.clock >= _refresh_at:
 		_refresh_at = battle.clock + PLAN_INTERVAL
 		_graves.clear()
@@ -109,6 +127,15 @@ func _reserve_grave(battle: BattalionBattle, priest: BattalionBattle.Soldier) ->
 		priest.grave_approach_until = battle.clock + maxf(APPROACH_TIMEOUT, priest.position.distance_to(cast_post) / 100.0 + 2.0)
 
 func _safe_post(battle: BattalionBattle, priest: BattalionBattle.Soldier, grave: Vector2) -> Vector2:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return _safe_post_ai_impl(battle, priest, grave)
+	var started: int = profile.ai_stamp()
+	var result: Vector2 = _safe_post_ai_impl(battle, priest, grave)
+	profile.ai_record("special_grave_post",started)
+	return result
+
+func _safe_post_ai_impl(battle: BattalionBattle, priest: BattalionBattle.Soldier, grave: Vector2) -> Vector2:
 	if _in_cast_range(priest.position, grave):
 		return priest.position
 	var rear := grave.direction_to(priest.position)

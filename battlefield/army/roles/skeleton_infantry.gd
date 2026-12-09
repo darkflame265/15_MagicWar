@@ -519,8 +519,13 @@ func _contact_reach(attacker: CombatTarget, target: CombatTarget) -> float:
 	return attacker.hit_radius + target.hit_radius + hand_reach
 
 func _can_touch(battle: BattalionBattle, attacker: CombatTarget, target: CombatTarget) -> bool:
+	var ai_profile = battle.performance
+	var ai_started: int = ai_profile.ai_stamp() if ai_profile != null and ai_profile.deep_ai else 0
 	var reach := _contact_reach(attacker, target)
-	return attacker.position.distance_squared_to(target.position) <= reach * reach and not battle.cover.screened(attacker.position, target.position, target.team)
+	var ai_result: bool = attacker.position.distance_squared_to(target.position) <= reach * reach and not battle.cover.screened(attacker.position, target.position, target.team)
+	if ai_started != 0:
+		ai_profile.ai_record("attack_melee_contact",ai_started)
+	return ai_result
 
 func _stop(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> void:
 	unit.velocity = Vector2.ZERO

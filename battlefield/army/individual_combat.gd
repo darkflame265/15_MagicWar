@@ -768,6 +768,15 @@ func _plan_position(battle: BattalionBattle, unit: BattalionBattle.Soldier, targ
 	return desired
 
 func _guard_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, forward: Vector2, gap: float) -> Vector2:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return _guard_post_ai_impl(battle, unit, forward, gap)
+	var started: int = profile.ai_stamp()
+	var result: Vector2 = _guard_post_ai_impl(battle, unit, forward, gap)
+	profile.ai_record("defense_guard_post",started)
+	return result
+
+func _guard_post_ai_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, forward: Vector2, gap: float) -> Vector2:
 	if unit.pursuit_assigned:
 		return unit.position + forward * clampf(gap - 200.0, -100.0, 105.0)
 	var protected_unit: BattalionBattle.Soldier
@@ -786,13 +795,23 @@ func _guard_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, forward
 		# Keep the guard between the threat and its ally when their gap gives room.
 		advance = maxf(gap - spacing, minf(0.0, (protected_unit.position - unit.position).dot(forward) + 70.0))
 	var post := unit.position + forward * advance
-	var neighbor := _neighbor_goal(battle, unit, forward)
+	# The neighbor result cannot influence a guard moving 70px or more.
+	var neighbor := Vector2.INF if use_group_movement and absf(advance)>=70.0 else _neighbor_goal(battle, unit, forward)
 	if neighbor.is_finite() and absf(advance) < 70.0:
 		var side := forward.orthogonal()
 		post += side * clampf((neighbor - unit.position).dot(side) * 0.65, -28.0, 28.0)
 	return post
 
 func _exposed_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, hazard: Vector2, gap: float) -> Vector2:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return _exposed_post_ai_impl(battle, unit, hazard, gap)
+	var started: int = profile.ai_stamp()
+	var result: Vector2 = _exposed_post_ai_impl(battle, unit, hazard, gap)
+	profile.ai_record("defense_fallback_post",started)
+	return result
+
+func _exposed_post_ai_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, hazard: Vector2, gap: float) -> Vector2:
 	if unit.personal_fallback.is_finite():
 		if battle.clock < unit.personal_fallback_until and unit.position.distance_squared_to(unit.personal_fallback) > 18.0 ** 2 and not unit.travel.avoids(unit.personal_fallback, battle.clock):
 			return unit.personal_fallback
@@ -826,6 +845,15 @@ func _cleric_escort(unit: BattalionBattle.Soldier, threat: Vector2) -> Vector2:
 	return unit.position if unit.position.distance_squared_to(post) < 28.0 ** 2 else post
 
 func _neighbor_goal(battle: BattalionBattle, unit: BattalionBattle.Soldier, forward: Vector2) -> Vector2:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return _neighbor_goal_ai_impl(battle, unit, forward)
+	var started: int = profile.ai_stamp()
+	var result: Vector2 = _neighbor_goal_ai_impl(battle, unit, forward)
+	profile.ai_record("movement_neighbor_goal",started)
+	return result
+
+func _neighbor_goal_ai_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, forward: Vector2) -> Vector2:
 	var ally: BattalionBattle.Soldier
 	var guard: BattalionBattle.Soldier
 	var ally_gap := NEIGHBOR_REACH ** 2
@@ -885,6 +913,15 @@ func screened(battle: BattalionBattle, team: int, point: Vector2, source: Vector
 	return false
 
 func _clear_ranged_target(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> CombatTarget:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return _clear_ranged_target_ai_impl(battle, unit)
+	var started: int = profile.ai_stamp()
+	var result: CombatTarget = _clear_ranged_target_ai_impl(battle, unit)
+	profile.ai_record("attack_alternate_target",started)
+	return result
+
+func _clear_ranged_target_ai_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier) -> CombatTarget:
 	var best: CombatTarget
 	var best_gap := _reach(unit) ** 2
 	var candidates: Array = target_grid.within(1-unit.team,unit.position,_reach(unit)) if use_target_grid and _targets[1-unit.team].size() >= 24 else _targets[1-unit.team]
@@ -898,6 +935,15 @@ func _clear_ranged_target(battle: BattalionBattle, unit: BattalionBattle.Soldier
 	return best
 
 func _firing_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget, wall: int) -> Vector2:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return _firing_post_ai_impl(battle, unit, target, wall)
+	var started: int = profile.ai_stamp()
+	var result: Vector2 = _firing_post_ai_impl(battle, unit, target, wall)
+	profile.ai_record("movement_firing_post",started)
+	return result
+
+func _firing_post_ai_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget, wall: int) -> Vector2:
 	var origin := unit.position
 	var now := battle.clock
 	var age := maxf(0.0, now - unit.rear_blocked_since)
@@ -928,9 +974,14 @@ func _firing_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, target
 		limit = battle.field.size.length()
 	var best := Vector2.INF
 	var score := INF
-	for candidate in battle.cover.expanded_firing_positions(origin, target.position, wall, limit, clearance, area, reach):
+	# Both passes use identical terrain candidates; generate once.
+	var positions := battle.cover.expanded_firing_positions(origin, target.position, wall, limit, clearance, area, reach)
+	for candidate in positions:
 		var point := candidate.clamp(area.position + Vector2.ONE, area.end - Vector2.ONE)
 		var distance := origin.distance_to(point)
+		# Final cost is >= distance; strict tie policy is unchanged.
+		if use_group_movement and distance >= score:
+			continue
 		if distance > limit or distance < 8.0 or unit.travel.avoids(point, now):
 			continue
 		if now < unit.rear_failed_until and point.distance_squared_to(unit.rear_failed_post) < 32.0 ** 2:
@@ -950,16 +1001,18 @@ func _firing_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, target
 			score = cost
 	if not best.is_finite() and age >= 2.5:
 		# No firing post yet: advance to a safe, reachable navigation corner.
-		for point in battle.cover.expanded_firing_positions(origin, target.position, wall, limit, clearance, area, reach):
+		for point in positions:
 			if not area.has_point(point) or origin.distance_to(point) < 32.0 or unit.travel.avoids(point, now):
 				continue
 			if now < unit.rear_failed_until and point.distance_squared_to(unit.rear_failed_post) < 32.0 ** 2:
+				continue
+			var cost := point.distance_to(target.position) + origin.distance_to(point) * 0.25
+			if use_group_movement and cost >= score:
 				continue
 			if not battle.cover.clear_travel(origin, point, unit.movement_clearance) or not battle.cover.outside_ruins(point, point, clearance).is_equal_approx(point):
 				continue
 			if battle.rear_safety.threat(battle, unit.team, origin, point) != Vector2.INF:
 				continue
-			var cost := point.distance_to(target.position) + origin.distance_to(point) * 0.25
 			if cost < score:
 				score = cost
 				best = point

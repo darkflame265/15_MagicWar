@@ -130,6 +130,8 @@ func _point_query(team: int, position: Vector2) -> Vector4:
 
 func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 		escaping := false, imminent_only := false, allow_partial_exit := false) -> Vector2:
+	var ai_profile = battle.performance
+	var ai_started: int = ai_profile.ai_stamp() if ai_profile != null and ai_profile.deep_ai else 0
 	_sample(battle)
 	# Share the existing pressure broadphase's negative result across all
 	# units in a cell; live or newly added pressure still uses exact tests.
@@ -137,10 +139,16 @@ func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 		var bounds := _pressure_grids[1-team]
 		if bounds.is_empty() or (from==to and not bounds.has_candidates(from)):
 			group_clear_skips+=1
-			return Vector2.INF
+			var ai_result: Vector2 = Vector2.INF
+			if ai_started != 0:
+				ai_profile.ai_record("defense_threat",ai_started)
+			return ai_result
 	if reuse_point_queries and not use_native_pressure and from == to and not escaping:
 		var pressure := _point_query(team, from)
-		return Vector2(pressure.z, pressure.w) if imminent_only else Vector2(pressure.x, pressure.y)
+		var ai_result: Vector2 = Vector2(pressure.z, pressure.w) if imminent_only else Vector2(pressure.x, pressure.y)
+		if ai_started != 0:
+			ai_profile.ai_record("defense_threat",ai_started)
+		return ai_result
 	var closest := Vector2.INF
 	var best := INF
 	var grid := _pressure_grids[1 - team]
@@ -148,7 +156,10 @@ func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 	if use_native_pressure and _native_queries != null and candidates.size() >= 4:
 		_pack_pressure(candidates,team)
 		var result: Vector2 = _native_queries.path_pressure(from,to,_pressure_starts,_pressure_ends,_pressure_params,escaping,imminent_only,allow_partial_exit)
-		return result
+		var ai_result: Vector2 = result
+		if ai_started != 0:
+			ai_profile.ai_record("defense_threat",ai_started)
+		return ai_result
 	for index in candidates:
 		var area := _areas[index]
 		if (imminent_only and not area.imminent) or not area.source.can_be_targeted_by(team):
@@ -163,9 +174,13 @@ func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 		if urgency < best:
 			best = urgency
 			closest = point
-	return closest
+	var ai_result: Vector2 = closest
+	if ai_started != 0:
+		ai_profile.ai_record("defense_threat",ai_started)
+	return ai_result
 
 # x/y are the nearest threat point and z indicates whether any attack is imminent.
+
 func point_threats(battle: BattalionBattle, team: int, position: Vector2) -> Vector3:
 	_sample(battle)
 	if use_group_pressure_clear and not _pressure_grids[1-team].has_candidates(position):
@@ -224,6 +239,16 @@ func can_keep_retreat(battle: BattalionBattle, soldier: BattalionBattle.Soldier,
 		and threat(battle, soldier.team, origin, goal, true) == Vector2.INF
 
 func retreat(battle: BattalionBattle, squad: BattalionBattle.Squad, origin: Vector2, hazard: Vector2,
+		keeps_link := Callable(), avoid := Vector2.INF, step := RETREAT_STEP) -> Vector2:
+	var profile = battle.performance
+	if profile == null or not profile.deep_ai:
+		return retreat_ai_impl(battle, squad, origin, hazard, keeps_link, avoid, step)
+	var started: int = profile.ai_stamp()
+	var result: Vector2 = retreat_ai_impl(battle, squad, origin, hazard, keeps_link, avoid, step)
+	profile.ai_record("defense_retreat",started)
+	return result
+
+func retreat_ai_impl(battle: BattalionBattle, squad: BattalionBattle.Squad, origin: Vector2, hazard: Vector2,
 		keeps_link := Callable(), avoid := Vector2.INF, step := RETREAT_STEP) -> Vector2:
 	var away := hazard.direction_to(origin)
 	if away == Vector2.ZERO:
