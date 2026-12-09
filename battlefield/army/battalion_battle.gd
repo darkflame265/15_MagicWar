@@ -2157,6 +2157,12 @@ func advance_mobile_fire(squad: Squad, unit: Soldier, target_point: Vector2, rea
 	if unit.close_action_blocked or unit.hp <= 0.0 or clock < maxf(unit.stun_until, unit.blink_until) or not unit.ward_points.is_empty():
 		SoldierFire.cancel_mobile(unit)
 		return
+	# advance_mobile would discard every prepared shot before this timestamp.
+	# Preserve its cancellation side effects, but avoid allocation/LOS/aim math.
+	if individual.use_group_movement and clock<unit.shot_ready_at:
+		SoldierFire.cancel_mobile(unit)
+		individual.movement_cooldown_skips+=1
+		return
 	var mage := squad.role == Role.MAGE
 	var shot: SoldierFire.Shot
 	if target_point.is_finite() and unit.position.distance_squared_to(target_point) <= reach ** 2:

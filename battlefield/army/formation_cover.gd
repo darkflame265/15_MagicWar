@@ -108,6 +108,7 @@ var shared_corridor_hits := 0
 var use_shot_cache := false
 var use_native_screened := false
 var use_empty_navigation := false
+var use_group_open_navigation := false
 var campaign_fast_geometry := false
 var _navigation_scope := false
 var _navigation_wall_count := -1
@@ -187,7 +188,7 @@ static func footprint_outside(point: Vector2, polygon: PackedVector2Array, clear
 
 # Subdivide only actual movement, never navigation goal selection or blink landing.
 func constrain_step(previous: Vector2, proposed: Vector2, clearance: float) -> Vector2:
-	if use_empty_navigation and ruins.is_empty() and solid_footprints.is_empty():
+	if (use_empty_navigation or use_group_open_navigation) and ruins.is_empty() and solid_footprints.is_empty():
 		return proposed
 	if solid_footprints.is_empty():
 		return outside_ruins(proposed, previous, clearance)
@@ -426,7 +427,7 @@ func _shared_corridor(graph: RouteGraph, start: Vector2, destination: Vector2, c
 
 func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, clearance: float, area: Rect2, incremental := false) -> Vector2:
 	var destination := goal.clamp(area.position + Vector2.ONE, area.end - Vector2.ONE)
-	if use_empty_navigation and ruins.is_empty() and solid_footprints.is_empty() and area.has_point(destination):
+	if (use_empty_navigation or use_group_open_navigation) and ruins.is_empty() and solid_footprints.is_empty() and area.has_point(destination):
 		travel.destination = destination
 		travel.checked_at = clock
 		travel.path.clear()

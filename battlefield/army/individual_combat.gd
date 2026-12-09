@@ -29,6 +29,10 @@ var use_squad_melee := false
 # contiguous same-team execution block of a single simulation tick.
 var use_group_ai := false
 var group_fire_stagger := false
+var use_group_movement := false
+var movement_neighbor_skips := 0
+var movement_cooldown_skips := 0
+var movement_clear_queries := 0
 const GROUP_CELL := 128.0
 const GROUP_RADIUS := GROUP_CELL*0.7071067811865476
 const GROUP_MIN_TARGETS := 128
@@ -466,7 +470,10 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 					target = alternate
 					obstruction = -1
 		unit.personal_target = weakref(target) if target != null else null
+		var plan_started: int = battle.performance.stamp() if battle.performance!=null and battle.performance.deep_ai else 0
 		unit.personal_goal = _plan_position(battle, unit, target, obstruction)
+		if plan_started!=0:
+			battle.performance.record("detail_individual_plan_position",plan_started)
 		if unit.field_role == BattalionBattle.Role.SHIELD:
 			var incoming := bullets.incoming_direction(unit.position, unit.team)
 			unit.guard_threat_facing = incoming.normalized() if incoming.length_squared() >= 1.5 else Vector2.ZERO
@@ -536,12 +543,15 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 	var separation := Vector2.ZERO if escaping or charge or retreat_fire or unit.grave_cast_at < INF else unit.push * 2.5
 	if battle.crowd_spacing and (not unit.ward_points.is_empty() or unit.heal_at>=0.0):
 		separation = Vector2.ZERO
+	var move_started: int = battle.performance.stamp() if battle.performance!=null and battle.performance.deep_ai else 0
 	var waypoint := battle.navigation_target(unit, goal)
 	if not escaping and not charge and (ranged or unit.field_role == BattalionBattle.Role.CLERIC):
 		# No threat of any kind on a point implies no imminent threat there.
-		var known_clear := use_local_query_reuse and ranged and local_hazard_checked and local_hazard == Vector2.INF and waypoint == unit.position
+		var known_clear := (use_local_query_reuse or use_group_movement) and ranged and local_hazard_checked and local_hazard == Vector2.INF and waypoint == unit.position
 		if known_clear:
 			local_queries_skipped += 1
+			if use_group_movement:
+				movement_clear_queries+=1
 		if not known_clear and battle.rear_safety.threat(battle, unit.team, unit.position, waypoint, false, true) != Vector2.INF:
 			waypoint = unit.position
 			separation = Vector2.ZERO
@@ -551,6 +561,8 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		if obstruction < 0:
 			separation = Vector2.ZERO
 	battle._steer_toward(unit, waypoint, speed, delta, separation)
+	if move_started!=0:
+		battle.performance.record("detail_individual_movement",move_started)
 	# WAITING is a budget delay, not a failed route.
 	if ranged and unit.rear_post.is_finite() and goal.is_equal_approx(unit.rear_post) and unit.position.distance_to(goal) > 24.0 and unit.travel.route_state == FormationCover.RouteState.NO_ROUTE:
 		if unit.rear_no_route_since == -INF:
@@ -568,7 +580,10 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 	var has_target := ranged and target != null and target.can_be_targeted_by(unit.team)
 	if has_target:
 		var lead := target == battle.player_target or target == _fallback_player
+		var fire_started: int = battle.performance.stamp() if battle.performance!=null and battle.performance.deep_ai else 0
 		battle.advance_mobile_fire(order, unit, target.attack_center(), _reach(unit), bullets, lead)
+		if fire_started!=0:
+			battle.performance.record("detail_individual_fire",fire_started)
 	else:
 		SoldierFire.cancel_mobile(unit)
 	if ranged:
@@ -742,6 +757,10 @@ func _plan_position(battle: BattalionBattle, unit: BattalionBattle.Soldier, targ
 	# normal clear ranged fire. Existing retreat/cover posts return above.
 	if battle.crowd_spacing and _ranged(unit) and not unit.personal_fallback.is_finite() and not unit.rear_post.is_finite():
 		return battle.reserve_ranged_post(unit,desired,target,forward,reach)
+	# The original result was discarded beyond 70 px; don't scan the grid.
+	if use_group_movement and desired.distance_squared_to(unit.position)>=70.0**2:
+		movement_neighbor_skips+=1
+		return desired
 	var nearest := _neighbor_goal(battle, unit, forward)
 	if nearest != Vector2.INF and desired.distance_squared_to(unit.position) < 70.0 ** 2:
 		desired += (nearest - unit.position).limit_length(44.0) * 0.65

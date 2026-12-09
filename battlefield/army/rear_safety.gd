@@ -20,6 +20,8 @@ class Pressure:
 	var imminent: bool
 
 var reuse_point_queries := false
+var use_group_pressure_clear := false
+var group_clear_skips := 0
 var _point_cache: Array[Dictionary] = [{}, {}]
 var _point_revision := -1
 var use_native_pressure := false
@@ -129,6 +131,13 @@ func _point_query(team: int, position: Vector2) -> Vector4:
 func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 		escaping := false, imminent_only := false, allow_partial_exit := false) -> Vector2:
 	_sample(battle)
+	# Share the existing pressure broadphase's negative result across all
+	# units in a cell; live or newly added pressure still uses exact tests.
+	if use_group_pressure_clear:
+		var bounds := _pressure_grids[1-team]
+		if bounds.is_empty() or (from==to and not bounds.has_candidates(from)):
+			group_clear_skips+=1
+			return Vector2.INF
 	if reuse_point_queries and not use_native_pressure and from == to and not escaping:
 		var pressure := _point_query(team, from)
 		return Vector2(pressure.z, pressure.w) if imminent_only else Vector2(pressure.x, pressure.y)
@@ -159,6 +168,9 @@ func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 # x/y are the nearest threat point and z indicates whether any attack is imminent.
 func point_threats(battle: BattalionBattle, team: int, position: Vector2) -> Vector3:
 	_sample(battle)
+	if use_group_pressure_clear and not _pressure_grids[1-team].has_candidates(position):
+		group_clear_skips+=1
+		return Vector3(INF,INF,0.0)
 	if reuse_point_queries and not use_native_pressure:
 		var pressure := _point_query(team, position)
 		return Vector3(pressure.x, pressure.y, float(pressure.z != INF))

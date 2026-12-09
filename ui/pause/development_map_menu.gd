@@ -6,6 +6,7 @@ signal close_requested
 signal crowd_spacing_changed(enabled: bool)
 signal group_ai_changed(enabled: bool)
 signal group_fire_changed(enabled: bool)
+signal group_movement_changed(enabled: bool)
 signal war_selected(total: int, mode: String, uncapped: bool, replenish: bool)
 
 enum Location { CAMPAIGN, FOREST_PATH, VILLAGE_ENTRANCE, VILLAGE_A, LORD_GATE, LORD_COURTYARD, LORD_HALL, LORD_DUEL, WAR_TEST, WAR_TEST_BASELINE }
@@ -32,6 +33,7 @@ var _war_replenish: CheckBox
 var _crowd_spacing: CheckBox
 var _group_ai: CheckBox
 var _group_fire: CheckBox
+var _group_movement: CheckBox
 const WAR_COUNTS := [100,200,300,500,1000]
 const WAR_MODES := ["baseline","engine5_auto","engine5_scale","engine5_bridge_profile","engine5_core_serial","engine5_core_thread","engine5_core_no_troops","engine4_auto","engine4_scale","engine4_state","engine4_resident","engine4_shadow","engine4_planned","engine4_planned_shadow","engine4_direct_shadow","engine4_full","engine4_thread","engine4_no_troops","engine3_auto","engine3_scale","engine3_slots","engine3_snapshot","engine3_pose_shadow","engine3_batch","engine3_motion_shadow","engine3_motion","engine3_async_shadow","engine3_async","engine3_full","engine3_full_batch","engine3_full_async","engine3_no_troops","engine3_frozen_legacy","engine3_frozen_native","engine2_proven","engine2_open_nav","engine2_motion_shadow","engine2_motion","engine2_canvas_native","engine2_full_motion","engine2_proven_motion","engine2_world","engine2_world_4","engine2_world_shadow","engine2_canvas","engine2_full","engine2_full_4","engine2_frame_only","engine2_no_troops","engine2_frozen","engine2_auto","engine2_resume_auto","engine2_scale","target","movement","ward","rear","mesh","shader","optimized","recommended","army","parallel","ordered","next_gen","ward_batch","ward_batch_parallel","ward_batch_2","ward_batch_6","army_only","ward_score_only","ward_victims_only","health_only","ordered_atlas","ward_grouped","ward_grouped_2","ward_grouped_4","ward_grouped_6","ward_combined","ward_combined_4","skeleton_batch","approach_batch","skeleton_motion","skeleton_combined","local_queries","retained_pose","retained_mesh","focused_all","auto_legacy","scale_auto","auto"]
 const WAR_LABELS := ["기존 방식","Engine 5.0 비교 및 진단 (9회)","Engine 5.0 규모별 진단 (21회)","5.0 기존 엔진 연결 비용 계측","5.0 독립 코어 실험 (동등성 미확인·직렬)","5.0 독립 코어 실험 (동등성 미확인·스레드)","5.0 독립 코어 연산만 (동등성 미확인)","Engine 4.0 자동 비교 (13회)","Engine 4.0 규모별 비교 (21회)","4.0 스켈레톤 상태 머신","4.0 지속형 스켈레톤 상태","4.0 상태 동등성 검사","4.0 재계획 후 네이티브 전투","4.0 재계획 포함 동등성","4.0 직접 스냅샷 동등성","4.0 스켈레톤 통합 + 직접 스냅샷","4.0 스켈레톤 작업 스레드","4.0 병사 렌더링 제외","Engine 3.0 자동 비교 (18회)","Engine 3.0 규모별 비교 (28회)","3.0 고정 슬롯","3.0 네이티브 스냅샷","3.0 자세 동등성 검사","3.0 C++ 순서 보존 배치","3.0 이동 상태 동등성","3.0 지속형 이동 상태","3.0 전용 스레드 동등성","3.0 전용 스레드 탐색","3.0 통합","3.0 통합 + 배치","3.0 통합 + 전용 스레드","3.0 병사 렌더링 제외","3.0 동일 전투 정지 (기존)","3.0 동일 전투 정지 (신규)","2.0 proven (ward + common AI)","2.0 open-ground navigation","2.0 movement shadow parity","2.0 native movement phase","2.0 native CanvasItem + pose","2.0 integrated + movement","2.0 proven + movement","2.0 native team planner (1)","2.0 native team planner (4)","2.0 planner shadow parity","2.0 persistent CanvasItem","2.0 integrated (1)","2.0 integrated (4)","Diagnostic: frame-only profiling","Diagnostic: no troop drawing","Diagnostic: frozen battle","Engine 2.0 자동 비교 (전체 17회)","Engine 2.0 이어서 (10~17 / 8회)","Engine 2.0 scale (28)","공격 대상 탐색","이동 연산","방벽 AI","후방 위협","MultiMesh","GPU 아틀라스","전체 최적화 (실험)","방벽 개선","네이티브 병사 AI","병렬 방벽 AI","순서 보존 렌더링","통합 개선","방벽 후보 일괄 계산","방벽 후보 병렬 계산","방벽 후보 2스레드","방벽 후보 6스레드","네이티브 병사 검색만","방벽 점수 계산만","방벽 피격 예측만","체력바 배치만","공용 아틀라스 + 순서 보존","방벽 피격 일괄 (1)","방벽 피격 일괄 (2)","방벽 피격 일괄 (4)","방벽 피격 일괄 (6)","방벽 통합 (1)","방벽 통합 (4)","스켈레톤 대상 일괄","스켈레톤 접근 일괄","스켈레톤 이동 일괄","스켈레톤 통합","공통 AI 조회 재사용","지속형 자세 데이터","지속형 Mesh","신규 통합","이전 자동 비교 (17)","규모별 자동 비교 (100/200/500/1000)","신규 자동 비교 (17)"]
@@ -135,6 +137,10 @@ func _ready() -> void:
 	_group_fire.text="원거리 최초 공격 분산 (실험)"
 	_group_fire.toggled.connect(func(enabled: bool) -> void: group_fire_changed.emit(enabled))
 	column.add_child(_group_fire)
+	_group_movement=CheckBox.new()
+	_group_movement.text="이동·행동 중복 연산 제거 (실험)"
+	_group_movement.toggled.connect(func(enabled: bool) -> void: group_movement_changed.emit(enabled))
+	column.add_child(_group_movement)
 	column.add_child(_label("↑ ↓ 선택    Enter 실행    Esc 닫기", 17, Color("#aebfd4")))
 	hide()
 

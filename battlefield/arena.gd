@@ -155,6 +155,7 @@ var _campaign_profile := false
 var _crowd_spacing_preview := false
 var _group_ai_preview := false
 var _group_fire_preview := false
+var _group_movement_preview := false
 var _campaign_profile_hidden := false
 var _campaign_profile_frozen := false
 var _courtyard_core_play := false
@@ -267,6 +268,7 @@ func _ready() -> void:
 	_crowd_spacing_preview = "--crowd-spacing" in args
 	_group_ai_preview = "--group-ai" in args
 	_group_fire_preview = "--group-fire-stagger" in args
+	_group_movement_preview = "--group-movement" in args
 	if "--engine5-courtyard-play" in args:
 		_play_engine5_courtyard()
 		return
@@ -288,6 +290,8 @@ func _ready() -> void:
 		_development_maps.group_fire_changed.connect(_set_group_fire_preview)
 		_development_maps._group_ai.set_pressed_no_signal(_group_ai_preview)
 		_development_maps._group_fire.set_pressed_no_signal(_group_fire_preview)
+		_development_maps.group_movement_changed.connect(_set_group_movement_preview)
+		_development_maps._group_movement.set_pressed_no_signal(_group_movement_preview)
 	if "--engine5-playtest" in args:
 		_start_war_options(200,"engine5_playable",true,true)
 		return
@@ -445,6 +449,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_combat_profile.initial_metadata["crowd_spacing"] = roster.crowd_spacing
 	_combat_profile.initial_metadata["group_ai"] = roster.individual.use_group_ai
 	_combat_profile.initial_metadata["group_fire_stagger"] = roster.individual.group_fire_stagger
+	_combat_profile.initial_metadata["group_movement"] = roster.individual.use_group_movement
 	_combat_profile.initial_metadata["campaign_headless"] = DisplayServer.get_name() == "headless"
 	if _combat_profile.initial_metadata["campaign_headless"]:
 		_combat_profile.variant += "_headless"
@@ -795,6 +800,13 @@ func _set_group_fire_preview(enabled: bool) -> void:
 	_group_fire_preview=enabled
 	if _group_preview_allowed():
 		battle.individual.group_fire_stagger=enabled
+
+func _set_group_movement_preview(enabled: bool) -> void:
+	_group_movement_preview=enabled
+	if _group_preview_allowed():
+		battle.individual.use_group_movement=enabled
+		battle.cover.use_group_open_navigation=enabled
+		battle.rear_safety.use_group_pressure_clear=enabled
 
 func _open_development_maps() -> void:
 	_exit_zone.reset()
@@ -2504,6 +2516,10 @@ func _process(delta: float) -> void:
 			_combat_profile.initial_metadata["group_index_entries"] = battle.individual.group_index_entries
 			_combat_profile.initial_metadata["group_build_checks"] = battle.individual.group_build_checks
 			_combat_profile.initial_metadata["group_fire_offsets"] = battle.individual.group_fire_offsets
+			_combat_profile.initial_metadata["movement_neighbor_skips"] = battle.individual.movement_neighbor_skips
+			_combat_profile.initial_metadata["movement_cooldown_skips"] = battle.individual.movement_cooldown_skips
+			_combat_profile.initial_metadata["movement_clear_queries"] = battle.individual.movement_clear_queries
+			_combat_profile.initial_metadata["movement_clear_pressure"] = battle.rear_safety.group_clear_skips
 			_combat_profile.candidate_checks = battle.individual.candidate_checks
 			_combat_profile.query_count = battle.individual.query_count
 			var saved := _combat_profile.report()
@@ -3528,12 +3544,15 @@ func _configure_campaign_paths() -> void:
 	battle.set_crowd_spacing(_crowd_spacing_preview and not stress and not _profile_fixture and not _war_test and not _courtyard_core_play)
 	battle.individual.use_group_ai=_group_ai_preview and _group_preview_allowed()
 	battle.individual.group_fire_stagger=_group_fire_preview and _group_preview_allowed()
+	battle.individual.use_group_movement=_group_movement_preview and _group_preview_allowed()
+	battle.rear_safety.use_group_pressure_clear=battle.individual.use_group_movement
 	battle.individual.begin_group_phase(-1)
 	var profile_queries := _campaign_profile and _campaign_profile_mode in ["exact_queries","shared_queries"]
 	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"])
 	battle.campaign_fast_paths = fast_ai
 	battle.campaign_shared_roster = _campaign_profile and _campaign_profile_mode == "shared_roster"
 	if battle.cover != null:
+		battle.cover.use_group_open_navigation = battle.individual.use_group_movement
 		battle.cover.use_shared_navigation = fast_ai
 		battle.cover.campaign_fast_geometry = fast_ai
 	# Only the individually verified geometry and ordered live target

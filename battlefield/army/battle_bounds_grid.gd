@@ -19,6 +19,13 @@ func insert(index: int, low: Vector2, high: Vector2) -> void:
 			_cells[key].append(index)
 
 # Callers insert in original scan order to retain deterministic ties.
+# An empty broadphase cell certifies that every point in it is clear.
+func has_candidates(point: Vector2) -> bool:
+	return _cells.has(_cell(point))
+
+func is_empty() -> bool:
+	return _cells.is_empty()
+
 func at(point: Vector2) -> PackedInt32Array:
 	return _cells.get(_cell(point), PackedInt32Array())
 
