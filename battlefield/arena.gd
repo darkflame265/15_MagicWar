@@ -4843,63 +4843,26 @@ func _hovered_target(cursor: Vector2, fraction: float) -> CombatTarget:
 			return field_boss
 	return soldier
 
+const InspectionData = preload("res://ui/combat/unit_inspection_data.gd")
+const InspectionView = preload("res://ui/combat/unit_inspection_view.gd")
+
 func _draw_health_tooltip(cursor: Vector2, target: CombatTarget) -> void:
 	var viewport := get_viewport_rect().size
-	var label := "HP  %s / %s" % [CombatHealthView.format_amount(target.hp), CombatHealthView.format_amount(target.max_hp)]
-	var soldier := target as BattalionBattle.Soldier
-	var detail := "VANGUARD" if soldier == null else _troop_status_label(soldier)
-	var ranges := "" if soldier == null else TroopRangeView.label(soldier.field_role, soldier.undead,battle.wards.enabled)
-	var label_width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
-	var detail_width := _font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	var range_width := _font.get_string_size(ranges, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	var box_size := Vector2(maxf(label_width, maxf(detail_width, range_width)) + 23.0, 36.0)
-	box_size.y += (21.0 if not detail.is_empty() else 0.0) + (21.0 if not ranges.is_empty() else 0.0)
-	var offset_y := -box_size.y - 7.0 if cursor.y >= box_size.y + 13.0 else 18.0
-	var position := (cursor + Vector2(17.0, offset_y)).clamp(Vector2(6.0, 6.0), viewport - box_size - Vector2.ONE * 6.0)
+	var info := InspectionData.describe(target,battle,forest if forest_start else null,village if _village_active else null)
 	var ink := BattalionBattle.ALLY_COLOR if target.team == 0 else BattalionBattle.ENEMY_COLOR
-	hud.draw_rect(Rect2(position, box_size), Color("#101624f0"))
-	hud.draw_rect(Rect2(position, Vector2(3, box_size.y)), ink)
-	hud.draw_string(_font, position + Vector2(12, 25), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color.WHITE)
-	if not detail.is_empty():
-		hud.draw_string(_font, position + Vector2(12, 46), detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, CombatHealthView.WOUNDED_INK)
-	if not ranges.is_empty():
-		hud.draw_string(_font, position + Vector2(12, 46 if detail.is_empty() else 67), ranges, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#bfcede"))
-
-func _troop_status_label(soldier: BattalionBattle.Soldier) -> String:
-	var role := battle.squads[soldier.squad_index].role
-	if role == BattalionBattle.Role.KNIGHT:
-		if soldier.iron_will_active(battle.clock):
-			return "Iron Will %.1fs" % maxf(0.0, soldier.iron_will_until - battle.clock)
-		return "Iron Will spent" if soldier.iron_will_used else "Iron Will ready"
-	if role == BattalionBattle.Role.SENTRY:
-		return "Rear Guard"
-	if role == BattalionBattle.Role.SHIELD and soldier.undead:
-		return ArmyFormation.ROLE_NAMES[ArmyFormation.SHIELD]
-	if role == BattalionBattle.Role.SKELETON:
-		return "Skeleton Infantry"
-	if role == BattalionBattle.Role.GIANT_SKELETON:
-		return ArmyFormation.ROLE_NAMES[ArmyFormation.GIANT]
-	if role == BattalionBattle.Role.CLERIC and soldier.undead:
-		if soldier.grave_cast_at < INF:
-			return "묘지기 사제 · 소생 시전 중"
-		if soldier.grave_ready > battle.clock:
-			return "묘지기 사제 · 소생 대기 %.1f초" % (soldier.grave_ready - battle.clock)
-		return "묘지기 사제"
-	if role == BattalionBattle.Role.CLERIC and soldier.heal_ready > battle.clock:
-		return "Heal ready in %.1fs" % maxf(0.1, soldier.heal_ready - battle.clock)
-	if role != BattalionBattle.Role.MAGE or not battle.wards.enabled:
-		return ""
-	if soldier.ward_ready > battle.clock:
-		return "Ward ready in %.1fs" % maxf(0.1, soldier.ward_ready - battle.clock)
-	if not soldier.ward_points.is_empty():
-		return "Ward casting"
-	if battle.clock < maxf(soldier.stun_until, soldier.blink_until):
-		return "Ward interrupted"
-	match soldier.ward_status:
-		WardPlanner.Status.COVERED: return "Ward: lane already covered"
-		WardPlanner.Status.OUT_OF_RANGE: return "Ward: outside cast range"
-		WardPlanner.Status.TOO_LATE: return "Ward: impact before deployment"
-		_: return "Ward ready"
+	# Leave the boss/status/inspection banners and the bottom skill bar unobstructed.
+	var top := _inspection_banner_rect(viewport).end.y+8.0
+	if not _item_notice.is_empty() and CombatEffects.now()-_item_notice_at < 3.0:
+		top = maxf(top,HUD_MARGIN+145.0+60.0+(76.0 if not _item_power_notice.is_empty() else 38.0))
+	var bottom := BattleSkillBar.screen_rect(viewport).position.y-8.0
+	var safe := Rect2(Vector2(6.0,top),Vector2(maxf(0.0,viewport.x-12.0),maxf(0.0,bottom-top)))
+	if _souls != null and not _artifacts.owned.is_empty():
+		# The left relic/inventory stack extends below the top guidance.
+		var left := HUD_MARGIN+maxf(ItemInventory.CAPACITY*50.0,float(_artifacts.owned.size())*56.0)+8.0
+		if safe.end.x-left >= InspectionView.WIDTH:
+			safe.size.x = safe.end.x-left
+			safe.position.x = left
+	InspectionView.draw(hud,_font,cursor,safe,info,ink)
 
 func _draw_tactical_hud() -> void:
 	var size := get_viewport_rect().size

@@ -10,6 +10,7 @@ const WINDUP := 0.32
 const DASH_SPEED := 520.0
 const DASH_REACH := 150.0
 const DAMAGE := 4.0
+const COOLDOWN := 1.25
 const CONTACT := 28.0
 
 enum State { HOLD, PURSUE, AIM, DASH, RETURN }
@@ -121,7 +122,7 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 
 func _return(clock: float) -> void:
 	state = State.RETURN
-	_next_pursuit = clock + 1.25
+	_next_pursuit = clock + COOLDOWN
 
 func invalidate_player_aim(clock: float) -> void:
 	if not _golem and (state == State.PURSUE or state == State.AIM):

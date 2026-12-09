@@ -8,9 +8,13 @@ static func is_guarding(battle: BattalionBattle, target: CombatTarget, direction
 	var facing := guard.guard_facing if guard.guard_facing != Vector2.ZERO else battle.squads[guard.squad_index].facing
 	return facing.dot(-direction) > BattalionBattle.SHIELD_FACING_DOT
 
+# Shared outgoing damage, before target-dependent absorption and guard.
+static func attack_power(battle: BattalionBattle, attacker: BattalionBattle.Soldier, power: float) -> float:
+	return (BattalionBattle.unit_base_power(power,attacker.team,attacker.undead) + attacker.support.attack_bonus(battle.clock))*(battle.item_damage if attacker.team == 0 and attacker.undead else 1.0)
+
 static func apply_contact(battle: BattalionBattle, attacker: BattalionBattle.Soldier, target: CombatTarget,
 		power: float, contact: Vector2, direction: Vector2, guarded: bool) -> void:
-	var damage := (BattalionBattle.unit_base_power(power,attacker.team,attacker.undead) + attacker.support.attack_bonus(battle.clock))*(battle.item_damage if attacker.team == 0 and attacker.undead else 1.0)
+	var damage := attack_power(battle,attacker,power)
 	if target == battle.player_target:
 		battle.charge_damage = maxf(battle.charge_damage,damage)
 		battle.charge_direction = direction

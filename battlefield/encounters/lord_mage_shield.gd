@@ -39,6 +39,9 @@ func tick(now: float, delta: float, center: Vector2, hit_radius: float, body_id:
 		started_at = now
 		shield.press(mana)
 
+static func cooldown_for(current_phase: int) -> float:
+	return 1.0 if current_phase == 2 else 2.0
+
 func finish(now: float, center: Vector2, broken: bool) -> void:
 	if not shield.active:
 		return
@@ -48,7 +51,7 @@ func finish(now: float, center: Vector2, broken: bool) -> void:
 		shield.release()
 	if broken:
 		mana = 0.0
-	ready_at = now+(1.0 if phase==2 else 2.0)
+	ready_at = now+cooldown_for(phase)
 
 func resolve_mana(remaining: float, now: float, center: Vector2) -> void:
 	mana = remaining
