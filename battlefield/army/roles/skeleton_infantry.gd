@@ -222,7 +222,12 @@ func _plan_target_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, t
 	if target == null and battle.individual.use_native_army:
 		target = battle.individual.native_melee_target(unit,enemies)
 	if target == null:
-		target = _choose_target(unit, enemies)
+		if battle.individual.use_group_ai and unit.field_role==BattalionBattle.Role.SKELETON:
+			var candidates: Array[CombatTarget] = battle.individual.group_candidates(battle,unit,enemies,true)
+			battle.individual.group_melee_checks+=candidates.size()
+			target = _choose_target(unit,candidates)
+		else:
+			target = _choose_target(unit, enemies)
 	if target != previous_target:
 		_target = weakref(target) if target != null else null
 	var approach_started: int = battle.performance.stamp() if _detailed(battle) else 0
@@ -334,7 +339,7 @@ func _update_approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, ta
 	# A stationary target already in legal reach needs no new travel post.
 	# Keep the normal target-selection cadence and attack timing; only skip
 	# expensive approach planning that the contact branch would discard.
-	if battle.crowd_spacing and _fleeing_speed(target,unit.position.direction_to(target.position))<MIN_FLEE_SPEED and _can_touch(battle,unit,target):
+	if (battle.crowd_spacing or (battle.individual.use_group_ai and unit.field_role==BattalionBattle.Role.SKELETON and target==previous_target)) and _fleeing_speed(target,unit.position.direction_to(target.position))<MIN_FLEE_SPEED and _can_touch(battle,unit,target):
 		var phase_time := float((unit.formation_index+unit.squad_index)%PLAN_PHASES)*PLAN_INTERVAL/PLAN_PHASES
 		_next_plan = (floorf((battle.clock-phase_time+0.00001)/PLAN_INTERVAL)+1.0)*PLAN_INTERVAL+phase_time
 		_goal = unit.position

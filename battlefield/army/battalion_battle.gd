@@ -179,6 +179,7 @@ class Soldier extends CombatTarget:
 	var ranged_facing := Vector2.ZERO
 	var shot_flash_until := 0.0
 	var shot_ready_at := 0.0
+	var group_fire_started := false
 	var peeking := false
 	var firing_point := Vector2.ZERO
 	var firing_target: WeakRef
@@ -860,10 +861,16 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 	native_skeletons.begin_tick()
 	var profile_roles: Array = Role.keys() if performance != null and performance.enabled and performance.detailed else []
 	var phase_team := -1
+	var group_team := -1
+	if individual.use_group_ai:
+		individual.begin_group_phase(-1)
 	for index in squads.size():
 		var order := squads[index]
 		if order.count <= 0:
 			continue
+		if individual.use_group_ai and group_team!=order.team:
+			group_team=order.team
+			individual.begin_group_phase(group_team)
 		if native_world.enabled and not _stress and phase_team != order.team:
 			phase_team = order.team
 			var native_started: int = performance.stamp() if performance != null else 0
@@ -916,6 +923,8 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		order.center = _live_center(order)
 		if not profile_roles.is_empty():
 			performance.record("ai_role_"+str(profile_roles[order.role]).to_lower(),squad_started)
+	if individual.use_group_ai:
+		individual.begin_group_phase(-1)
 	native_skeletons.end_tick()
 	if native_world.enabled:
 		native_world.end_tick()
@@ -2156,6 +2165,11 @@ func advance_mobile_fire(squad: Squad, unit: Soldier, target_point: Vector2, rea
 			shot = SoldierFire.predict(unit, target_point, _player_velocity, delay, mage, cover, field)
 		if shot == null or unit.position.distance_squared_to(shot.aim) > reach ** 2:
 			shot = SoldierFire.prepare(unit, target_point, mage, cover)
+	# Optional, one-time stable phase offset; never extend repeated cooldowns.
+	if individual.group_fire_stagger and shot!=null and not unit.group_fire_started and unit.mobile_warning==null and clock>=unit.shot_ready_at:
+		unit.group_fire_started=true
+		unit.shot_ready_at=clock+IndividualCombat.initial_fire_offset(unit)
+		individual.group_fire_offsets+=1
 	SoldierFire.advance_mobile(self, unit, shot, mage, windup(squad.role), bullets)
 
 func _move_soldier(squad: Squad, soldier: Soldier, delta: float, boss: FieldBoss) -> void:

@@ -25,6 +25,146 @@ var use_target_grid := false
 var use_native_scores := false
 var use_native_army := false
 var use_squad_melee := false
+# Exact local group candidate sharing. The cache is valid only within a
+# contiguous same-team execution block of a single simulation tick.
+var use_group_ai := false
+var group_fire_stagger := false
+const GROUP_CELL := 128.0
+const GROUP_RADIUS := GROUP_CELL*0.7071067811865476
+const GROUP_MIN_TARGETS := 128
+class GroupPlan:
+	var witness: CombatTarget
+	var source: Array
+	var candidates: Array[CombatTarget] = []
+class GroupIndex:
+	var grid: RefCounted
+	var source: Array
+	var specials := PackedInt32Array()
+	var max_radius := 0.0
+var _group_plans := {}
+var _group_indices: Array[GroupIndex] = [GroupIndex.new(),GroupIndex.new()]
+var _group_team := -1
+var group_builds := 0
+var group_hits := 0
+var group_fallbacks := 0
+var group_candidates_saved := 0
+var group_build_checks := 0
+var group_index_entries := 0
+var group_melee_checks := 0
+var group_fire_offsets := 0
+
+func begin_group_phase(team: int) -> void:
+	_group_team = team
+	_group_plans.clear()
+	for index in _group_indices:
+		index.source = []
+		index.specials.clear()
+
+func _group_key(unit: BattalionBattle.Soldier) -> Vector3i:
+	# Ordinary archer/mage scoring has the same range and cost rules.
+	var role := BattalionBattle.Role.RANGED if unit.field_role==BattalionBattle.Role.MAGE else unit.field_role
+	return Vector3i(floori(unit.position.x/GROUP_CELL),floori(unit.position.y/GROUP_CELL),role)
+
+func _group_eligible(battle: BattalionBattle,unit: BattalionBattle.Soldier,source: Array) -> bool:
+	return use_group_ai and battle._ai_targets_valid and _group_team==unit.team and source.size()>=GROUP_MIN_TARGETS and not unit.pursuit_assigned and unit.field_role in [BattalionBattle.Role.SKELETON,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE]
+
+func _group_index(source: Array, melee: bool) -> GroupIndex:
+	var index := _group_indices[int(melee)]
+	if is_same(index.source,source):
+		return index
+	if index.grid==null:
+		if not ClassDB.class_exists("ArmySpatialGrid"):
+			return null
+		index.grid=ClassDB.instantiate("ArmySpatialGrid") as RefCounted
+	index.source=source
+	index.specials.clear()
+	index.max_radius=0.0
+	var points := PackedVector2Array()
+	var teams := PackedInt32Array()
+	points.resize(source.size())
+	teams.resize(source.size())
+	for i in source.size():
+		var target: CombatTarget = source[i]
+		points[i]=target.position
+		if target is BattalionBattle.Soldier:
+			teams[i]=target.team
+			index.max_radius=maxf(index.max_radius,target.hit_radius)
+		else:
+			# Player, golem and boss always retained in original order.
+			teams[i]=-1
+			index.specials.append(i)
+	index.grid.rebuild(points,teams)
+	group_index_entries+=source.size()
+	return index
+
+func group_candidates(battle: BattalionBattle,unit: BattalionBattle.Soldier,source: Array,melee: bool,reach: float = 0.0) -> Array:
+	if not _group_eligible(battle,unit,source):
+		return source
+	# With firing obstructions, the safe bound is too broad to justify
+	# building a ranged group index. Keep exact original target selection.
+	if not melee and battle.cover!=null and not battle.cover.ruins.is_empty():
+		return source
+	var key := _group_key(unit)
+	var plan: GroupPlan = _group_plans.get(key)
+	if plan!=null and (not is_same(plan.source,source) or not plan.witness.can_be_targeted_by(unit.team)):
+		_group_plans.erase(key)
+		plan=null
+		group_fallbacks+=1
+	if plan==null:
+		var index := _group_index(source,melee)
+		if index==null:
+			return source
+		var center := (Vector2(key.x,key.y)+Vector2(0.5,0.5))*GROUP_CELL
+		var witness: CombatTarget
+		# A single valid ordinary target gives a rigorous upper bound.
+		# Native spatial query avoids a full GDScript scan for every group.
+		for radius: float in [192.0,384.0,768.0,1536.0]:
+			var local: PackedInt32Array = index.grid.within(1-unit.team,center,radius)
+			var best := INF
+			group_build_checks+=local.size()
+			for i in local:
+				var other: CombatTarget = source[i]
+				if not other.can_be_targeted_by(unit.team):
+					continue
+				var score := center.distance_squared_to(other.position)
+				if score<best:
+					best=score
+					witness=other
+			if witness!=null:
+				break
+		if witness==null:
+			group_fallbacks+=1
+			return source
+		var far := center.distance_to(witness.position)+GROUP_RADIUS
+		var bound: float
+		if melee:
+			bound=far-witness.hit_radius+index.max_radius+GROUP_RADIUS
+		else:
+			var reach_sq := reach*reach
+			var upper := far*far
+			if far>reach:
+				upper+=reach_sq
+			var limit_sq := upper if upper<reach_sq else maxf(reach_sq,upper-reach_sq)
+			bound=sqrt(limit_sq)+GROUP_RADIUS
+		var found: PackedInt32Array = index.grid.within(1-unit.team,center,bound+0.05)
+		group_build_checks+=found.size()
+		found.append_array(index.specials)
+		found.sort()
+		plan=GroupPlan.new()
+		plan.witness=witness
+		plan.source=source
+		for i in found:
+			plan.candidates.append(source[i])
+		_group_plans[key]=plan
+		group_builds+=1
+	if plan.candidates.size()>=source.size():
+		return source
+	group_hits+=1
+	group_candidates_saved+=source.size()-plan.candidates.size()
+	return plan.candidates
+
+static func initial_fire_offset(unit: BattalionBattle.Soldier) -> float:
+	return float(posmod(unit.squad_index*7+floori(unit.squad_index/6.0)+unit.formation_index,6))/60.0
 var use_squad_motion := false
 var use_native_approach := false
 var use_local_query_reuse := false
@@ -489,7 +629,8 @@ func _choose_target_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier)
 		var nearby_result := _score_targets(battle,unit,player,ranged,reach,local)
 		if nearby_result[0] != null and float(nearby_result[1]) < 0.55*radius*radius:
 			return nearby_result[0]
-	var result := _score_targets(battle,unit,player,ranged,reach,candidates)
+	var shared := group_candidates(battle,unit,candidates,false,reach) if use_group_ai and ranged else candidates
+	var result := _score_targets(battle,unit,player,ranged,reach,shared)
 	return result[0]
 
 func _score_targets(battle: BattalionBattle, unit: BattalionBattle.Soldier, player: CombatTarget, ranged: bool, reach: float, candidates: Array) -> Array:
