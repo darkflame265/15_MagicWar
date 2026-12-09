@@ -1108,6 +1108,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT] and not stress and _playing() and not shop_open:
+			dash.remember_movement(_move_direction())
 		match event.physical_keycode:
 			KEY_F:
 				if _spell_cover() != null:
@@ -3046,6 +3048,7 @@ func _precision_flight() -> bool:
 	return _bullet_hell_mode() and get_window().has_focus() and Input.is_physical_key_pressed(KEY_CTRL)
 
 func _move_player(movement: Vector2, delta: float, bounds: Rect2, precision := false) -> float:
+	dash.remember_movement(movement)
 	var speed := BattleStage.BULLET_HELL_FOCUS_SPEED if precision and _bullet_hell_mode() else FLIGHT_SPEED
 	var dash_time := dash.consume(delta)
 	var normal_time := delta - dash_time
@@ -3101,7 +3104,8 @@ func _advance_engine5_player(delta: float) -> void:
 		fire_at = battle.clock + 0.15
 
 func _try_player_dash(movement: Vector2, cursor: Vector2) -> bool:
-	var direction := FlightDash.resolve_direction(movement,player_pose.facing_direction(),cursor-bodies[0],str(GameSettings.values.get("dash_direction","facing")))
+	dash.remember_movement(movement)
+	var direction := FlightDash.resolve_direction(movement,dash.last_move_direction,cursor-bodies[0],str(GameSettings.values.get("dash_direction","last_move")))
 	return dash.try_start(direction,bodies[0],barriers.clock)
 
 func _move_direction() -> Vector2:

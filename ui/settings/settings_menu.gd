@@ -64,8 +64,8 @@ func _ready() -> void:
 	_vsync.text = "켜기"
 	_show_fps.text = "켜기"
 	_section(rows,"조작 설정")
-	_add_row(rows,"정지 상태 대시 방향","이동키 없이 Shift를 누를 때 적용됩니다. 이동키 입력 방향이 항상 우선합니다.",_dash_direction)
-	_dash_direction.add_item("마지막 시선 방향 (기본)")
+	_add_row(rows,"정지 상태 대시 방향","이동키 없이 Shift를 누를 때 적용됩니다. 마지막 이동 입력은 공격 방향과 무관합니다.",_dash_direction)
+	_dash_direction.add_item("마지막 이동 방향 (기본)")
 	_dash_direction.add_item("마우스 커서 방향")
 	_mode.item_selected.connect(_mode_selected)
 	_resolution.item_selected.connect(_resolution_selected)

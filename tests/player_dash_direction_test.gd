@@ -23,14 +23,19 @@ func key(code: Key, pressed := true, echo := false, ctrl := false, shift := fals
 
 func run() -> void:
 	var pose := PlayerPose.new()
+	var memory := FlightDash.new()
+	check(memory.last_move_direction==Vector2.DOWN,"initial movement fallback down")
 	check(pose.facing_direction().is_equal_approx(Vector2.DOWN),"initial facing down")
 	for i in 8:
 		var dir := Vector2.RIGHT.rotated(i*PI/4.0)
 		pose.settle(dir)
 		check(pose.facing_direction().is_equal_approx(dir),"displayed sector "+str(i))
-		for mode in ["facing","mouse"]:
+		for mode in ["last_move","mouse"]:
 			check(FlightDash.resolve_direction(dir,Vector2.UP,Vector2.LEFT,mode).is_equal_approx(dir),"movement priority "+mode)
-		check(FlightDash.resolve_direction(Vector2.ZERO,pose.facing_direction(),Vector2.LEFT,"facing").is_equal_approx(dir),"idle facing "+str(i))
+		memory.remember_movement(dir)
+		pose.settle(-dir)
+		memory.remember_movement(Vector2.ZERO)
+		check(FlightDash.resolve_direction(Vector2.ZERO,memory.last_move_direction,Vector2.LEFT,"last_move").is_equal_approx(dir),"idle remembers input despite opposite facing "+str(i))
 	pose.settle(Vector2.RIGHT)
 	pose.advance(0.016,Vector2.ZERO,Vector2.ZERO,false,1.0)
 	check(pose.facing_direction().is_equal_approx(Vector2.RIGHT),"idle preserves heading")
@@ -50,9 +55,9 @@ func run() -> void:
 	menu.open()
 	check(menu._dash_direction.selected == 1 and menu._collect()["dash_direction"]=="mouse","UI loads saved mouse")
 	menu._dash_direction.select(0)
-	check(menu._collect()["dash_direction"]=="facing","UI collects facing")
+	check(menu._collect()["dash_direction"]=="last_move","UI collects last movement")
 	menu._reset_defaults()
-	check(menu._collect()["dash_direction"]=="facing","UI reset default")
+	check(menu._collect()["dash_direction"]=="last_move","UI reset default")
 	menu._locked = true
 	menu._update_controls()
 	check(menu._dash_direction.disabled,"benchmark locks direction")
@@ -67,11 +72,16 @@ func run() -> void:
 	arena.set_process(false)
 	arena.set_physics_process(false)
 	arena._reset_forest()
-	settings.values["dash_direction"] = "facing"
-	arena.player_pose.settle(Vector2.LEFT)
+	settings.values["dash_direction"] = "last_move"
+	# The real move path samples keyboard movement before acceleration.
+	arena._move_player(Vector2.LEFT,0.01,arena._wall_bounds())
+	arena._move_player(Vector2.ZERO,0.01,arena._wall_bounds())
+	arena.player_pose.advance(0.016,Vector2.ZERO,Vector2.RIGHT*100,false,1.0)
+	check(arena.player_pose.facing_direction().is_equal_approx(Vector2.RIGHT),"attacks face opposite to movement")
+	check(arena.dash.last_move_direction.is_equal_approx(Vector2.LEFT),"released movement remembered despite attack")
 	var origin: Vector2 = arena.bodies[0]
 	arena._input(key(KEY_SHIFT))
-	check(arena.dash.remaining == FlightDash.DURATION and arena.dash.direction.is_equal_approx(Vector2.LEFT),"Shift alone starts dash at rest")
+	check(arena.dash.remaining == FlightDash.DURATION and arena.dash.direction.is_equal_approx(Vector2.LEFT),"Shift alone uses last movement rather than aim")
 	check(arena.dash.origin == origin and is_equal_approx(arena.dash.ready_at,arena.barriers.clock+FlightDash.COOLDOWN),"existing cooldown and origin")
 	arena.player_pose.settle(Vector2.UP)
 	check(not arena._try_player_dash(Vector2.ZERO,origin+Vector2.RIGHT*100),"active dash cannot restart")
@@ -84,6 +94,15 @@ func run() -> void:
 	arena.dash.cancel()
 	arena.dash.ready_at = arena.barriers.clock
 	check(arena._try_player_dash(Vector2.RIGHT,origin+offset) and arena.dash.direction.is_equal_approx(Vector2.RIGHT),"arena movement overrides mouse")
+	arena.dash.cancel()
+	arena.dash.ready_at = arena.barriers.clock
+	check(arena.dash.last_move_direction.is_equal_approx(Vector2.RIGHT),"movement priority records last input")
+	check(arena._try_player_dash(Vector2.ZERO,origin) and arena.dash.direction.is_equal_approx(Vector2.RIGHT),"zero cursor falls back to last input")
+	arena.dash.cancel()
+	arena.dash.ready_at = arena.barriers.clock
+	settings.values["dash_direction"] = "last_move"
+	arena.player_pose.cast(Vector2.UP*100,10.0)
+	check(arena._try_player_dash(Vector2.ZERO,origin+offset) and arena.dash.direction.is_equal_approx(Vector2.RIGHT),"cast cannot change remembered movement")
 	arena.dash.cancel()
 	arena.dash.ready_at = arena.barriers.clock
 	arena._input(key(KEY_SHIFT,true,true))
@@ -105,12 +124,17 @@ func run() -> void:
 	arena.bodies[0] = arena.battle.field.get_center()
 	arena.player_target.position = arena.bodies[0]
 	origin = arena.bodies[0]
-	settings.values["dash_direction"] = "facing"
-	arena.player_pose.settle(Vector2.DOWN)
+	settings.values["dash_direction"] = "last_move"
+	check(arena.dash.last_move_direction==Vector2.DOWN,"new run resets input history")
+	arena.player_pose.settle(Vector2.UP)
 	arena._input(key(KEY_SHIFT))
 	var protected: float = arena._move_player(Vector2.ZERO,FlightDash.DURATION,arena.battle.field)
 	check(arena.bodies[0].is_equal_approx(origin+Vector2.DOWN*180.0),"stationary dash travels exactly 180 px in open field")
 	check(is_equal_approx(protected,0.18) and arena.dash.remaining==0.0,"stationary dash uses original duration")
+	check(arena.dash.last_move_direction==Vector2.DOWN,"dash travel does not update input history")
+	arena._move_player(Vector2(-1,1).normalized(),0.01,arena.battle.field)
+	arena._move_player(Vector2.ZERO,0.01,arena.battle.field)
+	check(arena.dash.last_move_direction.is_equal_approx(Vector2(-1,1).normalized()),"diagonal input remembered after release")
 	settings.values = saved
 	arena.free()
 	print("PLAYER_DASH_DIRECTION checks=",checks," failures=",failures)
