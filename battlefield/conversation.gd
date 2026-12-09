@@ -43,6 +43,7 @@ func advance(clock: float, preparing: bool) -> void:
 		unit.ranged_facing = facing
 		if unit.skeleton != null:
 			unit.skeleton.facing = facing
+			unit.skeleton.mark_native_dirty()
 
 func stop(clock: float) -> void:
 	if not active:

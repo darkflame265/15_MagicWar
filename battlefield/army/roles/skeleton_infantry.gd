@@ -58,6 +58,14 @@ class ApproachGrid:
 			_buckets[key] = {}
 		_buckets[key][unit] = point
 
+	func reserved_points(unit: BattalionBattle.Soldier, allies: Array) -> PackedVector2Array:
+		var result := PackedVector2Array()
+		for ally: BattalionBattle.Soldier in allies:
+			if ally == unit or ally.hp <= 0.0 or not ally.active or ally.deployment_pending or not _slots.has(ally):
+				continue
+			result.append(_buckets[_slots[ally]][ally])
+		return result
+
 	func penalty(unit: BattalionBattle.Soldier, point: Vector2) -> float:
 		var low := _cell(unit.squad_index, point - Vector2.ONE * APPROACH_SPACING)
 		var high := _cell(unit.squad_index, point + Vector2.ONE * APPROACH_SPACING)
@@ -100,8 +108,26 @@ var _planned_target_position := Vector2.INF
 var _route := PackedVector2Array()
 var _travel := FormationCover.Travel.new()
 var _lunging := false
+# The native runtime may keep the numeric brain between ticks. Every
+# legacy mutation invalidates its revision; native commits mirror without
+# marking dirty. External pose/reset paths also mark dirty explicitly.
+var native_revision := 0
+var native_pose_clock := -INF
+var native_pose_revision := -1
+
+func mark_native_dirty() -> void:
+	native_revision += 1
+# Retained render packet; gameplay never reads these fields.
+var render_packet: Array = []
+var render_clock := -INF
+var render_facing := Vector2.ZERO
+var render_moving := false
+var render_swing := -INF
+var render_strike := -INF
+var render_formation := -1
 
 func reset_for_resurrection(clock: float) -> void:
+	mark_native_dirty()
 	swing_at = -INF
 	ready_at = clock
 	strike_until = -INF
@@ -122,7 +148,14 @@ static func emit_close_pressure(safety: RearSafety, clock: float, unit: Battalio
 		var contact_reach := unit.hit_radius + unit.skeleton.hand_reach + BattalionBattle.INFANTRY_HIT_RADIUS
 		safety.add_pressure(unit, unit.position, unit.position + unit.skeleton.facing * unit.skeleton.hand_reach, contact_reach, true)
 
+func needs_target_plan(clock: float, unit: BattalionBattle.Soldier) -> bool:
+	if clock < maxf(unit.stun_until,unit.blink_until) or swing_at != -INF or clock < strike_until:
+		return false
+	var target := _target.get_ref() as CombatTarget if _target != null else null
+	return clock >= _next_plan or target == null or not target.can_be_targeted_by(unit.team)
+
 func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: float) -> void:
+	mark_native_dirty()
 	if unit.hp <= 0.0 or not unit.active:
 		return
 	unit.previous = unit.position
@@ -150,7 +183,10 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 			_stop(battle, unit)
 			return
 		_stop(battle, unit)
+		var impact_started: int = battle.performance.stamp() if _detailed(battle) else 0
 		_resolve_swing(battle, unit, target)
+		if impact_started != 0:
+			battle.performance.record("detail_skeleton_impact", impact_started)
 		swing_at = -INF
 		_lunging = false
 		strike_until = clock + recovery_time
@@ -159,13 +195,45 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 		return
 
 	if clock >= _next_plan or target == null or not target.can_be_targeted_by(unit.team):
-		var enemies := battle.melee_targets(1 - unit.team)
-		var previous_target := target
-		var first_acquisition := _target == null and not _goal.is_finite()
+		target = plan_target(battle,unit,target)
+	advance_planned(battle,unit,target,delta)
+
+# Kept as the authoritative map-aware planner; native state transitions can
+# resume immediately after this exact original planning sequence.
+func plan_target(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget) -> CombatTarget:
+	if battle.performance == null or not battle.performance.campaign_detail:
+		return _plan_target_impl(battle,unit,target)
+	var started: int = battle.performance.stamp()
+	var chosen := _plan_target_impl(battle,unit,target)
+	battle.performance.record("campaign_skeleton_plan",started)
+	return chosen
+
+func _plan_target_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget) -> CombatTarget:
+	mark_native_dirty()
+	var enemies := battle.melee_targets(1 - unit.team)
+	var previous_target := target
+	var first_acquisition := _target == null and not _goal.is_finite()
+	var phase_target: CombatTarget = battle.native_world.candidate(unit,true) if battle.native_world.enabled else null
+	target = phase_target if phase_target != null else (battle.individual.squad_melee_target(unit) if battle.individual.use_squad_melee else null)
+	if phase_target != null and battle.native_world.shadow:
+		var reference := _choose_target(unit,enemies)
+		battle.native_world.verify(phase_target,reference)
+		target = reference
+	if target == null and battle.individual.use_native_army:
+		target = battle.individual.native_melee_target(unit,enemies)
+	if target == null:
 		target = _choose_target(unit, enemies)
-		if target != previous_target:
-			_target = weakref(target) if target != null else null
-		_update_approach(battle, unit, target, previous_target, enemies, first_acquisition)
+	if target != previous_target:
+		_target = weakref(target) if target != null else null
+	var approach_started: int = battle.performance.stamp() if _detailed(battle) else 0
+	_update_approach(battle, unit, target, previous_target, enemies, first_acquisition)
+	if approach_started != 0:
+		battle.performance.record("detail_skeleton_approach", approach_started)
+	return target
+
+func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget, delta: float) -> void:
+	mark_native_dirty()
+	var clock := battle.clock
 	if target == null:
 		_stop(battle, unit)
 		return
@@ -185,26 +253,45 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 			facing = aim
 		if clock >= ready_at:
 			swing_at = clock + windup_time
-			ready_at = clock + attack_interval
+			ready_at = clock + attack_interval/battle.item_attack_speed(unit)
 		return
 
+	var route_started: int = battle.performance.stamp() if _detailed(battle) else 0
 	var waypoint := _waypoint(battle, unit, clock)
+	if route_started != 0:
+		battle.performance.record("detail_skeleton_waypoint", route_started)
 	if battle.cover.solid_footprints.is_empty() and _travel.advance(unit.position, waypoint, clock, 11.0):
 		_next_plan = clock
 	if battle.queue_legion_approach(unit, waypoint, speed):
 		return
-	var separation := Vector2.ZERO
-	for ally in battle.squads[unit.squad_index].soldiers:
-		if ally == unit or ally.hp <= 0.0 or ally.deployment_pending:
-			continue
-		var gap := unit.position.distance_to(ally.position)
-		if gap > 0.0 and gap < spacing:
-			separation += ally.position.direction_to(unit.position) * ((spacing - gap) * 5.0)
+	if battle.individual.use_squad_motion:
+		var velocity := battle.individual.squad_motion_velocity(unit,waypoint,speed*unit.movement_factor(clock),delta,spacing)
+		if velocity.is_finite():
+			unit.velocity = velocity
+			battle.move_unit_step(unit,delta)
+			if unit.velocity.length_squared() > 30.0 ** 2:
+				facing = unit.velocity.normalized()
+			return
+	var separation := battle.individual.native_melee_separation(unit,battle.squads[unit.squad_index].soldiers,spacing) if battle.individual.use_native_army else Vector2.INF
+	if not separation.is_finite():
+		separation = Vector2.ZERO
+		for ally in battle.squads[unit.squad_index].soldiers:
+			if ally == unit or ally.hp <= 0.0 or ally.deployment_pending:
+				continue
+			var offset := unit.position - ally.position
+			var gap_sq := offset.length_squared()
+			if gap_sq > 0.0 and gap_sq < spacing * spacing:
+				var gap := sqrt(gap_sq)
+				separation += (offset / gap) * ((spacing - gap) * 5.0)
 	battle._steer_toward(unit, waypoint, speed, delta, separation.limit_length(62.0))
 	if unit.velocity.length_squared() > 30.0 ** 2:
 		facing = unit.velocity.normalized()
 
+func _detailed(battle: BattalionBattle) -> bool:
+	return battle.performance != null and battle.performance.deep_ai
+
 func interrupt_attack() -> void:
+	mark_native_dirty()
 	swing_at = -INF
 	strike_until = -INF
 	_lunging = false
@@ -220,6 +307,9 @@ func _update_approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, ta
 		BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE, BattalionBattle.Role.CLERIC,
 	]
 	if unit.field_role != BattalionBattle.Role.SKELETON or chasing_rear:
+		if battle.distribute_plans:
+			var phase_time := float((unit.formation_index+unit.squad_index)%PLAN_PHASES)*PLAN_INTERVAL/PLAN_PHASES
+			_next_plan = (floorf((battle.clock-phase_time+0.00001)/PLAN_INTERVAL)+1.0)*PLAN_INTERVAL+phase_time
 		_goal = _approach(battle, unit, target, enemies)
 		_planned_target_position = target.position
 		battle.skeleton_approaches.reserve(battle.clock, unit, _goal)
@@ -283,15 +373,37 @@ func _approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: C
 	var best := unit.position
 	var best_score := INF
 	var occupancy := battle.skeleton_approaches
+	var prepared := false
+	var scores := PackedFloat64Array()
+	var candidates := PackedVector2Array()
+	if battle.individual.use_native_approach:
+		for step in 8:
+			candidates.append(target.position+outward.rotated(step*TAU/8.0)*radius)
+		occupancy.prepare(battle,unit.squad_index)
+		prepared = true
+		scores = battle.individual.approach_scores(unit.position,candidates,occupancy.reserved_points(unit,battle.squads[unit.squad_index].soldiers),APPROACH_SPACING)
 	for step in 8:
-		var candidate := target.position + outward.rotated(step * TAU / 8.0) * radius
+		var candidate := candidates[step] if candidates.size() == 8 else target.position + outward.rotated(step * TAU / 8.0) * radius
 		var score := unit.position.distance_to(candidate)
-		if score >= best_score or not battle._within_field(candidate).is_equal_approx(candidate) \
-				or battle.cover.screened(candidate, target.position, target.team):
+		if score >= best_score or not battle._within_field(candidate).is_equal_approx(candidate):
 			continue
-		occupancy.prepare(battle, unit.squad_index)
-		score += occupancy.penalty(unit, candidate)
-		if score < best_score:
+		if battle.individual.use_native_approach and battle.cover.screened(candidate, target.position, target.team):
+			continue
+		if not prepared:
+			occupancy.prepare(battle, unit.squad_index)
+			prepared = true
+		if scores.size() == 8:
+			if absf(scores[step]-best_score) > 0.0001:
+				score = scores[step]
+			else:
+				# Resolve numerical near-ties with the original traversal order.
+				best_score = unit.position.distance_to(best)+occupancy.penalty(unit,best)
+				score += occupancy.penalty(unit,candidate)
+		else:
+			score += occupancy.penalty(unit, candidate)
+		# Reservations only add cost. Skip the wall sweep for any candidate
+		# that cannot improve the current approach.
+		if score < best_score and (battle.individual.use_native_approach or not battle.cover.screened(candidate, target.position, target.team)):
 			best_score = score
 			best = candidate
 	var direct := best if best_score < INF else battle._within_field(target.position + outward * radius)

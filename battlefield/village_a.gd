@@ -771,6 +771,7 @@ func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delt
 			unit.attack_direction = unit.previous.direction_to(unit.position)
 			if unit.skeleton != null:
 				unit.skeleton.facing = unit.attack_direction
+				unit.skeleton.mark_native_dirty()
 
 func _assign_follow_goals(allies: Array[BattalionBattle.Soldier], player: Vector2) -> void:
 	var cover := area.battle.cover

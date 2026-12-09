@@ -1,0 +1,36 @@
+extends SceneTree
+const Settings := preload("res://systems/game_settings.gd")
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(message)
+	else:
+		print("PASS ",message)
+
+func _run() -> void:
+	var desktop := Vector2i(2560,1440)
+	var baseline := Settings.defaults(desktop)
+	_check(baseline["mode"] == "fullscreen" and baseline["size"] == desktop and baseline["max_fps"] == 120,"desktop and 120 FPS defaults")
+	var invalid := Settings.sanitize({"mode":"broken","size":Vector2i(-1,0),"max_fps":17,"vsync":"true","show_fps":1},desktop)
+	_check(invalid == baseline,"invalid settings fallback")
+	for cap in Settings.FPS_LIMITS:
+		var data := Settings.sanitize({"max_fps":cap},desktop)
+		_check(data["max_fps"] == cap,"valid cap %d" % cap)
+	var choices := Settings.valid_window_sizes(Vector2i(2536,1376))
+	_check(choices.has(Vector2i(1920,1080)) and not choices.has(Vector2i(2560,1440)),"decorated window fits work area")
+	var small := Settings.valid_window_sizes(Vector2i(800,480))
+	_check(small.size() == 1 and small[0] == Vector2i(800,480),"small screen fallback")
+	var path := "user://settings_test_%d.cfg" % Time.get_ticks_usec()
+	var sample := Settings.sanitize({"mode":"windowed","size":Vector2i(1600,900),"max_fps":0,"vsync":true,"show_fps":true},desktop)
+	_check(Settings.write_preferences(path,sample) == OK,"write temporary config")
+	_check(Settings.read_preferences(path,desktop) == sample,"settings roundtrip")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_check(Settings.read_preferences(path,desktop) == baseline,"missing config defaults")
+	# Does not modify real settings.cfg or change display mode.
+	print("SETTINGS FAILURES: ",failures)
+	quit(failures)

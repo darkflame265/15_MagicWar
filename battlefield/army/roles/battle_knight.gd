@@ -648,7 +648,7 @@ func _move(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2,
 		squad.facing = origin.direction_to(unit.position)
 		squad.side = squad.facing.orthogonal()
 
-func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, clock: float, unit: BattalionBattle.Soldier, hit: float) -> void:
+func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, clock: float, unit: BattalionBattle.Soldier, hit: float, batch: RefCounted = null) -> void:
 	var empowered := unit.iron_will_active(clock)
 	if empowered:
 		KnightPose.draw_iron_will_ground(canvas, point, clock, unit.iron_will_started)
@@ -712,7 +712,7 @@ func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, cl
 		KnightPose.draw_pursuit_dash(canvas, point, pursuit_dash.axis, pursuit_dash.origin, unit.team, empowered)
 	if pose == KnightPose.Pose.IDLE and unit.velocity.length_squared()>25.0:
 		pose = KnightPose.Pose.STEP if fposmod(clock,0.24)<0.12 else KnightPose.Pose.IDLE
-	KnightPose.draw_body(canvas, point, forward, pose, unit.team, rotation, hit, empowered)
+	KnightPose.draw_body(canvas, point, forward, pose, unit.team, rotation, hit, empowered,batch)
 	hand = KnightPose.grip_point(point, forward, pose, rotation)
 	if not hand.is_equal_approx(tip):
 		sword_axis = hand.direction_to(tip)

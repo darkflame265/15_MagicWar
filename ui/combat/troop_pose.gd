@@ -1,6 +1,52 @@
 class_name TroopPose
 extends RefCounted
 
+# Non-null only during the arena's scoped plain-body pass.
+static var body_batch: RefCounted
+static var retained_skeleton_pose := false
+static var retained_skeleton_mesh := false
+static var _capture_body := false
+static var _suppress_body := false
+static var _captured: Array = []
+
+# Only plain skeleton/shield/ranged bodies use this route. The normal
+# animation code supplies exact atlas cells, transforms and texture sampling.
+# Other roles and all effects remain on the original drawing path.
+static func capture_plain_body(squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, now: float) -> Array:
+	var hit := _hit_strength(soldier,now)
+	var shifted := _hit_position(soldier,point,hit)
+	if squad.role == BattalionBattle.Role.SKELETON:
+		var frame := SkeletonPose.live_frame(soldier,shifted,clock,hit)
+		return [SkeletonPose.ATLAS,SkeletonPose.BODY,frame[1],frame[0],frame[2]]
+	if squad.role not in [BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC]:
+		return []
+	if squad.role != BattalionBattle.Role.SHIELD and not soldier.undead and soldier.team != 1:
+		return []
+	_captured = []
+	var previous_batch := body_batch
+	body_batch = null
+	_capture_body = true
+	var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
+	_draw_formation_body(null,squad,soldier,shifted,color,clock,hit,true)
+	_capture_body = false
+	body_batch = previous_batch
+	return _captured
+
+static func submit_sprite(canvas: CanvasItem, atlas: Texture2D, body: Rect2, region: Rect2, transform: Transform2D, ink: Color) -> void:
+	if _capture_body:
+		_captured = [atlas,body,region,transform,ink]
+		return
+	if _suppress_body:
+		return
+	if body_batch != null:
+		body_batch.add_sprite(canvas,atlas,body,region,transform,ink)
+		return
+	if body_batch != null:
+		body_batch.flush(canvas)
+	canvas.draw_set_transform_matrix(transform)
+	canvas.draw_texture_rect_region(atlas,body,region,ink)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
 const MINIATURE_ATLAS := preload("res://art/units/troops/miniature_atlas.webp")
 const MINIATURE_REGION := Vector2(112, 80)
 const BODY_SCALE := 1.25
@@ -74,14 +120,49 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 		canvas.draw_line(marker - Vector2(5.0, 0.0), marker + Vector2(5.0, 0.0), Color("#ffc577"), 2.5)
 	match squad.role:
 		BattalionBattle.Role.GIANT_SKELETON:
-			GiantSkeletonPose.draw(canvas, soldier, point, clock, hit)
+			GiantSkeletonPose.draw(canvas, soldier, point, clock, hit,body_batch)
 		BattalionBattle.Role.SKELETON:
-			SkeletonPose.draw(canvas, soldier, point, clock, hit)
+			if retained_skeleton_pose and body_batch == null:
+				SkeletonPose.draw_retained(canvas,soldier,point,clock,hit,retained_skeleton_mesh)
+			else:
+				SkeletonPose.draw(canvas, soldier, point, clock, hit,body_batch)
 		_:
 			_draw_formation_body(canvas, squad, soldier, point, color, clock, hit, miniatures)
 	if clock - soldier.cleric_heal_at < 0.48:
+		if body_batch != null:
+			body_batch.flush(canvas)
 		_draw_heal_burst(canvas, point, clock - soldier.cleric_heal_at)
-	soldier.support.draw_on(canvas, point, 20.0 if miniatures else 17.0, clock)
+	if soldier.support.shielded(clock) or clock < soldier.support.absorb_flash_until or clock < soldier.support.heal_until or clock < soldier.support.power_until or soldier.support.aura_power:
+		soldier.support.draw_on(canvas, point, 20.0 if miniatures else 17.0, clock)
+
+# Effects on each stable soldier slot bracket its native body, preserving
+# the original ordering rather than drawing all effects on top of all troops.
+static func draw_unified_pre(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier, position: Vector2, clock: float, now: float, draw_ring: bool) -> void:
+	if draw_ring:
+		_draw_soldier_ring(canvas,soldier,position,squad.role)
+	var point := _hit_position(soldier,position,_hit_strength(soldier,now))
+	if clock < soldier.stun_until:
+		BattleSpells.draw_stun(canvas,point,clock)
+	if soldier.pursuit_assigned:
+		var marker := point + Vector2(0.0,25.0)
+		canvas.draw_line(marker-Vector2(5.0,0.0),marker+Vector2(5.0,0.0),Color("#ffc577"),2.5)
+	if squad.role == BattalionBattle.Role.MAGE and not soldier.undead:
+		canvas.draw_arc(point,18.0,0,TAU,18,Color("#d9a9ff80"),1.6,true)
+
+static func draw_unified_post(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier, position: Vector2, clock: float, now: float) -> void:
+	var hit := _hit_strength(soldier,now)
+	var point := _hit_position(soldier,position,hit)
+	if squad.role in [BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC]:
+		# Reuse original spell sockets, cooldowns, and effects; skip only the
+		# already-rendered body and the royal mage's preceding aura.
+		_suppress_body = true
+		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
+		_draw_formation_body(canvas,squad,soldier,point,color,clock,hit,true)
+		_suppress_body = false
+	if clock-soldier.cleric_heal_at < 0.48:
+		_draw_heal_burst(canvas,point,clock-soldier.cleric_heal_at)
+	if soldier.support.shielded(clock) or clock < soldier.support.absorb_flash_until or clock < soldier.support.heal_until or clock < soldier.support.power_until or soldier.support.aura_power:
+		soldier.support.draw_on(canvas,point,20.0,clock)
 
 static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier,
 		point: Vector2, color: Color, clock: float, hit: float, miniatures: bool) -> void:
@@ -145,7 +226,11 @@ static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squa
 		BattalionBattle.Role.MAGE:
 			var casting_ward := not soldier.ward_points.is_empty()
 			if miniatures and (soldier.team == 1 or soldier.undead):
+				if body_batch != null and (not soldier.undead or casting_ward or about_to_release or recoil > 0.0 or clock < soldier.ward_ready or (soldier.ward_ready > 0.0 and clock-soldier.ward_ready < BarrierCastFx.READY_FLASH_TIME)):
+					body_batch.flush(canvas)
 				_draw_painted_mage(canvas, soldier, point, facing, locked, clock, fire_time, about_to_release, recoil, hit)
+				if body_batch != null:
+					body_batch.flush(canvas)
 			else:
 				if miniatures:
 					var front := locked if about_to_release or recoil > 0.0 else facing
@@ -154,6 +239,8 @@ static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squa
 					_draw_miniature(canvas, soldier, point, front, clock, MAGE_ROW, hit)
 				else:
 					canvas.draw_colored_polygon(PackedVector2Array([point + Vector2.UP * 12, point + Vector2.RIGHT * 10, point + Vector2.DOWN * 12, point + Vector2.LEFT * 10]), ink)
+				if body_batch != null:
+					body_batch.flush(canvas)
 				canvas.draw_arc(point, 18.0 if miniatures else 15.0, 0, TAU, 18, Color("#d9a9ff"), 2.0, true)
 				if casting_ward:
 					var arc := soldier.ward_points
@@ -164,9 +251,12 @@ static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squa
 				elif about_to_release or recoil > 0.0:
 					var charge := clampf(1.0 - (fire_time - clock) / BattalionBattle.windup(squad.role), 0.0, 1.0) if about_to_release else recoil
 					_draw_mage_attack(canvas, point + locked * 29.0, clock, charge, power_color if powered else Color("#e0b3ff"))
-			_draw_ward_timer(canvas, soldier, point, clock)
+			if not _capture_body:
+				_draw_ward_timer(canvas, soldier, point, clock)
 
 		BattalionBattle.Role.CLERIC:
+			if body_batch != null:
+				body_batch.flush(canvas)
 			if soldier.undead:
 				_draw_grave_priest(canvas, squad, soldier, point, clock, hit)
 			else:
@@ -184,12 +274,19 @@ static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squa
 						canvas.draw_colored_polygon(PackedVector2Array([point + Vector2(-5, -13), point + Vector2(5, -13), point + Vector2(9, 12), point + Vector2(-9, 12)]), ink.darkened(0.1))
 						canvas.draw_line(point + Vector2(0, -7), point + Vector2(0, 9), ink.lightened(0.35), 2.5, true)
 					canvas.draw_line(head + Vector2(0, 29), head, Color("#e3cda1"), 3, true)
-				_draw_cleric_status(canvas, soldier, head, point, clock, royal)
+				if body_batch != null:
+					body_batch.flush(canvas)
+				if not _capture_body:
+					_draw_cleric_status(canvas, soldier, head, point, clock, royal)
 
 		BattalionBattle.Role.KNIGHT:
-			squad.knight.draw(canvas, point, facing, ink, clock, soldier, hit)
+			if body_batch != null:
+				body_batch.flush(canvas)
+			squad.knight.draw(canvas, point, facing, ink, clock, soldier, hit,body_batch)
 		BattalionBattle.Role.SENTRY:
-			squad.sentry.draw(canvas, point, facing, ink)
+			if body_batch != null:
+				body_batch.flush(canvas)
+			squad.sentry.draw(canvas, point, facing, ink, body_batch != null)
 
 
 static func draw_undead_rise(canvas: CanvasItem, role: int, point: Vector2, facing: Vector2, progress: float, draw_fx := true) -> void:
@@ -297,9 +394,7 @@ static func _directional_transform(point: Vector2, angle: float, sector: int) ->
 static func _draw_directional_cell(canvas: CanvasItem, atlas: Texture2D, transform: Transform2D,
 		column: int, row: int, brightness: float) -> void:
 	var region := Rect2(Vector2(column, row) * DIRECTIONAL_CELL, DIRECTIONAL_CELL)
-	canvas.draw_set_transform_matrix(transform)
-	canvas.draw_texture_rect_region(atlas, DIRECTIONAL_RECT, region, Color(brightness, brightness, brightness))
-	canvas.draw_set_transform(Vector2.ZERO)
+	submit_sprite(canvas,atlas,DIRECTIONAL_RECT,region,transform,Color(brightness,brightness,brightness))
 
 static func _hit_strength(soldier: BattalionBattle.Soldier, now: float) -> float:
 	return clampf(1.0 - (now - soldier.hit_at) / 0.12, 0.0, 1.0)
@@ -328,7 +423,7 @@ static func _royal_cleric_staff(squad: BattalionBattle.Squad, soldier: Battalion
 	var sector := _directional_sector(facing_angle)
 	var column: int = DIRECTIONAL_FACINGS[sector]
 	var transform := _directional_transform(point - Vector2(0, stride), facing_angle, sector)
-	if canvas != null:
+	if canvas != null or _capture_body:
 		_draw_directional_cell(canvas, ROYAL_CLERIC_ATLAS, transform, column, row, 1.0 + hit * 0.55)
 	var tip: Vector2 = CLERIC_STAFF_TIPS[row][column]
 	return transform * (DIRECTIONAL_RECT.position + tip * DIRECTIONAL_RECT.size / DIRECTIONAL_CELL)
@@ -352,6 +447,10 @@ static func _draw_grave_priest(canvas: CanvasItem, squad: BattalionBattle.Squad,
 	var column: int = DIRECTIONAL_FACINGS[sector]
 	var transform := _directional_transform(point, angle, sector)
 	_draw_directional_cell(canvas, SKELETON_CLERIC_ATLAS, transform, column, row, 1.0 + hit * 0.55)
+	if _capture_body:
+		return
+	if body_batch != null and (casting or clock < priest.grave_ready):
+		body_batch.flush(canvas)
 	if casting:
 		var socket: Vector2 = SKELETON_CLERIC_LANTERNS[row - ClericPose.RAISE][column]
 		var origin := transform * (DIRECTIONAL_RECT.position + socket * DIRECTIONAL_RECT.size / DIRECTIONAL_CELL)
@@ -368,9 +467,7 @@ static func _draw_miniature(canvas: CanvasItem, soldier: BattalionBattle.Soldier
 
 static func _draw_miniature_frame(canvas: CanvasItem, point: Vector2, front: Vector2, column: int, row: int, brightness: float) -> void:
 	var region := Rect2(Vector2(column, row) * MINIATURE_REGION, MINIATURE_REGION)
-	canvas.draw_set_transform(point, front.angle())
-	canvas.draw_texture_rect_region(MINIATURE_ATLAS, MINIATURE_BODY, region, Color(brightness, brightness, brightness))
-	canvas.draw_set_transform(Vector2.ZERO)
+	submit_sprite(canvas,MINIATURE_ATLAS,MINIATURE_BODY,region,Transform2D(front.angle(),point),Color(brightness,brightness,brightness))
 
 static func _draw_painted_mage(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2,
 		facing: Vector2, locked: Vector2, clock: float, fire_time: float, aiming: bool, recoil: float, hit: float) -> void:
@@ -397,10 +494,16 @@ static func _draw_painted_mage(canvas: CanvasItem, soldier: BattalionBattle.Sold
 	var sector := _directional_sector(angle)
 	var column: int = DIRECTIONAL_FACINGS[sector]
 	var transform := _directional_transform(point - Vector2(0, stride), angle, sector)
-	if not soldier.undead:
+	if not soldier.undead and not _capture_body and not _suppress_body:
+		if body_batch != null:
+			body_batch.flush(canvas)
 		canvas.draw_arc(point, 18.0, 0, TAU, 18, Color("#d9a9ff80"), 1.6, true)
 	var atlas := SKELETON_MAGE_ATLAS if soldier.undead else ROYAL_MAGE_ATLAS
 	_draw_directional_cell(canvas, atlas, transform, column, row, 1.0 + hit * 0.55)
+	if _capture_body:
+		return
+	if body_batch != null and (row == MagePose.WARD or row == MagePose.CHARGE or row == MagePose.RELEASE):
+		body_batch.flush(canvas)
 	if row == MagePose.WARD:
 		var hands := SKELETON_MAGE_WARD_HAND if soldier.undead else MAGE_WARD_HAND
 		var hand: Vector2 = hands[column]

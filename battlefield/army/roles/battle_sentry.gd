@@ -24,6 +24,18 @@ var _fire_at := 0.0
 var _golem := false
 var _hit := false
 var _dash_end := Vector2.ZERO
+static var _body_mesh: ArrayMesh
+
+static func _cached_body() -> ArrayMesh:
+	if _body_mesh == null:
+		var data := []
+		data.resize(Mesh.ARRAY_MAX)
+		data[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(19,0),Vector2(0,13.75),Vector2(-15,0),Vector2(0,-13.75)])
+		data[Mesh.ARRAY_INDEX] = PackedInt32Array([0,1,2,0,2,3])
+		_body_mesh = ArrayMesh.new()
+		_body_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data,[],{},Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	return _body_mesh
+
 
 func emit_close_pressure(safety: RearSafety, clock: float, unit: BattalionBattle.Soldier) -> void:
 	if unit.hp > 0.0 and clock >= maxf(unit.stun_until, unit.blink_until) and (state == State.AIM or state == State.DASH):
@@ -115,9 +127,12 @@ func invalidate_player_aim(clock: float) -> void:
 	if not _golem and (state == State.PURSUE or state == State.AIM):
 		_return(clock)
 
-func draw(canvas: CanvasItem, point: Vector2, facing: Vector2, ink: Color) -> void:
+func draw(canvas: CanvasItem, point: Vector2, facing: Vector2, ink: Color, cached_geometry := false) -> void:
 	var side := facing.orthogonal() * 1.25
-	canvas.draw_colored_polygon(PackedVector2Array([point + facing * 19.0, point + side * 11.0, point - facing * 15.0, point - side * 11.0]), ink.darkened(0.28))
+	if cached_geometry and facing.length_squared() > 0.0:
+		canvas.draw_mesh(_cached_body(),null,Transform2D(facing,facing.orthogonal(),point),ink.darkened(0.28))
+	else:
+		canvas.draw_colored_polygon(PackedVector2Array([point + facing * 19.0, point + side * 11.0, point - facing * 15.0, point - side * 11.0]), ink.darkened(0.28))
 	canvas.draw_circle(point, 6.0, Color("#f4d7ba"), true, -1.0, true)
 	var grip := point + side * 10.0
 	canvas.draw_line(grip - facing * 3.0, grip + facing * 16.0, Color("#ffe0b1"), 2.8, true)

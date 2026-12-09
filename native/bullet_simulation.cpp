@@ -1,5 +1,14 @@
 #include "legion_movement.hpp"
 #include "legion_sprite_buffer.hpp"
+#include "army_spatial_grid.hpp"
+#include "army_queries.hpp"
+#include "army_simulation.hpp"
+#include "battle_world.hpp"
+#include "retained_troop_renderer.hpp"
+#include "unified_troop_renderer.hpp"
+#include "skeleton_runtime.hpp"
+#include "independent_battle_host.hpp"
+#include "projectile_contact_kernel.hpp"
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -7,6 +16,7 @@
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_float64_array.hpp>
 #include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/packed_vector4_array.hpp>
@@ -20,9 +30,13 @@
 using namespace godot;
 
 namespace {
+int64_t ward_parallel_batches=0;
+int64_t ward_serial_batches=0;
+int64_t ward_candidate_checks=0;
+int64_t ward_victim_parallel=0, ward_victim_serial=0, ward_score_parallel=0, ward_score_serial=0;
 constexpr int capacity = 24000;
 constexpr int stride = 12;
-constexpr float bullet_radius = 3.5f;
+constexpr float bullet_radius = ProjectileContact::bullet_radius;
 constexpr float default_body_radius = 14.0f;
 constexpr float infinity = std::numeric_limits<float>::infinity();
 constexpr int columns = 60;
@@ -134,50 +148,11 @@ int cell_y(float y) {
 }
 
 float circle_contact(Vector2 from, Vector2 travel, Vector2 center, float radius) {
-	const Vector2 offset = from - center;
-	const float c = offset.length_squared() - radius * radius;
-	if (c <= 0) {
-		return 0;
-	}
-	const float a = travel.length_squared();
-	const float b = offset.dot(travel);
-	if (a == 0 || b >= 0) {
-		return infinity;
-	}
-	const float discriminant = b * b - a * c;
-	if (discriminant < 0) {
-		return infinity;
-	}
-	const float t = (-b - std::sqrt(discriminant)) / a;
-	return t <= 1 ? t : infinity;
+	return ProjectileContact::circle(from,travel,center,radius);
 }
 
 float wall_contact(Vector2 from, Vector2 travel, const WallSegment &wall, float radius) {
-	const Vector2 to = from + travel;
-	if (std::max(from.x, to.x) < std::min(wall.start.x, wall.end.x) - radius ||
-			std::min(from.x, to.x) > std::max(wall.start.x, wall.end.x) + radius ||
-			std::max(from.y, to.y) < std::min(wall.start.y, wall.end.y) - radius ||
-			std::min(from.y, to.y) > std::max(wall.start.y, wall.end.y) + radius) {
-		return infinity;
-	}
-	const Vector2 local = from - wall.start;
-	const float x = local.dot(wall.axis);
-	const float y = local.dot(wall.normal);
-	const float separation = x - std::clamp(x, 0.0f, wall.length);
-	if (separation * separation + y * y <= radius * radius) {
-		return 0;
-	}
-	float t = std::min(circle_contact(from, travel, wall.start, radius), circle_contact(from, travel, wall.end, radius));
-	const float dy = travel.dot(wall.normal);
-	if (dy != 0.0f) {
-		const float side = dy < 0.0f ? radius : -radius;
-		const float edge = (side - y) / dy;
-		const float hit_x = x + travel.dot(wall.axis) * edge;
-		if (edge >= 0.0f && edge <= 1.0f && hit_x >= 0.0f && hit_x <= wall.length) {
-			t = std::min(t, edge);
-		}
-	}
-	return t;
+	return ProjectileContact::capsule(from, travel, wall.start, wall.end, wall.axis, wall.normal, wall.length, radius);
 }
 }
 
@@ -223,6 +198,15 @@ class BulletSimulation : public RefCounted {
 
 protected:
 	static void _bind_methods() {
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("reset_ward_counters"), &BulletSimulation::reset_ward_counters);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_counters"), &BulletSimulation::ward_counters);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_victims", "rays", "timing", "positions", "motions", "shape", "candidates", "offsets", "facing_dot", "shield_reduction", "workers"), &BulletSimulation::ward_victims);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_uncovered", "rays", "times", "powers", "points", "offsets", "wall_times", "motions", "now", "radius"), &BulletSimulation::ward_uncovered);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_options", "geometry", "casters", "span", "depth", "reach", "lead"), &BulletSimulation::ward_options);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_score_batch", "rays", "times", "data", "victims", "health", "curves", "motions", "deploy", "now", "radius", "hp", "window", "lane", "outer", "workers"), &BulletSimulation::ward_score_batch);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_score", "rays", "times", "data", "victims", "health", "points", "deploy", "now", "velocity", "radius", "hp", "window", "lane", "outer"), &BulletSimulation::ward_score);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_contacts", "rays", "times", "points", "deploy", "expires", "now", "velocity", "radius"), &BulletSimulation::ward_contacts);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("polyline_contact", "from", "to", "points", "radius"), &BulletSimulation::polyline_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("screen_contact", "from", "to", "a", "b", "radius"), &BulletSimulation::screen_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("body_contact", "from", "to", "center", "radius"), &BulletSimulation::body_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("shield_contact", "from", "to", "center", "facing"), &BulletSimulation::shield_contact);
@@ -310,15 +294,331 @@ public:
 		return wall_contact(from, to - from, {a, b, axis, axis.orthogonal(), length}, radius);
 	}
 
+	// Same collision routine and segment order as the GDScript ward planner.
+	static float polyline_contact(Vector2 from, Vector2 to, const PackedVector2Array &points, float radius) {
+		float first = infinity;
+		for (int i = 1; i < points.size(); ++i)
+			first = std::min(first, screen_contact(from, to, points[i-1], points[i], radius));
+		return first;
+	}
+
+	static PackedFloat64Array ward_contacts(const PackedVector4Array &rays, const PackedFloat64Array &times,
+			const PackedVector2Array &points, double deploy, double expires, double now, Vector2 velocity, float radius) {
+		PackedFloat64Array result;
+		if(rays.size()*2!=times.size() || points.size()<2) return result;
+		result.resize(rays.size());
+		const double inf=std::numeric_limits<double>::infinity();
+		Vector2 low=points[0], high=points[0];
+		for(int i=1;i<points.size();++i) {
+			const auto p=points[i]; low.x=std::min(low.x,p.x); low.y=std::min(low.y,p.y);
+			high.x=std::max(high.x,p.x); high.y=std::max(high.y,p.y);
+		}
+		low-=Vector2(radius,radius); high+=Vector2(radius,radius);
+		for(int i=0;i<rays.size();++i) {
+			const auto ray=rays[i]; const double start=times[i*2], duration=times[i*2+1];
+			double begin=std::max(start,deploy), end=std::min(start+duration,expires);
+			double arrival=inf;
+			if(begin<end && duration>0) {
+				const Vector2 a(ray.x,ray.y),b(ray.z,ray.w);
+				auto contact=[&](double lo,double hi)->double {
+					const Vector2 from=a.lerp(b,(lo-start)/duration)-velocity*std::clamp(lo-now,0.0,0.5);
+					const Vector2 to=a.lerp(b,(hi-start)/duration)-velocity*std::clamp(hi-now,0.0,0.5);
+					if(std::max(from.x,to.x)<low.x || std::min(from.x,to.x)>high.x ||
+					   std::max(from.y,to.y)<low.y || std::min(from.y,to.y)>high.y) return inf;
+					const float f=polyline_contact(from,to,points,radius);
+					return std::isfinite(f)?lo+(hi-lo)*f:inf;
+				};
+				const double split=now+0.5;
+				if(velocity!=Vector2() && begin<split && split<end) {
+					arrival=contact(begin,split); begin=split;
+				}
+				if(!std::isfinite(arrival)) arrival=contact(begin,end);
+			}
+			result.set(i,arrival);
+		}
+		return result;
+	}
+
+	// Packed candidate scoring. No Godot object access in the numerical loop.
+	static PackedFloat64Array ward_score(const PackedVector4Array &rays,
+			const PackedFloat64Array &times, const PackedVector4Array &data,
+			const PackedInt32Array &victims, const PackedVector2Array &health,
+			const PackedVector2Array &points, double deploy, double now, Vector2 velocity,
+			float radius, double hp, double window, int lane, double outer) {
+		PackedFloat64Array out;
+		const int n=rays.size();
+		if(data.size()!=n || victims.size()!=n || times.size()!=2*n) return out;
+		const double inf=std::numeric_limits<double>::infinity();
+		const auto arrivals=ward_contacts(rays,times,points,-inf,deploy+window,now,velocity,radius);
+		if(arrivals.size()!=n) return out;
+		std::vector<int> order;
+		order.reserve(n);
+		for(int i=0;i<n;++i) if(arrivals[i]<deploy+window) order.push_back(i);
+		std::stable_sort(order.begin(),order.end(),[&](int a,int b){return arrivals[a]<arrivals[b];});
+		// Equal contact times can affect finite HP consumption. Preserve the
+		// original Godot sort and tie behavior by asking the caller to fall back.
+		for(size_t i=1;i<order.size();++i)
+			if(arrivals[order[i]]==arrivals[order[i-1]]) return out;
+		std::vector<double> damage(health.size(),0.0);
+		std::vector<int> touched;
+		std::vector<unsigned char> seen(health.size(),0);
+		double first=inf,lane_first=inf,risk=0;
+		int lane_hits=0,outer_hits=0; bool late=false;
+		for(int i:order) {
+			const int v=victims[i]; const auto d=data[i];
+			const bool same_lane=int(d.w)==lane;
+			if(arrivals[i]<deploy) { late=late||(v>=0&&same_lane); continue; }
+			if(v>=0 && v<health.size()) {
+				first=std::min(first,arrivals[i]);
+				if(!seen[v]) {seen[v]=1;touched.push_back(v);}
+				damage[v]+=d.y;
+				if(same_lane) {
+					lane_first=std::min(lane_first,arrivals[i]); ++lane_hits;
+					if(d.z<=outer) ++outer_hits;
+				}
+			}
+			hp=std::round(hp)-std::max(0.0,std::round(double(d.x)));
+			if(hp<=0.0001) break;
+		}
+		for(int v:touched) {
+			const auto h=health[v];
+			if(h.y>0) risk+=std::min(damage[v],double(h.x))*(2.0-double(h.x)/h.y);
+		}
+		if(risk>0) risk*=1.0+0.30*std::clamp(1.0-(first-deploy)/window,0.0,1.0);
+		out.resize(6); out.set(0,risk); out.set(1,first); out.set(2,lane_first);
+		out.set(3,lane_hits); out.set(4,outer_hits); out.set(5,late?1:0);
+		return out;
+	}
+
+	// Coverage is resolved globally by time, preserving finite wall HP and
+	// blocking each ray at most once. Equal-time contacts use legacy fallback.
+	static PackedInt32Array ward_uncovered(const PackedVector4Array &rays,const PackedFloat64Array &times,
+			const PackedFloat64Array &powers,const PackedVector2Array &points,const PackedInt32Array &offsets,
+			const PackedFloat64Array &wall_times,const PackedVector2Array &motions,double now,float radius) {
+		PackedInt32Array out;
+		const int n=rays.size(),w=motions.size();
+		if(times.size()!=2*n||powers.size()!=n||wall_times.size()!=3*w||offsets.size()!=w+1||
+		   offsets[0]!=0||offsets[w]!=points.size())return out;
+		struct Hit {double at;int ray,wall;};
+		std::vector<Hit> hits;std::vector<double> hp(w);
+		std::vector<unsigned char> blocked(n,0);
+		for(int j=0;j<w;++j) {
+			if(offsets[j]<0||offsets[j+1]<offsets[j]+2||offsets[j+1]>points.size())return out;
+			PackedVector2Array curve;curve.resize(offsets[j+1]-offsets[j]);
+			for(int k=offsets[j];k<offsets[j+1];++k)curve.set(k-offsets[j],points[k]);
+			hp[j]=wall_times[j*3+2];
+			const auto arrivals=ward_contacts(rays,times,curve,wall_times[j*3],wall_times[j*3+1],now,motions[j],radius);
+			if(arrivals.size()!=n)return out;
+			for(int i=0;i<n;++i)if(arrivals[i]<wall_times[j*3+1])hits.push_back({arrivals[i],i,j});
+		}
+		std::sort(hits.begin(),hits.end(),[](const Hit&a,const Hit&b){return a.at<b.at;});
+		for(size_t i=1;i<hits.size();++i)if(hits[i].at==hits[i-1].at)return out;
+		for(const auto &hit:hits) {
+			if(blocked[hit.ray]||hp[hit.wall]<=0)continue;
+			blocked[hit.ray]=1;
+			hp[hit.wall]=std::max(0.0,std::round(hp[hit.wall])-std::max(0.0,std::round(powers[hit.ray])));
+		}
+		out.resize(n+1);out.set(0,1);
+		for(int i=0;i<n;++i)out.set(i+1,blocked[i]);
+		return out;
+	}
+
+	// Geometry and caster search share a single call per incoming lane.
+	// Each option includes its source crossing, predicted center, caster
+	// and nine points. Terrain and status side effects remain on main.
+	static Dictionary ward_options(const PackedVector4Array &geometry,const PackedVector2Array &casters,
+			double span,double depth,double reach,double lead) {
+		Dictionary result; PackedVector2Array curves, centers, events;
+		PackedInt32Array owners, choices, event_ends;
+		if(geometry.size()%4!=0)return result;
+		auto nearest=[&](Vector2 point) {
+			double best=reach*reach;int choice=-1;
+			for(int j=0;j<casters.size();++j){double d=point.distance_squared_to(casters[j]);if(d<best){best=d;choice=j;}}
+			return choice;
+		};
+		for(int i=0;i<geometry.size()/4;++i) {
+			const auto a=geometry[i*4],b=geometry[i*4+1],c=geometry[i*4+2],d=geometry[i*4+3];
+			const Vector2 target(a.x,a.y),outward(a.z,a.w),base(b.x,b.y),motion(c.x,c.y);
+			const Vector2 side=outward.orthogonal();
+			const double gap=std::max(8.0,double(d.x)+10.0-depth);
+			const Vector2 direct=target+outward*(42.0+depth);
+			events.append(direct);
+			const bool in_range=nearest(direct)>=0;
+			const int count=in_range?2:5;
+			for(int k=0;k<count;++k) {
+				const Vector2 anchor=k==0?target:base;
+				const double g=k==0?42.0:(in_range?gap:42.0+36.0*k);
+				const Vector2 center=anchor+outward*(g+depth)+motion*lead;
+				owners.append(i);centers.append(center);choices.append(nearest(center));
+				event_ends.append(events.size());
+				for(int q=0;q<9;++q){const double v=q/4.0-1.0;curves.append(anchor+side*(span*v)+outward*(g+depth*(1.0-v*v)));}
+			}
+		}
+		result["curves"]=curves;result["centers"]=centers;result["owners"]=owners;
+		result["casters"]=choices;result["events"]=events;result["event_ends"]=event_ends;
+		return result;
+	}
+
+	// All candidates share the same immutable threat set. Only primitive
+	// buffers are accessed by workers; no Variant/Object calls off main.
+	static PackedFloat64Array ward_score_batch(const PackedVector4Array &rays,
+			const PackedFloat64Array &times,const PackedVector4Array &data,
+			const PackedInt32Array &victims,const PackedVector2Array &health,
+			const PackedVector2Array &curves,const PackedVector2Array &motions,
+			double deploy,double now,float radius,double hp,double window,int lane,double outer,int workers) {
+		PackedFloat64Array out;
+		const int n=rays.size(), count=motions.size(), h=health.size();
+		if(data.size()!=n||victims.size()!=n||times.size()!=2*n||curves.size()!=count*9||window<=0) return out;
+		out.resize(count*7);
+		auto *dst=out.ptrw();
+		const auto *r=rays.ptr(); const auto *ts=times.ptr(); const auto *d=data.ptr();
+		const auto *vs=victims.ptr(); const auto *hs=health.ptr();
+		const auto *cs=curves.ptr(); const auto *ms=motions.ptr();
+		const double inf=std::numeric_limits<double>::infinity();
+		auto compute=[&](int start,int end) {
+			std::vector<std::pair<double,int>> hits;
+			std::vector<double> damage(h);
+			std::vector<int> touched;
+			std::vector<unsigned char> seen(h);
+			hits.reserve(n);touched.reserve(h);
+			for(int k=start;k<end;++k) {
+				const auto *points=cs+k*9;const auto velocity=ms[k];
+				Vector2 low=points[0],high=points[0];
+				for(int q=1;q<9;++q) {low.x=std::min(low.x,points[q].x);low.y=std::min(low.y,points[q].y);high.x=std::max(high.x,points[q].x);high.y=std::max(high.y,points[q].y);}
+				low-=Vector2(radius,radius);high+=Vector2(radius,radius);
+				hits.clear();
+				for(int v:touched){damage[v]=0.0;seen[v]=0;}
+				touched.clear();
+				for(int j=0;j<n;++j) {
+					const double begin=ts[j*2],duration=ts[j*2+1],finish=std::min(begin+duration,deploy+window);
+					if(duration<=0||begin>=finish)continue;
+					const Vector2 a(r[j].x,r[j].y),b(r[j].z,r[j].w);
+					auto contact=[&](double lo,double hi) {
+						const Vector2 from=a.lerp(b,(lo-begin)/duration)-velocity*std::clamp(lo-now,0.0,0.5);
+						const Vector2 to=a.lerp(b,(hi-begin)/duration)-velocity*std::clamp(hi-now,0.0,0.5);
+						if(std::max(from.x,to.x)<low.x||std::min(from.x,to.x)>high.x||std::max(from.y,to.y)<low.y||std::min(from.y,to.y)>high.y)return inf;
+						float f=infinity;
+						for(int q=1;q<9;++q)f=std::min(f,screen_contact(from,to,points[q-1],points[q],radius));
+						return std::isfinite(f)?lo+(hi-lo)*f:inf;
+					};
+					double arrival=inf,lo=begin;
+					if(velocity!=Vector2()&&lo<now+0.5&&now+0.5<finish){arrival=contact(lo,now+0.5);lo=now+0.5;}
+					if(!std::isfinite(arrival))arrival=contact(lo,finish);
+					if(arrival<deploy+window)hits.emplace_back(arrival,j);
+				}
+				std::sort(hits.begin(),hits.end());
+				double *o=dst+k*7;
+				o[0]=1;
+				for(size_t j=1;j<hits.size();++j)if(hits[j].first==hits[j-1].first){o[0]=0;break;}
+				if(o[0]==0){std::fill(o+1,o+7,0.0);continue;}
+				double remaining=hp,first=inf,lane_first=inf,risk=0;int lane_hits=0,outer_hits=0;bool late=false;
+				for(auto [arrival,j]:hits) {
+					const int v=vs[j];const bool same=int(d[j].w)==lane;
+					if(arrival<deploy){late=late||(v>=0&&same);continue;}
+					if(v>=0&&v<h){first=std::min(first,arrival);if(!seen[v]){seen[v]=1;touched.push_back(v);}damage[v]+=d[j].y;
+						if(same){lane_first=std::min(lane_first,arrival);++lane_hits;if(d[j].z<=outer)++outer_hits;}}
+					remaining=std::round(remaining)-std::max(0.0,std::round(double(d[j].x)));
+					if(remaining<=0.0001)break;
+				}
+				for(int v:touched)if(hs[v].y>0)risk+=std::min(damage[v],double(hs[v].x))*(2.0-double(hs[v].x)/hs[v].y);
+				if(risk>0)risk*=1.0+0.30*std::clamp(1.0-(first-deploy)/window,0.0,1.0);
+				o[1]=risk;o[2]=first;o[3]=lane_first;o[4]=lane_hits;o[5]=outer_hits;o[6]=late?1:0;
+			}
+		};
+		ward_candidate_checks+=int64_t(n)*count;
+		if(workers>1&&count>=2&&int64_t(n)*count>=64){++ward_parallel_batches;++ward_score_parallel;ArmyWorkers::instance().parallel(count,workers,compute);}
+		else{++ward_serial_batches;++ward_score_serial;compute(0,count);}
+		return out;
+	}
+
 	static float shield_contact(Vector2 from, Vector2 to, Vector2 center, Vector2 facing) {
-		if ((from - to).normalized().dot(facing) <= 0.58f) return infinity;
-		const Vector2 front = center + facing * 13.0f;
-		const Vector2 side = facing.orthogonal() * 17.0f;
-		return screen_contact(from, to, front - side, front + side, 2.0f + bullet_radius);
+		return ProjectileContact::shield(from, to, center, facing);
 	}
 
 	static float body_contact(Vector2 from, Vector2 to, Vector2 center, float radius) {
 		return circle_contact(from, to - from, center, radius + bullet_radius);
+	}
+
+	static void reset_ward_counters() {ward_parallel_batches=ward_serial_batches=ward_candidate_checks=0;ward_victim_parallel=ward_victim_serial=ward_score_parallel=ward_score_serial=0;}
+	static Dictionary ward_counters() {
+		Dictionary result;result["parallel_batches"]=ward_parallel_batches;
+		result["serial_batches"]=ward_serial_batches;result["candidate_checks"]=ward_candidate_checks;
+		result["victim_parallel_batches"]=ward_victim_parallel;result["victim_serial_batches"]=ward_victim_serial;
+		result["score_parallel_batches"]=ward_score_parallel;result["score_serial_batches"]=ward_score_serial;return result;
+	}
+
+	// One call per warning, not one call per candidate defender.
+	// Candidate order is inherited from the existing broad phase, including ties.
+	static PackedFloat64Array ward_victims(const PackedVector4Array &rays,
+			const PackedVector2Array &timing, const PackedVector2Array &positions,
+			const PackedVector2Array &motions, const PackedVector4Array &shape,
+			const PackedInt32Array &candidates, const PackedInt32Array &offsets,
+			double facing_dot, double shield_reduction, int workers) {
+		const int count = positions.size(), nr = rays.size();
+		PackedFloat64Array out;
+		if (motions.size()!=count || shape.size()!=count || timing.size()!=nr ||
+				offsets.size()!=nr+1 || offsets[0]!=0 || offsets[nr]!=candidates.size()) return out;
+		for(int j=0;j<nr;++j) if(offsets[j]<0 || offsets[j]>offsets[j+1] || offsets[j+1]>candidates.size()) return out;
+		out.resize(nr*3);
+		auto *dst=out.ptrw();
+		const auto *ray_data=rays.ptr(); const auto *time_data=timing.ptr();
+		const auto *pos_data=positions.ptr(); const auto *motion_data=motions.ptr();
+		const auto *shape_data=shape.ptr(); const auto *candidate_data=candidates.ptr();
+		const auto *offset_data=offsets.ptr();
+		auto compute=[&](int begin,int end) {
+		for (int j=begin;j<end;++j) {
+			const auto ray=ray_data[j];
+			const Vector2 from(ray.x,ray.y), to(ray.z,ray.w);
+			const double delay=time_data[j].x, duration=time_data[j].y;
+			const auto incoming=(from-to).normalized();
+			double best=infinity, reduction=1.0;
+			int victim=-1;
+			for (int k=offset_data[j];k<offset_data[j+1];++k) {
+				const int index=candidate_data[k];
+				if (index<0 || index>=count) continue;
+				const auto center=pos_data[index], motion=motion_data[index];
+				const auto sh=shape_data[index];
+				const Vector2 facing(sh.y,sh.z);
+				const float radius=sh.x;
+				auto contact=[&](Vector2 a,Vector2 b,Vector2 c)->double {
+					const float margin=std::max(32.0f,radius);
+					if(c.x<std::min(a.x,b.x)-margin || c.x>std::max(a.x,b.x)+margin ||
+					   c.y<std::min(a.y,b.y)-margin || c.y>std::max(a.y,b.y)+margin) return infinity;
+					float hit=body_contact(a,b,c,radius);
+					if(facing!=Vector2()) hit=std::min(hit,shield_contact(a,b,c,facing));
+					return hit;
+				};
+				double hit=infinity;
+				if (motion.length_squared()>1.0f && duration>0) {
+					const double lead=std::min(delay,0.5);
+					Vector2 c=center+motion*lead;
+					const double moving=std::min(duration,0.5-lead), fraction=moving/duration;
+					const Vector2 split=from.lerp(to,fraction);
+					if(moving>0) {
+						const auto displacement=motion*moving;
+						const double h=contact(from,split-displacement,c);
+						if(std::isfinite(h)) hit=h*fraction;
+						c+=displacement;
+					}
+					if(!std::isfinite(hit) && fraction<1) {
+						const double h=contact(split,to,c);
+						if(std::isfinite(h)) hit=fraction+(1-fraction)*h;
+					}
+				} else hit=contact(from,to,center);
+				if(hit<best) {
+					best=hit; victim=index;
+					reduction=facing!=Vector2() && incoming.dot(facing)>facing_dot ? 1.0-shield_reduction:1.0;
+				}
+			}
+			dst[j*3]=victim; dst[j*3+1]=best; dst[j*3+2]=reduction;
+		}
+		};
+		ward_candidate_checks+=candidates.size();
+		if(workers>1 && nr>=4 && candidates.size()>=128) {
+			++ward_parallel_batches;++ward_victim_parallel;
+			ArmyWorkers::instance().parallel(nr,workers,compute);
+		} else {++ward_serial_batches;++ward_victim_serial;compute(0,nr);}
+		return out;
 	}
 
 	PackedFloat32Array advance(float delta, const PackedVector2Array &bodies, const PackedVector4Array &endpoints,
@@ -884,10 +1184,20 @@ void initialize_magicwar(ModuleInitializationLevel level) {
 		GDREGISTER_CLASS(BulletSimulation);
 		GDREGISTER_CLASS(LegionMovement);
 		GDREGISTER_CLASS(LegionSpriteBuffer);
+		GDREGISTER_CLASS(ArmySpatialGrid);
+		GDREGISTER_CLASS(ArmyQueries);
+		GDREGISTER_CLASS(ArmySimulation);
+		GDREGISTER_CLASS(BattleWorld);
+		GDREGISTER_CLASS(RetainedTroopRenderer);
+		GDREGISTER_CLASS(SkeletonRuntime);
+		GDREGISTER_CLASS(UnifiedTroopRenderer);
+		GDREGISTER_CLASS(IndependentBattleHost);
 	}
 }
 
-void uninitialize_magicwar(ModuleInitializationLevel) {}
+void uninitialize_magicwar(ModuleInitializationLevel level) {
+	if(level==MODULE_INITIALIZATION_LEVEL_SCENE) ArmyWorkers::shutdown();
+}
 
 extern "C" GDExtensionBool GDE_EXPORT magicwar_init(GDExtensionInterfaceGetProcAddress address,
 		GDExtensionClassLibraryPtr library, GDExtensionInitialization *initialization) {

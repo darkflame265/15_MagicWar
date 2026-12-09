@@ -16,14 +16,18 @@ const GRIP := [
 enum Pose { IDLE, STEP, BRACE, EVADE }
 
 static func draw_body(canvas: CanvasItem, point: Vector2, facing: Vector2, pose: Pose,
-		team: int, rotation: float, hit: float, empowered := false) -> void:
+		team: int, rotation: float, hit: float, empowered := false, batch: RefCounted = null) -> void:
 	var brightness := 1.0 + hit * 0.40
 	if empowered:
+		if batch != null:
+			batch.flush(canvas)
 		for i in 8:
 			var offset := Vector2.from_angle(float(i) * TAU / 8.0) * 1.8
-			_draw_cell(canvas, point + offset, facing, pose, team, rotation, Color(1.0, 0.72, 0.23, 0.28))
+			_draw_cell(canvas, point + offset, facing, pose, team, rotation, Color(1.0, 0.72, 0.23, 0.28),batch,true)
 	var tint := Color(brightness * 1.16, brightness * 1.04, brightness * 0.78) if empowered else Color(brightness, brightness, brightness)
-	_draw_cell(canvas, point, facing, pose, team, rotation, tint)
+	_draw_cell(canvas, point, facing, pose, team, rotation, tint,batch,empowered)
+	if batch != null:
+		batch.flush(canvas)
 
 static func draw_pursuit_dash(canvas: CanvasItem, point: Vector2, axis: Vector2, origin: Vector2, team: int, empowered := false) -> void:
 	var ink := Color("#ffcf65") if empowered else (Color("#d3e4f9") if team == 0 else Color("#ffe4be"))
@@ -91,9 +95,14 @@ static func _pose_transform(point: Vector2, sector: int, rotation: float) -> Tra
 	var lean := -0.14 if sector == 5 else (0.14 if sector == 7 else 0.0)
 	return Transform2D(rotation + lean, Vector2(mirror, 1.0), 0.0, point)
 
-static func _draw_cell(canvas: CanvasItem, point: Vector2, facing: Vector2, pose: Pose, team: int, rotation: float, ink: Color) -> void:
+static func _draw_cell(canvas: CanvasItem, point: Vector2, facing: Vector2, pose: Pose, team: int, rotation: float, ink: Color, batch: RefCounted = null, ordered_overlap := false) -> void:
 	var sector := _sector(facing)
-	canvas.draw_set_transform_matrix(_pose_transform(point, sector, rotation))
+	var transform := _pose_transform(point, sector, rotation)
 	var row := int(pose) + (4 if team == 0 else 0)
-	canvas.draw_texture_rect_region(ATLAS, BODY, Rect2(Vector2(COLUMNS[sector], row) * CELL, CELL), ink)
+	var region := Rect2(Vector2(COLUMNS[sector], row) * CELL, CELL)
+	if batch != null:
+		batch.add_sprite(canvas,ATLAS,BODY,region,transform,ink,ordered_overlap)
+		return
+	canvas.draw_set_transform_matrix(transform)
+	canvas.draw_texture_rect_region(ATLAS, BODY, region, ink)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)

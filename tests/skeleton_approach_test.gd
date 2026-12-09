@@ -54,6 +54,17 @@ func _run() -> void:
 	unit.skeleton.advance(battle, unit, 0.0)
 	_check(unit.skeleton._target.get_ref() == replacement and unit.skeleton._planned_target_position == replacement.position,
 		"dead target triggers immediate replanning before the next scheduled check")
+	var local_packet := SkeletonPose.retained_frame(unit,battle.clock)
+	var point := Vector2(34,51)
+	var live := SkeletonPose.live_frame(unit,point,battle.clock,0.0)
+	var retained_transform: Transform2D = local_packet[0]
+	retained_transform.origin += point
+	var live_transform: Transform2D = live[0]
+	_check(retained_transform.is_equal_approx(live_transform) and local_packet[1] == live[1],"retained pose preserves the original world transform and atlas cell")
+	var previous_packet := unit.skeleton.render_packet
+	_check(is_same(previous_packet,SkeletonPose.retained_frame(unit,battle.clock)),"same tick reuses retained pose")
+	unit.skeleton.facing = -unit.skeleton.facing
+	_check(not is_same(previous_packet,SkeletonPose.retained_frame(unit,battle.clock)),"facing change invalidates retained pose")
 	print("SKELETON APPROACH FAILURES: ", failures)
 	quit(failures)
 
