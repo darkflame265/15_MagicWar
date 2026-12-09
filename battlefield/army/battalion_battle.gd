@@ -302,8 +302,14 @@ var _collect_legion_motion := false
 var clerics := ClericAi.new()
 var rear_safety := RearSafety.new()
 var use_native_steering := false
+var use_campaign_native_motion := false
+var campaign_native_steps := 0
+var campaign_native_open_steps := 0
+var campaign_native_stationary_skips := 0
+var _campaign_native_open := false
 var _motion_queries: RefCounted
 var _motion_checked := false
+var _campaign_motion_available := false
 var _neighbor_points := PackedVector2Array()
 var _grid_pool: Array[Array] = []
 var _grid_pool_used := 0
@@ -803,6 +809,7 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 	var share_roster := campaign_shared_roster and not _stress and not individual.use_native_army
 	var phase_started: int = performance.stamp() if performance != null else 0
 	clock += delta
+	_campaign_native_open = use_campaign_native_motion and cover!=null and cover.ruins.is_empty() and cover.solid_footprints.is_empty()
 	if cover != null:
 		cover.begin_shot_queries(clock)
 	_finish_resurrections()
@@ -902,7 +909,8 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			_legion_motion.begin(order)
 		if individual.use_squad_melee:
 			individual.prepare_squad_melee(self,order)
-		if individual.use_squad_motion:
+		var native_squad_motion := individual.use_squad_motion or (_campaign_native_open and not crowd_spacing and not _collect_legion_motion and order.soldiers.size()>=12 and (order.role==Role.SKELETON or order.role==Role.GIANT_SKELETON))
+		if native_squad_motion:
 			individual.prepare_squad_motion(self,order)
 		if not native_skeletons.advance_squad(self,order,delta) and (not native_world.motion_enabled or not native_world.advance_squad(self,order,delta)):
 			for soldier in order.soldiers:
@@ -910,10 +918,12 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 					continue
 				if soldier.skeleton != null:
 					soldier.skeleton.advance(self, soldier, delta)
-					if individual.use_squad_motion:
+					if native_squad_motion:
 						individual.sync_squad_motion(soldier)
 				else:
 					individual.advance(self, order, soldier, delta, bullets)
+		if native_squad_motion:
+			individual.finish_squad_motion()
 		if _collect_legion_motion:
 			var movement_started: int = performance.stamp() if performance != null else 0
 			_legion_motion.finish(self, delta)
@@ -2275,6 +2285,26 @@ func queue_legion_approach(soldier: Soldier, waypoint: Vector2, speed: float) ->
 
 func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: float, separation := Vector2.ZERO, prevent_compression := true) -> void:
 	speed *= soldier.movement_factor(clock)
+	if use_campaign_native_motion and _campaign_motion_available and _campaign_native_open:
+		# No seek or integration work is needed for a stationary body.
+		# Still run the legacy stationary terrain/revision check.
+		if waypoint==soldier.position and separation==Vector2.ZERO and soldier.velocity==Vector2.ZERO:
+			campaign_native_stationary_skips+=1
+			move_unit_step(soldier,delta)
+			return
+		var result: Vector4 = _motion_queries.campaign_steer_step(soldier.position,soldier.velocity,waypoint,speed,delta,separation,crowd_spacing and prevent_compression)
+		soldier.velocity=Vector2(result.x,result.y)
+		campaign_native_steps+=1
+		var proposed := Vector2(result.z,result.w)
+		# Only skip geometry if the old geometry step is provably identity.
+		# All contacts, stationary cache and target-grid updates remain legacy.
+		if cover!=null and cover.ruins.is_empty() and cover.solid_footprints.is_empty() and proposed!=soldier.position and not individual.use_target_grid and not individual.use_native_army and field.grow(-maxf(soldier.movement_clearance,24.0)).has_point(proposed):
+			soldier.travel.stationary_position=Vector2.INF
+			soldier.position=proposed
+			campaign_native_open_steps+=1
+			return
+		move_unit_step(soldier,delta)
+		return
 	if use_native_steering and _motion_queries != null:
 		soldier.velocity = _motion_queries.steer(soldier.position,soldier.velocity,waypoint,speed,delta,separation)
 	else:
@@ -2617,6 +2647,7 @@ func _rebuild_grid(build_targets := false, collect_roster := false) -> void:
 		_motion_checked = true
 		if ClassDB.class_exists("ArmyQueries"):
 			_motion_queries = ClassDB.instantiate("ArmyQueries") as RefCounted
+			_campaign_motion_available = _motion_queries!=null and _motion_queries.has_method("campaign_steer_step")
 	_grid.clear()
 	_grid_pool_used = 0
 	_campaign_living.clear()

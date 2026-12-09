@@ -26,6 +26,7 @@ protected:
   ClassDB::bind_method(D_METHOD("target_scores","origin","points","flags","ranged","reach"), &ArmyQueries::target_scores);
   ClassDB::bind_method(D_METHOD("path_pressure","from","to","starts","ends","params","escaping","imminent_only","partial_exit"), &ArmyQueries::path_pressure);
   ClassDB::bind_method(D_METHOD("steer","position","velocity","waypoint","speed","delta","separation"), &ArmyQueries::steer);
+  ClassDB::bind_method(D_METHOD("campaign_steer_step","position","velocity","waypoint","speed","delta","separation","prevent_compression"), &ArmyQueries::campaign_steer_step);
   ClassDB::bind_method(D_METHOD("separation","position","neighbors"), &ArmyQueries::separation);
   ClassDB::bind_method(D_METHOD("point_pressure","point","starts","ends","params"), &ArmyQueries::point_pressure);
  }
@@ -112,6 +113,20 @@ public:
   const auto offset=waypoint-position;
   const auto desired=offset.normalized()*speed*std::clamp(float(offset.length()/21.0f),0.0f,1.0f)+separation;
   return velocity.move_toward(desired.limit_length(speed+25.0f),1150.0f*delta);
+ }
+ // Fuse ordinary seek, compression handling, acceleration and integration.
+ // Geometry and live AI state are deliberately owned by the caller.
+ godot::Vector4 campaign_steer_step(godot::Vector2 position,godot::Vector2 velocity,godot::Vector2 waypoint,double speed,double delta,godot::Vector2 separation,bool prevent_compression) const {
+  const auto offset=waypoint-position;
+  auto desired=offset.normalized()*speed*std::clamp(double(offset.length())/21.0,0.0,1.0);
+  if(prevent_compression && separation.length_squared()>1600.0){
+   const double inward=desired.dot(separation);
+   if(inward<0.0)desired-=separation*(inward/separation.length_squared());
+  }
+  desired+=separation;
+  const auto v=velocity.move_toward(desired.limit_length(speed+25.0),1150.0*delta);
+  const auto p=position+v*delta;
+  return godot::Vector4(v.x,v.y,p.x,p.y);
  }
  godot::Vector2 separation(godot::Vector2 position,const godot::PackedVector2Array &neighbors) const {
   godot::Vector2 push;

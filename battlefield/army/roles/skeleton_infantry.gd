@@ -298,7 +298,7 @@ func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, tar
 		return
 	if battle.queue_legion_approach(unit, waypoint, speed):
 		return
-	if battle.individual.use_squad_motion:
+	if battle.individual.use_squad_motion or (battle.use_campaign_native_motion and not battle.individual._motion_slots.is_empty()):
 		var velocity := battle.individual.squad_motion_velocity(unit,waypoint,speed*unit.movement_factor(clock),delta,spacing)
 		if velocity.is_finite():
 			unit.velocity = velocity

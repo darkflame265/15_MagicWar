@@ -66,9 +66,10 @@ func make_fixture(n: int,enabled: bool,stagger: bool,terrain: bool=false) -> Bat
 		b.cover.ruins.append(b.cover.barriers.add_ruin(Vector2(1290,830),Vector2(1290,930)))
 	return b
 
-func trial(n: int,enabled: bool,stagger: bool,ticks: int,bullets: BulletField,terrain: bool=false, movement: bool=false) -> Dictionary:
+func trial(n: int,enabled: bool,stagger: bool,ticks: int,bullets: BulletField,terrain: bool=false, movement: bool=false,native_motion: bool=false) -> Dictionary:
 	var b := make_fixture(n,enabled,stagger,terrain)
 	b.individual.use_group_movement=movement
+	b.use_campaign_native_motion=native_motion
 	b.cover.use_group_open_navigation=movement
 	b.rear_safety.use_group_pressure_clear=movement
 	var samples := PackedFloat64Array()
@@ -114,7 +115,7 @@ func trial(n: int,enabled: bool,stagger: bool,ticks: int,bullets: BulletField,te
 	for v in samples:
 		sum+=v
 	samples.sort()
-	var record := {"n":n,"enabled":enabled,"stagger":stagger,"terrain":terrain,"alive":alive,"melee_hits":melee_hits,"shots":shot_count,"ally_damage_taken":damage.x,"enemy_damage_taken":damage.y,"mean_ms":sum/samples.size(),"p95_ms":samples[floori((samples.size()-1)*0.95)],"p99_ms":samples[floori((samples.size()-1)*0.99)],"candidate_checks":b.individual.candidate_checks,"melee_checks":b.individual.group_melee_checks,"group_build_checks":b.individual.group_build_checks,"group_index_entries":b.individual.group_index_entries,"group_builds":b.individual.group_builds,"group_hits":b.individual.group_hits,"saved":b.individual.group_candidates_saved,"fire_offsets":b.individual.group_fire_offsets,"movement":movement,"neighbor_skips":b.individual.movement_neighbor_skips,"cooldown_skips":b.individual.movement_cooldown_skips,"clear_queries":b.individual.movement_clear_queries,"clear_pressure":b.rear_safety.group_clear_skips}
+	var record := {"n":n,"enabled":enabled,"stagger":stagger,"terrain":terrain,"alive":alive,"melee_hits":melee_hits,"shots":shot_count,"ally_damage_taken":damage.x,"enemy_damage_taken":damage.y,"mean_ms":sum/samples.size(),"p95_ms":samples[floori((samples.size()-1)*0.95)],"p99_ms":samples[floori((samples.size()-1)*0.99)],"candidate_checks":b.individual.candidate_checks,"melee_checks":b.individual.group_melee_checks,"group_build_checks":b.individual.group_build_checks,"group_index_entries":b.individual.group_index_entries,"group_builds":b.individual.group_builds,"group_hits":b.individual.group_hits,"saved":b.individual.group_candidates_saved,"fire_offsets":b.individual.group_fire_offsets,"movement":movement,"neighbor_skips":b.individual.movement_neighbor_skips,"cooldown_skips":b.individual.movement_cooldown_skips,"clear_queries":b.individual.movement_clear_queries,"clear_pressure":b.rear_safety.group_clear_skips,"native_motion":native_motion,"native_steps":b.campaign_native_steps,"native_stationary_skips":b.campaign_native_stationary_skips,"native_open_steps":b.campaign_native_open_steps,"native_squad_batches":b.individual.squad_motion_batches,"native_squad_queries":b.individual.squad_motion_queries}
 	bullets.clear()
 	return record
 

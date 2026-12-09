@@ -189,7 +189,8 @@ var _motion_eligible := PackedInt32Array()
 
 func prepare_squad_motion(battle: BattalionBattle, order: BattalionBattle.Squad) -> void:
 	_motion_slots.clear()
-	if not use_squad_motion or _native_queries == null or battle.boss_target != null or battle._collect_legion_motion or order.role != BattalionBattle.Role.SKELETON or order.soldiers.size() < 4:
+	var campaign := battle.use_campaign_native_motion
+	if not (use_squad_motion or campaign) or _native_queries == null or (battle.boss_target != null and not campaign) or battle._collect_legion_motion or (campaign and (battle.crowd_spacing or not battle.cover.ruins.is_empty() or not battle.cover.solid_footprints.is_empty())) or (order.role != BattalionBattle.Role.SKELETON and not (campaign and order.role==BattalionBattle.Role.GIANT_SKELETON)) or order.soldiers.size() < (12 if campaign else 4):
 		return
 	_motion_points.resize(order.soldiers.size())
 	_motion_eligible.resize(order.soldiers.size())

@@ -156,6 +156,7 @@ var _crowd_spacing_preview := false
 var _group_ai_preview := false
 var _group_fire_preview := false
 var _group_movement_preview := false
+var _native_motion_preview := false
 var _campaign_profile_hidden := false
 var _campaign_profile_frozen := false
 var _courtyard_core_play := false
@@ -269,6 +270,7 @@ func _ready() -> void:
 	_group_ai_preview = "--group-ai" in args
 	_group_fire_preview = "--group-fire-stagger" in args
 	_group_movement_preview = "--group-movement" in args
+	_native_motion_preview = "--native-motion" in args
 	if "--engine5-courtyard-play" in args:
 		_play_engine5_courtyard()
 		return
@@ -292,6 +294,8 @@ func _ready() -> void:
 		_development_maps._group_fire.set_pressed_no_signal(_group_fire_preview)
 		_development_maps.group_movement_changed.connect(_set_group_movement_preview)
 		_development_maps._group_movement.set_pressed_no_signal(_group_movement_preview)
+		_development_maps.native_motion_changed.connect(_set_native_motion_preview)
+		_development_maps._native_motion.set_pressed_no_signal(_native_motion_preview)
 	if "--engine5-playtest" in args:
 		_start_war_options(200,"engine5_playable",true,true)
 		return
@@ -450,6 +454,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_combat_profile.initial_metadata["group_ai"] = roster.individual.use_group_ai
 	_combat_profile.initial_metadata["group_fire_stagger"] = roster.individual.group_fire_stagger
 	_combat_profile.initial_metadata["group_movement"] = roster.individual.use_group_movement
+	_combat_profile.initial_metadata["campaign_native_motion"] = roster.use_campaign_native_motion
 	_combat_profile.initial_metadata["campaign_headless"] = DisplayServer.get_name() == "headless"
 	if _combat_profile.initial_metadata["campaign_headless"]:
 		_combat_profile.variant += "_headless"
@@ -606,6 +611,8 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 				_war_spawn_points[soldier] = soldier.position
 			remaining -= amount
 			group_index += 1
+	if _war_mode=="campaign_current":
+		_configure_campaign_paths()
 	if core_diagnostic:
 		_engine5_fixture = preload("res://battlefield/army/independent_battle_fixture.gd").new()
 		_engine5_fixture.name = "IndependentBattleDiagnostic"
@@ -668,6 +675,11 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 	_combat_profile.initial_metadata["squad_melee"] = battle.individual.use_squad_melee
 	_combat_profile.initial_metadata["native_approach"] = battle.individual.use_native_approach
 	_combat_profile.initial_metadata["squad_motion"] = battle.individual.use_squad_motion
+	_combat_profile.initial_metadata["campaign_native_motion"] = battle.use_campaign_native_motion
+	_combat_profile.initial_metadata["group_ai"] = battle.individual.use_group_ai
+	_combat_profile.initial_metadata["group_movement"] = battle.individual.use_group_movement
+	_combat_profile.initial_metadata["group_fire_stagger"] = battle.individual.group_fire_stagger
+	_combat_profile.initial_metadata["crowd_spacing"] = battle.crowd_spacing
 	_combat_profile.initial_metadata["local_queries"] = battle.individual.use_local_query_reuse
 	_combat_profile.initial_metadata["native_screened"] = battle.cover.use_native_screened
 	_combat_profile.initial_metadata["retained_pose"] = use_retained_troop_packets
@@ -784,29 +796,34 @@ func _replenish_war_units() -> void:
 
 func _set_crowd_spacing_preview(enabled: bool) -> void:
 	_crowd_spacing_preview = enabled
-	if battle!=null and not stress and not _profile_fixture and not _war_test and not _courtyard_core_play:
+	if _group_preview_allowed() and not _war_test:
 		battle.set_crowd_spacing(enabled)
 
 func _group_preview_allowed() -> bool:
-	return battle!=null and not stress and not _profile_fixture and not _war_test and not _courtyard_core_play
+	return battle!=null and not stress and (not _profile_fixture or _war_mode=="campaign_current") and (not _war_test or _war_mode=="campaign_current") and not _courtyard_core_play
 
 func _set_group_ai_preview(enabled: bool) -> void:
 	_group_ai_preview=enabled
-	if _group_preview_allowed():
+	if _group_preview_allowed() and not _war_test:
 		battle.individual.use_group_ai=enabled
 		battle.individual.begin_group_phase(-1)
 
 func _set_group_fire_preview(enabled: bool) -> void:
 	_group_fire_preview=enabled
-	if _group_preview_allowed():
+	if _group_preview_allowed() and not _war_test:
 		battle.individual.group_fire_stagger=enabled
 
 func _set_group_movement_preview(enabled: bool) -> void:
 	_group_movement_preview=enabled
-	if _group_preview_allowed():
+	if _group_preview_allowed() and not _war_test:
 		battle.individual.use_group_movement=enabled
 		battle.cover.use_group_open_navigation=enabled
 		battle.rear_safety.use_group_pressure_clear=enabled
+
+func _set_native_motion_preview(enabled: bool) -> void:
+	_native_motion_preview=enabled
+	if _group_preview_allowed() and not _war_test:
+		battle.use_campaign_native_motion=enabled
 
 func _open_development_maps() -> void:
 	_exit_zone.reset()
@@ -2520,6 +2537,9 @@ func _process(delta: float) -> void:
 			_combat_profile.initial_metadata["movement_cooldown_skips"] = battle.individual.movement_cooldown_skips
 			_combat_profile.initial_metadata["movement_clear_queries"] = battle.individual.movement_clear_queries
 			_combat_profile.initial_metadata["movement_clear_pressure"] = battle.rear_safety.group_clear_skips
+			_combat_profile.initial_metadata["native_motion_steps"] = battle.campaign_native_steps
+			_combat_profile.initial_metadata["native_motion_open_steps"] = battle.campaign_native_open_steps
+			_combat_profile.initial_metadata["native_motion_stationary_skips"] = battle.campaign_native_stationary_skips
 			_combat_profile.candidate_checks = battle.individual.candidate_checks
 			_combat_profile.query_count = battle.individual.query_count
 			var saved := _combat_profile.report()
@@ -3541,14 +3561,15 @@ func _configure_campaign_paths() -> void:
 	battle.rear_safety.reuse_point_queries = true
 	battle.distribute_plans = true
 	# Keep an explicit A/B switch until rendered performance is verified.
-	battle.set_crowd_spacing(_crowd_spacing_preview and not stress and not _profile_fixture and not _war_test and not _courtyard_core_play)
+	battle.set_crowd_spacing(_crowd_spacing_preview and _group_preview_allowed())
 	battle.individual.use_group_ai=_group_ai_preview and _group_preview_allowed()
 	battle.individual.group_fire_stagger=_group_fire_preview and _group_preview_allowed()
 	battle.individual.use_group_movement=_group_movement_preview and _group_preview_allowed()
+	battle.use_campaign_native_motion=_native_motion_preview and _group_preview_allowed()
 	battle.rear_safety.use_group_pressure_clear=battle.individual.use_group_movement
 	battle.individual.begin_group_phase(-1)
 	var profile_queries := _campaign_profile and _campaign_profile_mode in ["exact_queries","shared_queries"]
-	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"])
+	var fast_ai := not stress and (not _profile_fixture or _war_mode=="campaign_current") and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"])
 	battle.campaign_fast_paths = fast_ai
 	battle.campaign_shared_roster = _campaign_profile and _campaign_profile_mode == "shared_roster"
 	if battle.cover != null:

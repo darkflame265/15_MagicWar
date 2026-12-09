@@ -17,18 +17,19 @@ func check(ok: bool,label: String) -> void:
 		failures+=1
 		printerr("FAIL ",label)
 
-func boss_trial(n: int,enabled: bool,ticks: int,bullets: BulletField,diagnostic: bool=false) -> Dictionary:
-	var b: BattalionBattle = fixture.make_battle(false)
+func boss_trial(n: int,enabled: bool,ticks: int,bullets: BulletField,diagnostic: bool=false,native_motion: bool=false,crowd: bool=false,squad_size: int=10) -> Dictionary:
+	var b: BattalionBattle = fixture.make_battle(crowd)
 	b.individual.use_group_ai=true
+	b.use_campaign_native_motion=native_motion
 	b.individual.use_group_movement=enabled
 	b.cover.use_group_open_navigation=enabled
 	b.rear_safety.reuse_point_queries=true
 	b.rear_safety.use_group_pressure_clear=enabled
 	var units: Array[BattalionBattle.Soldier]=[]
 	var roles := [ROLE.SKELETON,ROLE.RANGED,ROLE.MAGE,ROLE.SHIELD,ROLE.CLERIC]
-	for i in range(0,n,10):
-		var amount := mini(10,n-i)
-		var role: int = roles[floori(i/10.0)%roles.size()]
+	for i in range(0,n,squad_size):
+		var amount := mini(squad_size,n-i)
+		var role: int = roles[floori(float(i)/squad_size)%roles.size()]
 		var origin := Vector2(420+floori(i/50.0)*40,300+float(posmod(i,100))*6)
 		var added := 0
 		while added<amount:
@@ -99,7 +100,7 @@ func boss_trial(n: int,enabled: bool,ticks: int,bullets: BulletField,diagnostic:
 			for value in profile.samples[key]:
 				total+=value
 			deep[key]=total/float(ticks+60)
-	var record := {"n":n,"enabled":enabled,"alive":alive,"swings":swings,"participants":participants.size(),"shots":shots,"damage":measured_hp-boss.hp,"idle_far":idle_far,"mean_ms":sum/samples.size(),"p95_ms":samples[floori((samples.size()-1)*0.95)],"p99_ms":samples[floori((samples.size()-1)*0.99)],"cooldown_skips":b.individual.movement_cooldown_skips,"neighbor_skips":b.individual.movement_neighbor_skips,"clear_queries":b.individual.movement_clear_queries,"clear_pressure":b.rear_safety.group_clear_skips,"deep_ms_per_tick":deep}
+	var record := {"n":n,"enabled":enabled,"alive":alive,"swings":swings,"participants":participants.size(),"shots":shots,"damage":measured_hp-boss.hp,"idle_far":idle_far,"mean_ms":sum/samples.size(),"p95_ms":samples[floori((samples.size()-1)*0.95)],"p99_ms":samples[floori((samples.size()-1)*0.99)],"cooldown_skips":b.individual.movement_cooldown_skips,"neighbor_skips":b.individual.movement_neighbor_skips,"clear_queries":b.individual.movement_clear_queries,"clear_pressure":b.rear_safety.group_clear_skips,"deep_ms_per_tick":deep,"native_motion":native_motion,"native_steps":b.campaign_native_steps,"native_stationary_skips":b.campaign_native_stationary_skips,"native_open_steps":b.campaign_native_open_steps,"native_squad_batches":b.individual.squad_motion_batches,"native_squad_queries":b.individual.squad_motion_queries}
 	bullets.clear()
 	return record
 
