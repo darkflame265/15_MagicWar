@@ -11,6 +11,8 @@ const TARGET_GROUPS := 12
 const RANGED_ATTACK_REACH := 690.0
 const SHIELD_FACING_DOT := 0.58
 const SHIELD_REDUCTION := 0.82
+const UNDEAD_HEALTH_FACTOR := 0.5
+const UNDEAD_ATTACK_FACTOR := 0.5
 const INFANTRY_HIT_RADIUS := 16.0
 const SHIELD_HIT_RADIUS := 17.0
 const SHIELD_SLOT_SPACING := 31.0
@@ -414,6 +416,19 @@ static func role_health(role: Role, rank := 0) -> float:
 	var base: float = [14.4, 8.6, 7.6, 7.6, BattleKnight.MAX_HP, BattleSentry.MAX_HP, SkeletonInfantry.MAX_HP][role]
 	return base + rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.SHIELD]) if role == Role.SHIELD else base
 
+# Apply the conversion penalty from the original role stats, never from
+# already-scaled health. Human allies, enemies and non-soldier summons stay unchanged.
+static func unit_max_health(role: Role, team: int, undead: bool, rank := 0, health_multiplier := 1.0) -> float:
+	var base := role_health(role,rank)
+	if team == 0 and undead:
+		return maxf(1.0,roundf(base * UNDEAD_HEALTH_FACTOR * health_multiplier))
+	return base
+
+static func unit_base_power(power: float, team: int, undead: bool) -> float:
+	if team == 0 and undead and power > 0.0:
+		return maxf(1.0,floorf(power * UNDEAD_ATTACK_FACTOR))
+	return power
+
 func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size: int = 10, undead := false) -> void:
 	var squad := Squad.new()
 	squad.team = team
@@ -464,7 +479,7 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 			soldier.skeleton = _new_skeleton_brain(role)
 			soldier.skeleton.facing = squad.facing
 			soldier.skeleton.mark_native_dirty()
-		soldier.max_hp = role_health(role)*(item_health if team == 0 and soldier.undead else 1.0)
+		soldier.max_hp = unit_max_health(role,team,soldier.undead,soldier.army_rank,item_health)
 		soldier.hp = soldier.max_hp
 		squad.soldiers.append(soldier)
 		if squad.knight != null:
@@ -619,7 +634,9 @@ func send_survivors(destination_entry: Vector2, source_anchor := Vector2.INF, di
 		group.entry = destination_entry + (squad.home - source_anchor if source_anchor.is_finite() else offset)
 		for soldier in squad.soldiers:
 			if soldier.hp > 0.0 and (soldier.active or soldier.deployment_pending or _rising.has(soldier)):
-				group.health.append(soldier.hp/(item_health if soldier.undead else 1.0))
+				# Store health in unscaled role-health units (including rank).
+				# F10-created rosters use the same representation.
+				group.health.append(role_health(group.role,group.rank) * clampf(soldier.hp / maxf(0.01,soldier.max_hp),0.0,1.0))
 				soldier.hp = 0.0
 				soldier.active = false
 		if not group.health.is_empty():
@@ -642,8 +659,11 @@ func deploy_survivors(roster: Array[SurvivorSquad], ranks := PackedInt32Array())
 		for index in group.health.size():
 			var soldier := squad.soldiers[index]
 			soldier.army_rank = rank
-			soldier.max_hp = role_health(group.role, rank)*(item_health if soldier.undead else 1.0)
-			soldier.hp = soldier.max_hp * (group.health[index] / original_hp)
+			soldier.max_hp = unit_max_health(group.role,soldier.team,soldier.undead,rank,item_health)
+			# PackedFloat32Array can round a full-health value (e.g. 14.4)
+			# slightly below the original. Keep full units exactly full.
+			var health_ratio := 1.0 if is_equal_approx(group.health[index],original_hp) else clampf(group.health[index] / original_hp,0.0,1.0)
+			soldier.hp = soldier.max_hp * health_ratio
 	for index in range(first, squads.size()):
 		_pair(squads[index])
 
@@ -671,7 +691,7 @@ func set_item_health(multiplier: float) -> void:
 			if not soldier.undead:
 				continue
 			var ratio := soldier.hp/maxf(0.01,soldier.max_hp)
-			soldier.max_hp = role_health(squad.role,soldier.army_rank)*item_health
+			soldier.max_hp = unit_max_health(squad.role,soldier.team,soldier.undead,soldier.army_rank,item_health)
 			soldier.hp = soldier.max_hp*ratio
 
 func apply_army_ranks(ranks: PackedInt32Array) -> void:
@@ -683,7 +703,7 @@ func apply_army_ranks(ranks: PackedInt32Array) -> void:
 			if soldier.undead and soldier.army_rank != ranks[role]:
 				var health_ratio := soldier.hp / soldier.max_hp
 				soldier.army_rank = ranks[role]
-				soldier.max_hp = role_health(squad.role, soldier.army_rank)*item_health
+				soldier.max_hp = unit_max_health(squad.role,soldier.team,soldier.undead,soldier.army_rank,item_health)
 				soldier.hp = soldier.max_hp * health_ratio
 
 func _add_sentry(protected_squad: Squad, offset: Vector2) -> void:

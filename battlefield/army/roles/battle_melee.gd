@@ -10,7 +10,7 @@ static func is_guarding(battle: BattalionBattle, target: CombatTarget, direction
 
 static func apply_contact(battle: BattalionBattle, attacker: BattalionBattle.Soldier, target: CombatTarget,
 		power: float, contact: Vector2, direction: Vector2, guarded: bool) -> void:
-	var damage := (power + attacker.support.attack_bonus(battle.clock))*(battle.item_damage if attacker.team == 0 and attacker.undead else 1.0)
+	var damage := (BattalionBattle.unit_base_power(power,attacker.team,attacker.undead) + attacker.support.attack_bonus(battle.clock))*(battle.item_damage if attacker.team == 0 and attacker.undead else 1.0)
 	if target == battle.player_target:
 		battle.charge_damage = maxf(battle.charge_damage,damage)
 		battle.charge_direction = direction

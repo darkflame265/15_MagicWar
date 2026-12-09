@@ -377,7 +377,7 @@ func _test_army_formation(arena: Node2D) -> void:
 	var map_a: BattleStage = arena.maps[0]
 	_check(map_a.battle.counts == Vector2i(11, 7), "Map A deploys all five allied classes")
 	var shield := map_a.battle.squads[-1].soldiers[0]
-	_check(shield.field_role == BattalionBattle.Role.SHIELD and shield.undead and is_equal_approx(shield.max_hp, 15.6),
+	_check(shield.field_role == BattalionBattle.Role.SHIELD and shield.undead and is_equal_approx(shield.max_hp, BattalionBattle.unit_max_health(BattalionBattle.Role.SHIELD,0,true,shield.army_rank)),
 		"the inherited rank uses shield health scaling during campaign deployment")
 	var skeleton := map_a.battle.living_targets(0)[0] as BattalionBattle.Soldier
 	var target := map_a.battle.living_targets(1)[0]

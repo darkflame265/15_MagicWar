@@ -500,7 +500,7 @@ func _test_lord_gate(gate: LordGate) -> void:
 	nearby.hp *= 0.5
 	var wounded_hp := nearby.hp
 	courtyard_battle.clerics.advance_member(courtyard_battle, healer_squad, healer)
-	check(healer.active and healer.undead and healer.max_hp == BattalionBattle.role_health(role.CLERIC)
+	check(healer.active and healer.undead and healer.max_hp == BattalionBattle.unit_max_health(role.CLERIC,0,true)
 		and healer.heal_patient == null and nearby.hp == wounded_hp,
 		"the raised cleric is undead and never starts a healing beam")
 	for guard in [nearby, farther]:

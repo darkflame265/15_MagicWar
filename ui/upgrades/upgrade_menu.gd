@@ -534,10 +534,15 @@ func _draw_army_roster(box: Rect2) -> void:
 		_draw_army_portrait(Rect2(row.position+Vector2(8,4),Vector2.ONE*side),role)
 		draw_string(_font,row.position+Vector2(side+18,25),ArmyFormation.ROLE_NAMES[role],HORIZONTAL_ALIGNMENT_LEFT,-1,20,PAPER)
 		draw_string(_font,row.position+Vector2(side+18,48),"생존 %d / 전체 %d" % [army_live_by_role[role],army_total_by_role[role]],HORIZONTAL_ALIGNMENT_LEFT,-1,17,MUTED)
+		var base_hp := BattalionBattle.unit_max_health(ArmyFormation.BATTLE_ROLES[role],0,true)
+		var attacks := [SkeletonInfantry.POWER,GiantSkeleton.SWEEP_DAMAGE,SoldierFire.base_power(false),SoldierFire.base_power(true),0.0]
+		var base_attack := BattalionBattle.unit_base_power(attacks[role],0,true)
+		var stats := "기본 HP %d · 공격 %d" % [int(base_hp),int(base_attack)] if role != ArmyFormation.SHIELD else "기본 HP %d · 방어" % int(base_hp)
+		draw_string(_font,row.position+Vector2(side+18,48),stats,HORIZONTAL_ALIGNMENT_RIGHT,row.size.x-side-30.0,16,GOLD)
 	if items != null:
 		var bonus := "공격 +%d%% · 체력 +%d%% · 공속 +%d%%" % [roundi((ItemEffects.army_damage(items)-1)*100),roundi((ItemEffects.army_health(items)-1)*100),roundi((ItemEffects.army_speed(items)-1)*100)]
 		_draw_army_center(bonus,Vector2(box.get_center().x,box.end.y-55),18,GOLD)
-	_draw_army_center("쓰러뜨린 적은 클리어 후 자동 편입",Vector2(box.get_center().x,box.end.y-18),17,MUTED)
+	_draw_army_center("언데드 기본 체력·공격 50% · 최소 1",Vector2(box.get_center().x,box.end.y-18),17,MUTED)
 
 func _draw_army_center(label: String, origin: Vector2, size: int, ink: Color) -> void:
 	draw_string(_font, origin - Vector2(220.0, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 440.0, size, ink)
