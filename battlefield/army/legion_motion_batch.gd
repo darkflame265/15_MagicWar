@@ -5,10 +5,6 @@ const MIN_SQUAD_SIZE := 12
 var _solver := LegionMovement.new()
 var _squad: BattalionBattle.Squad
 var _orders: Dictionary[BattalionBattle.Soldier, Vector4] = {}
-var _positions := PackedVector2Array()
-var _velocities := PackedVector2Array()
-var _requests := PackedVector4Array()
-var _participants: Array[BattalionBattle.Soldier] = []
 
 func begin(squad: BattalionBattle.Squad) -> void:
 	_squad = squad
@@ -21,27 +17,25 @@ func finish(battle: BattalionBattle, delta: float) -> void:
 	if _orders.is_empty():
 		_squad = null
 		return
-	_positions.clear()
-	_velocities.clear()
-	_requests.clear()
-	_participants.clear()
+	var positions := PackedVector2Array()
+	var velocities := PackedVector2Array()
+	var requests := PackedVector4Array()
+	var participants: Array[BattalionBattle.Soldier] = []
 	for unit in _squad.soldiers:
 		if not unit.active or unit.hp <= 0.0 or unit.deployment_pending:
 			continue
-		_participants.append(unit)
-		_positions.append(unit.position)
-		_velocities.append(unit.velocity)
-		_requests.append(_orders.get(unit, Vector4.ZERO))
-	var integrated := _solver.solve(_positions, _velocities, _requests, delta)
-	for index in _participants.size():
-		if _requests[index].w <= 0.0:
+		participants.append(unit)
+		positions.append(unit.position)
+		velocities.append(unit.velocity)
+		requests.append(_orders.get(unit, Vector4.ZERO))
+	var integrated := _solver.solve(positions, velocities, requests, delta)
+	for index in participants.size():
+		if requests[index].w <= 0.0:
 			continue
-		var unit := _participants[index]
+		var unit := participants[index]
 		unit.velocity = integrated[index]
 		battle.move_unit_step(unit, delta)
 		if unit.velocity.length_squared() > 30.0 ** 2:
 			unit.skeleton.facing = unit.velocity.normalized()
-			unit.skeleton.mark_native_dirty()
 	_orders.clear()
-	_participants.clear()
 	_squad = null

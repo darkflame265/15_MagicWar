@@ -22,7 +22,6 @@ class Portal:
 	var offset: Vector2
 	var fire_at: float
 
-var item_speed_multiplier := 1.0
 var rank := 0
 var beam_rank := 0
 var shell_rank := 0
@@ -57,7 +56,7 @@ func fill_constellation(clock: float, rng: RandomNumberGenerator, first_fire: fl
 	var deadline := maxf(clock, maxf(next_fire_at, first_fire)) if pending.is_empty() else pending[-1].fire_at
 	while pending.size() < PENDING_LIMIT:
 		var portal := Portal.new()
-		deadline += rng.randf_range(CONSTELLATION_MIN_GAP, CONSTELLATION_MAX_GAP)/item_speed_multiplier
+		deadline += rng.randf_range(CONSTELLATION_MIN_GAP, CONSTELLATION_MAX_GAP)
 		portal.fire_at = deadline
 		portal.offset = _constellation_offset(rng, _portal_index)
 		_portal_index += 1

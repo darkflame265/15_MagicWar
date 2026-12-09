@@ -120,58 +120,6 @@ var _arcane_lock_until := -INF
 var _arcane_charge_aim := Vector2.INF
 var stress := false
 var benchmark := false
-var _combat_profile := preload("res://battlefield/army/battle_performance.gd").new()
-var _profile_fixture := false
-var _war_test := false
-var _war_baseline := false
-var _war_total := 200
-var _war_mode := "optimized"
-var _war_uncapped := true
-var _war_replenish := true
-var _war_auto: Array[String] = []
-var _war_scale_counts: Array[int] = []
-var _war_suite_total := 1
-var _war_suite_kind := ""
-var _war_suite_offset := 0
-const ENGINE5_AUTO_MODES := ["baseline","engine2_world","engine3_full","engine4_full","engine5_bridge_profile","engine5_core_serial","engine5_core_thread","engine5_core_no_troops","baseline"]
-const ENGINE4_AUTO_MODES := ["baseline","engine2_world","engine3_full","engine4_state","engine4_resident","engine4_shadow","engine4_planned","engine4_planned_shadow","engine4_direct_shadow","engine4_full","engine4_thread","engine4_no_troops","baseline"]
-const ENGINE3_AUTO_MODES := ["baseline","engine2_full","engine2_world","engine3_slots","engine3_snapshot","engine3_pose_shadow","engine3_batch","engine3_motion_shadow","engine3_motion","engine3_async_shadow","engine3_async","engine3_full","engine3_full_batch","engine3_full_async","engine3_no_troops","engine3_frozen_legacy","engine3_frozen_native","baseline"]
-const ENGINE2_AUTO_MODES := ["baseline","engine2_frame_only","engine2_proven","engine2_open_nav","engine2_world_shadow","engine2_world","engine2_world_4","engine2_motion_shadow","engine2_motion","engine2_canvas","engine2_canvas_native","engine2_full","engine2_full_motion","engine2_full_4","engine2_no_troops","engine2_frozen","baseline"]
-var _war_run_token := ""
-var _war_wall_usec := 0
-var _war_seed := 20261207
-var _war_spawn_points: Dictionary = {}
-var _war_replenished := 0
-
-var _war_last_ms := 0.0
-var _war_peak_ms := 0.0
-var _war_report := false
-var _campaign_profile := false
-var _campaign_profile_hidden := false
-var _campaign_profile_frozen := false
-var _courtyard_core_play := false
-const ENGINE5_STAGE_MODES := ["engine5_stage","engine5_terrain","engine5_detour","engine5_cover","engine5_player","engine5_tactical"]
-var _campaign_gpu_instance_uploads := 0
-var _campaign_gpu_instance_reuses := 0
-var _campaign_profile_stage := ""
-var _campaign_profile_mode := "baseline"
-var _campaign_visible := 0
-var _campaign_visible_alive := 0
-var _campaign_drawn := 0
-# Tick-local rendering roster: no native simulation replacement.
-var _campaign_snapshot_battle: BattalionBattle
-var _campaign_snapshot_tick := -1
-var _campaign_snapshot_clock := -INF
-var _campaign_snapshot_units: Array[BattalionBattle.Soldier] = []
-var _campaign_snapshot_flags := PackedInt32Array()
-var _campaign_snapshot_previous := PackedVector2Array()
-var _campaign_snapshot_current := PackedVector2Array()
-var _campaign_snapshot_aims: Array[BattalionBattle.Squad] = []
-var _campaign_snapshot_poses: Dictionary = {}
-var _campaign_snapshot_builds := 0
-var _campaign_snapshot_hits := 0
-var _campaign_pose_hits := 0
-var _campaign_snapshot_active := false
 var show_battle_debug := false
 var _forest_prop_alpha := {}
 var _forest_prop_pixels := {}
@@ -184,9 +132,6 @@ var rng := RandomNumberGenerator.new()
 var _font: Font
 var _battle_skill_bar := BattleSkillBar.new()
 var upgrade_menu := UpgradeMenu.new()
-var _artifact_reward := preload("res://ui/artifacts/artifact_reward.tscn").instantiate()
-var _artifact_drop := ArtifactDrop.new()
-var _artifact_visual := Node2D.new()
 var pause_menu := preload("res://ui/pause/pause_menu.gd").new()
 var _development_maps: DevelopmentMapMenu
 var _development_location := DevelopmentMapMenu.Location.CAMPAIGN
@@ -209,10 +154,6 @@ func _ready() -> void:
 	_damage_visual.z_index = 100
 	add_child(_damage_visual)
 	_damage_visual.draw.connect(_draw_damage_visual)
-	_artifact_visual.name = "ArtifactDropVisual"
-	_artifact_visual.z_index = 90
-	add_child(_artifact_visual)
-	_artifact_visual.draw.connect(_draw_artifact_drop)
 	camera.name = "BattleCamera"
 	camera.enabled = false
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -242,56 +183,29 @@ func _ready() -> void:
 	upgrade_menu.arcane_ricochet_changed.connect(_set_arcane_ricochet)
 	upgrade_menu.responsive_flight_changed.connect(_set_responsive_flight)
 	upgrade_menu.lightning_field_changed.connect(_set_lightning_field)
-	menu_layer.add_child(_artifact_reward)
-	_artifact_reward.chosen.connect(_choose_artifact)
-	_artifact_reward.dismissed.connect(_close_artifact_reward)
+	upgrade_menu.army_upgrade_requested.connect(_upgrade_army_role)
+	upgrade_menu.army_count_requested.connect(_change_legion_count)
+	upgrade_menu.dominion_upgrade_requested.connect(_upgrade_dominion)
 	pause_menu.name = "PauseMenu"
 	menu_layer.add_child(pause_menu)
 	pause_menu.resume_requested.connect(_close_pause_menu)
 	pause_menu.restart_requested.connect(_restart_from_pause)
 	pause_menu.quit_requested.connect(get_tree().quit)
-	GameSettings.changed.connect(hud.queue_redraw)
 	rng.randomize()
 	unlocks.load_profile()
 	var args := OS.get_cmdline_user_args()
-	if "--engine5-courtyard-play" in args:
-		_play_engine5_courtyard()
-		return
-	for arg in args:
-		if arg.begins_with("--campaign-profile="):
-			_start_campaign_profile(arg.get_slice("=",1),args)
-			return
-	if (OS.has_feature("editor") and "--dev-maps" in args) or "--engine5-playtest" in args:
+	if OS.has_feature("editor") and "--dev-maps" in args:
 		_campaign_unlocks = unlocks
 		_development_maps = DevelopmentMapMenu.new()
 		_development_maps.name = "DevelopmentMapMenu"
 		menu_layer.add_child(_development_maps)
 		_development_maps.map_selected.connect(_start_development_map)
-		_development_maps.war_selected.connect(_start_war_options)
 		_development_maps.close_requested.connect(_close_development_maps)
-	if "--engine5-playtest" in args:
-		_start_war_options(200,"engine5_playable",true,true)
-		return
 	benchmark = "--benchmark" in args
-	var profile_count := 0
-	var profile_mode := ""
-	for arg in args:
-		if arg.begins_with("--combat-profile="):
-			profile_count = clampi(int(arg.get_slice("=",1)),25,1000)
-		elif arg.begins_with("--combat-profile-mode="):
-			var requested := arg.get_slice("=",1)
-			if (requested == "engine5_playable" or requested in DevelopmentMapMenu.WAR_MODES) and not requested.ends_with("auto") and not requested.ends_with("scale") and not requested.begins_with("auto_"):
-				profile_mode = requested
-		elif arg.begins_with("--profile-suite="):
-			_war_run_token = arg.trim_prefix("--profile-suite=")
-		elif arg.begins_with("--profile-size="):
-			var parts := arg.get_slice("=",1).split("x")
-			if parts.size() == 2:
-				_profile_size = Vector2i(clampi(int(parts[0]),640,7680),clampi(int(parts[1]),480,4320))
-		elif arg.begins_with("--profile-output="):
-			_combat_profile.report_directory = arg.trim_prefix("--profile-output=")
 	if benchmark:
-		GameSettings.begin_benchmark(0 if "--uncapped" in args else 120,Vector2i(1920,1080))
+		Engine.max_fps = 0 if "--uncapped" in args else 120
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		DisplayServer.window_set_size(Vector2i(1920, 1080))
 	get_window().focus_exited.connect(_lose_focus)
 	get_viewport().size_changed.connect(_resize_forest_camera)
 	var use_stress := "--stress" in args or benchmark
@@ -300,11 +214,6 @@ func _ready() -> void:
 	var use_battle := not use_counter and not use_tactics and not "--duel" in args
 	var start_stage := BattleStage.Stage.MAP_B if "--stage-2" in args else BattleStage.Stage.MAP_A
 	var start_campaign := use_battle and not use_stress and start_stage == BattleStage.Stage.MAP_A and not "--battle" in args
-	if profile_count > 0:
-		if _war_run_token.is_empty():
-			_war_run_token = Time.get_datetime_string_from_system().replace(":","-")+"_"+str(Time.get_ticks_usec())
-		_start_combat_profile(profile_count,"--uncapped" in args,"--baseline-ai" in args,false,profile_mode,"--replenish" in args)
-		return
 	# Normal F5 startup plays the prologue; explicit debug modes retain their fixtures.
 	if start_campaign:
 		_reset_forest()
@@ -312,448 +221,6 @@ func _ready() -> void:
 			_open_development_maps()
 	else:
 		_reset(use_stress, use_battle, use_counter, use_tactics, start_stage)
-
-# Uses the actual campaign map factory, stage geometry, boss, AI, effects,
-# collision and weapon paths. Only the initial roster and entry preparation
-# are controlled; no replenishment, invulnerability or combat substitution.
-func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
-	var count := 10
-	var seconds := 5.0
-	var cap := 0
-	var seed_value := 20261208
-	var mode := "baseline"
-	var output := ""
-	for arg in args:
-		if arg.begins_with("--campaign-count="):
-			count = int(arg.get_slice("=",1))
-		elif arg.begins_with("--campaign-mode="):
-			mode = arg.get_slice("=",1)
-		elif arg.begins_with("--campaign-seconds="):
-			seconds = clampf(float(arg.get_slice("=",1)),5.0,60.0)
-		elif arg.begins_with("--campaign-cap="):
-			cap = int(arg.get_slice("=",1))
-		elif arg.begins_with("--profile-output="):
-			output = arg.trim_prefix("--profile-output=")
-	var native_stage := mode in ENGINE5_STAGE_MODES
-	if location not in ["duel","courtyard"] or count not in [10,50,100,200] or (not native_stage and mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries"]) or cap not in [0,120] or (native_stage and (location != "courtyard" or "--campaign-freeze-roster" in args)):
-		push_error("Invalid campaign profile arguments")
-		get_tree().quit(2)
-		return
-	unlocks = BattleUnlocks.new()
-	unlocks.saves_enabled = false
-	_reset_forest()
-	_practice = true
-	seed(seed_value)
-	rng.seed = seed_value
-	_item_rng.seed = seed_value
-	var destination: VillageA = LORD_DUEL.new() if location == "duel" else LordGate.new(true)
-	var map := _new_area()
-	destination.setup(map)
-	var roster := map.battle
-	# The test roster replaces only the initial stage soldiers. Discard their
-	# registered emitters and bookkeeping before creating the fixed role mix.
-	roster.squads.clear()
-	roster.knights.clear()
-	roster.sentries.clear()
-	roster.rear_safety = RearSafety.new()
-	roster.counts = Vector2i.ZERO
-	roster.allied_deployed = 0
-	var roles: Array[BattalionBattle.Role] = [BattalionBattle.Role.SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC]
-	var teams := 1 if location == "duel" else 2
-	var per_role: int = count / (roles.size()*teams)
-	var bounds := roster.field
-	for team in teams:
-		for role_index in roles.size():
-			var remaining := per_role
-			var group := 0
-			while remaining > 0:
-				var amount := mini(remaining,3 if roles[role_index] == BattalionBattle.Role.CLERIC else 5)
-				var center := bounds.get_center()
-				if location == "duel":
-					center += Vector2((role_index-2)*155.0,(group+1)*54.0+95.0)
-				else:
-					center += Vector2((-1.0 if team == 0 else 1.0)*(185.0+group*55.0),(role_index-2)*77.0)
-				roster._add_squad(team,roles[role_index],center,Vector2.ZERO,amount,team == 0)
-				for soldier in roster.squads[-1].soldiers:
-					soldier.position = roster.cover.outside_ruins(soldier.position,soldier.position,soldier.movement_clearance)
-					soldier.position = soldier.position.clamp(bounds.position+Vector2.ONE*24.0,bounds.end-Vector2.ONE*24.0)
-					soldier.previous = soldier.position
-				remaining -= amount
-				group += 1
-	# Start in the real map with deployment already completed. The regular
-	# combat loop owns every subsequent movement, hit, death and resurrection.
-	village = destination
-	forest_start = false
-	_village_active = true
-	map.entry_initialized = true
-	map.combat_started = true
-	_activate_area(map,destination.entry_point,Vector2.UP)
-	_campaign_profile = true
-	_campaign_profile_stage = location
-	_campaign_profile_mode = mode
-	_campaign_profile_hidden = mode == "hidden"
-	_campaign_profile_frozen = "--campaign-freeze-roster" in args
-	_courtyard_core_play = native_stage and "--engine5-courtyard-play" in args
-	_configure_campaign_paths()
-	if native_stage:
-		_engine5_fixture = preload("res://battlefield/army/independent_battle_fixture.gd").new()
-		add_child(_engine5_fixture)
-		_engine5_fixture.z_index = 1
-		if not _engine5_fixture.call("setup",battle,false,false,true):
-			get_tree().quit(2)
-			return
-		if mode != "engine5_stage" and not _engine5_fixture.call("configure_terrain",battle.cover.solid_footprints,mode != "engine5_terrain",mode in ["engine5_cover","engine5_player","engine5_tactical"],mode == "engine5_tactical"):
-			push_error("Engine 5 failed to load courtyard terrain")
-			get_tree().quit(2)
-			return
-		fire_at = 0.0
-		if _courtyard_core_play:
-			_combat_profile.enabled = false
-			return
-	GameSettings.begin_benchmark(cap)
-	if "--campaign-headless" in args and DisplayServer.get_name() == "headless":
-		Engine.max_fps = 120
-	_combat_profile.report_directory = output
-	_combat_profile.begin(seconds)
-	_combat_profile.campaign_detail = true
-	_combat_profile.deep_ai = "--campaign-deep-ai" in args
-	_combat_profile.initial_metadata["campaign_troop_wards"] = battle.wards.enabled
-	_combat_profile.initial_units = count
-	_combat_profile.variant = "campaign_%s_%s_%s" % [location,mode,"uncapped" if cap == 0 else "120"]
-	if _campaign_profile_frozen:
-		_combat_profile.variant += "_frozen"
-	_combat_profile.initial_metadata["campaign_frozen"] = _campaign_profile_frozen
-	_combat_profile.initial_metadata["campaign_headless"] = DisplayServer.get_name() == "headless"
-	if _combat_profile.initial_metadata["campaign_headless"]:
-		_combat_profile.variant += "_headless"
-	_combat_profile.initial_metadata["campaign_stage"] = location
-	_combat_profile.initial_metadata["campaign_mode"] = mode
-	if native_stage:
-		_combat_profile.initial_metadata["campaign_workload"] = "engine5_courtyard_non_parity"
-		_combat_profile.initial_metadata["engine5_terrain"] = mode != "engine5_stage"
-		_combat_profile.initial_metadata["engine5_detours"] = mode in ["engine5_detour","engine5_cover","engine5_player","engine5_tactical"]
-		_combat_profile.initial_metadata["engine5_terrain_combat"] = mode in ["engine5_cover","engine5_player","engine5_tactical"]
-		_combat_profile.initial_metadata["engine5_player_collision"] = mode in ["engine5_player","engine5_tactical"]
-	_combat_profile.initial_metadata["campaign_revision"] = 2
-	_combat_profile.initial_metadata["campaign_fast_geometry"] = roster.cover.campaign_fast_geometry
-	_combat_profile.initial_metadata["campaign_fast_targets"] = roster.campaign_fast_paths
-	_combat_profile.initial_metadata["campaign_shared_roster"] = roster.campaign_shared_roster
-	_combat_profile.initial_metadata["campaign_snapshot"] = _campaign_cache_enabled()
-	_combat_profile.initial_metadata["campaign_atlas_batch"] = mode in ["batch","roster_batch","gpu_instances"]
-	_combat_profile.initial_metadata["campaign_seed"] = seed_value
-	_combat_profile.initial_metadata["campaign_target_units"] = count
-	_combat_profile.initial_metadata["campaign_custom_roster"] = true
-	_combat_profile.initial_metadata["campaign_initial_alive"] = roster.counts.x+roster.counts.y
-	_combat_profile.initial_metadata["campaign_obstacles"] = roster.cover.solid_footprints.size()
-	_combat_profile.initial_metadata["campaign_camera"] = str(camera.position)
-	_combat_profile.initial_metadata["campaign_zoom"] = str(camera.zoom)
-	_combat_profile.initial_metadata["campaign_no_draw"] = _campaign_profile_hidden
-	_combat_profile.initial_metadata["physics_hz"] = Engine.physics_ticks_per_second
-	roster.performance = _combat_profile
-	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
-	print("CAMPAIGN PROFILE ",location," ",mode," units=",count," window=",DisplayServer.window_get_size()," debug=",OS.is_debug_build())
-
-# A real, non-stress AI fixture. No persistent rewards or campaign writes.
-func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interactive := false, mode := "", replenish := false) -> void:
-	unlocks = BattleUnlocks.new()
-	unlocks.saves_enabled = false
-	_reset(false,true,false,false,BattleStage.Stage.MAP_A)
-	_profile_fixture = true
-	_war_test = interactive
-	_war_baseline = baseline
-	_war_total = total
-	_war_mode = mode if not mode.is_empty() else ("baseline" if baseline else "optimized")
-	_war_uncapped = uncapped
-	_war_replenish = replenish
-	_war_wall_usec = 0
-	_war_replenished = 0
-	_war_spawn_points.clear()
-	seed(_war_seed)
-	_war_last_ms = 0.0
-	_war_peak_ms = 0.0
-	_war_report = false
-	_practice = true
-	GameSettings.begin_benchmark(0 if uncapped else 120,Vector2i.ZERO if interactive else _profile_size)
-	var map := maps[stage]
-	battle = BattalionBattle.new()
-	var extra_columns := maxi(0,ceili(total/100.0)-1)
-	var bounds := Rect2(0,0,1920+extra_columns*240,1080)
-	battle.setup_gate_room(bounds,barriers,spells)
-	battle.pursuit_enabled = true
-	var all := _war_mode == "optimized"
-	var next_gen := _war_mode == "next_gen"
-	var native_army := next_gen or _war_mode in ["army","parallel","army_only"]
-	battle.individual.use_native_army = native_army
-	battle.wards.native_workers = 4 if next_gen or _war_mode in ["parallel","ward_batch_parallel"] else (2 if _war_mode == "ward_batch_2" else (6 if _war_mode == "ward_batch_6" else 1))
-	battle.wards.use_batch_plan = _war_mode in ["ward_batch","ward_batch_parallel","ward_batch_2","ward_batch_6","next_gen"]
-	battle.individual.use_target_grid = all or _war_mode == "target"
-	battle.individual.use_native_scores = all or _war_mode == "target"
-	battle.rear_safety.use_native_pressure = all or _war_mode == "rear"
-	battle.use_native_steering = all or _war_mode == "movement" or (native_army and _war_mode != "army_only")
-	battle.individual.use_role_index = all or _war_mode == "target"
-	battle.wards.use_native_contacts = all or _war_mode in ["ward","recommended","army","parallel","next_gen"]
-	battle.wards.stagger_safe_plans = false
-	battle.wards.use_trajectory_cache = _war_mode in ["ward","recommended","army","parallel","next_gen"]
-	battle.wards.use_native_victims = _war_mode in ["recommended","army","parallel","next_gen","ward_victims_only"]
-	battle.wards.use_native_score = _war_mode in ["recommended","army","parallel","next_gen","ward_score_only"]
-	var core_diagnostic := _war_mode in ["engine5_playable","engine5_core_serial","engine5_core_thread","engine5_core_no_troops"]
-	var bridge_profile := _war_mode == "engine5_bridge_profile"
-	var engine4 := _war_mode.begins_with("engine4_") or bridge_profile
-	var engine3 := _war_mode.begins_with("engine3_") or engine4
-	var engine2 := _war_mode.begins_with("engine2_") or engine3
-	var proven := engine3 or _war_mode in ["engine2_proven","engine2_proven_motion","engine2_open_nav","engine2_world","engine2_world_4","engine2_world_shadow","engine2_motion","engine2_motion_shadow","engine2_canvas","engine2_canvas_native","engine2_full","engine2_full_4","engine2_full_motion"]
-	var grouped := proven or _war_mode in ["ward_grouped","ward_grouped_2","ward_grouped_4","ward_grouped_6","ward_combined","ward_combined_4","focused_all"]
-	if grouped:
-		battle.wards.use_native_victims = true
-		battle.wards.use_grouped_victims = true
-		battle.wards.native_workers = 2 if _war_mode == "ward_grouped_2" else (6 if _war_mode == "ward_grouped_6" else (4 if _war_mode in ["ward_grouped_4","ward_combined_4"] else 1))
-		battle.wards.use_batch_plan = proven or _war_mode in ["ward_combined","ward_combined_4"]
-	# Keep the known-good ward mode serial at 200 units. Test independent
-	# native world workers without changing ward worker count.
-	battle.native_world.enabled = engine4 or _war_mode in ["engine2_world","engine2_world_4","engine2_world_shadow","engine2_full","engine2_full_4","engine2_full_motion","engine3_async_shadow","engine3_async","engine3_full","engine3_full_batch","engine3_full_async","engine3_no_troops"]
-	battle.native_world.workers = 4 if _war_mode in ["engine2_world_4","engine2_full_4"] else 1
-	battle.native_world.shadow = _war_mode in ["engine2_world_shadow","engine3_async_shadow"]
-	battle.native_world.async_planning = _war_mode in ["engine3_async_shadow","engine3_async","engine3_full_async"]
-	battle.native_world.motion_enabled = _war_mode in ["engine2_motion","engine2_motion_shadow","engine2_full_motion","engine3_motion_shadow","engine3_motion","engine3_full","engine3_full_batch","engine3_full_async","engine3_no_troops"]
-	battle.native_world.persistent_motion = engine3 and battle.native_world.motion_enabled
-	battle.native_world.motion_shadow = _war_mode in ["engine2_motion_shadow","engine3_motion_shadow"]
-	battle.native_skeletons.enabled = engine4
-	battle.native_skeletons.shadow = _war_mode in ["engine4_shadow","engine4_planned_shadow"]
-	battle.native_skeletons.resident_brains = engine4 and _war_mode != "engine4_state"
-	battle.native_skeletons.native_planned = bridge_profile or _war_mode in ["engine4_planned","engine4_planned_shadow","engine4_direct_shadow","engine4_full","engine4_thread","engine4_no_troops"]
-	battle.native_skeletons.threaded = _war_mode == "engine4_thread"
-	battle.native_skeletons.measure_bridge = bridge_profile
-	battle.cover.use_empty_navigation = engine3 or _war_mode in ["engine2_open_nav","engine2_world","engine2_world_4","engine2_world_shadow","engine2_motion","engine2_motion_shadow","engine2_full","engine2_full_4","engine2_full_motion"]
-	_engine2_frame_only = _war_mode == "engine2_frame_only"
-	_engine2_no_troops = core_diagnostic or _war_mode in ["engine2_no_troops","engine3_no_troops","engine4_no_troops"]
-	_engine2_frozen = _war_mode in ["engine2_frozen","engine3_frozen_legacy","engine3_frozen_native"]
-	_engine2_freeze_clock = 10.0 if engine3 and _engine2_frozen else 2.0
-	_engine3_freeze_started = false
-	if _war_mode in ["engine2_canvas","engine2_canvas_native","engine2_full","engine2_full_4","engine2_full_motion"]:
-		_engine2_layer = preload("res://ui/combat/retained_battle_layer.gd").new()
-		_engine2_layer.use_native_pose = _war_mode != "engine2_canvas"
-		_engine2_layer.attach(self)
-	elif bridge_profile or _war_mode in ["engine3_slots","engine3_snapshot","engine3_pose_shadow","engine3_batch","engine3_full","engine3_full_batch","engine3_full_async","engine3_frozen_native","engine4_direct_shadow","engine4_full","engine4_thread"]:
-		_engine2_layer = preload("res://ui/combat/unified_troop_layer.gd").new()
-		_engine2_layer.snapshot_enabled = _war_mode not in ["engine3_slots","engine3_pose_shadow"]
-		_engine2_layer.pose_shadow = _war_mode in ["engine3_pose_shadow","engine4_direct_shadow"]
-		_engine2_layer.native_batch = _war_mode in ["engine3_batch","engine3_full_batch"]
-		_engine2_layer.direct_skeleton_source = engine4
-		_engine2_layer.attach(self)
-	battle.individual.use_squad_melee = _war_mode in ["skeleton_batch","skeleton_combined","focused_all"]
-	battle.individual.use_native_approach = _war_mode in ["approach_batch","skeleton_combined","focused_all"]
-	battle.individual.use_squad_motion = _war_mode in ["skeleton_motion","skeleton_combined","focused_all","engine2_proven_motion"]
-	battle.individual.use_local_query_reuse = proven or _war_mode in ["local_queries","focused_all"]
-	battle.cover.use_native_screened = battle.individual.use_local_query_reuse
-	use_retained_troop_packets = _war_mode in ["retained_pose","retained_mesh","focused_all"]
-	use_retained_troop_mesh = _war_mode == "retained_mesh"
-	battle.expanded_legion_movement = all or _war_mode == "movement"
-	battle.distribute_plans = all
-	battle.cover.use_shot_cache = all
-	use_ordered_troop_triangles = _war_mode in ["ordered","ordered_atlas","next_gen"]
-	_troop_bodies.prepare_shared_atlas(_war_mode == "ordered_atlas")
-	use_batched_troop_bodies = all or _war_mode in ["mesh","shader"] or use_ordered_troop_triangles
-	map = _map_from_current()
-	maps[stage] = map
-	map.cleared = false
-	map.entry_initialized = true
-	map.combat_started = true
-	bodies[0] = Vector2(bounds.get_center().x,930)
-	old_player = bodies[0]
-	player_target.position = bodies[0]
-	player_target.max_hp = 1000000.0
-	player_hp = player_target.max_hp
-	var roles := [BattalionBattle.Role.SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC]
-	for team in 2:
-		var half := floori(total/2.0)
-		var remaining := half if team == 0 else total-half
-		var group_index := 0
-		while remaining > 0:
-			var role: BattalionBattle.Role = roles[group_index%roles.size()]
-			var amount := mini(remaining,3 if role == BattalionBattle.Role.CLERIC else (16 if role == BattalionBattle.Role.SKELETON else 8))
-			var x := bounds.get_center().x + (-240.0 if team == 0 else 240.0)
-			var y := 170.0+float(group_index%6)*130.0
-			x += (-1.0 if team == 0 else 1.0)*float(floori(group_index/6.0))*105.0
-			battle._add_squad(team,role,Vector2(x,y),Vector2.ZERO,amount,team==0)
-			for soldier in battle.squads[-1].soldiers:
-				_war_spawn_points[soldier] = soldier.position
-			remaining -= amount
-			group_index += 1
-	if core_diagnostic:
-		_engine5_fixture = preload("res://battlefield/army/independent_battle_fixture.gd").new()
-		_engine5_fixture.name = "IndependentBattleDiagnostic"
-		add_child(_engine5_fixture)
-		_engine5_fixture.z_index = 1
-		_engine5_fixture.call("setup",battle,replenish,_war_mode == "engine5_core_thread" or _war_mode == "engine5_core_no_troops",_war_mode != "engine5_core_no_troops")
-		if _war_mode == "engine5_playable":
-			fire_at = 0.0
-	battle.collect_bodies(bodies[0])
-	_fit_forest_camera()
-	camera.force_update_scroll()
-	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
-	BulletSimulation.reset_ward_counters()
-	SkeletonPose.reset_retained_counters()
-	_combat_profile.begin()
-	_combat_profile.detailed = not _engine2_frame_only
-	_combat_profile.initial_units = total
-	_combat_profile.variant = _war_mode
-	_combat_profile.initial_metadata["native_ward_victims"] = battle.wards.use_native_victims
-	_combat_profile.initial_metadata["native_ward_score"] = battle.wards.use_native_score
-	_combat_profile.initial_metadata["ward_batch_plan"] = battle.wards.use_batch_plan
-	_combat_profile.initial_metadata["native_army"] = battle.individual.use_native_army
-	_combat_profile.initial_metadata["ward_workers"] = battle.wards.native_workers
-	_combat_profile.initial_metadata["ordered_triangles"] = use_ordered_troop_triangles
-	_combat_profile.initial_metadata["seed"] = _war_seed
-	_combat_profile.initial_metadata["replenish"] = replenish
-	_combat_profile.initial_metadata["suite"] = _war_run_token
-	_combat_profile.initial_metadata["profile_revision"] = 8
-	_combat_profile.initial_metadata["independent_core"] = core_diagnostic
-	_combat_profile.initial_metadata["core_parity_verified"] = false if core_diagnostic else null
-	_combat_profile.initial_metadata["bridge_profile"] = bridge_profile
-	_combat_profile.initial_metadata["render_bridge_revision"] = 3
-	_combat_profile.initial_metadata["engine4"] = engine4
-	_combat_profile.initial_metadata["skeleton_state"] = battle.native_skeletons.enabled
-	_combat_profile.initial_metadata["skeleton_state_shadow"] = battle.native_skeletons.shadow
-	_combat_profile.initial_metadata["skeleton_resident"] = battle.native_skeletons.resident_brains
-	_combat_profile.initial_metadata["skeleton_planned"] = battle.native_skeletons.native_planned
-	_combat_profile.initial_metadata["skeleton_thread"] = battle.native_skeletons.threaded
-	_combat_profile.initial_metadata["engine3"] = engine3
-	_combat_profile.initial_metadata["async_planning"] = battle.native_world.async_planning
-	_combat_profile.initial_metadata["persistent_motion"] = battle.native_world.persistent_motion
-	_combat_profile.initial_metadata["unified_renderer"] = bridge_profile or _war_mode in ["engine3_slots","engine3_snapshot","engine3_pose_shadow","engine3_batch","engine3_full","engine3_full_batch","engine3_full_async","engine3_frozen_native","engine4_direct_shadow","engine4_full","engine4_thread"]
-	_combat_profile.initial_metadata["suite_kind"] = _war_suite_kind
-	_combat_profile.initial_metadata["suite_step"] = _war_suite_offset + _war_suite_total - _war_auto.size()
-	_combat_profile.initial_metadata["suite_total"] = _war_suite_offset + _war_suite_total
-	_combat_profile.initial_metadata["engine2"] = engine2
-	_combat_profile.initial_metadata["native_world"] = battle.native_world.enabled
-	_combat_profile.initial_metadata["world_workers"] = battle.native_world.workers
-	_combat_profile.initial_metadata["world_shadow"] = battle.native_world.shadow
-	_combat_profile.initial_metadata["world_motion"] = battle.native_world.motion_enabled
-	_combat_profile.initial_metadata["world_motion_shadow"] = battle.native_world.motion_shadow
-	_combat_profile.initial_metadata["open_navigation"] = battle.cover.use_empty_navigation
-	_combat_profile.initial_metadata["native_skeleton_pose"] = _engine2_layer.use_native_pose if _engine2_layer != null else false
-	_combat_profile.initial_metadata["persistent_canvas"] = _engine2_layer != null
-	_combat_profile.initial_metadata["diagnostic"] = _war_mode if core_diagnostic or _engine2_frame_only or _engine2_no_troops or _engine2_frozen else ""
-	_combat_profile.initial_metadata["instrumentation"] = "frame_only" if _engine2_frame_only else "detailed"
-	_combat_profile.initial_metadata["debug_build"] = OS.is_debug_build()
-	_combat_profile.initial_metadata["editor_feature"] = OS.has_feature("editor")
-	_combat_profile.initial_metadata["ward_grouped"] = battle.wards.use_grouped_victims
-	_combat_profile.initial_metadata["squad_melee"] = battle.individual.use_squad_melee
-	_combat_profile.initial_metadata["native_approach"] = battle.individual.use_native_approach
-	_combat_profile.initial_metadata["squad_motion"] = battle.individual.use_squad_motion
-	_combat_profile.initial_metadata["local_queries"] = battle.individual.use_local_query_reuse
-	_combat_profile.initial_metadata["native_screened"] = battle.cover.use_native_screened
-	_combat_profile.initial_metadata["retained_pose"] = use_retained_troop_packets
-	_combat_profile.initial_metadata["retained_mesh"] = use_retained_troop_mesh
-	var dll_path := "res://native/bullet_simulation.dll"
-	if not FileAccess.file_exists(dll_path):
-		dll_path = OS.get_executable_path().get_base_dir().path_join("bullet_simulation.dll")
-	_combat_profile.initial_metadata["native_dll_sha256"] = FileAccess.get_sha256(dll_path) if FileAccess.file_exists(dll_path) else ""
-	_combat_profile.initial_metadata["shared_atlas"] = _troop_bodies.use_shared_atlas
-	_combat_profile.initial_metadata["health_batch"] = (use_batched_troop_bodies and not use_ordered_troop_triangles) or _war_mode == "health_only"
-	_combat_profile.initial_metadata["flags"] = {"target_grid":battle.individual.use_target_grid,"native_scores":battle.individual.use_native_scores,"rear":battle.rear_safety.use_native_pressure,"movement":battle.use_native_steering,"ward":battle.wards.use_native_contacts,"bodies":use_batched_troop_bodies,"atlas":use_batched_troop_bodies and not use_ordered_troop_triangles and _war_mode!="mesh"}
-	battle.performance = _combat_profile
-
-func _play_engine5_courtyard() -> void:
-	_start_campaign_profile("courtyard",PackedStringArray(["--campaign-mode=engine5_tactical","--campaign-count=200","--engine5-courtyard-play"]))
-
-func _start_war_options(total: int, mode: String, uncapped: bool, replenish: bool) -> void:
-	_close_development_maps()
-	if mode == "engine5_terrain":
-		_play_engine5_courtyard()
-		return
-	_war_auto.clear()
-	_war_scale_counts.clear()
-	_war_suite_total = 1
-	_war_suite_kind = mode
-	_war_suite_offset = 0
-	_war_run_token = Time.get_datetime_string_from_system().replace(":","-")+"_"+str(Time.get_ticks_usec())
-	if mode == "engine5_auto":
-		_war_auto.assign(ENGINE5_AUTO_MODES)
-	elif mode == "engine5_scale":
-		for count in [200,500,1000]:
-			for variant in ["baseline","engine2_world","engine3_full","engine5_core_serial","engine5_core_thread","engine5_core_no_troops","baseline"]:
-				_war_auto.append(variant)
-				_war_scale_counts.append(count)
-	elif mode == "engine4_auto":
-		_war_auto.assign(ENGINE4_AUTO_MODES)
-	elif mode == "engine4_scale":
-		for count in [200,500,1000]:
-			for variant in ["baseline","engine2_world","engine3_full","engine4_planned","engine4_full","engine4_thread","baseline"]:
-				_war_auto.append(variant)
-				_war_scale_counts.append(count)
-	elif mode == "engine3_auto":
-		_war_auto.assign(ENGINE3_AUTO_MODES)
-	elif mode == "engine3_scale":
-		for count in [100,200,500,1000]:
-			for variant in ["baseline","engine2_full","engine3_snapshot","engine3_full","engine3_full_batch","engine3_full_async","baseline"]:
-				_war_auto.append(variant)
-				_war_scale_counts.append(count)
-	elif mode == "engine2_auto":
-		_war_auto.assign(ENGINE2_AUTO_MODES)
-	elif mode == "engine2_resume_auto":
-		# Retain the earlier reports unchanged. The resumed portion gets its
-		# own suite ID, with the original 10..17 step numbers in metadata/HUD.
-		_war_suite_offset = 9
-		_war_auto.assign(ENGINE2_AUTO_MODES.slice(_war_suite_offset))
-	elif mode == "engine2_scale":
-		for count in [100,200,500,1000]:
-			for variant in ["baseline","engine2_proven","engine2_full","engine2_full_4","engine2_full_motion","engine2_canvas_native","baseline"]:
-				_war_auto.append(variant)
-				_war_scale_counts.append(count)
-	elif mode == "auto":
-		_war_auto.assign(["baseline","ward_victims_only","ward_grouped","ward_grouped_2","ward_grouped_4","ward_grouped_6","ward_combined","ward_combined_4","skeleton_batch","approach_batch","skeleton_motion","skeleton_combined","local_queries","retained_pose","retained_mesh","focused_all","baseline"])
-	elif mode == "auto_legacy":
-		_war_auto.assign(["baseline","ward_batch","ward_batch_2","ward_batch_parallel","ward_batch_6","ward_score_only","ward_victims_only","army_only","target","movement","rear","mesh","shader","ordered","ordered_atlas","health_only","baseline"])
-	elif mode == "scale_auto":
-		for count in [100,200,500,1000]:
-			for variant in ["baseline","ward_victims_only","ward_grouped_4","skeleton_combined","retained_pose","focused_all","baseline"]:
-				_war_auto.append(variant)
-				_war_scale_counts.append(count)
-	if not _war_auto.is_empty():
-		_war_suite_total = _war_auto.size()
-		mode = _war_auto.pop_front()
-		if not _war_scale_counts.is_empty():
-			total = _war_scale_counts.pop_front()
-	_start_combat_profile(total,uncapped,mode=="baseline",true,mode,replenish)
-	_development_location = DevelopmentMapMenu.Location.WAR_TEST
-
-func _next_war_profile(token: String) -> void:
-	if not _war_test or token != _war_run_token or _war_auto.is_empty():
-		return
-	var mode: String = _war_auto.pop_front()
-	var count: int = _war_total if _war_scale_counts.is_empty() else _war_scale_counts.pop_front()
-	_start_combat_profile(count,_war_uncapped,mode=="baseline",true,mode,_war_replenish)
-
-# Reuse fallen slots rather than grow squads indefinitely. Test-only replacement
-# copies a fresh unit state and replaces pressure-emitter ownership.
-func _replenish_war_units() -> void:
-	if not _profile_fixture or not _war_replenish:
-		return
-	for squad in battle.squads:
-		for soldier in squad.soldiers:
-			if soldier.hp > 0.0:
-				continue
-			soldier.hp = soldier.max_hp
-			soldier.active = true
-			soldier.position = _war_spawn_points.get(soldier,squad.home)
-			soldier.previous = soldier.position
-			soldier.velocity = Vector2.ZERO
-			soldier.last_damage_at = -INF
-			soldier.slowed_until = -INF
-			soldier.stun_until = -INF
-			soldier.ward_points.clear()
-			soldier.heal_at = -1.0
-			soldier.heal_patient = null
-			soldier.mobile_warning = null
-			soldier.lead_aim = Vector2.INF
-			soldier.close_escape_until = -INF
-			if soldier.skeleton != null:
-				soldier.skeleton.swing_at = -INF
-				soldier.skeleton.mark_native_dirty()
-				soldier.skeleton.strike_until = -INF
-				soldier.skeleton.mark_native_dirty()
-			_war_replenished += 1
 
 func _open_development_maps() -> void:
 	_exit_zone.reset()
@@ -771,20 +238,6 @@ func _start_development_map(location: int) -> void:
 		return
 	var choice := location as DevelopmentMapMenu.Location
 	var locations := DevelopmentMapMenu.Location
-	if choice in [locations.WAR_TEST,locations.WAR_TEST_BASELINE]:
-		_close_development_maps()
-		_war_auto.clear()
-		_war_scale_counts.clear()
-		_war_suite_total = 1
-		_war_suite_offset = 0
-		_war_suite_kind = ""
-		_war_run_token = Time.get_datetime_string_from_system().replace(":","-")+"_"+str(Time.get_ticks_usec())
-		if _war_test:
-			_start_combat_profile(_war_total,_war_uncapped,_war_baseline,true,_war_mode,_war_replenish)
-		else:
-			_start_combat_profile(100,true,choice == locations.WAR_TEST_BASELINE,true)
-		_development_location = choice
-		return
 	if choice == locations.CAMPAIGN:
 		unlocks = _campaign_unlocks
 	else:
@@ -801,10 +254,12 @@ func _start_development_map(location: int) -> void:
 
 	# Roster at the end of the previous scene, using the normal transfer pipeline.
 	var skeletons := 5 if choice == locations.VILLAGE_ENTRANCE else (11 if choice == locations.VILLAGE_A else 39)
-	_credit_debug_recruit(BattalionBattle.Role.SKELETON, skeletons)
+	_legion.credit(ArmyFormation.WEAK, skeletons)
 	if choice != locations.VILLAGE_ENTRANCE:
-		_credit_debug_recruit(BattalionBattle.Role.RANGED, 2)
+		_legion.credit(ArmyFormation.ARCHER, 2)
 	var completed := maxi(0,int(choice)-int(locations.VILLAGE_ENTRANCE))
+	for i in completed:
+		_legion.advance_clear()
 	_souls.grant(15 + completed * 25)
 	match choice:
 		locations.VILLAGE_ENTRANCE:
@@ -827,45 +282,21 @@ func _start_development_map(location: int) -> void:
 
 # Development-only reconstruction of the preceding stage's complete recruitable roster.
 # Campaign transitions still send the actual surviving units through _move_village_army.
-func _credit_debug_recruit(role: int, count: int) -> void:
-	_debug_recruits[role] = _debug_recruits.get(role,0)+count
-
 func _add_development_recruits(formation: Array) -> void:
 	for group: Array in formation:
 		var role := BattalionBattle.recruited_role(group[0])
-		_credit_debug_recruit(role, group[2])
+		_legion.credit(LegionRoster.role_index(role), group[2])
 
-var _artifacts := ArtifactInventory.new()
-var _items := ItemInventory.new()
-var _item_rng := RandomNumberGenerator.new()
-var _item_clear_keys: Dictionary[String,bool] = {}
-var _item_gold_bonus := 0
-var _item_prism_at := -INF
-var _item_arcane_at := -INF
-var _item_notice_at := -INF
-var _item_notice := ""
-var _item_power_notice := ""
-var _item_recent_id := -1
-var _item_last_stand: Dictionary[String,bool] = {}
-var _relic_fire_at := 0.0
-var _relic_reflect_at := 0.0
 var _souls: SoulEconomy
 var _soul_flash_at := -INF
 var _soul_display_balance := 0
-var _debug_recruits: Dictionary[int,int] = {}
+var _legion: LegionRoster
+var _legion_dirty := false
 
 func _reset_forest() -> void:
 	_reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
 
 func _exit_tree() -> void:
-	GameSettings.cancel_preview()
-	GameSettings.end_benchmark()
-	if is_instance_valid(_engine5_fixture):
-		_engine5_fixture.call("shutdown")
-		_engine5_fixture = null
-	if is_instance_valid(_engine2_layer):
-		_engine2_layer.release_native()
-		_engine2_layer = null
 	if get_tree().paused and (upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible)):
 		CombatEffects.resume_clock()
 		get_tree().paused = false
@@ -873,55 +304,8 @@ func _exit_tree() -> void:
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
-	_campaign_snapshot_battle = null
-	_campaign_snapshot_units.clear()
-	_campaign_snapshot_aims.clear()
-	_campaign_snapshot_poses.clear()
-	_campaign_snapshot_tick = -1
-	if _profile_fixture:
-		_combat_profile.enabled = false
-		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
-		GameSettings.end_benchmark()
-	_profile_fixture = false
-	_war_test = false
-	if is_instance_valid(_engine5_fixture):
-		_engine5_fixture.call("shutdown")
-		_engine5_fixture.queue_free()
-		_engine5_fixture = null
-	if is_instance_valid(_engine2_layer):
-		_engine2_layer.shutdown()
-		_engine2_layer = null
-	_engine2_frame_only = false
-	_engine2_no_troops = false
-	_engine2_frozen = false
-	use_batched_troop_bodies = false
-	use_ordered_troop_triangles = false
-	use_retained_troop_packets = false
-	use_retained_troop_mesh = false
-	TroopPose.retained_skeleton_pose = false
-	TroopPose.retained_skeleton_mesh = false
-	_retained_troop_frame = null
-	_troop_bodies.prepare_shared_atlas(false)
-	_artifact_drop.reset()
-	if _artifact_reward.visible:
-		_close_artifact_reward()
-	_artifacts = ArtifactInventory.new()
-	_items = ItemInventory.new()
-	weapons.item_damage_multiplier = 1.0
-	weapons.volley.item_speed_multiplier = 1.0
-	_item_rng.randomize()
-	_item_clear_keys.clear()
-	_item_gold_bonus = 0
-	_item_prism_at = -INF
-	_item_arcane_at = -INF
-	_item_last_stand.clear()
-	_item_notice_at = -INF
-	_item_notice = ""
-	_item_power_notice = ""
-	_item_recent_id = -1
-	_relic_fire_at = 0.0
-	_relic_reflect_at = 0.0
-	_debug_recruits.clear()
+	_legion_dirty = false
+	_legion = LegionRoster.new() if start_in_forest else null
 	_souls = SoulEconomy.new() if start_in_forest else null
 	_soul_flash_at = -INF
 	_soul_display_balance = 0
@@ -984,10 +368,10 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 			bodies[0] = Vector2(1530, 1000) if stress else BattleStage.STARTS[stage]
 		if not stress:
 			rng.seed = 43120 + stage
-		_configure_campaign_paths()
 		battle.collect_bodies(bodies[0])
 		if forest_start:
 			forest.area = _map_from_current()
+			forest.area.legion_intro = true
 			forest.setup_obstacles(forest.area)
 			if forest.area.background_obstacles.floor != null:
 				# Keep the existing static scene and its shadows/ferns; replace only its ground texture.
@@ -1055,38 +439,17 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_arcane_charge_aim = Vector2.INF
 
 func _input(event: InputEvent) -> void:
-	if _courtyard_core_play:
-		if event is InputEventKey and event.pressed and not event.echo:
-			if event.physical_keycode == KEY_R:
-				_play_engine5_courtyard()
-			elif event.physical_keycode == KEY_ESCAPE:
-				get_tree().quit()
-		return
-	if _campaign_profile:
-		return
-	if _artifact_reward.visible or upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible):
+	if upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible):
 		return
 	if _development_maps != null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F10:
 		get_viewport().set_input_as_handled()
 		_open_development_maps()
-		return
-	if _profile_fixture and _war_mode == "engine5_playable":
-		if event is InputEventKey and event.pressed and not event.echo:
-			if event.physical_keycode == KEY_R:
-				_start_war_options(200,"engine5_playable",true,true)
-			elif event.physical_keycode == KEY_ESCAPE:
-				_open_pause_menu()
 		return
 	if battle != null and not stress and not shop_open and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
 		get_viewport().set_input_as_handled()
 		_open_upgrade_menu()
 		return
 	if battle != null and not stress and not shop_open and _playing() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
-		if _artifact_drop.active:
-			get_viewport().set_input_as_handled()
-			if _artifact_drop.can_interact(bodies[0],barriers.clock):
-				_open_artifact_reward()
-			return
 		# G remains a chest interaction, not a stage transition.
 		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened:
 			if _interact_with_gate():
@@ -1134,8 +497,6 @@ func _input(event: InputEvent) -> void:
 				if not stress and _playing() and not shop_open:
 					dash.try_start(_move_direction(), bodies[0], barriers.clock)
 			KEY_R:
-				if _artifact_drop.active:
-					return
 				if _village_active and village is LORD_DUEL:
 					_restart_lord_duel()
 				elif _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
@@ -1156,11 +517,9 @@ func _input(event: InputEvent) -> void:
 			KEY_F6: _reset(false, false, false, true)
 			KEY_F7: _reset(false, true, false, false, BattleStage.Stage.MAP_B)
 			KEY_F9:
-				if event.shift_pressed and battle != null and not stress:
+				if battle != null and not stress:
 					show_battle_debug = not show_battle_debug
-				elif not event.shift_pressed:
-					GameSettings.toggle_fps()
-				get_viewport().set_input_as_handled()
+					get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and encounter != null and _playing():
 		var aim: Vector2 = get_canvas_transform().affine_inverse() * event.position
 		if encounter.fire_counter(aim, barriers.clock, bullets, player_support.attack_bonus(barriers.clock)):
@@ -1208,13 +567,6 @@ func _set_lightning_field(enabled: bool) -> void:
 	upgrade_menu.lightning_field = enabled
 	lightning_aiming = false
 
-func _item_skill_cast(slot: int) -> void:
-	if not ItemEffects.has_major(_items,"순환"):
-		return
-	for other in range(1,4):
-		if other != slot and spells.ready[other] > barriers.clock:
-			spells.ready[other] = barriers.clock+(spells.ready[other]-barriers.clock)*0.85
-
 func _handle_lightning_input(pressed: bool, cursor: Vector2) -> void:
 	if not pressed:
 		if lightning_aiming:
@@ -1230,8 +582,6 @@ func _handle_lightning_input(pressed: bool, cursor: Vector2) -> void:
 	var ready_before := spells.ready[1]
 	spells.shoot(bodies[0], cursor, barriers.clock, bullets, tracker)
 	if spells.ready[1] > ready_before:
-		spells.ready[1] = barriers.clock+(spells.ready[1]-barriers.clock)*ItemEffects.cooldown(_items,1)
-		_item_skill_cast(1)
 		_begin_entry_combat()
 		player_pose.cast(cursor - bodies[0], barriers.clock)
 
@@ -1255,8 +605,6 @@ func _try_lightning_field(center: Vector2) -> bool:
 			field_boss.hit_lightning(now, BattleSpells.FIELD_STUN)
 			contacts.append(field_boss.position)
 	spells.cast_field(bodies[0], center, contacts, now)
-	spells.ready[1] = now+(spells.ready[1]-now)*ItemEffects.cooldown(_items,1)
-	_item_skill_cast(1)
 	player_pose.cast(center - bodies[0], now)
 	return true
 
@@ -1271,12 +619,6 @@ func _resurrection_available() -> bool:
 		return false
 	if _combat_active():
 		return true
-	if _artifacts.has_relic(ArtifactInventory.Relic.CROWN):
-		for squad in battle.squads:
-			if squad.team == 1:
-				for soldier in squad.soldiers:
-					if soldier.hp <= 0.0 and soldier.recruitable_after_defeat and not soldier.relic_raised:
-						return true
 	for squad in battle.squads:
 		if squad.team != 0:
 			continue
@@ -1289,9 +631,6 @@ func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
 	if _village_active and not village is LordGate and not village is LORD_DUEL:
 		if pressed and _resurrection_available():
 			var center := village.raise_party(bodies[0])
-			_item_stage_clear()
-			if _artifacts.has_relic(ArtifactInventory.Relic.CROWN):
-				battle.raise_fallen_enemies(bodies[0],PackedInt32Array(),true)
 			battle.finish_battle(Vector2.RIGHT)
 			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
 			player_pose.cast(Vector2.RIGHT, barriers.clock)
@@ -1303,18 +642,8 @@ func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
 			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
 			player_pose.cast(center - bodies[0], barriers.clock)
 		return
-	if pressed:
-		var raised := false
-		if _artifacts.has_relic(ArtifactInventory.Relic.CROWN) and _resurrection_available() and barriers.clock >= spells.ready[2] and not battle.resurrection_queue.running():
-			var landings := battle.raise_fallen_enemies(bodies[0], PackedInt32Array(), true)
-			if not landings.is_empty():
-				raised = true
-				spells.resurrection_fx.cast_global(bodies[0], landings, battle.field, barriers.clock)
-		if _try_resurrection() or raised:
-			player_pose.cast(Vector2.RIGHT,barriers.clock)
-			spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]*ItemEffects.cooldown(_items,2)
-			_item_skill_cast(2)
-			lightning_aiming = false
+	if pressed and _try_resurrection():
+		lightning_aiming = false
 
 func _resurrection_plan() -> Dictionary[BattalionBattle.Soldier, Vector2]:
 	if not _resurrection_available():
@@ -1329,7 +658,7 @@ func _try_resurrection() -> bool:
 		return false
 	if not battle.resurrection_queue.start(battle, bodies[0]):
 		return false
-	spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]*ItemEffects.cooldown(_items,2)
+	spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]
 	spells.resurrection_fx.cast_global(bodies[0], PackedVector2Array(), battle.field, barriers.clock)
 	player_pose.cast(Vector2.RIGHT, barriers.clock)
 	return true
@@ -1370,8 +699,7 @@ func _try_blink(cursor: Vector2) -> bool:
 	spells.blink_from = origin
 	spells.blink_to = landing
 	spells.blink_at = barriers.clock
-	spells.ready[3] = barriers.clock + BattleSpells.COOLDOWNS[3]*ItemEffects.cooldown(_items,3)
-	_item_skill_cast(3)
+	spells.ready[3] = barriers.clock + BattleSpells.COOLDOWNS[3]
 	bodies[0] = landing
 	_check_entry_boundary()
 	old_player = landing
@@ -1433,16 +761,11 @@ func _hurt_player(damage: float) -> void:
 	if dash.protected_time > 0.0 or _player_hit_immune():
 		_ignored_player_hit = true
 		return
-	var remaining := player_support.remaining_damage(damage*(0.9 if _items.has(ItemCatalog.Id.SHIELD) else 1.0), barriers.clock)
+	var remaining := player_support.remaining_damage(damage, barriers.clock)
 	_blocked_player_hit = damage > 0.0 and remaining <= 0.0
 	var before := player_hp
 	if remaining > 0.0:
 		player_hp = CombatTarget.health_after_hit(player_hp, remaining)
-		if player_hp <= 0.0 and ItemEffects.has_major(_items,"불멸"):
-			var key := _item_stage_key()
-			if not _item_last_stand.has(key):
-				_item_last_stand[key] = true
-				player_hp = minf(1.0,player_target.max_hp)
 	if before > player_hp:
 		_player_hit_immune_until = barriers.clock + PLAYER_HIT_INVULNERABILITY
 	if not stress and before > player_hp:
@@ -1519,7 +842,7 @@ func _playing() -> bool:
 
 # Victory controls the encounter lifecycle, not the player's ability to act.
 func _can_use_abilities() -> bool:
-	return _playing() and not shop_open and not upgrade_menu.visible and not pause_menu.visible and not _artifact_reward.visible
+	return _playing() and not shop_open and not upgrade_menu.visible and not pause_menu.visible
 
 func _entry_map() -> BattleStage:
 	if battle == null or stress:
@@ -1565,101 +888,12 @@ func _active_map() -> BattleStage:
 func _run_won() -> bool:
 	return maps[0] != null and maps[1] != null and maps[0].cleared and maps[1].cleared
 
-func _offer_artifacts(key: String) -> void:
-	if _souls == null or field_boss == null or not _artifacts.offer(key):
-		return
-	var point := battle.cover.outside_ruins(field_boss.position.clamp(battle.field.position+Vector2.ONE*BODY_RADIUS,battle.field.end-Vector2.ONE*BODY_RADIUS),bodies[0],BODY_RADIUS)
-	_artifact_drop.spawn(point,barriers.clock)
-	_exit_zone.reset()
-
-func _offer_items(key: String, tier := 0) -> void:
-	if _souls == null or _artifact_drop.active or not _items.offer(key,_item_rng,tier):
-		return
-	_artifact_drop.spawn(bodies[0],barriers.clock)
-	_artifact_drop.is_item = true
-	_exit_zone.reset()
-
-func _item_stage_key() -> String:
-	if _side_room != null and not _village_active:
-		return "side_%d" % _route_choice
-	if _village_active:
-		return village.map_title
-	return "stage_%d" % stage
-
-func _item_stage_clear() -> void:
-	if _souls == null or forest_start:
-		return
-	var key := _item_stage_key()
-	if _item_clear_keys.has(key):
-		return
-	_item_clear_keys[key] = true
-	if _items.has(ItemCatalog.Id.RING):
-		player_hp = minf(player_target.max_hp,player_hp+player_target.max_hp*0.1)
-	if _village_active and village is LordGate and village.hall:
-		return
-	if field_boss == null:
-		_offer_items(key,2 if _side_room != null else (1 if _village_active and village is LordGate and village.inside else 0))
-
-func _apply_item_effects() -> void:
-	if _souls != null:
-		_souls.item_rate = ItemEffects.soul_rate(_items)
-		_souls.item_clear_bonus = ItemEffects.clear_bonus(_items)
-	barriers.set_item_stats(ItemEffects.mana(_items),ItemEffects.wall(_items))
-	weapons.item_damage_multiplier = ItemEffects.weapon_damage(_items)
-	weapons.volley.item_speed_multiplier = ItemEffects.weapon_speed(_items)
-	spells.item_lightning_multiplier = ItemEffects.lightning(_items)
-	var ratio := player_hp/maxf(1.0,player_target.max_hp)
-	player_target.max_hp = CombatTarget.PLAYER_STARTING_HP*ItemEffects.health(_items)
-	player_hp = player_target.max_hp*ratio
-	if battle != null:
-		battle.item_resurrection_haste = _items.has(ItemCatalog.Id.COFFIN)
-		battle.item_resurrection_speed = ItemEffects.resurrection_speed(_items)
-		battle.item_global_speed = ItemEffects.army_speed(_items)
-		battle.item_death_pulse = ItemEffects.has_major(_items,"파멸")
-		battle.set_item_damage(ItemEffects.army_damage(_items))
-		battle.set_item_health(ItemEffects.army_health(_items))
-
-func _open_artifact_reward() -> void:
-	if _artifact_reward.visible:
-		return
-	var pending := _items.pending if _artifact_drop.is_item else _artifacts.pending
-	if pending.is_empty():
-		return
-	_exit_zone.reset()
-	weapons.volley.cancel_pending()
-	_artifact_reward.open(pending,_items if _artifact_drop.is_item else null)
-	_pause_combat()
-
-func _close_artifact_reward() -> void:
-	_artifact_reward.hide()
-	_resume_combat()
-
-func _choose_artifact(id: int) -> void:
-	if not _artifact_reward.visible:
-		return
-	if _artifact_drop.is_item:
-		var slot: int = _artifact_reward.replace_slot
-		var activated := _items.newly_active(_items.preview(id,slot))
-		if not _items.choose(id,slot):
-			return
-		_apply_item_effects()
-		_item_notice_at = CombatEffects.now()
-		_item_recent_id = id
-		_item_notice = "아이템 획득 · "+ItemCatalog.NAMES[id]
-		_item_power_notice = "권능 활성화 · "+" / ".join(activated) if not activated.is_empty() else ""
-	else:
-		if not _artifacts.choose(id):
-			return
-	_artifact_drop.collect(id,barriers.clock)
-	_close_artifact_reward()
-	hud.queue_redraw()
-
 func _open_upgrade_menu() -> void:
 	_exit_zone.reset()
 	weapons.volley.cancel_pending()
 	upgrade_menu.player_base_values = {
 		&"health": player_target.max_hp,
-		&"mana": barriers.item_max_mana,
+		&"mana": BarrierSystem.MAX_MANA,
 		&"utility": FLIGHT_SPEED,
 	}
 	upgrade_menu.arcane_rank = weapons.volley.rank
@@ -1677,11 +911,79 @@ func _sync_army_menu() -> void:
 	upgrade_menu.army_location = village.map_title if _village_active else ("숲길" if forest_start else BattleStage.TITLES[stage])
 	var living := army.legion_counts() if army != null else PackedInt32Array([0,0,0,0,0])
 	upgrade_menu.army_live_by_role = living
-	upgrade_menu.army_total_by_role = army.legion_total_counts() if army != null else living.duplicate()
+	upgrade_menu.army_capacity_by_role = _legion.assigned.duplicate() if _legion != null else living.duplicate()
+	upgrade_menu.legion = _legion
 	upgrade_menu.souls = _souls
-	upgrade_menu.artifacts = _artifacts
-	upgrade_menu.items = _items
+	upgrade_menu.army_editable = _can_edit_legion()
+	upgrade_menu.army_profile = unlocks
 	upgrade_menu.queue_redraw()
+
+func _can_edit_legion() -> bool:
+	if _legion == null or battle == null or stress or not _playing():
+		return false
+	if _legion.owned.count(0) == _legion.owned.size():
+		return false
+	if battle.resurrection_queue.running():
+		return false
+	var map := _entry_map()
+	if map == null:
+		return false
+	return _entry_preparing() or (map.cleared and battle.clock >= map.cleared_at + SkeletonInfantry.RISE_TIME)
+
+func _upgrade_dominion() -> void:
+	if not upgrade_menu.visible or upgrade_menu.active_tab != UpgradeMenu.Tab.ARMY or not _can_edit_legion():
+		return
+	if _legion.upgrade(_souls):
+		upgrade_menu.dominion_flash_at = upgrade_menu._elapsed
+		_sync_army_menu()
+
+func _change_legion_count(role: int, count: int) -> void:
+	if not upgrade_menu.visible or upgrade_menu.active_tab != UpgradeMenu.Tab.ARMY or not _can_edit_legion():
+		return
+	if _legion.set_count(role, count):
+		_legion_dirty = true
+		_sync_army_menu()
+
+func _apply_legion_changes() -> void:
+	if not _legion_dirty:
+		return
+	_legion_dirty = false
+	if not _can_edit_legion():
+		return
+	var map := _entry_map()
+	var preparing := _entry_preparing()
+	battle.reconcile_legion(_legion.assigned, unlocks.army_ranks, bodies[0], preparing)
+	if preparing:
+		# Rebuild arrival queue; no stale references to withdrawn reserves.
+		map.deployment = BattleStage.Deployment.new()
+		if village is LORD_DUEL:
+			map.deployment.forward = Vector2.UP
+		map.deployment.stage(battle, bodies[0], map.deployment_portals)
+		map.deployed_roster = _legion_snapshot(battle)
+		map.deployment_ranks = unlocks.army_ranks.duplicate()
+	battle.collect_bodies(bodies[0], field_boss, map.player_projectile_radius())
+
+func _legion_snapshot(army: BattalionBattle) -> Array[BattalionBattle.SurvivorSquad]:
+	var roster: Array[BattalionBattle.SurvivorSquad] = []
+	for squad in army.squads:
+		if squad.team != 0 or squad.count <= 0:
+			continue
+		var group := BattalionBattle.SurvivorSquad.new()
+		group.role = squad.role
+		group.undead = squad.soldiers[0].undead
+		group.rank = squad.soldiers[0].army_rank
+		group.entry = squad.home
+		for unit in squad.soldiers:
+			if unit.hp > 0.0:
+				group.health.append(unit.hp)
+		if not group.health.is_empty():
+			roster.append(group)
+	return roster
+
+func _upgrade_army_role(role: int) -> void:
+	if battle != null and upgrade_menu.visible and upgrade_menu.active_tab == UpgradeMenu.Tab.ARMY and unlocks.invest_army_role(role):
+		battle.apply_army_ranks(unlocks.army_ranks)
+		_sync_army_menu()
 
 func _base_flight_inertia() -> Vector3:
 	var tick := 1.0 / Engine.physics_ticks_per_second
@@ -1702,6 +1004,7 @@ func _set_responsive_flight(enabled: bool) -> void:
 func _close_upgrade_menu() -> void:
 	if not upgrade_menu.visible:
 		return
+	_apply_legion_changes()
 	upgrade_menu.hide()
 	weapons.volley.cancel_pending()
 	_resume_combat()
@@ -1716,9 +1019,6 @@ func _close_pause_menu() -> void:
 	_resume_combat()
 
 func _restart_from_pause() -> void:
-	if _artifact_drop.active:
-		_close_pause_menu()
-		return
 	if _village_active and village is LORD_DUEL:
 		_restart_lord_duel()
 		_close_pause_menu()
@@ -1732,8 +1032,6 @@ func _restart_from_pause() -> void:
 	_close_pause_menu()
 
 func _can_restart_current_map() -> bool:
-	if _artifact_drop.active:
-		return false
 	if _village_active and village is LORD_DUEL:
 		return true
 	if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
@@ -1751,7 +1049,6 @@ func _pause_combat() -> void:
 	hud.queue_redraw()
 	skill_hud.queue_redraw()
 	_damage_visual.queue_redraw()
-	_artifact_visual.queue_redraw()
 
 func _resume_combat() -> void:
 	CombatEffects.resume_clock()
@@ -1814,6 +1111,7 @@ func _arsenal_input(event: InputEvent) -> bool:
 
 func _map_from_current() -> BattleStage:
 	var map := BattleStage.new()
+	map.legion = _legion
 	map.battle = battle
 	map.barriers = barriers
 	map.spells = spells
@@ -1824,6 +1122,7 @@ func _map_from_current() -> BattleStage:
 
 func _new_area() -> BattleStage:
 	var map := BattleStage.new()
+	map.legion = _legion
 	map.barriers = BarrierSystem.new()
 	map.spells = BattleSpells.new()
 	map.bullets = BulletField.new()
@@ -1880,25 +1179,19 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 		previous.area.bullets.queue_free()
 
 func _move_village_army(source: BattleStage, target: BattleStage, entry: Vector2) -> void:
+	if _legion != null and forest != null and source == forest.area and not forest.recruited and _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
+		for role in [ArmyFormation.SHIELD, ArmyFormation.ARCHER, ArmyFormation.MAGE, ArmyFormation.GIANT]:
+			_legion.set_count(role, mini(1, _legion.maximum(role)))
+		_legion.fill_available()
+		source.battle.reconcile_legion(_legion.assigned, unlocks.army_ranks, entry, true)
 	var roster := source.battle.send_survivors(entry)
-	if forest != null and source == forest.area and not forest.recruited and _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
-		for role: int in _debug_recruits:
-			var group := BattalionBattle.SurvivorSquad.new()
-			group.role = role as BattalionBattle.Role
-			group.undead = true
-			group.rank = 0
-			group.entry = entry
-			group.health.resize(_debug_recruits[role])
-			group.health.fill(BattalionBattle.role_health(group.role))
-			roster.append(group)
-		_debug_recruits.clear()
 	for i in roster.size():
 		roster[i].entry = target.battle._within_field(entry + Vector2(0, (i % 5 - 2) * 45))
 	target.battle.resurrection_sealed = false
-	target.battle.deploy_survivors(roster, PackedInt32Array([0,0,0,0,0]))
+	target.battle.deploy_survivors(roster, unlocks.army_ranks)
 	target.received_survivors = true
 	target.deployed_roster = roster
-	target.deployment_ranks = PackedInt32Array([0,0,0,0,0]).duplicate()
+	target.deployment_ranks = unlocks.army_ranks.duplicate()
 
 func _leave_village() -> void:
 	if not _village_active or not village.ready_to_leave():
@@ -1930,16 +1223,13 @@ func _interact_with_gate() -> bool:
 		return false
 	_chest_opened = true
 	_side_room.cleared_at = barriers.clock
-	unlocks.gold += roundi(CampaignGates.TREASURE_GOLD*(1.25 if _items.has(ItemCatalog.Id.COIN) else 1.0))
-	_offer_items("treasure",1)
+	unlocks.gold += CampaignGates.TREASURE_GOLD
 	if not unlocks.save_profile():
 		push_warning("Treasure gold could not be saved.")
 	return true
 
 func _stage_exit_regions() -> Array[Rect2]:
 	var zones: Array[Rect2] = []
-	if _artifact_drop.active:
-		return zones
 	if battle == null or stress or not _playing() or tactics != null or encounter != null:
 		return zones
 	var field := battle.field
@@ -1998,9 +1288,7 @@ func _advance_stage_exit(delta: float) -> bool:
 		_switch_map(BattleStage.Stage.MAP_B)
 	return true
 
-func _draw_stage_exit_zones(canvas: CanvasItem = null) -> void:
-	if canvas == null:
-		canvas = self
+func _draw_stage_exit_zones() -> void:
 	var zones := _stage_exit_regions()
 	for i in zones.size():
 		var label := "다음 스테이지"
@@ -2011,7 +1299,7 @@ func _draw_stage_exit_zones(canvas: CanvasItem = null) -> void:
 		elif _gate_campaign:
 			label = CampaignGates.TITLES[CampaignGates.CHOICES[i]] if _route_choice < 0 else "보스 방"
 		var progress := clampf(_exit_zone.elapsed/ExitZone.DWELL,0.0,1.0) if _exit_zone.active_index == i else 0.0
-		ExitZone.draw_zone(canvas,_font,zones[i],label,barriers.clock,progress)
+		ExitZone.draw_zone(self,_font,zones[i],label,barriers.clock,progress)
 
 func _new_side_room() -> BattleStage:
 	var room := _new_area()
@@ -2075,7 +1363,7 @@ func _army_transfer_available(destination: BattleStage) -> bool:
 	return destination == null or not (destination.cleared or destination.standalone_allies or destination.received_survivors)
 
 func _deploy_campaign_army(destination: BattleStage) -> void:
-	destination.deployment_ranks = PackedInt32Array([0,0,0,0,0]).duplicate()
+	destination.deployment_ranks = unlocks.army_ranks.duplicate()
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
@@ -2120,23 +1408,9 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	_inspected_target = null
 	bullets.hide()
 	battle = map.battle
-	_configure_campaign_paths()
-	battle.item_resurrection_haste = _items.has(ItemCatalog.Id.COFFIN)
-	battle.item_resurrection_speed = ItemEffects.resurrection_speed(_items)
-	battle.item_global_speed = ItemEffects.army_speed(_items)
-	battle.item_death_pulse = ItemEffects.has_major(_items,"파멸")
-	_item_arcane_at = -INF
-	_item_prism_at = -INF
-	battle.set_item_damage(ItemEffects.army_damage(_items))
-	battle.set_item_health(ItemEffects.army_health(_items))
 	map.bind_souls(_souls)
-	_relic_fire_at = 0.0
-	_relic_reflect_at = 0.0
 	barriers = map.barriers
-	barriers.item_max_mana = BarrierSystem.MAX_MANA*ItemEffects.mana(_items)
-	barriers.item_wall_multiplier = ItemEffects.wall(_items)
 	spells = map.spells
-	spells.item_lightning_multiplier = ItemEffects.lightning(_items)
 	bullets = map.bullets
 	bullets.show()
 	field_boss = map.boss
@@ -2178,8 +1452,6 @@ func _fresh_attempt(index: BattleStage.Stage, previous: BattleStage) -> BattleSt
 	return replacement
 
 func _restart_lord_duel() -> void:
-	if _artifact_drop.active:
-		return
 	var previous := village.area
 	var duel := LORD_DUEL.new()
 	duel.setup(_new_area())
@@ -2230,6 +1502,8 @@ func _clear_current_map() -> void:
 		return
 	map.cleared = true
 	map.cleared_at = barriers.clock
+	if _gate_campaign and not _practice and map != _side_room:
+		map.army_rewards = unlocks.reward_army_clear(stage, battle.army_participation)
 	if battle.allied_deployed > 0:
 		map.survival_gold = floori(BattleStage.MAX_SURVIVAL_GOLD * float(battle.counts.x) / battle.allied_deployed)
 	if field_boss != null and field_boss.hp <= 0.0:
@@ -2237,8 +1511,6 @@ func _clear_current_map() -> void:
 	_finish_cleared_battle(map, BattleStage.exit_direction(stage))
 	if _run_won():
 		_reward_battle()
-	if field_boss != null and field_boss.hp <= 0.0:
-		_offer_artifacts("field_boss")
 
 func _finish_cleared_battle(map: BattleStage, direction: Vector2, gather_columns := 0) -> void:
 	battle.finish_battle(direction, gather_columns)
@@ -2248,7 +1520,6 @@ func _finish_cleared_battle(map: BattleStage, direction: Vector2, gather_columns
 	map.victory_revived = battle.revive_victory_losses(occupied)
 	battle.heal_victory_survivors()
 	map.recruit_fallen_enemies(player)
-	_item_stage_clear()
 	_cancel_focus()
 	pending_path.clear()
 	bullets.clear()
@@ -2275,7 +1546,6 @@ func _reward_battle() -> void:
 			reward += map.survival_gold
 	if _side_room != null:
 		reward += _side_room.survival_gold
-	reward = roundi(reward*(1.25 if _items.has(ItemCatalog.Id.COIN) else 1.0))
 	unlocks.gold += reward
 	if reward > 0 and not unlocks.save_profile():
 		# Keep this session's reward available so a later purchase can retry saving it.
@@ -2309,7 +1579,7 @@ func _render_fraction() -> float:
 	return 1.0 if shop_open or get_tree().paused else Engine.get_physics_interpolation_fraction()
 
 func _compact_map_camera() -> bool:
-	return (_profile_fixture or forest_start or (_village_active and village.compact_camera))
+	return (forest_start or (_village_active and village.compact_camera))
 
 func _fit_forest_camera() -> void:
 	var size := get_viewport_rect().size
@@ -2361,7 +1631,6 @@ func _advance_camera_zoom(delta: float) -> void:
 	camera.zoom = Vector2.ONE * lerpf(_zoom_origin, _zoom_target, blend)
 
 func _process(delta: float) -> void:
-	var profile_started := _combat_profile.stamp()
 	var active_stage := _entry_map()
 	if active_stage != null:
 		active_stage.background_obstacles.advance(bodies[0], delta)
@@ -2394,134 +1663,19 @@ func _process(delta: float) -> void:
 	_inspected_target = null
 	if battle != null and not stress and get_window().has_focus() and Input.is_physical_key_pressed(KEY_ALT):
 		_inspected_target = _hovered_target(get_viewport().get_mouse_position(), Engine.get_physics_interpolation_fraction())
-	if is_instance_valid(_engine5_fixture):
-		var core_render_started := _combat_profile.stamp()
-		_engine5_fixture.call("present",_render_fraction())
-		battle.clock = float(_engine5_fixture.get("current_clock"))
-		battle.counts = _engine5_fixture.get("current_counts")
-		if _campaign_profile and _campaign_profile_mode in ["engine5_player","engine5_tactical"]:
-			var core_player_hp := float(_engine5_fixture.get("current_player_hp"))
-			if core_player_hp >= 0.0:
-				player_hp = core_player_hp
-		_combat_profile.record("engine5_core_present",core_render_started)
-	if is_instance_valid(_engine2_layer):
-		var frame_fraction := _render_fraction()
-		_engine2_layer.prepare(frame_fraction,old_player.lerp(bodies[0],frame_fraction))
 	queue_redraw()
 	_refresh_lord_visual(delta)
 	hud.queue_redraw()
 	skill_hud.queue_redraw()
 	_damage_visual.queue_redraw()
-	_artifact_visual.queue_redraw()
-	_combat_profile.record("process_cpu",profile_started)
-	if _war_test:
-		var wall_now := Time.get_ticks_usec()
-		_war_last_ms = (wall_now-_war_wall_usec)/1000.0 if _war_wall_usec > 0 else 0.0
-		_war_wall_usec = wall_now
-		if battle.clock > 2.0:
-			_war_peak_ms = maxf(_war_peak_ms,_war_last_ms)
-	if (_profile_fixture or _campaign_profile) and _combat_profile.enabled:
-		_combat_profile.render_sample(get_viewport().get_viewport_rid())
-	var measured_bullets: int = bullets.count if bullets != null else 0
-	if is_instance_valid(_engine5_fixture):
-		measured_bullets = int(_engine5_fixture.get("current_bullets"))
-	if _campaign_profile and _combat_profile.enabled:
-		_campaign_gpu_instance_uploads += _troop_bodies.instance_uploads
-		_campaign_gpu_instance_reuses += _troop_bodies.instance_reuses
-		_combat_profile.visible_units = _campaign_visible
-		_combat_profile.visible_alive = _campaign_visible_alive
-		_combat_profile.visible_drawn = _campaign_drawn
-		_combat_profile.ordered_body_sprites = _troop_bodies.submitted if use_ordered_troop_triangles else 0
-		_combat_profile.ordered_body_batches = _troop_bodies.batches if use_ordered_troop_triangles else 0
-		if _combat_profile.frame(battle.counts.x+battle.counts.y,measured_bullets,battle.counts.x,battle.counts.y,battle.clock):
-			var core_ok := true
-			if _campaign_profile_mode in ENGINE5_STAGE_MODES:
-				var stats: Dictionary = _engine5_fixture.call("statistics")
-				_combat_profile.initial_metadata["independent_core_counts"] = stats
-				core_ok = int(stats.get("completed",0)) > 0
-			_combat_profile.initial_metadata["campaign_shared_corridor_hits"] = battle.cover.shared_corridor_hits
-			_combat_profile.initial_metadata["campaign_shared_query_hits"] = battle.individual.target_grid.shared_query_hits
-			_combat_profile.initial_metadata["campaign_shared_query_misses"] = battle.individual.target_grid.shared_query_misses
-			_combat_profile.initial_metadata["campaign_gpu_instance_uploads"] = _campaign_gpu_instance_uploads
-			_combat_profile.initial_metadata["campaign_gpu_instance_reuses"] = _campaign_gpu_instance_reuses
-			_combat_profile.initial_metadata["campaign_final_clock"] = battle.clock
-			_combat_profile.initial_metadata["campaign_snapshot_builds"] = _campaign_snapshot_builds
-			_combat_profile.initial_metadata["campaign_snapshot_hits"] = _campaign_snapshot_hits
-			_combat_profile.initial_metadata["campaign_pose_hits"] = _campaign_pose_hits
-			_combat_profile.initial_metadata["campaign_player_hp"] = player_hp
-			_combat_profile.initial_metadata["campaign_boss_hp"] = field_boss.hp if field_boss != null else -1
-			_combat_profile.candidate_checks = battle.individual.candidate_checks
-			_combat_profile.query_count = battle.individual.query_count
-			var saved := _combat_profile.report()
-			get_tree().quit(0 if saved and core_ok else 3)
-		return
-	if _profile_fixture and _combat_profile.frame(battle.counts.x+battle.counts.y,measured_bullets,battle.counts.x,battle.counts.y,battle.clock):
-		_combat_profile.candidate_checks = battle.individual.candidate_checks
-		_combat_profile.query_count = battle.individual.query_count
-		_combat_profile.initial_metadata["replenished"] = _war_replenished
-		if is_instance_valid(_engine5_fixture):
-			var core_counts: Dictionary = _engine5_fixture.call("statistics")
-			_combat_profile.initial_metadata["independent_core_counts"] = core_counts
-			_combat_profile.initial_metadata["core_fixture_valid"] = bool(core_counts.get("fixture_valid",false)) and int(core_counts.get("completed",0)) > 0
-			var event_counts = core_counts.get("event_counts",[])
-			if event_counts.size() > 7:
-				_combat_profile.initial_metadata["replenished"] = int(event_counts[7])
-		_combat_profile.initial_metadata["ward_native_counts"] = BulletSimulation.ward_counters()
-		_combat_profile.initial_metadata["squad_melee_batches"] = battle.individual.squad_batches
-		_combat_profile.initial_metadata["squad_melee_queries"] = battle.individual.squad_queries
-		_combat_profile.initial_metadata["approach_batches"] = battle.individual.approach_batches
-		_combat_profile.initial_metadata["squad_motion_batches"] = battle.individual.squad_motion_batches
-		_combat_profile.initial_metadata["squad_motion_queries"] = battle.individual.squad_motion_queries
-		_combat_profile.initial_metadata["local_queries_skipped"] = battle.individual.local_queries_skipped
-		_combat_profile.initial_metadata["retained_counts"] = SkeletonPose.retained_counters()
-		_combat_profile.initial_metadata["native_world_counts"] = battle.native_world.statistics()
-		var skeleton_counts: Dictionary = battle.native_skeletons.statistics()
-		_combat_profile.initial_metadata["skeleton_runtime_counts"] = skeleton_counts
-		_combat_profile.initial_metadata["skeleton_runtime_valid"] = not battle.native_skeletons.enabled or (int(skeleton_counts.get("units",0)) > 0 and int(skeleton_counts.get("mismatches",0)) == 0)
-		if is_instance_valid(_engine2_layer):
-			var canvas_counts: Dictionary = _engine2_layer.statistics()
-			_combat_profile.initial_metadata["persistent_canvas_counts"] = canvas_counts
-			_combat_profile.initial_metadata["persistent_canvas_valid"] = int(canvas_counts.get("submits",0)) > 0 and int(canvas_counts.get("created",0)) > 0 and int(canvas_counts.get("submit_failures",0)) == 0 and int(canvas_counts.get("pose_mismatches",0)) == 0
-		_war_report = _combat_profile.report()
-		if _war_report and not _war_auto.is_empty():
-			_next_war_profile.call_deferred(_war_run_token)
-		elif _war_report and _war_test:
-			# The last report has already captured the benchmark conditions.
-			GameSettings.end_benchmark()
-		if not _war_test:
-			get_tree().quit()
 
 func _physics_process(delta: float) -> void:
-	if _campaign_profile and _campaign_profile_frozen:
-		return
-	# Diagnostic only: measure a static post-warmup battle snapshot.
-	# No simulation results from this mode are valid gameplay comparisons.
-	if _profile_fixture and _engine2_frozen and battle != null and battle.clock >= _engine2_freeze_clock:
-		if _war_mode.begins_with("engine3_") and not _engine3_freeze_started:
-			_engine3_freeze_started = true
-			_combat_profile.restart_measurement()
-			_combat_profile.initial_metadata["freeze_clock"] = battle.clock
-		return
-	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible or _artifact_reward.visible:
+	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible:
 		_exit_zone.reset()
-		return
-	if is_instance_valid(_engine5_fixture) and (_profile_fixture or (_campaign_profile and _campaign_profile_mode in ENGINE5_STAGE_MODES)):
-		var core_started := _combat_profile.stamp()
-		if not _courtyard_core_play or (battle.counts.x > 0 and battle.counts.y > 0):
-			if _war_mode == "engine5_playable" or _courtyard_core_play:
-				_advance_engine5_player(delta)
-			elif _campaign_profile_mode in ["engine5_player","engine5_tactical"]:
-				_engine5_fixture.call("update_player_body",bodies[0],_player_projectile_radius())
-			_engine5_fixture.call("advance_tick")
-			if _campaign_profile:
-				_combat_profile.completed_ticks += 1
-		_combat_profile.record("engine5_core_submit",core_started)
-		_combat_profile.record("physics_total",core_started)
 		return
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_wait_for_attack_release = false
 	var started := Time.get_ticks_usec()
-	var profile_started := _combat_profile.stamp()
 	barriers.advance(delta, not player_shield.active)
 	player_shield.drain(barriers, delta, bodies[0])
 	old_player = bodies[0]
@@ -2537,7 +1691,7 @@ func _physics_process(delta: float) -> void:
 	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
 	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock)
 	combat_fx.record_position(bodies[0])
-	if battle != null and not stress and not _profile_fixture and not _campaign_profile and _advance_stage_exit(delta):
+	if battle != null and not stress and _advance_stage_exit(delta):
 		return
 	if (battle == null or stress) and _attack_held():
 		_fire_player(get_global_mouse_position())
@@ -2569,11 +1723,6 @@ func _physics_process(delta: float) -> void:
 		circles.pop_front()
 	if benchmark and benchmark_start != 0 and started - benchmark_start >= 2000000:
 		worst_tick = maxf(worst_tick, (Time.get_ticks_usec() - started) / 1000.0)
-	if _campaign_profile:
-		_combat_profile.completed_ticks += 1
-	if _campaign_cache_enabled():
-		_build_campaign_snapshot()
-	_combat_profile.record("physics_total",profile_started)
 
 func _placement_bodies() -> PackedVector2Array:
 	if encounter != null:
@@ -2792,10 +1941,7 @@ func _advance_battle(delta: float) -> void:
 			fire_line = spells.point
 		live_boss.advance(delta, bodies[0], front, fire_line, barriers, bullets, battle.collision_positions,
 			battle.rally_count > 0, boss_taunted, battle.cover, battle.field)
-	_replenish_war_units()
-	var ai_started := _combat_profile.stamp()
 	battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
-	_combat_profile.record("battle_ai_total",ai_started)
 	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
 	if live_boss is LORD_DUEL.LordMage:
 		traveler_damage += live_boss.beam_damage + live_boss.pattern_damage
@@ -2803,17 +1949,11 @@ func _advance_battle(delta: float) -> void:
 		traveler_damage += village.advance(bodies[0], delta)
 	if forest_start:
 		_chopping_tree.rotation = forest.tree_sway(battle.clock)
-	var bodies_started := _combat_profile.stamp()
 	battle.collect_bodies(bodies[0], live_boss, _player_projectile_radius())
-	_combat_profile.record("body_collection",bodies_started)
 	battle.apply_charge(live_boss, bodies[0])
 	if stress:
 		_stress_volley()
-	var weapons_started := _combat_profile.stamp()
 	_advance_battle_weapons(delta, not stress and _attack_requested(), get_global_mouse_position(), live_boss, traveler_damage, peaceful)
-	_combat_profile.record("weapons_total",weapons_started)
-	if _profile_fixture:
-		return
 	if not stress:
 		for order in battle.knights:
 			var knight_unit: BattalionBattle.Soldier = order.soldiers[0]
@@ -2831,7 +1971,6 @@ func _advance_battle(delta: float) -> void:
 			map.cleared_at = barriers.clock
 			map.award_soul_boss()
 			bullets.clear()
-			_offer_artifacts("lord_mage")
 		elif battle.counts.y > 0:
 			battle.xp += delta * 0.45
 		elif lord_gate != null and not map.cleared and map.deployment.pending() == 0 and not battle.resurrection_queue.running() and player_hp > 0.0:
@@ -2850,56 +1989,14 @@ func _advance_battle(delta: float) -> void:
 	elif battle.counts.y == 0 or battle.combat_elapsed() + FieldBoss.WARNING_TIME >= BattalionBattle.DURATION:
 		field_boss = FieldBoss.new(BattleStage.MAP_B_BOSS_ENTRY, minf(battle.preparation_time + BattalionBattle.DURATION, barriers.clock + FieldBoss.WARNING_TIME))
 
-func _item_arcane_bonus(aim: Vector2) -> void:
-	if not ItemEffects.has_major(_items,"마력") or barriers.clock < _item_arcane_at:
-		return
-	var axis := ArcaneVolley.axis(bodies[0],aim)
-	var origin := _safe_arcane_origin(bodies[0]+axis*65.0)
-	if not origin.is_finite():
-		origin = bodies[0]
-	bullets.spawn(origin,ArcaneVolley.axis(origin,aim)*1280.0,0,2.0*ItemEffects.weapon_damage(_items),2.1,0,true)
-	_item_arcane_at = barriers.clock+0.8
-
-func _item_death_bursts() -> void:
-	if battle.item_death_events.is_empty():
-		return
-	var points := battle.item_death_events.duplicate()
-	battle.item_death_events.clear()
-	if not ItemEffects.has_major(_items,"파멸"):
-		return
-	# Damage caused by a burst cannot recursively generate more bursts.
-	battle.item_death_pulse = false
-	for point in points:
-		for target in battle.living_targets(1):
-			if target.hp > 0.0 and target.position.distance_squared_to(point) <= 110.0*110.0:
-				target.take_damage(3.0,battle.clock)
-		combat_fx.emit_volley_muzzle(point,Vector2.RIGHT,CombatEffects.now())
-	battle.item_death_pulse = true
-
 func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2, live_boss: FieldBoss, traveler_damage: float, peaceful: bool) -> void:
-	if not peaceful and not stress and _artifacts.has_relic(ArtifactInventory.Relic.GRIMOIRE) and barriers.clock >= _relic_fire_at:
-		var nearest: CombatTarget
-		var distance := INF
-		for enemy in battle.living_targets(1):
-			var d := bodies[0].distance_squared_to(enemy.attack_center())
-			if d < distance:
-				distance = d
-				nearest = enemy
-		if nearest != null:
-			var target := nearest.attack_center()
-			var axis := bodies[0].direction_to(target)
-			var origin := _safe_arcane_origin(bodies[0]+axis*80.0)
-			if not origin.is_finite():
-				origin = bodies[0]
-			bullets.spawn(origin,origin.direction_to(target)*1280.0,0,2.0,2.1,0,true)
-			_relic_fire_at = barriers.clock+0.65
 	var was_preparing := _entry_preparing()
 	var arcane := weapons.selected == BattleWeapons.Weapon.VOLLEY
 	var fire_weapon: bool = attack_requested and not arcane and barriers.clock >= fire_at and barriers.mana[0] >= BattleWeapons.COSTS[weapons.selected]
 	if fire_weapon:
 		_begin_entry_combat()
 		barriers.mana[0] -= BattleWeapons.COSTS[weapons.selected]
-		fire_at = barriers.clock + (weapons.attack_interval()/ItemEffects.weapon_speed(_items))
+		fire_at = barriers.clock + weapons.attack_interval()
 	if arcane and not stress:
 		_advance_arcane_attack(attack_requested, aim)
 	else:
@@ -2914,47 +2011,17 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		boss_guard = live_boss.personal_shield
 		boss_center = live_boss.attack_center()
 		boss_previous = live_boss.previous+live_boss.BODY_OFFSET
-	var bullet_started := _combat_profile.stamp()
 	var hits := bullets.advance(delta, barriers, battle.collision_positions, stress, battle.collision_units, battle.field.grow(180), _view_bounds(), battle.collision_radii, player_shield, old_player, _retarget_arcane_bolts, battle.collision_ids, battle.collision_defensive_contributions,boss_guard,boss_previous,boss_center)
-	_combat_profile.record("bullet_update",bullet_started)
 	if stress:
 		return
 	if not peaceful:
 		battle.army_participation |= bullets.army_participation
 	battle.wards.observe_impacts(bullets.impacts, battle.collision_units, barriers.clock, delta)
-	if _artifacts.has_relic(ArtifactInventory.Relic.MIRROR) and not peaceful and barriers.clock >= _relic_reflect_at:
-		for i in range(0,bullets.impacts.size(),6):
-			var point := Vector2(bullets.impacts[i],bullets.impacts[i+1])
-			var kind := int(bullets.impacts[i+4])
-			var axis := Vector2(bullets.impacts[i+2],bullets.impacts[i+3])
-			if kind != CombatEffects.PLAYER_SHIELD:
-				if not bullets.relic_wall_contacts.has(point):
-					continue
-				var nearest: CombatTarget
-				var distance := INF
-				for enemy in battle.living_targets(1):
-					var d := point.distance_squared_to(enemy.attack_center())
-					if d < distance:
-						distance = d
-						nearest = enemy
-				if nearest == null:
-					continue
-				axis = point.direction_to(nearest.attack_center())
-			bullets.spawn(point+axis*8.0,axis*1000.0,0,3.0,2.0,0,true)
-			_relic_reflect_at = barriers.clock+0.18
-			break
 	var focused := weapons.growth.evolution == BattleGrowth.Card.FOCUSED_BARRAGE
 	for impact in range(0, bullets.impacts.size(), 6):
 		var kind := int(bullets.impacts[impact + 4])
 		if kind == BattleWeapons.PLAYER_BOLT_HIT or kind == BattleWeapons.PLAYER_BOLT_GUARDED:
 			battle.note_player_attack(int(bullets.impacts[impact + 5]), bodies[0])
-			if not peaceful and _items.has(ItemCatalog.Id.PRISM) and barriers.clock >= _item_prism_at and _item_rng.randf() < 0.15:
-				var point := Vector2(bullets.impacts[impact],bullets.impacts[impact+1])
-				var axis := Vector2(bullets.impacts[impact+2],bullets.impacts[impact+3]).normalized()
-				if axis != Vector2.ZERO:
-					# Generic projectile kind cannot trigger this bolt-only proc again.
-					bullets.spawn(point+axis*12.0,axis.rotated(_item_rng.randf_range(-0.25,0.25))*1280.0,0,2.0*ItemEffects.weapon_damage(_items),1.0,0,true)
-					_item_prism_at = barriers.clock+0.08
 		elif kind == BattleSpells.LIGHTNING_IMPACT or kind == CombatEffects.COUNTER:
 			battle.note_player_attack(int(bullets.impacts[impact + 5]), bodies[0])
 	if focused and not bullets.impacts.is_empty():
@@ -2974,7 +2041,6 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		var axis := bodies[0].direction_to(aim)
 		battle.rear_safety.note_player_attack(bodies[0], aim, battle.clock)
 		weapons.strike(bodies[0], axis if axis != Vector2.ZERO else Vector2.RIGHT, battle, barriers, bullets, multiplier)
-		_item_arcane_bonus(aim)
 		counter_feedback.weapon(weapons.selected)
 	for impact in range(first_contact, bullets.impacts.size(), 6):
 		battle.note_player_attack(int(bullets.impacts[impact + 5]), bodies[0])
@@ -3010,7 +2076,6 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		field_boss.take_damage(bullets.damage_by_body[index], battle.clock)
 		var loss := BulletField.player_loss(before - field_boss.hp, bullets.damage_by_body[index], bullets.player_damage_by_body[index])
 		_show_player_hit(field_boss.get_instance_id(), field_boss.position, field_boss.hit_radius, loss)
-	_item_death_bursts()
 	_record_final_beam_finishes()
 
 func _record_final_beam_finishes() -> void:
@@ -3084,24 +2149,7 @@ func _move_player(movement: Vector2, delta: float, bounds: Rect2, precision := f
 		player_velocity.y = 0.0
 	return dash_time
 
-func _advance_engine5_player(delta: float) -> void:
-	old_player = bodies[0]
-	var movement := _move_direction()
-	var field := battle.field.grow(-BODY_RADIUS)
-	bodies[0] = (old_player + movement * 280.0 * delta).clamp(field.position,field.end)
-	if _courtyard_core_play:
-		bodies[0] = battle.cover.outside_ruins(bodies[0],old_player,BODY_RADIUS).clamp(field.position,field.end)
-		_engine5_fixture.call("update_player_body",bodies[0],_player_projectile_radius())
-	player_velocity = (bodies[0] - old_player) / delta
-	var aim := get_global_mouse_position() - bodies[0]
-	var firing := get_window().has_focus() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	player_pose.advance(delta,player_velocity,aim if firing else Vector2.ZERO,false,battle.clock)
-	if firing and battle.clock >= fire_at and _engine5_fixture.call("fire_player",bodies[0],aim):
-		fire_at = battle.clock + 0.15
-
 func _move_direction() -> Vector2:
-	if _campaign_profile and not _courtyard_core_play:
-		return Vector2.ZERO
 	var left := Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)
 	var right := Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)
 	var up := Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)
@@ -3112,8 +2160,6 @@ func _attack_held() -> bool:
 	return barriers.clock >= fire_at and _attack_requested()
 
 func _attack_requested() -> bool:
-	if _campaign_profile:
-		return false
 	return _can_use_abilities() and not _wait_for_attack_release \
 		and get_window().has_focus() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
@@ -3156,7 +2202,7 @@ func _advance_arcane_attack(requested: bool, target: Vector2) -> void:
 	elif volley.beam_rank == 0:
 		volley.cancel_regular()
 	if clock + ArcaneVolley.TIME_EPSILON >= volley.regular_at:
-		fire_at = volley.regular_at + (weapons.attack_interval()/ItemEffects.weapon_speed(_items))
+		fire_at = volley.regular_at + weapons.attack_interval()
 		_fire_player(target)
 
 
@@ -3185,7 +2231,6 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 		portals[i] = resolved if resolved.is_finite() else bodies[0]
 	if not portals.is_empty():
 		_begin_entry_combat()
-		_item_arcane_bonus(target)
 	var volley := weapons.volley
 	var locked: CombatTarget
 	if volley.auto_tracking:
@@ -3246,7 +2291,7 @@ func _launch_arcane_shell(origin: Vector2, target: Vector2, tracked: CombatTarge
 	var clock := barriers.clock
 	var rank := weapons.volley.shell_rank
 	var life := BattleWeapons.volley_lifetime(battle.field, ArcaneShell.SPEED, tracked != null)
-	var power: float = (ArcaneShell.DIRECT[rank] + player_support.attack_bonus(clock))*ItemEffects.weapon_damage(_items)
+	var power: float = ArcaneShell.DIRECT[rank] + player_support.attack_bonus(clock)
 	var kind := ArcaneShell.CHAIN_KIND if weapons.volley.ricochet else ArcaneShell.FIRST_KIND
 	ArcaneShell.spawn(bullets, rank, origin, axis, power, life, kind, clock, tracked, 0, ArcaneShell.SPEED)
 	battle.wards.track_projectile(0, origin, axis * ArcaneShell.SPEED, power, life, clock)
@@ -3260,7 +2305,7 @@ func _launch_arcane_bolt(origin: Vector2, target: Vector2, tracked: CombatTarget
 	var clock := barriers.clock
 	var lifetime := BattleWeapons.volley_lifetime(battle.field, speed, tracked != null)
 	var velocity := direction * speed
-	var power := (BattleWeapons.VOLLEY_BOLT_DAMAGE + player_support.attack_bonus(clock))*ItemEffects.weapon_damage(_items)
+	var power := BattleWeapons.VOLLEY_BOLT_DAMAGE + player_support.attack_bonus(clock)
 	var kind := BattleWeapons.CHAIN_SOURCE_BOLT if weapons.volley.ricochet else BattleWeapons.PLAYER_BOLT
 	if tracked == null:
 		bullets.spawn(origin, velocity, 0, power, lifetime, kind, true)
@@ -3315,49 +2360,45 @@ func _stress_volley() -> void:
 		bullets.spawn(center + offset, Vector2(-1200, 0), 1, 1.0, 1.0)
 	boss_fire_at = barriers.clock + 1.25
 
-func _draw_field(canvas: CanvasItem = null) -> void:
-	if canvas == null:
-		canvas = self
+func _draw_field() -> void:
 	if _village_active:
-		village.draw_ground(canvas)
+		village.draw_ground(self)
 
 		return
 	if forest_start:
-		forest.draw_arrival(canvas, barriers.clock)
+		forest.draw_arrival(self, barriers.clock)
 		return
 	var active_stage := _entry_map()
-	if active_stage != null and active_stage.background_obstacles.draw_floor(canvas):
+	if active_stage != null and active_stage.background_obstacles.draw_floor(self):
 		return
 	if encounter != null or tactics != null:
-		canvas.draw_rect(get_viewport_rect(), Color("#101624"))
+		draw_rect(get_viewport_rect(), Color("#101624"))
 	var field := _wall_bounds()
 	if battle != null:
-		canvas.draw_rect(_view_bounds(), Color("#101624"))
-	canvas.draw_rect(field, Color("#151f30"))
+		draw_rect(_view_bounds(), Color("#101624"))
+	draw_rect(field, Color("#151f30"))
 	var special_room := _gate_campaign and (stage == BattleStage.Stage.MAP_B or _side_room != null)
 	if special_room:
 		var room_kind := CampaignGates.Kind.BOSS if stage == BattleStage.Stage.MAP_B else _route_choice as CampaignGates.Kind
-		PassageView.draw_room_floor(canvas, field, room_kind)
+		PassageView.draw_room_floor(self, field, room_kind)
 	elif battle != null:
 		var center := field.get_center()
 		var lane_offsets := [0.0] if battle.field == BattleStage.MAP_A_FIELD else [-430.0, 0.0, 430.0]
 		for offset: float in lane_offsets:
-			canvas.draw_rect(Rect2(field.position.x + 150.0, center.y + offset - 96.0, field.size.x - 300.0, 192.0), Color("#19283a"))
-		canvas.draw_line(Vector2(center.x, field.position.y + 80.0), Vector2(center.x, field.end.y - 80.0), Color("#364862"), 2.0)
+			draw_rect(Rect2(field.position.x + 150.0, center.y + offset - 96.0, field.size.x - 300.0, 192.0), Color("#19283a"))
+		draw_line(Vector2(center.x, field.position.y + 80.0), Vector2(center.x, field.end.y - 80.0), Color("#364862"), 2.0)
 	if not special_room:
 		for x in range(80, int(field.end.x), 80):
-			canvas.draw_line(Vector2(x, field.position.y), Vector2(x, field.end.y), Color("#1d2a40"))
+			draw_line(Vector2(x, field.position.y), Vector2(x, field.end.y), Color("#1d2a40"))
 		for y in range(160, int(field.end.y), 80):
-			canvas.draw_line(Vector2(field.position.x, y), Vector2(field.end.x, y), Color("#1d2a40"))
-	canvas.draw_rect(field, Color("#314764"), false, 2.0)
+			draw_line(Vector2(field.position.x, y), Vector2(field.end.x, y), Color("#1d2a40"))
+	draw_rect(field, Color("#314764"), false, 2.0)
 	if battle != null and not stress and _gate_campaign and stage == BattleStage.Stage.MAP_A:
 		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE:
-			PassageView.draw_chest(canvas, _font, CampaignGates.CHEST, _chest_opened, bodies[0].distance_squared_to(CampaignGates.CHEST) <= CampaignGates.REACH ** 2)
+			PassageView.draw_chest(self, _font, CampaignGates.CHEST, _chest_opened, bodies[0].distance_squared_to(CampaignGates.CHEST) <= CampaignGates.REACH ** 2)
 
 # Render the exact activation rectangle, under units, without tinting the interior.
-func _draw_entry_boundary(player: Vector2, canvas: CanvasItem = null) -> void:
-	if canvas == null:
-		canvas = self
+func _draw_entry_boundary(player: Vector2) -> void:
 	var map := _entry_map()
 	if map == null or map.cleared or not _playing():
 		return
@@ -3371,9 +2412,9 @@ func _draw_entry_boundary(player: Vector2, canvas: CanvasItem = null) -> void:
 		Vector2(zone.position.x, zone.end.y), zone.position])
 	# Broad faint feathering plus a narrow readable core; no opaque fence or filled rectangle.
 	for width in [28.0, 16.0, 8.0]:
-		canvas.draw_polyline(points, Color(0.48, 0.32, 0.70, opacity * (0.025 if width > 20.0 else 0.045)), width, true)
-	canvas.draw_polyline(points, Color(0.76, 0.63, 0.90, opacity * 0.42), 3.0, true)
-	canvas.draw_polyline(points, Color(0.91, 0.83, 1.0, opacity * 0.74), 1.0, true)
+		draw_polyline(points, Color(0.48, 0.32, 0.70, opacity * (0.025 if width > 20.0 else 0.045)), width, true)
+	draw_polyline(points, Color(0.76, 0.63, 0.90, opacity * 0.42), 3.0, true)
+	draw_polyline(points, Color(0.91, 0.83, 1.0, opacity * 0.74), 1.0, true)
 
 func _draw_navigation_debug(soldier: BattalionBattle.Soldier, center: Vector2) -> void:
 	var travel := soldier.travel
@@ -3454,168 +2495,37 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 	if is_instance_valid(bullets):
 		bullets.set_lord_phase_two(field_boss is LORD_DUEL.LordMage and field_boss.phase==2 and field_boss.hp>0.0)
 
-func _draw_artifact_drop() -> void:
-	if barriers != null and _font != null:
-		_artifact_drop.draw_world(_artifact_visual,_font,old_player.lerp(bodies[0],_render_fraction()),barriers.clock)
-
-func _configure_campaign_paths() -> void:
-	if battle == null:
-		return
-	battle.wards.enabled = false
-	battle.rear_safety.reuse_point_queries = true
-	battle.distribute_plans = true
-	var profile_queries := _campaign_profile and _campaign_profile_mode in ["exact_queries","shared_queries"]
-	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"])
-	battle.campaign_fast_paths = fast_ai
-	battle.campaign_shared_roster = _campaign_profile and _campaign_profile_mode == "shared_roster"
-	if battle.cover != null:
-		battle.cover.use_shared_navigation = fast_ai
-		battle.cover.campaign_fast_geometry = fast_ai
-	# Only the individually verified geometry and ordered live target
-	# traversal are enabled in the normal campaign. Other experiments
-	# require explicit profile modes.
-	if _campaign_profile:
-		battle.individual.use_target_grid = profile_queries
-		battle.individual.target_grid.share_cell_queries = _campaign_profile_mode == "shared_queries"
-		battle.individual.use_role_index = _campaign_profile_mode in ["optimized","ai"]
-		battle.individual.use_local_query_reuse = _campaign_profile_mode in ["optimized","ai"]
-		use_batched_troop_bodies = _campaign_profile_mode in ["batch","roster_batch","gpu_instances"]
-		use_ordered_troop_triangles = use_batched_troop_bodies
-		_troop_bodies.prepare_shared_atlas(use_batched_troop_bodies)
-	_campaign_snapshot_tick = -1
-
-func _campaign_cache_enabled() -> bool:
-	return battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_profile_mode in ["optimized","render","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries"])
-
-func _campaign_pose_cache_enabled() -> bool:
-	return _campaign_profile and _campaign_profile_mode in ["optimized","render","gpu_instances"]
-
-func _build_campaign_snapshot() -> void:
-	var started := _combat_profile.stamp()
-	_campaign_snapshot_battle = battle
-	_campaign_snapshot_tick = Engine.get_physics_frames()
-	_campaign_snapshot_clock = battle.clock
-	_campaign_snapshot_units.clear()
-	_campaign_snapshot_flags.clear()
-	_campaign_snapshot_previous.clear()
-	_campaign_snapshot_current.clear()
-	_campaign_snapshot_aims.clear()
-	_campaign_snapshot_poses.clear()
-	var cache_poses := _campaign_pose_cache_enabled()
-	var now := CombatEffects.now() if cache_poses else 0.0
-	# Preserve giant-first and original squad/member order. No depth sorting
-	# until interpolation, so units crossing scenery boundaries stay exact.
-	for pass_index in 2:
-		for squad in battle.squads:
-			var giant := squad.role == BattalionBattle.Role.GIANT_SKELETON
-			if giant != (pass_index == 0):
-				continue
-			var traveler := squad.role == BattalionBattle.Role.TRAVELER
-			var draw_troops := not traveler and (squad.count > 0 or BattalionBattle.is_skeleton_melee(squad.role))
-			if draw_troops and squad.state == BattalionBattle.State.AIM and squad.player_aim == null:
-				_campaign_snapshot_aims.append(squad)
-			for soldier in squad.soldiers:
-				if soldier.deployment_pending:
-					continue
-				var alive := soldier.hp > 0.0
-				if not alive and (soldier.skeleton == null or not soldier.active or battle.clock-soldier.last_damage_at >= SkeletonInfantry.FALL_TIME):
-					continue
-				var occludes := alive and (soldier.active or soldier.undead or traveler)
-				if not draw_troops and not occludes:
-					continue
-				var heals := draw_troops and squad.role == BattalionBattle.Role.CLERIC and TroopPose.has_heal_beam(soldier,battle.clock)
-				var rises := alive and not soldier.active and soldier.undead
-				var flags := int(draw_troops) | (int(occludes)<<1) | (int(heals)<<2) | (int(giant)<<3) | (int(alive)<<4) | (int(rises)<<5)
-				_campaign_snapshot_units.append(soldier)
-				_campaign_snapshot_flags.append(flags)
-				_campaign_snapshot_previous.append(soldier.previous if alive else soldier.position)
-				_campaign_snapshot_current.append(soldier.position)
-				# These roles' effect-free body transforms depend only on
-				# tick state and translation. Other roles/effects use legacy.
-				if cache_poses and draw_troops and squad.role in [BattalionBattle.Role.SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED] and _troop_bodies.eligible(soldier,battle.clock,now):
-					var packet := TroopPose.capture_plain_body(squad,soldier,Vector2.ZERO,battle.clock,now)
-					if packet.size() == 5:
-						_campaign_snapshot_poses[soldier] = packet
-	_campaign_snapshot_builds += 1
-	_combat_profile.record("campaign_snapshot_build",started)
-
-func _fill_campaign_snapshot(frame: TroopDrawFrame, fraction: float, depths: Array[float], gather_occluders: bool, view: Rect2, giant_view: Rect2) -> void:
-	var new_tick := _campaign_snapshot_tick != Engine.get_physics_frames() and not (_campaign_profile and _campaign_profile_frozen)
-	if _campaign_snapshot_battle != battle or new_tick or _campaign_snapshot_clock != battle.clock:
-		_build_campaign_snapshot()
-	else:
-		_campaign_snapshot_hits += 1
-	for squad in _campaign_snapshot_aims:
-		frame.slices[depths.bsearch(squad.center.y+FOREST.FOOT_OFFSET,false)].aim_squads.append(squad)
-	var visible_risers := 0
-	for index in _campaign_snapshot_units.size():
-		var flags := _campaign_snapshot_flags[index]
-		var point := _campaign_snapshot_previous[index].lerp(_campaign_snapshot_current[index],fraction)
-		if gather_occluders and (flags & 2):
-			frame.occluders.append(point)
-		if not (flags & 1):
-			continue
-		var on_screen := (giant_view if (flags & 8) else view).has_point(point)
-		if not on_screen and not (flags & 4):
-			continue
-		var unit := _campaign_snapshot_units[index]
-		var layer := frame.slices[depths.bsearch(point.y+FOREST.FOOT_OFFSET,false)]
-		if flags & 4:
-			layer.healers.append(unit)
-			layer.healer_points.append(point)
-		if on_screen:
-			if _campaign_profile:
-				_campaign_visible += 1
-				if flags & 16:
-					_campaign_visible_alive += 1
-			layer.soldiers.append(unit)
-			layer.points.append(point)
-			if flags & 32:
-				var progress := clampf(1.0-(unit.rise_until-battle.clock)/SkeletonInfantry.RISE_TIME,0.0,1.0)
-				layer.rise_markers.append(Vector3(point.x,point.y,progress))
-				visible_risers += 1
-	if visible_risers > 0:
-		for layer in frame.slices:
-			layer.visible_risers = visible_risers
-
 func _draw() -> void:
-	var draw_started := _combat_profile.stamp()
-	if _campaign_profile:
-		_campaign_visible = 0
-		_campaign_visible_alive = 0
-		_campaign_drawn = 0
-	_troop_bodies.use_ordered_triangles = use_ordered_troop_triangles
-	_troop_bodies.use_retained_instances = _campaign_profile and _campaign_profile_mode == "gpu_instances"
-	_troop_bodies.use_atlas_shader = _troop_bodies.use_retained_instances or (use_batched_troop_bodies and not use_ordered_troop_triangles and (not _profile_fixture or _war_mode != "mesh"))
-	_troop_bodies.prepare_material(self)
-	_troop_bodies.begin_frame()
-	_troop_health.begin_frame()
-	TroopPose.retained_skeleton_pose = use_retained_troop_packets
-	TroopPose.retained_skeleton_mesh = use_retained_troop_mesh
-	var split_draw: bool = is_instance_valid(_engine2_layer) and _engine2_layer._prepared
-	if not split_draw:
-		spells.resurrection_fx.begin_draw()
-	var fraction: float = _engine2_layer.fraction if split_draw else _render_fraction()
-	if _troop_bodies.use_retained_instances:
-		_troop_bodies.set_interpolation_fraction(fraction)
-	var player: Vector2 = _engine2_layer.player if split_draw else old_player.lerp(bodies[0], fraction)
-	if not split_draw:
-		_draw_world_background(self,player)
+	spells.resurrection_fx.begin_draw()
+	var fraction := _render_fraction()
+	var player := old_player.lerp(bodies[0], fraction)
+	_draw_field()
+	_draw_stage_exit_zones()
+	_draw_entry_boundary(player)
+	var deployment_map := _entry_map()
+	if deployment_map != null:
+		deployment_map.deployment.draw(self, battle.clock, _view_bounds())
+	for wall in barriers.walls:
+		if wall.terrain and not forest_start and not _village_active:
+			_draw_wall(wall)
 	var boss := old_boss.lerp(bodies[1], fraction)
+	player_shield.draw(self, player, CombatEffects.now())
 	if tactics != null:
 		TacticalView.draw_world(self, tactics, player, barriers.clock, _font)
 	elif encounter != null:
 		_draw_encounter()
 	elif battle != null:
+		_draw_graves()
 		var soldier := _inspected_target as BattalionBattle.Soldier
-		if not split_draw:
-			_draw_battle_underlay(self,fraction)
-			if forest_start:
-				_draw_forest_actors(fraction, player)
-			elif _village_active:
-				_draw_village_actors(fraction, player)
-			elif not _engine2_no_troops:
-				_draw_battalions(fraction, player)
+		if soldier != null:
+			var center := soldier.previous.lerp(soldier.position, fraction)
+			TroopRangeView.draw(self, battle.squads[soldier.squad_index], soldier, center)
+		if forest_start:
+			_draw_forest_actors(fraction, player)
+		elif _village_active:
+			_draw_village_actors(fraction, player)
+		else:
+			_draw_battalions(fraction, player)
 		_draw_field_counter()
 		_draw_field_objectives(fraction)
 		if show_battle_debug and soldier != null:
@@ -3679,107 +2589,6 @@ func _draw() -> void:
 	var active_stage := _entry_map()
 	if active_stage != null:
 		active_stage.background_obstacles.draw_foreground(self, _view_bounds(), show_battle_debug)
-	_combat_profile.record("world_draw_cpu",draw_started)
-
-
-func _draw_world_background(canvas: CanvasItem, player: Vector2, draw_floor := true) -> void:
-	if draw_floor:
-		_draw_field(canvas)
-	_draw_stage_exit_zones(canvas)
-	_draw_entry_boundary(player,canvas)
-	var deployment_map := _entry_map()
-	if deployment_map != null:
-		deployment_map.deployment.draw(canvas,battle.clock,_view_bounds())
-	for wall in barriers.walls:
-		if wall.terrain and not forest_start and not _village_active:
-			_draw_wall(wall,canvas)
-	player_shield.draw(canvas,player,CombatEffects.now())
-
-func _draw_battle_underlay(canvas: CanvasItem, fraction: float) -> void:
-	_draw_graves(canvas)
-	var soldier := _inspected_target as BattalionBattle.Soldier
-	if soldier != null:
-		var center := soldier.previous.lerp(soldier.position,fraction)
-		TroopRangeView.draw(canvas,battle.squads[soldier.squad_index],soldier,center,battle.wards.enabled)
-
-func _draw_engine2_background(canvas: CanvasItem, fraction: float, player: Vector2) -> void:
-	_draw_world_background(canvas,player,false)
-	_draw_battle_underlay(canvas,fraction)
-
-func _draw_engine2_troop_base(canvas: CanvasItem, layer: TroopDrawSlice, player: Vector2) -> void:
-	for squad in layer.aim_squads:
-		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
-		canvas.draw_dashed_line(squad.center,squad.aiming_at,Color(color,0.35),2.0,12.0)
-	if use_batched_troop_rings:
-		_troop_rings.draw(canvas,0,layer.soldiers,layer.points)
-	if not layer.rise_markers.is_empty():
-		spells.resurrection_fx.draw_rise_layer(canvas,layer.rise_markers,layer.visible_risers,player)
-
-func _draw_engine2_member(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, player: Vector2, now: float) -> void:
-	var squad := battle.squads[soldier.squad_index]
-	var giant := squad.role == BattalionBattle.Role.GIANT_SKELETON
-	var protected := squad.team == 0 and soldier.hp > 0.0 and (soldier.active or not soldier.undead) and player_shield.protects(player,point)
-	if soldier.hp <= 0.0:
-		var age := battle.clock-soldier.last_damage_at
-		if giant:
-			GiantSkeletonPose.draw_death(canvas,soldier,age)
-		else:
-			SkeletonPose.draw_death(canvas,soldier,age)
-		return
-	if not soldier.active and soldier.undead:
-		if giant:
-			GiantSkeletonPose.draw_rise(canvas,soldier,point,battle.clock,false)
-		elif soldier.skeleton != null:
-			SkeletonPose.draw_rise(canvas,soldier,point,battle.clock,false)
-		else:
-			var progress := clampf(1.0-(soldier.rise_until-battle.clock)/SkeletonInfantry.RISE_TIME,0.0,1.0)
-			TroopPose.draw_undead_rise(canvas,squad.role,point,squad.facing,progress,false)
-		return
-	if protected:
-		PlayerShield.draw_protected(canvas,point)
-	if soldier.victory_healed_at > battle.clock-ResurrectionFx.RECOVERY_DURATION:
-		var foot := point+Vector2(0,GiantSkeletonPose.FOOT_OFFSET if giant else 10.0)
-		ResurrectionFx.draw_recovery(canvas,foot,soldier.hit_radius,battle.clock-soldier.victory_healed_at)
-	var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
-	TroopPose.body_batch = null
-	TroopPose.draw(canvas,squad,soldier,point,color,battle.clock,now,true,not use_batched_troop_rings)
-	if soldier.slowed_until > battle.clock:
-		_draw_slow_mark(point,soldier,battle.clock,canvas)
-
-func _draw_unified_pre(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, player: Vector2, now: float) -> void:
-	var squad := battle.squads[soldier.squad_index]
-	if squad.team == 0 and player_shield.protects(player,point):
-		PlayerShield.draw_protected(canvas,point)
-	if soldier.victory_healed_at > battle.clock-ResurrectionFx.RECOVERY_DURATION:
-		ResurrectionFx.draw_recovery(canvas,point+Vector2(0,10),soldier.hit_radius,battle.clock-soldier.victory_healed_at)
-	TroopPose.draw_unified_pre(canvas,squad,soldier,point,battle.clock,now,not use_batched_troop_rings)
-
-func _draw_unified_post(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, now: float) -> void:
-	var squad := battle.squads[soldier.squad_index]
-	TroopPose.body_batch = null
-	TroopPose.draw_unified_post(canvas,squad,soldier,point,battle.clock,now)
-	if soldier.slowed_until > battle.clock:
-		_draw_slow_mark(point,soldier,battle.clock,canvas)
-
-func _draw_engine2_troop_overlay(canvas: CanvasItem, layer: TroopDrawSlice, fraction: float, now: float, health_indices: Array[int], warnings: Array[BattalionBattle.Soldier]) -> void:
-	var heal_view := _view_bounds() if not layer.healers.is_empty() else Rect2()
-	for index in layer.healers.size():
-		var healer := layer.healers[index]
-		TroopPose.draw_heal(canvas,battle.squads[healer.squad_index],healer,layer.healer_points[index],fraction,battle.clock,now,true,heal_view)
-	for index in health_indices:
-		var soldier := layer.soldiers[index]
-		var knight := soldier.field_role == BattalionBattle.Role.KNIGHT
-		var giant := soldier.field_role == BattalionBattle.Role.GIANT_SKELETON
-		var offset := GiantSkeletonPose.HEALTH_OFFSET if giant else Vector2(0,38.0 if knight else 19.0)
-		var size := GiantSkeletonPose.HEALTH_SIZE if giant else (Vector2(40,4) if knight else Vector2(23,3.5))
-		var ink := BattalionBattle.ALLY_COLOR if soldier.team == 0 else BattalionBattle.ENEMY_COLOR
-		CombatHealthView.draw(canvas,soldier,layer.points[index]+offset,size,ink,battle.clock)
-	if not warnings.is_empty():
-		warnings.sort_custom(_warning_is_sooner)
-		var visible_limit := 2 if field_boss != null and field_boss.aiming else 4
-		for index in mini(warnings.size(),visible_limit):
-			var soldier := warnings[index]
-			canvas.draw_dashed_line(soldier.lead_origin,soldier.lead_aim,Color("#ffd097c8"),2.0,12.0)
 
 func _draw_support_casts() -> void:
 	for skill in support_cast_at.size():
@@ -3829,9 +2638,7 @@ func _draw_encounter() -> void:
 		draw_arc(point, 30, 0, TAU, 36, Color("#e7bfff"), 4.0, true)
 		draw_arc(point, 21, clock * 2.0, clock * 2.0 + TAU * 0.75, 28, Color.WHITE, 2.0, true)
 		draw_string(_font, point + Vector2(-45, -40), "LMB COUNTER", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#e7bfff"))
-func _draw_wall(wall: BarrierSystem.Wall, canvas: CanvasItem = null) -> void:
-	if canvas == null:
-		canvas = self
+func _draw_wall(wall: BarrierSystem.Wall) -> void:
 	if wall.hp <= 0.0:
 		return
 	var points := wall.points
@@ -3839,41 +2646,41 @@ func _draw_wall(wall: BarrierSystem.Wall, canvas: CanvasItem = null) -> void:
 		var a := points[0]
 		var b := points[1]
 		if battle != null and not stress and not battle.cover.ruins.is_empty() and wall == battle.cover.ruins[0]:
-			_draw_stone_wall(a, b,canvas)
+			_draw_stone_wall(a, b)
 			return
-		canvas.draw_line(a, b, Color("#090f19"), 15.0, true)
-		canvas.draw_line(a, b, Color("#53677b"), 8.0, true)
+		draw_line(a, b, Color("#090f19"), 15.0, true)
+		draw_line(a, b, Color("#53677b"), 8.0, true)
 		var side := a.direction_to(b).orthogonal() * 3.0
-		canvas.draw_line(a + side, b + side, Color("#adbdc9"), 2.0, true)
+		draw_line(a + side, b + side, Color("#adbdc9"), 2.0, true)
 		for t in [0.25, 0.68]:
 			var split: Vector2 = a.lerp(b, t)
-			canvas.draw_line(split - side, split + side + a.direction_to(b) * 2.5, Color("#28394a"), 2.0, true)
+			draw_line(split - side, split + side + a.direction_to(b) * 2.5, Color("#28394a"), 2.0, true)
 		return
 	var fade := clampf((wall.expires_at - barriers.clock) / 0.2, 0.0, 1.0)
 	var color := BarrierCastFx.ward_ink(wall.team) if wall.squad_ward else (ENEMY_COLOR if wall.team == 1 else (COVER_COLOR if points.size() > 2 else PLAYER_COLOR))
 	var age := barriers.clock - wall.deploy_at
 	if age < 0.0:
 		if wall.cast_origin.is_finite():
-			BarrierCastFx.draw_seed(canvas, wall.cast_origin, wall.midpoint(), 1.0 + age / BarrierSystem.DEPLOY_DELAY, color)
+			BarrierCastFx.draw_seed(self, wall.cast_origin, wall.midpoint(), 1.0 + age / BarrierSystem.DEPLOY_DELAY, color)
 		elif points.size() == 2:
-			canvas.draw_dashed_line(points[0], points[1], color, 5.0, 9.0)
+			draw_dashed_line(points[0], points[1], color, 5.0, 9.0)
 		else:
 			for i in range(1, points.size(), 2):
-				canvas.draw_line(points[i - 1], points[i], color, 5.0, true)
+				draw_line(points[i - 1], points[i], color, 5.0, true)
 		return
 	if wall.ward_anchor != null:
-		BarrierCastFx.draw_ward(canvas, wall, barriers.clock, color)
+		BarrierCastFx.draw_ward(self, wall, barriers.clock, color)
 	elif wall.squad_ward:
 		var flash := 1.0 - clampf(age / 0.20, 0.0, 1.0)
-		canvas.draw_polyline(points, Color(color, (0.19 + flash * 0.23) * fade), 16.0, true)
-		canvas.draw_polyline(points, Color(color, fade), 6.0, true)
-		canvas.draw_polyline(points, Color(Color.WHITE, fade * (0.65 + flash * 0.35)), 2.0, true)
+		draw_polyline(points, Color(color, (0.19 + flash * 0.23) * fade), 16.0, true)
+		draw_polyline(points, Color(color, fade), 6.0, true)
+		draw_polyline(points, Color(Color.WHITE, fade * (0.65 + flash * 0.35)), 2.0, true)
 		for knot in points:
-			canvas.draw_circle(knot, 3.0, Color(color, fade), true, -1.0, true)
+			draw_circle(knot, 3.0, Color(color, fade), true, -1.0, true)
 	else:
 		_draw_player_wall_surface(wall, color, fade)
 	if wall.ward_anchor == null and wall.cast_origin.is_finite() and age < BarrierCastFx.ARRIVAL_TIME:
-		BarrierCastFx.draw_arrival(canvas, wall, age, color)
+		BarrierCastFx.draw_arrival(self, wall, age, color)
 
 func _draw_player_wall_surface(wall: BarrierSystem.Wall, color: Color, fade: float) -> void:
 	var points := wall.points
@@ -3890,24 +2697,22 @@ func _draw_player_wall_surface(wall: BarrierSystem.Wall, color: Color, fade: flo
 	if lit.size() > 1:
 		draw_polyline(lit, Color(color, fade), 8.0, true)
 
-func _draw_stone_wall(a: Vector2, b: Vector2, canvas: CanvasItem = null) -> void:
-	if canvas == null:
-		canvas = self
+func _draw_stone_wall(a: Vector2, b: Vector2) -> void:
 	var axis := a.direction_to(b)
 	var side := axis.orthogonal()
 	if side.x < 0.0:
 		side = -side
-	canvas.draw_line(a + side * 2.0, b + side * 2.0, Color("#0c1119"), 15.0, true)
-	canvas.draw_line(a + side * 2.5, b + side * 2.5, Color("#505154"), 10.0, true)
+	draw_line(a + side * 2.0, b + side * 2.0, Color("#0c1119"), 15.0, true)
+	draw_line(a + side * 2.5, b + side * 2.5, Color("#505154"), 10.0, true)
 	var stones := PackedFloat32Array([0.0, 0.19, 0.34, 0.56, 0.70, 0.86, 1.0])
 	for i in stones.size() - 1:
 		var start := a.lerp(b, stones[i]) + axis * 0.6
 		var end := a.lerp(b, stones[i + 1]) - axis * 0.6
 		var cap := Color("#a8a08f").darkened(float(i % 3) * 0.075)
-		canvas.draw_colored_polygon(PackedVector2Array([start - side * 4.0, end - side * 4.0,
+		draw_colored_polygon(PackedVector2Array([start - side * 4.0, end - side * 4.0,
 			end + side * 3.0, start + side * 3.0]), cap)
-		canvas.draw_line(start - side * 3.8, end - side * 3.8, cap.lightened(0.16), 1.1, true)
-		canvas.draw_line(start + side * 3.0, end + side * 3.0, Color("#62605a"), 1.2, true)
+		draw_line(start - side * 3.8, end - side * 3.8, cap.lightened(0.16), 1.1, true)
+		draw_line(start + side * 3.0, end + side * 3.0, Color("#62605a"), 1.2, true)
 
 func _draw_wall_breaks(view: Rect2) -> void:
 	var now := CombatEffects.now()
@@ -3953,9 +2758,7 @@ func _draw_wall_breaks(view: Rect2) -> void:
 			if flight > 0.0:
 				draw_circle(center + shard, 2.0 * alpha, Color(Color.WHITE, alpha), true, -1.0, true)
 
-func _draw_graves(canvas: CanvasItem = null) -> void:
-	if canvas == null:
-		canvas = self
+func _draw_graves() -> void:
 	if stress or battle.resurrection_sealed:
 		return
 	var view := _view_bounds().grow(30.0)
@@ -3964,12 +2767,10 @@ func _draw_graves(canvas: CanvasItem = null) -> void:
 			continue
 		for soldier in squad.soldiers:
 			if view.has_point(soldier.position) and battle.has_grave(soldier):
-				SkeletonPose.draw_grave(canvas, soldier.position, false)
+				SkeletonPose.draw_grave(self, soldier.position, false)
 
 func _draw_village_actors(fraction: float, player: Vector2) -> void:
-	var engine5 := _campaign_profile and _campaign_profile_mode in ENGINE5_STAGE_MODES
-	if not engine5:
-		village.draw_graves(self)
+	village.draw_graves(self)
 	var view := _view_bounds().grow(30.0)
 	var lord_gate := village as LordGate
 	var depths: Array[float] = []
@@ -3977,14 +2778,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 		var depth: float = item[0].y
 		if depths.is_empty() or depth > depths.back():
 			depths.append(depth)
-	var frame: TroopDrawFrame
-	if engine5:
-		frame = TroopDrawFrame.new()
-		frame.occluders.append(player)
-		for i in depths.size()+1:
-			frame.slices.append(TroopDrawSlice.new())
-	else:
-		frame = _collect_troop_draw_slices(fraction, depths, player)
+	var frame := _collect_troop_draw_slices(fraction, depths, player)
 	var slice_index := 0
 	var back := -INF
 	for item in village.scenery:
@@ -4074,23 +2868,6 @@ func _draw_forest_prop(sprite: Sprite2D, actors: PackedVector2Array, depth: floa
 const TroopRingBatch = preload("res://ui/combat/troop_ring_batch.gd")
 var _troop_rings := TroopRingBatch.new()
 var use_batched_troop_rings := true
-var _troop_health_indices: Array[int] = []
-var _troop_warning_lines: Array[BattalionBattle.Soldier] = []
-var use_batched_troop_bodies := false
-var use_retained_troop_packets := false
-var use_retained_troop_mesh := false
-var _retained_troop_frame: TroopDrawFrame
-var _engine2_layer
-var _engine5_fixture: Node2D
-var _engine2_frame_only := false
-var _engine2_no_troops := false
-var _engine2_frozen := false
-var _engine2_freeze_clock := 2.0
-var _engine3_freeze_started := false
-var _profile_size := Vector2i(1920,1080)
-var use_ordered_troop_triangles := false
-var _troop_bodies := preload("res://ui/combat/troop_body_batch.gd").new()
-var _troop_health := preload("res://ui/combat/troop_health_batch.gd").new()
 
 class TroopDrawSlice:
 	var soldiers: Array[BattalionBattle.Soldier] = []
@@ -4110,42 +2887,15 @@ func _draw_battalions(fraction: float, player: Vector2) -> void:
 	_draw_troop_slice(frame.slices[0], fraction, player, 0)
 
 func _collect_troop_draw_slices(fraction: float, depths: Array[float], player := Vector2.INF) -> TroopDrawFrame:
-	var started := _combat_profile.stamp()
-	var frame: TroopDrawFrame
-	_campaign_snapshot_active = _campaign_cache_enabled()
-	var reuse_frame := use_retained_troop_packets or is_instance_valid(_engine2_layer) or _campaign_snapshot_active
-	if reuse_frame:
-		if _retained_troop_frame == null:
-			_retained_troop_frame = TroopDrawFrame.new()
-		frame = _retained_troop_frame
-		frame.occluders.clear()
-	else:
-		frame = TroopDrawFrame.new()
+	var frame := TroopDrawFrame.new()
 	var gather_occluders := player.is_finite()
 	var visible_risers := 0
 	if gather_occluders:
 		frame.occluders.append(player)
-	if reuse_frame:
-		while frame.slices.size() < depths.size()+1:
-			frame.slices.append(TroopDrawSlice.new())
-		frame.slices.resize(depths.size()+1)
-		for slice in frame.slices:
-			slice.soldiers.clear()
-			slice.points.clear()
-			slice.aim_squads.clear()
-			slice.healers.clear()
-			slice.healer_points.clear()
-			slice.rise_markers.clear()
-			slice.visible_risers = 0
-	else:
-		for index in depths.size() + 1:
-			frame.slices.append(TroopDrawSlice.new())
+	for index in depths.size() + 1:
+		frame.slices.append(TroopDrawSlice.new())
 	var view := _view_bounds().grow(30.0)
 	var giant_view := view.grow(GiantSkeletonPose.CULL_MARGIN)
-	if _campaign_snapshot_active:
-		_fill_campaign_snapshot(frame,fraction,depths,gather_occluders,view,giant_view)
-		_combat_profile.record("troop_culling_cpu",started)
-		return frame
 	var giants: Array[BattalionBattle.Squad] = []
 	for squad in battle.squads:
 		if squad.role == BattalionBattle.Role.GIANT_SKELETON:
@@ -4188,10 +2938,6 @@ func _collect_troop_draw_slices(fraction: float, depths: Array[float], player :=
 				layer.healers.append(soldier)
 				layer.healer_points.append(point)
 			if on_screen:
-				if _campaign_profile:
-					_campaign_visible += 1
-					if soldier.hp > 0.0:
-						_campaign_visible_alive += 1
 				layer.soldiers.append(soldier)
 				layer.points.append(point)
 				if soldier.hp > 0.0 and not soldier.active and soldier.undead:
@@ -4201,25 +2947,16 @@ func _collect_troop_draw_slices(fraction: float, depths: Array[float], player :=
 	if visible_risers > 0:
 		for layer in frame.slices:
 			layer.visible_risers = visible_risers
-	_combat_profile.record("troop_culling_cpu",started)
 	return frame
 
 func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, depth_index: int) -> void:
-	if _campaign_profile_hidden:
-		return
-	if _campaign_profile:
-		_campaign_drawn += layer.soldiers.size()
-	var started := _combat_profile.stamp()
 	var now := CombatEffects.now()
-	var health_indices := _troop_health_indices
-	var warning_lines := _troop_warning_lines
-	health_indices.clear()
-	warning_lines.clear()
+	var health_indices: Array[int] = []
+	var warning_lines: Array[BattalionBattle.Soldier] = []
 	for squad in layer.aim_squads:
 		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
 		draw_dashed_line(squad.center, squad.aiming_at, Color(color, 0.35), 2.0, 12.0)
 	var batch_rings := not stress and use_batched_troop_rings
-	var cached_poses := _campaign_snapshot_active and batch_rings and not _campaign_snapshot_poses.is_empty()
 	if batch_rings:
 		_troop_rings.draw(self, depth_index, layer.soldiers, layer.points)
 	if not layer.rise_markers.is_empty():
@@ -4229,15 +2966,6 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 		var point := layer.points[index]
 		var squad := battle.squads[soldier.squad_index]
 		var giant := squad.role == BattalionBattle.Role.GIANT_SKELETON
-		var protected := squad.team == 0 and soldier.hp > 0.0 and (soldier.active or not soldier.undead) and player_shield.protects(player,point)
-		var plain := use_batched_troop_bodies and batch_rings and _troop_bodies.eligible(soldier,battle.clock,now) \
-			and not protected \
-			and soldier.victory_healed_at <= battle.clock-ResurrectionFx.RECOVERY_DURATION \
-			and squad.role in [BattalionBattle.Role.SKELETON,BattalionBattle.Role.GIANT_SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC,BattalionBattle.Role.KNIGHT,BattalionBattle.Role.SENTRY]
-		if use_ordered_troop_triangles:
-			plain = plain and squad.role in [BattalionBattle.Role.SKELETON,BattalionBattle.Role.GIANT_SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED]
-		if not plain and use_batched_troop_bodies:
-			_troop_bodies.flush(self)
 		if soldier.hp <= 0.0:
 			var age := battle.clock - soldier.last_damage_at
 			if giant:
@@ -4254,35 +2982,19 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 				var progress := clampf(1.0 - (soldier.rise_until - battle.clock) / SkeletonInfantry.RISE_TIME, 0.0, 1.0)
 				TroopPose.draw_undead_rise(self, squad.role, point, squad.facing, progress, false)
 			continue
-		if protected:
+		if squad.team == 0 and player_shield.protects(player, point):
 			PlayerShield.draw_protected(self, point)
 		if soldier.victory_healed_at > battle.clock - ResurrectionFx.RECOVERY_DURATION:
 			var foot := point + Vector2(0, GiantSkeletonPose.FOOT_OFFSET if giant else 10.0)
 			ResurrectionFx.draw_recovery(self, foot, soldier.hit_radius, battle.clock - soldier.victory_healed_at)
 		var color := BattalionBattle.ALLY_COLOR if squad.team == 0 else BattalionBattle.ENEMY_COLOR
-		if cached_poses and _campaign_snapshot_poses.has(soldier) and (plain or _troop_bodies.eligible(soldier,battle.clock,now)):
-			var packet: Array = _campaign_snapshot_poses[soldier]
-			var pose: Transform2D = packet[3]
-			var tick_origin := pose.origin + soldier.previous
-			pose.origin += point
-			if plain and _troop_bodies.use_retained_instances:
-				_troop_bodies.add_sprite(self,packet[0],packet[1],packet[2],pose,packet[4],false,tick_origin,soldier.position-soldier.previous)
-			else:
-				draw_set_transform_matrix(pose)
-				draw_texture_rect_region(packet[0],packet[1],packet[2],packet[4])
-				draw_set_transform_matrix(Transform2D.IDENTITY)
-			_campaign_pose_hits += 1
-		else:
-			TroopPose.body_batch = _troop_bodies if plain else null
-			TroopPose.draw(self, squad, soldier, point, color, battle.clock, now, not stress, not batch_rings)
-			TroopPose.body_batch = null
+		TroopPose.draw(self, squad, soldier, point, color, battle.clock, now, not stress, not batch_rings)
 		if soldier.slowed_until > battle.clock:
 			_draw_slow_mark(point, soldier, battle.clock)
 		if soldier.lead_aim != Vector2.INF and (soldier.mobile_warning != null or battle.clock <= soldier.aim_lock_until):
 			warning_lines.append(soldier)
 		if not stress and CombatHealthView.is_visible(soldier, battle.clock):
 			health_indices.append(index)
-	_troop_bodies.flush(self)
 	var heal_view := _view_bounds() if not layer.healers.is_empty() else Rect2()
 	for index in layer.healers.size():
 		var healer := layer.healers[index]
@@ -4295,19 +3007,13 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 		var offset := GiantSkeletonPose.HEALTH_OFFSET if giant else Vector2(0, 38.0 if knight else 19.0)
 		var size := GiantSkeletonPose.HEALTH_SIZE if giant else (Vector2(40, 4) if knight else Vector2(23, 3.5))
 		var ink := BattalionBattle.ALLY_COLOR if soldier.team == 0 else BattalionBattle.ENEMY_COLOR
-		if (use_batched_troop_bodies and not use_ordered_troop_triangles) or (_profile_fixture and _war_mode == "health_only") or (_campaign_profile and _campaign_profile_mode in ["batch","roster_batch","gpu_instances"]):
-			_troop_health.add(self,soldier,layer.points[index]+offset,size,ink,battle.clock)
-		else:
-			CombatHealthView.draw(self, soldier, layer.points[index] + offset, size, ink, battle.clock)
-	_troop_health.flush(self)
+		CombatHealthView.draw(self, soldier, layer.points[index] + offset, size, ink, battle.clock)
 	if not warning_lines.is_empty():
 		warning_lines.sort_custom(_warning_is_sooner)
 		var visible_limit := 2 if field_boss != null and field_boss.aiming else 4
 		for index in mini(warning_lines.size(), visible_limit):
 			var soldier := warning_lines[index]
 			draw_dashed_line(soldier.lead_origin, soldier.lead_aim, Color("#ffd097c8"), 2.0, 12.0)
-	_combat_profile.record("troop_draw_slice_cpu",started)
-
 
 func _draw_field_counter() -> void:
 	if barriers.clock < field_counter_until:
@@ -4358,11 +3064,9 @@ func _draw_field_objectives(fraction: float) -> void:
 		_draw_slow_mark(point, field_boss, battle.clock)
 	CombatHealthView.draw(self, field_boss, point + Vector2(0, 44), Vector2(54, 4), BattalionBattle.ENEMY_COLOR, battle.clock)
 
-func _draw_slow_mark(point: Vector2, target: CombatTarget, clock: float, canvas: CanvasItem = null) -> void:
-	if canvas == null:
-		canvas = self
+func _draw_slow_mark(point: Vector2, target: CombatTarget, clock: float) -> void:
 	var fade := minf(1.0, (target.slowed_until - clock) / 0.12)
-	canvas.draw_arc(point, target.hit_radius + 4.0, PI * 0.16, PI * 0.84, 15, Color("#a8dcff", fade * 0.9), 2.0, true)
+	draw_arc(point, target.hit_radius + 4.0, PI * 0.16, PI * 0.84, 15, Color("#a8dcff", fade * 0.9), 2.0, true)
 
 func _draw_boss_attack() -> void:
 	if not field_boss.aiming and not field_boss.dashing:
@@ -4424,21 +3128,6 @@ func _draw_lord_arena_margins() -> void:
 			hud.draw_rect(margin,ink)
 
 func _draw_hud() -> void:
-	if _courtyard_core_play:
-		hud.draw_rect(Rect2(0,0,get_viewport_rect().size.x,90),Color("#101624ee"))
-		var result := "교전 중"
-		if player_hp <= 0.0:
-			result = "패배"
-		elif battle.counts.y == 0:
-			result = "승리" if battle.counts.x > 0 else "무승부"
-		elif battle.counts.x == 0:
-			result = "패배"
-		hud.draw_string(_font,Vector2(24,34),"Engine 5 성 안뜰 실험  |  아군 %d · 적군 %d  |  HP %d  |  %s  |  %d FPS" % [battle.counts.x,battle.counts.y,player_hp,result,Engine.get_frames_per_second()],HORIZONTAL_ALIGNMENT_LEFT,-1,24,Color.WHITE)
-		hud.draw_string(_font,Vector2(24,67),"WASD / 방향키 이동  ·  좌클릭 발사  ·  R 재시작  ·  Esc 종료",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color.WHITE)
-		return
-	if _war_test:
-		_draw_war_test_hud()
-		return
 	_draw_lord_arena_margins()
 	if tactics != null:
 		_draw_tactical_hud()
@@ -4458,34 +3147,14 @@ func _draw_hud() -> void:
 		status = "VICTORY / R to restart" if player_hp > 0.0 else "DEFEAT / R to restart"
 	hud.draw_string(_font, Vector2(48, 83), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#a3bdd8"))
 	_draw_meter(Vector2(490, 38), "PLAYER", player_hp, player_target.max_hp, PLAYER_COLOR)
-	_draw_meter(Vector2(720, 38), "FOCUS", barriers.mana[0], barriers.item_max_mana, Color("#a897ff"))
+	_draw_meter(Vector2(720, 38), "FOCUS", barriers.mana[0], BarrierSystem.MAX_MANA, Color("#a897ff"))
 	if battle != null:
 		hud.draw_string(_font, Vector2(950, 38), "ALLIES %d    ENEMIES %d" % [battle.counts.x, battle.counts.y], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 	else:
 		_draw_meter(Vector2(950, 38), "OPPONENT", boss_hp, DUEL_OPPONENT_HP, ENEMY_COLOR)
-	if benchmark or bool(GameSettings.values.get("show_fps",false)):
-		hud.draw_string(_font, Vector2(1450, 48), "%d FPS    %d bullets" % [Engine.get_frames_per_second(), bullets.count], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
+	hud.draw_string(_font, Vector2(1450, 48), "%d FPS    %d bullets" % [Engine.get_frames_per_second(), bullets.count], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
 	var help := "WASD / Arrows   Move     LMB   Fire     RMB   Drag wall     R   Reset     F1   Duel     F2   Stress     F3   Battle     F4   Siege     F6   Tactics"
 	hud.draw_string(_font, Vector2(48, 111), help, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#a3bdd8"))
-
-func _draw_war_test_hud() -> void:
-	var width := get_viewport_rect().size.x
-	hud.draw_rect(Rect2(0,0,width,112),Color("#101624ed"))
-	if _war_mode == "engine5_playable":
-		hud.draw_string(_font,Vector2(30,34),"Engine 5  |  아군 %d  적군 %d" % [battle.counts.x,battle.counts.y],HORIZONTAL_ALIGNMENT_LEFT,-1,26,Color.WHITE)
-		hud.draw_string(_font,Vector2(30,69),"WASD / 방향키 이동   ·   마우스 왼쪽 공격   ·   R 재시작   ·   F10 맵 선택",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("#c2d8ed"))
-		hud.draw_string(_font,Vector2(width*0.65,34),"%d FPS  |  %.2f ms" % [Engine.get_frames_per_second(),_war_last_ms],HORIZONTAL_ALIGNMENT_LEFT,-1,24,Color.WHITE)
-		return
-	var mode := _war_mode
-	if _war_suite_total > 1:
-		mode += "  [%d/%d]" % [_war_suite_offset+_war_suite_total-_war_auto.size(),_war_suite_offset+_war_suite_total]
-	var fps := Engine.get_frames_per_second()
-	var ink := Color("#89e5af") if fps >= 118 else Color("#ffbd75")
-	hud.draw_string(_font,Vector2(30,34),"%d vs %d 전쟁 테스트 · %s" % [_war_total/2,_war_total/2,mode],HORIZONTAL_ALIGNMENT_LEFT,-1,26,Color.WHITE)
-	hud.draw_string(_font,Vector2(30,70),"아군 %d / %d     적군 %d / %d     탄막 %d" % [battle.counts.x,_war_total/2,battle.counts.y,_war_total/2,bullets.count],HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("#c2d8ed"))
-	hud.draw_string(_font,Vector2(width*0.57,34),"%d FPS   %.2f ms" % [fps,_war_last_ms],HORIZONTAL_ALIGNMENT_LEFT,-1,28,ink)
-	hud.draw_string(_font,Vector2(width*0.57,70),"최대 %.2f ms  |  %s" % [_war_peak_ms,"기록 저장 완료" if _war_report else ("성능 기록 중" if _combat_profile.enabled else "저장 실패")],HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("#a3bdd8"))
-	hud.draw_string(_font,Vector2(30,100),"R 재시작  ·  F10 맵 선택  ·  WASD 이동  ·  마우스 공격/방벽  ·  E 소생",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#a3bdd8"))
 
 func _draw_skill_hud() -> void:
 	if battle == null or stress or tactics != null:
@@ -4519,10 +3188,10 @@ func _draw_campaign_hud() -> void:
 			ally_label = "\ucd9c\uc804 \ub300\uae30 %d / %d" % [deployment_map.deployment.pending(), battle.counts.x]
 		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - enemy_width - 8.0 - _hud_label_width(ally_label), HUD_MARGIN),
 			ally_label, BattalionBattle.ALLY_COLOR)
-	var metrics_visible: bool = bool(GameSettings.values.get("show_fps",false)) or show_battle_debug
-	if metrics_visible:
-		var metrics := "%d FPS  /  %d BULLETS" % [Engine.get_frames_per_second(),bullets.count]
-		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(metrics), HUD_MARGIN + (0.0 if _village_active and village is LORD_DUEL else 42.0)), metrics, Color("#c0cde0"))
+	var metrics := "%d FPS" % Engine.get_frames_per_second()
+	if show_battle_debug:
+		metrics += "  /  %d BULLETS" % bullets.count
+	_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(metrics), HUD_MARGIN + (0.0 if _village_active and village is LORD_DUEL else 42.0)), metrics, Color("#c0cde0"))
 	if show_battle_debug and (forest_start or _village_active):
 		var terrain_label := "오브젝트 충돌"
 		var clearance_label := "플레이어 이동 제한"
@@ -4536,7 +3205,7 @@ func _draw_campaign_hud() -> void:
 				_soul_flash_at = CombatEffects.now()
 			_soul_display_balance = _souls.balance
 		var glow := 1.0 - clampf((CombatEffects.now()-_soul_flash_at)/0.45,0.0,1.0)
-		var soul_y := 168.0 if show_battle_debug and (forest_start or _village_active) else ((42.0 if _village_active and village is LORD_DUEL else 84.0) if metrics_visible else (0.0 if _village_active and village is LORD_DUEL else 42.0))
+		var soul_y := 168.0 if show_battle_debug and (forest_start or _village_active) else (42.0 if _village_active and village is LORD_DUEL else 84.0)
 		_draw_hud_tag(Vector2(size.x-HUD_MARGIN-_hud_label_width(soul_label),HUD_MARGIN+soul_y),soul_label,Color("#c5a7f4").lerp(Color.WHITE,glow))
 		var soul_map := _entry_map()
 		if soul_map != null and soul_map.cleared and barriers.clock-soul_map.cleared_at < HUD_CLEAR_NOTICE_TIME:
@@ -4555,66 +3224,12 @@ func _draw_campaign_hud() -> void:
 			hud.draw_arc(point, radius + 6.0, 0.0, TAU, 24, Color("#ffa2b6"), 1.0, true)
 		_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN + 42.0), "CTRL: FOCUS  /  SHIFT: DASH", Color("#f5d1de"))
 
-	if not _artifacts.owned.is_empty():
-		var relic_y := HUD_MARGIN+84.0
-		var relic_x := HUD_MARGIN
-		for id in _artifacts.owned:
-			var frame := Rect2(Vector2(relic_x,relic_y),Vector2(48,48))
-			var ink: Color = ArtifactInventory.COLORS[id]
-			hud.draw_rect(frame,Color("#111525dc"))
-			hud.draw_rect(frame,ink,false,1.5)
-			hud.draw_texture_rect(ArtifactInventory.icon(id),frame.grow(-3.0),false)
-			if frame.has_point(cursor):
-				_draw_hud_tag(Vector2(relic_x,relic_y+56),ArtifactInventory.NAMES[id],ink)
-			relic_x += 56.0
-		var temporary_count := battle.temporary_relic_count()
-		if temporary_count > 0:
-			_draw_hud_tag(Vector2(HUD_MARGIN,relic_y+100),"임시 군단 %d기" % temporary_count,Color("#8ed6ae"))
-	_draw_item_hud(size,cursor)
 	_draw_campaign_notice(size)
 	_draw_threats()
 	if _inspected_target != null:
 		_draw_health_tooltip(cursor, _inspected_target)
 	if shop_open:
 		BattleGrowthView.draw(hud, _font, size, weapons.growth, unlocks, true)
-
-func _draw_item_hud(size: Vector2, cursor: Vector2) -> void:
-	if _souls == null:
-		return
-	var y := HUD_MARGIN+84.0 if _artifacts.owned.is_empty() else HUD_MARGIN+224.0
-	var side := 44.0
-	var step := side+6.0
-	var hovered := -1
-	var ink := Color("#aab7c3")
-	var elapsed := CombatEffects.now()-_item_notice_at
-	for i in ItemInventory.CAPACITY:
-		var frame := Rect2(Vector2(HUD_MARGIN+i*step,y),Vector2.ONE*side)
-		var id := _items.owned[i] if i < _items.owned.size() else -1
-		ink = ItemCatalog.COLORS[ItemCatalog.RARITY[id]] if id >= 0 else Color("#4c5064")
-		hud.draw_rect(frame,Color("#111525dc"))
-		hud.draw_rect(frame,ink,false,1.5)
-		if id >= 0:
-			var texture := ItemCatalog.icon(id)
-			if texture != null:
-				hud.draw_texture_rect(texture,frame.grow(-2.0),false)
-			if id == _item_recent_id and elapsed < 1.25:
-				hud.draw_rect(frame.grow(2.0),Color(ink,1.0-elapsed/1.25),false,3.0)
-		if frame.has_point(cursor):
-			hovered = id
-	if hovered >= 0:
-		ink = ItemCatalog.COLORS[ItemCatalog.RARITY[hovered]]
-		_draw_hud_tag(Vector2(HUD_MARGIN,y+52),ItemCatalog.NAMES[hovered]+" · "+ItemCatalog.RARITY_NAMES[ItemCatalog.RARITY[hovered]],ink)
-		_draw_hud_tag(Vector2(HUD_MARGIN,y+88),ItemCatalog.DETAILS[hovered],Color("#e0d9ed"))
-		var tags := PackedStringArray()
-		for tag in ItemCatalog.TAGS[hovered]:
-			tags.append("%s %d" % [tag,_items.count_power(tag)])
-		_draw_hud_tag(Vector2(HUD_MARGIN,y+124),"권능: "+" / ".join(tags),Color("#c5a7f4"))
-	if elapsed < 3.0 and not _item_notice.is_empty():
-		var alpha := minf(1.0,(3.0-elapsed)*2.0)
-		var top := HUD_MARGIN+145.0
-		_draw_hud_tag(Vector2((size.x-_hud_label_width(_item_notice))*0.5,top),_item_notice,Color("#efd5a1"),alpha)
-		if not _item_power_notice.is_empty():
-			_draw_hud_tag(Vector2((size.x-_hud_label_width(_item_power_notice))*0.5,top+38),_item_power_notice,Color("#c7a4ff"),alpha)
 
 func _hud_label_width(label: String) -> float:
 	return ceili(_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x) + 28.0
@@ -4626,8 +3241,6 @@ func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -
 	hud.draw_string(_font, origin + Vector2(14.0, 24.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(ink, opacity))
 
 func _campaign_notice() -> String:
-	if _artifact_drop.active:
-		return "승리 · 영혼 결정체에 접근하여 [G] 아이템 획득" if _artifact_drop.is_item else "승리 · 영혼 결정체에 접근하여 [G] 유물 획득"
 	if _village_active and village is LORD_DUEL:
 		if player_hp <= 0.0:
 			return "DEFEAT / R"
@@ -4760,7 +3373,7 @@ func _draw_health_tooltip(cursor: Vector2, target: CombatTarget) -> void:
 	var label := "HP  %s / %s" % [CombatHealthView.format_amount(target.hp), CombatHealthView.format_amount(target.max_hp)]
 	var soldier := target as BattalionBattle.Soldier
 	var detail := "VANGUARD" if soldier == null else _troop_status_label(soldier)
-	var ranges := "" if soldier == null else TroopRangeView.label(soldier.field_role, soldier.undead,battle.wards.enabled)
+	var ranges := "" if soldier == null else TroopRangeView.label(soldier.field_role, soldier.undead)
 	var label_width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
 	var detail_width := _font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	var range_width := _font.get_string_size(ranges, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
@@ -4799,7 +3412,7 @@ func _troop_status_label(soldier: BattalionBattle.Soldier) -> String:
 		return "묘지기 사제"
 	if role == BattalionBattle.Role.CLERIC and soldier.heal_ready > battle.clock:
 		return "Heal ready in %.1fs" % maxf(0.1, soldier.heal_ready - battle.clock)
-	if role != BattalionBattle.Role.MAGE or not battle.wards.enabled:
+	if role != BattalionBattle.Role.MAGE:
 		return ""
 	if soldier.ward_ready > battle.clock:
 		return "Ward ready in %.1fs" % maxf(0.1, soldier.ward_ready - battle.clock)

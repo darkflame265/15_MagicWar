@@ -7,25 +7,11 @@ const HP_EPSILON := 0.0001
 const SLOW_FACTOR := 0.85
 const SLOW_TIME := 0.35
 
-static var targetability_revision := 0
-
-var team := 0:
-	set(value):
-		if team != value:
-			targetability_revision += 1
-		team = value
+var team := 0
 var position := Vector2.ZERO
-var hp := 0.0:
-	set(value):
-		if (hp > 0.0) != (value > 0.0):
-			targetability_revision += 1
-		hp = value
+var hp := 0.0
 var max_hp := 0.0
-var active := true:
-	set(value):
-		if active != value:
-			targetability_revision += 1
-		active = value
+var active := true
 var hit_radius := DEFAULT_HIT_RADIUS
 var last_damage_at := -INF
 var slowed_until := -INF

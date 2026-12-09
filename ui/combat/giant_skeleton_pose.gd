@@ -19,7 +19,7 @@ enum Pose { IDLE, SWEEP, WALK_LEFT, PASS_RIGHT, WALK_RIGHT, PASS_LEFT }
 static func draw_idle(canvas: CanvasItem, point: Vector2, facing: Vector2) -> void:
 	_draw_cell(canvas, facing, point + Vector2(0, FOOT_OFFSET), 0.0, Vector2.ONE, Color.WHITE, Pose.IDLE)
 
-static func draw(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, flash: float, batch: RefCounted = null) -> void:
+static func draw(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, flash: float) -> void:
 	var brain := soldier.skeleton as GiantSkeleton
 	var feet := point + Vector2(0, FOOT_OFFSET)
 	var tint := Color(1.0 + flash * 0.5, 1.0 + flash * 0.5, 1.0 + flash * 0.5)
@@ -42,10 +42,8 @@ static func draw(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Ve
 		rotation = brain.facing.x * (0.13 * follow)
 	else:
 		pose = locomotion_pose(soldier.previous.distance_to(soldier.position), brain.walk_distance)
-	_draw_cell(canvas, brain.facing, feet, rotation, scale, tint, pose,batch)
+	_draw_cell(canvas, brain.facing, feet, rotation, scale, tint, pose)
 	if pose == Pose.SWEEP:
-		if batch != null:
-			batch.flush(canvas)
 		_draw_sweep(canvas, point, brain.facing, soldier.hit_radius + brain.hand_reach, acos(brain.contact_dot), swing)
 
 static func locomotion_pose(step: float, distance: float) -> Pose:
@@ -76,19 +74,14 @@ static func draw_rise(canvas: CanvasItem, soldier: BattalionBattle.Soldier, poin
 	_draw_cell(canvas, soldier.skeleton.facing, point + Vector2(0, FOOT_OFFSET), 0.0,
 		Vector2(1, lerpf(0.3, 1.0, expansion)), Color(1, 1, 1, expansion), Pose.IDLE)
 
-static func _draw_cell(canvas: CanvasItem, facing: Vector2, feet: Vector2, rotation: float, scale: Vector2, tint: Color, pose: Pose, batch: RefCounted = null) -> void:
+static func _draw_cell(canvas: CanvasItem, facing: Vector2, feet: Vector2, rotation: float, scale: Vector2, tint: Color, pose: Pose) -> void:
 	var sector := posmod(roundi(facing.angle() * 4.0 / PI), 8)
 	var cell: int = FACINGS[sector]
 	var flip := -1.0 if sector in [3, 4, 5] else 1.0
 	var slant := float(sector == 7) * 0.16 - float(sector == 5) * 0.16
 	var transform := Transform2D(rotation + slant, scale * Vector2(flip, 1.0), 0.0, feet)
-	var source := Rect2(Vector2(cell, pose) * CELL, CELL)
-	if batch != null and tint == Color.WHITE:
-		batch.add_sprite(canvas,ATLAS,BODY,source,transform)
-		return
-	if batch != null:
-		batch.flush(canvas)
 	canvas.draw_set_transform_matrix(transform)
+	var source := Rect2(Vector2(cell, pose) * CELL, CELL)
 	canvas.draw_texture_rect_region(ATLAS, BODY, source, tint)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 

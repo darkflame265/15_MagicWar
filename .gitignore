@@ -21,6 +21,3 @@
 /.design/village_a_ai_source/
 /.design/village_a_art_backup_*/
 /.design/village_entrance_professions_source.png
-
-# Local combat profiling reports (machine-specific)
-/performance_reports/

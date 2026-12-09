@@ -248,7 +248,6 @@ func _follow_player(battle: BattalionBattle, player: Vector2, delta: float) -> v
 			_move(battle, unit, battle._within_field(player + offset), 165.0, delta)
 			if unit.position.distance_squared_to(unit.previous) > 0.03:
 				unit.skeleton.facing = unit.attack_direction
-				unit.skeleton.mark_native_dirty()
 
 func can_raise() -> bool:
 	return not recruited and area.battle.counts.y == 0

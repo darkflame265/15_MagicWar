@@ -19,7 +19,6 @@ const STRIKE_START_REACH := 52.0
 const TAUNT_RADIUS := 620.0
 const COOLDOWNS := [0.0, 6.0, 30.0, 10.0]
 
-var item_lightning_multiplier := 1.0
 var ready := PackedFloat32Array([0, 0, 0, 0])
 var golem_target := _new_golem_target()
 var point: Vector2:
@@ -70,7 +69,7 @@ func shoot(from: Vector2, cursor: Vector2, clock: float, bullets: BulletField, t
 	lightning_fx.cast(origin, direction, clock)
 	lightning_cooldown_used = COOLDOWNS[1]
 	ready[1] = clock + lightning_cooldown_used
-	bullets.spawn(origin, velocity, 0, 1.6*item_lightning_multiplier, 0.5, LIGHTNING, true)
+	bullets.spawn(origin, velocity, 0, 1.6, 0.5, LIGHTNING, true)
 	if tracker != null:
 		tracker.track_projectile(0, origin, velocity, 8.0, 0.5, clock)
 
