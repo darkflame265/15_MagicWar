@@ -158,3 +158,52 @@ GDScript, not a shared terrain flow field for the real campaign. Knight
 execution/route and preparation, sentries, victory behavior remain
 legacy. Full performance target and visual/gameplay acceptance remain
 open; default AI stays legacy until real gameplay approval.
+
+
+## Campaign director execution (second stage)
+
+F10 offers three AI selections: legacy campaign, central director + batch
+execution (experimental), and previous central director execution. AI
+selection is carried through the regular stage transition. Default normal
+campaign stays legacy. Optional render batching is a separate checkbox
+(default off); uses existing ordered sprite batch/atlas and tick pose cache
+for eligible plain bodies, not a replacement renderer.
+
+- Shared route field: at each 10 Hz director update, native reverse BFS
+  groups blocked destinations by 72px destination cell and rounded-up
+  clearance class, sharing terrain connectivity within the batch. 32
+  fields per clearance class maximum. The exact legacy geometry checks
+  candidate waypoints and constrains every actual obstructed movement.
+  Terrain revision, stalls, unsupported paths, and emergency goals fall
+  back to the original solver. Open field skips route search entirely.
+- Spatial spacing: at most 20 Hz, one packed snapshot of active soldiers
+  builds 36px cells, max 48 sampled neighbors per unit (rotating windows
+  in dense cells). Individual contact, attack, and terrain safety remain
+  authoritative. Coincident centers get deterministic opposite pushes.
+- Ordinary approach and non-emergency ranged/shield motion commands
+  execute through a single packed native integration call per physics
+  tick. Open-field safe position commits bypass identity geometry checks;
+  other movement uses existing exact movement collision. Dead/stunned/
+  displaced bodies reject stale motion. Special attacks, emergency
+  movement, treatment/casting, knight/sentry logic remain synchronous.
+  Ranged release happens after movement commit; invalid/out-of-range and
+  cooldown targets skip shot construction, retaining cancellation.
+- This is not full native physics: local terrain resolution, special
+  abilities, rear safety, damage and most authoritative state remain in
+  GDScript. Simultaneous movement and bounded spacing can change tactics.
+- Compare CLI --campaign-mode=director_campaign vs director_execution,
+  --campaign-profile=courtyard or duel, --campaign-count=200/500/1000/2000,
+  --campaign-headless --campaign-seconds=5. Count >200 uses a compact
+  multi-row replacement roster within the original map. 2000 in a narrow
+  courtyard is an extreme stress test and is not a real campaign roster.
+  --no-director-flow, --no-director-spacing, --no-director-batch and
+  --no-director-execution isolate paths. --campaign-render-batch or the
+  F10 checkbox enables rendering experiment; rendered comparison remains
+  necessary. JSON director_execution_stats counts batch calls, movements,
+  validated route candidates (including direct paths), fallbacks and
+  fire skips. Profiling timings include bridge and execution overhead.
+- Native API validation covers integration versus ordinary steering,
+  near/coincident spacing, wall detour, closed wall fallback and invalid
+  input. Fixed 12 melee/6 ranged stationary boss fixture verifies attack
+  participation, swings, releases and melee damage. Full campaign tests
+  still check map switches, loot, recruitment and stage transition.

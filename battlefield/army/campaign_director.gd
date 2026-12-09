@@ -2,6 +2,34 @@ extends RefCounted
 # The campaign owns all HP, bodies, projectiles and events. This is only
 # an opt-in command producer; never runs an independent combat simulation.
 var enabled := false
+var execution_enabled := false
+var flow_enabled := true
+var spacing_enabled := true
+var batch_enabled := true
+var _flow_waypoints: Dictionary = {}
+var _flow_revision := -1
+var _flow_edges := PackedVector2Array()
+var _spacing_next := -INF
+var _spacing_units: Array[BattalionBattle.Soldier] = []
+var _spacing_points := PackedVector2Array()
+var _moving: Array[BattalionBattle.Soldier] = []
+var _positions := PackedVector2Array()
+var _velocities := PackedVector2Array()
+var _requests := PackedVector4Array()
+var _separation := PackedVector2Array()
+var _fire_units: Array[BattalionBattle.Soldier] = []
+var _fire_targets: Array[CombatTarget] = []
+var _fire_reaches := PackedFloat64Array()
+var flow_queries := 0
+var flow_hits := 0
+var flow_fallbacks := 0
+var spacing_batches := 0
+var movement_batches := 0
+var moved_units := 0
+var fire_skips := 0
+var collecting := false
+var _terrain_empty := false
+
 var orders: Dictionary = {}
 var updates := 0
 var commands := 0
@@ -17,6 +45,14 @@ func clear() -> void:
 	_hazard_cells.clear()
 	_hazard_tick=-1
 	_next=-INF
+	_flow_waypoints.clear()
+	_flow_revision=-1
+	_flow_edges.clear()
+	_spacing_next=-INF
+	_spacing_units.clear()
+	_spacing_points.clear()
+	_reset_requests()
+	collecting=false
 
 func prepare(battle: BattalionBattle, bullets: BulletField) -> void:
 	if not enabled or battle.clock < _next:
@@ -83,6 +119,161 @@ func prepare(battle: BattalionBattle, bullets: BulletField) -> void:
 				var incoming:=bullets.incoming_direction(actor.position,actor.team)
 				_incoming[key]=incoming.normalized() if incoming.length_squared()>=1.5 else Vector2.ZERO
 			actor.guard_threat_facing=_incoming[key]
+	if execution_enabled and flow_enabled:
+		_prepare_flow(battle)
+
+func _prepare_flow(battle: BattalionBattle) -> void:
+	_flow_waypoints.clear()
+	_flow_revision=BarrierSystem.Wall.terrain_revision
+	if battle.cover.ruins.is_empty() and battle.cover.solid_footprints.is_empty():
+		return
+	_flow_edges.clear()
+	for wall in battle.cover.ruins:
+		_flow_edges.append_array(wall.points)
+	var units: Array[BattalionBattle.Soldier]=[]
+	var origins:=PackedVector2Array()
+	var goals:=PackedVector2Array()
+	var radii:=PackedFloat64Array()
+	for unit: BattalionBattle.Soldier in orders:
+		var goal: Vector2=orders[unit][4]
+		if goal==unit.position or unit.field_role==BattalionBattle.Role.KNIGHT:
+			continue
+		units.append(unit)
+		origins.append(unit.position)
+		goals.append(goal)
+		radii.append(unit.movement_clearance)
+	if units.is_empty():
+		return
+	var points: PackedVector2Array=BulletSimulation.campaign_director_flow(origins,goals,radii,battle.field,_flow_edges)
+	flow_queries+=units.size()
+	if points.size()!=units.size():
+		return
+	for i in units.size():
+		var unit:=units[i]
+		var point:=points[i]
+		var area:=battle.field.grow(-maxf(24.0,unit.movement_clearance))
+		# Candidate must be legal in the authoritative geometry (including
+		# polygon interior). Failed candidates use the existing route solver.
+		if point.is_finite() and area.has_point(point) and battle.cover.clear_travel(unit.position,point,unit.movement_clearance-0.2):
+			_flow_waypoints[unit]=point
+			flow_hits+=1
+
+func waypoint_for(battle: BattalionBattle,unit: BattalionBattle.Soldier,goal: Vector2) -> Vector2:
+	if not execution_enabled or not flow_enabled:
+		return battle.navigation_target(unit,goal)
+	if not goal.is_finite() or goal==unit.position:
+		return unit.position
+	if battle.cover.ruins.is_empty() and battle.cover.solid_footprints.is_empty():
+		var area:=battle.field.grow(-maxf(24.0,unit.movement_clearance))
+		return goal.clamp(area.position+Vector2.ONE,area.end-Vector2.ONE)
+	var order: Array=orders.get(unit,[])
+	if _flow_revision==BarrierSystem.Wall.terrain_revision and not order.is_empty() and goal==order[4] and _flow_waypoints.has(unit):
+		var point: Vector2=_flow_waypoints[unit]
+		if (point==goal or unit.position.distance_squared_to(point)>9.0**2) and not unit.travel.avoid_point(battle.clock).is_finite():
+			if unit.travel.advance(unit.position,point,battle.clock,9.0):
+				_flow_waypoints.erase(unit)
+			else:
+				return unit.travel.record_step(point,FormationCover.RouteState.DIRECT if point==goal else FormationCover.RouteState.DETOUR)
+	flow_fallbacks+=1
+	return battle.navigation_target(unit,goal)
+
+func begin_execution(battle: BattalionBattle) -> void:
+	collecting=execution_enabled and batch_enabled
+	_reset_requests()
+	_terrain_empty=battle.cover!=null and battle.cover.ruins.is_empty() and battle.cover.solid_footprints.is_empty()
+	if not execution_enabled or not spacing_enabled or battle.clock<_spacing_next:
+		return
+	_spacing_next=battle.clock+0.05
+	_spacing_units.clear()
+	_spacing_points.clear()
+	for squad in battle.squads:
+		for unit in squad.soldiers:
+			if unit.active and unit.hp>0.0 and not unit.deployment_pending:
+				_spacing_units.append(unit)
+				_spacing_points.append(unit.position)
+	if _spacing_units.is_empty():
+		return
+	var pushes: PackedVector2Array=BulletSimulation.campaign_director_spacing(_spacing_points,battle._tick)
+	if pushes.size()!=_spacing_units.size():
+		return
+	for i in _spacing_units.size():
+		_spacing_units[i].push=pushes[i]
+	spacing_batches+=1
+	_spacing_units.clear()
+
+func _reset_requests() -> void:
+	_moving.clear()
+	_positions.clear()
+	_velocities.clear()
+	_requests.clear()
+	_separation.clear()
+	_fire_units.clear()
+	_fire_targets.clear()
+	_fire_reaches.clear()
+
+func queue_move(battle: BattalionBattle,unit: BattalionBattle.Soldier,waypoint: Vector2,speed: float,sep: Vector2) -> bool:
+	if not collecting:
+		return false
+	_moving.append(unit)
+	_positions.append(unit.position)
+	_velocities.append(unit.velocity)
+	_requests.append(Vector4(waypoint.x,waypoint.y,speed*unit.movement_factor(battle.clock),0))
+	_separation.append(sep)
+	return true
+
+func queue_fire(unit: BattalionBattle.Soldier,target: CombatTarget,reach: float) -> void:
+	_fire_units.append(unit)
+	_fire_targets.append(target)
+	_fire_reaches.append(reach)
+
+func fire(battle: BattalionBattle,unit: BattalionBattle.Soldier,target: CombatTarget,reach: float,bullets: BulletField) -> void:
+	# Preserve cancellation semantics but never prepare an aim/LOS during
+	# cooldown or when a live target is out of range.
+	if not unit.active or unit.hp<=0.0 or target==null or not target.can_be_targeted_by(unit.team) or battle.clock<unit.shot_ready_at or unit.position.distance_squared_to(target.attack_center())>reach*reach:
+		SoldierFire.cancel_mobile(unit)
+		fire_skips+=1
+	else:
+		battle.advance_mobile_fire(battle.squads[unit.squad_index],unit,target.attack_center(),reach,bullets,target==battle.player_target)
+	IndividualCombat.update_ranged_facing(unit,target,battle.clock)
+
+func finish_execution(battle: BattalionBattle,delta: float,bullets: BulletField) -> void:
+	var had_batch:=collecting
+	collecting=false
+	_terrain_empty=battle.cover!=null and battle.cover.ruins.is_empty() and battle.cover.solid_footprints.is_empty()
+	if not _moving.is_empty():
+		var values: PackedVector4Array=BulletSimulation.campaign_director_integrate(_positions,_velocities,_requests,_separation,delta)
+		movement_batches+=1
+		for i in _moving.size():
+			var unit:=_moving[i]
+			if not unit.active or unit.hp<=0.0 or unit.deployment_pending or battle.clock<maxf(unit.stun_until,unit.blink_until):
+				continue
+			if unit.position!=_positions[i] or unit.velocity!=_velocities[i]:
+				# Immediate displacement/state changes win over stale orders.
+				continue
+			if values.size()!=_moving.size():
+				var request:=_requests[i]
+				battle._steer_toward(unit,Vector2(request.x,request.y),request.z/maxf(0.001,unit.movement_factor(battle.clock)),delta,_separation[i])
+				continue
+			var value:=values[i]
+			unit.velocity=Vector2(value.x,value.y)
+			var point:=Vector2(value.z,value.w)
+			var inset:=maxf(24.0,unit.movement_clearance)
+			if _terrain_empty and not battle.individual.use_target_grid and not battle.individual.use_native_army and point!=unit.position and battle.field.grow(-inset).has_point(point):
+				unit.position=point
+				unit.travel.stationary_position=Vector2.INF
+			else:
+				battle.move_unit_step(unit,delta)
+			if unit.skeleton!=null and unit.velocity.length_squared()>900.0:
+				unit.skeleton.facing=unit.velocity.normalized()
+				unit.skeleton.mark_native_dirty()
+			moved_units+=1
+	if had_batch:
+		for squad in battle.squads:
+			if squad.count>0:
+				squad.center=battle._live_center(squad)
+	for i in _fire_units.size():
+		fire(battle,_fire_units[i],_fire_targets[i],_fire_reaches[i],bullets)
+	_reset_requests()
 
 # Broadphase per occupied cell, refreshed every tick. Keep exact final escape
 # calculation for nearby bodies; conservative margin covers giant hit radii.

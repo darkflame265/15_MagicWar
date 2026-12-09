@@ -645,12 +645,18 @@ func advance_directed(battle: BattalionBattle, order: BattalionBattle.Squad, uni
 		goal=unit.position
 	if unit.personal_move_bounds.has_area():
 		goal=goal.clamp(unit.personal_move_bounds.position,unit.personal_move_bounds.end)
-	if unit.steering_group==battle._tick%BattalionBattle.STEERING_GROUPS:
+	if not (battle.director.execution_enabled and battle.director.spacing_enabled) and unit.steering_group==battle._tick%BattalionBattle.STEERING_GROUPS:
 		battle._update_steering(unit)
-	var waypoint:=battle.navigation_target(unit,battle._within_field(goal))
+	var waypoint: Vector2=battle.navigation_target(unit,battle._within_field(goal)) if escaping else battle.director.waypoint_for(battle,unit,battle._within_field(goal))
 	var separation:=Vector2.ZERO if escaping or goal==unit.position or unit.grave_cast_at<INF else unit.push*2.5
-	battle._steer_toward(unit,waypoint,speed,delta,separation)
 	unit.personal_goal=goal
+	# Support casting and emergency movement remain synchronous. Ordinary
+	# movement and subsequent ranged release share one authoritative phase.
+	if not escaping and unit.field_role!=BattalionBattle.Role.CLERIC and battle.director.queue_move(battle,unit,waypoint,speed,separation):
+		if ranged:
+			battle.director.queue_fire(unit,target,_reach(unit))
+		return
+	battle._steer_toward(unit,waypoint,speed,delta,separation)
 	if ranged:
 		if target!=null and not escaping:
 			battle.advance_mobile_fire(order,unit,target.attack_center(),_reach(unit),bullets,target==battle.player_target)

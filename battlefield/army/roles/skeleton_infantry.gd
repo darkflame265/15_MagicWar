@@ -310,10 +310,13 @@ func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, tar
 		return
 
 	if battle.director.enabled:
-		if unit.steering_group == battle._tick % BattalionBattle.STEERING_GROUPS:
+		if not (battle.director.execution_enabled and battle.director.spacing_enabled) and unit.steering_group == battle._tick % BattalionBattle.STEERING_GROUPS:
 			battle._update_steering(unit)
-		var direct := battle.navigation_target(unit,_goal)
-		battle._steer_toward(unit,direct,speed,delta,(unit.push*2.5).limit_length(62.0))
+		var direct: Vector2 = battle.director.waypoint_for(battle,unit,_goal)
+		var separation := (unit.push*2.5).limit_length(62.0)
+		if battle.director.queue_move(battle,unit,direct,speed,separation):
+			return
+		battle._steer_toward(unit,direct,speed,delta,separation)
 		if unit.velocity.length_squared()>900.0:
 			facing=unit.velocity.normalized()
 		return

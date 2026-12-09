@@ -28,6 +28,7 @@ var _buttons: Array[Button] = []
 var _war_count: OptionButton
 var _campaign_ai: OptionButton
 var _campaign_record: CheckBox
+var _campaign_render_batch: CheckBox
 var _loot_count: OptionButton
 var _war_uncapped: CheckBox
 var _war_replenish: CheckBox
@@ -93,13 +94,18 @@ func _ready() -> void:
 
 	_campaign_ai=OptionButton.new()
 	_campaign_ai.add_item("기존 캠페인 AI")
-	_campaign_ai.add_item("중앙 통제 캠페인 AI (실험)")
+	_campaign_ai.add_item("중앙 통제 AI + 일괄 실행기 (실험)")
+	_campaign_ai.add_item("중앙 통제 AI (이전 실행기)")
 	_campaign_ai.tooltip_text="선택한 실제 캠페인 맵부터 적용. 기존 스킬·보상 사용."
 	column.add_child(_campaign_ai)
 	_campaign_record=CheckBox.new()
 	_campaign_record.text="실제 캠페인 맵 성능 기록 (최대 20초)"
 	_campaign_record.tooltip_text="전투 진입부터 측정. 클리어·일시 정지 시 종료. 기존 FPS 설정 유지."
 	column.add_child(_campaign_record)
+	_campaign_render_batch=CheckBox.new()
+	_campaign_render_batch.text="유닛 렌더링 일괄 처리 (비교 실험)"
+	_campaign_render_batch.tooltip_text="기존 스프라이트와 가림 순서 유지. 실제 화면 검증 전 기본 OFF."
+	column.add_child(_campaign_render_batch)
 	for index in Location.WAR_TEST:
 		var choice: Array = CHOICES[index]
 		var button := Button.new()

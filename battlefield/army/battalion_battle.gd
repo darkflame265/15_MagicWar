@@ -874,6 +874,11 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		director.prepare(self,bullets)
 		if performance!=null:
 			performance.record("ai_central_director",director_started)
+	if director.enabled and director.execution_enabled:
+		var execution_started: int=performance.stamp() if performance!=null else 0
+		director.begin_execution(self)
+		if performance!=null:
+			performance.record("ai_director_spacing",execution_started)
 	var target_group := _tick % TARGET_GROUPS
 	native_skeletons.begin_tick()
 	var profile_roles: Array = Role.keys() if performance != null and performance.enabled and performance.detailed else []
@@ -920,7 +925,7 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			for soldier in order.soldiers:
 				_move_soldier(order, soldier, delta, boss)
 			continue
-		_collect_legion_motion = not crowd_spacing and use_batched_legion_movement and (order.role == Role.SKELETON or (expanded_legion_movement and order.role == Role.GIANT_SKELETON)) \
+		_collect_legion_motion = not director.enabled and not crowd_spacing and use_batched_legion_movement and (order.role == Role.SKELETON or (expanded_legion_movement and order.role == Role.GIANT_SKELETON)) \
 			and order.count >= LegionMotionBatch.MIN_SQUAD_SIZE and (expanded_legion_movement or not cover.solid_footprints.is_empty())
 		if _collect_legion_motion:
 			_legion_motion.begin(order)
@@ -947,9 +952,15 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			if performance != null:
 				performance.record("ai_native_movement",movement_started)
 			_collect_legion_motion = false
-		order.center = _live_center(order)
+		if not director.collecting:
+			order.center = _live_center(order)
 		if not profile_roles.is_empty():
 			performance.record("ai_role_"+str(profile_roles[order.role]).to_lower(),squad_started)
+	if director.enabled and director.execution_enabled:
+		var execution_started: int=performance.stamp() if performance!=null else 0
+		director.finish_execution(self,delta,bullets)
+		if performance!=null:
+			performance.record("ai_director_execution",execution_started)
 	if individual.use_group_ai and not director.enabled:
 		individual.begin_group_phase(-1)
 	native_skeletons.end_tick()

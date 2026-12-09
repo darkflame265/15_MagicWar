@@ -197,6 +197,9 @@ class BulletSimulation : public RefCounted {
 
 protected:
 	static void _bind_methods() {
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("campaign_director_spacing","positions","phase"), &BulletSimulation::campaign_director_spacing);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("campaign_director_integrate","positions","velocities","requests","separation","delta"), &BulletSimulation::campaign_director_integrate);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("campaign_director_flow","origins","goals","clearance","bounds","edges"), &BulletSimulation::campaign_director_flow);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("campaign_director_plan","positions","meta","bounds"), &BulletSimulation::campaign_director_plan);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("reset_ward_counters"), &BulletSimulation::reset_ward_counters);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_counters"), &BulletSimulation::ward_counters);
@@ -234,6 +237,9 @@ protected:
 	}
 
 public:
+	static PackedVector2Array campaign_director_spacing(const PackedVector2Array &p,int phase){return CampaignDirector::spacing(p,phase);}
+	static PackedVector4Array campaign_director_integrate(const PackedVector2Array &p,const PackedVector2Array &v,const PackedVector4Array &r,const PackedVector2Array &s,double dt){return CampaignDirector::integrate(p,v,r,s,dt);}
+	static PackedVector2Array campaign_director_flow(const PackedVector2Array &p,const PackedVector2Array &g,const PackedFloat64Array &r,Rect2 bounds,const PackedVector2Array &edges){return CampaignDirector::flow(p,g,r,bounds,edges);}
 	static PackedInt32Array campaign_director_plan(const PackedVector2Array &positions,const PackedVector4Array &meta,Rect2 bounds){return CampaignDirector::plan(positions,meta,bounds);}
 	BulletSimulation() {
 		bullets.reserve(capacity);

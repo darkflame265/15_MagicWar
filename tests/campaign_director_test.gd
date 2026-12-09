@@ -36,6 +36,90 @@ func test_assignment() -> void:
 	check(plan[8*4+2]>=10 and plan[9*4+2]>=10 and plan[8*4+2]!=plan[9*4+2],"unique wounded assignment")
 	check(BulletSimulation.campaign_director_plan(positions,PackedVector4Array(),Rect2(0,0,800,600)).is_empty(),"invalid input rejected")
 
+func test_execution() -> void:
+	var points:=PackedVector2Array([Vector2(100,100),Vector2(110,100),Vector2(300,300)])
+	var pushes: PackedVector2Array=BulletSimulation.campaign_director_spacing(points,0)
+	check(pushes.size()==3 and pushes[0].x<0 and pushes[1].x>0 and pushes[2]==Vector2.ZERO,"shared crowd pushes close neighbors apart")
+	var coincident: PackedVector2Array=BulletSimulation.campaign_director_spacing(PackedVector2Array([Vector2.ZERO,Vector2.ZERO]),0)
+	check(coincident[0].is_finite() and coincident[0]==-coincident[1] and coincident[0]!=Vector2.ZERO,"coincident centers separate deterministically")
+	var velocity:=PackedVector2Array([Vector2(1,4),Vector2(-2,7),Vector2.ZERO])
+	var req:=PackedVector4Array([Vector4(200,110,145,0),Vector4(90,100,75,0),Vector4(300,300,145,0)])
+	var dt:=1.0/60.0
+	var result: PackedVector4Array=BulletSimulation.campaign_director_integrate(points,velocity,req,pushes,dt)
+	check(result.size()==3,"one native movement batch")
+	for i in 3:
+		var desired:=BattleSteering.seek(points[i],Vector2(req[i].x,req[i].y),req[i].z,21.0)+pushes[i]
+		var expected:=BattleSteering.accelerate(velocity[i],desired.limit_length(req[i].z+25.0),1150.0,dt)
+		check(Vector2(result[i].x,result[i].y).distance_to(expected)<0.001 and Vector2(result[i].z,result[i].w).distance_to(points[i]+expected*dt)<0.001,"native integration matches ordinary steering")
+	var bounds:=Rect2(0,0,720,720)
+	var origins:=PackedVector2Array([Vector2(150,360),Vector2(150,375)])
+	var goals:=PackedVector2Array([Vector2(570,360),Vector2(570,360)])
+	var edges:=PackedVector2Array([Vector2(360,180),Vector2(360,540)])
+	var radii:=PackedFloat64Array([16.0,16.0])
+	var flow: PackedVector2Array=BulletSimulation.campaign_director_flow(origins,goals,radii,bounds,edges)
+	check(flow.size()==2 and flow[0].is_finite() and flow[1].is_finite() and flow[0]!=goals[0],"shared field provides detour around finite wall")
+	for i in 2:
+		check(BulletSimulation.screen_contact(origins[i],flow[i],edges[0],edges[1],16.0)==INF,"returned flow waypoint is not through wall")
+	var closed: PackedVector2Array=BulletSimulation.campaign_director_flow(origins,goals,radii,bounds,PackedVector2Array([Vector2(360,0),Vector2(360,720)]))
+	check(not closed[0].is_finite() and not closed[1].is_finite(),"impassable wall falls back")
+	var open: PackedVector2Array=BulletSimulation.campaign_director_flow(origins,goals,radii,bounds,PackedVector2Array())
+	check(open==goals,"open field returns goal directly")
+	check(BulletSimulation.campaign_director_integrate(points,PackedVector2Array(),req,pushes,dt).is_empty(),"invalid batch rejected")
+
+# Controlled contact fixture: all 12 melee attackers and six shooters
+# have time to reach a large stationary boss. Count actual windup and
+# release participation, not just movement/target assignment.
+func test_combat_participation() -> void:
+	var fixture=preload("res://tests/crowd_spacing_test.gd").new()
+	var bullets:=BulletField.new()
+	root.add_child(bullets)
+	var records: Array[Dictionary]=[]
+	for enabled in [false,true]:
+		seed(20261209)
+		var b: BattalionBattle=fixture.make_battle(false)
+		b.director.enabled=true
+		b.director.execution_enabled=enabled
+		b.individual.use_group_movement=true
+		b.cover.use_group_open_navigation=true
+		var melee: Array[BattalionBattle.Soldier]=[]
+		var ranged: Array[BattalionBattle.Soldier]=[]
+		for i in 12:
+			var u: BattalionBattle.Soldier=fixture.add(b,ROLE.SKELETON,0,Vector2(560+(i%3)*28,430+floori(i/3.0)*44))
+			melee.append(u)
+		for i in 6:
+			ranged.append(fixture.add(b,ROLE.RANGED,0,Vector2(340,400+i*52)))
+		var boss:=FieldBoss.new(Vector2(870,520),0.0)
+		boss.active=true
+		boss.hit_radius=65.0
+		boss.max_hp=1000000.0
+		boss.hp=boss.max_hp
+		var attacking: Dictionary={}
+		var firing: Dictionary={}
+		var swings:=0
+		var shots:=0
+		for tick in 360:
+			b.advance(1.0/60.0,bullets,Vector2(-1000,-1000),boss,1000000.0)
+			for i in melee.size():
+				var u:=melee[i]
+				if is_equal_approx(u.skeleton.swing_at,b.clock+u.skeleton.windup_time):
+					attacking[i]=true
+					swings+=1
+			for i in ranged.size():
+				if is_equal_approx(ranged[i].shot_flash_until,b.clock+0.12):
+					firing[i]=true
+					shots+=1
+			bullets.clear()
+		var record: Dictionary={"execution":enabled,"melee_participants":attacking.size(),"ranged_participants":firing.size(),"swings":swings,"shots":shots,"melee_damage":boss.max_hp-boss.hp}
+		records.append(record)
+		print("DIRECTOR_PARTICIPATION ",JSON.stringify(record))
+		b.director.clear()
+	check(records[1].melee_participants>=maxi(4,ceili(records[0].melee_participants*0.7)),"melee attack participation preserved")
+	check(records[1].ranged_participants>=maxi(4,ceili(records[0].ranged_participants*0.7)),"ranged release participation preserved")
+	check(records[1].melee_damage>0.0 and records[1].melee_damage>=records[0].melee_damage*0.6,"actual melee damage not lost")
+	check(records[1].shots>=records[0].shots*0.6,"actual projectile releases not lost")
+	bullets.free()
+	fixture.free()
+
 func test_map(arena,location: int, directed:=true) -> void:
 	arena._development_maps._campaign_ai.select(1 if directed else 0)
 	arena._development_maps._loot_count.select(1)
@@ -58,6 +142,8 @@ func test_map(arena,location: int, directed:=true) -> void:
 	if directed:
 		check(arena.battle.director.updates>0,"central orders generated "+str(location))
 		check(arena.battle.director.commands>0,"live units receive commands "+str(location))
+		check(arena.battle.director.execution_enabled and arena.battle.director.spacing_batches>0,"shared spacing actually runs "+str(location))
+		check(arena.battle.director.movement_batches>0 and arena.battle.director.moved_units>0,"movement batch actually runs "+str(location))
 	check(arena.battle.clock>0,"real stage clock advances "+str(location))
 	for squad in arena.battle.squads:
 		for soldier in squad.soldiers:
@@ -66,6 +152,8 @@ func test_map(arena,location: int, directed:=true) -> void:
 
 func run() -> void:
 	test_assignment()
+	test_execution()
+	test_combat_participation()
 	var arena=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)
 	arena.set_process(false)
@@ -124,6 +212,14 @@ func run() -> void:
 	arena._development_maps._campaign_ai.select(0)
 	arena._start_development_map(LOC.LORD_COURTYARD)
 	check(not arena.battle.director.enabled,"legacy A/B selection restored")
+	arena._development_maps._campaign_ai.select(2)
+	arena._start_development_map(LOC.LORD_COURTYARD)
+	check(arena.battle.director.enabled and not arena.battle.director.execution_enabled,"previous director A/B selection")
+	arena._development_maps._campaign_render_batch.button_pressed=true
+	arena._development_maps._campaign_ai.select(1)
+	arena._start_development_map(LOC.LORD_COURTYARD)
+	check(arena.use_batched_troop_bodies and arena.use_ordered_troop_triangles and arena._campaign_pose_cache_enabled(),"opt-in ordered render batch and pose cache")
+	arena._development_maps._campaign_render_batch.button_pressed=false
 	arena._development_maps._campaign_record.button_pressed=true
 	arena._development_maps._campaign_ai.select(1)
 	arena._start_development_map(LOC.LORD_COURTYARD)
