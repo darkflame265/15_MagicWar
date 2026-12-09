@@ -84,9 +84,7 @@ struct Bullet {
 	int army_contribution = 0;
 	int target = -1;
 	float hit_fraction = 0.0f;
-	float stop_time = infinity;
 	bool blocked = false;
-	std::vector<int64_t> pierced_bodies;
 };
 
 float range_limited_duration(const Bullet &bullet, float duration) {
@@ -745,7 +743,6 @@ public:
 			const Vector2 low = bullet.previous.min(bullet.position) - Vector2(reach, reach);
 			const Vector2 high = bullet.previous.max(bullet.position) + Vector2(reach, reach);
 			float body_time = infinity;
-			const bool boss_piercing = is_boss_projectile(bullet.team, bullet.kind) && mixed_teams && body_keys != nullptr;
 			const auto try_body = [&](int target) {
 				if (bullet.excluded_body != 0 && body_keys != nullptr && body_keys[target] == bullet.excluded_body) {
 					return;
@@ -770,16 +767,8 @@ public:
 					hit = std::min(hit, shield_contact(bullet.previous, bullet.position, center, facing));
 				}
 
-				if (boss_piercing && target > 0 && unit_data[target].x == 0.0f) {
-					const Vector2 facing(unit_data[target].y, unit_data[target].z);
-					const bool guarded = unit_data[target].w > 0.0f && -bullet.velocity.normalized().dot(facing) > 0.58f;
-					if (!guarded) {
-						if (hit < infinity && std::find(bullet.pierced_bodies.begin(), bullet.pierced_bodies.end(), body_keys[target]) == bullet.pierced_bodies.end()) {
-							contacts.push_back({hit * duration, i, -2, target});
-						}
-						return;
-					}
-				}
+				// Ordinary boss shots use the same first-body contact as other shots.
+				// Terrain bypass is independent of unit collision.
 				if (hit < body_time) {
 					body_time = hit;
 					bullet.target = target;
@@ -801,7 +790,6 @@ public:
 					}
 				}
 			}
-			bullet.stop_time = body_time == infinity ? infinity : body_time * duration;
 			for (int wall_index = 0; wall_index < static_cast<int>(walls.size()); ++wall_index) {
 				const Wall &wall = walls[wall_index];
 				if (wall.team == bullet.team || (is_boss_projectile(bullet.team, bullet.kind) && wall.team < 0) || (bullet.team == 0 && bullet.player_owned && wall.team == -2)) {
@@ -860,25 +848,11 @@ public:
 			if (a.bullet != b.bullet) {
 				return bullets[a.bullet].serial < bullets[b.bullet].serial;
 			}
-			if ((a.wall == -2) != (b.wall == -2)) return b.wall == -2;
 			return a.wall < b.wall;
 		});
 		float friendly_absorbed = 0;
-		std::vector<float> pierced_damage(bodies.size(), 0.0f);
 		for (const Contact &contact : contacts) {
 			Bullet &bullet = bullets[contact.bullet];
-			if (contact.wall == -2) {
-				if (!bullet.blocked && contact.time <= bullet.stop_time + 1e-6f) {
-					const int target = contact.segment;
-					const int64_t key = body_keys[target];
-					if (std::find(bullet.pierced_bodies.begin(), bullet.pierced_bodies.end(), key) == bullet.pierced_bodies.end()) {
-						bullet.pierced_bodies.push_back(key);
-						pierced_damage[target] += bullet.damage;
-						if (collect_impacts) record_impact(body_positions[target], bullet.velocity.normalized(), 0, target);
-					}
-				}
-				continue;
-			}
 			if (contact.wall == boss_shield_index) {
 				if (bullet.blocked || boss_mana <= 0.0f) continue;
 				const float cost = std::clamp(bullet.damage, 1.0f, 3.0f);
@@ -946,7 +920,6 @@ public:
 		result.resize(shield_result + (has_shield ? 1 : 0) + (has_boss_shield ? 1 : 0) + 1);
 		float *values = result.ptrw();
 		std::fill_n(values, hit_count, 0.0f);
-		if (mixed_teams) for (int i = 0; i < hit_count; ++i) values[i] += pierced_damage[i];
 		if (has_shield) {
 			values[shield_result] = shield_mana;
 		}
