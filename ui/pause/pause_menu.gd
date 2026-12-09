@@ -8,7 +8,7 @@ enum Action { NONE, RESTART, QUIT, CONTROLS, SETTINGS }
 
 const BATTLE_CONTROLS := [
 	["WASD / 방향키", "이동"],
-	["Shift", "대시"],
+	["Shift", "대시 (이동키 없이도 가능)"],
 	["마우스 좌클릭", "공격"],
 	["1 / 2 / 3", "무기 교체"],
 	["마우스 우클릭", "누르는 동안 방패 유지"],
@@ -18,7 +18,7 @@ const BATTLE_CONTROLS := [
 	["마우스 휠 / Home", "줌 / 줌 초기화"],
 	["R / Esc", "새 런 / 일시정지"],
 	["F9", "FPS · 투사체 수 표시"],
-	["Shift + F9", "전투 디버그 표시"],
+	["Ctrl + F9", "전투 디버그 표시"],
 ]
 
 var _action := Action.NONE

@@ -80,6 +80,10 @@ func cast(heading: Vector2, clock: float) -> void:
 	if not _dashing:
 		_face(heading, true)
 
+# Return the actual displayed eight-way heading, including cast/attack turns.
+func facing_direction() -> Vector2:
+	return Vector2.RIGHT.rotated(float(_sector) * TURN_STEP)
+
 static func sector_for(direction: Vector2) -> int:
 	return posmod(roundi(direction.angle() / TURN_STEP), DIRECTION_COUNT)
 

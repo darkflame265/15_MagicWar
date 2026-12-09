@@ -1132,7 +1132,8 @@ func _input(event: InputEvent) -> void:
 					_cast_support(slot as SupportStatus.Skill)
 			KEY_SHIFT:
 				if not stress and _playing() and not shop_open:
-					dash.try_start(_move_direction(), bodies[0], barriers.clock)
+					_try_player_dash(_move_direction(), get_global_mouse_position())
+					get_viewport().set_input_as_handled()
 			KEY_R:
 				if _artifact_drop.active:
 					return
@@ -1156,9 +1157,9 @@ func _input(event: InputEvent) -> void:
 			KEY_F6: _reset(false, false, false, true)
 			KEY_F7: _reset(false, true, false, false, BattleStage.Stage.MAP_B)
 			KEY_F9:
-				if event.shift_pressed and battle != null and not stress:
+				if event.ctrl_pressed and battle != null and not stress:
 					show_battle_debug = not show_battle_debug
-				elif not event.shift_pressed:
+				elif not event.ctrl_pressed and not event.shift_pressed:
 					GameSettings.toggle_fps()
 				get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and encounter != null and _playing():
@@ -3098,6 +3099,10 @@ func _advance_engine5_player(delta: float) -> void:
 	player_pose.advance(delta,player_velocity,aim if firing else Vector2.ZERO,false,battle.clock)
 	if firing and battle.clock >= fire_at and _engine5_fixture.call("fire_player",bodies[0],aim):
 		fire_at = battle.clock + 0.15
+
+func _try_player_dash(movement: Vector2, cursor: Vector2) -> bool:
+	var direction := FlightDash.resolve_direction(movement,player_pose.facing_direction(),cursor-bodies[0],str(GameSettings.values.get("dash_direction","facing")))
+	return dash.try_start(direction,bodies[0],barriers.clock)
 
 func _move_direction() -> Vector2:
 	if _campaign_profile and not _courtyard_core_play:

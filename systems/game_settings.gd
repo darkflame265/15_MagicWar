@@ -4,6 +4,7 @@ signal changed
 const SAVE_PATH := "user://settings.cfg"
 const FPS_LIMITS := [30,60,90,120,144,165,180,240,0]
 const MODES := ["fullscreen","borderless","windowed"]
+const DASH_DIRECTIONS := ["facing","mouse"]
 const WINDOW_SIZES: Array[Vector2i] = [
 	Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080),
 	Vector2i(2560,1440),Vector2i(3840,2160)
@@ -27,7 +28,7 @@ func _ready() -> void:
 	# Explicit CLI benchmarks retain their specified window and FPS options.
 
 static func defaults(desktop: Vector2i) -> Dictionary:
-	return {"mode":"fullscreen","size":desktop,"max_fps":120,"vsync":false,"show_fps":false}
+	return {"mode":"fullscreen","size":desktop,"max_fps":120,"vsync":false,"show_fps":false,"dash_direction":"facing"}
 
 static func valid_window_sizes(usable: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
@@ -54,6 +55,9 @@ static func sanitize(raw: Dictionary, desktop: Vector2i) -> Dictionary:
 		var flag = raw.get(key,false)
 		if flag is bool:
 			result[key] = flag
+	var dash_direction = raw.get("dash_direction","facing")
+	if dash_direction is String and dash_direction in DASH_DIRECTIONS:
+		result["dash_direction"] = dash_direction
 	return result
 
 static func read_preferences(path: String, desktop: Vector2i) -> Dictionary:
@@ -73,7 +77,8 @@ static func read_preferences(path: String, desktop: Vector2i) -> Dictionary:
 		"size":window_size,
 		"max_fps":config.get_value("performance","max_fps",120),
 		"vsync":config.get_value("performance","vsync",false),
-		"show_fps":config.get_value("performance","show_fps",false)
+		"show_fps":config.get_value("performance","show_fps",false),
+		"dash_direction":config.get_value("controls","dash_direction","facing")
 	},desktop)
 
 static func write_preferences(path: String, data: Dictionary) -> Error:
@@ -85,6 +90,8 @@ static func write_preferences(path: String, data: Dictionary) -> Error:
 	config.set_value("performance","max_fps",data["max_fps"])
 	config.set_value("performance","vsync",data["vsync"])
 	config.set_value("performance","show_fps",data["show_fps"])
+	var direction = data.get("dash_direction","facing")
+	config.set_value("controls","dash_direction",direction if direction is String and direction in DASH_DIRECTIONS else "facing")
 	return config.save(path)
 
 func desktop_size() -> Vector2i:

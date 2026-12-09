@@ -6,6 +6,7 @@ var _resolution := OptionButton.new()
 var _fps := OptionButton.new()
 var _vsync := CheckButton.new()
 var _show_fps := CheckButton.new()
+var _dash_direction := OptionButton.new()
 var _apply_button := Button.new()
 var _back := Button.new()
 var _defaults := Button.new()
@@ -62,6 +63,10 @@ func _ready() -> void:
 	_add_row(rows,"FPS 표시","현재 FPS 및 탄환 수 · F9",_show_fps)
 	_vsync.text = "켜기"
 	_show_fps.text = "켜기"
+	_section(rows,"조작 설정")
+	_add_row(rows,"정지 상태 대시 방향","이동키 없이 Shift를 누를 때 적용됩니다. 이동키 입력 방향이 항상 우선합니다.",_dash_direction)
+	_dash_direction.add_item("마지막 시선 방향 (기본)")
+	_dash_direction.add_item("마우스 커서 방향")
 	_mode.item_selected.connect(_mode_selected)
 	_resolution.item_selected.connect(_resolution_selected)
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -135,6 +140,7 @@ func _load_values(data: Dictionary) -> void:
 	_fps.select(GameSettings.FPS_LIMITS.find(normalized["max_fps"]))
 	_vsync.set_pressed_no_signal(bool(normalized["vsync"]))
 	_show_fps.set_pressed_no_signal(bool(normalized["show_fps"]))
+	_dash_direction.select(GameSettings.DASH_DIRECTIONS.find(normalized["dash_direction"]))
 	_rebuild_resolutions()
 
 func _rebuild_resolutions() -> void:
@@ -165,12 +171,13 @@ func _collect() -> Dictionary:
 		"size":_sizes[_resolution.selected],
 		"max_fps":GameSettings.FPS_LIMITS[_fps.selected],
 		"vsync":_vsync.button_pressed,
-		"show_fps":_show_fps.button_pressed
+		"show_fps":_show_fps.button_pressed,
+		"dash_direction":GameSettings.DASH_DIRECTIONS[_dash_direction.selected]
 	}
 
 func _update_controls() -> void:
 	var blocked := _locked or _waiting
-	for control in [_mode,_fps,_vsync,_show_fps,_defaults]:
+	for control in [_mode,_fps,_vsync,_show_fps,_dash_direction,_defaults]:
 		control.disabled = blocked
 	_resolution.disabled = blocked or _mode.selected != 2
 	_apply_button.disabled = _locked
