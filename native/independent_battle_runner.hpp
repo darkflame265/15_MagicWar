@@ -56,8 +56,8 @@ class Runner {
 public:
  struct Stats{uint64_t accepted,completed,rejected,max_backlog,compute_us,compute_max_us,publish_us,buffer_reallocations;};
  ~Runner(){shutdown();}
- bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill,bool threaded,bool director=false){
-  shutdown();if(!core.setup(units,lo,hi,refill,director))return false;
+ bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill,bool threaded,bool director=false,bool campaign=false){
+  shutdown();if(!core.setup(units,lo,hi,refill,director,campaign))return false;
   {std::lock_guard<std::mutex> guard(lock);stop=false;async=threaded;accepted=completed=rejected=max_backlog=compute_us=compute_max_us=publish_us=0;pending_events.clear();buffers[0]=std::make_shared<Snapshot>();buffers[1]=std::make_shared<Snapshot>();core.snapshot_into(*buffers[0]);published=buffers[0];write_index=1;buffer_reallocations=0;}
   if(async)worker=std::thread([this]{loop();});return true;
  }

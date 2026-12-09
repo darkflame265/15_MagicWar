@@ -156,6 +156,12 @@ var _campaign_director_selected := false
 var _director_execution_selected := true
 var _director_resident_selected := false
 var _director_melee_selected := false
+var _engine6_selected := false
+var _engine6: Node2D
+var _engine6_failed := false
+var _engine6_last_stats: Dictionary={}
+var _campaign_durable_roster:=false
+
 var _campaign_render_batch_selected := false
 var _live_profile_requested := false
 var _live_profile_active := false
@@ -373,8 +379,9 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_director_execution_selected = mode in ["director_execution","director_resident","director_native_melee"]
 	_director_resident_selected = mode=="director_resident"
 	_director_melee_selected = mode=="director_native_melee"
+	_engine6_selected = mode=="engine6"
 	_campaign_render_batch_selected = "--campaign-render-batch" in args
-	if location not in ["duel","courtyard"] or count not in [10,50,100,200,500,1000,2000] or (not native_stage and mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries","director_campaign","director_execution","director_resident","director_native_melee"]) or cap not in [0,120] or (native_stage and (location != "courtyard" or "--campaign-freeze-roster" in args)):
+	if location not in ["duel","courtyard"] or count not in [10,50,100,200,500,1000,2000] or (not native_stage and mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries","director_campaign","director_execution","director_resident","director_native_melee","engine6"]) or (mode=="engine6" and (location!="courtyard" or "--campaign-freeze-roster" in args)) or cap not in [0,120] or (native_stage and (location != "courtyard" or "--campaign-freeze-roster" in args)):
 		push_error("Invalid campaign profile arguments")
 		get_tree().quit(2)
 		return
@@ -439,6 +446,12 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_campaign_profile = true
 	_campaign_profile_stage = location
 	_campaign_profile_mode = mode
+	_campaign_durable_roster="--campaign-durable-roster" in args
+	if _campaign_durable_roster:
+		for squad in roster.squads:
+			for unit in squad.soldiers:
+				unit.max_hp=10000.0
+				unit.hp=10000.0
 	_campaign_profile_hidden = mode == "hidden"
 	_campaign_profile_frozen = "--campaign-freeze-roster" in args
 	_courtyard_core_play = native_stage and "--engine5-courtyard-play" in args
@@ -481,6 +494,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 		_combat_profile.variant += "_headless"
 	_combat_profile.initial_metadata["campaign_stage"] = location
 	_combat_profile.initial_metadata["campaign_mode"] = mode
+	_combat_profile.initial_metadata["durable_roster"]=_campaign_durable_roster
 	_combat_profile.initial_metadata["render_batch"]=_campaign_render_batch_selected
 	if native_stage:
 		_combat_profile.initial_metadata["campaign_workload"] = "director_courtyard_non_parity" if mode=="director_courtyard" else "engine5_courtyard_non_parity"
@@ -875,10 +889,11 @@ func _start_development_map(location: int) -> void:
 		return
 	var choice := location as DevelopmentMapMenu.Location
 	var locations := DevelopmentMapMenu.Location
-	_campaign_director_selected = _development_maps._campaign_ai.selected>=1
+	_campaign_director_selected = _development_maps._campaign_ai.selected in [1,2,3,4]
 	_director_execution_selected = _development_maps._campaign_ai.selected in [1,3,4]
 	_director_resident_selected = _development_maps._campaign_ai.selected==3
 	_director_melee_selected = _development_maps._campaign_ai.selected==4
+	_engine6_selected = _development_maps._campaign_ai.selected==5
 	_campaign_render_batch_selected = _development_maps._campaign_render_batch.button_pressed
 	_loot_force_count = -1 if choice == locations.CAMPAIGN else _development_maps.loot_force_count()
 	if choice in [locations.WAR_TEST,locations.WAR_TEST_BASELINE]:
@@ -975,6 +990,7 @@ func _reset_forest() -> void:
 
 func _exit_tree() -> void:
 	_finish_live_profile("exit")
+	_stop_engine6()
 	GameSettings.cancel_preview()
 	GameSettings.end_benchmark()
 	if is_instance_valid(_engine5_fixture):
@@ -991,6 +1007,9 @@ func _exit_tree() -> void:
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
 	_finish_live_profile("reset")
+	_stop_engine6()
+	_engine6_failed=false
+	_engine6_last_stats.clear()
 	_live_profile_requested=false
 	_campaign_snapshot_battle = null
 	_campaign_snapshot_units.clear()
@@ -1007,6 +1026,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_profile_fixture = false
 	_war_test = false
 	_campaign_profile = false
+	_campaign_durable_roster=false
 	_courtyard_core_play = false
 	if is_instance_valid(_engine5_fixture):
 		_engine5_fixture.call("shutdown")
@@ -1204,6 +1224,22 @@ func _input(event: InputEvent) -> void:
 				_start_war_options(200,"engine5_playable",true,true)
 			elif event.physical_keycode == KEY_ESCAPE:
 				_open_pause_menu()
+		return
+	# The Engine 6 checkpoint supports ordinary movement, dash, basic fire,
+	# pause and restart. Never allow a legacy skill to mutate dormant troops.
+	if _engine6_wants_map():
+		if _camera_zoom_input(event):
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and not event.echo:
+			match event.physical_keycode:
+				KEY_ESCAPE:
+					_open_pause_menu()
+				KEY_SHIFT:
+					if _playing():
+						_try_player_dash(_move_direction(),get_global_mouse_position())
+				KEY_R:
+					_start_development_map(_development_location)
 		return
 	if event is InputEventKey and _handle_inspection_key(event,get_window().has_focus()):
 		get_viewport().set_input_as_handled()
@@ -1560,6 +1596,8 @@ func _cast_support(skill: SupportStatus.Skill) -> void:
 	support_centers[skill] = center
 
 func _hurt_player(damage: float) -> void:
+	if _campaign_profile and _campaign_durable_roster:
+		return
 	_blocked_player_hit = false
 	_ignored_player_hit = false
 	if damage <= 0.0 or player_hp <= 0.0:
@@ -1794,6 +1832,8 @@ func _apply_item_effects() -> void:
 		battle.item_death_pulse = ItemEffects.has_major(_items,"파멸")
 		battle.set_item_damage(ItemEffects.army_damage(_items))
 		battle.set_item_health(ItemEffects.army_health(_items))
+		if is_instance_valid(_engine6):
+			_engine6.update_item_stats(battle,bodies[0],player_hp,_player_projectile_radius())
 
 func _open_artifact_reward() -> void:
 	if _artifact_reward.visible:
@@ -2260,6 +2300,9 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
 	_finish_live_profile("transition")
+	_stop_engine6()
+	_engine6_failed=false
+	_engine6_last_stats.clear()
 	_portal_cache.clear()
 	_exit_zone.reset()
 	map.background_obstacles.reset_reveal()
@@ -2577,6 +2620,10 @@ func _process(delta: float) -> void:
 			_report_benchmark()
 		last_frame = now
 	_update_inspection(get_viewport().get_mouse_position(),Engine.get_physics_interpolation_fraction(),get_window().has_focus())
+	if is_instance_valid(_engine6):
+		var native_render_started:=_combat_profile.stamp()
+		_engine6.present(_render_fraction())
+		_combat_profile.record("engine6_present",native_render_started)
 	if is_instance_valid(_engine5_fixture):
 		var core_render_started := _combat_profile.stamp()
 		_engine5_fixture.call("present",_render_fraction())
@@ -2605,7 +2652,7 @@ func _process(delta: float) -> void:
 			_war_peak_ms = maxf(_war_peak_ms,_war_last_ms)
 	if (_profile_fixture or _campaign_profile or _live_profile_active) and _combat_profile.enabled:
 		_combat_profile.render_sample(get_viewport().get_viewport_rid())
-	var measured_bullets: int = bullets.count if bullets != null else 0
+	var measured_bullets: int = _engine6.bullet_count if is_instance_valid(_engine6) else (bullets.count if bullets != null else 0)
 	if is_instance_valid(_engine5_fixture):
 		measured_bullets = int(_engine5_fixture.get("current_bullets"))
 	if _live_profile_active and _combat_profile.enabled:
@@ -2622,6 +2669,10 @@ func _process(delta: float) -> void:
 		_combat_profile.ordered_body_batches = _troop_bodies.batches if use_ordered_troop_triangles else 0
 		if _combat_profile.frame(battle.counts.x+battle.counts.y,measured_bullets,battle.counts.x,battle.counts.y,battle.clock):
 			var core_ok := true
+			if _campaign_profile_mode=="engine6":
+				var stats: Dictionary=_engine6.statistics() if is_instance_valid(_engine6) else _engine6_last_stats
+				_combat_profile.initial_metadata["engine6"]=stats
+				core_ok=int(stats.get("completed",0))>0 and int(stats.get("legacy_ai_ticks",-1))==0
 			if _campaign_profile_mode in ENGINE5_STAGE_MODES:
 				var stats: Dictionary = _engine5_fixture.call("statistics")
 				_combat_profile.initial_metadata["independent_core_counts"] = stats
@@ -2725,6 +2776,9 @@ func _physics_process(delta: float) -> void:
 				_combat_profile.completed_ticks += 1
 		_combat_profile.record("engine5_core_submit",core_started)
 		_combat_profile.record("physics_total",core_started)
+		return
+	if _engine6_wants_map() and (_combat_active() or is_instance_valid(_engine6)):
+		_advance_engine6_campaign(delta)
 		return
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_wait_for_attack_release = false
@@ -2962,7 +3016,7 @@ func _begin_live_profile() -> void:
 		return
 	_live_profile_active=true
 	_combat_profile.begin(20.0)
-	_combat_profile.variant="live_%s_%s" % [str(_development_location),"director" if battle.director.enabled else "legacy"]
+	_combat_profile.variant="live_%s_%s" % [str(_development_location),"engine6" if is_instance_valid(_engine6) else ("director" if battle.director.enabled else "legacy")]
 	_combat_profile.initial_units=battle.counts.x+battle.counts.y
 	_combat_profile.initial_metadata["live_campaign"]=true
 	_combat_profile.initial_metadata["director_enabled"]=battle.director.enabled
@@ -2985,6 +3039,8 @@ func _finish_live_profile(reason: String) -> void:
 		_combat_profile.initial_metadata["campaign_director_commands"]=battle.director.commands
 		_combat_profile.initial_metadata["director_execution_stats"]=_director_execution_stats()
 		_combat_profile.initial_metadata["player_hp"]=player_hp
+		if _engine6_selected:
+			_combat_profile.initial_metadata["engine6"]=_engine6.statistics() if is_instance_valid(_engine6) else _engine6_last_stats
 		if battle.performance==_combat_profile:
 			battle.performance=null
 	_combat_profile.initial_metadata["finish_reason"]=reason
@@ -2996,7 +3052,133 @@ func _finish_live_profile(reason: String) -> void:
 		print("Live campaign profile skipped: less than warmup.")
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
 
+func _engine6_wants_map() -> bool:
+	return _engine6_selected and not _engine6_failed and _village_active and village is LordGate and field_boss==null and battle!=null and not _active_map().cleared
+
+func _stop_engine6() -> void:
+	if is_instance_valid(_engine6):
+		_engine6_last_stats=_engine6.statistics()
+		_engine6.shutdown()
+		_engine6.queue_free()
+		_engine6=null
+
+func _start_engine6() -> bool:
+	_engine6=preload("res://battlefield/army/engine6_campaign.gd").new()
+	_engine6.name="Engine6Campaign"
+	_engine6.z_index=1
+	add_child(_engine6)
+	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius()):
+		_stop_engine6()
+		_engine6_failed=true
+		push_warning("Engine 6 roster rejected; previous campaign remains available.")
+		return false
+	bullets.clear()
+	battle.director.clear()
+	battle.director_melee.clear()
+	battle.director.enabled=false
+	battle.director_melee.enabled=false
+	if battle.item_global_speed!=1.0:
+		_engine6.update_item_stats(battle,bodies[0],player_hp,_player_projectile_radius())
+	_campaign_snapshot_units.clear()
+	_campaign_snapshot_aims.clear()
+	return true
+
+func _advance_engine6_campaign(delta: float) -> void:
+	var started:=_combat_profile.stamp()
+	var map:=_active_map()
+	var gate:=village as LordGate
+	barriers.advance(delta,true)
+	old_player=bodies[0]
+	var dash_time:=_move_player(_move_direction(),delta,_wall_bounds(),false)
+	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_wait_for_attack_release=false
+	var aiming:=_attack_requested()
+	var aim:=get_global_mouse_position()-bodies[0]
+	player_pose.advance(delta,player_velocity,aim if aiming else Vector2.ZERO,dash_time>0.0,barriers.clock)
+	combat_fx.record_position(bodies[0])
+	if not is_instance_valid(_engine6):
+		# Preserve the normal staged entry/deployment positions, but do not
+		# execute the old battle loop during this pre-native combat phase.
+		if map.deployment.pending()>0:
+			battle.clock+=delta
+			map.deployment.advance(battle,bodies[0],battle.clock)
+			dash.finish_tick()
+			_combat_profile.record("physics_total",started)
+			return
+		if not _start_engine6():
+			if _campaign_profile:
+				get_tree().quit(3)
+			return
+	if _live_profile_requested:
+		_begin_live_profile()
+	if aiming and barriers.clock>=fire_at and _engine6.fire(bodies[0],aim,3.0*ItemEffects.weapon_damage(_items)):
+		fire_at=barriers.clock+0.15/maxf(0.1,ItemEffects.weapon_speed(_items))
+	var ai_started:=_combat_profile.stamp()
+	if not _engine6.advance(bodies[0],_player_projectile_radius(),dash.protected_time>0.0 or (_campaign_profile and _campaign_durable_roster)):
+		push_error("Engine 6 failed to advance; refusing to run a second combat engine.")
+		set_physics_process(false)
+		if _campaign_profile:
+			get_tree().quit(3)
+		return
+	battle.clock=_engine6.current_clock
+	battle.counts=_engine6.counts
+	player_hp=_engine6.player_hp
+	var events: Array=_engine6.take_events()
+	for event: Array in events:
+		var kind: int=event[0]
+		var source: int=event[1]
+		var id: int=event[2]
+		var point: Vector2=event[4]
+		if kind==2: # Death, native authority has already applied HP.
+			var unit: BattalionBattle.Soldier=_engine6.record_for(id)
+			if unit!=null:
+				unit.position=point
+				unit.previous=point
+				if unit.hp>0.0:
+					unit.take_damage(unit.hp,battle.clock)
+				unit.active=false
+				_engine6.death_count+=1
+				if unit.team==1:
+					battle.xp+=3.0 if point.distance_squared_to(bodies[0])<360.0**2 else 1.0
+		elif kind==1 and id==0:
+			_show_player_hit(player_target.get_instance_id(),point,BODY_RADIUS,event[3])
+			counter_feedback.hurt()
+		elif kind==1 and source==0 and id>0:
+			var unit: BattalionBattle.Soldier=_engine6.record_for(id)
+			if unit!=null:
+				_show_player_hit(unit.get_instance_id(),point,unit.hit_radius,event[3],unit.field_role)
+	_engine6.sync_loot(_loot_carriers.carriers)
+	_combat_profile.record("battle_ai_total",ai_started)
+	gate.advance(bodies[0],delta)
+	dash.finish_tick()
+	if _campaign_profile or _live_profile_active:
+		_combat_profile.completed_ticks+=1
+	_combat_profile.record("physics_total",started)
+	if _check_loot_carriers():
+		return
+	if player_hp<=0.0:
+		_finish_live_profile("defeat")
+		_reward_battle()
+		return
+	if battle.counts.y==0 and not _campaign_profile:
+		if not _engine6.handoff(battle):
+			push_error("Engine 6 roster handoff failed")
+			set_physics_process(false)
+			return
+		_finish_live_profile("combat_end")
+		_stop_engine6()
+		map.cleared=true
+		map.cleared_at=barriers.clock
+		_finish_cleared_battle(map,Vector2.RIGHT,LordGate.GATHER_COLUMNS)
+		if not gate.inside:
+			gate.start_opening()
+		battle.collect_bodies(bodies[0],null,_player_projectile_radius())
+	else:
+		battle.xp+=delta*0.45
+
 func _advance_battle(delta: float) -> void:
+	if _engine6_wants_map() and not _entry_preparing():
+		return
 	_advance_resurrection_queue()
 	_check_entry_boundary()
 	if _entry_preparing():
@@ -3010,7 +3192,8 @@ func _advance_battle(delta: float) -> void:
 			village.advance_preparation(delta, bodies[0])
 		_play_work_sounds()
 		battle.collect_bodies(bodies[0], null, _player_projectile_radius())
-		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
+		if not _engine6_wants_map():
+			_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
 		return
 	if _live_profile_requested and _combat_active():
 		_begin_live_profile()
@@ -3783,7 +3966,7 @@ func _configure_campaign_paths() -> void:
 	_campaign_snapshot_tick = -1
 
 func _campaign_cache_enabled() -> bool:
-	return battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_render_batch_selected or _campaign_profile_mode in ["optimized","render","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries"])
+	return not is_instance_valid(_engine6) and battle != null and not stress and not _profile_fixture and not get_tree().paused and (not _campaign_profile or _campaign_render_batch_selected or _campaign_profile_mode in ["optimized","render","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries"])
 
 func _campaign_pose_cache_enabled() -> bool:
 	return (not _profile_fixture and _campaign_render_batch_selected) or (_campaign_profile and _campaign_profile_mode in ["optimized","render","gpu_instances"])
@@ -3994,6 +4177,8 @@ func _draw_world_background(canvas: CanvasItem, player: Vector2, draw_floor := t
 	player_shield.draw(canvas,player,CombatEffects.now())
 
 func _draw_battle_underlay(canvas: CanvasItem, fraction: float) -> void:
+	if is_instance_valid(_engine6):
+		return
 	_draw_graves(canvas)
 	var soldier := _inspected_target as BattalionBattle.Soldier
 	if soldier != null:
@@ -4265,7 +4450,7 @@ func _draw_graves(canvas: CanvasItem = null) -> void:
 				SkeletonPose.draw_grave(canvas, soldier.position, false)
 
 func _draw_village_actors(fraction: float, player: Vector2) -> void:
-	var engine5 := _campaign_profile and _campaign_profile_mode in ENGINE5_STAGE_MODES
+	var engine5 := is_instance_valid(_engine6) or (_campaign_profile and _campaign_profile_mode in ENGINE5_STAGE_MODES)
 	if not engine5:
 		village.draw_graves(self)
 	var view := _view_bounds().grow(30.0)
@@ -4786,6 +4971,8 @@ func _draw_war_test_hud() -> void:
 	hud.draw_string(_font,Vector2(30,100),"R 재시작  ·  F10 맵 선택  ·  WASD 이동  ·  마우스 공격/방벽  ·  E 소생",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#a3bdd8"))
 
 func _draw_skill_hud() -> void:
+	if _engine6_wants_map():
+		return
 	if battle == null or stress or tactics != null:
 		return
 	var size := get_viewport_rect().size / BattleSkillBar.HUD_SCALE
@@ -4806,7 +4993,11 @@ func _draw_campaign_hud() -> void:
 		stage_text = "보스 결투장"
 	if _practice:
 		stage_text += "   PRACTICE"
+	if _engine6_selected:
+		stage_text += "  |  Engine 6.0 실험" if _engine6_wants_map() else ("  |  Engine 6.0 전투 종료" if _village_active and village is LordGate and _active_map().cleared else "  |  기존 엔진 (미이식)")
 	_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN), stage_text, Color("#d6e2f6"))
+	if _engine6_wants_map():
+		_draw_hud_tag(Vector2(HUD_MARGIN,HUD_MARGIN+42.0),"WASD · 좌클릭 기본탄 · Shift 대시 / 다른 스킬 미이식",Color("#ffcf86"))
 
 	if not (_village_active and village is LORD_DUEL):
 		var enemy_width := _hud_label_width("ENEMIES %d" % battle.counts.y)
@@ -4819,7 +5010,7 @@ func _draw_campaign_hud() -> void:
 			ally_label, BattalionBattle.ALLY_COLOR)
 	var metrics_visible: bool = bool(GameSettings.values.get("show_fps",false)) or show_battle_debug
 	if metrics_visible:
-		var metrics := "%d FPS  /  %d BULLETS" % [Engine.get_frames_per_second(),bullets.count]
+		var metrics := "%d FPS  /  %d BULLETS" % [Engine.get_frames_per_second(),_engine6.bullet_count if is_instance_valid(_engine6) else bullets.count]
 		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(metrics), HUD_MARGIN + (0.0 if _village_active and village is LORD_DUEL else 42.0)), metrics, Color("#c0cde0"))
 	if show_battle_debug and (forest_start or _village_active):
 		var terrain_label := "오브젝트 충돌"
@@ -5058,7 +5249,7 @@ func _inspection_preference_changed() -> void:
 		_clear_inspection_input()
 
 func _inspection_available() -> bool:
-	return battle != null and not stress and not benchmark and not _profile_fixture and not _campaign_profile and not _war_test and not _courtyard_core_play and tactics == null and not get_tree().paused and not shop_open and not pause_menu.visible and not upgrade_menu.visible and not _artifact_reward.visible and (_development_maps == null or not _development_maps.visible)
+	return not _engine6_wants_map() and battle != null and not stress and not benchmark and not _profile_fixture and not _campaign_profile and not _war_test and not _courtyard_core_play and tactics == null and not get_tree().paused and not shop_open and not pause_menu.visible and not upgrade_menu.visible and not _artifact_reward.visible and (_development_maps == null or not _development_maps.visible)
 
 func _handle_inspection_key(event: InputEventKey, focused: bool) -> bool:
 	if not focused or not _inspection_available():

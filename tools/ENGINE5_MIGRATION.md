@@ -300,3 +300,14 @@ and prior selections remain unchanged.
   state, so a native compute win is not necessarily an end-to-end win.
 
 Final measured AI CPU (ms/tick, 200 units, 3 repeats): courtyard 6.092 -> 6.082 (-0.16%); duel 7.486 -> 7.868 (+5.11%); no consistent performance improvement, keep experimental. Regression suites all passed. Existing cleanup warnings remain in repeated map test. Report: performance_reports/native_melee_20261209/summary.json (local ignored).
+
+
+## Engine 6.0: authoritative native campaign combat checkpoint
+
+- F10 mode index 5 selects Engine 6.0 on actual LordGate approach, courtyard and hall maps. Other maps and the boss duel use the explicitly labelled previous engine. Default remains unchanged. Deployment completes before native combat starts.
+- Import the stage roster once into the independent native SoA core; run synchronous native movement, targeting, spacing, attacks, projectiles, health, healing/revival and death. The original Soldier records are dormant during combat, except for sparse events/loot carrier metadata. No full per-tick roster upload or export and no legacy battle advance. Native snapshot renderer submits retained canvas items directly. It is not yet visual parity or a full shared sprite batch.
+- Death/soul/loot callbacks and final roster handoff preserve existing recruitment, stage clear and transition. Item health/power/rate updates are discrete commands. Native basic player shots, movement and dash work; other weapons, shield, Q/E/F, upgrade/inspection, special item/relic mechanics, exact knight behavior and boss patterns are not migrated. Some role behaviors and animation/terrain occlusion differ. No new parallel or LOD execution.
+- CLI: --campaign-profile=courtyard --campaign-mode=engine6 --campaign-count=200 --campaign-seconds=5 --campaign-durable-roster; use --campaign-headless for CPU-only capped run. Compare with director_execution. Durable mode sets the same roster HP and protects the player in both engines; it is a benchmark-only setting.
+- Headless checkpoint (before final stat patch): AI ms/tick at 200/500/1000/2000: 6.979/19.847/38.147/85.737 -> 0.329/0.754/1.396/2.694. All units survived. 200 is three repeats, larger one each. At 2000, 59 -> 300 measured physics ticks in 5 seconds.
+- Final DLL FHD windowed uncapped render runs (one pair each): 200 units 53.70 -> 606.15 FPS; 1000 units 3.00 -> 387.60 FPS. Not equivalent rendering/combat workloads; not a final-game FPS promise. Legacy visible counters are not populated by the native renderer.
+- Engine6 campaign tests 45/45 and nine existing regression suites passed. Real map start, native HP/damage/event ownership, zero legacy battle ticks, rare item, soul payout, recruit once and next-map import verified. Visual quality and all gameplay features still need acceptance. Raw JSON and summary: performance_reports/engine6_20261209/summary.json (ignored local).

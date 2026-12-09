@@ -21,7 +21,8 @@ class IndependentBattleHost : public godot::RefCounted {
  std::shared_ptr<const IndependentBattle::Snapshot> displayed;
  struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;};
  std::unordered_map<int64_t,Sprite> sprites;
- RID textures[9],parent,overlay;
+ RID textures[11],parent,overlay;
+ bool campaign=false;
  uint64_t frames=0,draw_updates=0,transform_updates=0,events_drained=0;
  bool configured=false;
  static V vec(IndependentBattle::Vec p){return V(p.x,p.y);}
@@ -33,7 +34,15 @@ class IndependentBattleHost : public godot::RefCounted {
 protected:
  static void _bind_methods(){
   using namespace godot;
-  ClassDB::bind_method(D_METHOD("setup","ids","positions","facings","meta","field","refill","threaded","director"),&IndependentBattleHost::setup,DEFVAL(false));
+  ClassDB::bind_method(D_METHOD("setup","ids","positions","facings","meta","field","refill","threaded","director","campaign"),&IndependentBattleHost::setup,DEFVAL(false),DEFVAL(false));
+  ClassDB::bind_method(D_METHOD("campaign_sync"),&IndependentBattleHost::campaign_sync);
+  ClassDB::bind_method(D_METHOD("campaign_events"),&IndependentBattleHost::campaign_events);
+  ClassDB::bind_method(D_METHOD("campaign_roster"),&IndependentBattleHost::campaign_roster);
+  ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
+  ClassDB::bind_method(D_METHOD("campaign_unit_stats","id","max_hp","power","attack_rate"),&IndependentBattleHost::campaign_unit_stats);
+  ClassDB::bind_method(D_METHOD("campaign_player_init","point","hp","radius"),&IndependentBattleHost::campaign_player_init);
+  ClassDB::bind_method(D_METHOD("campaign_player_body","point","radius","protected"),&IndependentBattleHost::campaign_player_body);
+  ClassDB::bind_method(D_METHOD("campaign_player_shot","point","direction","damage"),&IndependentBattleHost::campaign_player_shot);
   ClassDB::bind_method(D_METHOD("configure_render","parent","textures"),&IndependentBattleHost::configure_render);
   ClassDB::bind_method(D_METHOD("configure_terrain","edges","detours","block_attacks","tactical_motion"),&IndependentBattleHost::configure_terrain,DEFVAL(false),DEFVAL(false),DEFVAL(false));
   ClassDB::bind_method(D_METHOD("request_tick"),&IndependentBattleHost::request_tick);
@@ -48,19 +57,20 @@ protected:
 public:
  ~IndependentBattleHost(){shutdown();}
  bool setup(const godot::PackedInt64Array&ids,const godot::PackedVector2Array&positions,const godot::PackedVector2Array&facings,
-  const godot::PackedFloat64Array&meta,godot::Rect2 field,bool refill,bool threaded,bool director){
-  const int n=ids.size();if(positions.size()!=n||facings.size()!=n||meta.size()!=n*7)return false;
+  const godot::PackedFloat64Array&meta,godot::Rect2 field,bool refill,bool threaded,bool director,bool campaign_mode){
+  campaign=campaign_mode;const int stride=campaign?10:7;
+  const int n=ids.size();if(positions.size()!=n||facings.size()!=n||meta.size()!=n*stride)return false;
   std::vector<IndependentBattle::UnitInit> units;units.reserve(n);
   for(int i=0;i<n;++i){
-   const double*a=meta.ptr()+i*7;
-   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6])});
+   const double*a=meta.ptr()+i*stride;
+   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f});
   }
   commands.clear();displayed.reset();frames=draw_updates=transform_updates=events_drained=0;
-  return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director);
+  return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);
  }
  bool configure_render(RID root,const godot::Array&atlases){
-  free_render();auto*rs=godot::RenderingServer::get_singleton();if(!rs||!root.is_valid()||atlases.size()!=9)return false;
-  for(int i=0;i<9;++i){RID r=atlases[i];if(!r.is_valid())return false;textures[i]=r;}
+  free_render();auto*rs=godot::RenderingServer::get_singleton();if(!rs||!root.is_valid()||atlases.size()!=(campaign?11:9))return false;
+  for(int i=0;i<(campaign?11:9);++i){RID r=atlases[i];if(!r.is_valid())return false;textures[i]=r;}
   parent=root;overlay=rs->canvas_item_create();rs->canvas_item_set_parent(overlay,parent);rs->canvas_item_set_draw_index(overlay,100000);configured=true;return true;
  }
  bool configure_terrain(const godot::PackedVector2Array& edges,bool enable_detours,bool block_attacks,bool improve_motion){
@@ -90,7 +100,7 @@ public:
  void present(double fraction,bool draw_troops){
   using namespace godot;
   auto next=runner.read();if(!next)return;
-  displayed=std::move(next);events_drained+=runner.take_events().size();++frames;
+  displayed=std::move(next);if(!campaign)events_drained+=runner.take_events().size();++frames;
   if(!configured||!draw_troops)return;
   auto*rs=RenderingServer::get_singleton();if(!rs)return;
   const auto&s=*displayed;fraction=std::clamp(fraction,0.0,1.0);
@@ -116,6 +126,22 @@ public:
    Rect2 body=f.atlas==0?Rect2(-20.5,-25,41,41):Rect2(-27,-27,54,54);
    Rect2 region(f.column*128,f.row*128,128,128);
    Transform2D t(f.rotation,V(f.mirror,1),0,f.point);Color color(f.brightness,f.brightness,f.brightness);
+   if(campaign&&(u.role==4||u.role==5||u.role==7)){
+    constexpr double pi=3.14159265358979323846;
+    int sector=(int(std::round(d.front.angle()*4/pi))%8+8)%8;
+    double flip=sector>=3&&sector<=5?-1.:1.;
+    if(u.role==7){
+     constexpr int columns[]={1,3,0,3,1,2,2,2};
+     int row=s.clock<u.strike?1:(d.velocity.length_squared()>25?2+int(s.clock*8)%4:0);
+     f.atlas=9;body=Rect2(-70,-119.22,140,140);region=Rect2(columns[sector]*640,row*640,640,640);
+     t=Transform2D(0,V(flip,1),0,d.previous.lerp(d.current,fraction)+V(0,33));
+    }else{
+     constexpr int columns[]={2,1,0,1,2,3,3,3};
+     int row=(u.swing!=-IndependentBattle::INF?2:d.velocity.length_squared()>25?int(s.clock*5)%2:0)+(u.team==0?4:0);
+     f.atlas=10;body=Rect2(-34,-51,68,68);region=Rect2(columns[sector]*192,row*192,192,192);
+     t=Transform2D(0,V(flip,1),0,d.previous.lerp(d.current,fraction));
+    }
+   }
    RID texture=textures[f.atlas];
    if(!slot.initialized||slot.texture!=texture||slot.body!=body||slot.region!=region||slot.color!=color){
     rs->canvas_item_clear(slot.rid);rs->canvas_item_add_texture_rect_region(slot.rid,body,texture,region,color,false,true);
@@ -131,6 +157,39 @@ public:
   }
   for(const auto&b:s.bullets){V point=vec(b.previous).lerp(vec(b.position),fraction);rs->canvas_item_add_line(overlay,point-vec(b.velocity).normalized()*12,point,b.role==2?Color(.8,.5,1):Color(1,.8,.4),b.role==2?4:2,true);}
  }
+ void campaign_sync(){if(campaign)displayed=runner.read();}
+ godot::Array campaign_events(){
+  using namespace godot;Array out;if(!campaign)return out;
+  auto events=runner.take_events();events_drained+=events.size();
+  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));out.append(row);}
+  return out;
+ }
+ godot::Array unit_row(const IndependentBattle::Pose&u)const{
+  godot::Array row;row.append(u.id);row.append(vec(u.position));row.append(vec(u.velocity));row.append(vec(u.facing));row.append(u.hp);row.append(u.active);return row;
+ }
+ godot::Array campaign_roster()const{
+  godot::Array out;if(campaign&&displayed)for(auto&u:displayed->units)out.append(unit_row(u));return out;
+ }
+ godot::Array campaign_unit(int64_t id)const{
+  if(campaign&&displayed)for(auto&u:displayed->units)if(u.id==id)return unit_row(u);
+  return {};
+ }
+ bool campaign_unit_stats(int64_t id,double max_hp,double power,double rate){
+  if(!campaign||id<=0||!std::isfinite(max_hp)||!std::isfinite(power)||!std::isfinite(rate)||max_hp<=0||power<=0||rate<=0||commands.size()>=20000)return false;
+  commands.push_back({IndependentBattle::UnitStats,id,float(max_hp),{float(power),float(rate)}});return true;
+ }
+ bool campaign_player_init(V p,double hp,double radius){
+  if(!campaign||!p.is_finite()||!std::isfinite(hp)||hp<=0||!std::isfinite(radius)||radius<=0)return false;
+  commands.push_back({IndependentBattle::PlayerInit,0,float(hp),{float(radius),0},pure(p)});return true;
+ }
+ bool campaign_player_body(V p,double radius,bool protect){
+  if(!campaign||!p.is_finite()||!std::isfinite(radius)||radius<=0||radius>256)return false;
+  commands.push_back({IndependentBattle::PlayerBody,0,float(radius),{protect?1.f:0.f,0},pure(p)});return true;
+ }
+ bool campaign_player_shot(V p,V direction,double damage){
+  if(!campaign||!p.is_finite()||!direction.is_finite()||direction==V()||!std::isfinite(damage)||damage<=0)return false;
+  commands.push_back({IndependentBattle::PlayerShot,0,float(damage),pure(direction.normalized()),pure(p)});return true;
+ }
  godot::Dictionary frame_info()const{
   godot::Dictionary d;if(!displayed)return d;
   d["clock"]=double(displayed->clock);d["allies"]=displayed->allies;d["enemies"]=displayed->enemies;d["bullets"]=int64_t(displayed->bullets.size());
@@ -142,7 +201,7 @@ public:
   d["compute_us"]=int64_t(x.compute_us);d["compute_max_us"]=int64_t(x.compute_max_us);d["publish_us"]=int64_t(x.publish_us);d["buffer_reallocations"]=int64_t(x.buffer_reallocations);
   d["render_frames"]=int64_t(frames);d["command_updates"]=int64_t(draw_updates);d["transforms"]=int64_t(transform_updates);d["events_drained"]=int64_t(events_drained);
   if(s){d["snapshot_tick"]=int64_t(s->tick);d["checksum"]=godot::String::num_uint64(s->hash);d["candidate_checks"]=int64_t(s->checks);
-   d["centralized"]=s->centralized;d["director_updates"]=int64_t(s->director_updates);d["director_cells"]=int64_t(s->director_cells);d["director_commands"]=int64_t(s->director_commands);d["director_us"]=int64_t(s->director_us);
+   d["campaign"]=s->campaign;d["projectile_candidates"]=int64_t(s->projectile_candidates);d["centralized"]=s->centralized;d["director_updates"]=int64_t(s->director_updates);d["director_cells"]=int64_t(s->director_cells);d["director_commands"]=int64_t(s->director_commands);d["director_us"]=int64_t(s->director_us);
    d["detour_requests"]=int64_t(s->detour_requests);d["detour_found"]=int64_t(s->detour_found);d["detour_us"]=int64_t(s->detour_us);
    d["terrain_projectile_blocks"]=int64_t(s->terrain_projectile_blocks);d["terrain_melee_blocks"]=int64_t(s->terrain_melee_blocks);
    godot::PackedInt64Array counts;for(auto n:s->event_counts)counts.append(int64_t(n));d["event_counts"]=counts;}
