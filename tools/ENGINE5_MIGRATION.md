@@ -253,3 +253,50 @@ and unchanged by default.
 - Native movement equivalence, corrected pose, replaced deadline,
   missing/duplicate slots, reset, ordinary map progression, loot,
   profiling and fixed boss participation verified by campaign_director_test.
+
+
+## Native melee action phase (campaign migration checkpoint)
+
+F10 now offers **네이티브 해골병 전투 (실험)** (index 4). It uses the
+existing central director and stateless batch movement for other roles,
+not the experimental resident movement cache. Normal campaign defaults
+and prior selections remain unchanged.
+
+- CampaignMeleeWorld uses stable slots and contiguous native facing,
+  windup, ready/recovery, lunge and configuration arrays. Reuse the
+  SkeletonStateKernel classification; update static per-role parameters
+  and the resident brain only on initialization or legacy revision change.
+- One native phase per physics tick executes all eligible normal weak
+  skeletons across both teams (not one call per squad). Movement, chase,
+  contact, windup, cooldown, stun, recovery and strike scheduling happen
+  in native. Open field integration/clamping stays native; obstructed
+  movement uses validated shared route waypoints and the exact existing
+  terrain contact adapter. Urgent boss avoidance remains synchronous.
+  Successfully processed units are skipped in the ordinary role loop.
+- External damage, status, revival, movement and render state are still
+  authoritative in the campaign objects where applicable. Read-only
+  native action state is projected to the existing brain for legacy
+  rendering/compatibility. Changed brains are patched by full instance ID
+  and revision. A rejected packet clears the native state and falls back
+  to the original AI. Simultaneous native movement precedes due strikes;
+  those strikes revalidate current HP, target, facing and contact using
+  BattleMelee and existing death/soul/item callbacks. This can change
+  event ordering and actual fight outcomes; it is not full legacy parity.
+- CLI A/B: --campaign-mode=director_execution vs director_native_melee
+  with --campaign-profile=courtyard or duel --campaign-count=200
+  --campaign-seconds=5 --campaign-headless. The same initial replacement
+  roster and actual map gameplay loop are used, no player input. The
+  ai_director_native_melee timing includes packing, native execution and
+  legacy result/event application; do not add it to battle_ai_total.
+  JSON director_execution_stats.native_melee includes action counts,
+  slots, brain uploads, moves, strikes and fallbacks. Counts include warmup.
+- Tests cover persistent native windup, strike/recovery, stun, revision
+  reset, invalid slots, stage clear, actual-map integration, fixed boss
+  melee and ranged participation and the existing nine regression suites.
+  Native HP ownership, giant skeleton and other role migration, fully
+  native obstacle contact, damage, event-only projection, general LOD,
+  threading, SIMD and native render packets are not delivered by this
+  checkpoint. The bridge still projects per-unit movement and attack
+  state, so a native compute win is not necessarily an end-to-end win.
+
+Final measured AI CPU (ms/tick, 200 units, 3 repeats): courtyard 6.092 -> 6.082 (-0.16%); duel 7.486 -> 7.868 (+5.11%); no consistent performance improvement, keep experimental. Regression suites all passed. Existing cleanup warnings remain in repeated map test. Report: performance_reports/native_melee_20261209/summary.json (local ignored).

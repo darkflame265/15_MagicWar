@@ -319,6 +319,7 @@ var _grid_pool_used := 0
 var individual := IndividualCombat.new()
 var native_world := preload("res://battlefield/army/battle_world_bridge.gd").new()
 var native_skeletons := preload("res://battlefield/army/skeleton_runtime_bridge.gd").new()
+var director_melee = preload("res://battlefield/army/campaign_melee_bridge.gd").new()
 var _tick := 0
 var victory_started := false
 var _victory_elapsed := 0.0
@@ -879,6 +880,11 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		director.begin_execution(self)
 		if performance!=null:
 			performance.record("ai_director_spacing",execution_started)
+	if director_melee.enabled:
+		var melee_started: int=performance.stamp() if performance!=null else 0
+		director_melee.advance(self,delta)
+		if performance!=null:
+			performance.record("ai_director_native_melee",melee_started)
 	var target_group := _tick % TARGET_GROUPS
 	native_skeletons.begin_tick()
 	var profile_roles: Array = Role.keys() if performance != null and performance.enabled and performance.detailed else []
@@ -936,7 +942,7 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			individual.prepare_squad_motion(self,order)
 		if not native_skeletons.advance_squad(self,order,delta) and (not native_world.motion_enabled or not native_world.advance_squad(self,order,delta)):
 			for soldier in order.soldiers:
-				if soldier.deployment_pending:
+				if soldier.deployment_pending or (director_melee.enabled and order.role==Role.SKELETON and director_melee.handled.has(soldier)):
 					continue
 				if soldier.skeleton != null:
 					soldier.skeleton.advance(self, soldier, delta)

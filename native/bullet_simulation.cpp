@@ -10,6 +10,7 @@
 #include "independent_battle_host.hpp"
 #include "campaign_director.hpp"
 #include "campaign_resident_world.hpp"
+#include "campaign_melee_world.hpp"
 #include "projectile_contact_kernel.hpp"
 
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -1176,6 +1177,7 @@ void initialize_magicwar(ModuleInitializationLevel level) {
 		GDREGISTER_CLASS(UnifiedTroopRenderer);
 		GDREGISTER_CLASS(IndependentBattleHost);
 		GDREGISTER_CLASS(CampaignResidentWorld);
+		GDREGISTER_CLASS(CampaignMeleeWorld);
 	}
 }
 
