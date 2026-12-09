@@ -111,3 +111,50 @@ grid may produce concentration around representative targets or miss
 narrow routes. Per-projectile target scans remain. Do not switch normal
 campaign to this core until these gameplay and visual issues are tested
 and the required integrations are complete.
+
+
+## Campaign director bridge (actual playable maps)
+
+The F10 campaign selector has **기존 캠페인 AI** (default) and
+**중앙 통제 캠페인 AI (실험)**. Select either, then choose a regular map,
+not the independent Engine 5 experiment. The choice follows normal stage
+transitions. All gameplay state remains in BattalionBattle/Soldier and the
+existing arena; no independent Core is stepped in parallel.
+
+- campaign_director.hpp: one packed snapshot call each ~0.1 seconds.
+  Both teams share multi-source 96px target, escort, injured and grave
+  fields; bounded neighboring cell searches and assignment load penalties
+  distribute targets. Wounded/grave reservations are unique per plan.
+- campaign_director.gd: cache target and movement orders; respect live
+  targetability, deployment and support reservations. Reuse shield incoming
+  direction by cell. Boss hazard broadphase caches a conservative cell
+  query and runs exact escape calculations only when needed.
+- Execution still uses normal terrain navigation, SoldierFire, melee
+  contact, shield reduction, heal channel, resurrection and knight
+  special attacks. Knight flank route/guard checks and sentry behavior
+  remain legacy. Same HP/soul/item callbacks, loot carrier state,
+  deployment, recruitment, stage transition, player skill and boss
+  systems. No feature duplication or HP mirror.
+- CLI A/B: --campaign-profile=courtyard (or duel) --campaign-count=200
+  --campaign-mode=safe (or director_campaign) --campaign-seconds=5
+  --campaign-headless. These use the actual map and existing gameplay
+  loop, but a controlled replacement roster and no player input. Headless
+  results are AI/physics CPU timings, not rendered gameplay FPS.
+- F10 **실제 캠페인 맵 성능 기록 (최대 20초)** starts at live combat,
+  keeps the original roster and player controls, writes a live_* report
+  after 2s warmup and up to 20s measurement. Pause, transition and combat
+  end save any available measured frames; no samples before warmup means
+  no report. No FPS settings are changed and the game does not quit.
+- tests/campaign_director_test.gd -- --dev-maps tests native assignment,
+  ordinary map entries, live AI orders, death/loot, recruitment and next
+  map, legacy selection and live recording. --legacy-control exercises
+  the corresponding maps under legacy AI for cleanup comparison.
+
+Limits: approximate tactics (12 representatives per field cell, bounded
+neighborhood, soft concentration penalty rather than a strict slot cap),
+shared targets and simple lateral ranged movement are not guaranteed to
+match old combat outcomes. Local steering and obstacle navigation remain
+GDScript, not a shared terrain flow field for the real campaign. Knight
+execution/route and preparation, sentries, victory behavior remain
+legacy. Full performance target and visual/gameplay acceptance remain
+open; default AI stays legacy until real gameplay approval.

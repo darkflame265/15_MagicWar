@@ -8,6 +8,7 @@
 #include "unified_troop_renderer.hpp"
 #include "skeleton_runtime.hpp"
 #include "independent_battle_host.hpp"
+#include "campaign_director.hpp"
 #include "projectile_contact_kernel.hpp"
 
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -196,6 +197,7 @@ class BulletSimulation : public RefCounted {
 
 protected:
 	static void _bind_methods() {
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("campaign_director_plan","positions","meta","bounds"), &BulletSimulation::campaign_director_plan);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("reset_ward_counters"), &BulletSimulation::reset_ward_counters);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_counters"), &BulletSimulation::ward_counters);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_victims", "rays", "timing", "positions", "motions", "shape", "candidates", "offsets", "facing_dot", "shield_reduction", "workers"), &BulletSimulation::ward_victims);
@@ -232,6 +234,7 @@ protected:
 	}
 
 public:
+	static PackedInt32Array campaign_director_plan(const PackedVector2Array &positions,const PackedVector4Array &meta,Rect2 bounds){return CampaignDirector::plan(positions,meta,bounds);}
 	BulletSimulation() {
 		bullets.reserve(capacity);
 		walls.reserve(4);

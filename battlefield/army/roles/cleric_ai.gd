@@ -182,7 +182,9 @@ func _find_patient_ai_impl(battle: BattalionBattle, squad: BattalionBattle.Squad
 	var ready_to_cast := false
 	var health_band := 9
 	var nearest := INF
-	var targets := patient_candidates(battle, squad.team)
+	var targets: Array = patient_candidates(battle,squad.team) if not battle.director.enabled else [battle.director.support_for(cleric)]
+	if battle.director.enabled and targets[0]==null:
+		return
 	for local_search in [true, false]:
 		for patient in targets:
 			if reservations.has(patient) or not _valid_patient(battle, patient) or (battle.clock < cleric.support_failed_until and patient.get_instance_id() == cleric.support_failed_id):
@@ -258,6 +260,13 @@ func _heal_post(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: B
 
 func _heal_post_ai_impl(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier, patient: CombatTarget) -> Vector2:
 	if patient == cleric:
+		return Vector2.ZERO
+	if battle.director.enabled:
+		var axis:=patient.position.direction_to(cleric.position)
+		for angle in [0.0,-0.8,0.8]:
+			var post:=battle._within_field(patient.position+axis.rotated(angle)*HEAL_FOLLOW_STOP)
+			if battle.cover.outside_ruins(post,post,cleric.movement_clearance).is_equal_approx(post) and _has_heal_link(battle,post,patient):
+				return post
 		return Vector2.ZERO
 	var origin := cleric.position
 	var rear := _patient_rear(battle, squad, patient)

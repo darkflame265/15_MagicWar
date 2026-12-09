@@ -192,7 +192,7 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 		return
 
 	if battle.boss_army_combat and unit.team == 0 and battle.boss_target != null:
-		var hazard_goal: Vector2 = battle.boss_target.pattern_field.escape_goal(unit.position,unit.hit_radius,clock)
+		var hazard_goal: Vector2 = battle.director.boss_escape(battle,unit) if battle.director.enabled else battle.boss_target.pattern_field.escape_goal(unit.position,unit.hit_radius,clock)
 		if hazard_goal.is_finite():
 			interrupt_attack()
 			battle._steer_toward(unit,battle.navigation_target(unit,battle._within_field(hazard_goal)),speed,delta)
@@ -220,7 +220,11 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 	if clock < strike_until:
 		return
 
-	if clock >= _next_plan or target == null or not target.can_be_targeted_by(unit.team):
+	if battle.director.enabled:
+		target = battle.director.target_for(unit)
+		_target = weakref(target) if target!=null else null
+		_goal = battle.director.goal_for(battle,unit,target,_contact_reach(unit,target)) if target!=null else unit.position
+	elif clock >= _next_plan or target == null or not target.can_be_targeted_by(unit.team):
 		target = plan_target(battle,unit,target)
 	advance_planned(battle,unit,target,delta)
 
@@ -305,6 +309,14 @@ func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, tar
 			ready_at = clock + attack_interval/battle.item_attack_speed(unit)
 		return
 
+	if battle.director.enabled:
+		if unit.steering_group == battle._tick % BattalionBattle.STEERING_GROUPS:
+			battle._update_steering(unit)
+		var direct := battle.navigation_target(unit,_goal)
+		battle._steer_toward(unit,direct,speed,delta,(unit.push*2.5).limit_length(62.0))
+		if unit.velocity.length_squared()>900.0:
+			facing=unit.velocity.normalized()
+		return
 	var route_started: int = battle.performance.stamp() if _detailed(battle) else 0
 	var waypoint := _waypoint(battle, unit, clock)
 	if route_started != 0:

@@ -94,6 +94,18 @@ func _reserve_grave(battle: BattalionBattle, priest: BattalionBattle.Soldier) ->
 	profile.ai_record("special_grave_search",started)
 
 func _reserve_grave_ai_impl(battle: BattalionBattle, priest: BattalionBattle.Soldier) -> void:
+	if battle.director.enabled:
+		var grave:=battle.director.support_for(priest) as BattalionBattle.Soldier
+		if grave==null or not battle.has_grave(grave) or _reservations.has(grave):
+			return
+		var post:=_safe_post(battle,priest,grave.position)
+		if not post.is_finite():
+			return
+		_reservations[grave]=priest
+		priest.grave_target=grave
+		priest.grave_post=post
+		priest.grave_approach_until=battle.clock+maxf(APPROACH_TIMEOUT,priest.position.distance_to(post)/100.0+2.0)
+		return
 	if battle.clock >= _refresh_at:
 		_refresh_at = battle.clock + PLAN_INTERVAL
 		_graves.clear()
@@ -138,6 +150,13 @@ func _safe_post(battle: BattalionBattle, priest: BattalionBattle.Soldier, grave:
 func _safe_post_ai_impl(battle: BattalionBattle, priest: BattalionBattle.Soldier, grave: Vector2) -> Vector2:
 	if _in_cast_range(priest.position, grave):
 		return priest.position
+	if battle.director.enabled:
+		var axis:=grave.direction_to(priest.position)
+		for angle in [0.0,-0.8,0.8]:
+			var point:=battle._within_field(grave+axis.rotated(angle)*ClericAi.HEAL_FOLLOW_STOP)
+			if battle.cover.outside_ruins(point,point,priest.movement_clearance).is_equal_approx(point):
+				return point
+		return Vector2.INF
 	var rear := grave.direction_to(priest.position)
 	var best := Vector2.INF
 	var best_score := INF

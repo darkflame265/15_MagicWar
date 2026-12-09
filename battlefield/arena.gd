@@ -152,6 +152,9 @@ var _war_last_ms := 0.0
 var _war_peak_ms := 0.0
 var _war_report := false
 var _campaign_profile := false
+var _campaign_director_selected := false
+var _live_profile_requested := false
+var _live_profile_active := false
 var _crowd_spacing_preview := false
 var _group_ai_preview := true
 var _group_fire_preview := false
@@ -362,7 +365,8 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 		elif arg.begins_with("--profile-output="):
 			output = arg.trim_prefix("--profile-output=")
 	var native_stage := mode in ENGINE5_STAGE_MODES
-	if location not in ["duel","courtyard"] or count not in [10,50,100,200] or (not native_stage and mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries"]) or cap not in [0,120] or (native_stage and (location != "courtyard" or "--campaign-freeze-roster" in args)):
+	_campaign_director_selected = mode=="director_campaign"
+	if location not in ["duel","courtyard"] or count not in [10,50,100,200] or (not native_stage and mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries","director_campaign"]) or cap not in [0,120] or (native_stage and (location != "courtyard" or "--campaign-freeze-roster" in args)):
 		push_error("Invalid campaign profile arguments")
 		get_tree().quit(2)
 		return
@@ -853,6 +857,7 @@ func _start_development_map(location: int) -> void:
 		return
 	var choice := location as DevelopmentMapMenu.Location
 	var locations := DevelopmentMapMenu.Location
+	_campaign_director_selected = _development_maps._campaign_ai.selected==1
 	_loot_force_count = -1 if choice == locations.CAMPAIGN else _development_maps.loot_force_count()
 	if choice in [locations.WAR_TEST,locations.WAR_TEST_BASELINE]:
 		_close_development_maps()
@@ -875,6 +880,7 @@ func _start_development_map(location: int) -> void:
 		unlocks.saves_enabled = false
 	_close_development_maps()
 	_reset_forest()
+	_live_profile_requested = _development_maps._campaign_record.button_pressed
 	_development_location = choice
 	if choice == locations.CAMPAIGN:
 		return
@@ -946,6 +952,7 @@ func _reset_forest() -> void:
 	_reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
 
 func _exit_tree() -> void:
+	_finish_live_profile("exit")
 	GameSettings.cancel_preview()
 	GameSettings.end_benchmark()
 	if is_instance_valid(_engine5_fixture):
@@ -961,6 +968,8 @@ func _exit_tree() -> void:
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
+	_finish_live_profile("reset")
+	_live_profile_requested=false
 	_campaign_snapshot_battle = null
 	_campaign_snapshot_units.clear()
 	_campaign_snapshot_aims.clear()
@@ -970,8 +979,12 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		_combat_profile.enabled = false
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
 		GameSettings.end_benchmark()
+	if battle!=null:
+		battle.director.clear()
 	_profile_fixture = false
 	_war_test = false
+	_campaign_profile = false
+	_courtyard_core_play = false
 	if is_instance_valid(_engine5_fixture):
 		_engine5_fixture.call("shutdown")
 		_engine5_fixture.queue_free()
@@ -1885,6 +1898,7 @@ func _can_restart_current_map() -> bool:
 	return not forest_start and not _village_active and battle != null and not stress and player_hp > 0.0 and map != null and not map.cleared
 
 func _pause_combat() -> void:
+	_finish_live_profile("pause")
 	lightning_aiming = false
 	_clear_inspection_input()
 	CombatEffects.pause_clock()
@@ -2222,6 +2236,7 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
+	_finish_live_profile("transition")
 	_portal_cache.clear()
 	_exit_zone.reset()
 	map.background_obstacles.reset_reveal()
@@ -2262,6 +2277,8 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	counter_feedback.stop()
 	_inspected_target = null
 	bullets.hide()
+	if battle!=null:
+		battle.director.clear()
 	battle = map.battle
 	_configure_campaign_paths()
 	battle.item_resurrection_haste = _items.has(ItemCatalog.Id.COFFIN)
@@ -2562,11 +2579,15 @@ func _process(delta: float) -> void:
 		_war_wall_usec = wall_now
 		if battle.clock > 2.0:
 			_war_peak_ms = maxf(_war_peak_ms,_war_last_ms)
-	if (_profile_fixture or _campaign_profile) and _combat_profile.enabled:
+	if (_profile_fixture or _campaign_profile or _live_profile_active) and _combat_profile.enabled:
 		_combat_profile.render_sample(get_viewport().get_viewport_rid())
 	var measured_bullets: int = bullets.count if bullets != null else 0
 	if is_instance_valid(_engine5_fixture):
 		measured_bullets = int(_engine5_fixture.get("current_bullets"))
+	if _live_profile_active and _combat_profile.enabled:
+		var done:=_combat_profile.frame(battle.counts.x+battle.counts.y,measured_bullets,battle.counts.x,battle.counts.y,battle.clock)
+		if done or not _combat_active():
+			_finish_live_profile("duration" if done else "combat_end")
 	if _campaign_profile and _combat_profile.enabled:
 		_campaign_gpu_instance_uploads += _troop_bodies.instance_uploads
 		_campaign_gpu_instance_reuses += _troop_bodies.instance_reuses
@@ -2586,6 +2607,8 @@ func _process(delta: float) -> void:
 			_combat_profile.initial_metadata["campaign_shared_query_misses"] = battle.individual.target_grid.shared_query_misses
 			_combat_profile.initial_metadata["campaign_gpu_instance_uploads"] = _campaign_gpu_instance_uploads
 			_combat_profile.initial_metadata["campaign_gpu_instance_reuses"] = _campaign_gpu_instance_reuses
+			_combat_profile.initial_metadata["campaign_director_updates"] = battle.director.updates
+			_combat_profile.initial_metadata["campaign_director_commands"] = battle.director.commands
 			_combat_profile.initial_metadata["campaign_final_clock"] = battle.clock
 			_combat_profile.initial_metadata["campaign_snapshot_builds"] = _campaign_snapshot_builds
 			_combat_profile.initial_metadata["campaign_snapshot_hits"] = _campaign_snapshot_hits
@@ -2731,7 +2754,7 @@ func _physics_process(delta: float) -> void:
 		circles.pop_front()
 	if benchmark and benchmark_start != 0 and started - benchmark_start >= 2000000:
 		worst_tick = maxf(worst_tick, (Time.get_ticks_usec() - started) / 1000.0)
-	if _campaign_profile:
+	if _campaign_profile or _live_profile_active:
 		_combat_profile.completed_ticks += 1
 	if _campaign_cache_enabled():
 		_build_campaign_snapshot()
@@ -2902,6 +2925,43 @@ func _play_work_sounds() -> void:
 		sound.finished.connect(sound.queue_free)
 		sound.play()
 
+# Record the real playable map without a replacement roster, disabling
+# controls, changing FPS settings, or quitting the game on completion.
+func _begin_live_profile() -> void:
+	_live_profile_requested=false
+	if _profile_fixture or _campaign_profile or battle==null:
+		return
+	_live_profile_active=true
+	_combat_profile.begin(20.0)
+	_combat_profile.variant="live_%s_%s" % [str(_development_location),"director" if battle.director.enabled else "legacy"]
+	_combat_profile.initial_units=battle.counts.x+battle.counts.y
+	_combat_profile.initial_metadata["live_campaign"]=true
+	_combat_profile.initial_metadata["director_enabled"]=battle.director.enabled
+	_combat_profile.initial_metadata["development_location"]=_development_location
+	_combat_profile.initial_metadata["director_updates_start"]=battle.director.updates
+	battle.performance=_combat_profile
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
+
+func _finish_live_profile(reason: String) -> void:
+	if not _live_profile_active:
+		return
+	_live_profile_active=false
+	_live_profile_requested=false
+	if battle!=null:
+		_combat_profile.initial_metadata["campaign_director_updates"]=battle.director.updates
+		_combat_profile.initial_metadata["campaign_director_commands"]=battle.director.commands
+		_combat_profile.initial_metadata["player_hp"]=player_hp
+		if battle.performance==_combat_profile:
+			battle.performance=null
+	_combat_profile.initial_metadata["finish_reason"]=reason
+	_combat_profile.initial_metadata["actual_elapsed_s"]=float(Time.get_ticks_usec()-_combat_profile.start_usec)/1000000.0
+	if _combat_profile.samples.has("frame_interval"):
+		_combat_profile.report()
+	else:
+		_combat_profile.enabled=false
+		print("Live campaign profile skipped: less than warmup.")
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
+
 func _advance_battle(delta: float) -> void:
 	_advance_resurrection_queue()
 	_check_entry_boundary()
@@ -2918,6 +2978,8 @@ func _advance_battle(delta: float) -> void:
 		battle.collect_bodies(bodies[0], null, _player_projectile_radius())
 		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
 		return
+	if _live_profile_requested and _combat_active():
+		_begin_live_profile()
 	var map := _active_map()
 	var lord_gate := village as LordGate if _village_active else null
 	if map != null and map.combat_started and not map.cleared:
@@ -3645,8 +3707,14 @@ func _configure_campaign_paths() -> void:
 	battle.rear_safety.use_group_pressure_clear=battle.individual.use_group_movement
 	battle.individual.begin_group_phase(-1)
 	var profile_queries := _campaign_profile and _campaign_profile_mode in ["exact_queries","shared_queries"]
-	var fast_ai := not stress and (not _profile_fixture or _war_mode=="campaign_current") and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"])
-	battle.campaign_fast_paths = fast_ai
+	var fast_ai := not stress and (not _profile_fixture or _war_mode=="campaign_current") and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","director_campaign"])
+	var director_available:=ClassDB.class_has_method("BulletSimulation","campaign_director_plan")
+	battle.director.enabled = not stress and not _profile_fixture and _campaign_director_selected and director_available and not _courtyard_core_play
+	if _campaign_director_selected and not director_available:
+		push_warning("Central director unavailable; restart Godot after updating the native DLL.")
+	if not battle.director.enabled:
+		battle.director.clear()
+	battle.campaign_fast_paths = fast_ai or battle.director.enabled
 	battle.campaign_shared_roster = _campaign_profile and _campaign_profile_mode == "shared_roster"
 	battle.skeleton_exact_skips = fast_ai and "--no-skeleton-exact" not in OS.get_cmdline_user_args()
 	battle.skeleton_approaches.group_posts = fast_ai and "--skeleton-group-posts" in OS.get_cmdline_user_args()

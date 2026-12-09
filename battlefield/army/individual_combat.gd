@@ -458,6 +458,9 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		if unit.grave_target != null:
 			battle.grave_priests.cancel(unit)
 		return
+	if battle.director.enabled:
+		advance_directed(battle,order,unit,delta,bullets)
+		return
 	var target := unit.personal_target.get_ref() as CombatTarget if unit.personal_target != null else null
 	var ranged := _ranged(unit)
 	var obstruction := OBSTRUCTION_UNCHECKED
@@ -590,6 +593,70 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		SoldierFire.cancel_mobile(unit)
 	if ranged:
 		update_ranged_facing(unit, target if has_target else null, battle.clock)
+
+# Command execution keeps the authoritative shot/treatment/collision paths.
+func advance_directed(battle: BattalionBattle, order: BattalionBattle.Squad, unit: BattalionBattle.Soldier, delta: float, bullets: BulletField) -> void:
+	var target: CombatTarget = battle.director.target_for(unit)
+	# Honor established pursuit and taunt gameplay without a private target scan.
+	if unit.team==1 and battle.spells!=null and battle.spells.taunts(unit.position):
+		target=battle.spells.golem_target
+	elif unit.team==1 and (unit.pursuit_assigned or pursue_lone_player) and battle.player_target!=null and battle.player_target.can_be_targeted_by(unit.team):
+		target=battle.player_target
+	unit.personal_target=weakref(target) if target!=null else null
+	var ranged := _ranged(unit)
+	var goal: Vector2 = battle.director.goal_for(battle,unit,target,_reach(unit))
+	var speed := 145.0
+	var escaping := false
+	if unit.field_role==BattalionBattle.Role.CLERIC:
+		var hazard := battle.rear_safety.threat(battle,unit.team,unit.position,unit.position)
+		if unit.undead:
+			goal=battle.grave_priests.advance_member(battle,unit,goal,hazard.is_finite())
+		else:
+			battle.clerics.advance_member(battle,order,unit,true,hazard)
+			if unit.heal_patient!=null:
+				if unit.heal_at<0.0 and unit.heal_position!=Vector2.ZERO:
+					goal=unit.heal_position
+				else:
+					goal=unit.heal_patient.position.move_toward(unit.position,ClericAi.HEAL_FOLLOW_STOP) if unit.position.distance_to(unit.heal_patient.position)>ClericAi.HEAL_FOLLOW_START else unit.position
+		if hazard.is_finite():
+			goal=unit.position+hazard.direction_to(unit.position)*150.0
+			escaping=true
+		if unit.grave_target!=null or unit.heal_patient!=null:
+			speed=ClericAi.HEAL_FOLLOW_SPEED
+	elif unit.field_role==BattalionBattle.Role.SHIELD:
+		if unit.guard_threat_facing!=Vector2.ZERO:
+			unit.guard_facing=unit.guard_threat_facing
+		elif target!=null:
+			unit.guard_facing=unit.position.direction_to(target.position)
+	elif ranged and battle.clock<unit.close_escape_until:
+		goal=unit.close_goal
+		escaping=true
+	if battle.boss_target!=null and unit.team==0:
+		if battle.boss_target.charge_threatens(unit.position):
+			goal=unit.position+battle.boss_target.charge_escape(unit.position)*160.0
+			escaping=true
+		if battle.boss_army_combat:
+			var hazard_goal: Vector2=battle.director.boss_escape(battle,unit)
+			if hazard_goal.is_finite():
+				goal=hazard_goal
+				escaping=true
+	if unit.grave_cast_at<INF and not escaping:
+		unit.velocity=Vector2.ZERO
+		goal=unit.position
+	if unit.personal_move_bounds.has_area():
+		goal=goal.clamp(unit.personal_move_bounds.position,unit.personal_move_bounds.end)
+	if unit.steering_group==battle._tick%BattalionBattle.STEERING_GROUPS:
+		battle._update_steering(unit)
+	var waypoint:=battle.navigation_target(unit,battle._within_field(goal))
+	var separation:=Vector2.ZERO if escaping or goal==unit.position or unit.grave_cast_at<INF else unit.push*2.5
+	battle._steer_toward(unit,waypoint,speed,delta,separation)
+	unit.personal_goal=goal
+	if ranged:
+		if target!=null and not escaping:
+			battle.advance_mobile_fire(order,unit,target.attack_center(),_reach(unit),bullets,target==battle.player_target)
+		else:
+			SoldierFire.cancel_mobile(unit)
+		update_ranged_facing(unit,target,battle.clock)
 
 static func update_ranged_facing(unit: BattalionBattle.Soldier, target: CombatTarget, clock: float) -> void:
 	var heading := Vector2.ZERO

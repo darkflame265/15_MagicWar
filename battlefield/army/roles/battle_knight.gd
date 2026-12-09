@@ -259,7 +259,14 @@ func _thrust_target_ai_impl(battle: BattalionBattle, unit: BattalionBattle.Soldi
 	var selected: CombatTarget
 	var best := INF
 	var hunting := unit.team==1 and battle.individual.pursue_lone_player
-	for enemy in battle.knight_segment_targets(unit.team,unit.position,unit.position,Thrust.MAX_RANGE,boss):
+	var candidates: Array[CombatTarget] = []
+	if not battle.director.enabled:
+		candidates = battle.knight_segment_targets(unit.team,unit.position,unit.position,Thrust.MAX_RANGE,boss)
+	if battle.director.enabled:
+		var assigned: CombatTarget=battle.director.target_for(unit)
+		if assigned!=null:
+			candidates.append(assigned)
+	for enemy in candidates:
 		if not _eligible_target(battle,unit,enemy,hunting):
 			continue
 		var distance := unit.position.distance_to(enemy.position)
@@ -302,8 +309,8 @@ func _engageable_target(battle: BattalionBattle, unit: BattalionBattle.Soldier, 
 
 func _engageable_target_ai_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, guards: PackedVector2Array,
 		boss: FieldBoss) -> CombatTarget:
-	var candidates := battle.living_targets(1 - unit.team, false)
-	if boss != null and boss.can_be_targeted_by(unit.team):
+	var candidates := battle.knight_segment_targets(unit.team,unit.position,unit.position,WHIRL_RANGE,boss) if battle.director.enabled else battle.living_targets(1-unit.team,false)
+	if not battle.director.enabled and boss != null and boss.can_be_targeted_by(unit.team):
 		candidates.append(boss)
 	var best: CombatTarget
 	var best_cost := INF
@@ -364,9 +371,15 @@ func _plan_engagement_ai_impl(battle: BattalionBattle, order: BattalionBattle.Sq
 		search.guards = guards
 		search.outward = _flank_outward(battle, order)
 		search.hunting = unit.team == 1 and battle.individual.pursue_lone_player
-		search.candidates = battle.living_targets(1 - unit.team, false)
-		if boss != null and boss.can_be_targeted_by(unit.team):
-			search.candidates.push_front(boss)
+		if battle.director.enabled:
+			search.candidates.clear()
+			var assigned: CombatTarget=battle.director.target_for(unit)
+			if assigned!=null:
+				search.candidates.append(assigned)
+		else:
+			search.candidates = battle.living_targets(1-unit.team,false)
+			if boss != null and boss.can_be_targeted_by(unit.team):
+				search.candidates.push_front(boss)
 		var has_candidate := false
 		for enemy in search.candidates:
 			if _eligible_target(battle, unit, enemy, search.hunting):

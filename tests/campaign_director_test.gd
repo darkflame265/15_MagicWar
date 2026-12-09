@@ -1,0 +1,145 @@
+extends SceneTree
+
+const ROLE=BattalionBattle.Role
+const LOC=DevelopmentMapMenu.Location
+var checks:=0
+var failures:=0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool,label: String) -> void:
+	checks+=1
+	if not ok:
+		failures+=1
+		printerr("FAIL ",label)
+
+func test_assignment() -> void:
+	var positions:=PackedVector2Array([Vector2(100,100),Vector2(110,100),Vector2(120,100),Vector2(130,100),Vector2(140,100),Vector2(150,100),Vector2(200,100),Vector2(205,100),Vector2(100,150),Vector2(110,150),Vector2(300,130),Vector2(350,130)])
+	var meta:=PackedVector4Array()
+	for i in 6:
+		meta.append(Vector4(0,ROLE.SKELETON,3,14))
+	for i in 2:
+		meta.append(Vector4(1,ROLE.SKELETON,3,14))
+	for i in 2:
+		meta.append(Vector4(0,ROLE.CLERIC,3,14))
+	for i in 2:
+		meta.append(Vector4(0,ROLE.SHIELD,5,14))
+	var plan: PackedInt32Array=BulletSimulation.campaign_director_plan(positions,meta,Rect2(0,0,800,600))
+	check(plan.size()==positions.size()*4,"native packed plan rows")
+	var targets: Dictionary={}
+	for i in 6:
+		var j:=plan[i*4]
+		check(j==6 or j==7,"hostile target only")
+		targets[j]=true
+	check(targets.size()==2,"load distribution uses multiple targets")
+	check(plan[8*4+2]>=10 and plan[9*4+2]>=10 and plan[8*4+2]!=plan[9*4+2],"unique wounded assignment")
+	check(BulletSimulation.campaign_director_plan(positions,PackedVector4Array(),Rect2(0,0,800,600)).is_empty(),"invalid input rejected")
+
+func test_map(arena,location: int, directed:=true) -> void:
+	arena._development_maps._campaign_ai.select(1 if directed else 0)
+	arena._development_maps._loot_count.select(1)
+	arena._start_development_map(location)
+	arena.set_process(false)
+	arena.set_physics_process(false)
+	check(arena.battle.director.enabled==directed and not is_instance_valid(arena._engine5_fixture),"actual map uses selected AI, no parallel simulator "+str(location))
+	var map=arena._active_map()
+	if location==LOC.FOREST_PATH:
+		return
+	if not map.combat_started:
+		map.begin_combat(arena.bodies[0])
+	# Advance the authoritative gameplay loop, including native projectile
+	# simulation and normal deployment. No synthetic soldier replacement.
+	arena.player_hp=arena.player_target.max_hp
+	for i in 180:
+		if paused or map.cleared or arena.player_hp<=0:
+			break
+		arena._physics_process(1.0/60.0)
+	if directed:
+		check(arena.battle.director.updates>0,"central orders generated "+str(location))
+		check(arena.battle.director.commands>0,"live units receive commands "+str(location))
+	check(arena.battle.clock>0,"real stage clock advances "+str(location))
+	for squad in arena.battle.squads:
+		for soldier in squad.soldiers:
+			check(soldier.position.is_finite() and soldier.hp>=0.0,"finite authoritative body")
+	print("DIRECTOR_MAP ",location," updates=",arena.battle.director.updates," commands=",arena.battle.director.commands," counts=",arena.battle.counts)
+
+func run() -> void:
+	test_assignment()
+	var arena=load("res://battlefield/arena.tscn").instantiate()
+	root.add_child(arena)
+	arena.set_process(false)
+	arena.set_physics_process(false)
+	arena.unlocks.saves_enabled=false
+	var directed:=not "--legacy-control" in OS.get_cmdline_user_args()
+	for loc in [LOC.FOREST_PATH,LOC.VILLAGE_ENTRANCE,LOC.VILLAGE_A,LOC.LORD_GATE,LOC.LORD_COURTYARD,LOC.LORD_HALL,LOC.LORD_DUEL]:
+		test_map(arena,loc,directed)
+	if not directed:
+		arena.free()
+		print("LEGACY_CONTROL checks=",checks," failures=",failures)
+		quit(int(failures>0))
+		return
+	# Actual item-death callback and reward UI must stay authoritative.
+	arena._development_maps._campaign_ai.select(1)
+	arena._development_maps._loot_count.select(2)
+	arena._start_development_map(LOC.LORD_GATE)
+	check(arena._loot_carriers.carriers.size()==1,"real forced loot carrier")
+	if not arena._loot_carriers.carriers.is_empty():
+		var unit: BattalionBattle.Soldier=arena._loot_carriers.carriers[0]
+		unit.take_damage(100000.0,arena.barriers.clock)
+		arena._physics_process(1.0/60.0)
+		check(arena._loot_reward_open and paused,"authoritative death opens loot")
+		if not arena._items.pending.is_empty():
+			arena._choose_artifact(arena._items.pending[0])
+		check(arena._items.owned.size()==1 and not paused,"item reward selected and resumes")
+	# Clear the real approach with ordinary death events and ensure the next
+	# map receives the recruited roster without changing the AI selection.
+	arena._development_maps._loot_count.select(1)
+	arena._start_development_map(LOC.LORD_GATE)
+	var gate_map=arena._active_map()
+	gate_map.begin_combat(arena.bodies[0])
+	for i in 360:
+		if gate_map.deployment.pending()==0:
+			break
+		arena._physics_process(1.0/60.0)
+	check(gate_map.deployment.pending()==0,"ordinary reinforcement deployment completed")
+	var expected:=0
+	for squad in arena.battle.squads:
+		if squad.team==1:
+			for soldier in squad.soldiers:
+				if soldier.recruitable_after_defeat and not soldier.undead:
+					expected+=1
+				soldier.take_damage(100000.0,arena.battle.clock)
+	for i in 120:
+		if gate_map.cleared:
+			break
+		arena._physics_process(1.0/60.0)
+	check(gate_map.cleared and gate_map.victory_recruits==expected,"real clear and one-time recruits")
+	var recruits: int=gate_map.victory_recruits
+	gate_map.recruit_fallen_enemies(arena.bodies[0])
+	check(gate_map.victory_recruits==recruits,"no double recruit")
+	arena._activate_village_from(gate_map,LordGate.new(true),LordGate.INTERIOR_START)
+	check(arena.battle.director.enabled and arena._active_map()!=gate_map,"next real stage retains director")
+	# Verify that selecting legacy actually disables the director.
+	arena._development_maps._campaign_ai.select(0)
+	arena._start_development_map(LOC.LORD_COURTYARD)
+	check(not arena.battle.director.enabled,"legacy A/B selection restored")
+	arena._development_maps._campaign_record.button_pressed=true
+	arena._development_maps._campaign_ai.select(1)
+	arena._start_development_map(LOC.LORD_COURTYARD)
+	check(arena._live_profile_requested and not arena._live_profile_active,"real map recording waits for combat")
+	arena._active_map().begin_combat(arena.bodies[0])
+	arena._physics_process(1.0/60.0)
+	check(arena._live_profile_active and arena.battle.performance==arena._combat_profile and not arena._campaign_profile,"recording uses ordinary gameplay")
+	arena._combat_profile.report_directory=OS.get_user_data_dir().path_join("director_test_reports")
+	arena._combat_profile.start_usec-=3000000
+	arena._combat_profile.last_frame_usec=Time.get_ticks_usec()-16000
+	arena._physics_process(1.0/60.0)
+	arena._process(1.0/60.0)
+	arena._pause_combat()
+	check(arena._combat_profile.saved and not arena._live_profile_active and paused,"actual performance report saved on pause without quitting")
+	check(arena._combat_profile.initial_metadata.get("director_enabled",false),"real report distinguishes selected AI")
+	arena._resume_combat()
+	arena.free()
+	print("CAMPAIGN_DIRECTOR checks=",checks," failures=",failures)
+	quit(int(failures>0))

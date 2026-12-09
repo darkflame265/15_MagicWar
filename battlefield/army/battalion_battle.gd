@@ -291,6 +291,7 @@ var _crowd_posts := {}
 
 var skeleton_approaches := SkeletonInfantry.ApproachGrid.new()
 var skeleton_exact_skips := false
+var director = preload("res://battlefield/army/campaign_director.gd").new()
 const LegionMotionBatch = preload("res://battlefield/army/legion_motion_batch.gd")
 var campaign_fast_paths := false
 var campaign_shared_roster := false
@@ -868,18 +869,23 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			_rally_heading = Vector2.from_angle(lerp_angle(_rally_heading.angle(), heading.angle(), minf(1.0, 3.5 * delta)))
 	if performance != null:
 		performance.record("ai_rear_and_rally",phase_started)
+	if director.enabled:
+		var director_started: int = performance.stamp() if performance!=null else 0
+		director.prepare(self,bullets)
+		if performance!=null:
+			performance.record("ai_central_director",director_started)
 	var target_group := _tick % TARGET_GROUPS
 	native_skeletons.begin_tick()
 	var profile_roles: Array = Role.keys() if performance != null and performance.enabled and performance.detailed else []
 	var phase_team := -1
 	var group_team := -1
-	if individual.use_group_ai:
+	if individual.use_group_ai and not director.enabled:
 		individual.begin_group_phase(-1)
 	for index in squads.size():
 		var order := squads[index]
 		if order.count <= 0:
 			continue
-		if individual.use_group_ai and group_team!=order.team:
+		if individual.use_group_ai and not director.enabled and group_team!=order.team:
 			group_team=order.team
 			individual.begin_group_phase(group_team)
 		if native_world.enabled and not _stress and phase_team != order.team:
@@ -944,7 +950,7 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		order.center = _live_center(order)
 		if not profile_roles.is_empty():
 			performance.record("ai_role_"+str(profile_roles[order.role]).to_lower(),squad_started)
-	if individual.use_group_ai:
+	if individual.use_group_ai and not director.enabled:
 		individual.begin_group_phase(-1)
 	native_skeletons.end_tick()
 	if native_world.enabled:

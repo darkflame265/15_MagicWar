@@ -26,6 +26,8 @@ const CHOICES := [
 var preferences_path := "user://development_map.cfg"
 var _buttons: Array[Button] = []
 var _war_count: OptionButton
+var _campaign_ai: OptionButton
+var _campaign_record: CheckBox
 var _loot_count: OptionButton
 var _war_uncapped: CheckBox
 var _war_replenish: CheckBox
@@ -89,6 +91,15 @@ func _ready() -> void:
 	column.add_child(_label("개발용 맵 선택", 33, Color("#edf3fb")))
 	column.add_child(_label("개별 맵 테스트는 임시 프로필로 실행돼요.", 18, Color("#aebfd4")))
 
+	_campaign_ai=OptionButton.new()
+	_campaign_ai.add_item("기존 캠페인 AI")
+	_campaign_ai.add_item("중앙 통제 캠페인 AI (실험)")
+	_campaign_ai.tooltip_text="선택한 실제 캠페인 맵부터 적용. 기존 스킬·보상 사용."
+	column.add_child(_campaign_ai)
+	_campaign_record=CheckBox.new()
+	_campaign_record.text="실제 캠페인 맵 성능 기록 (최대 20초)"
+	_campaign_record.tooltip_text="전투 진입부터 측정. 클리어·일시 정지 시 종료. 기존 FPS 설정 유지."
+	column.add_child(_campaign_record)
 	for index in Location.WAR_TEST:
 		var choice: Array = CHOICES[index]
 		var button := Button.new()
