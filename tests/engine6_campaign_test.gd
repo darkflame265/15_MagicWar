@@ -81,6 +81,82 @@ func test_sentry() -> void:
 	check(h.frame_info().player_hp==16.0,"no repeat damage outside leash")
 	h.shutdown()
 
+func tick_host(h: IndependentBattleHost,n: int) -> void:
+	for i in n:
+		h.request_tick()
+		h.campaign_sync()
+
+func test_knight() -> void:
+	var h:=IndependentBattleHost.new()
+	var ids:=PackedInt64Array([1,2,3])
+	var points:=PackedVector2Array([Vector2(400,300),Vector2(455,300),Vector2(345,300)])
+	var faces:=PackedVector2Array([Vector2.RIGHT,Vector2.LEFT,Vector2.RIGHT])
+	var meta:=PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1,0,ROLE.RANGED,1,0,1,100,14,100,1,1,0,ROLE.RANGED,2,0,1,100,14,100,1,1])
+	check(h.setup(ids,points,faces,meta,Rect2(0,0,900,700),false,false,true,true),"knight setup")
+	tick_host(h,16)
+	check(h.campaign_unit(2)[4]==100.0 and h.campaign_unit(3)[4]==100.0,"whirl windup")
+	tick_host(h,29)
+	check(h.campaign_unit(2)[4]<100.0 and h.campaign_unit(3)[4]<100.0,"whirl contacts front and rear")
+	h.shutdown()
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(200,300)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1]),Rect2(0,0,900,700),false,false,true,true),"thrust setup")
+	h.campaign_player_init(Vector2(400,300),30.0,14.0)
+	tick_host(h,30)
+	check(h.frame_info().player_hp==30.0,"thrust telegraph")
+	tick_host(h,24)
+	check(h.frame_info().player_hp==20.0,"thrust hits once")
+	check(h.campaign_unit(1)[1].x>400.0,"thrust moves knight")
+	h.shutdown()
+
+func test_player_weapons() -> void:
+	var h:=IndependentBattleHost.new()
+	var ids:=PackedInt64Array([1,2,3])
+	var points:=PackedVector2Array([Vector2(250,300),Vector2(350,300),Vector2(180,440)])
+	var faces:=PackedVector2Array([Vector2.LEFT,Vector2.LEFT,Vector2.LEFT])
+	var meta:=PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1,1,ROLE.RANGED,2,0,0,100,14,100,1,1])
+	check(h.setup(ids,points,faces,meta,Rect2(0,0,900,700),false,false,true,true),"native weapon setup")
+	h.campaign_player_init(Vector2(100,300),30.0,14.0)
+	check(h.campaign_player_weapon(0,Vector2(100,300),Vector2.RIGHT,7,850,4,6),"laser command")
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==93.0 and h.campaign_unit(2)[4]==93.0 and h.campaign_unit(3)[4]==100.0,"laser pierce and line geometry")
+	check(h.campaign_player_weapon(2,Vector2(100,300),Vector2.RIGHT,4,200,1,PI/4),"flame command")
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==89.0 and h.campaign_unit(2)[4]==93.0 and h.campaign_unit(3)[4]==100.0,"flame range and cone")
+	check(h.campaign_player_weapon(1,Vector2(100,300),Vector2.RIGHT,2,1280,2,0),"volley command")
+	tick_host(h,9)
+	check(h.campaign_unit(1)[4]==87.0,"volley projectile hit")
+	h.campaign_player_shield(96.0,20.0)
+	tick_host(h,65)
+	check(h.frame_info().player_hp==30.0 and h.frame_info().shield_mana<20.0,"shield blocks enemy fire and spends mana")
+	h.shutdown()
+
+func test_native_skills() -> void:
+	var h:=IndependentBattleHost.new()
+	var ids:=PackedInt64Array([1,2])
+	var points:=PackedVector2Array([Vector2(200,300),Vector2(500,300)])
+	var faces:=PackedVector2Array([Vector2.RIGHT,Vector2.LEFT])
+	var meta:=PackedFloat64Array([0,ROLE.SKELETON,0,0,1,10,14,10,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1])
+	check(h.setup(ids,points,faces,meta,Rect2(0,0,900,700),false,false,true,true),"skills setup")
+	h.campaign_player_init(Vector2(100,300),30.0,14.0)
+	h.queue_command(1,1,100.0,Vector2.RIGHT)
+	tick_host(h,1)
+	check(not h.campaign_raise(),"no raise during fall")
+	check(h.campaign_occupants().size()==1,"blink snapshot excludes corpses")
+	tick_host(h,28)
+	check(h.campaign_raise(),"eligible allied grave")
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==10.0 and not h.campaign_unit(1)[5],"native raise starts rise phase")
+	tick_host(h,25)
+	check(h.campaign_unit(1)[5],"native raise completes")
+	check(h.campaign_blink(Vector2(100,500)),"native blink command")
+	tick_host(h,1)
+	var before: Vector2=h.campaign_unit(2)[1]
+	check(h.campaign_lightning_field(before),"native lightning field")
+	tick_host(h,1)
+	check(h.campaign_unit(2)[2]==Vector2.ZERO,"lightning field interrupts movement")
+	tick_host(h,30)
+	check(h.campaign_unit(2)[1].distance_to(before)<1.0,"lightning stun holds")
+	h.shutdown()
+
 func start_map(arena,loc: int,loot: int=1) -> void:
 	arena._development_maps._campaign_ai.select(5)
 	arena._development_maps._loot_count.select(loot)
@@ -111,6 +187,9 @@ func start_map(arena,loc: int,loot: int=1) -> void:
 func run() -> void:
 	test_native()
 	test_sentry()
+	test_knight()
+	test_player_weapons()
+	test_native_skills()
 	var arena=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)
 	arena.set_process(false)
@@ -137,6 +216,15 @@ func run() -> void:
 		if not arena._items.pending.is_empty():
 			arena._choose_artifact(arena._items.pending[0])
 		check(arena._items.owned.size()==1 and not paused,"original item selection resumes native core")
+	# Native death marks inactive; the legacy handoff must preserve a deployed grave.
+	var fallen: BattalionBattle.Soldier
+	for unit: BattalionBattle.Soldier in arena._engine6.records:
+		if unit.team==0 and unit.undead and unit.hp>0.0:
+			fallen=unit
+			arena._engine6.host.queue_command(1,arena._engine6.ids_by_unit[unit],100000.0,Vector2.RIGHT)
+			break
+	check(fallen!=null,"victory grave fixture")
+	arena._physics_process(1.0/60.0)
 	var expected:=0
 	for unit: BattalionBattle.Soldier in arena._engine6.records:
 		if unit.team==1:
@@ -149,6 +237,7 @@ func run() -> void:
 		arena._physics_process(1.0/60.0)
 	check(map.cleared and not is_instance_valid(arena._engine6),"native victory releases combat owner")
 	check(map.victory_recruits==expected,"native deaths use original recruit rules")
+	check(fallen!=null and fallen.hp>0.0 and map.victory_revived>0,"native fallen ally restored at victory")
 	check(arena._engine6_last_stats.imports==1 and arena._engine6_last_stats.exports==1 and arena._engine6_last_stats.legacy_ai_ticks==0,"single final export and no duplicate AI")
 	var recruits: int=map.victory_recruits
 	map.recruit_fallen_enemies(arena.bodies[0])

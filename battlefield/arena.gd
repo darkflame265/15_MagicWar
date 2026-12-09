@@ -1225,21 +1225,44 @@ func _input(event: InputEvent) -> void:
 			elif event.physical_keycode == KEY_ESCAPE:
 				_open_pause_menu()
 		return
-	# The Engine 6 checkpoint supports ordinary movement, dash, basic fire,
-	# pause and restart. Never allow a legacy skill to mutate dormant troops.
+	# Native combat is the only owner. Reuse input/UI, never legacy soldier AI.
 	if _engine6_wants_map():
+		if event is InputEventKey and event.physical_keycode==KEY_Q:
+			if not event.echo:
+				_engine6_lightning_input(event.pressed,get_global_mouse_position())
+			return
 		if _camera_zoom_input(event):
 			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventKey and event.pressed and not event.echo:
 			match event.physical_keycode:
 				KEY_ESCAPE:
-					_open_pause_menu()
+					if lightning_aiming:
+						lightning_aiming=false
+					else:
+						_open_pause_menu()
+				KEY_F:
+					_try_blink(get_global_mouse_position())
+				KEY_E:
+					_engine6_raise()
 				KEY_SHIFT:
 					if _playing():
 						_try_player_dash(_move_direction(),get_global_mouse_position())
+				KEY_1, KEY_2, KEY_3:
+					weapons.selected = (int(event.physical_keycode)-KEY_1) as BattleWeapons.Weapon
+					weapons.volley.cancel_pending()
 				KEY_R:
-					_start_development_map(_development_location)
+					if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
+						_start_development_map(_development_location)
+					elif _can_restart_current_map():
+						_restart_current_map()
+				KEY_F9:
+					GameSettings.toggle_fps()
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT:
+			if not event.pressed:
+				player_shield.release()
+			elif _can_use_abilities():
+				player_shield.press(barriers.mana[0])
 		return
 	if event is InputEventKey and _handle_inspection_key(event,get_window().has_focus()):
 		get_viewport().set_input_as_handled()
@@ -1517,7 +1540,12 @@ func _advance_resurrection_queue() -> void:
 
 
 func _spell_occupants() -> PackedVector3Array:
-	var occupied := tactics.blink_obstacles() if tactics != null else battle.blink_obstacles()
+	var occupied: PackedVector3Array
+	if is_instance_valid(_engine6):
+		# This is an explicit skill-time snapshot only, not a per-tick roster export.
+		occupied=_engine6.host.campaign_occupants()
+	else:
+		occupied=tactics.blink_obstacles() if tactics!=null else battle.blink_obstacles()
 	if spells.hp > 0.0:
 		occupied.append(Vector3(spells.point.x, spells.point.y, BattleSpells.GOLEM_HIT_RADIUS))
 	if field_boss != null and field_boss.active and field_boss.hp > 0.0:
@@ -1537,6 +1565,8 @@ func _try_blink(cursor: Vector2) -> bool:
 	if not landing.is_finite() or landing.is_equal_approx(origin):
 		return false
 
+	if is_instance_valid(_engine6) and not _engine6.host.campaign_blink(landing):
+		return false
 	spells.blink_from = origin
 	spells.blink_to = landing
 	spells.blink_at = barriers.clock
@@ -1554,8 +1584,9 @@ func _try_blink(cursor: Vector2) -> bool:
 	if tactics != null:
 		tactics.collect(landing)
 	else:
-		battle.invalidate_player_aim()
-		battle.collect_bodies(landing, field_boss, _player_projectile_radius())
+		if not is_instance_valid(_engine6):
+			battle.invalidate_player_aim()
+			battle.collect_bodies(landing, field_boss, _player_projectile_radius())
 		_retarget_blink_camera(origin, landing)
 	return true
 
@@ -3083,11 +3114,106 @@ func _start_engine6() -> bool:
 	_campaign_snapshot_aims.clear()
 	return true
 
+func _engine6_lightning_input(pressed: bool,cursor: Vector2) -> void:
+	if not is_instance_valid(_engine6) or not _can_use_abilities() or barriers.clock<spells.ready[1]:
+		lightning_aiming=false
+		return
+	if lightning_field_enabled:
+		if pressed:
+			lightning_aiming=true
+			return
+		if not lightning_aiming:
+			return
+		lightning_aiming=false
+		if not BattleSpells.valid_field_target(bodies[0],cursor,_wall_bounds()):
+			return
+		if not _engine6.host.campaign_lightning_field(cursor):
+			return
+		spells.cast_field(bodies[0],cursor,PackedVector2Array(),barriers.clock)
+	else:
+		if not pressed or cursor.distance_squared_to(bodies[0])<1.0:
+			return
+		var axis:=bodies[0].direction_to(cursor)
+		var origin:=bodies[0]+axis*24.0
+		if not _engine6.weapon(3,origin,axis,1.6*spells.item_lightning_multiplier,1920.0,0.5):
+			return
+		spells.lightning_fx.cast(origin,axis,barriers.clock)
+		spells.lightning_cooldown_used=BattleSpells.COOLDOWNS[1]
+		spells.ready[1]=barriers.clock+spells.lightning_cooldown_used
+	spells.ready[1]=barriers.clock+(spells.ready[1]-barriers.clock)*ItemEffects.cooldown(_items,1)
+	_item_skill_cast(1)
+	player_pose.cast(cursor-bodies[0],barriers.clock)
+
+func _engine6_raise() -> void:
+	if not is_instance_valid(_engine6) or not _can_use_abilities() or battle.resurrection_sealed or barriers.clock<spells.ready[2]:
+		return
+	if not _engine6.host.campaign_raise():
+		return
+	spells.ready[2]=barriers.clock+BattleSpells.COOLDOWNS[2]*ItemEffects.cooldown(_items,2)
+	_item_skill_cast(2)
+	spells.resurrection_fx.cast_global(bodies[0],PackedVector2Array(),battle.field,barriers.clock)
+	player_pose.cast(Vector2.RIGHT,barriers.clock)
+
+func _engine6_fire_weapon(aim: Vector2) -> void:
+	if aim.length_squared()<0.001:
+		return
+	var axis:=aim.normalized()
+	var slot:=weapons.selected
+	var cost: float=BattleWeapons.COSTS[slot]
+	if barriers.mana[0]<cost:
+		return
+	var growth:=weapons.growth
+	var multiplier:=ItemEffects.weapon_damage(_items)
+	var bonus:=player_support.attack_bonus(barriers.clock)
+	var accepted:=false
+	if slot==BattleWeapons.Weapon.VOLLEY:
+		# Reuse the original formation, origin validation and item speed.
+		# Beam/shell, guidance and ricochet still require a dedicated native port.
+		var target:=bodies[0]+aim
+		var origins: PackedVector2Array
+		if weapons.volley.rank==ArcaneVolley.CONSTELLATION:
+			origins=PackedVector2Array([bodies[0]+ArcaneVolley.random_offset(weapons.volley_radius(),rng)])
+		else:
+			origins=weapons.volley.take_regular(bodies[0],target,weapons.volley_radius(),rng)
+		var speed:=weapons.volley_speed()
+		for origin in origins:
+			var safe:=_safe_arcane_origin(origin)
+			if not safe.is_finite():
+				safe=bodies[0]
+			var direction:=ArcaneVolley.axis(safe,target)
+			if _engine6.weapon(slot,safe,direction,(BattleWeapons.VOLLEY_BOLT_DAMAGE+bonus)*multiplier,speed,BattleWeapons.volley_lifetime(battle.field,speed)):
+				accepted=true
+				arcane_fx.fire(safe,direction,barriers.clock)
+				combat_fx.emit_volley_muzzle(safe,direction,CombatEffects.now())
+	elif slot==BattleWeapons.Weapon.LASER:
+		var reach:=1050.0 if growth.evolution==BattleGrowth.Card.DEEP_PIERCE else (950.0 if growth.owned[BattleGrowth.Card.LONG_BEAM] else BattleWeapons.LASER_REACH)
+		var width:=8.0 if growth.owned[BattleGrowth.Card.BROAD_BEAM] else BattleWeapons.LASER_HALF_WIDTH
+		var pierce:=6.0 if growth.evolution==BattleGrowth.Card.DEEP_PIERCE else 4.0
+		accepted=_engine6.weapon(slot,bodies[0],axis,(7.0+bonus)*multiplier,reach,pierce,width)
+	else:
+		var reach:=230.0 if growth.owned[BattleGrowth.Card.LONG_FLAME] else BattleWeapons.FLAME_REACH
+		var half_angle:=deg_to_rad(52.5) if growth.owned[BattleGrowth.Card.WIDE_FLAME] else BattleWeapons.FLAME_HALF_ANGLE
+		var damage:=BattleWeapons.FLAME_DAMAGE
+		if growth.evolution==BattleGrowth.Card.SPREADING_FLAME:
+			reach=180.0
+			half_angle=deg_to_rad(65.0)
+		elif growth.evolution==BattleGrowth.Card.FOCUSED_FLAME:
+			reach=285.0
+			half_angle=deg_to_rad(30.0)
+			damage=5.0
+		accepted=_engine6.weapon(slot,bodies[0],axis,(damage+bonus)*multiplier,reach,1.0,half_angle)
+	if accepted:
+		barriers.mana[0]-=cost
+		fire_at=barriers.clock+weapons.attack_interval()/maxf(0.1,ItemEffects.weapon_speed(_items))
+		weapons.growth.record_shot(slot)
+		player_pose.cast(aim,barriers.clock)
+
 func _advance_engine6_campaign(delta: float) -> void:
 	var started:=_combat_profile.stamp()
 	var map:=_active_map()
 	var gate:=village as LordGate
-	barriers.advance(delta,true)
+	barriers.advance(delta,not player_shield.active)
+	player_shield.drain(barriers,delta,bodies[0])
 	old_player=bodies[0]
 	var dash_time:=_move_player(_move_direction(),delta,_wall_bounds(),false)
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -3111,8 +3237,12 @@ func _advance_engine6_campaign(delta: float) -> void:
 			return
 	if _live_profile_requested:
 		_begin_live_profile()
-	if aiming and barriers.clock>=fire_at and _engine6.fire(bodies[0],aim,3.0*ItemEffects.weapon_damage(_items)):
-		fire_at=barriers.clock+0.15/maxf(0.1,ItemEffects.weapon_speed(_items))
+	if aiming and barriers.clock>=fire_at:
+		_engine6_fire_weapon(aim)
+	if not _engine6.configure_shield(player_shield.radius if player_shield.active else 0.0,barriers.mana[0]):
+		push_error("Engine 6 shield state rejected")
+		set_physics_process(false)
+		return
 	var ai_started:=_combat_profile.stamp()
 	if not _engine6.advance(bodies[0],_player_projectile_radius(),dash.protected_time>0.0 or (_campaign_profile and _campaign_durable_roster)):
 		push_error("Engine 6 failed to advance; refusing to run a second combat engine.")
@@ -3123,6 +3253,13 @@ func _advance_engine6_campaign(delta: float) -> void:
 	battle.clock=_engine6.current_clock
 	battle.counts=_engine6.counts
 	player_hp=_engine6.player_hp
+	if player_shield.active:
+		var spent: float=barriers.mana[0]-_engine6.shield_mana
+		barriers.mana[0]=_engine6.shield_mana
+		if spent>0.0:
+			player_shield.record_impact(-player_velocity.normalized() if player_velocity!=Vector2.ZERO else Vector2.UP,CombatEffects.now())
+		if barriers.mana[0]<=0.0:
+			player_shield.deplete(bodies[0])
 	var events: Array=_engine6.take_events()
 	for event: Array in events:
 		var kind: int=event[0]
@@ -3140,6 +3277,16 @@ func _advance_engine6_campaign(delta: float) -> void:
 				_engine6.death_count+=1
 				if unit.team==1:
 					battle.xp+=3.0 if point.distance_squared_to(bodies[0])<360.0**2 else 1.0
+		elif kind==4 and id>0:
+			# Update the dormant transfer record only on a discrete revival.
+			var unit: BattalionBattle.Soldier=_engine6.record_for(id)
+			if unit!=null:
+				unit.hp=event[3]
+				unit.position=point
+				unit.previous=point
+				unit.active=false
+				if source==0:
+					spells.resurrection_fx.add_global_landings(PackedVector2Array([point]),barriers.clock)
 		elif kind==1 and id==0:
 			_show_player_hit(player_target.get_instance_id(),point,BODY_RADIUS,event[3])
 			counter_feedback.hurt()
@@ -4997,7 +5144,7 @@ func _draw_campaign_hud() -> void:
 		stage_text += "  |  Engine 6.0 실험" if _engine6_wants_map() else ("  |  Engine 6.0 전투 종료" if _village_active and village is LordGate and _active_map().cleared else "  |  기존 엔진 (미이식)")
 	_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN), stage_text, Color("#d6e2f6"))
 	if _engine6_wants_map():
-		_draw_hud_tag(Vector2(HUD_MARGIN,HUD_MARGIN+42.0),"WASD · 좌클릭 기본탄 · Shift 대시 / 다른 스킬 미이식",Color("#ffcf86"))
+		_draw_hud_tag(Vector2(HUD_MARGIN,HUD_MARGIN+42.0),"WASD / LMB / RMB / 1-3 / Q E F / Shift",Color("#ffcf86"))
 
 	if not (_village_active and village is LORD_DUEL):
 		var enemy_width := _hud_label_width("ENEMIES %d" % battle.counts.y)

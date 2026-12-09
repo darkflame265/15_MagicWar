@@ -9,6 +9,7 @@
 #include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/packed_float64_array.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <unordered_map>
@@ -43,6 +44,12 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_player_init","point","hp","radius"),&IndependentBattleHost::campaign_player_init);
   ClassDB::bind_method(D_METHOD("campaign_player_body","point","radius","protected"),&IndependentBattleHost::campaign_player_body);
   ClassDB::bind_method(D_METHOD("campaign_player_shot","point","direction","damage"),&IndependentBattleHost::campaign_player_shot);
+  ClassDB::bind_method(D_METHOD("campaign_player_weapon","type","point","direction","damage","speed_or_reach","life_or_count","width"),&IndependentBattleHost::campaign_player_weapon);
+  ClassDB::bind_method(D_METHOD("campaign_player_shield","radius","mana"),&IndependentBattleHost::campaign_player_shield);
+  ClassDB::bind_method(D_METHOD("campaign_blink","point"),&IndependentBattleHost::campaign_blink);
+  ClassDB::bind_method(D_METHOD("campaign_occupants"),&IndependentBattleHost::campaign_occupants);
+  ClassDB::bind_method(D_METHOD("campaign_raise"),&IndependentBattleHost::campaign_raise);
+  ClassDB::bind_method(D_METHOD("campaign_lightning_field","point"),&IndependentBattleHost::campaign_lightning_field);
   ClassDB::bind_method(D_METHOD("configure_render","parent","textures"),&IndependentBattleHost::configure_render);
   ClassDB::bind_method(D_METHOD("configure_terrain","edges","detours","block_attacks","tactical_motion"),&IndependentBattleHost::configure_terrain,DEFVAL(false),DEFVAL(false),DEFVAL(false));
   ClassDB::bind_method(D_METHOD("request_tick"),&IndependentBattleHost::request_tick);
@@ -155,7 +162,12 @@ public:
    }
    if(s.clock<u.ward)rs->canvas_item_add_line(overlay,point+d.front*26+d.front.orthogonal()*35,point+d.front*26-d.front.orthogonal()*35,Color(.3,.7,1,.8),3,true);
   }
-  for(const auto&b:s.bullets){V point=vec(b.previous).lerp(vec(b.position),fraction);rs->canvas_item_add_line(overlay,point-vec(b.velocity).normalized()*12,point,b.role==2?Color(.8,.5,1):Color(1,.8,.4),b.role==2?4:2,true);}
+  for(const auto&t:s.traces){
+   V start=vec(t.start),end=vec(t.end);
+   if(t.type==0){rs->canvas_item_add_line(overlay,start,end,Color(.35,.85,1,.45),t.width*2,true);rs->canvas_item_add_line(overlay,start,end,Color(.85,1,1,.95),3,true);}
+   else{V axis=end-start;for(int k=-4;k<=4;++k)rs->canvas_item_add_line(overlay,start,start+axis.rotated(k*t.width/4.f),Color(1,.48,.12,.28),5,true);}
+  }
+  for(const auto&b:s.bullets){V point=vec(b.previous).lerp(vec(b.position),fraction);rs->canvas_item_add_line(overlay,point-vec(b.velocity).normalized()*12,point,campaign&&b.role==8?Color(.8,.95,1):campaign&&b.source==0&&b.team==0?Color(.4,.9,1):b.role==2?Color(.8,.5,1):Color(1,.8,.4),campaign&&b.role==8?5:campaign&&b.source==0&&b.team==0?3:b.role==2?4:2,true);}
  }
  void campaign_sync(){if(campaign)displayed=runner.read();}
  godot::Array campaign_events(){
@@ -190,10 +202,38 @@ public:
   if(!campaign||!p.is_finite()||!direction.is_finite()||direction==V()||!std::isfinite(damage)||damage<=0)return false;
   commands.push_back({IndependentBattle::PlayerShot,0,float(damage),pure(direction.normalized()),pure(p)});return true;
  }
+ bool campaign_player_weapon(int type,V p,V direction,double damage,double speed,double life,double width){
+  if(!campaign||type<0||type>3||!p.is_finite()||!direction.is_finite()||direction==V()||!std::isfinite(damage)||damage<=0||!std::isfinite(speed)||speed<=0||speed>3000||!std::isfinite(life)||life<=0||life>30||!std::isfinite(width)||width<0||width>100||commands.size()>=20000)return false;
+  commands.push_back({IndependentBattle::PlayerWeapon,type,float(damage),pure(direction.normalized()),pure(p),float(speed),float(life),float(width)});return true;
+ }
+ bool campaign_player_shield(double radius,double mana){
+  if(!campaign||!std::isfinite(radius)||radius<0||radius>256||!std::isfinite(mana)||mana<0||commands.size()>=20000)return false;
+  commands.push_back({IndependentBattle::PlayerShield,0,float(mana),{float(radius),0}});return true;
+ }
+ bool campaign_blink(V p){
+  if(!campaign||!p.is_finite())return false;
+  commands.push_back({IndependentBattle::PlayerBlink,0,0,{},pure(p)});return true;
+ }
+ godot::PackedVector3Array campaign_occupants()const{
+  godot::PackedVector3Array out;
+  if(campaign&&displayed)for(const auto& u:displayed->units)if(u.hp>0)out.append(godot::Vector3(u.position.x,u.position.y,u.radius));
+  return out;
+ }
+ bool campaign_raise(){
+  if(!campaign||!displayed)return false;
+  bool eligible=false;
+  for(const auto& u:displayed->units)if(u.team==0&&u.undead&&u.hp<=0&&std::isfinite(u.hit)&&displayed->clock>=u.hit+.44f){eligible=true;break;}
+  if(!eligible)return false;
+  commands.push_back({IndependentBattle::PlayerRaise,0,0,{}});return true;
+ }
+ bool campaign_lightning_field(V p){
+  if(!campaign||!p.is_finite())return false;
+  commands.push_back({IndependentBattle::LightningField,0,0,{},pure(p)});return true;
+ }
  godot::Dictionary frame_info()const{
   godot::Dictionary d;if(!displayed)return d;
   d["clock"]=double(displayed->clock);d["allies"]=displayed->allies;d["enemies"]=displayed->enemies;d["bullets"]=int64_t(displayed->bullets.size());
-  d["tick"]=int64_t(displayed->tick);d["player_hp"]=displayed->player_hp;return d;
+  d["tick"]=int64_t(displayed->tick);d["player_hp"]=displayed->player_hp;d["shield_mana"]=displayed->shield_mana;return d;
  }
  godot::Dictionary statistics(){
   auto x=runner.stats();auto s=runner.read();godot::Dictionary d;

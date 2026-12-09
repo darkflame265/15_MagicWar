@@ -12,6 +12,7 @@ var current_clock:=0.0
 var counts:=Vector2i.ZERO
 var bullet_count:=0
 var player_hp:=0.0
+var shield_mana:=0.0
 var import_count:=0
 var export_count:=0
 var step_count:=0
@@ -78,6 +79,7 @@ func _sync_frame() -> void:
 	current_clock=clock_offset+float(frame.get("clock",0.0))
 	counts=Vector2i(int(frame.get("allies",0)),int(frame.get("enemies",0)))
 	bullet_count=int(frame.get("bullets",0))
+	shield_mana=float(frame.get("shield_mana",0.0))
 	var hp:=float(frame.get("player_hp",-1.0))
 	if hp>=0.0:
 		player_hp=hp
@@ -92,6 +94,12 @@ func update_item_stats(battle: BattalionBattle,point: Vector2,hp: float,radius: 
 
 func fire(point: Vector2,axis: Vector2,damage: float) -> bool:
 	return valid and host.campaign_player_shot(point,axis,damage)
+
+func weapon(type: int,point: Vector2,axis: Vector2,damage: float,speed: float,life: float,width: float=0.0) -> bool:
+	return valid and host.campaign_player_weapon(type,point,axis,damage,speed,life,width)
+
+func configure_shield(radius: float,mana: float) -> bool:
+	return valid and host.campaign_player_shield(radius,mana)
 
 func advance(point: Vector2,radius: float,protected: bool) -> bool:
 	if not valid or not host.campaign_player_body(point,radius,protected) or not host.request_tick():
@@ -146,7 +154,9 @@ func handoff(battle: BattalionBattle) -> bool:
 		unit.previous=unit.position
 		unit.velocity=row[2]
 		unit.hp=row[4]
-		unit.active=row[5]
+		# Native active means targetable now; legacy active means deployed.
+		# Fallen undead must remain deployed graves for victory restoration.
+		unit.active=bool(row[5]) or unit.hp>0.0 or (unit.team==0 and unit.undead and is_finite(unit.last_damage_at))
 		if unit.skeleton!=null:
 			unit.skeleton.facing=row[3]
 			unit.skeleton.interrupt_attack()

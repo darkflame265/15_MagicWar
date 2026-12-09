@@ -1,0 +1,8 @@
+version,units,min_units,duration_s,ai_mean_ms,ai_p95_ms,ai_p99_ms,ai_max_ms,physics_mean_ms,frame_mean_ms,legacy_ai_ticks,file
+9d1c475,1000,1000,5.0,1.37884333333333,1.958,2.249,2.447,1.46419,8.33146666666667,0,battle_1000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T00-09-55_3979616.json
+9d1c475,2000,2000,5.0,2.68819333333333,3.982,4.852,9.14,2.77699,8.333735,0,battle_2000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T00-10-06_4136325.json
+9d1c475,200,200,5.0,0.296302325581395,0.442,0.533,0.582,0.378764119601329,8.33294833333334,0,battle_200_campaign_courtyard_engine6_uncapped_headless_2026-12-10T00-09-44_3951844.json
+restoration,1000,1000,5.0,1.48895333333333,2.267,2.465,2.576,1.6069,8.3286772046589,0,battle_1000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T00-07-27_3937364.json
+restoration,2000,2000,5.0,2.65398,3.856,4.932,5.881,2.75912333333333,8.33712166666667,0,battle_2000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T00-07-38_4024165.json
+restoration,200,200,5.0,0.31136,0.469,0.895,1.224,0.409083333333334,8.33303333333333,0,battle_200_campaign_courtyard_engine6_uncapped_headless_2026-12-10T00-07-04_3895441.json
+restoration,200,200,5.0,0.34106,0.576,0.708,1.094,0.449513333333333,8.33326166666667,0,battle_200_campaign_courtyard_engine6_uncapped_headless_2026-12-10T00-07-15_3857200.json
