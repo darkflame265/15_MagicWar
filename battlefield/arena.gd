@@ -254,7 +254,7 @@ func _ready() -> void:
 	upgrade_menu.lightning_field_changed.connect(_set_lightning_field)
 	menu_layer.add_child(_artifact_reward)
 	_artifact_reward.chosen.connect(_choose_artifact)
-	_artifact_reward.dismissed.connect(_close_artifact_reward)
+	_artifact_reward.dismissed.connect(_dismiss_artifact_reward)
 	pause_menu.name = "PauseMenu"
 	menu_layer.add_child(pause_menu)
 	pause_menu.resume_requested.connect(_close_pause_menu)
@@ -841,6 +841,7 @@ func _start_development_map(location: int) -> void:
 		return
 	var choice := location as DevelopmentMapMenu.Location
 	var locations := DevelopmentMapMenu.Location
+	_loot_force_count = -1 if choice == locations.CAMPAIGN else _development_maps.loot_force_count()
 	if choice in [locations.WAR_TEST,locations.WAR_TEST_BASELINE]:
 		_close_development_maps()
 		_war_auto.clear()
@@ -908,6 +909,11 @@ func _add_development_recruits(formation: Array) -> void:
 var _artifacts := ArtifactInventory.new()
 var _items := ItemInventory.new()
 var _item_rng := RandomNumberGenerator.new()
+const LootCarrier = preload("res://battlefield/loot_carrier.gd")
+var _loot_carriers := LootCarrier.new()
+var _loot_rng := RandomNumberGenerator.new()
+var _loot_reward_open := false
+var _loot_force_count := -1
 var _item_clear_keys: Dictionary[String,bool] = {}
 var _item_gold_bonus := 0
 var _item_prism_at := -INF
@@ -936,7 +942,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(_engine2_layer):
 		_engine2_layer.release_native()
 		_engine2_layer = null
-	if get_tree().paused and (upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible)):
+	if get_tree().paused and (upgrade_menu.visible or pause_menu.visible or _artifact_reward.visible or (_development_maps != null and _development_maps.visible)):
 		CombatEffects.resume_clock()
 		get_tree().paused = false
 	Engine.time_scale = 1.0
@@ -980,6 +986,9 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	weapons.item_damage_multiplier = 1.0
 	weapons.volley.item_speed_multiplier = 1.0
 	_item_rng.randomize()
+	_loot_rng.randomize()
+	_loot_carriers.reset()
+	_loot_reward_open = false
 	_item_clear_keys.clear()
 	_item_gold_bonus = 0
 	_item_prism_at = -INF
@@ -1673,10 +1682,51 @@ func _item_stage_clear() -> void:
 	_item_clear_keys[key] = true
 	if _items.has(ItemCatalog.Id.RING):
 		player_hp = minf(player_target.max_hp,player_hp+player_target.max_hp*0.1)
-	if _village_active and village is LordGate and village.hall:
+	# Ordinary victories no longer create guaranteed item drops. Keep clear effects.
+
+func _bind_loot_carriers(map: BattleStage) -> void:
+	_loot_carriers.unbind()
+	if _souls == null or map == null or map.cleared or forest_start or stress or benchmark or _profile_fixture or _campaign_profile or _war_test or _courtyard_core_play:
 		return
-	if field_boss == null:
-		_offer_items(key,2 if _side_room != null else (1 if _village_active and village is LordGate and village.inside else 0))
+	_loot_carriers.bind(_item_stage_key(), map.battle, _loot_rng, _loot_force_count)
+
+func _check_loot_carriers() -> bool:
+	if _loot_carriers.carriers.is_empty() and _loot_carriers.pending.is_empty() and _loot_carriers.bursts.is_empty():
+		return false
+	if _loot_carriers.poll(barriers.clock) > 0:
+		counter_feedback.loot()
+	if player_hp <= 0.0:
+		return false
+	return _open_next_loot_reward()
+
+func _open_next_loot_reward() -> bool:
+	if _artifact_reward.visible or _artifact_drop.active:
+		return false
+	while not _loot_carriers.pending.is_empty():
+		var key: String = _loot_carriers.pending.pop_front()
+		var tier := 2 if _side_room != null else (1 if _village_active and village is LordGate and village.inside else 0)
+		if not _items.offer(key, _item_rng, tier):
+			continue
+		_loot_reward_open = true
+		_exit_zone.reset()
+		weapons.volley.cancel_pending()
+		_artifact_reward.open(_items.pending, _items, true)
+		_pause_combat()
+		return true
+	return false
+
+func _finish_loot_reward() -> void:
+	_loot_reward_open = false
+	_artifact_reward.hide()
+	if not _open_next_loot_reward():
+		_resume_combat()
+
+func _dismiss_artifact_reward() -> void:
+	if _loot_reward_open:
+		_items.pending.clear()
+		_finish_loot_reward()
+	else:
+		_close_artifact_reward()
 
 func _apply_item_effects() -> void:
 	if _souls != null:
@@ -1715,7 +1765,7 @@ func _close_artifact_reward() -> void:
 func _choose_artifact(id: int) -> void:
 	if not _artifact_reward.visible:
 		return
-	if _artifact_drop.is_item:
+	if _loot_reward_open or _artifact_drop.is_item:
 		var slot: int = _artifact_reward.replace_slot
 		var activated := _items.newly_active(_items.preview(id,slot))
 		if not _items.choose(id,slot):
@@ -1728,8 +1778,11 @@ func _choose_artifact(id: int) -> void:
 	else:
 		if not _artifacts.choose(id):
 			return
-	_artifact_drop.collect(id,barriers.clock)
-	_close_artifact_reward()
+	if _loot_reward_open:
+		_finish_loot_reward()
+	else:
+		_artifact_drop.collect(id,barriers.clock)
+		_close_artifact_reward()
 	hud.queue_redraw()
 
 func _open_upgrade_menu() -> void:
@@ -2208,6 +2261,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	battle.set_item_damage(ItemEffects.army_damage(_items))
 	battle.set_item_health(ItemEffects.army_health(_items))
 	map.bind_souls(_souls)
+	_bind_loot_carriers(map)
 	_relic_fire_at = 0.0
 	_relic_reflect_at = 0.0
 	barriers = map.barriers
@@ -2627,6 +2681,8 @@ func _physics_process(delta: float) -> void:
 	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
 	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock)
 	combat_fx.record_position(bodies[0])
+	if _check_loot_carriers():
+		return
 	if battle != null and not stress and not _profile_fixture and not _campaign_profile and _advance_stage_exit(delta):
 		return
 	if (battle == null or stress) and _attack_held():
@@ -2902,6 +2958,9 @@ func _advance_battle(delta: float) -> void:
 	var weapons_started := _combat_profile.stamp()
 	_advance_battle_weapons(delta, not stress and _attack_requested(), get_global_mouse_position(), live_boss, traveler_damage, peaceful)
 	_combat_profile.record("weapons_total",weapons_started)
+	# Resolve after the damage batch, before victory recruitment/transition.
+	if _check_loot_carriers():
+		return
 	if _profile_fixture:
 		return
 	if not stress:
@@ -3553,6 +3612,7 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 func _draw_artifact_drop() -> void:
 	if barriers != null and _font != null:
 		_artifact_drop.draw_world(_artifact_visual,_font,old_player.lerp(bodies[0],_render_fraction()),barriers.clock)
+		_loot_carriers.draw_world(_artifact_visual,_render_fraction(),barriers.clock)
 
 func _configure_campaign_paths() -> void:
 	if battle == null:

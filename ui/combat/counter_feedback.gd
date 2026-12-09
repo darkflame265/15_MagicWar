@@ -15,6 +15,7 @@ var _personal_shield := AudioStreamPlayer.new()
 var _ambient := AudioStreamPlayer.new()
 var _weapon := AudioStreamPlayer.new()
 var _iron_will := AudioStreamPlayer.new()
+var _loot := AudioStreamPlayer.new()
 var _laser: AudioStreamWAV
 var _flame: AudioStreamWAV
 
@@ -47,6 +48,10 @@ func _ready() -> void:
 	_iron_will.volume_db = -16.0
 	_iron_will.stream = _tone(0.42, 720.0, 260.0, 0.12)
 	add_child(_iron_will)
+	_loot.volume_db = -15.0
+	_loot.stream = _tone(0.46, 520.0, 1500.0, 0.02)
+	_loot.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_loot)
 
 func stop() -> void:
 	_guard.stop()
@@ -59,6 +64,11 @@ func stop() -> void:
 	_last_cue.clear()
 	_weapon.stop()
 	_iron_will.stop()
+	_loot.stop()
+
+func loot() -> void:
+	if DisplayServer.get_name() != "headless":
+		_loot.play()
 
 func iron_will() -> void:
 	if DisplayServer.get_name() != "headless" and not _iron_will.playing:

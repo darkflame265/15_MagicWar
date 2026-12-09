@@ -5,6 +5,7 @@ signal dismissed
 var options: Array[int] = []
 var items: ItemInventory
 var replace_slot := -1
+var _instant_loot := false
 var _candidate := -1
 var _error := ""
 var _age := 0.0
@@ -19,8 +20,9 @@ func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	hide()
 
-func open(ids: Array[int], inventory: ItemInventory = null) -> void:
+func open(ids: Array[int], inventory: ItemInventory = null, instant_loot := false) -> void:
 	items = inventory
+	_instant_loot = instant_loot
 	replace_slot = -1
 	_candidate = -1
 	_error = ""
@@ -150,9 +152,9 @@ func _draw() -> void:
 	UpgradeArt.plate(self,panel,Color("#171321f5"),Color("#c4a46e"),22.0,true)
 	var scale_factor := minf(1.0,minf(panel.size.y/740.0,panel.size.x/1250.0))
 	var center := panel.get_center().x
-	_text("◆   STAGE CLEARED   ◆" if items != null else "◆   BOSS DEFEATED   ◆",Vector2(center,panel.position.y+panel.size.y*0.065),roundi(22*scale_factor),Color("#c8a873"))
-	_text("전리품 선택" if items != null else "정복자의 유산",Vector2(center,panel.position.y+panel.size.y*0.125),roundi(48*scale_factor),Color("#f4dfb6"))
-	_text("보유 %d / 6 · 아이템 하나를 선택하십시오." % items.owned.size() if items != null else "쓰러진 자의 권능을 계승하십시오.",Vector2(center,panel.position.y+panel.size.y*0.17),roundi(23*scale_factor),Color("#c4b9d6"))
+	_text("◆   RARE LOOT   ◆" if _instant_loot else ("◆   STAGE CLEARED   ◆" if items != null else "◆   BOSS DEFEATED   ◆"),Vector2(center,panel.position.y+panel.size.y*0.065),roundi(22*scale_factor),Color("#c8a873"))
+	_text("희귀한 보물을 발견했습니다" if _instant_loot else ("전리품 선택" if items != null else "정복자의 유산"),Vector2(center,panel.position.y+panel.size.y*0.125),roundi(48*scale_factor),Color("#f4dfb6"))
+	_text(("보유 %d / 6 · 하나 선택 · Esc 포기" if _instant_loot else "보유 %d / 6 · 아이템 하나를 선택하십시오.") % items.owned.size() if items != null else "쓰러진 자의 권능을 계승하십시오.",Vector2(center,panel.position.y+panel.size.y*0.17),roundi(23*scale_factor),Color("#c4b9d6"))
 	var close := _close_rect()
 	UpgradeArt.plate(self,close,Color("#292335"),Color("#8c7899"),6.0)
 	_text("×",close.get_center()+Vector2(0,10),30,Color("#eee4f7"))
@@ -213,5 +215,5 @@ func _draw() -> void:
 			_text(" · ".join(tags),Vector2(box.get_center().x,box.end.y-60*scale_factor),maxi(10,roundi(17*scale_factor)),ink)
 			_text(ItemCatalog.RARITY_NAMES[ItemCatalog.RARITY[id]],Vector2(box.get_center().x,box.position.y+24*scale_factor),maxi(12,roundi(19*scale_factor)),ink)
 		_text("획득 완료" if active else ("[%d]  아이템 선택" if items != null else "[%d]  유물 선택") % (i+1),Vector2(box.get_center().x,box.end.y-24*scale_factor),roundi(23*scale_factor),Color("#ffe1a6") if active or hover else ink)
-	_text(_error if not _error.is_empty() else "하나만 획득 가능   ·   ESC 닫기 / 다시 G로 열기",Vector2(center,panel.end.y-panel.size.y*0.035),roundi(20*scale_factor),Color("#b9abc9"))
+	_text(_error if not _error.is_empty() else ("하나만 획득 가능   ·   ESC 보상 포기" if _instant_loot else "하나만 획득 가능   ·   ESC 닫기 / 다시 G로 열기"),Vector2(center,panel.end.y-panel.size.y*0.035),roundi(20*scale_factor),Color("#b9abc9"))
 	draw_set_transform(Vector2.ZERO)
