@@ -198,6 +198,19 @@ func _pack_pressure(candidates: PackedInt32Array, team: int) -> void:
 		_pressure_ends.append(area.end)
 		_pressure_params.append(Vector2(area.radius,float(area.imminent)))
 
+func can_keep_retreat(battle: BattalionBattle, soldier: BattalionBattle.Soldier, previous_hazard: Vector2) -> bool:
+	var origin := soldier.position
+	var goal := soldier.close_goal
+	var hazard := soldier.close_hazard
+	if not goal.is_finite() or not previous_hazard.is_finite() or hazard.distance_squared_to(previous_hazard) > 26.0 ** 2:
+		return false
+	if origin.distance_squared_to(goal) < 18.0 ** 2 or soldier.travel.avoids(goal, battle.clock):
+		return false
+	if goal.distance_to(hazard) <= origin.distance_to(hazard) + 8.0:
+		return false
+	return battle.cover.clear_travel(origin, goal, soldier.movement_clearance) \
+		and threat(battle, soldier.team, origin, goal, true) == Vector2.INF
+
 func retreat(battle: BattalionBattle, squad: BattalionBattle.Squad, origin: Vector2, hazard: Vector2,
 		keeps_link := Callable(), avoid := Vector2.INF, step := RETREAT_STEP) -> Vector2:
 	var away := hazard.direction_to(origin)

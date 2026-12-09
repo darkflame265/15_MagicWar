@@ -12,6 +12,8 @@ func _run() -> void:
 	_check_point_reuse(battle)
 	_check_campaign_mages()
 	_check_ward(battle)
+	_check_shared_navigation()
+	_check_movement_reuse()
 	_check_terrain(battle.cover)
 	_check_personal_plan_phases()
 	print("BATTLE SPATIAL QUERIES FAILURES: ", failures)
@@ -30,6 +32,60 @@ func _check_personal_plan_phases() -> void:
 	for index in range(1, deadlines.size()):
 		valid = valid and deadlines[index] - deadlines[index - 1] > 1.0 / 120.0
 	_check(valid, "simultaneous AI reviews spread across ticks and keep their periodic interval")
+
+func _check_shared_navigation() -> void:
+	var base := FormationCover.new(BarrierSystem.new(), false, false, false, true)
+	var indexed := FormationCover.new(BarrierSystem.new(), false, false, false, true)
+	indexed.use_shared_navigation = true
+	var field := Rect2(0, 0, 800, 600)
+	for cover in [base, indexed]:
+		cover.add_footprint(PackedVector2Array([Vector2(350, 210), Vector2(430, 210), Vector2(430, 390), Vector2(350, 390)]))
+		cover.add_footprint(PackedVector2Array([Vector2(415, 370), Vector2(465, 373), Vector2(465, 429), Vector2(415, 429)]))
+		for i in FormationCover.FOOTPRINT_GRID_MIN_SIZE - 2:
+			var offset := Vector2(100 + 80 * i, 70)
+			cover.add_footprint(PackedVector2Array([offset, offset + Vector2(24, 0), offset + Vector2(0, 24)]))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 76097
+	var same := true
+	for i in 300:
+		var from := Vector2(rng.randf_range(300.0, 480.0), rng.randf_range(160.0, 450.0))
+		var to := from + Vector2(rng.randf_range(-35.0, 35.0), rng.randf_range(-35.0, 35.0))
+		var radius := 14.0 if i % 2 == 0 else 55.0
+		same = same and indexed.clear_travel(from, to, radius) == base.clear_travel(from, to, radius)
+		same = same and indexed.outside_ruins(to, from, radius) == base.outside_ruins(to, from, radius)
+	_check(same, "indexed terrain preserves sweeps and chained footprint corrections")
+
+	var start := Vector2(160, 300)
+	var goal := Vector2(640, 300)
+	var first := FormationCover.Travel.new()
+	indexed.routed_step(first, start, goal, 1.0, 18.0, field)
+	var second := FormationCover.Travel.new()
+	var shifted := goal + Vector2(12, 3)
+	indexed.routed_step(second, start + Vector2(8, 6), shifted, 1.0, 18.0, field)
+	_check(indexed.shared_corridor_hits == 1 and second.path.size() > 1 and second.path[-1] == shifted,
+		"nearby soldiers share the detour while retaining exact destinations")
+	var blocker := indexed.barriers.add_ruin(Vector2(250, -30), Vector2(250, 620))
+	indexed.ruins.append(blocker)
+	var blocked := FormationCover.Travel.new()
+	indexed.routed_step(blocked, start, goal, 2.0, 18.0, field)
+	_check(indexed.shared_corridor_hits == 1 and blocked.path.is_empty(),
+		"changed terrain invalidates shared detour geometry")
+
+func _check_movement_reuse() -> void:
+	var battle := BattalionBattle.new()
+	var barriers := BarrierSystem.new()
+	battle.setup_gate_room(Rect2(0, 0, 800, 600), barriers, BattleSpells.new())
+	battle.cover.use_shared_navigation = true
+	battle._add_squad(0, BattalionBattle.Role.RANGED, Vector2(300, 300), Vector2.ZERO, 1)
+	var unit := battle.squads[-1].soldiers[0]
+	battle.move_unit_step(unit, 0.0)
+	var origin := unit.position
+	battle.cover.ruins.append(barriers.add_ruin(origin + Vector2(0, -80), origin + Vector2(0, 80)))
+	battle.move_unit_step(unit, 0.0)
+	_check(unit.position != origin, "moving terrain invalidates a stationary unit's clearance")
+	var budget := battle.claim_firing_post_search() and battle.claim_firing_post_search() and not battle.claim_firing_post_search()
+	battle.clock += 1.0 / 60.0
+	_check(budget and battle.claim_firing_post_search(), "deferred firing searches get a new budget next tick")
 
 func _check_pressure(battle: BattalionBattle) -> void:
 	var safety := RearSafety.new()

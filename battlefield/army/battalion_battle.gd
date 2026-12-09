@@ -172,6 +172,7 @@ class Soldier extends CombatTarget:
 	var travel := FormationCover.Travel.new()
 	var mobile_warning: VolleyWarning
 	var close_goal := Vector2.INF
+	var close_review_at := -INF
 	var close_action_blocked := false
 	var hit_at := -10.0
 	var hit_direction := Vector2.ZERO
@@ -2053,14 +2054,21 @@ func _refresh_rear_pressure() -> void:
 		for soldier in squad.soldiers:
 			if soldier.hp <= 0.0:
 				continue
+			var previous_hazard := soldier.close_hazard
+			var previous_blocked := soldier.close_action_blocked
 			var pressure := rear_safety.point_threats(self, soldier.team, soldier.position)
 			soldier.close_hazard = Vector2(pressure.x, pressure.y)
 			soldier.close_action_blocked = pressure.z > 0.0
-			soldier.close_goal = soldier.position
 			if soldier.close_hazard == Vector2.INF:
+				soldier.close_goal = soldier.position
+				soldier.close_review_at = -INF
 				continue
 			soldier.close_escape_until = clock + RearSafety.REJOIN_DELAY
-			soldier.close_goal = rear_safety.retreat(self, squad, soldier.position, soldier.close_hazard, Callable(), soldier.travel.avoid_point(clock))
+			if not cover.use_shared_navigation or clock >= soldier.close_review_at \
+					or previous_blocked != soldier.close_action_blocked \
+					or not rear_safety.can_keep_retreat(self, soldier, previous_hazard):
+				soldier.close_goal = rear_safety.retreat(self, squad, soldier.position, soldier.close_hazard, Callable(), soldier.travel.avoid_point(clock))
+				soldier.close_review_at = clock + 0.16
 			soldier.aim_lock_until = -INF
 			if soldier.mobile_warning == null:
 				soldier.response_fire_at = clock
@@ -2078,6 +2086,22 @@ func _refresh_rear_pressure() -> void:
 			squad.volley_warning.clear_rays()
 			for shot in squad.player_aim.shots:
 				SoldierFire.warn(squad.volley_warning, shot, squad.role == Role.MAGE, clock)
+
+# Only speculative searches for a new firing position share this budget.
+# Existing aim, projectile release and live obstruction checks still run.
+var _firing_post_searches := 0
+var _firing_post_clock := -INF
+
+func claim_firing_post_search() -> bool:
+	if cover == null or not cover.use_shared_navigation:
+		return true
+	if clock != _firing_post_clock:
+		_firing_post_clock = clock
+		_firing_post_searches = 0
+	if _firing_post_searches >= 2:
+		return false
+	_firing_post_searches += 1
+	return true
 
 func advance_mobile_fire(squad: Squad, unit: Soldier, target_point: Vector2, reach: float, bullets: BulletField, lead_player := false) -> void:
 	if unit.close_action_blocked or unit.hp <= 0.0 or clock < maxf(unit.stun_until, unit.blink_until) or not unit.ward_points.is_empty():
@@ -2201,7 +2225,25 @@ func move_unit_step(soldier: Soldier, delta: float) -> void:
 	var measured: bool = performance != null and performance.campaign_detail
 	var move_started: int = performance.stamp() if measured else 0
 	var proposed := soldier.position + soldier.velocity * delta
-	_constrain_soldier_step(soldier, proposed)
+	var stationary := cover != null and cover.use_shared_navigation and proposed == soldier.position
+	if stationary:
+		var travel := soldier.travel
+		var revision := BarrierSystem.Wall.terrain_revision
+		if travel.stationary_position == proposed and travel.stationary_clearance == soldier.movement_clearance \
+				and travel.stationary_field == field and travel.stationary_cover == cover.get_instance_id() \
+				and travel.stationary_revision == revision:
+			if measured:
+				performance.record("campaign_movement_collision",move_started)
+			return
+		_constrain_soldier_step(soldier, proposed)
+		travel.stationary_position = proposed if proposed == soldier.position else Vector2.INF
+		travel.stationary_clearance = soldier.movement_clearance
+		travel.stationary_field = field
+		travel.stationary_cover = cover.get_instance_id()
+		travel.stationary_revision = revision
+	else:
+		soldier.travel.stationary_position = Vector2.INF
+		_constrain_soldier_step(soldier, proposed)
 	if not soldier.position.is_equal_approx(proposed):
 		soldier.travel.contact = soldier.position
 		soldier.travel.contact_at = clock

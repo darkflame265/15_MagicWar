@@ -16,6 +16,7 @@ class RouteGraph:
 	var links := PackedByteArray()
 	var terrain_edges := PackedVector2Array()
 	var has_terrain_snapshot := false
+	var corridors: Dictionary[Vector4i, PackedVector2Array] = {}
 
 class RouteQuery:
 	var origin: Vector2
@@ -54,6 +55,11 @@ class Travel:
 	var checked_at := -INF
 	var contact := Vector2.INF
 	var contact_at := -INF
+	var stationary_position := Vector2.INF
+	var stationary_clearance := -INF
+	var stationary_field := Rect2()
+	var stationary_cover := 0
+	var stationary_revision := -1
 
 	func record_step(point: Vector2, state: RouteState) -> Vector2:
 		next_step = point
@@ -90,6 +96,15 @@ var occupied := {}
 var solid_footprints: Array[PackedVector2Array] = []
 var _solid_bounds: Array[Rect2] = []
 var _solid_edges := {}
+var use_shared_navigation := false
+const FOOTPRINT_GRID_PADDING := 48.0
+const FOOTPRINT_GRID_MIN_SIZE := 6
+const SHARED_CORRIDOR_CELL := 96.0
+const SHARED_CORRIDOR_LIMIT := 128
+var _footprint_points := BattleBoundsGrid.new()
+var _footprint_sweeps := BattleBoundsGrid.new()
+var _footprint_order := PackedInt32Array()
+var shared_corridor_hits := 0
 var use_shot_cache := false
 var use_native_screened := false
 var use_empty_navigation := false
@@ -124,6 +139,11 @@ func add_footprint(polygon: PackedVector2Array, background := false) -> void:
 	for vertex in polygon:
 		bounds = bounds.expand(vertex)
 	_solid_bounds.append(bounds)
+	var index := _footprint_order.size()
+	_footprint_order.append(index)
+	var padded := bounds.grow(FOOTPRINT_GRID_PADDING)
+	_footprint_points.insert(index, padded.position, padded.end)
+	_footprint_sweeps.insert(index, bounds.position, bounds.end)
 	for i in polygon.size():
 		var wall := barriers.add_ruin(polygon[i], polygon[(i + 1) % polygon.size()], background)
 		ruins.append(wall)
@@ -390,6 +410,20 @@ func travel_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, a
 		step = walk_target(origin, goal, travel.blocked)
 	return origin if travel.avoids(step, clock) else step
 
+func _corridor_key(start: Vector2, destination: Vector2) -> Vector4i:
+	var entry := (start / SHARED_CORRIDOR_CELL).floor()
+	var exit := (destination / SHARED_CORRIDOR_CELL).floor()
+	return Vector4i(int(entry.x), int(entry.y), int(exit.x), int(exit.y))
+
+func _shared_corridor(graph: RouteGraph, start: Vector2, destination: Vector2, clearance: float) -> PackedVector2Array:
+	var key := _corridor_key(start, destination)
+	var path: PackedVector2Array = graph.corridors.get(key, PackedVector2Array())
+	if path.is_empty() or not clear_travel(start, path[0], clearance, graph) or not clear_travel(path[-1], destination, clearance, graph):
+		return PackedVector2Array()
+	path.append(destination)
+	shared_corridor_hits += 1
+	return path
+
 func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, clearance: float, area: Rect2, incremental := false) -> Vector2:
 	var destination := goal.clamp(area.position + Vector2.ONE, area.end - Vector2.ONE)
 	if use_empty_navigation and ruins.is_empty() and solid_footprints.is_empty() and area.has_point(destination):
@@ -439,6 +473,13 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 	var needs_route := travel.search != null or (clock >= travel.plan_at
 		and (travel.path.is_empty() or travel.path_goal.distance_squared_to(destination) > 44.0 ** 2))
 	if needs_route:
+		if use_shared_navigation and travel.search == null and not travel.avoid_point(clock).is_finite():
+			var shared := _shared_corridor(_route_graph(clearance, area), start, destination, clearance)
+			if not shared.is_empty():
+				travel.path = shared
+				travel.path_goal = destination
+				travel.plan_at = clock + 0.38
+				return travel.record_step(shared[0], RouteState.DETOUR)
 		if _route_requests >= 2 or (incremental and _route_time_left <= 0):
 			return travel.record_step(origin, RouteState.WAITING) if travel.path.is_empty() else travel.record_step(travel.path[0], RouteState.DETOUR)
 		_route_requests += 1
@@ -449,8 +490,13 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 		var ready := advance_route(travel.search, started + _route_time_left if incremental else -1)
 		_route_time_left -= Time.get_ticks_usec() - started
 		if ready:
-			var path := travel.search.result
+			var query := travel.search
+			var path := query.result
 			travel.search = null
+			if use_shared_navigation and query.graph != null and not query.avoid.is_finite() and path.size() > 1:
+				var key := _corridor_key(query.origin, query.destinations[0])
+				if query.graph.corridors.size() < SHARED_CORRIDOR_LIMIT or query.graph.corridors.has(key):
+					query.graph.corridors[key] = path.slice(0, path.size() - 1)
 			travel.plan_at = clock + 0.38
 			if not path.is_empty():
 				if not incremental or clear_travel(start, path[0], sweep_radius):
@@ -509,7 +555,11 @@ func guard_station(station: Vector2, facing: Vector2) -> Vector2:
 
 func clear_travel(from: Vector2, to: Vector2, clearance: float, graph: RouteGraph = null) -> bool:
 	var sweep := Rect2(from, Vector2.ZERO).expand(to).grow(clearance + 0.1)
-	for i in solid_footprints.size():
+	var keys := _footprint_order
+	if use_shared_navigation and _footprint_order.size() >= FOOTPRINT_GRID_MIN_SIZE \
+			and sweep.size.x <= BattleBoundsGrid.CELL_SIZE and sweep.size.y <= BattleBoundsGrid.CELL_SIZE:
+		keys = _footprint_sweeps.overlapping(sweep.position, sweep.end)
+	for i in keys:
 		if not sweep.intersects(_solid_bounds[i]):
 			continue
 		var polygon := solid_footprints[i]
@@ -743,9 +793,20 @@ func outside_ruins(point: Vector2, previous: Vector2, clearance := BODY_CLEARANC
 				point = _push_outside_edge(point, previous, wall.points[0], wall.points[1], clearance)
 	for i in 3:
 		var before := point
-		for index in solid_footprints.size():
-			if _solid_bounds[index].grow(clearance + 0.1).has_point(point):
-				point = footprint_outside(point, solid_footprints[index], clearance)
+		var candidates := _footprint_order
+		if use_shared_navigation and candidates.size() >= FOOTPRINT_GRID_MIN_SIZE and clearance + 0.1 <= FOOTPRINT_GRID_PADDING:
+			candidates = _footprint_points.at(before)
+		for index in candidates:
+			if not _solid_bounds[index].grow(clearance + 0.1).has_point(point):
+				continue
+			point = footprint_outside(point, solid_footprints[index], clearance)
+			if candidates.size() != _footprint_order.size() and point != before:
+				# A push can enter another footprint's cell. Preserve original
+				# collision order for the remaining checks in this pass.
+				for following in range(index + 1, _footprint_order.size()):
+					if _solid_bounds[following].grow(clearance + 0.1).has_point(point):
+						point = footprint_outside(point, solid_footprints[following], clearance)
+				break
 		if point.is_equal_approx(before):
 			break
 	return point

@@ -2439,6 +2439,7 @@ func _process(delta: float) -> void:
 				var stats: Dictionary = _engine5_fixture.call("statistics")
 				_combat_profile.initial_metadata["independent_core_counts"] = stats
 				core_ok = int(stats.get("completed",0)) > 0
+			_combat_profile.initial_metadata["campaign_shared_corridor_hits"] = battle.cover.shared_corridor_hits
 			_combat_profile.initial_metadata["campaign_shared_query_hits"] = battle.individual.target_grid.shared_query_hits
 			_combat_profile.initial_metadata["campaign_shared_query_misses"] = battle.individual.target_grid.shared_query_misses
 			_combat_profile.initial_metadata["campaign_gpu_instance_uploads"] = _campaign_gpu_instance_uploads
@@ -3468,6 +3469,7 @@ func _configure_campaign_paths() -> void:
 	battle.campaign_fast_paths = fast_ai
 	battle.campaign_shared_roster = _campaign_profile and _campaign_profile_mode == "shared_roster"
 	if battle.cover != null:
+		battle.cover.use_shared_navigation = fast_ai
 		battle.cover.campaign_fast_geometry = fast_ai
 	# Only the individually verified geometry and ordered live target
 	# traversal are enabled in the normal campaign. Other experiments

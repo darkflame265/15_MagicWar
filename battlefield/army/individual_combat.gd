@@ -344,7 +344,7 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		if unit.undead:
 			goal = battle.grave_priests.advance_member(battle, unit, goal, hazard != Vector2.INF or charge)
 		else:
-			battle.clerics.advance_member(battle, order, unit)
+			battle.clerics.advance_member(battle, order, unit, true, hazard)
 		if hazard != Vector2.INF:
 			goal = battle.clerics.retreat(battle, order, unit.position, hazard, unit.heal_patient, unit.travel.avoid_point(battle.clock))
 			escaping = true
@@ -749,6 +749,10 @@ func _firing_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, target
 		if now < unit.rear_post_retry and age >= 2.5:
 			return cached
 	if now < unit.rear_post_retry:
+		return Vector2.INF
+	if not battle.claim_firing_post_search():
+		# Retry on the next physics tick. Never mark a deferred search as a failed route.
+		unit.personal_plan_at = now
 		return Vector2.INF
 	unit.rear_post_retry = now + REAR_SEARCH_INTERVAL + float(unit.steering_group % 4) * 0.035
 	unit.rear_post = Vector2.INF

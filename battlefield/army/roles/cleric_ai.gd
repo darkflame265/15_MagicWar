@@ -22,7 +22,7 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad) -> void:
 		if not cleric.pursuit_assigned:
 			advance_member(battle, squad, cleric)
 
-func advance_member(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier) -> void:
+func advance_member(battle: BattalionBattle, squad: BattalionBattle.Squad, cleric: BattalionBattle.Soldier, hazard_known := false, known_hazard := Vector2.INF) -> void:
 	if cleric.undead:
 		return
 	var patient := cleric.heal_patient
@@ -37,7 +37,7 @@ func advance_member(battle: BattalionBattle, squad: BattalionBattle.Squad, cleri
 		_advance_channel(battle, cleric, patient)
 		return
 
-	var threat := battle.rear_safety.threat(battle, squad.team, cleric.position, cleric.position)
+	var threat := known_hazard if hazard_known else battle.rear_safety.threat(battle, squad.team, cleric.position, cleric.position)
 	var withdrawing := not cleric.pursuit_assigned and battle._withdrawing(squad)
 	var mobile := threat != Vector2.INF or withdrawing
 	if patient != null and battle.clock >= cleric.heal_approach_until:

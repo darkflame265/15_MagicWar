@@ -16,14 +16,20 @@ const FOCUS_COST := 8.0
 const BREAK_DURATION := 0.32
 const MAX_BREAKS := 16
 class Wall:
+	# Invalidates the campaign's immutable sight geometry on terrain edits.
+	# Moving combat wards are not part of FormationCover.ruins.
+	static var terrain_revision := 0
 	var points: PackedVector2Array:
 		set(value):
 			points = value
 			if terrain:
 				_update_terrain_bounds()
+				terrain_revision += 1
 	var background_terrain := false
 	var terrain := false:
 		set(value):
+			if terrain != value:
+				terrain_revision += 1
 			terrain = value
 			if terrain:
 				_update_terrain_bounds()
