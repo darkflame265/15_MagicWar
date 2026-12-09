@@ -32,12 +32,13 @@ struct Vec {
 enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, Sentry=5, Skeleton=6, Giant=7 };
 enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7 };
 enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12 };
-struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f; };
+struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f; };
 struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;};
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;};
-struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source; };
+struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0; };
 struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
+struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 struct Snapshot {
  uint64_t tick=0,hash=0;float clock=0;int allies=0,enemies=0;
  std::vector<Pose> units;std::vector<Bullet> bullets;std::vector<Event> events;
@@ -48,6 +49,7 @@ struct Snapshot {
  uint64_t terrain_projectile_blocks=0,terrain_melee_blocks=0;
  float player_hp=-1.f,shield_mana=0.f;
  std::vector<WeaponTrace> traces;
+ std::vector<WardPose> wards;uint64_t ward_blocks=0,ward_breaks=0;
  bool campaign=false;uint64_t projectile_candidates=0;
 };
 struct Store {
@@ -120,6 +122,91 @@ class Core {
  bool priest_landing(int k,Vec& landing);
  void execute_support(int i);
  void execute_ranged(int i);
+ struct WardWall {int caster=-1;Vec outward{};float deploy=0,expires=0,hp=0;bool pending=false;};
+ std::vector<WardWall> ward_walls;
+ std::vector<int> ward_casts,mages,ward_heads,ward_next;
+ std::vector<int> ward_anchors;
+ struct GuardGroup {int team=0,squad=-1;std::vector<int> members,rear;Vec center{},front{},goal{};float depth=100.f;int count=0;};
+ std::vector<GuardGroup> guard_groups;
+ std::vector<int> guard_group,guard_rank,escort_group;
+ std::vector<float> escort_depth;
+ std::vector<Vec> shield_goals;
+ void plan_guards();
+ void execute_guard(int i);
+ bool escort_post(int i,Vec& post)const{
+  int g=escort_group[i];if(g<0||guard_groups[g].count==0)return false;
+  const auto& group=guard_groups[g];
+  float slot=(float(u.formation[i]%5)-2.f)*31.f;
+  slot=std::clamp(slot,-(group.count-1)*15.5f,(group.count-1)*15.5f);
+  post=group.center+group.front.orthogonal()*slot-group.front*(escort_depth[i]+23.f*float(u.formation[i]/5));
+  return true;
+ }
+ void rebuild_ward_grid(){
+  if(active_wards==0)return;
+  ward_heads.assign(crowd_heads.size(),-1);
+  ward_next.resize(u.size());
+  for(int k:ward_anchors)if(ward_walls[k].hp>0&&!ward_walls[k].pending&&ward_target_alive(k)){
+   if(k==player_slot())continue;
+   Vec p=u.position[k];int cell=crowd_y(p.y)*crowd_columns+crowd_x(p.x);
+   ward_next[k]=ward_heads[cell];ward_heads[cell]=k;
+  }
+ }
+ uint64_t ward_blocks=0,ward_breaks=0,next_bullet_serial=0;
+ int player_slot()const{return int(u.size());}
+ bool ward_target_alive(int k)const{return k==player_slot()?player_hp>0:alive(k);}
+ Vec ward_center(int k)const{return k==player_slot()?player_position:u.position[k];}
+ Vec ward_motion(int k)const{return k==player_slot()?player_motion:u.velocity[k];}
+ int ward_team(int k)const{return k==player_slot()?0:u.team[k];}
+ float ward_radius(int k)const{return k==player_slot()?player_radius:u.radius[k];}
+ std::array<Vec,9> ward_points(int k,Vec outward)const{
+  std::array<Vec,9> points;Vec center=ward_center(k),side=outward.orthogonal();
+  float gap=std::max(42.f,ward_radius(k)+12.f);
+  for(int n=0;n<9;++n){float t=n*.25f-1.f;points[n]=center+side*(74.f*t)+outward*(gap+30.f*(1-t*t));}
+  return points;
+ }
+ float ward_contact(int k,Vec from,Vec travel,float radius)const{
+  const auto& w=ward_walls[k];
+  if(w.hp<=0||w.pending||clock>=w.expires||!ward_target_alive(k))return INF;
+  Vec center=ward_center(k),end=from+travel;float margin=std::max(115.f,ward_radius(k)+88.f)+radius;
+  if(center.x<std::min(from.x,end.x)-margin||center.x>std::max(from.x,end.x)+margin||
+     center.y<std::min(from.y,end.y)-margin||center.y>std::max(from.y,end.y)+margin)return INF;
+  auto points=ward_points(k,w.outward);float first=INF;
+  for(int n=1;n<9;++n){Vec d=points[n]-points[n-1];float len=d.length();Vec axis=d/len;
+   first=std::min(first,ProjectileContact::capsule(from,travel,points[n-1],points[n],axis,axis.orthogonal(),len,radius+4.f));
+  }
+  return first;
+ }
+ std::pair<float,int> first_ward(int team,Vec from,Vec travel,float radius){
+  float first=INF;int hit=-1;
+  if(active_wards==0)return {first,hit};
+  auto visit=[&](int k){
+   if(ward_team(k)==team)return;
+   float t=ward_contact(k,from,travel,radius);
+   if(t<first){first=t;hit=k;}
+  };
+  Vec end=from+travel;float margin=radius+115.f;
+  if(active_wards<=8){for(int k:ward_anchors)if(k!=player_slot()&&ward_walls[k].hp>0)visit(k);}
+  else if(!ward_heads.empty()){
+   int x0=crowd_x(std::min(from.x,end.x)-margin),x1=crowd_x(std::max(from.x,end.x)+margin);
+   int y0=crowd_y(std::min(from.y,end.y)-margin),y1=crowd_y(std::max(from.y,end.y)+margin);
+   for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)
+    for(int k=ward_heads[y*crowd_columns+x];k>=0;k=ward_next[k])visit(k);
+  }
+  if(ward_walls[player_slot()].hp>0)visit(player_slot());
+  return {first,hit};
+ }
+ int active_wards=0;
+ void absorb_ward(int k,float damage){
+  auto& w=ward_walls[k];++ward_blocks;w.hp=std::max(0.f,w.hp-damage);
+  if(w.hp<=.0001f){w.hp=0;++ward_breaks;--active_wards;}
+ }
+ void cancel_ward(int i){
+  int k=ward_casts[i];if(k<0)return;
+  if(ward_walls[k].pending&&ward_walls[k].caster==i)ward_walls[k]={};
+  ward_casts[i]=-1;u.ward[i]=-INF;
+ }
+ void plan_wards();
+ void update_wards();
  float attack_power(int i,float base)const{
   if(campaign){
    if(u.role[i]==Skeleton||u.role[i]==Archer||u.role[i]==Mage)base+=u.rank[i];
@@ -210,6 +297,7 @@ class Core {
   u.swing[i]=u.strike[i]=u.fire[i]=u.flash[i]=u.heal[i]=u.ward[i]=-INF;
   u.target[i]=u.patient[i]=-1;u.ready[i]=clock;u.plan[i]=clock;u.velocity[i]={};
   if(campaign&&u.role[i]==Sentry){auto& a=sentry_actions[i];a.state=Return;a.ready=clock+1.25f;a.hit=false;}
+  if(campaign&&u.role[i]==Mage)cancel_ward(i);
   if(campaign&&u.role[i]==Knight){
    auto& a=knights[i];a.mode=0;a.hits.clear();a.player_hit=false;a.dash_left=0;
   }
@@ -458,7 +546,7 @@ class Core {
   }
   // Conservative shared projectile danger cells; exact collision is still
   // handled by step_bullets. Ward response is approximate in this prototype.
-  for(const auto&b:bullets){
+  if(!campaign)for(const auto&b:bullets){
    const int cell=director_index(b.position+b.velocity*.15f);
    const int x=cell%director_cols,y=cell/director_cols;
    for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx)
@@ -558,6 +646,7 @@ class Core {
   };
   if(campaign&&u.role[i]==Sentry&&u.team[i]==1){execute_sentry(i);return;}
   if(campaign&&u.role[i]==Knight){check_iron(i);execute_knight(i,j);return;}
+  if(campaign&&u.role[i]==Shield){execute_guard(i);return;}
   if(campaign&&u.role[i]==Cleric){execute_support(i);return;}
   if(campaign&&(u.role[i]==Archer||u.role[i]==Mage)){execute_ranged(i);return;}
   if(campaign&&(u.role[i]==Skeleton||u.role[i]==Giant||u.role[i]==Sentry)){
@@ -789,7 +878,7 @@ class Core {
    auto candidate=[&](int j){
     if(!alive(j)||u.team[j]==b.team)return;
     ++checks;if(campaign)++projectile_candidates;
-    bool blocked=u.role[j]==Mage&&clock<u.ward[j];
+    bool blocked=!campaign&&u.role[j]==Mage&&clock<u.ward[j];
     const float radius=blocked?85.f:u.radius[j]+ProjectileContact::bullet_radius;
     float t=ProjectileContact::circle(b.position,travel,u.position[j],radius);
     if(u.role[j]==Shield)t=std::min(t,ProjectileContact::shield(b.position,b.position+travel,u.position[j],u.facing[j]));
@@ -802,6 +891,7 @@ class Core {
     for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)for(int j=crowd_heads[y*crowd_columns+x];j>=0;j=crowd_next[j])candidate(j);
    }else for(int j:teams[1-b.team])candidate(j);
    float player_hit=INF,shield_hit=INF;
+   auto screen=campaign?first_ward(b.team,b.position,travel,ProjectileContact::bullet_radius):std::pair<float,int>{INF,-1};
    if(b.team==1&&player_hp>0.f)
     player_hit=ProjectileContact::circle(b.position,travel,player_position,player_radius+ProjectileContact::bullet_radius);
    if(campaign&&b.team==1&&player_hp>0&&shield_mana>0&&shield_radius>0)
@@ -809,14 +899,15 @@ class Core {
    float wall=INF;
    if(terrain_combat){
     wall=terrain_contact(b.position,travel,ProjectileContact::bullet_radius,nullptr,false);
-    if(wall<=1.f&&wall<=std::min({best,player_hit,shield_hit})){++terrain_projectile_blocks;continue;}
+    if(wall<=1.f&&wall<=std::min({best,player_hit,shield_hit,screen.first})){++terrain_projectile_blocks;continue;}
    }
-   if(shield_hit<=1.f&&shield_hit<=std::min(best,player_hit)){
+   if(shield_hit<=1.f&&shield_hit<=std::min({best,player_hit,screen.first})){
     float cost=std::clamp(b.damage,1.f,3.f);
     if(shield_mana>=cost){shield_mana-=cost;continue;}
     shield_mana=0;
-    if(wall<=1.f&&wall<=std::min(best,player_hit)){++terrain_projectile_blocks;continue;}
+    if(wall<=1.f&&wall<=std::min({best,player_hit,screen.first})){++terrain_projectile_blocks;continue;}
    }
+   if(screen.second>=0&&screen.first<=std::min(best,player_hit)){absorb_ward(screen.second,b.damage);continue;}
    if(player_hit<=1.f&&player_hit<best){hurt_player(b.damage,b.source,player_position);continue;}
    if(hit>=0){if(!ward){damage(hit,b.damage,b.velocity.normalized(),b.source);if(campaign&&b.role==8)stun_unit(hit,1.4f);}continue;}
    b.position=b.position+travel;b.life-=DT;
@@ -863,6 +954,21 @@ public:
   sentries.clear();sentry_actions.clear();chosen_sentry=-1;
   if(campaign){
    sentry_actions.resize(u.size());knights.assign(u.size(),{});support_actions.assign(u.size(),{});player_motion={};
+   ward_walls.assign(u.size()+1,{});ward_casts.assign(u.size(),-1);mages.clear();ward_heads.clear();ward_anchors.clear();ward_blocks=ward_breaks=next_bullet_serial=0;active_wards=0;
+   for(int i=0;i<int(u.size());++i)if(u.role[i]==Mage)mages.push_back(i);
+   guard_groups.clear();guard_group.assign(u.size(),-1);guard_rank.assign(u.size(),0);escort_group.assign(u.size(),-1);escort_depth.assign(u.size(),100.f);shield_goals.assign(u.size(),{});
+   std::array<std::unordered_map<int,int>,2> by_squad;
+   for(int i=0;i<int(u.size());++i)if(u.role[i]==Shield){
+    auto& map=by_squad[u.team[i]];auto it=map.find(u.squad[i]);int g;
+    if(it==map.end()){g=int(guard_groups.size());map[u.squad[i]]=g;GuardGroup group;group.team=u.team[i];group.squad=u.squad[i];guard_groups.push_back(std::move(group));}
+    else g=it->second;
+    guard_group[i]=g;guard_groups[g].members.push_back(i);
+   }
+   for(auto& g:guard_groups)std::sort(g.members.begin(),g.members.end(),[&](int a,int b){return u.formation[a]<u.formation[b];});
+   for(int i=0;i<int(u.size());++i)if(u.role[i]==Archer||u.role[i]==Mage||u.role[i]==Cleric){
+    auto it=by_squad[u.team[i]].find(units[i].escort);
+    if(it!=by_squad[u.team[i]].end()){escort_group[i]=it->second;escort_depth[i]=std::clamp(units[i].rear_depth,82.f,215.f);guard_groups[it->second].rear.push_back(i);}
+   }
    for(int i:teams[1])if(u.role[i]==Sentry){auto& a=sentry_actions[i];a.post=u.home[i];a.guard_squad=units[i].guard_squad;a.offset=units[i].guard_offset;sentries.push_back(i);}
   }
   centralized=director||campaign;director_updates=director_cells=director_commands=director_us=0;
@@ -926,13 +1032,17 @@ public:
     });
    }
   }
-  if(campaign)player_motion=(player_position-player_previous)/DT;
+  if(campaign){
+   player_motion=(player_position-player_previous)/DT;
+   for(auto& b:bullets)if(!b.serial)b.serial=++next_bullet_serial;
+   update_wards();plan_wards();
+  }
   if(centralized){
-   if(tick_==1||(tick_-1)%6==0){plan_director();if(campaign)update_sentry_posts();}
+   if(tick_==1||(tick_-1)%6==0){plan_director();if(campaign){update_sentry_posts();plan_guards();}}
    if(campaign&&!sentries.empty())select_sentry();
    for(int i=0;i<int(u.size());++i)execute_order(i);
   }else for(int i=0;i<int(u.size());++i)step_unit(i);
-  if(campaign)rebuild_crowd();
+  if(campaign){rebuild_crowd();rebuild_ward_grid();}
   step_bullets();
  }
  void snapshot_into(Snapshot&s)const{
@@ -940,6 +1050,10 @@ public:
   s.detour_requests=detour_requests;s.detour_found=detour_found;s.detour_us=detour_us;
   s.terrain_projectile_blocks=terrain_projectile_blocks;s.terrain_melee_blocks=terrain_melee_blocks;
   s.player_hp=player_hp;s.shield_mana=shield_mana;s.traces=traces;s.campaign=campaign;s.projectile_candidates=projectile_candidates;
+  s.wards.clear();s.ward_blocks=ward_blocks;s.ward_breaks=ward_breaks;
+  if(campaign)for(int k=0;k<int(ward_walls.size());++k){const auto& w=ward_walls[k];
+   if((w.pending||w.hp>0)&&ward_target_alive(k))s.wards.push_back({ward_points(k,w.outward),w.hp,w.expires,ward_team(k),k==player_slot()?0:u.id[k],w.pending});
+  }
   s.centralized=centralized;s.director_updates=director_updates;s.director_cells=director_cells;s.director_commands=director_commands;s.director_us=director_us;
   s.allies=s.enemies=0;s.units.clear();s.units.reserve(u.size());uint64_t hash=1469598103934665603ull;
   auto mix=[&](uint64_t v){hash^=v;hash*=1099511628211ull;};
@@ -962,8 +1076,11 @@ public:
    if(u.role[i]==Knight){const auto& a=knights[i];mix(a.mode);mf(a.thrust_ready);mf(a.until);mf(a.dash_ready);mf(a.dash_left);mf(a.iron_until);mix(a.iron_used);mv(a.axis);mv(a.origin);mix(a.player_hit);for(int k:a.hits)mix(k);}
    if(u.role[i]==Cleric){const auto& a=support_actions[i];mf(a.approach_until);mf(a.reconnect);mf(a.failed_until);mix(a.failed);mix(a.treated);mix(a.following);}
   }
+  if(campaign){for(const auto&g:guard_groups){mix(g.squad);mix(g.count);mv(g.center);mv(g.front);mv(g.goal);}mix(ward_blocks);mix(ward_breaks);for(int k=0;k<int(ward_walls.size());++k){
+   const auto& w=ward_walls[k];if(w.pending||w.hp>0){mix(k);mix(w.caster);mv(w.outward);mf(w.hp);mf(w.deploy);mf(w.expires);mix(w.pending);}
+  }}
   for(int i:sentries){const auto& a=sentry_actions[i];mix(a.state);mix(a.guard_squad);mv(a.offset);mv(a.post);mv(a.end);mf(a.until);mf(a.ready);mf(a.fire);mix(a.hit);}
-  for(const auto&b:bullets){mix(b.source);mix(b.team);mix(b.role);mv(b.previous);mv(b.position);mv(b.velocity);mf(b.damage);mf(b.life);}
+  for(const auto&b:bullets){mix(b.source);mix(b.team);mix(b.role);mv(b.previous);mv(b.position);mv(b.velocity);mf(b.damage);mf(b.life);if(campaign)mix(b.serial);}
   for(const auto&e:events){mix(e.tick);mix(e.kind);mix(e.source);mix(e.target);mf(e.value);mv(e.point);}
   for(auto n:event_counts)mix(n);s.hash=hash;
  }
@@ -1038,15 +1155,144 @@ inline void Core::execute_support(int i){
  if(a.following)travel(u.position[k]+u.velocity[k]*.25f-axis*275.f,175.f);
  else u.velocity[i]={};
 }
+inline void Core::plan_guards(){
+ for(auto& group:guard_groups){
+  Vec sum{},rear{};int count=0,back=0;float depth=0;
+  for(int i:group.members)if(alive(i)){sum=sum+u.position[i];guard_rank[i]=count++;}
+  group.count=count;if(!count)continue;group.center=sum/float(count);
+  int j=orders[group.members.front()].target;
+  for(int i:group.members)if(alive(i)){j=orders[i].target;break;}
+  bool target=alive(j),player=!target&&group.team==1&&player_hp>0;
+  Vec threat=target?u.position[j]:player_position;
+  Vec front=target||player?(threat-group.center).normalized():u.facing[group.members.front()];
+  if(front.length_squared()==0)front={group.team==0?1.f:-1.f,0};
+  group.front=front;
+  for(int i:group.rear)if(alive(i)){rear=rear+u.position[i];depth+=escort_depth[i];++back;}
+  Vec goal=group.center;
+  if(back){
+   Vec anchor=rear/float(back);group.depth=depth/float(back);
+   goal=anchor+front*group.depth;
+   // Keep a screening line, but don't march through the opponent.
+   if(target||player){float gap=(threat-goal).dot(front);if(gap<82.f)goal=goal-front*(82.f-gap);}
+  }else if(target||player)goal=group.center+front*std::clamp((threat-group.center).length()-155.f,-75.f,105.f);
+  else{Vec home{};for(int i:group.members)if(alive(i))home=home+u.home[i];goal=home/float(count);}
+  group.goal=goal;
+  for(int i:group.members)if(alive(i))shield_goals[i]=goal+front.orthogonal()*((guard_rank[i]-(count-1)*.5f)*31.f);
+ }
+}
+inline void Core::execute_guard(int i){
+ int g=guard_group[i];if(g<0)return;
+ const auto& group=guard_groups[g];const auto& o=orders[i];
+ u.facing[i]=group.front;Vec goal=shield_goals[i];
+ if(o.route&&line_blocked(u.position[i],goal,u.radius[i]))goal=o.waypoint;
+ move(i,goal,145);
+}
+inline void Core::update_wards(){
+ for(int k=0;k<int(ward_walls.size());++k){
+  auto& w=ward_walls[k];
+  if(w.pending){
+   int i=w.caster;
+   if(!ward_target_alive(k)||!alive(i)||clock<u.stun[i]||
+      (ward_center(k)+w.outward*72.f-u.position[i]).length_squared()>=615.f*615.f)cancel_ward(i);
+  }else if(w.hp>0&&(clock>=w.expires||!ward_target_alive(k))){w={};--active_wards;}
+ }
+ ward_anchors.erase(std::remove_if(ward_anchors.begin(),ward_anchors.end(),[&](int k){return ward_walls[k].hp<=0;}),ward_anchors.end());
+}
+inline void Core::plan_wards(){
+ const uint64_t phase=tick_%4;
+ bool due=false;int available=0;std::array<bool,2> interested{};
+ for(int i:mages)if(alive(i)){
+  int k=ward_casts[i];
+  if(k>=0&&clock>=ward_walls[k].deploy){due=true;interested[u.team[i]]=true;}
+  else if(k<0&&clock>=u.ward_ready[i]&&clock>=u.stun[i]){++available;interested[u.team[i]]=true;}
+ }
+ if(!due&&available==0)return;
+ struct Threat {float contact=INF,risk=0;Vec outward{},from{},velocity{};float delay=0,life=0;};
+ std::vector<Threat> threats(u.size()+1);
+ auto scan=[&](int team,Vec origin,Vec velocity,float delay,float life,float power){
+  if(!interested[1-team])return;
+  float horizon=std::min(life,.48f-delay);if(horizon<=0)return;
+  Vec travel=velocity*horizon;int victim=-1;float best=INF;
+  auto visit=[&](int k){
+   if(ward_team(k)==team||!ward_target_alive(k))return;
+   Vec v=ward_motion(k),center=ward_center(k)+v*delay;
+   float t=ProjectileContact::circle(origin,(velocity-v)*horizon,center,ward_radius(k)+ProjectileContact::bullet_radius);
+   if(k!=player_slot()&&u.role[k]==Shield)t=std::min(t,ProjectileContact::shield(origin,origin+(velocity-v)*horizon,center,u.facing[k]));
+   if(t<best){best=t;victim=k;}
+  };
+  nearby(origin,origin+travel,projectile_margin+120.f,[&](int k){if(alive(k))visit(k);});
+  if(team==1&&player_hp>0)visit(player_slot());
+  if(victim<0||!std::isfinite(best))return;
+  float terrain_hit=terrain_contact(origin,travel,ProjectileContact::bullet_radius,nullptr,false);
+  if(terrain_hit<=best)return;
+  auto wall=first_ward(team,origin,travel,ProjectileContact::bullet_radius);
+  if(wall.first<=best&&wall.second>=0&&ward_walls[wall.second].hp>=power)return;
+  if(victim==player_slot()&&shield_mana>=std::clamp(power,1.f,3.f)&&shield_radius>0)return;
+  auto& w=ward_walls[victim];
+  if(w.hp>0&&!w.pending)return;
+  Vec outward=velocity.normalized()*(-1.f);
+  // Evaluate a curved wall against the actual relative ray, not a danger cell.
+  if(w.pending)outward=w.outward;
+  auto points=ward_points(victim,outward);Vec motion=ward_motion(victim);
+  float hit=INF;
+  for(int n=1;n<9;++n){Vec d=points[n]-points[n-1];float len=d.length();Vec axis=d/len;
+   hit=std::min(hit,ProjectileContact::capsule(origin-motion*delay,(velocity-motion)*horizon,
+       points[n-1],points[n],axis,axis.orthogonal(),len,4.f+ProjectileContact::bullet_radius));
+  }
+  float arrival=delay+hit*horizon;
+  float required=w.pending?std::max(0.f,w.deploy-clock):.12f;
+  if(!std::isfinite(hit)||hit>=best||arrival<required)return;
+  auto& t=threats[victim];
+  float risk=power/std::max(1.f,victim==player_slot()?player_hp:u.hp[victim]);
+  if(arrival<t.contact){t={arrival,risk,outward,origin,velocity,delay,life};}
+  else t.risk+=risk;
+ };
+ // The same incoming ray is reviewed once per four ticks, and a
+ // caster's 0.12 s windup rounds to eight ticks (same review phase).
+ for(const auto& b:bullets)if((b.source?uint64_t(b.source):b.serial)%4==phase)
+  scan(b.team,b.position,b.velocity,0,b.life,b.damage);
+ // Forecast committed unit volleys too, while the projectile is still in windup.
+ for(int i=0;i<int(u.size());++i)if(uint64_t(u.id[i])%4==phase&&alive(i)&&(u.role[i]==Archer||u.role[i]==Mage)&&u.fire[i]!=-INF&&u.fire[i]>=clock){
+  bool mage=u.role[i]==Mage;Vec axis=(u.aim[i]-u.position[i]).normalized();
+  if(axis.length_squared()>0)scan(u.team[i],u.position[i]+axis*std::min(mage?29.f:20.f,(u.aim[i]-u.position[i]).length()*.5f),
+   axis*(mage?565.f:710.f),u.fire[i]-clock,mage?1.6f:1.15f,attack_power(i,mage?2.f:1.f));
+ }
+ for(int i:mages){
+  int k=ward_casts[i];if(k<0||clock<ward_walls[k].deploy)continue;
+  auto& w=ward_walls[k];
+  if(std::isfinite(threats[k].contact)){
+   w.pending=false;w.hp=19.2f;w.expires=clock+3.f;++active_wards;ward_anchors.push_back(k);
+   u.ward_ready[i]=clock+4.f;u.ward[i]=clock+.12f;ward_casts[i]=-1;
+   ++event_counts[Ward];events.push_back({tick_,Ward,u.id[i],k==player_slot()?0:u.id[k],w.hp,ward_center(k)});
+  }else cancel_ward(i);
+ }
+ if(available<=0)return;
+ std::vector<int> candidates;
+ for(int k=0;k<int(threats.size());++k)if(std::isfinite(threats[k].contact)&&ward_walls[k].hp<=0&&!ward_walls[k].pending&&threats[k].contact>=.12f)candidates.push_back(k);
+ std::sort(candidates.begin(),candidates.end(),[&](int a,int b){
+  if(threats[a].risk!=threats[b].risk)return threats[a].risk>threats[b].risk;
+  if(threats[a].contact!=threats[b].contact)return threats[a].contact<threats[b].contact;
+  return a<b;
+ });
+ for(int k:candidates){
+  if(available<=0)break;
+  Vec point=ward_center(k)+threats[k].outward*72.f;int caster=-1;float best=615.f*615.f;
+  for(int i:mages)if(alive(i)&&u.team[i]==ward_team(k)&&ward_casts[i]<0&&clock>=u.ward_ready[i]&&clock>=u.stun[i]){
+   float dist=(u.position[i]-point).length_squared();
+   if(dist<best){best=dist;caster=i;}
+  }
+  if(caster<0)continue;
+  ward_walls[k]={caster,threats[k].outward,clock+.12f,0,0,true};ward_casts[caster]=k;
+  u.ward[caster]=clock+.12f;u.fire[caster]=-INF;--available;
+ }
+}
 inline void Core::execute_ranged(int i){
  const auto& o=orders[i];int j=o.target;
  const bool mage=u.role[i]==Mage,target=alive(j),player=!target&&u.team[i]==1&&player_hp>0;
  const Vec point=target?u.position[j]:player_position;
  const Vec off=point-u.position[i];float gap=off.length();
  const float speed=mage?565.f:710.f,life=mage?1.6f:1.15f,windup=mage?.60f:.32f;
- if(mage&&o.ward&&clock>=u.ward_ready[i]){
-  u.ward[i]=clock+.65f;u.ward_ready[i]=clock+4.f;u.fire[i]=-INF;event(Ward,u.id[i],i,0,u.position[i]);
- }
+ if(mage&&ward_casts[i]>=0){u.fire[i]=-INF;u.velocity[i]={};return;}
  if(clock<u.ward[i]){u.velocity[i]={};return;}
  if(!target&&!player){u.fire[i]=-INF;move(i,u.home[i],145);return;}
  auto travel=[&](Vec goal){
@@ -1080,6 +1326,11 @@ inline void Core::execute_ranged(int i){
  u.facing[i]=off.normalized();u.aim[i]=point;
  // Leave melee reach rather than stand still inside a hostile blade.
  if(target&&gap<112.f&&(u.role[j]==Skeleton||u.role[j]==Giant||u.role[j]==Knight||u.role[j]==Sentry)){travel(u.position[i]-u.facing[i]*180.f);return;}
+ Vec post;
+ if(escort_post(i,post)&&(post-u.position[i]).length_squared()>85.f*85.f&&
+    !line_blocked(u.position[i],post,u.radius[i])&&(point-post).length_squared()<=690.f*690.f){
+  travel(post);return;
+ }
  if(gap<=690.f&&!line_blocked(u.position[i],point,ProjectileContact::bullet_radius)){
   u.velocity[i]={};
   if(clock>=u.ready[i]){
@@ -1098,29 +1349,38 @@ inline void Core::player_weapon(const Command& c){
  const float reach=c.speed,width=c.width;Vec end=c.origin+axis*reach;
  std::vector<std::pair<float,int>> contacts;
  if(c.id==0){
-  float stop=1.f;
+  auto screen=first_ward(0,c.origin,end-c.origin,width);
+  float stop=std::min(1.f,screen.first);bool reached=true;
   nearby(c.origin,end,width+projectile_margin,[&](int k){
    if(!alive(k)||u.team[k]!=1)return;
-   bool ward=u.role[k]==Mage&&clock<u.ward[k];
-   float t=ProjectileContact::circle(c.origin,end-c.origin,u.position[k],width+(ward?85.f:u.radius[k]));
+   float t=ProjectileContact::circle(c.origin,end-c.origin,u.position[k],width+u.radius[k]);
    if(u.role[k]==Shield)t=std::min(t,ProjectileContact::shield(c.origin,end,u.position[k],u.facing[k]));
    if(t<=1.f)contacts.emplace_back(t,k);
   });
   std::sort(contacts.begin(),contacts.end());
   int tier=0;
   for(auto [t,k]:contacts){
-   if(u.role[k]==Mage&&clock<u.ward[k]){stop=t;break;}
+   if(screen.second>=0&&t>=stop)break;
    damage(k,c.amount,axis,0);
-   if(++tier>=int(c.life)||(u.role[k]==Shield&&u.facing[k].dot(axis*(-1))>.58f)){stop=t;break;}
+   if(++tier>=int(c.life)||(u.role[k]==Shield&&u.facing[k].dot(axis*(-1))>.58f)){stop=t;reached=false;break;}
   }
+  if(reached&&screen.second>=0)absorb_ward(screen.second,c.amount);
   traces.push_back({c.origin,c.origin+(end-c.origin)*stop,clock+.13f,width,0});
  }else if(c.id==2){
+  std::vector<int> touched;
   nearby(c.origin,c.origin,reach+projectile_margin,[&](int k){
    if(!alive(k)||u.team[k]!=1)return;
    Vec off=u.position[k]-c.origin;float dist=off.length();
    if(dist>reach+u.radius[k]||axis.dot(off.normalized())<std::cos(width))return;
-   if(u.role[k]!=Mage||clock>=u.ward[k])damage(k,c.amount,off.normalized(),0);
+   auto screen=first_ward(0,c.origin,off,0);
+   if(screen.second>=0){if(std::find(touched.begin(),touched.end(),screen.second)==touched.end())touched.push_back(screen.second);return;}
+   damage(k,c.amount,off.normalized(),0);
   });
+  if(active_wards>0)for(int n=-8;n<=8;++n){float angle=n*width/8.f;Vec ray=(axis*std::cos(angle)+axis.orthogonal()*std::sin(angle))*reach;
+   auto screen=first_ward(0,c.origin,ray,0);
+   if(screen.second>=0&&std::find(touched.begin(),touched.end(),screen.second)==touched.end())touched.push_back(screen.second);
+  }
+  for(int k:touched)absorb_ward(k,c.amount);
   traces.push_back({c.origin,end,clock+.18f,width,2});
  }
 }

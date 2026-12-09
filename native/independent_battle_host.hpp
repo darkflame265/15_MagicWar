@@ -38,6 +38,7 @@ protected:
   ClassDB::bind_method(D_METHOD("setup","ids","positions","facings","meta","field","refill","threaded","director","campaign"),&IndependentBattleHost::setup,DEFVAL(false),DEFVAL(false));
   ClassDB::bind_method(D_METHOD("campaign_sync"),&IndependentBattleHost::campaign_sync);
   ClassDB::bind_method(D_METHOD("campaign_events"),&IndependentBattleHost::campaign_events);
+  ClassDB::bind_method(D_METHOD("campaign_wards"),&IndependentBattleHost::campaign_wards);
   ClassDB::bind_method(D_METHOD("campaign_roster"),&IndependentBattleHost::campaign_roster);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
   ClassDB::bind_method(D_METHOD("campaign_unit_stats","id","max_hp","power","attack_rate","rank"),&IndependentBattleHost::campaign_unit_stats,DEFVAL(-1));
@@ -65,12 +66,12 @@ public:
  ~IndependentBattleHost(){shutdown();}
  bool setup(const godot::PackedInt64Array&ids,const godot::PackedVector2Array&positions,const godot::PackedVector2Array&facings,
   const godot::PackedFloat64Array&meta,godot::Rect2 field,bool refill,bool threaded,bool director,bool campaign_mode){
-  campaign=campaign_mode;const int stride=campaign?(meta.size()==ids.size()*15?15:meta.size()==ids.size()*13?13:10):7;
+  campaign=campaign_mode;const int stride=campaign?(meta.size()==ids.size()*17?17:meta.size()==ids.size()*15?15:meta.size()==ids.size()*13?13:10):7;
   const int n=ids.size();if(positions.size()!=n||facings.size()!=n||meta.size()!=n*stride)return false;
   std::vector<IndependentBattle::UnitInit> units;units.reserve(n);
   for(int i=0;i<n;++i){
    const double*a=meta.ptr()+i*stride;
-   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride>=13?int(a[10]):-1,stride>=13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{},stride==15?int(a[13]):0,stride==15?float(a[14]):1.f});
+   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride>=13?int(a[10]):-1,stride>=13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{},stride>=15?int(a[13]):0,stride>=15?float(a[14]):1.f,stride==17?int(a[15]):-1,stride==17?float(a[16]):100.f});
   }
   commands.clear();displayed.reset();frames=draw_updates=transform_updates=events_drained=0;
   return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);
@@ -160,12 +161,18 @@ public:
     rs->canvas_item_add_rect(overlay,Rect2(point+V(-11.5,-27),V(23,3.5)),Color(.08,.08,.08,.8));
     rs->canvas_item_add_rect(overlay,Rect2(point+V(-11.5,-27),V(23*u.hp/u.max_hp,3.5)),u.team==0?Color(.3,.9,.6):Color(.95,.3,.25));
    }
-   if(s.clock<u.ward)rs->canvas_item_add_line(overlay,point+d.front*26+d.front.orthogonal()*35,point+d.front*26-d.front.orthogonal()*35,Color(.3,.7,1,.8),3,true);
+   if(!campaign&&s.clock<u.ward)rs->canvas_item_add_line(overlay,point+d.front*26+d.front.orthogonal()*35,point+d.front*26-d.front.orthogonal()*35,Color(.3,.7,1,.8),3,true);
   }
   for(const auto&t:s.traces){
    V start=vec(t.start),end=vec(t.end);
    if(t.type==0){rs->canvas_item_add_line(overlay,start,end,Color(.35,.85,1,.45),t.width*2,true);rs->canvas_item_add_line(overlay,start,end,Color(.85,1,1,.95),3,true);}
    else{V axis=end-start;for(int k=-4;k<=4;++k)rs->canvas_item_add_line(overlay,start,start+axis.rotated(k*t.width/4.f),Color(1,.48,.12,.28),5,true);}
+  }
+  if(campaign)for(const auto&w:s.wards){
+   Color color=w.team==0?Color(.3,.85,1,.8):Color(.76,.52,1,.8);
+   if(w.pending)color.a=.28;
+   else color.a=.35f+.5f*w.hp/19.2f;
+   for(int n=1;n<9;++n)rs->canvas_item_add_line(overlay,vec(w.points[n-1]),vec(w.points[n]),color,w.pending?2:5,true);
   }
   for(const auto&b:s.bullets){V point=vec(b.previous).lerp(vec(b.position),fraction);rs->canvas_item_add_line(overlay,point-vec(b.velocity).normalized()*12,point,campaign&&b.role==8?Color(.8,.95,1):campaign&&b.source==0&&b.team==0?Color(.4,.9,1):b.role==2?Color(.8,.5,1):Color(1,.8,.4),campaign&&b.role==8?5:campaign&&b.source==0&&b.team==0?3:b.role==2?4:2,true);}
  }
@@ -178,6 +185,12 @@ public:
  }
  godot::Array unit_row(const IndependentBattle::Pose&u)const{
   godot::Array row;row.append(u.id);row.append(vec(u.position));row.append(vec(u.velocity));row.append(vec(u.facing));row.append(u.hp);row.append(u.active);return row;
+ }
+ godot::Array campaign_wards()const{
+  godot::Array out;if(campaign&&displayed)for(const auto& w:displayed->wards){
+   godot::Array row;godot::PackedVector2Array points;for(auto p:w.points)points.append(vec(p));
+   row.append(w.target);row.append(w.team);row.append(w.hp);row.append(w.pending);row.append(w.expires);row.append(points);out.append(row);
+  }return out;
  }
  godot::Array campaign_roster()const{
   godot::Array out;if(campaign&&displayed)for(auto&u:displayed->units)out.append(unit_row(u));return out;
@@ -233,7 +246,7 @@ public:
  godot::Dictionary frame_info()const{
   godot::Dictionary d;if(!displayed)return d;
   d["clock"]=double(displayed->clock);d["allies"]=displayed->allies;d["enemies"]=displayed->enemies;d["bullets"]=int64_t(displayed->bullets.size());
-  d["tick"]=int64_t(displayed->tick);d["player_hp"]=displayed->player_hp;d["shield_mana"]=displayed->shield_mana;return d;
+  d["tick"]=int64_t(displayed->tick);d["player_hp"]=displayed->player_hp;d["shield_mana"]=displayed->shield_mana;d["wards"]=int64_t(displayed->wards.size());d["ward_blocks"]=int64_t(displayed->ward_blocks);d["ward_breaks"]=int64_t(displayed->ward_breaks);return d;
  }
  godot::Dictionary statistics(){
   auto x=runner.stats();auto s=runner.read();godot::Dictionary d;
