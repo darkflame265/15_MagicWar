@@ -74,20 +74,9 @@ class Soldier extends CombatTarget:
 			return
 		check_iron_will(now)
 		super.take_damage(amount, now)
-		if team == 1 and hp <= 0.0 and not soul_paid:
-			soul_paid = true
-			if soul_defeated.is_valid():
-				var value := 2
-				match field_role:
-					Role.TRAVELER: value = 1
-					Role.SHIELD, Role.MAGE, Role.CLERIC: value = 3
-					Role.KNIGHT, Role.SENTRY, Role.GIANT_SKELETON: value = 5
-				soul_defeated.call(value, Vector2i(squad_index,formation_index))
 		# The threshold-crossing hit is normal; the protection begins immediately afterward.
 		check_iron_will(now)
 
-	var soul_paid := false
-	var soul_defeated: Callable
 	var recruitable_after_defeat := true
 	var undead := false
 	var deployment_pending := false
@@ -229,7 +218,6 @@ class SurvivorSquad:
 	var health := PackedFloat32Array()
 	var undead := false
 
-var soul_defeated: Callable
 var squads: Array[Squad] = []
 var knights: Array[Squad] = []
 var sentries: Array[Squad] = []
@@ -399,8 +387,6 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 	for index in size:
 		var soldier := Soldier.new()
 		soldier.team = team
-		if team == 1:
-			soldier.soul_defeated = soul_defeated
 		soldier.field_role = role
 		soldier.undead = undead or is_skeleton_melee(role)
 		soldier.personal_plan_at = clock + ((squads.size() * 7 + index) % 13) * 0.015
@@ -475,8 +461,7 @@ func spawn_traveler(point: Vector2) -> Soldier:
 	_add_squad(1, Role.TRAVELER, point, Vector2.ZERO, 1)
 	return squads[-1].soldiers[0]
 
-func raise_fallen_enemies(player: Vector2, limits := PackedInt32Array()) -> PackedVector2Array:
-	var remaining := limits.duplicate()
+func raise_fallen_enemies(player: Vector2) -> PackedVector2Array:
 	var occupied := blink_obstacles()
 	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
 	var grid := BattleSpells.LandingGrid.new(occupied)
@@ -489,16 +474,6 @@ func raise_fallen_enemies(player: Vector2, limits := PackedInt32Array()) -> Pack
 			if soldier.hp > 0.0 or not soldier.recruitable_after_defeat:
 				continue
 			var role := recruited_role(soldier.field_role)
-			if not remaining.is_empty():
-				var index: int = ArmyFormation.BATTLE_ROLES.find(role)
-				if role == Role.CLERIC:
-					index = ArmyFormation.MAGE
-				elif index < 0:
-					index = ArmyFormation.WEAK
-				if remaining[index] <= 0:
-					continue
-				remaining[index] -= 1
-				role = int(ArmyFormation.BATTLE_ROLES[index]) as Role
 			var landing := BattleSpells.nearby_landing_grid(soldier.position, grid, field, cover, soldier.hit_radius)
 			if not landing.is_finite():
 				landing = BattleSpells.nearby_landing_grid(field.get_center(), grid, field, cover, soldier.hit_radius)
@@ -529,76 +504,6 @@ func _raise_role_party(role: Role, landings: PackedVector2Array) -> void:
 	for index in landings.size():
 		_raise_soldier(squad.soldiers[index], landings[index])
 
-func legion_counts() -> PackedInt32Array:
-	var result := PackedInt32Array([0,0,0,0,0])
-	for squad in squads:
-		var role := ArmyFormation.BATTLE_ROLES.find(squad.role)
-		if squad.team == 0 and role >= 0:
-			for unit in squad.soldiers:
-				if unit.undead and unit.hp > 0.0:
-					result[role] += 1
-	return result
-
-func reconcile_legion(desired: PackedInt32Array, ranks: PackedInt32Array, player: Vector2, preparing: bool) -> void:
-	var actual := legion_counts()
-	for squad in squads:
-		if squad.team != 0:
-			continue
-		var role := ArmyFormation.BATTLE_ROLES.find(squad.role)
-		if role < 0:
-			continue
-		for unit in squad.soldiers:
-			if actual[role] <= desired[role]:
-				break
-			if not unit.undead or unit.hp <= 0.0:
-				continue
-			# Reserve withdrawal is not a death and cannot leave a resurrectable grave.
-			_rising.erase(unit)
-			unit.hp = 0.0
-			unit.active = false
-			unit.deployment_pending = false
-			unit.last_damage_at = -INF
-			unit.velocity = Vector2.ZERO
-			squad.count -= 1
-			counts.x -= 1
-			actual[role] -= 1
-	var occupied := blink_obstacles()
-	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
-	var grid := BattleSpells.LandingGrid.new(occupied)
-	for role in desired.size():
-		var missing := desired[role] - actual[role]
-		if missing <= 0:
-			continue
-		var battle_role: Role = int(ArmyFormation.BATTLE_ROLES[role]) as Role
-		var group := PackedVector2Array()
-		var clearance := 38.0 if role == ArmyFormation.GIANT else 18.0
-		for i in missing:
-			var origin := _within_field(player + Vector2(-70.0 - floori(float(i)/5.0)*45.0, (i%5-2)*42.0))
-			var landing := BattleSpells.nearby_landing_grid(origin, grid, field, cover, clearance)
-			if not landing.is_finite():
-				landing = BattleSpells.nearby_landing_grid(field.get_center(), grid, field, cover, clearance)
-			if not landing.is_finite():
-				# Pending deployments use portal placement when combat starts.
-				landing = cover.outside_ruins(origin, player, clearance)
-			group.append(landing)
-			grid.add(landing, clearance)
-		_raise_role_party(battle_role, group)
-	apply_army_ranks(ranks)
-	if preparing:
-		for squad in squads:
-			if squad.team != 0:
-				continue
-			for unit in squad.soldiers:
-				if unit.hp > 0.0:
-					_rising.erase(unit)
-					unit.active = true
-					unit.deployment_pending = false
-		allied_deployed = counts.x
-	else:
-		finish_battle(_victory_heading, _victory_gather_columns)
-	for squad in squads:
-		_pair(squad)
-
 func send_survivors(destination_entry: Vector2, source_anchor := Vector2.INF, direction := Vector2.RIGHT) -> Array[SurvivorSquad]:
 	resurrection_sealed = true
 	var roster: Array[SurvivorSquad] = []
@@ -614,7 +519,7 @@ func send_survivors(destination_entry: Vector2, source_anchor := Vector2.INF, di
 		var offset := direction * lead + BattleStage.lane_axis(direction) * lane_offset
 		group.entry = destination_entry + (squad.home - source_anchor if source_anchor.is_finite() else offset)
 		for soldier in squad.soldiers:
-			if soldier.hp > 0.0 and (soldier.active or soldier.deployment_pending or _rising.has(soldier)):
+			if soldier.hp > 0.0 and (soldier.active or _rising.has(soldier)):
 				group.health.append(soldier.hp)
 				soldier.hp = 0.0
 				soldier.active = false
@@ -1001,7 +906,7 @@ func _plan_victory_gathering() -> void:
 	for squad in squads:
 		if squad.team == 0:
 			for soldier in squad.soldiers:
-				if soldier.hp > 0.0 and (soldier.active or soldier.deployment_pending or _rising.has(soldier)):
+				if soldier.hp > 0.0 and (soldier.active or _rising.has(soldier)):
 					legion.append(soldier)
 	legion.sort_custom(func(a: Soldier, b: Soldier) -> bool:
 		var first := _victory_rank(a.field_role)
