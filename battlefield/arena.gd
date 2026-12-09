@@ -627,8 +627,17 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 	BulletSimulation.reset_ward_counters()
 	SkeletonPose.reset_retained_counters()
-	_combat_profile.begin()
+	var war_seconds := 20.0
+	if not interactive:
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--war-seconds="):
+				war_seconds = clampf(float(arg.get_slice("=",1)),5.0,120.0)
+	_combat_profile.begin(war_seconds)
 	_combat_profile.detailed = not _engine2_frame_only
+	var deep_war := ("--war-deep-ai" in OS.get_cmdline_user_args()) or (interactive and is_instance_valid(_development_maps) and _development_maps._war_deep_ai.button_pressed)
+	_combat_profile.deep_ai = deep_war and _combat_profile.detailed
+	_combat_profile.campaign_detail = _combat_profile.deep_ai
+	_combat_profile.initial_metadata["deep_ai"] = _combat_profile.deep_ai
 	_combat_profile.initial_units = total
 	_combat_profile.variant = _war_mode
 	_combat_profile.initial_metadata["native_ward_victims"] = battle.wards.use_native_victims
@@ -2603,6 +2612,10 @@ func _process(delta: float) -> void:
 		_combat_profile.candidate_checks = battle.individual.candidate_checks
 		_combat_profile.query_count = battle.individual.query_count
 		_combat_profile.initial_metadata["replenished"] = _war_replenished
+		_combat_profile.initial_metadata["group_min_targets"] = battle.individual.group_min_targets
+		_combat_profile.initial_metadata["group_builds"] = battle.individual.group_builds
+		_combat_profile.initial_metadata["group_hits"] = battle.individual.group_hits
+		_combat_profile.initial_metadata["skeleton_exact_skips"] = battle.skeleton_exact_skips
 		if is_instance_valid(_engine5_fixture):
 			var core_counts: Dictionary = _engine5_fixture.call("statistics")
 			_combat_profile.initial_metadata["independent_core_counts"] = core_counts
@@ -3632,7 +3645,11 @@ func _configure_campaign_paths() -> void:
 	var fast_ai := not stress and (not _profile_fixture or _war_mode=="campaign_current") and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"])
 	battle.campaign_fast_paths = fast_ai
 	battle.campaign_shared_roster = _campaign_profile and _campaign_profile_mode == "shared_roster"
+	battle.skeleton_exact_skips = fast_ai and "--no-skeleton-exact" not in OS.get_cmdline_user_args()
+	battle.skeleton_approaches.group_posts = fast_ai and "--skeleton-group-posts" in OS.get_cmdline_user_args()
+	battle.skeleton_approaches.exact_skips = battle.skeleton_exact_skips
 	if battle.cover != null:
+		battle.cover.use_empty_query_skip = battle.skeleton_exact_skips
 		battle.cover.use_group_open_navigation = battle.individual.use_group_movement
 		battle.cover.use_shared_navigation = fast_ai
 		battle.cover.campaign_fast_geometry = fast_ai

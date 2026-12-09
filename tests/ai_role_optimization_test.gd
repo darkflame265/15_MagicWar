@@ -58,6 +58,9 @@ func create_battle(optimized: bool, terrain: bool) -> BattalionBattle:
 	b.rear_safety.reuse_point_queries=true
 	b.rear_safety.use_group_pressure_clear=optimized
 	b.cover.use_group_open_navigation=optimized
+	b.skeleton_exact_skips=optimized
+	b.skeleton_approaches.exact_skips=optimized
+	b.cover.use_empty_query_skip=optimized
 	var roles := [ROLE.SKELETON,ROLE.GIANT_SKELETON,ROLE.RANGED,ROLE.MAGE,ROLE.SHIELD,ROLE.CLERIC,ROLE.KNIGHT]
 	for team in 2:
 		for index in roles.size():
@@ -130,8 +133,50 @@ func mixed_trial(optimized: bool,terrain: bool,bullets: BulletField,diagnostic: 
 	bullets.clear()
 	return result
 
+func test_skeleton_queries() -> void:
+	var b: BattalionBattle=fixture.make_battle(false)
+	var from:=Vector2(1100,600)
+	var to:=Vector2(1300,600)
+	b.cover.use_empty_query_skip=true
+	check(not b.cover.screened(from,to,1) and b.cover.firing_obstacle(from,to)==-1 and b.cover.walk_target(from,to)==to and b.cover.clear_travel(from,to,12.0),"empty geometry exact fast paths")
+	b.cover.ruins.append(b.cover.barriers.add_ruin(Vector2(1200,500),Vector2(1200,700)))
+	check(b.cover.screened(from,to,1) and b.cover.firing_obstacle(from,to)>=0 and not b.cover.clear_travel(from,to,12.0),"new obstacle still blocks immediately")
+	var unit:=fixture.add(b,ROLE.SKELETON,0,Vector2(1000,600))
+	var target:=fixture.add(b,ROLE.SKELETON,1,Vector2(1300,600))
+	var grid:=b.skeleton_approaches
+	grid.exact_skips=true
+	grid.prepare(b,unit.squad_index)
+	grid.reserve(b.clock,unit,unit.position)
+	grid.reserve(b.clock,unit,unit.position)
+	check(grid.reserved_points(target,[unit])==PackedVector2Array([unit.position]),"duplicate reservation preserves point")
+	grid.reserve(b.clock,unit,unit.position+Vector2(5,0))
+	check(grid.reserved_points(target,[unit])==PackedVector2Array([unit.position+Vector2(5,0)]),"changed reservation updates same cell")
+	var ring:=grid.ring(b.clock,target,35.0)
+	check(ring.size()==8 and grid.ring(b.clock,target,35.0)==ring and grid.group_hits==1,"shared ring reuses geometry")
+	target.position+=Vector2(12,0)
+	check(grid.ring(b.clock,target,35.0)!=ring,"moving target invalidates group ring")
+	check(b.individual.group_min_targets==128 and not grid.group_posts,"unproven group ring stays off")
+	if "--dev-maps" in OS.get_cmdline_user_args():
+		var arena=load("res://battlefield/arena.tscn").instantiate()
+		root.add_child(arena)
+		arena.set_process(false)
+		arena.set_physics_process(false)
+		arena.unlocks.saves_enabled=false
+		var menu=arena._development_maps
+		check(menu!=null and not menu._war_deep_ai.button_pressed,"normal profile remains default")
+		menu._war_deep_ai.button_pressed=true
+		arena._start_war_options(200,"campaign_current",true,true)
+		check(arena._combat_profile.deep_ai and arena._combat_profile.campaign_detail,"F10 deep checkbox reaches live war profiler")
+		check(arena.battle.skeleton_exact_skips and not arena.battle.skeleton_approaches.group_posts,"validated exact paths default, group ring off")
+		menu._war_deep_ai.button_pressed=false
+		arena._start_war_options(200,"campaign_current",true,true)
+		check(not arena._combat_profile.deep_ai and not arena._combat_profile.campaign_detail,"F10 normal recording clears diagnostic flags")
+		root.get_node("GameSettings").end_benchmark()
+		arena.free()
+
 func run() -> void:
 	test_wounds()
+	test_skeleton_queries()
 	var bullets:=BulletField.new()
 	root.add_child(bullets)
 	for terrain in [false,true]:

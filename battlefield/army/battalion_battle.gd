@@ -290,6 +290,7 @@ var crowd_spacing := false
 var _crowd_posts := {}
 
 var skeleton_approaches := SkeletonInfantry.ApproachGrid.new()
+var skeleton_exact_skips := false
 const LegionMotionBatch = preload("res://battlefield/army/legion_motion_batch.gd")
 var campaign_fast_paths := false
 var campaign_shared_roster := false
@@ -889,7 +890,11 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 				performance.record("ai_native_world_phase",native_started)
 		if deep:
 			var role_name := ("ally_" if order.team==0 else "enemy_")+str(Role.keys()[order.role]).to_lower()
-			performance.set_ai_role(role_name,order.count)
+			var alive := 0
+			for member in order.soldiers:
+				if member.active and member.hp>0.0 and not member.deployment_pending:
+					alive+=1
+			performance.set_ai_role(role_name,alive)
 		var squad_started: int = performance.stamp() if performance != null else 0
 		if order.knight != null:
 			if not order.soldiers[0].active or order.soldiers[0].deployment_pending:

@@ -256,6 +256,8 @@ func _init(system: BarrierSystem, small_field: bool, map_b := false, opening := 
 
 # Every candidate is judged against the same faces used by the projectile simulation.
 func screened(source: Vector2, point: Vector2, team: int) -> bool:
+	if use_empty_query_skip and barriers.walls.is_empty():
+		return false
 	var sweep := Rect2(source,Vector2.ZERO).expand(point).grow(SHOT_CLEARANCE+0.1)
 	for wall in barriers.walls:
 		if wall.team != team and not wall.terrain:
@@ -333,7 +335,11 @@ func firing_obstacle(from: Vector2, to: Vector2) -> int:
 		_shot_cache[key] = result
 	return result
 
+var use_empty_query_skip := false
+
 func _firing_obstacle_uncached(from: Vector2, to: Vector2) -> int:
+	if use_empty_query_skip and ruins.is_empty():
+		return -1
 	var first := -1
 	var nearest := INF
 	var sweep := Rect2(from, Vector2.ZERO).expand(to).grow(SHOT_CLEARANCE + 0.01)
@@ -379,6 +385,8 @@ func cover_point(slot: int, threat: Vector2, peek: bool) -> Vector2:
 	return end - outward * 18.0 + away * 26.0
 
 func walk_target(point: Vector2, goal: Vector2, avoid := Vector2.INF) -> Vector2:
+	if use_empty_query_skip and ruins.is_empty():
+		return goal
 	var sweep := Rect2(point,Vector2.ZERO).expand(goal).grow(BODY_CLEARANCE+0.1)
 	for wall in ruins:
 		if campaign_fast_geometry and wall.terrain and not sweep.intersects(wall.terrain_bounds,true):
@@ -555,6 +563,8 @@ func guard_station(station: Vector2, facing: Vector2) -> Vector2:
 	return station
 
 func clear_travel(from: Vector2, to: Vector2, clearance: float, graph: RouteGraph = null) -> bool:
+	if use_empty_query_skip and graph == null and ruins.is_empty() and solid_footprints.is_empty():
+		return true
 	var sweep := Rect2(from, Vector2.ZERO).expand(to).grow(clearance + 0.1)
 	var keys := _footprint_order
 	if use_shared_navigation and _footprint_order.size() >= FOOTPRINT_GRID_MIN_SIZE \

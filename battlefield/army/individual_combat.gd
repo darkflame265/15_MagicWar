@@ -36,6 +36,7 @@ var movement_clear_queries := 0
 const GROUP_CELL := 128.0
 const GROUP_RADIUS := GROUP_CELL*0.7071067811865476
 const GROUP_MIN_TARGETS := 128
+var group_min_targets := GROUP_MIN_TARGETS
 class GroupPlan:
 	var witness: CombatTarget
 	var source: Array
@@ -70,7 +71,7 @@ func _group_key(unit: BattalionBattle.Soldier) -> Vector3i:
 	return Vector3i(floori(unit.position.x/GROUP_CELL),floori(unit.position.y/GROUP_CELL),role)
 
 func _group_eligible(battle: BattalionBattle,unit: BattalionBattle.Soldier,source: Array) -> bool:
-	return use_group_ai and battle._ai_targets_valid and _group_team==unit.team and source.size()>=GROUP_MIN_TARGETS and not unit.pursuit_assigned and unit.field_role in [BattalionBattle.Role.SKELETON,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE]
+	return use_group_ai and battle._ai_targets_valid and _group_team==unit.team and source.size()>=group_min_targets and not unit.pursuit_assigned and unit.field_role in [BattalionBattle.Role.SKELETON,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE]
 
 func _group_index(source: Array, melee: bool) -> GroupIndex:
 	var index := _group_indices[int(melee)]

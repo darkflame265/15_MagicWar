@@ -29,6 +29,7 @@ var _war_count: OptionButton
 var _loot_count: OptionButton
 var _war_uncapped: CheckBox
 var _war_replenish: CheckBox
+var _war_deep_ai: CheckBox
 var _crowd_spacing: CheckBox
 var _group_ai: CheckBox
 var _group_fire: CheckBox
@@ -133,6 +134,9 @@ func _ready() -> void:
 	_war_replenish.text = "병력 자동 보충"
 	_war_replenish.button_pressed = true
 	flags.add_child(_war_replenish)
+	_war_deep_ai = CheckBox.new()
+	_war_deep_ai.text = "정밀 AI 기록 (계측 부하 포함)"
+	column.add_child(_war_deep_ai)
 	column.add_child(HSeparator.new())
 	_optimization_toggle=Button.new()
 	_optimization_toggle.text="▸ 최적화 비교 설정"

@@ -248,6 +248,9 @@ func report() -> bool:
 		print("%s n=%d mean=%.3f p95=%.3f p99=%.3f max=%.3f over8.33=%d" % [label,n,mean,p95,p99,values[-1],over])
 	if deep_ai:
 		output["ai_breakdown"] = {"measured_ticks":ai_measured_ticks,"role_unit_ticks":ai_role_unit_ticks.duplicate(),"timings":{},"note":"Inclusive nested function timings: do not sum overlapping scopes. Unit-ticks count the live roster by team and role. Call percentiles are per invocation; tick_p95_ms and tick_p99_ms include zero-work ticks."}
+		output.ai_breakdown["average_live_units"] = {}
+		for role in ai_role_unit_ticks:
+			output.ai_breakdown.average_live_units[role] = float(ai_role_unit_ticks[role])/maxi(1,ai_measured_ticks)
 		for label in output.metrics:
 			if not label.begins_with("ai_detail/"):
 				continue
