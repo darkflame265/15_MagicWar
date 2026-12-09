@@ -235,7 +235,9 @@ func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, tar
 	mark_native_dirty()
 	var clock := battle.clock
 	if battle.crowd_spacing and unit.steering_group == battle._tick % BattalionBattle.STEERING_GROUPS:
-		battle._update_steering(unit)
+		var near := target!=null and unit.position.distance_squared_to(target.position)<=(_contact_reach(unit,target)+60.0)**2
+		if not near or (floori(float(battle._tick)/BattalionBattle.STEERING_GROUPS)+unit.squad_index+unit.formation_index)%2==0:
+			battle._update_steering(unit)
 	if target == null:
 		_stop(battle, unit)
 		if battle.crowd_spacing and unit.push.length_squared()>1.0:
@@ -254,10 +256,14 @@ func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, tar
 		else:
 			_stop(battle, unit)
 			if battle.crowd_spacing and clock<ready_at and unit.push.length_squared()>64.0 and aim!=Vector2.ZERO:
-				var slide := unit.push*1.5
-				# Never push a cooling-down attacker deeper into the target.
-				slide -= aim*maxf(0.0,slide.dot(aim))
-				battle._steer_toward(unit,unit.position,speed,delta,slide)
+				# Very small lateral corrections between swings only. Never
+				# lose legal attack contact in order to improve spacing.
+				var tangent := aim.orthogonal()
+				var slide := tangent*unit.push.dot(tangent)*0.25
+				var proposed := unit.position+slide*delta
+				var reach := _contact_reach(unit,target)
+				if proposed.distance_squared_to(target.position)<(reach-0.5)**2:
+					battle._steer_toward(unit,unit.position,speed,delta,slide,false)
 		if aim != Vector2.ZERO:
 			facing = aim
 		if clock >= ready_at:
@@ -272,7 +278,16 @@ func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, tar
 	if battle.cover.solid_footprints.is_empty() and _travel.advance(unit.position, waypoint, clock, 11.0):
 		_next_plan = clock
 	if battle.crowd_spacing:
-		battle._steer_toward(unit,waypoint,speed,delta,(unit.push*2.5).limit_length(62.0))
+		var contact := _contact_reach(unit,target)
+		var gap_sq := unit.position.distance_squared_to(target.position)
+		var weight := 1.0 if gap_sq>(contact+110.0)**2 else (0.7 if gap_sq>(contact+60.0)**2 else 0.3)
+		var separation := (unit.push*2.5).limit_length(62.0)*weight
+		if weight<1.0:
+			# Keep progress along the navigation waypoint. Nearby allies
+			# may bias a flank, but never cancel melee approach velocity.
+			var forward := unit.position.direction_to(waypoint)
+			separation -= forward*minf(0.0,separation.dot(forward))
+		battle._steer_toward(unit,waypoint,speed,delta,separation,false)
 		if unit.velocity.length_squared()>30.0**2:
 			facing = unit.velocity.normalized()
 		return
@@ -316,6 +331,21 @@ func _update_approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, ta
 	if target == null:
 		_planned_target_position = Vector2.INF
 		return
+	# A stationary target already in legal reach needs no new travel post.
+	# Keep the normal target-selection cadence and attack timing; only skip
+	# expensive approach planning that the contact branch would discard.
+	if battle.crowd_spacing and _fleeing_speed(target,unit.position.direction_to(target.position))<MIN_FLEE_SPEED and _can_touch(battle,unit,target):
+		var phase_time := float((unit.formation_index+unit.squad_index)%PLAN_PHASES)*PLAN_INTERVAL/PLAN_PHASES
+		_next_plan = (floorf((battle.clock-phase_time+0.00001)/PLAN_INTERVAL)+1.0)*PLAN_INTERVAL+phase_time
+		_goal = unit.position
+		_planned_target_position = target.position
+		if unit.crowd_post.is_finite():
+			if battle._crowd_posts.get(unit.crowd_post_key)==unit and unit.position.distance_squared_to(unit.crowd_post)<=24.0**2 and unit.crowd_post.distance_squared_to(target.position)<=_contact_reach(unit,target)**2:
+				unit.crowd_post_until = battle.clock+BattalionBattle.CROWD_POST_LEASE
+			else:
+				battle._release_crowd_post(unit)
+		battle.skeleton_approaches.reserve(battle.clock,unit,_goal)
+		return
 	var rear_target := target as BattalionBattle.Soldier
 	var chasing_rear := rear_target != null and rear_target.field_role in [
 		BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE, BattalionBattle.Role.CLERIC,
@@ -342,10 +372,11 @@ func _update_approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, ta
 	battle.skeleton_approaches.reserve(battle.clock, unit, _goal)
 
 func _can_reuse_approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget) -> bool:
-	if battle.crowd_spacing and (not unit.crowd_post.is_equal_approx(_goal) or battle._crowd_posts.get(unit.crowd_post_key)!=unit):
-		return false
-	if battle.crowd_spacing:
+	if battle.crowd_spacing and unit.crowd_post.is_finite():
+		if not unit.crowd_post.is_equal_approx(_goal) or battle._crowd_posts.get(unit.crowd_post_key)!=unit:
+			return false
 		unit.crowd_post_until = battle.clock+BattalionBattle.CROWD_POST_LEASE
+	# An unreserved fallback is just as reusable as an original approach.
 	return _planned_target_position.distance_squared_to(target.position) <= APPROACH_REUSE_RADIUS ** 2 \
 		and _goal.distance_squared_to(target.position) <= _contact_reach(unit, target) ** 2 \
 		and not _goal.is_equal_approx(unit.position) \

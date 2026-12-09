@@ -2253,7 +2253,7 @@ func queue_legion_approach(soldier: Soldier, waypoint: Vector2, speed: float) ->
 	_legion_motion.request(soldier, waypoint, speed, clock)
 	return true
 
-func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: float, separation := Vector2.ZERO) -> void:
+func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: float, separation := Vector2.ZERO, prevent_compression := true) -> void:
 	speed *= soldier.movement_factor(clock)
 	if use_native_steering and _motion_queries != null:
 		soldier.velocity = _motion_queries.steer(soldier.position,soldier.velocity,waypoint,speed,delta,separation)
@@ -2261,7 +2261,7 @@ func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: flo
 		var desired := BattleSteering.seek(soldier.position, waypoint, speed, 21.0)
 		# Avoid spending seek velocity pushing straight into a dense crowd.
 		# Only alter ordinary movement carrying an existing separation force.
-		if crowd_spacing and separation.length_squared()>1600.0:
+		if crowd_spacing and prevent_compression and separation.length_squared()>1600.0:
 			var inward := desired.dot(separation)
 			if inward<0.0:
 				desired -= separation*(inward/separation.length_squared())
@@ -2744,25 +2744,26 @@ func reserve_ranged_post(unit: Soldier, desired: Vector2, target: CombatTarget, 
 		return _claim_crowd_post(unit,key,point)
 	return unit.position if unit.push.length_squared()>100.0 else desired
 
-# Melee approach slots are shared across squads. If the contact ring is
-# occupied, wait at a separated position instead of pushing into the ring.
-# Re-evaluated at the existing attack planner cadence, not every tick.
+# Shared reservations are a preference, never permission to attack.
+# A full ring falls back to the established map-aware melee planner.
 func reserve_melee_post(unit: Soldier, target: CombatTarget, outward: Vector2, radius: float) -> Vector2:
 	_release_crowd_post(unit)
 	var angles := [0,1,-1,2,-2,3,-3,4]
-	var occupied := false
+	# Do not send a melee unit on a long detour merely for spacing.
+	var direct := target.position+outward*radius
+	var max_travel := unit.position.distance_to(direct)+64.0
+	var max_travel_sq := max_travel*max_travel
 	for offset in angles:
 		var point := target.position+outward.rotated(float(offset)*TAU/8.0)*radius
-		if not _within_field(point).is_equal_approx(point):
+		if not _within_field(point).is_equal_approx(point) or unit.position.distance_squared_to(point)>max_travel_sq:
 			continue
 		var key := _crowd_post_key(unit.team,point)
 		if not _crowd_post_free(unit,key):
-			occupied = true
 			continue
 		if cover!=null and cover.screened(point,target.position,target.team):
 			continue
 		return _claim_crowd_post(unit,key,point)
-	return unit.position if occupied else Vector2.INF
+	return Vector2.INF
 
 func _update_steering(soldier: Soldier) -> void:
 	if crowd_spacing:
