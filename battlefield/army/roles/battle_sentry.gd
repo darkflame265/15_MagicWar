@@ -111,6 +111,10 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 			unit.travel.progress_at = -INF
 		var waypoint := battle.navigation_target(unit, goal)
 		var motion := BattleSteering.seek(unit.position, waypoint, SPEED if state == State.PURSUE else 218.0, 24.0)
+		if battle.crowd_spacing:
+			if unit.steering_group==battle._tick%BattalionBattle.STEERING_GROUPS:
+				battle._update_steering(unit)
+			motion += unit.push*1.5
 		unit.velocity = BattleSteering.accelerate(unit.velocity, motion, 1050.0, delta)
 		battle.move_unit_step(unit, delta)
 		if unit.velocity.length_squared() > 28.0 ** 2:

@@ -7,6 +7,14 @@ const ALLY_COLOR := Color("#71dba8")
 const ENEMY_COLOR := Color("#ff748a")
 const GRID_SIZE := 72.0
 const STEERING_GROUPS := 8
+# Cosmetic spacing only; never changes hit radius or terrain clearance.
+const PERSONAL_SPACE := [21.0,19.0,20.0,20.0,23.0,21.0,16.0,30.0,16.0]
+const CROWD_BUCKET_BUDGET := 8
+const CROWD_QUERY_BUDGET := 24
+const CROWD_POST_CELL := 40.0
+const CROWD_POST_LEASE := 0.55
+const CROWD_PUSH_LIMIT := 36.0
+const CROWD_NEIGHBOR_CELLS := [Vector2i.ZERO,Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN,Vector2i(-1,-1),Vector2i(1,-1),Vector2i(-1,1),Vector2i(1,1)]
 const TARGET_GROUPS := 12
 const RANGED_ATTACK_REACH := 690.0
 const SHIELD_FACING_DOT := 0.58
@@ -163,6 +171,10 @@ class Soldier extends CombatTarget:
 	var velocity := Vector2.ZERO
 	var steering_group := 0
 	var push := Vector2.ZERO
+	var personal_space := 16.0
+	var crowd_post_key := Vector3i.ZERO
+	var crowd_post := Vector2.INF
+	var crowd_post_until := -INF
 	var attack_direction := Vector2.RIGHT
 	var ranged_facing := Vector2.ZERO
 	var shot_flash_until := 0.0
@@ -271,6 +283,11 @@ var _reinforcements := Vector2i.ZERO
 var _broken_line := [false, false]
 var _stress := false
 var _grid := {}
+# Candidate feature: the normal arena decides whether the verified variant
+# is enabled. Experimental native AI modes retain their original semantics.
+var crowd_spacing := false
+var _crowd_posts := {}
+
 var skeleton_approaches := SkeletonInfantry.ApproachGrid.new()
 const LegionMotionBatch = preload("res://battlefield/army/legion_motion_batch.gd")
 var campaign_fast_paths := false
@@ -448,6 +465,7 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 			soldier.soul_defeated = soul_defeated
 			soldier.item_death_notice = _record_item_death
 		soldier.field_role = role
+		soldier.personal_space = PERSONAL_SPACE[role]
 		soldier.undead = undead or is_skeleton_melee(role)
 		soldier.item_attack_multiplier = item_damage if team == 0 and soldier.undead else 1.0
 		soldier.personal_plan_at = clock + ((squads.size() * 7 + index) % 13) * 0.015
@@ -871,7 +889,7 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			for soldier in order.soldiers:
 				_move_soldier(order, soldier, delta, boss)
 			continue
-		_collect_legion_motion = use_batched_legion_movement and (order.role == Role.SKELETON or (expanded_legion_movement and order.role == Role.GIANT_SKELETON)) \
+		_collect_legion_motion = not crowd_spacing and use_batched_legion_movement and (order.role == Role.SKELETON or (expanded_legion_movement and order.role == Role.GIANT_SKELETON)) \
 			and order.count >= LegionMotionBatch.MIN_SQUAD_SIZE and (expanded_legion_movement or not cover.solid_footprints.is_empty())
 		if _collect_legion_motion:
 			_legion_motion.begin(order)
@@ -1422,6 +1440,9 @@ func _raise_soldier(soldier: Soldier, landing: Vector2) -> void:
 	soldier.item_haste_until = soldier.rise_until + 5.0 if item_resurrection_haste else -INF
 	if soldier.skeleton != null:
 		soldier.skeleton.reset_for_resurrection(clock)
+	if crowd_spacing:
+		_release_crowd_post(soldier)
+		soldier.push = Vector2.ZERO
 	soldier.position = landing
 	soldier.previous = landing
 	soldier.velocity = Vector2.ZERO
@@ -2237,7 +2258,14 @@ func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: flo
 	if use_native_steering and _motion_queries != null:
 		soldier.velocity = _motion_queries.steer(soldier.position,soldier.velocity,waypoint,speed,delta,separation)
 	else:
-		var desired := BattleSteering.seek(soldier.position, waypoint, speed, 21.0) + separation
+		var desired := BattleSteering.seek(soldier.position, waypoint, speed, 21.0)
+		# Avoid spending seek velocity pushing straight into a dense crowd.
+		# Only alter ordinary movement carrying an existing separation force.
+		if crowd_spacing and separation.length_squared()>1600.0:
+			var inward := desired.dot(separation)
+			if inward<0.0:
+				desired -= separation*(inward/separation.length_squared())
+		desired += separation
 		soldier.velocity = BattleSteering.accelerate(soldier.velocity, desired.limit_length(speed + 25.0), 1150.0, delta)
 	move_unit_step(soldier, delta)
 
@@ -2607,7 +2635,139 @@ func _rebuild_grid(build_targets := false, collect_roster := false) -> void:
 		_ai_targets[0] = allies
 		_ai_targets[1] = enemies
 
+# Stable opposite directions for coincident centers; no RNG and no extra
+# all-pairs pass. Cache results using the existing eight steering groups.
+func _crowd_separation(soldier: Soldier) -> Vector2:
+	var push := Vector2.ZERO
+	var strongest := Vector2.ZERO
+	var strongest_sq := 0.0
+	var budget := CROWD_QUERY_BUDGET
+	var cell := _cell(soldier.previous)
+	var identity := soldier.squad_index*4099+soldier.formation_index
+	for offset in CROWD_NEIGHBOR_CELLS:
+		var key: Vector2i = cell+offset
+		if not _grid.has(key):
+			continue
+		var bucket: Array = _grid[key]
+		var size := bucket.size()
+		if size == 0:
+			continue
+		# Rotate the sampled window in dense cells so a fixed prefix cannot
+		# starve later units. Candidate visits, not just successful hits, are capped.
+		var visits := mini(budget,mini(CROWD_BUCKET_BUDGET,size))
+		var start := posmod(identity+floori(float(_tick)/STEERING_GROUPS)*7,size) if size>CROWD_BUCKET_BUDGET else 0
+		for k in visits:
+			var other: Soldier = bucket[(start+k)%size]
+			if other == soldier or other.team != soldier.team or other.hp<=0.0 or not other.active or other.deployment_pending:
+				continue
+			var gap := soldier.position-other.previous
+			var desired := soldier.personal_space+other.personal_space
+			var d2 := gap.length_squared()
+			if d2 >= desired*desired:
+				continue
+			var correction: Vector2
+			if d2 <= 0.0001:
+				var other_id := other.squad_index*4099+other.formation_index
+				var axis := Vector2.from_angle(float(posmod(mini(identity,other_id)*31+maxi(identity,other_id)*17,16))*TAU/16.0)
+				correction = axis*desired*(1.0 if identity<other_id else -1.0)
+			else:
+				var length := sqrt(d2)
+				correction = gap*((desired-length)/length)
+			push += correction
+			var strength := correction.length_squared()
+			if strength > strongest_sq:
+				strongest_sq = strength
+				strongest = correction
+		budget -= visits
+		if budget <= 0:
+			# Prefer a strong local correction if opposing forces cancel.
+			return (strongest if strongest_sq>100.0 and push.length_squared()<strongest_sq*0.16 else push).limit_length(CROWD_PUSH_LIMIT)
+	return (strongest if strongest_sq>100.0 and push.length_squared()<strongest_sq*0.16 else push).limit_length(CROWD_PUSH_LIMIT)
+
+func _release_crowd_post(unit: Soldier) -> void:
+	if unit.crowd_post.is_finite() and _crowd_posts.get(unit.crowd_post_key) == unit:
+		_crowd_posts.erase(unit.crowd_post_key)
+	unit.crowd_post = Vector2.INF
+	unit.crowd_post_until = -INF
+
+func _crowd_post_key(team: int, point: Vector2) -> Vector3i:
+	return Vector3i(floori(point.x/CROWD_POST_CELL),floori(point.y/CROWD_POST_CELL),team)
+
+func _crowd_post_free(unit: Soldier, key: Vector3i) -> bool:
+	var owner: Soldier = _crowd_posts.get(key)
+	return owner == null or owner == unit or owner.hp<=0.0 or not owner.active or owner.deployment_pending or (owner.crowd_post_until<clock and owner.position.distance_squared_to(owner.crowd_post)>24.0**2)
+
+func _claim_crowd_post(unit: Soldier, key: Vector3i, point: Vector2) -> Vector2:
+	_crowd_posts[key] = unit
+	unit.crowd_post_key = key
+	unit.crowd_post = point
+	unit.crowd_post_until = clock+CROWD_POST_LEASE
+	return point
+
+func set_crowd_spacing(enabled: bool) -> void:
+	if crowd_spacing == enabled:
+		return
+	crowd_spacing = enabled
+	_crowd_posts.clear()
+	for squad in squads:
+		for unit in squad.soldiers:
+			unit.crowd_post = Vector2.INF
+			unit.crowd_post_until = -INF
+			unit.push = Vector2.ZERO
+			unit.personal_plan_at = minf(unit.personal_plan_at,clock+float(unit.steering_group)*0.025)
+			if unit.skeleton != null:
+				unit.skeleton._next_plan = minf(unit.skeleton._next_plan,clock+float(unit.steering_group)*0.025)
+
+# Called only during existing ranged replans. Fixed candidate count, no
+# pathfinding per candidate. Existing navigation and rear safety still own travel.
+func reserve_ranged_post(unit: Soldier, desired: Vector2, target: CombatTarget, forward: Vector2, reach: float) -> Vector2:
+	if unit.crowd_post.is_finite() and unit.crowd_post.distance_squared_to(desired)<20.0**2 and _crowd_posts.get(unit.crowd_post_key)==unit and unit.crowd_post.distance_squared_to(target.position)<=reach*reach:
+		unit.crowd_post_until = clock+CROWD_POST_LEASE
+		return unit.crowd_post
+	_release_crowd_post(unit)
+	var side := forward.orthogonal()*CROWD_POST_CELL*(1.0 if (unit.squad_index+unit.formation_index)%2==0 else -1.0)
+	# First lateral row, then a second row behind it. No unbounded search.
+	for step in 10:
+		var slot := step%5
+		var shift := 0.0 if slot==0 else float(ceili(slot*0.5))*(1.0 if slot%2==1 else -1.0)
+		var point := _within_field(desired+side*shift-forward*CROWD_POST_CELL*(1.0 if step>=5 else 0.0))
+		if unit.personal_move_bounds.has_area() and not unit.personal_move_bounds.has_point(point):
+			continue
+		var key := _crowd_post_key(unit.team,point)
+		if not _crowd_post_free(unit,key):
+			continue
+		if step!=0:
+			if point.distance_squared_to(target.position)>reach*reach or unit.travel.avoids(point,clock):
+				continue
+			if cover!=null and (not cover.clear_travel(unit.position,point,unit.movement_clearance) or cover.firing_obstacle(point,target.position)>=0):
+				continue
+		return _claim_crowd_post(unit,key,point)
+	return unit.position if unit.push.length_squared()>100.0 else desired
+
+# Melee approach slots are shared across squads. If the contact ring is
+# occupied, wait at a separated position instead of pushing into the ring.
+# Re-evaluated at the existing attack planner cadence, not every tick.
+func reserve_melee_post(unit: Soldier, target: CombatTarget, outward: Vector2, radius: float) -> Vector2:
+	_release_crowd_post(unit)
+	var angles := [0,1,-1,2,-2,3,-3,4]
+	var occupied := false
+	for offset in angles:
+		var point := target.position+outward.rotated(float(offset)*TAU/8.0)*radius
+		if not _within_field(point).is_equal_approx(point):
+			continue
+		var key := _crowd_post_key(unit.team,point)
+		if not _crowd_post_free(unit,key):
+			occupied = true
+			continue
+		if cover!=null and cover.screened(point,target.position,target.team):
+			continue
+		return _claim_crowd_post(unit,key,point)
+	return unit.position if occupied else Vector2.INF
+
 func _update_steering(soldier: Soldier) -> void:
+	if crowd_spacing:
+		soldier.push = _crowd_separation(soldier)
+		return
 	var push := Vector2.ZERO
 	var native := use_native_steering and _motion_queries != null
 	_neighbor_points.clear()

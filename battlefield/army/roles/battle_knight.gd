@@ -623,6 +623,10 @@ func _move(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: Vector2,
 	else:
 		pursuit_dash.stop(battle.clock)
 		next = origin.move_toward(destination,MOVE_SPEED*maxf(0.0,delta)*unit.movement_factor(battle.clock))
+		if battle.crowd_spacing:
+			if unit.steering_group==battle._tick%BattalionBattle.STEERING_GROUPS:
+				battle._update_steering(unit)
+			next = origin+(next-origin+unit.push*1.5*delta).limit_length(MOVE_SPEED*maxf(0.0,delta)*unit.movement_factor(battle.clock))
 	if next.is_equal_approx(origin):
 		unit.velocity = Vector2.ZERO
 		return

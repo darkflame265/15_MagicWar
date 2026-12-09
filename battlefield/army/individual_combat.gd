@@ -394,6 +394,8 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 	if retreat_fire:
 		speed *= RETREAT_FIRE_SPEED_FACTOR
 	var separation := Vector2.ZERO if escaping or charge or retreat_fire or unit.grave_cast_at < INF else unit.push * 2.5
+	if battle.crowd_spacing and (not unit.ward_points.is_empty() or unit.heal_at>=0.0):
+		separation = Vector2.ZERO
 	var waypoint := battle.navigation_target(unit, goal)
 	if not escaping and not charge and (ranged or unit.field_role == BattalionBattle.Role.CLERIC):
 		# No threat of any kind on a point implies no imminent threat there.
@@ -403,7 +405,7 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		if not known_clear and battle.rear_safety.threat(battle, unit.team, unit.position, waypoint, false, true) != Vector2.INF:
 			waypoint = unit.position
 			separation = Vector2.ZERO
-	if ranged and goal.is_equal_approx(unit.position) and target != null and not escaping and not charge:
+	if not battle.crowd_spacing and ranged and goal.is_equal_approx(unit.position) and target != null and not escaping and not charge:
 		if obstruction == OBSTRUCTION_UNCHECKED:
 			obstruction = battle.cover.firing_obstacle(unit.position, target.position)
 		if obstruction < 0:
@@ -595,6 +597,10 @@ func _plan_position(battle: BattalionBattle, unit: BattalionBattle.Soldier, targ
 				unit.rear_post = Vector2.INF
 				unit.rear_post_retry = -INF
 
+	# Replace the nearest-neighbor follow goal with a bounded reservation for
+	# normal clear ranged fire. Existing retreat/cover posts return above.
+	if battle.crowd_spacing and _ranged(unit) and not unit.personal_fallback.is_finite() and not unit.rear_post.is_finite():
+		return battle.reserve_ranged_post(unit,desired,target,forward,reach)
 	var nearest := _neighbor_goal(battle, unit, forward)
 	if nearest != Vector2.INF and desired.distance_squared_to(unit.position) < 70.0 ** 2:
 		desired += (nearest - unit.position).limit_length(44.0) * 0.65

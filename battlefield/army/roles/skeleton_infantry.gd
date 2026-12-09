@@ -234,8 +234,12 @@ func _plan_target_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, t
 func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget, delta: float) -> void:
 	mark_native_dirty()
 	var clock := battle.clock
+	if battle.crowd_spacing and unit.steering_group == battle._tick % BattalionBattle.STEERING_GROUPS:
+		battle._update_steering(unit)
 	if target == null:
 		_stop(battle, unit)
+		if battle.crowd_spacing and unit.push.length_squared()>1.0:
+			battle._steer_toward(unit,unit.position,speed,delta,unit.push*2.0)
 		return
 	if _can_touch(battle, unit, target):
 		var aim := unit.position.direction_to(target.position)
@@ -249,6 +253,11 @@ func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, tar
 			_lunging = true
 		else:
 			_stop(battle, unit)
+			if battle.crowd_spacing and clock<ready_at and unit.push.length_squared()>64.0 and aim!=Vector2.ZERO:
+				var slide := unit.push*1.5
+				# Never push a cooling-down attacker deeper into the target.
+				slide -= aim*maxf(0.0,slide.dot(aim))
+				battle._steer_toward(unit,unit.position,speed,delta,slide)
 		if aim != Vector2.ZERO:
 			facing = aim
 		if clock >= ready_at:
@@ -262,6 +271,11 @@ func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, tar
 		battle.performance.record("detail_skeleton_waypoint", route_started)
 	if battle.cover.solid_footprints.is_empty() and _travel.advance(unit.position, waypoint, clock, 11.0):
 		_next_plan = clock
+	if battle.crowd_spacing:
+		battle._steer_toward(unit,waypoint,speed,delta,(unit.push*2.5).limit_length(62.0))
+		if unit.velocity.length_squared()>30.0**2:
+			facing = unit.velocity.normalized()
+		return
 	if battle.queue_legion_approach(unit, waypoint, speed):
 		return
 	if battle.individual.use_squad_motion:
@@ -328,6 +342,10 @@ func _update_approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, ta
 	battle.skeleton_approaches.reserve(battle.clock, unit, _goal)
 
 func _can_reuse_approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget) -> bool:
+	if battle.crowd_spacing and (not unit.crowd_post.is_equal_approx(_goal) or battle._crowd_posts.get(unit.crowd_post_key)!=unit):
+		return false
+	if battle.crowd_spacing:
+		unit.crowd_post_until = battle.clock+BattalionBattle.CROWD_POST_LEASE
 	return _planned_target_position.distance_squared_to(target.position) <= APPROACH_REUSE_RADIUS ** 2 \
 		and _goal.distance_squared_to(target.position) <= _contact_reach(unit, target) ** 2 \
 		and not _goal.is_equal_approx(unit.position) \
@@ -370,6 +388,10 @@ func _approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: C
 	var outward := target.position.direction_to(unit.position)
 	if outward == Vector2.ZERO:
 		outward = -facing
+	if battle.crowd_spacing and _fleeing_speed(target,-outward)<MIN_FLEE_SPEED:
+		var reserved := battle.reserve_melee_post(unit,target,outward,radius)
+		if reserved.is_finite():
+			return reserved
 	var best := unit.position
 	var best_score := INF
 	var occupancy := battle.skeleton_approaches

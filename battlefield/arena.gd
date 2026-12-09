@@ -152,6 +152,7 @@ var _war_last_ms := 0.0
 var _war_peak_ms := 0.0
 var _war_report := false
 var _campaign_profile := false
+var _crowd_spacing_preview := false
 var _campaign_profile_hidden := false
 var _campaign_profile_frozen := false
 var _courtyard_core_play := false
@@ -261,6 +262,7 @@ func _ready() -> void:
 	rng.randomize()
 	unlocks.load_profile()
 	var args := OS.get_cmdline_user_args()
+	_crowd_spacing_preview = "--crowd-spacing" in args
 	if "--engine5-courtyard-play" in args:
 		_play_engine5_courtyard()
 		return
@@ -276,6 +278,8 @@ func _ready() -> void:
 		_development_maps.map_selected.connect(_start_development_map)
 		_development_maps.war_selected.connect(_start_war_options)
 		_development_maps.close_requested.connect(_close_development_maps)
+		_development_maps.crowd_spacing_changed.connect(_set_crowd_spacing_preview)
+		_development_maps._crowd_spacing.set_pressed_no_signal(_crowd_spacing_preview)
 	if "--engine5-playtest" in args:
 		_start_war_options(200,"engine5_playable",true,true)
 		return
@@ -430,6 +434,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	if _campaign_profile_frozen:
 		_combat_profile.variant += "_frozen"
 	_combat_profile.initial_metadata["campaign_frozen"] = _campaign_profile_frozen
+	_combat_profile.initial_metadata["crowd_spacing"] = roster.crowd_spacing
 	_combat_profile.initial_metadata["campaign_headless"] = DisplayServer.get_name() == "headless"
 	if _combat_profile.initial_metadata["campaign_headless"]:
 		_combat_profile.variant += "_headless"
@@ -761,6 +766,11 @@ func _replenish_war_units() -> void:
 				soldier.skeleton.strike_until = -INF
 				soldier.skeleton.mark_native_dirty()
 			_war_replenished += 1
+
+func _set_crowd_spacing_preview(enabled: bool) -> void:
+	_crowd_spacing_preview = enabled
+	if battle!=null and not stress and not _profile_fixture and not _war_test and not _courtyard_core_play:
+		battle.set_crowd_spacing(enabled)
 
 func _open_development_maps() -> void:
 	_exit_zone.reset()
@@ -3483,6 +3493,8 @@ func _configure_campaign_paths() -> void:
 	battle.wards.enabled = false
 	battle.rear_safety.reuse_point_queries = true
 	battle.distribute_plans = true
+	# Keep an explicit A/B switch until rendered performance is verified.
+	battle.set_crowd_spacing(_crowd_spacing_preview and not stress and not _profile_fixture and not _war_test and not _courtyard_core_play)
 	var profile_queries := _campaign_profile and _campaign_profile_mode in ["exact_queries","shared_queries"]
 	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"])
 	battle.campaign_fast_paths = fast_ai
