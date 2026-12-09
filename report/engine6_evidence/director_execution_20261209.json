@@ -1,0 +1,1334 @@
+{
+  "baseline_commit": "fe728c6",
+  "scope": "200-unit three alternating 5s wall-clock headless runs per actual map, before final defensive stale-command/center handling. Final code scale trials one per mode and size, including 200. Same initial roster; changed tactics, alive counts, simulated time. Larger sizes in 1280x720 courtyard are extreme crowd stress, not 60Hz/FPS claims. Render option unverified visually and disabled by default.",
+  "summary": {
+    "courtyard": {
+      "battle_ai_total": {
+        "previous_ms": 5.897236053894427,
+        "execution_ms": 5.053507478774457,
+        "reduction_pct": 14.307186746624922,
+        "previous_p95_ms": 8.039,
+        "execution_p95_ms": 7.583666666666667
+      },
+      "physics_total": {
+        "previous_ms": 6.488875370985603,
+        "execution_ms": 5.613697338501293,
+        "reduction_pct": 13.48736078978473,
+        "previous_p95_ms": 8.724666666666666,
+        "execution_p95_ms": 8.424333333333333
+      }
+    },
+    "duel": {
+      "battle_ai_total": {
+        "previous_ms": 8.076930595610904,
+        "execution_ms": 7.06641032329989,
+        "reduction_pct": 12.51119172498698,
+        "previous_p95_ms": 11.11,
+        "execution_p95_ms": 10.227
+      },
+      "physics_total": {
+        "previous_ms": 9.293505938189847,
+        "execution_ms": 8.260416518023042,
+        "reduction_pct": 11.116250713538856,
+        "previous_p95_ms": 12.753,
+        "execution_p95_ms": 11.737666666666666
+      }
+    }
+  },
+  "scale_summary": {
+    "200": {
+      "battle_ai_total": {
+        "previous_ms": 6.65619,
+        "execution_ms": 5.80909333333333,
+        "reduction_pct": 12.726449615570923,
+        "previous_p95_ms": 8.781,
+        "execution_p95_ms": 7.943
+      },
+      "physics_total": {
+        "previous_ms": 7.33533666666667,
+        "execution_ms": 6.46442333333333,
+        "reduction_pct": 11.872847463034052,
+        "previous_p95_ms": 9.471,
+        "execution_p95_ms": 8.581
+      }
+    },
+    "500": {
+      "battle_ai_total": {
+        "previous_ms": 20.8786279069767,
+        "execution_ms": 16.7949583333333,
+        "reduction_pct": 19.559089763167915,
+        "previous_p95_ms": 27.026,
+        "execution_p95_ms": 21.97
+      },
+      "physics_total": {
+        "previous_ms": 22.1527720930233,
+        "execution_ms": 17.9153295454545,
+        "reduction_pct": 19.128272207988463,
+        "previous_p95_ms": 28.176,
+        "execution_p95_ms": 22.998
+      }
+    },
+    "1000": {
+      "battle_ai_total": {
+        "previous_ms": 45.6548712871287,
+        "execution_ms": 36.1011496062992,
+        "reduction_pct": 20.925963454688222,
+        "previous_p95_ms": 56.004,
+        "execution_p95_ms": 47.011
+      },
+      "physics_total": {
+        "previous_ms": 47.8683366336634,
+        "execution_ms": 38.1589763779528,
+        "reduction_pct": 20.28347115968616,
+        "previous_p95_ms": 58.352,
+        "execution_p95_ms": 49.051
+      }
+    },
+    "2000": {
+      "battle_ai_total": {
+        "previous_ms": 112.1459375,
+        "execution_ms": 80.6608474576271,
+        "reduction_pct": 28.075105299621672,
+        "previous_p95_ms": 136.288,
+        "execution_p95_ms": 97.905
+      },
+      "physics_total": {
+        "previous_ms": 116.3701875,
+        "execution_ms": 84.6316440677966,
+        "reduction_pct": 27.273775280462964,
+        "previous_p95_ms": 139.937,
+        "execution_p95_ms": 102.623
+      }
+    }
+  },
+  "ab_runs": [
+    {
+      "run": "courtyard-0-director_campaign",
+      "file": "battle_200_campaign_courtyard_director_campaign_uncapped_headless_2026-12-09T21-38-55_3836098.json",
+      "initial_units": 200,
+      "min_units": 148,
+      "peak_units": 181,
+      "peak_bullets": 65,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 3.121,
+          "mean_ms": 0.272286666666667,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 1.57,
+          "p99_ms": 2.999,
+          "samples": 300,
+          "total_ms": 81.686
+        },
+        "battle_ai_total": {
+          "max_ms": 11.249,
+          "mean_ms": 6.21920333333333,
+          "over_8_33_ms": 21,
+          "p50_ms": 5.954,
+          "p95_ms": 8.504,
+          "p99_ms": 9.87,
+          "samples": 300,
+          "total_ms": 1865.761
+        },
+        "physics_total": {
+          "max_ms": 12.516,
+          "mean_ms": 6.82144,
+          "over_8_33_ms": 43,
+          "p50_ms": 6.552,
+          "p95_ms": 9.058,
+          "p99_ms": 10.892,
+          "samples": 300,
+          "total_ms": 2046.432
+        }
+      },
+      "execution_stats": {
+        "enabled": false,
+        "fire_skips": 0,
+        "flow_fallbacks": 0,
+        "flow_hits": 0,
+        "flow_queries": 0,
+        "moved_units": 0,
+        "movement_batches": 0,
+        "spacing_batches": 0
+      }
+    },
+    {
+      "run": "courtyard-0-director_execution",
+      "file": "battle_200_campaign_courtyard_director_execution_uncapped_headless_2026-12-09T21-39-06_3328276.json",
+      "initial_units": 200,
+      "min_units": 151,
+      "peak_units": 178,
+      "peak_bullets": 66,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 3.025,
+          "mean_ms": 0.289760797342193,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 1.834,
+          "p99_ms": 2.358,
+          "samples": 301,
+          "total_ms": 87.218
+        },
+        "ai_director_execution": {
+          "max_ms": 2.199,
+          "mean_ms": 0.98912292358804,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.932,
+          "p95_ms": 1.634,
+          "p99_ms": 1.777,
+          "samples": 301,
+          "total_ms": 297.726
+        },
+        "ai_director_spacing": {
+          "max_ms": 0.302,
+          "mean_ms": 0.0634485049833887,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.005,
+          "p95_ms": 0.229,
+          "p99_ms": 0.259,
+          "samples": 301,
+          "total_ms": 19.098
+        },
+        "battle_ai_total": {
+          "max_ms": 15.864,
+          "mean_ms": 4.73826910299004,
+          "over_8_33_ms": 2,
+          "p50_ms": 4.395,
+          "p95_ms": 6.78,
+          "p99_ms": 8.237,
+          "samples": 301,
+          "total_ms": 1426.219
+        },
+        "physics_total": {
+          "max_ms": 16.572,
+          "mean_ms": 5.24939534883721,
+          "over_8_33_ms": 7,
+          "p50_ms": 4.918,
+          "p95_ms": 7.37,
+          "p99_ms": 9.071,
+          "samples": 301,
+          "total_ms": 1580.068
+        }
+      },
+      "execution_stats": {
+        "enabled": true,
+        "fire_skips": 24115,
+        "flow_fallbacks": 7146,
+        "flow_hits": 5443,
+        "flow_queries": 6322,
+        "moved_units": 54230,
+        "movement_batches": 429,
+        "spacing_batches": 137
+      }
+    },
+    {
+      "run": "courtyard-1-director_campaign",
+      "file": "battle_200_campaign_courtyard_director_campaign_uncapped_headless_2026-12-09T21-39-28_3300945.json",
+      "initial_units": 200,
+      "min_units": 148,
+      "peak_units": 181,
+      "peak_bullets": 65,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 2.492,
+          "mean_ms": 0.24025,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 1.55,
+          "p99_ms": 2.165,
+          "samples": 300,
+          "total_ms": 72.075
+        },
+        "battle_ai_total": {
+          "max_ms": 9.446,
+          "mean_ms": 5.90595333333333,
+          "over_8_33_ms": 14,
+          "p50_ms": 5.668,
+          "p95_ms": 8.241,
+          "p99_ms": 9.197,
+          "samples": 300,
+          "total_ms": 1771.786
+        },
+        "physics_total": {
+          "max_ms": 10.739,
+          "mean_ms": 6.51102,
+          "over_8_33_ms": 30,
+          "p50_ms": 6.262,
+          "p95_ms": 9.076,
+          "p99_ms": 10.183,
+          "samples": 300,
+          "total_ms": 1953.306
+        }
+      },
+      "execution_stats": {
+        "enabled": false,
+        "fire_skips": 0,
+        "flow_fallbacks": 0,
+        "flow_hits": 0,
+        "flow_queries": 0,
+        "moved_units": 0,
+        "movement_batches": 0,
+        "spacing_batches": 0
+      }
+    },
+    {
+      "run": "courtyard-1-director_execution",
+      "file": "battle_200_campaign_courtyard_director_execution_uncapped_headless_2026-12-09T21-39-17_3803686.json",
+      "initial_units": 200,
+      "min_units": 151,
+      "peak_units": 179,
+      "peak_bullets": 66,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 4.144,
+          "mean_ms": 0.30468,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 1.782,
+          "p99_ms": 3.015,
+          "samples": 300,
+          "total_ms": 91.404
+        },
+        "ai_director_execution": {
+          "max_ms": 3.981,
+          "mean_ms": 1.15162,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.058,
+          "p95_ms": 2.207,
+          "p99_ms": 2.957,
+          "samples": 300,
+          "total_ms": 345.486
+        },
+        "ai_director_spacing": {
+          "max_ms": 1.828,
+          "mean_ms": 0.0793233333333333,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.005,
+          "p95_ms": 0.248,
+          "p99_ms": 0.652,
+          "samples": 300,
+          "total_ms": 23.797
+        },
+        "battle_ai_total": {
+          "max_ms": 12.173,
+          "mean_ms": 5.40269333333333,
+          "over_8_33_ms": 15,
+          "p50_ms": 5.091,
+          "p95_ms": 8.248,
+          "p99_ms": 10.826,
+          "samples": 300,
+          "total_ms": 1620.808
+        },
+        "physics_total": {
+          "max_ms": 12.833,
+          "mean_ms": 6.02685,
+          "over_8_33_ms": 29,
+          "p50_ms": 5.664,
+          "p95_ms": 9.383,
+          "p99_ms": 11.959,
+          "samples": 300,
+          "total_ms": 1808.055
+        }
+      },
+      "execution_stats": {
+        "enabled": true,
+        "fire_skips": 24078,
+        "flow_fallbacks": 7131,
+        "flow_hits": 5443,
+        "flow_queries": 6322,
+        "moved_units": 54119,
+        "movement_batches": 428,
+        "spacing_batches": 137
+      }
+    },
+    {
+      "run": "courtyard-2-director_campaign",
+      "file": "battle_200_campaign_courtyard_director_campaign_uncapped_headless_2026-12-09T21-39-38_3545982.json",
+      "initial_units": 200,
+      "min_units": 148,
+      "peak_units": 181,
+      "peak_bullets": 65,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 2.401,
+          "mean_ms": 0.235205980066445,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 1.582,
+          "p99_ms": 1.844,
+          "samples": 301,
+          "total_ms": 70.797
+        },
+        "battle_ai_total": {
+          "max_ms": 9.39,
+          "mean_ms": 5.56655149501662,
+          "over_8_33_ms": 1,
+          "p50_ms": 5.402,
+          "p95_ms": 7.372,
+          "p99_ms": 7.95,
+          "samples": 301,
+          "total_ms": 1675.532
+        },
+        "physics_total": {
+          "max_ms": 9.939,
+          "mean_ms": 6.13416611295681,
+          "over_8_33_ms": 8,
+          "p50_ms": 5.927,
+          "p95_ms": 8.04,
+          "p99_ms": 8.746,
+          "samples": 301,
+          "total_ms": 1846.384
+        }
+      },
+      "execution_stats": {
+        "enabled": false,
+        "fire_skips": 0,
+        "flow_fallbacks": 0,
+        "flow_hits": 0,
+        "flow_queries": 0,
+        "moved_units": 0,
+        "movement_batches": 0,
+        "spacing_batches": 0
+      }
+    },
+    {
+      "run": "courtyard-2-director_execution",
+      "file": "battle_200_campaign_courtyard_director_execution_uncapped_headless_2026-12-09T21-39-49_3360426.json",
+      "initial_units": 200,
+      "min_units": 151,
+      "peak_units": 180,
+      "peak_bullets": 66,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 3.51,
+          "mean_ms": 0.311683333333333,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 1.899,
+          "p99_ms": 2.61,
+          "samples": 300,
+          "total_ms": 93.505
+        },
+        "ai_director_execution": {
+          "max_ms": 4.275,
+          "mean_ms": 1.07027242524917,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.934,
+          "p95_ms": 1.865,
+          "p99_ms": 3.744,
+          "samples": 301,
+          "total_ms": 322.152
+        },
+        "ai_director_spacing": {
+          "max_ms": 0.521,
+          "mean_ms": 0.0657266666666667,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.005,
+          "p95_ms": 0.235,
+          "p99_ms": 0.284,
+          "samples": 300,
+          "total_ms": 19.718
+        },
+        "battle_ai_total": {
+          "max_ms": 13.575,
+          "mean_ms": 5.01956,
+          "over_8_33_ms": 12,
+          "p50_ms": 4.479,
+          "p95_ms": 7.723,
+          "p99_ms": 10.051,
+          "samples": 300,
+          "total_ms": 1505.868
+        },
+        "physics_total": {
+          "max_ms": 14.161,
+          "mean_ms": 5.56484666666667,
+          "over_8_33_ms": 17,
+          "p50_ms": 5.045,
+          "p95_ms": 8.52,
+          "p99_ms": 10.692,
+          "samples": 300,
+          "total_ms": 1669.454
+        }
+      },
+      "execution_stats": {
+        "enabled": true,
+        "fire_skips": 23966,
+        "flow_fallbacks": 7086,
+        "flow_hits": 5443,
+        "flow_queries": 6322,
+        "moved_units": 53786,
+        "movement_batches": 425,
+        "spacing_batches": 136
+      }
+    },
+    {
+      "run": "duel-0-director_campaign",
+      "file": "battle_200_campaign_duel_director_campaign_uncapped_headless_2026-12-09T21-39-59_3384243.json",
+      "initial_units": 200,
+      "min_units": 173,
+      "peak_units": 200,
+      "peak_bullets": 845,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 2.715,
+          "mean_ms": 0.249169435215947,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 1.629,
+          "p99_ms": 2.125,
+          "samples": 301,
+          "total_ms": 75.0
+        },
+        "battle_ai_total": {
+          "max_ms": 23.753,
+          "mean_ms": 7.63411295681063,
+          "over_8_33_ms": 79,
+          "p50_ms": 7.107,
+          "p95_ms": 11.522,
+          "p99_ms": 14.712,
+          "samples": 301,
+          "total_ms": 2297.868
+        },
+        "physics_total": {
+          "max_ms": 26.244,
+          "mean_ms": 8.8356,
+          "over_8_33_ms": 142,
+          "p50_ms": 8.196,
+          "p95_ms": 13.449,
+          "p99_ms": 16.687,
+          "samples": 300,
+          "total_ms": 2650.68
+        }
+      },
+      "execution_stats": {
+        "enabled": false,
+        "fire_skips": 0,
+        "flow_fallbacks": 0,
+        "flow_hits": 0,
+        "flow_queries": 0,
+        "moved_units": 0,
+        "movement_batches": 0,
+        "spacing_batches": 0
+      }
+    },
+    {
+      "run": "duel-0-director_execution",
+      "file": "battle_200_campaign_duel_director_execution_uncapped_headless_2026-12-09T21-40-11_4542103.json",
+      "initial_units": 200,
+      "min_units": 112,
+      "peak_units": 200,
+      "peak_bullets": 185,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 3.853,
+          "mean_ms": 0.3432,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 2.207,
+          "p99_ms": 2.977,
+          "samples": 300,
+          "total_ms": 102.96
+        },
+        "ai_director_execution": {
+          "max_ms": 4.547,
+          "mean_ms": 1.10066112956811,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.892,
+          "p95_ms": 2.509,
+          "p99_ms": 4.169,
+          "samples": 301,
+          "total_ms": 331.299
+        },
+        "ai_director_spacing": {
+          "max_ms": 0.424,
+          "mean_ms": 0.06896,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.005,
+          "p95_ms": 0.235,
+          "p99_ms": 0.315,
+          "samples": 300,
+          "total_ms": 20.688
+        },
+        "battle_ai_total": {
+          "max_ms": 18.25,
+          "mean_ms": 6.01696,
+          "over_8_33_ms": 31,
+          "p50_ms": 5.579,
+          "p95_ms": 9.727,
+          "p99_ms": 13.487,
+          "samples": 300,
+          "total_ms": 1805.088
+        },
+        "physics_total": {
+          "max_ms": 20.09,
+          "mean_ms": 7.05926,
+          "over_8_33_ms": 50,
+          "p50_ms": 6.658,
+          "p95_ms": 11.241,
+          "p99_ms": 16.049,
+          "samples": 300,
+          "total_ms": 2117.778
+        }
+      },
+      "execution_stats": {
+        "enabled": true,
+        "fire_skips": 20889,
+        "flow_fallbacks": 10154,
+        "flow_hits": 5397,
+        "flow_queries": 6787,
+        "moved_units": 52567,
+        "movement_batches": 426,
+        "spacing_batches": 136
+      }
+    },
+    {
+      "run": "duel-1-director_campaign",
+      "file": "battle_200_campaign_duel_director_campaign_uncapped_headless_2026-12-09T21-40-34_4116145.json",
+      "initial_units": 200,
+      "min_units": 189,
+      "peak_units": 200,
+      "peak_bullets": 179,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 2.399,
+          "mean_ms": 0.282735099337748,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 1.903,
+          "p99_ms": 2.204,
+          "samples": 302,
+          "total_ms": 85.386
+        },
+        "battle_ai_total": {
+          "max_ms": 12.641,
+          "mean_ms": 8.40317549668874,
+          "over_8_33_ms": 146,
+          "p50_ms": 8.292,
+          "p95_ms": 10.682,
+          "p99_ms": 11.661,
+          "samples": 302,
+          "total_ms": 2537.759
+        },
+        "physics_total": {
+          "max_ms": 14.116,
+          "mean_ms": 9.57682781456954,
+          "over_8_33_ms": 248,
+          "p50_ms": 9.388,
+          "p95_ms": 12.119,
+          "p99_ms": 13.473,
+          "samples": 302,
+          "total_ms": 2892.202
+        }
+      },
+      "execution_stats": {
+        "enabled": false,
+        "fire_skips": 0,
+        "flow_fallbacks": 0,
+        "flow_hits": 0,
+        "flow_queries": 0,
+        "moved_units": 0,
+        "movement_batches": 0,
+        "spacing_batches": 0
+      }
+    },
+    {
+      "run": "duel-1-director_execution",
+      "file": "battle_200_campaign_duel_director_execution_uncapped_headless_2026-12-09T21-40-22_3786524.json",
+      "initial_units": 200,
+      "min_units": 190,
+      "peak_units": 200,
+      "peak_bullets": 545,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 3.731,
+          "mean_ms": 0.40085,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 2.687,
+          "p99_ms": 3.046,
+          "samples": 300,
+          "total_ms": 120.255
+        },
+        "ai_director_execution": {
+          "max_ms": 3.147,
+          "mean_ms": 1.38481,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.326,
+          "p95_ms": 2.136,
+          "p99_ms": 2.679,
+          "samples": 300,
+          "total_ms": 415.443
+        },
+        "ai_director_spacing": {
+          "max_ms": 0.388,
+          "mean_ms": 0.0839366666666667,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.006,
+          "p95_ms": 0.305,
+          "p99_ms": 0.36,
+          "samples": 300,
+          "total_ms": 25.181
+        },
+        "battle_ai_total": {
+          "max_ms": 11.832,
+          "mean_ms": 7.17598,
+          "over_8_33_ms": 65,
+          "p50_ms": 6.938,
+          "p95_ms": 9.584,
+          "p99_ms": 10.943,
+          "samples": 300,
+          "total_ms": 2152.794
+        },
+        "physics_total": {
+          "max_ms": 13.001,
+          "mean_ms": 8.35612333333334,
+          "over_8_33_ms": 126,
+          "p50_ms": 8.06,
+          "p95_ms": 11.008,
+          "p99_ms": 12.352,
+          "samples": 300,
+          "total_ms": 2506.837
+        }
+      },
+      "execution_stats": {
+        "enabled": true,
+        "fire_skips": 27565,
+        "flow_fallbacks": 12050,
+        "flow_hits": 6883,
+        "flow_queries": 8300,
+        "moved_units": 66667,
+        "movement_batches": 428,
+        "spacing_batches": 137
+      }
+    },
+    {
+      "run": "duel-2-director_campaign",
+      "file": "battle_200_campaign_duel_director_campaign_uncapped_headless_2026-12-09T21-40-45_4113128.json",
+      "initial_units": 200,
+      "min_units": 181,
+      "peak_units": 200,
+      "peak_bullets": 250,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 3.606,
+          "mean_ms": 0.299286666666667,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 1.855,
+          "p99_ms": 2.802,
+          "samples": 300,
+          "total_ms": 89.786
+        },
+        "battle_ai_total": {
+          "max_ms": 15.627,
+          "mean_ms": 8.19350333333334,
+          "over_8_33_ms": 118,
+          "p50_ms": 7.909,
+          "p95_ms": 11.126,
+          "p99_ms": 13.462,
+          "samples": 300,
+          "total_ms": 2458.051
+        },
+        "physics_total": {
+          "max_ms": 16.862,
+          "mean_ms": 9.46809,
+          "over_8_33_ms": 211,
+          "p50_ms": 9.124,
+          "p95_ms": 12.691,
+          "p99_ms": 15.094,
+          "samples": 300,
+          "total_ms": 2840.427
+        }
+      },
+      "execution_stats": {
+        "enabled": false,
+        "fire_skips": 0,
+        "flow_fallbacks": 0,
+        "flow_hits": 0,
+        "flow_queries": 0,
+        "moved_units": 0,
+        "movement_batches": 0,
+        "spacing_batches": 0
+      }
+    },
+    {
+      "run": "duel-2-director_execution",
+      "file": "battle_200_campaign_duel_director_execution_uncapped_headless_2026-12-09T21-40-57_4371874.json",
+      "initial_units": 200,
+      "min_units": 171,
+      "peak_units": 200,
+      "peak_bullets": 847,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 4.329,
+          "mean_ms": 0.421795986622074,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 2.913,
+          "p99_ms": 3.664,
+          "samples": 299,
+          "total_ms": 126.117
+        },
+        "ai_director_execution": {
+          "max_ms": 4.423,
+          "mean_ms": 1.56262333333333,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.359,
+          "p95_ms": 2.714,
+          "p99_ms": 3.76,
+          "samples": 300,
+          "total_ms": 468.787
+        },
+        "ai_director_spacing": {
+          "max_ms": 0.52,
+          "mean_ms": 0.0931933333333333,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.006,
+          "p95_ms": 0.338,
+          "p99_ms": 0.446,
+          "samples": 300,
+          "total_ms": 27.958
+        },
+        "battle_ai_total": {
+          "max_ms": 15.495,
+          "mean_ms": 8.00629096989967,
+          "over_8_33_ms": 100,
+          "p50_ms": 7.683,
+          "p95_ms": 11.37,
+          "p99_ms": 12.933,
+          "samples": 299,
+          "total_ms": 2393.881
+        },
+        "physics_total": {
+          "max_ms": 18.387,
+          "mean_ms": 9.36586622073579,
+          "over_8_33_ms": 211,
+          "p50_ms": 8.958,
+          "p95_ms": 12.964,
+          "p99_ms": 14.546,
+          "samples": 299,
+          "total_ms": 2800.394
+        }
+      },
+      "execution_stats": {
+        "enabled": true,
+        "fire_skips": 27162,
+        "flow_fallbacks": 12681,
+        "flow_hits": 6980,
+        "flow_queries": 8397,
+        "moved_units": 64335,
+        "movement_batches": 426,
+        "spacing_batches": 136
+      }
+    }
+  ],
+  "scale_runs": [
+    {
+      "run": "1000-director_campaign",
+      "file": "battle_1000_campaign_courtyard_director_campaign_uncapped_headless_2026-12-09T21-44-33_3961626.json",
+      "initial_units": 1000,
+      "min_units": 926,
+      "peak_units": 996,
+      "peak_bullets": 200,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 11.725,
+          "mean_ms": 1.32889108910891,
+          "over_8_33_ms": 14,
+          "p50_ms": 0.003,
+          "p95_ms": 8.858,
+          "p99_ms": 9.389,
+          "samples": 101,
+          "total_ms": 134.218
+        },
+        "battle_ai_total": {
+          "max_ms": 59.365,
+          "mean_ms": 45.6548712871287,
+          "over_8_33_ms": 101,
+          "p50_ms": 44.453,
+          "p95_ms": 56.004,
+          "p99_ms": 58.823,
+          "samples": 101,
+          "total_ms": 4611.142
+        },
+        "physics_total": {
+          "max_ms": 61.71,
+          "mean_ms": 47.8683366336634,
+          "over_8_33_ms": 101,
+          "p50_ms": 46.527,
+          "p95_ms": 58.352,
+          "p99_ms": 60.877,
+          "samples": 101,
+          "total_ms": 4834.702
+        }
+      },
+      "execution_stats": {
+        "enabled": false,
+        "fire_skips": 0,
+        "flow_fallbacks": 0,
+        "flow_hits": 0,
+        "flow_queries": 0,
+        "moved_units": 0,
+        "movement_batches": 0,
+        "spacing_batches": 0
+      }
+    },
+    {
+      "run": "1000-director_execution",
+      "file": "battle_1000_campaign_courtyard_director_execution_uncapped_headless_2026-12-09T21-44-45_4369811.json",
+      "initial_units": 1000,
+      "min_units": 901,
+      "peak_units": 990,
+      "peak_bullets": 173,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 12.863,
+          "mean_ms": 1.6040157480315,
+          "over_8_33_ms": 18,
+          "p50_ms": 0.004,
+          "p95_ms": 11.502,
+          "p99_ms": 12.216,
+          "samples": 127,
+          "total_ms": 203.71
+        },
+        "ai_director_execution": {
+          "max_ms": 10.993,
+          "mean_ms": 7.67627559055118,
+          "over_8_33_ms": 32,
+          "p50_ms": 7.59,
+          "p95_ms": 9.964,
+          "p99_ms": 10.986,
+          "samples": 127,
+          "total_ms": 974.887
+        },
+        "ai_director_spacing": {
+          "max_ms": 2.073,
+          "mean_ms": 0.416622047244095,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.006,
+          "p95_ms": 1.557,
+          "p99_ms": 1.9,
+          "samples": 127,
+          "total_ms": 52.911
+        },
+        "battle_ai_total": {
+          "max_ms": 49.037,
+          "mean_ms": 36.1011496062992,
+          "over_8_33_ms": 127,
+          "p50_ms": 34.551,
+          "p95_ms": 47.011,
+          "p99_ms": 48.514,
+          "samples": 127,
+          "total_ms": 4584.846
+        },
+        "physics_total": {
+          "max_ms": 51.032,
+          "mean_ms": 38.1589763779528,
+          "over_8_33_ms": 127,
+          "p50_ms": 36.763,
+          "p95_ms": 49.051,
+          "p99_ms": 50.552,
+          "samples": 127,
+          "total_ms": 4846.19
+        }
+      },
+      "execution_stats": {
+        "enabled": true,
+        "fire_skips": 41980,
+        "flow_fallbacks": 42370,
+        "flow_hits": 9731,
+        "flow_queries": 15304,
+        "moved_units": 124253,
+        "movement_batches": 168,
+        "spacing_batches": 50
+      }
+    },
+    {
+      "run": "200-director_campaign",
+      "file": "battle_200_campaign_courtyard_director_campaign_uncapped_headless_2026-12-09T21-43-49_3847718.json",
+      "initial_units": 200,
+      "min_units": 148,
+      "peak_units": 181,
+      "peak_bullets": 65,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 2.587,
+          "mean_ms": 0.25716,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 1.651,
+          "p99_ms": 1.974,
+          "samples": 300,
+          "total_ms": 77.148
+        },
+        "battle_ai_total": {
+          "max_ms": 21.746,
+          "mean_ms": 6.65619,
+          "over_8_33_ms": 22,
+          "p50_ms": 6.311,
+          "p95_ms": 8.781,
+          "p99_ms": 11.699,
+          "samples": 300,
+          "total_ms": 1996.857
+        },
+        "physics_total": {
+          "max_ms": 25.036,
+          "mean_ms": 7.33533666666667,
+          "over_8_33_ms": 47,
+          "p50_ms": 6.954,
+          "p95_ms": 9.471,
+          "p99_ms": 12.483,
+          "samples": 300,
+          "total_ms": 2200.601
+        }
+      },
+      "execution_stats": {
+        "enabled": false,
+        "fire_skips": 0,
+        "flow_fallbacks": 0,
+        "flow_hits": 0,
+        "flow_queries": 0,
+        "moved_units": 0,
+        "movement_batches": 0,
+        "spacing_batches": 0
+      }
+    },
+    {
+      "run": "200-director_execution",
+      "file": "battle_200_campaign_courtyard_director_execution_uncapped_headless_2026-12-09T21-44-00_3803288.json",
+      "initial_units": 200,
+      "min_units": 151,
+      "peak_units": 179,
+      "peak_bullets": 66,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 3.77,
+          "mean_ms": 0.338826666666667,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 2.177,
+          "p99_ms": 2.615,
+          "samples": 300,
+          "total_ms": 101.648
+        },
+        "ai_director_execution": {
+          "max_ms": 3.174,
+          "mean_ms": 1.28374750830565,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.182,
+          "p95_ms": 2.091,
+          "p99_ms": 2.587,
+          "samples": 301,
+          "total_ms": 386.408
+        },
+        "ai_director_spacing": {
+          "max_ms": 0.401,
+          "mean_ms": 0.0750533333333333,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.005,
+          "p95_ms": 0.263,
+          "p99_ms": 0.326,
+          "samples": 300,
+          "total_ms": 22.516
+        },
+        "battle_ai_total": {
+          "max_ms": 10.493,
+          "mean_ms": 5.80909333333333,
+          "over_8_33_ms": 9,
+          "p50_ms": 5.588,
+          "p95_ms": 7.943,
+          "p99_ms": 8.885,
+          "samples": 300,
+          "total_ms": 1742.728
+        },
+        "physics_total": {
+          "max_ms": 11.294,
+          "mean_ms": 6.46442333333333,
+          "over_8_33_ms": 18,
+          "p50_ms": 6.26,
+          "p95_ms": 8.581,
+          "p99_ms": 9.506,
+          "samples": 300,
+          "total_ms": 1939.327
+        }
+      },
+      "execution_stats": {
+        "enabled": true,
+        "fire_skips": 24078,
+        "flow_fallbacks": 7131,
+        "flow_hits": 5443,
+        "flow_queries": 6322,
+        "moved_units": 54119,
+        "movement_batches": 428,
+        "spacing_batches": 137
+      }
+    },
+    {
+      "run": "2000-director_campaign",
+      "file": "battle_2000_campaign_courtyard_director_campaign_uncapped_headless_2026-12-09T21-44-56_3969289.json",
+      "initial_units": 2000,
+      "min_units": 1958,
+      "peak_units": 2000,
+      "peak_bullets": 379,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 23.544,
+          "mean_ms": 3.2645,
+          "over_8_33_ms": 8,
+          "p50_ms": 0.004,
+          "p95_ms": 19.905,
+          "p99_ms": 23.544,
+          "samples": 48,
+          "total_ms": 156.696
+        },
+        "battle_ai_total": {
+          "max_ms": 146.611,
+          "mean_ms": 112.1459375,
+          "over_8_33_ms": 48,
+          "p50_ms": 110.741,
+          "p95_ms": 136.288,
+          "p99_ms": 146.611,
+          "samples": 48,
+          "total_ms": 5383.005
+        },
+        "physics_total": {
+          "max_ms": 151.32,
+          "mean_ms": 116.3701875,
+          "over_8_33_ms": 48,
+          "p50_ms": 115.305,
+          "p95_ms": 139.937,
+          "p99_ms": 151.32,
+          "samples": 48,
+          "total_ms": 5585.769
+        }
+      },
+      "execution_stats": {
+        "enabled": false,
+        "fire_skips": 0,
+        "flow_fallbacks": 0,
+        "flow_hits": 0,
+        "flow_queries": 0,
+        "moved_units": 0,
+        "movement_batches": 0,
+        "spacing_batches": 0
+      }
+    },
+    {
+      "run": "2000-director_execution",
+      "file": "battle_2000_campaign_courtyard_director_execution_uncapped_headless_2026-12-09T21-45-09_4166278.json",
+      "initial_units": 2000,
+      "min_units": 1926,
+      "peak_units": 2000,
+      "peak_bullets": 378,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 24.499,
+          "mean_ms": 3.8445,
+          "over_8_33_ms": 10,
+          "p50_ms": 0.004,
+          "p95_ms": 23.397,
+          "p99_ms": 24.499,
+          "samples": 60,
+          "total_ms": 230.67
+        },
+        "ai_director_execution": {
+          "max_ms": 30.641,
+          "mean_ms": 19.92015,
+          "over_8_33_ms": 60,
+          "p50_ms": 18.431,
+          "p95_ms": 25.483,
+          "p99_ms": 30.641,
+          "samples": 60,
+          "total_ms": 1195.209
+        },
+        "ai_director_spacing": {
+          "max_ms": 3.887,
+          "mean_ms": 0.99905,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.006,
+          "p95_ms": 3.503,
+          "p99_ms": 3.887,
+          "samples": 60,
+          "total_ms": 59.943
+        },
+        "battle_ai_total": {
+          "max_ms": 102.994,
+          "mean_ms": 80.6608474576271,
+          "over_8_33_ms": 59,
+          "p50_ms": 78.701,
+          "p95_ms": 97.905,
+          "p99_ms": 102.994,
+          "samples": 59,
+          "total_ms": 4758.99
+        },
+        "physics_total": {
+          "max_ms": 107.152,
+          "mean_ms": 84.6316440677966,
+          "over_8_33_ms": 59,
+          "p50_ms": 82.603,
+          "p95_ms": 102.623,
+          "p99_ms": 107.152,
+          "samples": 59,
+          "total_ms": 4993.267
+        }
+      },
+      "execution_stats": {
+        "enabled": true,
+        "fire_skips": 28359,
+        "flow_fallbacks": 50660,
+        "flow_hits": 10478,
+        "flow_queries": 17171,
+        "moved_units": 124941,
+        "movement_batches": 80,
+        "spacing_batches": 24
+      }
+    },
+    {
+      "run": "500-director_campaign",
+      "file": "battle_500_campaign_courtyard_director_campaign_uncapped_headless_2026-12-09T21-44-11_3897770.json",
+      "initial_units": 500,
+      "min_units": 423,
+      "peak_units": 473,
+      "peak_bullets": 106,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 6.323,
+          "mean_ms": 0.662544186046512,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 4.655,
+          "p99_ms": 5.12,
+          "samples": 215,
+          "total_ms": 142.447
+        },
+        "battle_ai_total": {
+          "max_ms": 56.016,
+          "mean_ms": 20.8786279069767,
+          "over_8_33_ms": 215,
+          "p50_ms": 19.737,
+          "p95_ms": 27.026,
+          "p99_ms": 31.315,
+          "samples": 215,
+          "total_ms": 4488.905
+        },
+        "physics_total": {
+          "max_ms": 60.175,
+          "mean_ms": 22.1527720930233,
+          "over_8_33_ms": 215,
+          "p50_ms": 21.071,
+          "p95_ms": 28.176,
+          "p99_ms": 32.788,
+          "samples": 215,
+          "total_ms": 4762.846
+        }
+      },
+      "execution_stats": {
+        "enabled": false,
+        "fire_skips": 0,
+        "flow_fallbacks": 0,
+        "flow_hits": 0,
+        "flow_queries": 0,
+        "moved_units": 0,
+        "movement_batches": 0,
+        "spacing_batches": 0
+      }
+    },
+    {
+      "run": "500-director_execution",
+      "file": "battle_500_campaign_courtyard_director_execution_uncapped_headless_2026-12-09T21-44-22_3915251.json",
+      "initial_units": 500,
+      "min_units": 398,
+      "peak_units": 470,
+      "peak_bullets": 109,
+      "metrics": {
+        "ai_central_director": {
+          "max_ms": 6.603,
+          "mean_ms": 0.806465909090909,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.003,
+          "p95_ms": 5.26,
+          "p99_ms": 5.892,
+          "samples": 264,
+          "total_ms": 212.907
+        },
+        "ai_director_execution": {
+          "max_ms": 7.302,
+          "mean_ms": 3.50568560606061,
+          "over_8_33_ms": 0,
+          "p50_ms": 3.289,
+          "p95_ms": 5.262,
+          "p99_ms": 6.609,
+          "samples": 264,
+          "total_ms": 925.501
+        },
+        "ai_director_spacing": {
+          "max_ms": 1.048,
+          "mean_ms": 0.195397727272727,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.005,
+          "p95_ms": 0.689,
+          "p99_ms": 0.844,
+          "samples": 264,
+          "total_ms": 51.585
+        },
+        "battle_ai_total": {
+          "max_ms": 26.205,
+          "mean_ms": 16.7949583333333,
+          "over_8_33_ms": 264,
+          "p50_ms": 16.066,
+          "p95_ms": 21.97,
+          "p99_ms": 24.814,
+          "samples": 264,
+          "total_ms": 4433.869
+        },
+        "physics_total": {
+          "max_ms": 27.765,
+          "mean_ms": 17.9153295454545,
+          "over_8_33_ms": 264,
+          "p50_ms": 17.241,
+          "p95_ms": 22.998,
+          "p99_ms": 25.79,
+          "samples": 264,
+          "total_ms": 4729.647
+        }
+      },
+      "execution_stats": {
+        "enabled": true,
+        "fire_skips": 47724,
+        "flow_fallbacks": 39339,
+        "flow_hits": 9720,
+        "flow_queries": 15330,
+        "moved_units": 122240,
+        "movement_batches": 360,
+        "spacing_batches": 114
+      }
+    }
+  ],
+  "participation": {
+    "previous": {
+      "melee_participants": 12,
+      "ranged_participants": 6,
+      "swings": 47,
+      "shots": 24,
+      "melee_damage": 46
+    },
+    "new": {
+      "melee_participants": 12,
+      "ranged_participants": 6,
+      "swings": 47,
+      "shots": 24,
+      "melee_damage": 46
+    }
+  },
+  "regression": {
+    "campaign_director_test": 397,
+    "ai_role_optimization_test": 49,
+    "campaign_fast_paths_test": 5912,
+    "loot_carrier_test": 28,
+    "stage_exit_zone_test": "pass",
+    "player_dash_direction_test": 67,
+    "knight_mobility_test": "pass",
+    "crowd_melee_combat_test": 31
+  }
+}

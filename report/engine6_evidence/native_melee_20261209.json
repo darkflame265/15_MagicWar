@@ -1,0 +1,971 @@
+{
+  "baseline_commit": "7c85e88",
+  "scope": "Final code 3 alternating 5s measured headless runs per mode and real map, controlled 200-unit replacement rosters, no player input. Only weak skeletons moved to native state/phase. Simultaneous action changes event ordering. No rendered FPS or full combat parity claim.",
+  "summary": {
+    "courtyard": {
+      "battle_ai_total": {
+        "previous_ms": 6.091594772978957,
+        "native_ms": 6.081920638612034,
+        "change_pct": -0.1588111935783343,
+        "previous_p95_ms": 8.769,
+        "native_p95_ms": 8.448333333333334
+      },
+      "physics_total": {
+        "previous_ms": 6.758961199704687,
+        "native_ms": 6.753210018456993,
+        "change_pct": -0.08508972130132353,
+        "previous_p95_ms": 9.476,
+        "native_p95_ms": 9.211666666666668
+      },
+      "min_units_previous": [
+        151,
+        151,
+        151
+      ],
+      "min_units_native": [
+        150,
+        150,
+        150
+      ],
+      "native_phase_mean_ms": 0.16459382059800634,
+      "native_total_units": 18924,
+      "native_brain_uploads": 192,
+      "native_fallbacks": 0
+    },
+    "duel": {
+      "battle_ai_total": {
+        "previous_ms": 7.4855669139904,
+        "native_ms": 7.867875204872647,
+        "change_pct": 5.107272371952454,
+        "previous_p95_ms": 10.184666666666667,
+        "native_p95_ms": 10.562666666666667
+      },
+      "physics_total": {
+        "previous_ms": 8.702752831303071,
+        "native_ms": 9.047476666666666,
+        "change_pct": 3.9610895775834543,
+        "previous_p95_ms": 11.516666666666667,
+        "native_p95_ms": 11.82
+      },
+      "min_units_previous": [
+        190,
+        161,
+        190
+      ],
+      "min_units_native": [
+        171,
+        190,
+        190
+      ],
+      "native_phase_mean_ms": 0.7646871834625323,
+      "native_total_units": 39689,
+      "native_brain_uploads": 516,
+      "native_fallbacks": 5014
+    }
+  },
+  "runs": [
+    {
+      "run": "courtyard-0-director_execution",
+      "file": "battle_200_campaign_courtyard_director_execution_uncapped_headless_2026-12-09T22-27-21_3867270.json",
+      "initial_units": 200,
+      "min_units": 151,
+      "peak_bullets": 66,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 3.459,
+          "mean_ms": 1.37789036544851,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.305,
+          "p95_ms": 2.128,
+          "p99_ms": 2.91,
+          "samples": 301,
+          "total_ms": 414.745
+        },
+        "ai_role_cleric": {
+          "max_ms": 1.48,
+          "mean_ms": 0.117844328429046,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.1,
+          "p95_ms": 0.232,
+          "p99_ms": 0.347,
+          "samples": 4214,
+          "total_ms": 496.596000000001
+        },
+        "ai_role_skeleton": {
+          "max_ms": 0.277,
+          "mean_ms": 0.0576506469500925,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.055,
+          "p95_ms": 0.131,
+          "p99_ms": 0.202,
+          "samples": 1082,
+          "total_ms": 62.3780000000001
+        },
+        "battle_ai_total": {
+          "max_ms": 20.13,
+          "mean_ms": 6.43012956810631,
+          "over_8_33_ms": 24,
+          "p50_ms": 6.112,
+          "p95_ms": 9.06,
+          "p99_ms": 12.319,
+          "samples": 301,
+          "total_ms": 1935.469
+        },
+        "physics_total": {
+          "max_ms": 21.127,
+          "mean_ms": 7.14653820598007,
+          "over_8_33_ms": 49,
+          "p50_ms": 6.791,
+          "p95_ms": 9.97,
+          "p99_ms": 13.508,
+          "samples": 301,
+          "total_ms": 2151.108
+        }
+      },
+      "native_melee": {
+        "applied_moves": 0,
+        "applied_strikes": 0,
+        "enabled": false,
+        "fallbacks": 0
+      }
+    },
+    {
+      "run": "courtyard-0-director_native_melee",
+      "file": "battle_200_campaign_courtyard_director_native_melee_uncapped_headless_2026-12-09T22-27-33_4024501.json",
+      "initial_units": 200,
+      "min_units": 150,
+      "peak_bullets": 65,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 4.3,
+          "mean_ms": 1.38718272425249,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.261,
+          "p95_ms": 2.48,
+          "p99_ms": 3.132,
+          "samples": 301,
+          "total_ms": 417.542
+        },
+        "ai_director_native_melee": {
+          "max_ms": 0.954,
+          "mean_ms": 0.164272425249169,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.022,
+          "p95_ms": 0.577,
+          "p99_ms": 0.837,
+          "samples": 301,
+          "total_ms": 49.446
+        },
+        "ai_role_cleric": {
+          "max_ms": 3.135,
+          "mean_ms": 0.123682961556716,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.107,
+          "p95_ms": 0.235,
+          "p99_ms": 0.343,
+          "samples": 4214,
+          "total_ms": 521.2
+        },
+        "ai_role_skeleton": {
+          "max_ms": 0.118,
+          "mean_ms": 0.0103488045007032,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.009,
+          "p95_ms": 0.021,
+          "p99_ms": 0.033,
+          "samples": 711,
+          "total_ms": 7.35799999999998
+        },
+        "battle_ai_total": {
+          "max_ms": 14.616,
+          "mean_ms": 6.40172757475083,
+          "over_8_33_ms": 29,
+          "p50_ms": 6.021,
+          "p95_ms": 9.077,
+          "p99_ms": 10.918,
+          "samples": 301,
+          "total_ms": 1926.92
+        },
+        "physics_total": {
+          "max_ms": 21.391,
+          "mean_ms": 7.16479401993355,
+          "over_8_33_ms": 52,
+          "p50_ms": 6.703,
+          "p95_ms": 10.089,
+          "p99_ms": 15.838,
+          "samples": 301,
+          "total_ms": 2156.603
+        }
+      },
+      "native_melee": {
+        "applied_moves": 5140,
+        "applied_strikes": 26,
+        "brain_uploads": 64,
+        "enabled": true,
+        "fallbacks": 0,
+        "moves": 5140,
+        "slots": 40,
+        "stationary_actions": 1168,
+        "steps": 247,
+        "strike_events": 30,
+        "units": 6308
+      }
+    },
+    {
+      "run": "courtyard-1-director_execution",
+      "file": "battle_200_campaign_courtyard_director_execution_uncapped_headless_2026-12-09T22-27-55_3891562.json",
+      "initial_units": 200,
+      "min_units": 151,
+      "peak_bullets": 66,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 4.487,
+          "mean_ms": 1.31272,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.224,
+          "p95_ms": 2.235,
+          "p99_ms": 3.314,
+          "samples": 300,
+          "total_ms": 393.816
+        },
+        "ai_role_cleric": {
+          "max_ms": 1.849,
+          "mean_ms": 0.110895238095238,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.095,
+          "p95_ms": 0.206,
+          "p99_ms": 0.341,
+          "samples": 4200,
+          "total_ms": 465.76
+        },
+        "ai_role_skeleton": {
+          "max_ms": 5.653,
+          "mean_ms": 0.0624046511627907,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.051,
+          "p95_ms": 0.126,
+          "p99_ms": 0.262,
+          "samples": 1075,
+          "total_ms": 67.085
+        },
+        "battle_ai_total": {
+          "max_ms": 16.729,
+          "mean_ms": 6.07708,
+          "over_8_33_ms": 20,
+          "p50_ms": 5.689,
+          "p95_ms": 9.175,
+          "p99_ms": 13.749,
+          "samples": 300,
+          "total_ms": 1823.124
+        },
+        "physics_total": {
+          "max_ms": 18.7,
+          "mean_ms": 6.74596333333333,
+          "over_8_33_ms": 31,
+          "p50_ms": 6.327,
+          "p95_ms": 9.801,
+          "p99_ms": 14.769,
+          "samples": 300,
+          "total_ms": 2023.789
+        }
+      },
+      "native_melee": {
+        "applied_moves": 0,
+        "applied_strikes": 0,
+        "enabled": false,
+        "fallbacks": 0
+      }
+    },
+    {
+      "run": "courtyard-1-director_native_melee",
+      "file": "battle_200_campaign_courtyard_director_native_melee_uncapped_headless_2026-12-09T22-27-44_4048017.json",
+      "initial_units": 200,
+      "min_units": 150,
+      "peak_bullets": 65,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 3.002,
+          "mean_ms": 1.27638,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.226,
+          "p95_ms": 2.083,
+          "p99_ms": 2.363,
+          "samples": 300,
+          "total_ms": 382.914
+        },
+        "ai_director_native_melee": {
+          "max_ms": 1.545,
+          "mean_ms": 0.17022,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.019,
+          "p95_ms": 0.6,
+          "p99_ms": 0.864,
+          "samples": 300,
+          "total_ms": 51.066
+        },
+        "ai_role_cleric": {
+          "max_ms": 0.886,
+          "mean_ms": 0.116774047619048,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.102,
+          "p95_ms": 0.225,
+          "p99_ms": 0.356,
+          "samples": 4200,
+          "total_ms": 490.451000000001
+        },
+        "ai_role_skeleton": {
+          "max_ms": 0.066,
+          "mean_ms": 0.0111364275668073,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.009,
+          "p95_ms": 0.022,
+          "p99_ms": 0.054,
+          "samples": 711,
+          "total_ms": 7.91799999999998
+        },
+        "battle_ai_total": {
+          "max_ms": 11.033,
+          "mean_ms": 6.02533666666666,
+          "over_8_33_ms": 15,
+          "p50_ms": 5.814,
+          "p95_ms": 8.319,
+          "p99_ms": 10.272,
+          "samples": 300,
+          "total_ms": 1807.601
+        },
+        "physics_total": {
+          "max_ms": 11.706,
+          "mean_ms": 6.66064666666667,
+          "over_8_33_ms": 31,
+          "p50_ms": 6.405,
+          "p95_ms": 8.96,
+          "p99_ms": 11.026,
+          "samples": 300,
+          "total_ms": 1998.194
+        }
+      },
+      "native_melee": {
+        "applied_moves": 5140,
+        "applied_strikes": 26,
+        "brain_uploads": 64,
+        "enabled": true,
+        "fallbacks": 0,
+        "moves": 5140,
+        "slots": 40,
+        "stationary_actions": 1168,
+        "steps": 247,
+        "strike_events": 30,
+        "units": 6308
+      }
+    },
+    {
+      "run": "courtyard-2-director_execution",
+      "file": "battle_200_campaign_courtyard_director_execution_uncapped_headless_2026-12-09T22-28-06_3933613.json",
+      "initial_units": 200,
+      "min_units": 151,
+      "peak_bullets": 66,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 4.961,
+          "mean_ms": 1.25071428571429,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.166,
+          "p95_ms": 2.035,
+          "p99_ms": 2.563,
+          "samples": 301,
+          "total_ms": 376.465
+        },
+        "ai_role_cleric": {
+          "max_ms": 0.905,
+          "mean_ms": 0.107361414333175,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.092,
+          "p95_ms": 0.204,
+          "p99_ms": 0.305,
+          "samples": 4214,
+          "total_ms": 452.421
+        },
+        "ai_role_skeleton": {
+          "max_ms": 0.209,
+          "mean_ms": 0.0501345083487942,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.05,
+          "p95_ms": 0.104,
+          "p99_ms": 0.159,
+          "samples": 1078,
+          "total_ms": 54.0450000000001
+        },
+        "battle_ai_total": {
+          "max_ms": 11.042,
+          "mean_ms": 5.76757475083056,
+          "over_8_33_ms": 14,
+          "p50_ms": 5.505,
+          "p95_ms": 8.072,
+          "p99_ms": 9.287,
+          "samples": 301,
+          "total_ms": 1736.04
+        },
+        "physics_total": {
+          "max_ms": 11.779,
+          "mean_ms": 6.38438205980066,
+          "over_8_33_ms": 23,
+          "p50_ms": 6.141,
+          "p95_ms": 8.657,
+          "p99_ms": 9.915,
+          "samples": 301,
+          "total_ms": 1921.699
+        }
+      },
+      "native_melee": {
+        "applied_moves": 0,
+        "applied_strikes": 0,
+        "enabled": false,
+        "fallbacks": 0
+      }
+    },
+    {
+      "run": "courtyard-2-director_native_melee",
+      "file": "battle_200_campaign_courtyard_director_native_melee_uncapped_headless_2026-12-09T22-28-17_3823704.json",
+      "initial_units": 200,
+      "min_units": 150,
+      "peak_bullets": 65,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 2.693,
+          "mean_ms": 1.22972425249169,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.145,
+          "p95_ms": 1.976,
+          "p99_ms": 2.35,
+          "samples": 301,
+          "total_ms": 370.147
+        },
+        "ai_director_native_melee": {
+          "max_ms": 1.716,
+          "mean_ms": 0.15928903654485,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.019,
+          "p95_ms": 0.595,
+          "p99_ms": 0.759,
+          "samples": 301,
+          "total_ms": 47.946
+        },
+        "ai_role_cleric": {
+          "max_ms": 0.754,
+          "mean_ms": 0.112806834361652,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.099,
+          "p95_ms": 0.213,
+          "p99_ms": 0.314,
+          "samples": 4214,
+          "total_ms": 475.368
+        },
+        "ai_role_skeleton": {
+          "max_ms": 0.083,
+          "mean_ms": 0.00997468354430377,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.008,
+          "p95_ms": 0.019,
+          "p99_ms": 0.037,
+          "samples": 711,
+          "total_ms": 7.09199999999998
+        },
+        "battle_ai_total": {
+          "max_ms": 10.527,
+          "mean_ms": 5.81869767441861,
+          "over_8_33_ms": 7,
+          "p50_ms": 5.634,
+          "p95_ms": 7.949,
+          "p99_ms": 9.293,
+          "samples": 301,
+          "total_ms": 1751.428
+        },
+        "physics_total": {
+          "max_ms": 11.041,
+          "mean_ms": 6.43418936877076,
+          "over_8_33_ms": 19,
+          "p50_ms": 6.265,
+          "p95_ms": 8.586,
+          "p99_ms": 10.213,
+          "samples": 301,
+          "total_ms": 1936.691
+        }
+      },
+      "native_melee": {
+        "applied_moves": 5140,
+        "applied_strikes": 26,
+        "brain_uploads": 64,
+        "enabled": true,
+        "fallbacks": 0,
+        "moves": 5140,
+        "slots": 40,
+        "stationary_actions": 1168,
+        "steps": 247,
+        "strike_events": 30,
+        "units": 6308
+      }
+    },
+    {
+      "run": "duel-0-director_execution",
+      "file": "battle_200_campaign_duel_director_execution_uncapped_headless_2026-12-09T22-28-28_4069861.json",
+      "initial_units": 200,
+      "min_units": 190,
+      "peak_bullets": 179,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 3.318,
+          "mean_ms": 1.42997342192691,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.33,
+          "p95_ms": 2.368,
+          "p99_ms": 2.943,
+          "samples": 301,
+          "total_ms": 430.422
+        },
+        "ai_role_cleric": {
+          "max_ms": 1.542,
+          "mean_ms": 0.138595870906502,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.103,
+          "p95_ms": 0.316,
+          "p99_ms": 0.656,
+          "samples": 4214,
+          "total_ms": 584.042999999999
+        },
+        "ai_role_skeleton": {
+          "max_ms": 0.797,
+          "mean_ms": 0.0892667253521124,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.07,
+          "p95_ms": 0.162,
+          "p99_ms": 0.288,
+          "samples": 2272,
+          "total_ms": 202.813999999999
+        },
+        "battle_ai_total": {
+          "max_ms": 12.29,
+          "mean_ms": 7.35541666666666,
+          "over_8_33_ms": 61,
+          "p50_ms": 7.188,
+          "p95_ms": 9.794,
+          "p99_ms": 11.95,
+          "samples": 300,
+          "total_ms": 2206.625
+        },
+        "physics_total": {
+          "max_ms": 13.767,
+          "mean_ms": 8.49960666666667,
+          "over_8_33_ms": 144,
+          "p50_ms": 8.268,
+          "p95_ms": 11.151,
+          "p99_ms": 13.443,
+          "samples": 300,
+          "total_ms": 2549.882
+        }
+      },
+      "native_melee": {
+        "applied_moves": 0,
+        "applied_strikes": 0,
+        "enabled": false,
+        "fallbacks": 0
+      }
+    },
+    {
+      "run": "duel-0-director_native_melee",
+      "file": "battle_200_campaign_duel_director_native_melee_uncapped_headless_2026-12-09T22-28-40_3950385.json",
+      "initial_units": 200,
+      "min_units": 171,
+      "peak_bullets": 847,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 3.74,
+          "mean_ms": 1.22373666666667,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.086,
+          "p95_ms": 2.26,
+          "p99_ms": 2.885,
+          "samples": 300,
+          "total_ms": 367.121
+        },
+        "ai_director_native_melee": {
+          "max_ms": 1.642,
+          "mean_ms": 0.719996666666667,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.688,
+          "p95_ms": 1.172,
+          "p99_ms": 1.426,
+          "samples": 300,
+          "total_ms": 215.999
+        },
+        "ai_role_cleric": {
+          "max_ms": 6.408,
+          "mean_ms": 0.145223095238095,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.111,
+          "p95_ms": 0.327,
+          "p99_ms": 0.668,
+          "samples": 4200,
+          "total_ms": 609.936999999998
+        },
+        "ai_role_skeleton": {
+          "max_ms": 0.368,
+          "mean_ms": 0.00734252539912916,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.005,
+          "p95_ms": 0.019,
+          "p99_ms": 0.035,
+          "samples": 2067,
+          "total_ms": 15.177
+        },
+        "battle_ai_total": {
+          "max_ms": 19.227,
+          "mean_ms": 7.40668666666667,
+          "over_8_33_ms": 66,
+          "p50_ms": 7.039,
+          "p95_ms": 9.947,
+          "p99_ms": 14.204,
+          "samples": 300,
+          "total_ms": 2222.006
+        },
+        "physics_total": {
+          "max_ms": 20.762,
+          "mean_ms": 8.61018,
+          "over_8_33_ms": 149,
+          "p50_ms": 8.331,
+          "p95_ms": 11.29,
+          "p99_ms": 16.095,
+          "samples": 300,
+          "total_ms": 2583.054
+        }
+      },
+      "native_melee": {
+        "applied_moves": 13522,
+        "applied_strikes": 0,
+        "brain_uploads": 48,
+        "enabled": true,
+        "fallbacks": 0,
+        "moves": 13522,
+        "slots": 40,
+        "stationary_actions": 19,
+        "steps": 428,
+        "strike_events": 0,
+        "units": 13541
+      }
+    },
+    {
+      "run": "duel-1-director_execution",
+      "file": "battle_200_campaign_duel_director_execution_uncapped_headless_2026-12-09T22-29-02_4051033.json",
+      "initial_units": 200,
+      "min_units": 161,
+      "peak_bullets": 606,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 2.606,
+          "mean_ms": 1.31816943521595,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.239,
+          "p95_ms": 2.167,
+          "p99_ms": 2.491,
+          "samples": 301,
+          "total_ms": 396.769
+        },
+        "ai_role_cleric": {
+          "max_ms": 1.356,
+          "mean_ms": 0.141835548172757,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.105,
+          "p95_ms": 0.326,
+          "p99_ms": 0.682,
+          "samples": 4214,
+          "total_ms": 597.694999999999
+        },
+        "ai_role_skeleton": {
+          "max_ms": 1.005,
+          "mean_ms": 0.0735723393820499,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.062,
+          "p95_ms": 0.158,
+          "p99_ms": 0.244,
+          "samples": 2039,
+          "total_ms": 150.014
+        },
+        "battle_ai_total": {
+          "max_ms": 10.573,
+          "mean_ms": 7.01077740863787,
+          "over_8_33_ms": 47,
+          "p50_ms": 6.766,
+          "p95_ms": 9.56,
+          "p99_ms": 10.222,
+          "samples": 301,
+          "total_ms": 2110.244
+        },
+        "physics_total": {
+          "max_ms": 12.177,
+          "mean_ms": 8.23045182724253,
+          "over_8_33_ms": 119,
+          "p50_ms": 8.041,
+          "p95_ms": 10.736,
+          "p99_ms": 11.555,
+          "samples": 301,
+          "total_ms": 2477.366
+        }
+      },
+      "native_melee": {
+        "applied_moves": 0,
+        "applied_strikes": 0,
+        "enabled": false,
+        "fallbacks": 0
+      }
+    },
+    {
+      "run": "duel-1-director_native_melee",
+      "file": "battle_200_campaign_duel_director_native_melee_uncapped_headless_2026-12-09T22-28-51_4003398.json",
+      "initial_units": 200,
+      "min_units": 190,
+      "peak_bullets": 179,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 2.32,
+          "mean_ms": 1.15933554817276,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.136,
+          "p95_ms": 1.79,
+          "p99_ms": 2.247,
+          "samples": 301,
+          "total_ms": 348.96
+        },
+        "ai_director_native_melee": {
+          "max_ms": 1.85,
+          "mean_ms": 0.77853,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.728,
+          "p95_ms": 1.283,
+          "p99_ms": 1.591,
+          "samples": 300,
+          "total_ms": 233.559
+        },
+        "ai_role_cleric": {
+          "max_ms": 1.069,
+          "mean_ms": 0.14651067869008,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.117,
+          "p95_ms": 0.312,
+          "p99_ms": 0.664,
+          "samples": 4214,
+          "total_ms": 617.395999999999
+        },
+        "ai_role_skeleton": {
+          "max_ms": 0.357,
+          "mean_ms": 0.0260228873239437,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.016,
+          "p95_ms": 0.079,
+          "p99_ms": 0.129,
+          "samples": 2272,
+          "total_ms": 59.1240000000001
+        },
+        "battle_ai_total": {
+          "max_ms": 12.939,
+          "mean_ms": 7.96562333333333,
+          "over_8_33_ms": 105,
+          "p50_ms": 7.783,
+          "p95_ms": 10.598,
+          "p99_ms": 11.868,
+          "samples": 300,
+          "total_ms": 2389.687
+        },
+        "physics_total": {
+          "max_ms": 14.186,
+          "mean_ms": 9.10825,
+          "over_8_33_ms": 208,
+          "p50_ms": 9.065,
+          "p95_ms": 11.825,
+          "p99_ms": 13.183,
+          "samples": 300,
+          "total_ms": 2732.475
+        }
+      },
+      "native_melee": {
+        "applied_moves": 12988,
+        "applied_strikes": 1,
+        "brain_uploads": 234,
+        "enabled": true,
+        "fallbacks": 2507,
+        "moves": 12988,
+        "slots": 40,
+        "stationary_actions": 47,
+        "steps": 427,
+        "strike_events": 1,
+        "units": 13035
+      }
+    },
+    {
+      "run": "duel-2-director_execution",
+      "file": "battle_200_campaign_duel_director_execution_uncapped_headless_2026-12-09T22-29-13_3938245.json",
+      "initial_units": 200,
+      "min_units": 190,
+      "peak_bullets": 545,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 8.804,
+          "mean_ms": 1.58980333333333,
+          "over_8_33_ms": 1,
+          "p50_ms": 1.429,
+          "p95_ms": 2.57,
+          "p99_ms": 3.181,
+          "samples": 300,
+          "total_ms": 476.941
+        },
+        "ai_role_cleric": {
+          "max_ms": 2.964,
+          "mean_ms": 0.153082857142856,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.116,
+          "p95_ms": 0.366,
+          "p99_ms": 0.748,
+          "samples": 4200,
+          "total_ms": 642.947999999997
+        },
+        "ai_role_skeleton": {
+          "max_ms": 1.021,
+          "mean_ms": 0.0966522887323939,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.08,
+          "p95_ms": 0.185,
+          "p99_ms": 0.279,
+          "samples": 2272,
+          "total_ms": 219.593999999999
+        },
+        "battle_ai_total": {
+          "max_ms": 18.342,
+          "mean_ms": 8.09050666666667,
+          "over_8_33_ms": 100,
+          "p50_ms": 7.593,
+          "p95_ms": 11.2,
+          "p99_ms": 15.465,
+          "samples": 300,
+          "total_ms": 2427.152
+        },
+        "physics_total": {
+          "max_ms": 20.199,
+          "mean_ms": 9.37820000000001,
+          "over_8_33_ms": 197,
+          "p50_ms": 8.866,
+          "p95_ms": 12.663,
+          "p99_ms": 17.188,
+          "samples": 300,
+          "total_ms": 2813.46
+        }
+      },
+      "native_melee": {
+        "applied_moves": 0,
+        "applied_strikes": 0,
+        "enabled": false,
+        "fallbacks": 0
+      }
+    },
+    {
+      "run": "duel-2-director_native_melee",
+      "file": "battle_200_campaign_duel_director_native_melee_uncapped_headless_2026-12-09T22-29-25_4040469.json",
+      "initial_units": 200,
+      "min_units": 190,
+      "peak_bullets": 179,
+      "metrics": {
+        "ai_director_execution": {
+          "max_ms": 2.492,
+          "mean_ms": 1.21422185430464,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.151,
+          "p95_ms": 1.914,
+          "p99_ms": 2.336,
+          "samples": 302,
+          "total_ms": 366.695
+        },
+        "ai_director_native_melee": {
+          "max_ms": 2.605,
+          "mean_ms": 0.79553488372093,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.744,
+          "p95_ms": 1.27,
+          "p99_ms": 1.625,
+          "samples": 301,
+          "total_ms": 239.456
+        },
+        "ai_role_cleric": {
+          "max_ms": 1.334,
+          "mean_ms": 0.152049110320284,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.123,
+          "p95_ms": 0.326,
+          "p99_ms": 0.698,
+          "samples": 4215,
+          "total_ms": 640.886999999999
+        },
+        "ai_role_skeleton": {
+          "max_ms": 0.33,
+          "mean_ms": 0.0262600877192982,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.016,
+          "p95_ms": 0.079,
+          "p99_ms": 0.131,
+          "samples": 2280,
+          "total_ms": 59.873
+        },
+        "battle_ai_total": {
+          "max_ms": 13.037,
+          "mean_ms": 8.23131561461794,
+          "over_8_33_ms": 112,
+          "p50_ms": 7.993,
+          "p95_ms": 11.143,
+          "p99_ms": 12.198,
+          "samples": 301,
+          "total_ms": 2477.626
+        },
+        "physics_total": {
+          "max_ms": 14.299,
+          "mean_ms": 9.424,
+          "over_8_33_ms": 233,
+          "p50_ms": 9.149,
+          "p95_ms": 12.345,
+          "p99_ms": 13.621,
+          "samples": 301,
+          "total_ms": 2836.624
+        }
+      },
+      "native_melee": {
+        "applied_moves": 13066,
+        "applied_strikes": 1,
+        "brain_uploads": 234,
+        "enabled": true,
+        "fallbacks": 2507,
+        "moves": 13066,
+        "slots": 40,
+        "stationary_actions": 47,
+        "steps": 429,
+        "strike_events": 1,
+        "units": 13113
+      }
+    }
+  ],
+  "participation": {
+    "previous_batch_and_native_melee": {
+      "melee_participants": 12,
+      "ranged_participants": 6,
+      "swings": 47,
+      "shots": 24,
+      "melee_damage": 46
+    }
+  },
+  "regression": {
+    "campaign_director_test": 915,
+    "ai_role_optimization_test": 49,
+    "campaign_fast_paths_test": 5912,
+    "loot_carrier_test": 28,
+    "stage_exit_zone_test": "pass",
+    "player_dash_direction_test": 67,
+    "knight_mobility_test": "pass",
+    "crowd_melee_combat_test": 31,
+    "campaign_native_motion_test": 2240
+  },
+  "decision": "Keep experimental only. No consistent end-to-end improvement. Native HP and complete combat ownership are still unimplemented."
+}

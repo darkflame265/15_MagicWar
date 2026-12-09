@@ -1,0 +1,57 @@
+{
+  "checkpoint": "f4354f0",
+  "recorded_date": "2026-12-09",
+  "summary_archives": {
+    "ai_optimization_20261209": {
+      "original_path": "performance_reports/ai_optimization_20261209/summary.json",
+      "archive_path": "engine6_evidence/ai_optimization_20261209.json",
+      "sha256": "324309aaf9f41a97b2ce7326de4c0754d8f325982bc9f27800b389f2a7bd46a6",
+      "bytes": 60174
+    },
+    "campaign_director_20261209": {
+      "original_path": "performance_reports/campaign_director_20261209/summary.json",
+      "archive_path": "engine6_evidence/campaign_director_20261209.json",
+      "sha256": "a0818fe72cb2610daee770399c24d91aa06ebe5c3b98b689efbba3d88191373c",
+      "bytes": 70420
+    },
+    "central_director_20261209": {
+      "original_path": "performance_reports/central_director_20261209/summary.json",
+      "archive_path": "engine6_evidence/central_director_20261209.json",
+      "sha256": "2adb820fa29b9cf32f2daeb54b463bf40ed6582bf990a63ea66f2cdc41885ce6",
+      "bytes": 15840
+    },
+    "director_execution_20261209": {
+      "original_path": "performance_reports/director_execution_20261209/summary.json",
+      "archive_path": "engine6_evidence/director_execution_20261209.json",
+      "sha256": "039ab7d5496f39e65fdc56346b590007c968d6d25fb40973ff8077e33e461e70",
+      "bytes": 38589
+    },
+    "engine6_20261209": {
+      "original_path": "performance_reports/engine6_20261209/summary.json",
+      "archive_path": "engine6_evidence/engine6_20261209.json",
+      "sha256": "0d5d5650ce72e50a277db6f823066c75ff486181d456a93b0fcbc809d206d848",
+      "bytes": 95999
+    },
+    "native_melee_20261209": {
+      "original_path": "performance_reports/native_melee_20261209/summary.json",
+      "archive_path": "engine6_evidence/native_melee_20261209.json",
+      "sha256": "a40fadb77b1bf738ef1a9d7028f4a5d747e3d8e6304efe7b0166d3c000b4fd7f",
+      "bytes": 28028
+    },
+    "resident_world_20261209": {
+      "original_path": "performance_reports/resident_world_20261209/summary.json",
+      "archive_path": "engine6_evidence/resident_world_20261209.json",
+      "sha256": "0f9987cef0646987f5e2fcfcce48fedf1ea2c560d24ad918c570d8bc42dcb567",
+      "bytes": 37925
+    },
+    "skeleton_optimization_20261209": {
+      "original_path": "performance_reports/skeleton_optimization_20261209/summary.json",
+      "archive_path": "engine6_evidence/skeleton_optimization_20261209.json",
+      "sha256": "f4219632e37f404308f00962a87178c1371d7443f9d9e6c4b4981d33b7bcf556",
+      "bytes": 103174
+    }
+  },
+  "historical_measurements": "historical_measurements.json",
+  "comparison_csv": "engine6_comparison.csv",
+  "notes": "Original summaries are byte-identical. Historical measurements are extracts; full per-frame traces remain in ignored performance_reports. Tests are not feature/visual parity."
+}
