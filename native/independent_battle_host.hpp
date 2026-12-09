@@ -38,6 +38,7 @@ protected:
   ClassDB::bind_method(D_METHOD("setup","ids","positions","facings","meta","field","refill","threaded","director","campaign"),&IndependentBattleHost::setup,DEFVAL(false),DEFVAL(false));
   ClassDB::bind_method(D_METHOD("campaign_sync"),&IndependentBattleHost::campaign_sync);
   ClassDB::bind_method(D_METHOD("campaign_events"),&IndependentBattleHost::campaign_events);
+  ClassDB::bind_method(D_METHOD("campaign_melee_state","id"),&IndependentBattleHost::campaign_melee_state);
   ClassDB::bind_method(D_METHOD("campaign_wards"),&IndependentBattleHost::campaign_wards);
   ClassDB::bind_method(D_METHOD("campaign_roster"),&IndependentBattleHost::campaign_roster);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
@@ -186,6 +187,12 @@ public:
  godot::Array unit_row(const IndependentBattle::Pose&u)const{
   godot::Array row;row.append(u.id);row.append(vec(u.position));row.append(vec(u.velocity));row.append(vec(u.facing));row.append(u.hp);row.append(u.active);return row;
  }
+ godot::Array campaign_melee_state(int64_t id)const{
+  if(campaign&&displayed)for(const auto& u:displayed->units)if(u.id==id){
+   godot::Array row;row.append(u.melee_target);row.append(vec(u.melee_goal));row.append(u.melee_reserved);
+   row.append(u.melee_lunging);row.append(u.melee_intercept);row.append(u.swing);row.append(u.strike);row.append(u.ready);return row;
+  }return {};
+ }
  godot::Array campaign_wards()const{
   godot::Array out;if(campaign&&displayed)for(const auto& w:displayed->wards){
    godot::Array row;godot::PackedVector2Array points;for(auto p:w.points)points.append(vec(p));
@@ -246,7 +253,7 @@ public:
  godot::Dictionary frame_info()const{
   godot::Dictionary d;if(!displayed)return d;
   d["clock"]=double(displayed->clock);d["allies"]=displayed->allies;d["enemies"]=displayed->enemies;d["bullets"]=int64_t(displayed->bullets.size());
-  d["tick"]=int64_t(displayed->tick);d["player_hp"]=displayed->player_hp;d["shield_mana"]=displayed->shield_mana;d["wards"]=int64_t(displayed->wards.size());d["ward_blocks"]=int64_t(displayed->ward_blocks);d["ward_breaks"]=int64_t(displayed->ward_breaks);return d;
+  d["tick"]=int64_t(displayed->tick);d["player_hp"]=displayed->player_hp;d["shield_mana"]=displayed->shield_mana;d["wards"]=int64_t(displayed->wards.size());d["ward_blocks"]=int64_t(displayed->ward_blocks);d["ward_breaks"]=int64_t(displayed->ward_breaks);d["melee_plans"]=int64_t(displayed->melee_plans);d["melee_reuses"]=int64_t(displayed->melee_reuses);d["melee_intercepts"]=int64_t(displayed->melee_intercepts);d["melee_lunges"]=int64_t(displayed->melee_lunges);return d;
  }
  godot::Dictionary statistics(){
   auto x=runner.stats();auto s=runner.read();godot::Dictionary d;
