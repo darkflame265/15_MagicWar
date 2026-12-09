@@ -19,6 +19,9 @@ class Pressure:
 	var radius: float
 	var imminent: bool
 
+var reuse_point_queries := false
+var _point_cache: Array[Dictionary] = [{}, {}]
+var _point_revision := -1
 var use_native_pressure := false
 var _native_queries: RefCounted
 var _pressure_starts := PackedVector2Array()
@@ -55,6 +58,8 @@ func add_pressure(source: CombatTarget, start: Vector2, end: Vector2, radius: fl
 	var margin := Vector2.ONE * radius
 	_pressure_grids[source.team].insert(_areas.size(), start.min(end) - margin, start.max(end) + margin)
 	_areas.append(area)
+	if reuse_point_queries and (not _point_cache[0].is_empty() or not _point_cache[1].is_empty()):
+		_clear_point_queries()
 
 func note_player_attack(origin: Vector2, aim: Vector2, clock: float) -> void:
 	var direction := origin.direction_to(aim)
@@ -69,6 +74,8 @@ func _sample(battle: BattalionBattle) -> void:
 	if _sample_at == battle.clock:
 		return
 	_sample_at = battle.clock
+	if reuse_point_queries:
+		_clear_point_queries()
 	_areas.clear()
 	for grid in _pressure_grids:
 		grid.clear()
@@ -82,9 +89,49 @@ func _sample(battle: BattalionBattle) -> void:
 	for i in range(_areas.size(), _pressure_pool.size()):
 		_pressure_pool[i].source = null
 
+func _clear_point_queries() -> void:
+	_point_cache[0].clear()
+	_point_cache[1].clear()
+	_point_revision = CombatTarget.targetability_revision
+
+# Pressure geometry is a per-tick snapshot. Live target eligibility can still
+# change during the tick, so deaths, revivals and team changes expire results.
+func _point_query(team: int, position: Vector2) -> Vector4:
+	if _point_revision != CombatTarget.targetability_revision:
+		_clear_point_queries()
+	var cache := _point_cache[team]
+	if cache.has(position):
+		return cache[position]
+	var closest := Vector2.INF
+	var closest_imminent := Vector2.INF
+	var best := INF
+	var best_imminent := INF
+	for index in _pressure_grids[1 - team].at(position):
+		var area := _areas[index]
+		if not area.source.can_be_targeted_by(team):
+			continue
+		var point := _closest_on_segment(position, area.start, area.end)
+		var distance := position.distance_squared_to(point)
+		var radius_sq := area.radius * area.radius
+		if distance >= radius_sq:
+			continue
+		var urgency := distance / radius_sq
+		if urgency < best:
+			closest = point
+			best = urgency
+		if area.imminent and urgency < best_imminent:
+			closest_imminent = point
+			best_imminent = urgency
+	var result := Vector4(closest.x, closest.y, closest_imminent.x, closest_imminent.y)
+	cache[position] = result
+	return result
+
 func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 		escaping := false, imminent_only := false, allow_partial_exit := false) -> Vector2:
 	_sample(battle)
+	if reuse_point_queries and not use_native_pressure and from == to and not escaping:
+		var pressure := _point_query(team, from)
+		return Vector2(pressure.z, pressure.w) if imminent_only else Vector2(pressure.x, pressure.y)
 	var closest := Vector2.INF
 	var best := INF
 	var grid := _pressure_grids[1 - team]
@@ -112,6 +159,9 @@ func threat(battle: BattalionBattle, team: int, from: Vector2, to: Vector2,
 # x/y are the nearest threat point and z indicates whether any attack is imminent.
 func point_threats(battle: BattalionBattle, team: int, position: Vector2) -> Vector3:
 	_sample(battle)
+	if reuse_point_queries and not use_native_pressure:
+		var pressure := _point_query(team, position)
+		return Vector3(pressure.x, pressure.y, float(pressure.z != INF))
 	var closest := Vector2.INF
 	var best := INF
 	var imminent := false

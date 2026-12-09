@@ -416,6 +416,8 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_combat_profile.report_directory = output
 	_combat_profile.begin(seconds)
 	_combat_profile.campaign_detail = true
+	_combat_profile.deep_ai = "--campaign-deep-ai" in args
+	_combat_profile.initial_metadata["campaign_troop_wards"] = battle.wards.enabled
 	_combat_profile.initial_units = count
 	_combat_profile.variant = "campaign_%s_%s_%s" % [location,mode,"uncapped" if cap == 0 else "120"]
 	if _campaign_profile_frozen:
@@ -3458,6 +3460,9 @@ func _draw_artifact_drop() -> void:
 func _configure_campaign_paths() -> void:
 	if battle == null:
 		return
+	battle.wards.enabled = false
+	battle.rear_safety.reuse_point_queries = true
+	battle.distribute_plans = true
 	var profile_queries := _campaign_profile and _campaign_profile_mode in ["exact_queries","shared_queries"]
 	var fast_ai := not stress and not _profile_fixture and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster"])
 	battle.campaign_fast_paths = fast_ai
@@ -3693,7 +3698,7 @@ func _draw_battle_underlay(canvas: CanvasItem, fraction: float) -> void:
 	var soldier := _inspected_target as BattalionBattle.Soldier
 	if soldier != null:
 		var center := soldier.previous.lerp(soldier.position,fraction)
-		TroopRangeView.draw(canvas,battle.squads[soldier.squad_index],soldier,center)
+		TroopRangeView.draw(canvas,battle.squads[soldier.squad_index],soldier,center,battle.wards.enabled)
 
 func _draw_engine2_background(canvas: CanvasItem, fraction: float, player: Vector2) -> void:
 	_draw_world_background(canvas,player,false)
@@ -4753,7 +4758,7 @@ func _draw_health_tooltip(cursor: Vector2, target: CombatTarget) -> void:
 	var label := "HP  %s / %s" % [CombatHealthView.format_amount(target.hp), CombatHealthView.format_amount(target.max_hp)]
 	var soldier := target as BattalionBattle.Soldier
 	var detail := "VANGUARD" if soldier == null else _troop_status_label(soldier)
-	var ranges := "" if soldier == null else TroopRangeView.label(soldier.field_role, soldier.undead)
+	var ranges := "" if soldier == null else TroopRangeView.label(soldier.field_role, soldier.undead,battle.wards.enabled)
 	var label_width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
 	var detail_width := _font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	var range_width := _font.get_string_size(ranges, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
@@ -4792,7 +4797,7 @@ func _troop_status_label(soldier: BattalionBattle.Soldier) -> String:
 		return "묘지기 사제"
 	if role == BattalionBattle.Role.CLERIC and soldier.heal_ready > battle.clock:
 		return "Heal ready in %.1fs" % maxf(0.1, soldier.heal_ready - battle.clock)
-	if role != BattalionBattle.Role.MAGE:
+	if role != BattalionBattle.Role.MAGE or not battle.wards.enabled:
 		return ""
 	if soldier.ward_ready > battle.clock:
 		return "Ward ready in %.1fs" % maxf(0.1, soldier.ward_ready - battle.clock)

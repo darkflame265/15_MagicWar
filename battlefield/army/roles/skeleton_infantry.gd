@@ -183,7 +183,10 @@ func advance(battle: BattalionBattle, unit: BattalionBattle.Soldier, delta: floa
 			_stop(battle, unit)
 			return
 		_stop(battle, unit)
+		var impact_started: int = battle.performance.stamp() if _detailed(battle) else 0
 		_resolve_swing(battle, unit, target)
+		if impact_started != 0:
+			battle.performance.record("detail_skeleton_impact", impact_started)
 		swing_at = -INF
 		_lunging = false
 		strike_until = clock + recovery_time
@@ -222,7 +225,10 @@ func _plan_target_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, t
 		target = _choose_target(unit, enemies)
 	if target != previous_target:
 		_target = weakref(target) if target != null else null
+	var approach_started: int = battle.performance.stamp() if _detailed(battle) else 0
 	_update_approach(battle, unit, target, previous_target, enemies, first_acquisition)
+	if approach_started != 0:
+		battle.performance.record("detail_skeleton_approach", approach_started)
 	return target
 
 func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget, delta: float) -> void:
@@ -250,7 +256,10 @@ func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, tar
 			ready_at = clock + attack_interval/battle.item_attack_speed(unit)
 		return
 
+	var route_started: int = battle.performance.stamp() if _detailed(battle) else 0
 	var waypoint := _waypoint(battle, unit, clock)
+	if route_started != 0:
+		battle.performance.record("detail_skeleton_waypoint", route_started)
 	if battle.cover.solid_footprints.is_empty() and _travel.advance(unit.position, waypoint, clock, 11.0):
 		_next_plan = clock
 	if battle.queue_legion_approach(unit, waypoint, speed):
@@ -277,6 +286,9 @@ func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, tar
 	battle._steer_toward(unit, waypoint, speed, delta, separation.limit_length(62.0))
 	if unit.velocity.length_squared() > 30.0 ** 2:
 		facing = unit.velocity.normalized()
+
+func _detailed(battle: BattalionBattle) -> bool:
+	return battle.performance != null and battle.performance.deep_ai
 
 func interrupt_attack() -> void:
 	mark_native_dirty()
@@ -373,8 +385,9 @@ func _approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: C
 	for step in 8:
 		var candidate := candidates[step] if candidates.size() == 8 else target.position + outward.rotated(step * TAU / 8.0) * radius
 		var score := unit.position.distance_to(candidate)
-		if score >= best_score or not battle._within_field(candidate).is_equal_approx(candidate) \
-				or battle.cover.screened(candidate, target.position, target.team):
+		if score >= best_score or not battle._within_field(candidate).is_equal_approx(candidate):
+			continue
+		if battle.individual.use_native_approach and battle.cover.screened(candidate, target.position, target.team):
 			continue
 		if not prepared:
 			occupancy.prepare(battle, unit.squad_index)
@@ -388,7 +401,9 @@ func _approach(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: C
 				score += occupancy.penalty(unit,candidate)
 		else:
 			score += occupancy.penalty(unit, candidate)
-		if score < best_score:
+		# Reservations only add cost. Skip the wall sweep for any candidate
+		# that cannot improve the current approach.
+		if score < best_score and (battle.individual.use_native_approach or not battle.cover.screened(candidate, target.position, target.team)):
 			best_score = score
 			best = candidate
 	var direct := best if best_score < INF else battle._within_field(target.position + outward * radius)

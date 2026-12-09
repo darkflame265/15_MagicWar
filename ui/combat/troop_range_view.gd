@@ -5,12 +5,14 @@ const ATTACK_COLOR := Color("#ffbd75")
 const SUPPORT_COLOR := Color("#8ceaff")
 const GUARD_COLOR := Color("#e8d68b")
 
-static func label(role: int, undead := false) -> String:
+static func label(role: int, undead := false, wards_enabled := false) -> String:
 	match role:
 		BattalionBattle.Role.RANGED:
 			return "Attack %d" % BattalionBattle.RANGED_ATTACK_REACH
 		BattalionBattle.Role.MAGE:
-			return "Attack %d  ·  Ward %d" % [BattalionBattle.RANGED_ATTACK_REACH, WardPlanner.CAST_REACH]
+			if wards_enabled:
+				return "Attack %d  ·  Ward %d" % [BattalionBattle.RANGED_ATTACK_REACH, WardPlanner.CAST_REACH]
+			return "Attack %d" % BattalionBattle.RANGED_ATTACK_REACH
 		BattalionBattle.Role.CLERIC:
 			if undead:
 				return "소생 %d" % GravePriest.CAST_RANGE
@@ -23,11 +25,11 @@ static func label(role: int, undead := false) -> String:
 			return "Lunge %d  /  Patrol %d" % [BattleSentry.DASH_REACH, BattleSentry.LEASH]
 	return ""
 
-static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier, center: Vector2) -> void:
+static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier, center: Vector2, wards_enabled := false) -> void:
 	match squad.role:
 		BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE:
 			_draw_attack(canvas, center, BattalionBattle.RANGED_ATTACK_REACH)
-			if squad.role == BattalionBattle.Role.MAGE:
+			if wards_enabled and squad.role == BattalionBattle.Role.MAGE:
 				_draw_support(canvas, center, WardPlanner.CAST_REACH)
 		BattalionBattle.Role.CLERIC:
 			_draw_support(canvas, center, GravePriest.CAST_RANGE if soldier.undead else ClericAi.HEAL_RANGE)

@@ -884,14 +884,14 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		individual.finish_squad_melee()
 	if individual.use_squad_motion:
 		individual.finish_squad_motion()
-	phase_started = performance.stamp() if performance != null else 0
-	if not _stress:
+	if not _stress and wards.enabled:
+		phase_started = performance.stamp() if performance != null else 0
 		if boss != null:
 			for warning in boss.projectile_warnings:
 				wards.watch(warning)
 		wards.advance(self, player, player_target.hp if player_target != null else player_hp)
-	if performance != null:
-		performance.record("ai_wards",phase_started)
+		if performance != null:
+			performance.record("ai_wards",phase_started)
 	if cover != null:
 		cover.end_shot_queries()
 	_ai_targets_valid = false

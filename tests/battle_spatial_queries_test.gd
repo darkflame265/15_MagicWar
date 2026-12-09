@@ -9,6 +9,8 @@ func _run() -> void:
 	var battle := BattalionBattle.new()
 	battle.setup_gate_room(Rect2(-640, -480, 1280, 960), BarrierSystem.new(), null)
 	_check_pressure(battle)
+	_check_point_reuse(battle)
+	_check_campaign_mages()
 	_check_ward(battle)
 	_check_terrain(battle.cover)
 	_check_personal_plan_phases()
@@ -49,6 +51,50 @@ func _check_pressure(battle: BattalionBattle) -> void:
 	_check(across == Vector2(-100, -108), "a path crossing multiple negative-coordinate cells detects the attack")
 	enemies[1].hp = 0.0
 	_check(safety.threat(battle, 0, point, point) == Vector2.INF, "defeated threat is ignored within the same tick")
+
+func _check_point_reuse(battle: BattalionBattle) -> void:
+	var safety := RearSafety.new()
+	var near := CombatTarget.new()
+	var danger := CombatTarget.new()
+	near.team = 1
+	danger.team = 1
+	near.hp = 10.0
+	danger.hp = 10.0
+	safety.register(func(index: RearSafety, _clock: float) -> void:
+		index.add_pressure(near, Vector2(10, 0), Vector2(10, 0), 40.0)
+		index.add_pressure(danger, Vector2(20, 0), Vector2(20, 0), 40.0, true))
+	var point := Vector2.ZERO
+	var reference := safety.point_threats(battle, 0, point)
+	safety.reuse_point_queries = true
+	_check(safety.threat(battle, 0, point, point) == Vector2(10, 0)
+		and safety.threat(battle, 0, point, point, false, true) == Vector2(20, 0)
+		and safety.point_threats(battle, 0, point) == reference,
+		"cached point queries share the result and preserve imminent-only ordering")
+	near.hp = 0.0
+	_check(safety.threat(battle, 0, point, point) == Vector2(20, 0), "a same-tick death invalidates a cached point")
+	danger.active = false
+	_check(safety.threat(battle, 0, point, point) == Vector2.INF, "deactivating a source invalidates cached pressure")
+	near.hp = 10.0
+	_check(safety.threat(battle, 0, point, point) == Vector2(10, 0), "a same-tick revival invalidates an empty result")
+	near.team = 0
+	_check(safety.threat(battle, 0, point, point) == Vector2.INF, "same-tick team changes invalidate pressure")
+
+func _check_campaign_mages() -> void:
+	var arena = load("res://battlefield/arena.tscn").instantiate()
+	var battle := BattalionBattle.new()
+	var barriers := BarrierSystem.new()
+	battle.setup_gate_room(Rect2(0, 0, 800, 600), barriers, BattleSpells.new())
+	arena.battle = battle
+	arena._configure_campaign_paths()
+	for team in 2:
+		battle._add_squad(team, BattalionBattle.Role.MAGE, Vector2(300 + 100 * team, 300), Vector2.ZERO, 1)
+		battle.wards.track_projectile(team, Vector2(200, 300), Vector2(450, 0), 2.0, 1.0, battle.clock)
+	battle.wards.advance(battle)
+	_check(not battle.wards.enabled and battle.wards.warnings.is_empty()
+		and battle.squads[0].soldiers[0].ward_points.is_empty() and battle.squads[1].soldiers[0].ward_points.is_empty()
+		and not TroopRangeView.label(BattalionBattle.Role.MAGE).contains("Ward"),
+		"campaign mages on both teams omit the ward and do not queue projectile tracking")
+	arena.free()
 
 func _check_ward(battle: BattalionBattle) -> void:
 	battle._add_squad(0, BattalionBattle.Role.SHIELD, Vector2.ZERO, Vector2.RIGHT, 2)

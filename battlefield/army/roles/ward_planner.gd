@@ -86,11 +86,15 @@ var _player_velocity := Vector2.ZERO
 func _init() -> void:
 	_player.max_hp = CombatTarget.PLAYER_STARTING_HP
 
+var enabled := true
+
 func watch(warning: VolleyWarning) -> void:
-	if warning not in warnings:
+	if enabled and warning not in warnings:
 		warnings.append(warning)
 
 func track_projectile(team: int, origin: Vector2, velocity: Vector2, damage: float, lifetime: float, clock: float) -> void:
+	if not enabled:
+		return
 	var warning := VolleyWarning.new(team, origin, clock, lifetime)
 	warning.add_ray(origin, velocity, damage)
 	warning.released = true
@@ -134,6 +138,8 @@ func cancel(mage: BattalionBattle.Soldier) -> void:
 	mage.ward_target = null
 
 func leave_player(battle: BattalionBattle) -> void:
+	if not enabled:
+		return
 	_player.hp = 0.0
 	for wall in battle.cover.barriers.walls:
 		wall.sync_ward()
@@ -144,6 +150,8 @@ func leave_player(battle: BattalionBattle) -> void:
 					cancel(mage)
 
 func advance(battle: BattalionBattle, player := Vector2.ZERO, player_hp := 0.0) -> void:
+	if not enabled:
+		return
 	_trajectory_scope = true
 	_packed_defenders = []
 	_score_valid = false
