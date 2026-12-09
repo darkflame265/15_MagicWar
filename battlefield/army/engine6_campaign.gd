@@ -63,6 +63,8 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float) -> bo
 		return false
 	if not host.campaign_player_init(point,hp,radius):
 		return false
+	if not host.campaign_set_pursuit(battle.pursuit_enabled):
+		return false
 	clock_offset=battle.clock
 	current_clock=battle.clock
 	player_hp=hp

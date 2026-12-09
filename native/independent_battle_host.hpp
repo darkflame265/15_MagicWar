@@ -38,6 +38,8 @@ protected:
   ClassDB::bind_method(D_METHOD("setup","ids","positions","facings","meta","field","refill","threaded","director","campaign"),&IndependentBattleHost::setup,DEFVAL(false),DEFVAL(false));
   ClassDB::bind_method(D_METHOD("campaign_sync"),&IndependentBattleHost::campaign_sync);
   ClassDB::bind_method(D_METHOD("campaign_events"),&IndependentBattleHost::campaign_events);
+  ClassDB::bind_method(D_METHOD("campaign_ranged_state","id"),&IndependentBattleHost::campaign_ranged_state);
+  ClassDB::bind_method(D_METHOD("campaign_set_pursuit","enabled"),&IndependentBattleHost::campaign_set_pursuit);
   ClassDB::bind_method(D_METHOD("campaign_melee_state","id"),&IndependentBattleHost::campaign_melee_state);
   ClassDB::bind_method(D_METHOD("campaign_wards"),&IndependentBattleHost::campaign_wards);
   ClassDB::bind_method(D_METHOD("campaign_roster"),&IndependentBattleHost::campaign_roster);
@@ -187,6 +189,15 @@ public:
  godot::Array unit_row(const IndependentBattle::Pose&u)const{
   godot::Array row;row.append(u.id);row.append(vec(u.position));row.append(vec(u.velocity));row.append(vec(u.facing));row.append(u.hp);row.append(u.active);return row;
  }
+ godot::Array campaign_ranged_state(int64_t id)const{
+  if(campaign&&displayed)for(const auto& u:displayed->units)if(u.id==id){
+   godot::Array row;row.append(u.pursuing);row.append(u.retreating);row.append(u.volley_group);row.append(u.fire);row.append(vec(u.aim));row.append(u.ready);return row;
+  }return {};
+ }
+ bool campaign_set_pursuit(bool enabled){
+  if(!campaign)return false;
+  commands.push_back({IndependentBattle::PursuitEnabled,0,enabled?1.f:0.f,{}});return true;
+ }
  godot::Array campaign_melee_state(int64_t id)const{
   if(campaign&&displayed)for(const auto& u:displayed->units)if(u.id==id){
    godot::Array row;row.append(u.melee_target);row.append(vec(u.melee_goal));row.append(u.melee_reserved);
@@ -253,7 +264,7 @@ public:
  godot::Dictionary frame_info()const{
   godot::Dictionary d;if(!displayed)return d;
   d["clock"]=double(displayed->clock);d["allies"]=displayed->allies;d["enemies"]=displayed->enemies;d["bullets"]=int64_t(displayed->bullets.size());
-  d["tick"]=int64_t(displayed->tick);d["player_hp"]=displayed->player_hp;d["shield_mana"]=displayed->shield_mana;d["wards"]=int64_t(displayed->wards.size());d["ward_blocks"]=int64_t(displayed->ward_blocks);d["ward_breaks"]=int64_t(displayed->ward_breaks);d["melee_plans"]=int64_t(displayed->melee_plans);d["melee_reuses"]=int64_t(displayed->melee_reuses);d["melee_intercepts"]=int64_t(displayed->melee_intercepts);d["melee_lunges"]=int64_t(displayed->melee_lunges);return d;
+  d["tick"]=int64_t(displayed->tick);d["player_hp"]=displayed->player_hp;d["shield_mana"]=displayed->shield_mana;d["wards"]=int64_t(displayed->wards.size());d["ward_blocks"]=int64_t(displayed->ward_blocks);d["ward_breaks"]=int64_t(displayed->ward_breaks);d["melee_plans"]=int64_t(displayed->melee_plans);d["melee_reuses"]=int64_t(displayed->melee_reuses);d["melee_intercepts"]=int64_t(displayed->melee_intercepts);d["melee_lunges"]=int64_t(displayed->melee_lunges);d["volley_cycles"]=int64_t(displayed->volley_cycles);d["volley_shots"]=int64_t(displayed->volley_shots);d["pursuit_shots"]=int64_t(displayed->pursuit_shots);d["pursuing"]=displayed->pursuing;d["rear_retreats"]=int64_t(displayed->rear_retreats);return d;
  }
  godot::Dictionary statistics(){
   auto x=runner.stats();auto s=runner.read();godot::Dictionary d;

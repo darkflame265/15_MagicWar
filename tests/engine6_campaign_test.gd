@@ -455,6 +455,106 @@ func test_native_melee_cutoff() -> void:
 	check(h.frame_info().melee_intercepts>0,"following pursuer predicts rear target cutoff")
 	h.shutdown()
 
+func test_native_group_volley() -> void:
+	var h:=IndependentBattleHost.new()
+	var ids:=PackedInt64Array([1,2,3])
+	var points:=PackedVector2Array([Vector2(200,170),Vector2(200,340),Vector2(200,510)])
+	var faces:=PackedVector2Array([Vector2.RIGHT,Vector2.RIGHT,Vector2.RIGHT])
+	var meta:=PackedFloat64Array()
+	for i in 3:
+		meta.append_array(PackedFloat64Array([1,ROLE.RANGED,0,i,0,100,14,100,1,1]))
+	check(h.setup(ids,points,faces,meta,Rect2(0,0,1200,800),false,false,true,true),"group volley setup")
+	h.campaign_player_init(Vector2(560,340),100,14)
+	tick_host(h,1)
+	var first:=h.campaign_ranged_state(1)
+	var second:=h.campaign_ranged_state(2)
+	check(first[2]>=0 and first[2]==second[2] and first[3]==second[3] and first[3]==h.campaign_ranged_state(3)[3],"group shares launch time")
+	check(is_equal_approx(first[3]-h.frame_info().clock,.8),"group opens legacy 0.8 s volley")
+	tick_host(h,30)
+	check(h.frame_info().volley_shots==0,"no early group launch")
+	h.campaign_lightning_field(points[0])
+	tick_host(h,20)
+	check(h.frame_info().volley_shots==2 and h.statistics().event_counts[5]==2,"interrupted member skips volley without cancelling peers")
+	tick_host(h,75)
+	check(h.frame_info().volley_shots==2,"second volley does not launch early")
+	tick_host(h,8)
+	check(h.frame_info().volley_cycles>=2 and h.frame_info().volley_shots==5,"second volley keeps original 1.35 s interval")
+	h.shutdown()
+
+func test_native_pursuit_assignment() -> void:
+	var h:=IndependentBattleHost.new()
+	var ids:=PackedInt64Array()
+	var points:=PackedVector2Array()
+	var faces:=PackedVector2Array()
+	var meta:=PackedFloat64Array()
+	for i in 16:
+		ids.append(i+1)
+		points.append(Vector2(200,280+i*10))
+		faces.append(Vector2.RIGHT)
+		meta.append_array(PackedFloat64Array([1,ROLE.RANGED,0,i,0,100,14,100,1,1]))
+	check(h.setup(ids,points,faces,meta,Rect2(0,0,2200,800),false,false,true,true),"pursuit quota fixture")
+	h.campaign_player_init(Vector2(1000,360),100,14)
+	check(h.campaign_set_pursuit(true),"enable pursuit")
+	tick_host(h,1)
+	check(h.frame_info().pursuing==4,"pursuit keeps twelve main archers")
+	var detached:=0
+	for i in range(1,17):
+		var state:=h.campaign_ranged_state(i)
+		if state[0]:
+			detached+=1
+			check(state[3]>0 and state[2]==-1,"pursuit fires beyond normal range outside volley")
+	check(detached==4,"four detached archers")
+	tick_host(h,22)
+	check(h.frame_info().pursuit_shots==4 and h.frame_info().volley_shots==0,"detached shots release before main volley")
+	h.campaign_set_pursuit(false)
+	tick_host(h,6)
+	check(h.frame_info().pursuing==0,"disabling pursuit returns members to main")
+	h.shutdown()
+
+func test_native_mage_pursuit() -> void:
+	var h:=IndependentBattleHost.new()
+	var ids:=PackedInt64Array()
+	var points:=PackedVector2Array()
+	var faces:=PackedVector2Array()
+	var meta:=PackedFloat64Array()
+	for i in 8:
+		ids.append(i+1)
+		points.append(Vector2(240,300+i*10))
+		faces.append(Vector2.RIGHT)
+		meta.append_array(PackedFloat64Array([1,ROLE.MAGE,0,i,0,100,14,100,1,1]))
+	check(h.setup(ids,points,faces,meta,Rect2(0,0,2200,800),false,false,true,true),"mage pursuit fixture")
+	h.campaign_player_init(Vector2(1000,340),100,14)
+	h.campaign_set_pursuit(true)
+	tick_host(h,1)
+	check(h.frame_info().pursuing==1,"mage quota respects main minimum")
+	var detached:=0
+	for i in range(1,9):
+		var state:=h.campaign_ranged_state(i)
+		if state[0]:
+			detached=i
+			check(is_equal_approx(state[3]-h.frame_info().clock,.60),"mage uses individual 0.60 s windup at extended range")
+	check(detached>0,"mage detaches from group")
+	tick_host(h,38)
+	check(h.frame_info().pursuit_shots==1,"mage pursuit shot launches")
+	h.shutdown()
+
+func test_native_rear_safety() -> void:
+	var h:=IndependentBattleHost.new()
+	var ids:=PackedInt64Array([1,2])
+	var points:=PackedVector2Array([Vector2(300,300),Vector2(365,300)])
+	var faces:=PackedVector2Array([Vector2.RIGHT,Vector2.LEFT])
+	var meta:=PackedFloat64Array([0,ROLE.RANGED,0,0,1,100,14,100,1,1,1,ROLE.SKELETON,1,0,0,100,14,100,1,1])
+	check(h.setup(ids,points,faces,meta,Rect2(0,0,1000,800),false,false,true,true),"rear safety fixture")
+	tick_host(h,8)
+	check(h.campaign_ranged_state(1)[1] and h.campaign_unit(1)[1].x<300,"near melee threat triggers retreat")
+	check(h.campaign_ranged_state(1)[3]==-INF,"retreat interrupts aiming")
+	h.queue_command(1,2,1000,Vector2.RIGHT)
+	tick_host(h,6)
+	check(h.campaign_ranged_state(1)[1],"rear unit waits before rejoin")
+	tick_host(h,30)
+	check(not h.campaign_ranged_state(1)[1],"rear safety rejoin after pressure ends")
+	h.shutdown()
+
 func start_map(arena,loc: int,loot: int=1) -> void:
 	arena._development_maps._campaign_ai.select(5)
 	arena._development_maps._loot_count.select(loot)
@@ -500,6 +600,10 @@ func run() -> void:
 	test_native_melee_lock_and_cover()
 	test_native_giant_sweep()
 	test_native_melee_cutoff()
+	test_native_group_volley()
+	test_native_pursuit_assignment()
+	test_native_mage_pursuit()
+	test_native_rear_safety()
 	var arena=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)
 	arena.set_process(false)
