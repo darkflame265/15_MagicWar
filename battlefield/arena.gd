@@ -106,6 +106,11 @@ var boss_hp := DUEL_OPPONENT_HP
 var stroke: BarrierStroke
 var pending_path := PackedVector2Array()
 var _inspected_target: CombatTarget
+var _inspection_mode := "toggle"
+var _inspection_toggled := false
+var _inspection_alt_pending := false
+var _inspection_alt_held := false
+var _inspection_visible := false
 var focus_paid := false
 var focus_deadline := 0
 var focus_ready_at := 0
@@ -251,6 +256,8 @@ func _ready() -> void:
 	pause_menu.restart_requested.connect(_restart_from_pause)
 	pause_menu.quit_requested.connect(get_tree().quit)
 	GameSettings.changed.connect(hud.queue_redraw)
+	GameSettings.changed.connect(_inspection_preference_changed)
+	_inspection_preference_changed()
 	rng.randomize()
 	unlocks.load_profile()
 	var args := OS.get_cmdline_user_args()
@@ -942,7 +949,8 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		_side_room.bullets.queue_free()
 	_side_room = null
 	_close_upgrade_menu()
-	_inspected_target = null
+	_inspection_toggled = false
+	_clear_inspection_input()
 	_cancel_focus()
 	counter_feedback.stop()
 	_stop_work_audio()
@@ -1076,6 +1084,9 @@ func _input(event: InputEvent) -> void:
 				_start_war_options(200,"engine5_playable",true,true)
 			elif event.physical_keycode == KEY_ESCAPE:
 				_open_pause_menu()
+		return
+	if event is InputEventKey and _handle_inspection_key(event,get_window().has_focus()):
+		get_viewport().set_input_as_handled()
 		return
 	if battle != null and not stress and not shop_open and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
 		get_viewport().set_input_as_handled()
@@ -1504,6 +1515,7 @@ func _cancel_focus() -> void:
 	stroke = null
 
 func _lose_focus() -> void:
+	_clear_inspection_input()
 	if pause_menu.visible:
 		return
 	_inspected_target = null
@@ -1746,7 +1758,7 @@ func _can_restart_current_map() -> bool:
 
 func _pause_combat() -> void:
 	lightning_aiming = false
-	_inspected_target = null
+	_clear_inspection_input()
 	CombatEffects.pause_clock()
 	get_tree().paused = true
 	queue_redraw()
@@ -2394,9 +2406,7 @@ func _process(delta: float) -> void:
 		if elapsed >= 12000000:
 			_report_benchmark()
 		last_frame = now
-	_inspected_target = null
-	if battle != null and not stress and get_window().has_focus() and Input.is_physical_key_pressed(KEY_ALT):
-		_inspected_target = _hovered_target(get_viewport().get_mouse_position(), Engine.get_physics_interpolation_fraction())
+	_update_inspection(get_viewport().get_mouse_position(),Engine.get_physics_interpolation_fraction(),get_window().has_focus())
 	if is_instance_valid(_engine5_fixture):
 		var core_render_started := _combat_profile.stamp()
 		_engine5_fixture.call("present",_render_fraction())
@@ -4582,6 +4592,8 @@ func _draw_campaign_hud() -> void:
 	_draw_item_hud(size,cursor)
 	_draw_campaign_notice(size)
 	_draw_threats()
+	if _inspection_visible:
+		_draw_inspection_banner(size)
 	if _inspected_target != null:
 		_draw_health_tooltip(cursor, _inspected_target)
 	if shop_open:
@@ -4620,7 +4632,7 @@ func _draw_item_hud(size: Vector2, cursor: Vector2) -> void:
 		_draw_hud_tag(Vector2(HUD_MARGIN,y+124),"권능: "+" / ".join(tags),Color("#c5a7f4"))
 	if elapsed < 3.0 and not _item_notice.is_empty():
 		var alpha := minf(1.0,(3.0-elapsed)*2.0)
-		var top := HUD_MARGIN+145.0
+		var top := HUD_MARGIN+145.0+(60.0 if _inspection_visible else 0.0)
 		_draw_hud_tag(Vector2((size.x-_hud_label_width(_item_notice))*0.5,top),_item_notice,Color("#efd5a1"),alpha)
 		if not _item_power_notice.is_empty():
 			_draw_hud_tag(Vector2((size.x-_hud_label_width(_item_power_notice))*0.5,top+38),_item_power_notice,Color("#c7a4ff"),alpha)
@@ -4751,6 +4763,73 @@ func _troop_at(cursor: Vector2, fraction: float) -> BattalionBattle.Soldier:
 func _over_battle_hud(cursor: Vector2) -> bool:
 	var viewport := get_viewport_rect()
 	return not viewport.has_point(cursor) or BattleSkillBar.screen_rect(viewport.size).has_point(cursor)
+
+func _clear_inspection_input() -> void:
+	# Cancel unfinished key chords on focus loss or pause, not the saved toggle.
+	_inspection_alt_pending = false
+	_inspection_alt_held = false
+	_inspection_visible = false
+	_inspected_target = null
+
+func _inspection_preference_changed() -> void:
+	var mode := str(GameSettings.values.get("inspection_mode","toggle"))
+	if mode != _inspection_mode:
+		_inspection_mode = mode
+		_inspection_toggled = false
+		_clear_inspection_input()
+
+func _inspection_available() -> bool:
+	return battle != null and not stress and not benchmark and not _profile_fixture and not _campaign_profile and not _war_test and not _courtyard_core_play and tactics == null and not get_tree().paused and not shop_open and not pause_menu.visible and not upgrade_menu.visible and not _artifact_reward.visible and (_development_maps == null or not _development_maps.visible)
+
+func _handle_inspection_key(event: InputEventKey, focused: bool) -> bool:
+	if not focused or not _inspection_available():
+		_clear_inspection_input()
+		return false
+	if event.physical_keycode != KEY_ALT:
+		if event.pressed and not event.echo:
+			_inspection_alt_pending = false
+		# Alt+Tab belongs to the OS, never the in-game upgrade shortcut.
+		return event.physical_keycode == KEY_TAB and event.alt_pressed
+	if event.echo:
+		return true
+	if event.pressed:
+		if not _inspection_alt_held:
+			_inspection_alt_held = true
+			_inspection_alt_pending = not event.ctrl_pressed and not event.shift_pressed and not event.meta_pressed
+	else:
+		# Toggle on release: an Alt+Tab focus loss or other chord cancels it.
+		if _inspection_mode == "toggle" and _inspection_alt_pending:
+			_inspection_toggled = not _inspection_toggled
+		_inspection_alt_pending = false
+		_inspection_alt_held = false
+		if _inspection_mode == "hold" or not _inspection_toggled:
+			_inspection_visible = false
+			_inspected_target = null
+	return true
+
+func _update_inspection(cursor: Vector2, fraction: float, focused: bool) -> void:
+	_inspected_target = null
+	_inspection_visible = (_inspection_alt_held if _inspection_mode == "hold" else _inspection_toggled) and focused and _inspection_available()
+	if _inspection_visible:
+		_inspected_target = _hovered_target(cursor,fraction)
+
+func _inspection_banner_rect(size: Vector2) -> Rect2:
+	var width := maxf(1.0,minf(570.0,size.x-HUD_MARGIN*2.0))
+	# Reserve the full boss status and awakening-banner area above this.
+	return Rect2(Vector2((size.x-width)*0.5,HUD_MARGIN+124.0),Vector2(width,52.0))
+
+func _inspection_hint() -> String:
+	return "유닛·보스에 마우스를 올려 정보를 확인하세요 · [Alt] 해제" if _inspection_mode == "toggle" else "유닛·보스에 마우스를 올려 정보를 확인하세요 · Alt를 떼면 해제"
+
+func _draw_inspection_banner(size: Vector2) -> void:
+	var frame := _inspection_banner_rect(size)
+	var ink := Color("#a7e0f1")
+	var hint := _inspection_hint()
+	var font_size := mini(17,maxi(10,floori(17.0*(frame.size.x-20.0)/maxf(1.0,_font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x))))
+	hud.draw_rect(frame,Color("#101624e6"))
+	hud.draw_line(frame.position+Vector2(0,frame.size.y),frame.end,Color(ink,0.65),1.2,true)
+	hud.draw_string(_font,frame.position+Vector2(0,20),"정보 확인 모드 ON",HORIZONTAL_ALIGNMENT_CENTER,frame.size.x,19,ink)
+	hud.draw_string(_font,frame.position+Vector2(0,41),hint,HORIZONTAL_ALIGNMENT_CENTER,frame.size.x,font_size,Color("#d1dfed"))
 
 func _hovered_target(cursor: Vector2, fraction: float) -> CombatTarget:
 	if _over_battle_hud(cursor) or stroke != null:
