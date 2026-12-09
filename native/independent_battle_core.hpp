@@ -192,13 +192,15 @@ class Core {
  std::vector<Vec> shield_goals;
  void plan_guards();
  void execute_guard(int i);
- bool escort_post(int i,Vec& post)const{
-  int g=escort_group[i];if(g<0||guard_groups[g].count==0)return false;
-  const auto& group=guard_groups[g];
-  float slot=(float(u.formation[i]%5)-2.f)*31.f;
-  slot=std::clamp(slot,-(group.count-1)*15.5f,(group.count-1)*15.5f);
-  post=group.center+group.front.orthogonal()*slot-group.front*(escort_depth[i]+23.f*float(u.formation[i]/5));
-  return true;
+ bool escort_post(int i,Vec& post){
+  int guard=-1;float best=225.f*225.f;Vec origin=u.position[i];
+  nearby(origin,origin,225.f,[&](int k){
+   if(!alive(k)||u.team[k]!=u.team[i]||u.role[k]!=Shield)return;
+   Vec offset=u.position[k]-origin;float d=offset.length_squared();
+   if(d<best&&offset.dot(u.facing[k])>=0){best=d;guard=k;}
+  });
+  if(guard<0)return false;
+  post=u.position[guard]-u.facing[guard]*100.f;return true;
  }
  void rebuild_ward_grid(){
   if(active_wards==0)return;
@@ -315,7 +317,7 @@ class Core {
    const auto& a=sentry_actions[i];
    if(a.state==Pursue||a.state==Aim||a.state==Dash){chosen_sentry=i;return;}
    const float distance=(player_position-a.post).length_squared();
-   if(player_hp>0&&a.state==Hold&&clock>=a.ready&&distance<=nearest){
+   if(player_hp>0&&player_position.x>=a.post.x-90.f&&a.state==Hold&&clock>=a.ready&&distance<=nearest){
     if(chosen_sentry<0||distance<nearest){chosen_sentry=i;nearest=distance;}
    }
   }
@@ -697,7 +699,7 @@ class Core {
    }
    next.ward=danger[team][cell]!=0;
    // Keep the windup's original target; a new order cannot retarget a strike.
-   if(u.swing[i]!=-INF||u.fire[i]!=-INF)next.target=orders[i].target;
+   if(u.swing[i]!=-INF||(!campaign&&u.fire[i]!=-INF))next.target=orders[i].target;
    if(next.patient!=orders[i].patient)u.heal[i]=-INF;
    orders[i]=next;u.target[i]=next.target;u.patient[i]=next.patient;++director_commands;
   }
@@ -994,31 +996,13 @@ public:
    sentry_actions.resize(u.size());knights.assign(u.size(),{});support_actions.assign(u.size(),{});player_motion={};
    ranged_actions.assign(u.size(),{});ranged_group.assign(u.size(),-1);volley_groups.clear();ranged_units.clear();
    pursuit_enabled=false;pursuit_last_total=-1;volley_cycles=volley_shots=pursuit_shots=rear_retreats=0;
-   std::unordered_map<uint64_t,int> groups;
    for(int i=0;i<int(u.size());++i)if(u.role[i]==Archer||u.role[i]==Mage){
     ranged_units.push_back(i);ranged_actions[i].review=float(uint64_t(u.id[i])%6)*DT;
-    uint64_t key=(uint64_t(uint32_t(u.squad[i]))<<3)|uint64_t(u.team[i]*4+u.role[i]);
-    auto it=groups.find(key);int g;
-    if(it==groups.end()){g=int(volley_groups.size());groups.emplace(key,g);volley_groups.emplace_back();}
-    else g=it->second;
-    ranged_group[i]=g;volley_groups[g].members.push_back(i);
    }
    melee_actions.assign(u.size(),{});melee_posts.clear();melee_posts.reserve(u.size());melee_plans=melee_reuses=melee_intercepts=melee_lunges=0;
    ward_walls.assign(u.size()+1,{});ward_casts.assign(u.size(),-1);mages.clear();ward_heads.clear();ward_anchors.clear();ward_blocks=ward_breaks=next_bullet_serial=0;active_wards=0;
-   for(int i=0;i<int(u.size());++i)if(u.role[i]==Mage)mages.push_back(i);
+   // Ward code retained only for later cleanup; no campaign casters registered.
    guard_groups.clear();guard_group.assign(u.size(),-1);guard_rank.assign(u.size(),0);escort_group.assign(u.size(),-1);escort_depth.assign(u.size(),100.f);shield_goals.assign(u.size(),{});
-   std::array<std::unordered_map<int,int>,2> by_squad;
-   for(int i=0;i<int(u.size());++i)if(u.role[i]==Shield){
-    auto& map=by_squad[u.team[i]];auto it=map.find(u.squad[i]);int g;
-    if(it==map.end()){g=int(guard_groups.size());map[u.squad[i]]=g;GuardGroup group;group.team=u.team[i];group.squad=u.squad[i];guard_groups.push_back(std::move(group));}
-    else g=it->second;
-    guard_group[i]=g;guard_groups[g].members.push_back(i);
-   }
-   for(auto& g:guard_groups)std::sort(g.members.begin(),g.members.end(),[&](int a,int b){return u.formation[a]<u.formation[b];});
-   for(int i=0;i<int(u.size());++i)if(u.role[i]==Archer||u.role[i]==Mage||u.role[i]==Cleric){
-    auto it=by_squad[u.team[i]].find(units[i].escort);
-    if(it!=by_squad[u.team[i]].end()){escort_group[i]=it->second;escort_depth[i]=std::clamp(units[i].rear_depth,82.f,215.f);guard_groups[it->second].rear.push_back(i);}
-   }
    for(int i:teams[1])if(u.role[i]==Sentry){auto& a=sentry_actions[i];a.post=u.home[i];a.guard_squad=units[i].guard_squad;a.offset=units[i].guard_offset;sentries.push_back(i);}
   }
   centralized=director||campaign;director_updates=director_cells=director_commands=director_us=0;
@@ -1087,8 +1071,8 @@ public:
   }
   if(campaign){
    player_motion=(player_position-player_previous)/DT;
-   for(auto& b:bullets)if(!b.serial)b.serial=++next_bullet_serial;
-   advance_volley_groups();if((tick_-1)%6==0)sync_pursuit();update_wards();plan_wards();
+   // Default campaign disables troop wards and uses independent mobile fire.
+   if((tick_-1)%6==0)sync_pursuit();
   }
   if(centralized){
    if(tick_==1||(tick_-1)%6==0){plan_director();if(campaign){update_sentry_posts();plan_guards();}}
@@ -1357,34 +1341,40 @@ inline void Core::execute_melee(int i,int j){
  move(i,goal,speed,{},true);if(u.velocity[i].length_squared()>900)u.facing[i]=u.velocity[i].normalized();
 }
 inline void Core::plan_guards(){
- for(auto& group:guard_groups){
-  Vec sum{},rear{};int count=0,back=0;float depth=0;
-  for(int i:group.members)if(alive(i)){sum=sum+u.position[i];guard_rank[i]=count++;}
-  group.count=count;if(!count)continue;group.center=sum/float(count);
-  int j=orders[group.members.front()].target;
-  for(int i:group.members)if(alive(i)){j=orders[i].target;break;}
-  bool target=alive(j),player=!target&&group.team==1&&player_hp>0;
-  Vec threat=target?u.position[j]:player_position;
-  Vec front=target||player?(threat-group.center).normalized():u.facing[group.members.front()];
-  if(front.length_squared()==0)front={group.team==0?1.f:-1.f,0};
-  group.front=front;
-  for(int i:group.rear)if(alive(i)){rear=rear+u.position[i];depth+=escort_depth[i];++back;}
-  Vec goal=group.center;
-  if(back){
-   Vec anchor=rear/float(back);group.depth=depth/float(back);
-   goal=anchor+front*group.depth;
-   // Keep a screening line, but don't march through the opponent.
-   if(target||player){float gap=(threat-goal).dot(front);if(gap<82.f)goal=goal-front*(82.f-gap);}
-  }else if(target||player)goal=group.center+front*std::clamp((threat-group.center).length()-155.f,-75.f,105.f);
-  else{Vec home{};for(int i:group.members)if(alive(i))home=home+u.home[i];goal=home/float(count);}
-  group.goal=goal;
-  for(int i:group.members)if(alive(i))shield_goals[i]=goal+front.orthogonal()*((guard_rank[i]-(count-1)*.5f)*31.f);
+ std::array<int,2> front{};
+ for(int i=0;i<int(u.size());++i)if(alive(i)&&u.role[i]==Shield)++front[u.team[i]];
+ for(int i=0;i<int(u.size());++i)if(alive(i)&&u.role[i]==Shield){
+  int j=orders[i].target;bool target=alive(j),player=!target&&u.team[i]==1&&player_hp>0;
+  Vec origin=u.position[i];shield_goals[i]=origin;
+  if(!target&&!player)continue;
+  Vec off=(target?u.position[j]:player_position)-origin;float gap=off.length();Vec forward=off.normalized();
+  if(forward.length_squared()==0)continue;
+  u.facing[i]=forward;
+  int protected_unit=-1,neighbor=-1;float nearest=230.f*230.f,neighbor_gap=135.f*135.f;
+  nearby(origin,origin,230.f,[&](int k){
+   if(k==i||!alive(k)||u.team[k]!=u.team[i])return;
+   Vec d=u.position[k]-origin;float distance=d.length_squared();
+   if((u.role[k]==Archer||u.role[k]==Mage||u.role[k]==Cleric)&&d.dot(forward)<=0.f&&distance<nearest){nearest=distance;protected_unit=k;}
+   if(u.role[k]==Shield&&distance<neighbor_gap){neighbor_gap=distance;neighbor=k;}
+  });
+  float spacing=front[1-u.team[i]]>0?155.f:290.f;
+  float advance=std::clamp(gap-spacing,0.f,105.f);
+  if(protected_unit>=0&&gap<spacing)advance=std::max(gap-spacing,std::min(0.f,(u.position[protected_unit]-origin).dot(forward)+70.f));
+  Vec goal=origin+forward*advance;
+  if(neighbor>=0&&std::abs(advance)<70.f){
+   Vec side=forward.orthogonal();Vec d=u.position[neighbor]-origin;
+   // Align locally without imposing a fixed group or slot on any guard.
+   float lateral=d.dot(side);float sign=lateral>0?-1.f:lateral<0?1.f:(u.id[i]<u.id[neighbor]?-1.f:1.f);
+   goal=goal+side*std::clamp((lateral+sign*49.f)*.65f,-28.f,28.f);
+  }
+  shield_goals[i]=goal;
  }
 }
 inline void Core::execute_guard(int i){
- int g=guard_group[i];if(g<0)return;
- const auto& group=guard_groups[g];const auto& o=orders[i];
- u.facing[i]=group.front;Vec goal=shield_goals[i];
+ const auto& o=orders[i];Vec goal=shield_goals[i];
+ int j=o.target;
+ if(alive(j))u.facing[i]=(u.position[j]-u.position[i]).normalized();
+ else if(u.team[i]==1&&player_hp>0)u.facing[i]=(player_position-u.position[i]).normalized();
  if(o.route&&line_blocked(u.position[i],goal,u.radius[i]))goal=o.waypoint;
  move(i,goal,145);
 }
@@ -1567,80 +1557,51 @@ inline bool Core::rear_escape(int i){
  u.fire[i]=-INF;a.volley=false;move(i,a.retreat,145.f);return true;
 }
 inline void Core::execute_ranged(int i){
- const auto& o=orders[i];auto& a=ranged_actions[i];auto& group=volley_groups[ranged_group[i]];
+ const auto& o=orders[i];auto& a=ranged_actions[i];
  int j=o.target;
  const bool mage=u.role[i]==Mage;
- if(a.pursuit&&u.team[i]==1&&player_hp>0&&u.fire[i]==-INF){j=-1;orders[i].target=-1;u.target[i]=-1;}
+ if(a.pursuit&&u.team[i]==1&&player_hp>0){j=-1;orders[i].target=-1;u.target[i]=-1;}
  const bool target=alive(j),player=!target&&u.team[i]==1&&player_hp>0;
- const Vec point=target?u.position[j]:player_position;
- const Vec off=point-u.position[i];float gap=off.length();
- const float speed=ranged_speed(i),life=ranged_life(i),windup=mage?.60f:.32f;
- const float fire_reach=ranged_fire_reach(i),aim_reach=ranged_aim_reach(i);
- const bool grouped=group.members.size()>1&&!a.pursuit;
- if(mage&&ward_casts[i]>=0){u.fire[i]=-INF;a.volley=false;u.velocity[i]={};return;}
- if(clock<u.ward[i]){u.velocity[i]={};return;}
  if(rear_escape(i))return;
- if(!target&&!player){u.fire[i]=-INF;a.volley=false;move(i,u.home[i],145);return;}
+ if(!target&&!player){u.fire[i]=-INF;u.velocity[i]={};return;}
+ Vec point=target?u.position[j]:player_position;
+ Vec off=point-u.position[i];float gap=off.length();
+ const float speed=ranged_speed(i),life=ranged_life(i),windup=mage?.60f:.32f;
+ const float reach=ranged_fire_reach(i);
  auto travel=[&](Vec goal){
   if(o.route&&line_blocked(u.position[i],goal,u.radius[i]))goal=o.waypoint;
-  move(i,goal,a.pursuit?320.f:145.f);
+  move(i,goal,a.pursuit?238.f:145.f);
  };
- auto predict=[&](float delay,Vec& predicted){
-  return intercept(u.position[i],point,target?u.velocity[j]:player_motion,speed,delay,life,predicted)
-   &&(predicted-u.position[i]).length_squared()<=aim_reach*aim_reach
-   &&!line_blocked(u.position[i],predicted,ProjectileContact::bullet_radius);
- };
- if(u.fire[i]!=-INF){
-  if(j>=0&&!target){u.fire[i]=-INF;a.volley=false;return;}
-  if(!a.locked&&(clock>=a.refresh||clock>=u.fire[i]-.20f)){
-   Vec predicted;a.refresh=clock+.08f;
-   if(!predict(std::max(0.f,u.fire[i]-clock),predicted)){u.fire[i]=-INF;a.volley=false;return;}
-   u.aim[i]=predicted;a.locked=clock>=u.fire[i]-.20f;
-  }
-  Vec axis=(u.aim[i]-u.position[i]).normalized();u.facing[i]=axis;u.velocity[i]={};
-  if(clock>=u.fire[i]){
-   if(!line_blocked(u.position[i],u.aim[i],ProjectileContact::bullet_radius)&&axis.length_squared()>0){
-    Vec origin=u.position[i]+axis*std::min(mage?29.f:20.f,(u.aim[i]-u.position[i]).length()*.5f);
-    bullets.push_back({origin,origin,axis*speed,attack_power(i,mage?2.f:1.f),life,u.team[i],u.role[i],u.id[i]});
-    u.flash[i]=clock+.12f;u.ready[i]=clock+(mage?2.4f:1.35f)/u.attack_rate[i];
-    if(a.volley)++volley_shots;if(a.pursuit)++pursuit_shots;
-    if(target)event(Shot,u.id[i],j,0,origin);
-    else{++event_counts[Shot];events.push_back({tick_,Shot,u.id[i],0,0,origin});}
-   }
-   u.fire[i]=-INF;a.volley=false;
-  }
-  return;
- }
- u.facing[i]=off.normalized();u.aim[i]=point;
- // Maintain existing close fallback for the director target, even before
- // the first local pressure review has run.
- if(target&&gap<112.f&&(melee_role(j)||u.role[j]==Knight)){travel(u.position[i]-u.facing[i]*180.f);return;}
- Vec post;
- if(!a.pursuit&&escort_post(i,post)&&(post-u.position[i]).length_squared()>85.f*85.f&&
-    !line_blocked(u.position[i],post,u.radius[i])&&(point-post).length_squared()<=690.f*690.f){
-  travel(post);return;
- }
- if(gap<=fire_reach&&!line_blocked(u.position[i],point,ProjectileContact::bullet_radius)){
-  u.velocity[i]={};
-  if(grouped||clock>=u.ready[i]){
-   float launch=clock+windup;
-   if(grouped){
-    if(group.launch==-INF){
-     // The recurring deadline is the release time, not the start of
-     // another windup. Prepare in advance without extending the interval.
-     if(group.next>clock+.8f)return;
-     launch=group.next<=0.f?clock+.8f:std::max(clock+windup,group.next);
-    }else{launch=group.launch;if(launch-clock<windup-DT*.5f)return;}
-    if(u.ready[i]>launch+DT*.51f)return;
-   }
-   Vec predicted;
-   if(predict(launch-clock,predicted)){
-    if(grouped&&group.launch==-INF){group.launch=launch;++volley_cycles;}
-    u.aim[i]=predicted;u.fire[i]=launch;a.refresh=clock+.08f;a.volley=grouped;a.locked=false;
-   }
-  }
- }else if(target&&gap<=fire_reach)seek_firing_post(i,j,u.facing[i]);
- else travel(point-u.facing[i]*(a.pursuit?fire_reach-45.f:455.f));
+ // Current IndividualCombat advances movement before mobile fire.
+ // Independent pursuit keeps moving while a shot is prepared.
+ if(target&&gap<112.f&&(melee_role(j)||u.role[j]==Knight)){travel(u.position[i]-off.normalized()*180.f);u.fire[i]=-INF;return;}
+ if(a.pursuit&&(gap>reach*.90f||gap<270.f))
+  travel(u.position[i]+off.normalized()*std::clamp(gap-reach*.66f,-105.f,105.f));
+ else if(gap>reach)travel(point-off.normalized()*(reach*.66f));
+ else if(line_blocked(u.position[i],point,ProjectileContact::bullet_radius)){
+  if(target)seek_firing_post(i,j,off.normalized());else travel(point-off.normalized()*(reach*.66f));
+ }else u.velocity[i]={};
+ off=point-u.position[i];gap=off.length();u.facing[i]=off.normalized();
+ if(clock<u.ready[i]||gap>reach||gap<=.001f){u.fire[i]=-INF;return;}
+ // SoldierFire.advance_mobile recomputes the ray every tick, including release.
+ // Only the player is led; an invalid intercept falls back to current position.
+ Vec aim=point,predicted;
+ float delay=u.fire[i]==-INF?windup:std::max(0.f,u.fire[i]-clock);
+ if(player&&intercept(u.position[i],point,player_motion,speed,delay,life,predicted)&&
+    (predicted-u.position[i]).length_squared()<=reach*reach&&
+    !line_blocked(u.position[i],predicted,ProjectileContact::bullet_radius))aim=predicted;
+ if(line_blocked(u.position[i],aim,ProjectileContact::bullet_radius)){u.fire[i]=-INF;return;}
+ Vec axis=(aim-u.position[i]).normalized();if(axis.length_squared()==0){u.fire[i]=-INF;return;}
+ u.aim[i]=aim;u.facing[i]=axis;
+ if(u.fire[i]==-INF){u.fire[i]=clock+windup;return;}
+ if(clock<u.fire[i])return;
+ Vec origin=u.position[i]+axis*std::min(mage?29.f:20.f,(aim-u.position[i]).length()*.5f);
+ bullets.push_back({origin,origin,axis*speed,attack_power(i,mage?2.f:1.f),life,u.team[i],u.role[i],u.id[i]});
+ u.flash[i]=clock+.12f;u.ready[i]=clock+(mage?2.4f:1.35f)/u.attack_rate[i];
+ if(a.pursuit)++pursuit_shots;
+ if(target)event(Shot,u.id[i],j,0,origin);
+ else{++event_counts[Shot];events.push_back({tick_,Shot,u.id[i],0,0,origin});}
+ u.fire[i]=-INF;
 }
 inline void Core::player_weapon(const Command& c){
  Vec axis=c.direction.normalized();if(axis.length_squared()==0)return;
