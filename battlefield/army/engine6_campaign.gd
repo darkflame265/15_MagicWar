@@ -44,7 +44,7 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float) -> bo
 			if squad.sentry != null and squad.sentry.protects != null:
 				guard_squad = battle.squads.find(squad.sentry.protects)
 				guard_offset = squad.sentry.offset
-			meta.append_array(PackedFloat64Array([unit.team,unit.field_role,unit.squad_index,unit.formation_index,int(unit.undead),unit.max_hp,unit.hit_radius,unit.hp,int(unit.active),unit.item_attack_multiplier,guard_squad,guard_offset.x,guard_offset.y]))
+			meta.append_array(PackedFloat64Array([unit.team,unit.field_role,unit.squad_index,unit.formation_index,int(unit.undead),unit.max_hp,unit.hit_radius,unit.hp,int(unit.active),unit.item_attack_multiplier,guard_squad,guard_offset.x,guard_offset.y,unit.army_rank,battle.item_attack_speed(unit)]))
 	if records.is_empty() or not host.setup(ids,points,facings,meta,battle.field,false,false,true,true):
 		return false
 	var edges:=PackedVector2Array()
@@ -89,7 +89,7 @@ func update_item_stats(battle: BattalionBattle,point: Vector2,hp: float,radius: 
 		return
 	for unit in records:
 		if unit.team==0 and unit.undead:
-			host.campaign_unit_stats(ids_by_unit[unit],unit.max_hp,unit.item_attack_multiplier,battle.item_attack_speed(unit))
+			host.campaign_unit_stats(ids_by_unit[unit],unit.max_hp,unit.item_attack_multiplier,battle.item_attack_speed(unit),unit.army_rank)
 	host.campaign_player_init(point,hp,radius)
 
 func fire(point: Vector2,axis: Vector2,damage: float) -> bool:

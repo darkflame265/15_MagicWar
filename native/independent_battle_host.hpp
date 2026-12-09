@@ -40,7 +40,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_events"),&IndependentBattleHost::campaign_events);
   ClassDB::bind_method(D_METHOD("campaign_roster"),&IndependentBattleHost::campaign_roster);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
-  ClassDB::bind_method(D_METHOD("campaign_unit_stats","id","max_hp","power","attack_rate"),&IndependentBattleHost::campaign_unit_stats);
+  ClassDB::bind_method(D_METHOD("campaign_unit_stats","id","max_hp","power","attack_rate","rank"),&IndependentBattleHost::campaign_unit_stats,DEFVAL(-1));
   ClassDB::bind_method(D_METHOD("campaign_player_init","point","hp","radius"),&IndependentBattleHost::campaign_player_init);
   ClassDB::bind_method(D_METHOD("campaign_player_body","point","radius","protected"),&IndependentBattleHost::campaign_player_body);
   ClassDB::bind_method(D_METHOD("campaign_player_shot","point","direction","damage"),&IndependentBattleHost::campaign_player_shot);
@@ -65,12 +65,12 @@ public:
  ~IndependentBattleHost(){shutdown();}
  bool setup(const godot::PackedInt64Array&ids,const godot::PackedVector2Array&positions,const godot::PackedVector2Array&facings,
   const godot::PackedFloat64Array&meta,godot::Rect2 field,bool refill,bool threaded,bool director,bool campaign_mode){
-  campaign=campaign_mode;const int stride=campaign?(meta.size()==ids.size()*13?13:10):7;
+  campaign=campaign_mode;const int stride=campaign?(meta.size()==ids.size()*15?15:meta.size()==ids.size()*13?13:10):7;
   const int n=ids.size();if(positions.size()!=n||facings.size()!=n||meta.size()!=n*stride)return false;
   std::vector<IndependentBattle::UnitInit> units;units.reserve(n);
   for(int i=0;i<n;++i){
    const double*a=meta.ptr()+i*stride;
-   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride==13?int(a[10]):-1,stride==13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{}});
+   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride>=13?int(a[10]):-1,stride>=13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{},stride==15?int(a[13]):0,stride==15?float(a[14]):1.f});
   }
   commands.clear();displayed.reset();frames=draw_updates=transform_updates=events_drained=0;
   return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);
@@ -186,9 +186,9 @@ public:
   if(campaign&&displayed)for(auto&u:displayed->units)if(u.id==id)return unit_row(u);
   return {};
  }
- bool campaign_unit_stats(int64_t id,double max_hp,double power,double rate){
+ bool campaign_unit_stats(int64_t id,double max_hp,double power,double rate,int rank){
   if(!campaign||id<=0||!std::isfinite(max_hp)||!std::isfinite(power)||!std::isfinite(rate)||max_hp<=0||power<=0||rate<=0||commands.size()>=20000)return false;
-  commands.push_back({IndependentBattle::UnitStats,id,float(max_hp),{float(power),float(rate)}});return true;
+  commands.push_back({IndependentBattle::UnitStats,id,float(max_hp),{float(power),float(rate)},{},float(rank)});return true;
  }
  bool campaign_player_init(V p,double hp,double radius){
   if(!campaign||!p.is_finite()||!std::isfinite(hp)||hp<=0||!std::isfinite(radius)||radius<=0)return false;

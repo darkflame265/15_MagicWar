@@ -1,0 +1,155 @@
+[
+  {
+    "source": "battle_1000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T00-41-02_4278170.json",
+    "units": 1000,
+    "min_units": 1000,
+    "legacy_ai_ticks": 0,
+    "metrics": {
+      "battle_ai_total": {
+        "max_ms": 4.31,
+        "mean_ms": 1.32669333333333,
+        "over_8_33_ms": 0,
+        "p50_ms": 1.225,
+        "p95_ms": 2.247,
+        "p99_ms": 2.687,
+        "samples": 300,
+        "total_ms": 398.008
+      },
+      "physics_total": {
+        "max_ms": 4.454,
+        "mean_ms": 1.46407333333333,
+        "over_8_33_ms": 0,
+        "p50_ms": 1.36,
+        "p95_ms": 2.458,
+        "p99_ms": 3.014,
+        "samples": 300,
+        "total_ms": 439.222
+      },
+      "frame_interval": {
+        "avg_fps": 120.004848195867,
+        "max_ms": 13.166,
+        "mean_ms": 8.33299666666666,
+        "over_16_67_ms": 0,
+        "over_8_33_ms": 300,
+        "p50_ms": 8.217,
+        "p95_ms": 10.918,
+        "p99_equivalent_fps": 88.0591757661148,
+        "p99_ms": 11.356,
+        "samples": 600,
+        "total_ms": 4999.798
+      },
+      "engine6_present": {
+        "max_ms": 1.021,
+        "mean_ms": 0.305148086522462,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.265,
+        "p95_ms": 0.556,
+        "p99_ms": 0.796,
+        "samples": 601,
+        "total_ms": 183.394
+      }
+    }
+  },
+  {
+    "source": "battle_2000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T00-41-13_4296832.json",
+    "units": 2000,
+    "min_units": 2000,
+    "legacy_ai_ticks": 0,
+    "metrics": {
+      "battle_ai_total": {
+        "max_ms": 5.208,
+        "mean_ms": 2.43874418604651,
+        "over_8_33_ms": 0,
+        "p50_ms": 2.314,
+        "p95_ms": 3.579,
+        "p99_ms": 4.327,
+        "samples": 301,
+        "total_ms": 734.062
+      },
+      "physics_total": {
+        "max_ms": 5.334,
+        "mean_ms": 2.56188372093023,
+        "over_8_33_ms": 0,
+        "p50_ms": 2.434,
+        "p95_ms": 3.707,
+        "p99_ms": 4.443,
+        "samples": 301,
+        "total_ms": 771.127
+      },
+      "frame_interval": {
+        "avg_fps": 120.008856653621,
+        "max_ms": 14.152,
+        "mean_ms": 8.33271833333333,
+        "over_16_67_ms": 0,
+        "over_8_33_ms": 300,
+        "p50_ms": 6.95,
+        "p95_ms": 12.217,
+        "p99_equivalent_fps": 77.2141147401745,
+        "p99_ms": 12.951,
+        "samples": 600,
+        "total_ms": 4999.631
+      },
+      "engine6_present": {
+        "max_ms": 1.787,
+        "mean_ms": 0.56277703826955,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.525,
+        "p95_ms": 0.835,
+        "p99_ms": 1.275,
+        "samples": 601,
+        "total_ms": 338.229
+      }
+    }
+  },
+  {
+    "source": "battle_200_campaign_courtyard_engine6_uncapped_headless_2026-12-10T00-40-50_4130840.json",
+    "units": 200,
+    "min_units": 200,
+    "legacy_ai_ticks": 0,
+    "metrics": {
+      "battle_ai_total": {
+        "max_ms": 1.146,
+        "mean_ms": 0.276443333333333,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.234,
+        "p95_ms": 0.489,
+        "p99_ms": 0.635,
+        "samples": 300,
+        "total_ms": 82.933
+      },
+      "physics_total": {
+        "max_ms": 1.374,
+        "mean_ms": 0.390463333333333,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.327,
+        "p95_ms": 0.651,
+        "p99_ms": 0.758,
+        "samples": 300,
+        "total_ms": 117.139
+      },
+      "frame_interval": {
+        "avg_fps": 120.00508821574,
+        "max_ms": 10.019,
+        "mean_ms": 8.33298000000001,
+        "over_16_67_ms": 0,
+        "over_8_33_ms": 302,
+        "p50_ms": 8.443,
+        "p95_ms": 9.118,
+        "p99_equivalent_fps": 106.90613641223,
+        "p99_ms": 9.354,
+        "samples": 600,
+        "total_ms": 4999.78800000001
+      },
+      "engine6_present": {
+        "max_ms": 0.254,
+        "mean_ms": 0.0739617304492513,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.068,
+        "p95_ms": 0.108,
+        "p99_ms": 0.157,
+        "samples": 601,
+        "total_ms": 44.451
+      }
+    }
+  }
+]

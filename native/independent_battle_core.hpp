@@ -32,7 +32,7 @@ struct Vec {
 enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, Sentry=5, Skeleton=6, Giant=7 };
 enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7 };
 enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12 };
-struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{}; };
+struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f; };
 struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;};
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;};
 struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source; };
@@ -51,17 +51,17 @@ struct Snapshot {
  bool campaign=false;uint64_t projectile_candidates=0;
 };
 struct Store {
- std::vector<int64_t> id;std::vector<int> team,role,squad,formation,target,patient;
+ std::vector<int64_t> id;std::vector<int> team,role,squad,formation,target,patient,rank;
  std::vector<uint8_t> undead,active,guarded;
  std::vector<Vec> position,previous,velocity,facing,home,goal,aim,hit_direction;
  std::vector<float> hp,max_hp,radius,attack_scale,attack_rate,swing,strike,ready,plan,fire,flash,heal,ward,ward_ready,rise,hit,stun;
  std::unordered_map<int64_t,int> index;
  size_t size()const{return id.size();}
  void add(const UnitInit&u){
-  index[u.id]=int(size());id.push_back(u.id);team.push_back(u.team);role.push_back(u.role);squad.push_back(u.squad);formation.push_back(u.formation);target.push_back(-1);patient.push_back(-1);
+  index[u.id]=int(size());id.push_back(u.id);team.push_back(u.team);role.push_back(u.role);squad.push_back(u.squad);formation.push_back(u.formation);rank.push_back(u.rank);target.push_back(-1);patient.push_back(-1);
   undead.push_back(u.undead);active.push_back(u.initially_active&&(u.current_hp<0.f||u.current_hp>0.f));guarded.push_back(0);
   position.push_back(u.position);previous.push_back(u.position);velocity.push_back({});facing.push_back(u.facing);home.push_back(u.position);goal.push_back(u.position);aim.push_back({});hit_direction.push_back({});
-  hp.push_back(u.current_hp<0.f?u.hp:u.current_hp);max_hp.push_back(u.hp);radius.push_back(u.radius);attack_scale.push_back(u.attack_scale);attack_rate.push_back(1.f);
+  hp.push_back(u.current_hp<0.f?u.hp:u.current_hp);max_hp.push_back(u.hp);radius.push_back(u.radius);attack_scale.push_back(u.attack_scale);attack_rate.push_back(u.attack_rate);
   swing.push_back(-INF);strike.push_back(-INF);ready.push_back(0);plan.push_back(float(size()%13)*.015f);fire.push_back(-INF);flash.push_back(-INF);heal.push_back(-INF);ward.push_back(-INF);ward_ready.push_back(0);rise.push_back(-INF);hit.push_back(-INF);stun.push_back(-INF);
  }
 };
@@ -88,7 +88,8 @@ class Core {
  void player_weapon(const Command& c);
  void stun_unit(int i,float duration){
   if(!alive(i))return;
-  reset_actions(i);u.stun[i]=clock+duration;
+  check_iron(i);if(campaign&&u.role[i]==Knight&&clock<knights[i].iron_until)return;
+  const float ready=u.ready[i];reset_actions(i);u.ready[i]=std::max(ready,u.ready[i]);u.stun[i]=std::max(u.stun[i],clock+duration);
  }
  float projectile_margin=90.f;
  uint64_t projectile_candidates=0;
@@ -98,8 +99,48 @@ class Core {
  std::vector<SentryAction> sentry_actions;
  std::vector<int> sentries;
  int chosen_sentry=-1;
- struct KnightAction {int mode=0;float thrust_ready=0,until=0;Vec axis{},origin{};std::vector<int> hits;bool player_hit=false;};
+ struct KnightAction {int mode=0;float thrust_ready=0,until=0,dash_ready=0,dash_left=0,iron_until=-INF;Vec axis{},origin{};std::vector<int> hits;bool player_hit=false,iron_used=false;};
  std::vector<KnightAction> knights;
+ struct SupportAction {float approach_until=0,reconnect=-INF,failed_until=0;int failed=-1;bool treated=false,following=false;};
+ std::vector<SupportAction> support_actions;
+ Vec player_motion{};
+ bool grave_valid(int i)const{
+  return i>=0&&size_t(i)<u.size()&&u.team[i]==0&&u.undead[i]&&u.hp[i]<=0&&std::isfinite(u.hit[i])&&clock>=u.hit[i]+.44f;
+ }
+ bool patient_valid(int i,int k)const{
+  return k>=0&&k!=i&&u.team[k]==u.team[i]&&(u.undead[i]?grave_valid(k):alive(k)&&u.hp[k]<u.max_hp[k]);
+ }
+ void clear_support(int i,bool failed=false){
+  auto& a=support_actions[i];
+  if(failed){a.failed=u.patient[i];a.failed_until=clock+2.f;}
+  if(a.treated)u.ready[i]=clock+3.f;
+  a.treated=a.following=false;a.reconnect=-INF;u.heal[i]=-INF;
+  u.patient[i]=-1;orders[i].patient=-1;
+ }
+ bool priest_landing(int k,Vec& landing);
+ void execute_support(int i);
+ void execute_ranged(int i);
+ float attack_power(int i,float base)const{
+  if(campaign){
+   if(u.role[i]==Skeleton||u.role[i]==Archer||u.role[i]==Mage)base+=u.rank[i];
+   if(u.team[i]==0&&u.undead[i]&&base>0)base=std::max(1.f,std::floor(base*.5f));
+  }
+  return base*u.attack_scale[i];
+ }
+ void check_iron(int i){
+  if(!campaign||u.role[i]!=Knight||!alive(i))return;
+  auto& a=knights[i];
+  if(!a.iron_used&&u.hp[i]<=u.max_hp[i]*.5f){a.iron_used=true;a.iron_until=clock+3.f;u.stun[i]=-INF;}
+ }
+ bool intercept(Vec from,Vec target,Vec velocity,float speed,float delay,float lifetime,Vec& result){
+  Vec d=target+velocity*delay-from;
+  float a=velocity.length_squared()-speed*speed,b=2*d.dot(velocity),c=d.length_squared(),t=INF;
+  if(std::abs(a)<.001f){if(b<-.001f)t=-c/b;}
+  else{float disc=b*b-4*a*c;if(disc>=0){float q=std::sqrt(disc);float t1=(-b-q)/(2*a),t2=(-b+q)/(2*a);if(t1>=0)t=t1;if(t2>=0)t=std::min(t,t2);}}
+  if(!std::isfinite(t)||t>lifetime)return false;
+  result=target+velocity*(delay+t);
+  return result.x>=low.x&&result.x<=high.x&&result.y>=low.y&&result.y<=high.y;
+ }
  void execute_knight(int i,int target);
  template<class F> void nearby(Vec a,Vec b,float margin,F f){
   int x0=crowd_x(std::min(a.x,b.x)-margin),x1=crowd_x(std::max(a.x,b.x)+margin);
@@ -128,7 +169,7 @@ class Core {
    const auto& a=sentry_actions[i];
    if(a.state==Pursue||a.state==Aim||a.state==Dash){chosen_sentry=i;return;}
    const float distance=(player_position-a.post).length_squared();
-   if(player_hp>0&&a.state==Hold&&clock>=a.ready&&player_position.x>=a.post.x-90.f&&distance<=nearest){
+   if(player_hp>0&&a.state==Hold&&clock>=a.ready&&distance<=nearest){
     if(chosen_sentry<0||distance<nearest){chosen_sentry=i;nearest=distance;}
    }
   }
@@ -169,11 +210,15 @@ class Core {
   u.swing[i]=u.strike[i]=u.fire[i]=u.flash[i]=u.heal[i]=u.ward[i]=-INF;
   u.target[i]=u.patient[i]=-1;u.ready[i]=clock;u.plan[i]=clock;u.velocity[i]={};
   if(campaign&&u.role[i]==Sentry){auto& a=sentry_actions[i];a.state=Return;a.ready=clock+1.25f;a.hit=false;}
-  if(campaign&&u.role[i]==Knight)knights[i]={};
+  if(campaign&&u.role[i]==Knight){
+   auto& a=knights[i];a.mode=0;a.hits.clear();a.player_hit=false;a.dash_left=0;
+  }
+  if(campaign&&u.role[i]==Cleric){auto& a=support_actions[i];if(a.treated)u.ready[i]=clock+3.f;a.treated=a.following=false;a.reconnect=-INF;}
   if(centralized)orders[i]={};
  }
  void restore(int i,bool raised){
   u.hp[i]=u.max_hp[i];u.stun[i]=-INF;u.active[i]=!raised;u.rise[i]=raised?clock+.4f:-INF;reset_actions(i);
+  if(campaign&&u.role[i]==Knight)knights[i]={};
   if(!raised)u.position[i]=u.previous[i]=u.home[i];
   event(raised?Revive:Replenish,0,i,u.hp[i],u.position[i]);
  }
@@ -185,6 +230,7 @@ class Core {
   const float before=u.hp[i];
   u.hp[i]=std::max(0.f,(campaign?std::round(before):before)-amount);const float lost=std::max(0.f,before-u.hp[i]);u.guarded[i]=guarded;u.hit[i]=clock;u.hit_direction[i]=direction;
   event(Damage,source,i,lost,u.position[i]);
+  check_iron(i);
   if(u.hp[i]<=0){u.active[i]=0;reset_actions(i);event(Death,source,i,0,u.position[i]);}
  }
  void hurt_player(float amount,int64_t source,Vec point){
@@ -226,7 +272,7 @@ class Core {
  void rebuild_crowd(){
   std::fill(crowd_heads.begin(),crowd_heads.end(),-1);
   for(int i=0;i<int(u.size());++i){
-   if(!alive(i))continue;
+   if(!alive(i)&&!(campaign&&u.hp[i]>0&&u.rise[i]>clock))continue;
    const Vec p=u.position[i];
    crowd_positions[i]=p;
    const int cell=crowd_y(p.y)*crowd_columns+crowd_x(p.x);
@@ -408,7 +454,7 @@ class Core {
     director_seed(fields[1-team][Enemy],i);
     if(u.role[i]==Archer||u.role[i]==Mage||u.role[i]==Cleric)director_seed(fields[team][Rear],i);
     if(u.hp[i]<u.max_hp[i])director_seed(fields[team][Wounded],i);
-   }else if(u.hp[i]<=0)director_seed(fields[team][Dead],i);
+   }else if(campaign?grave_valid(i):u.hp[i]<=0)director_seed(fields[team][Dead],i);
   }
   // Conservative shared projectile danger cells; exact collision is still
   // handled by step_bullets. Ward response is approximate in this prototype.
@@ -421,7 +467,15 @@ class Core {
   }
   for(auto&team:fields)for(auto&f:team)director_fill(f);
   std::vector<int> load,claimed;
-  if(campaign){load.assign(u.size(),0);claimed.assign(u.size(),0);}
+  if(campaign){
+   load.assign(u.size(),0);claimed.assign(u.size(),0);
+   for(int i=0;i<int(u.size());++i)if(u.role[i]==Cleric&&alive(i)){
+    int k=u.patient[i];auto& a=support_actions[i];
+    if(clock<u.stun[i]||clock<u.ready[i]||!patient_valid(i,k)){if(k>=0)clear_support(i);continue;}
+    if(u.heal[i]==-INF&&clock>=a.approach_until){clear_support(i,true);continue;}
+    if(!claimed[k])claimed[k]=i+1;else clear_support(i);
+   }
+  }
   auto select_near=[&](int actor,int representative,bool support,bool grave){
    if(representative<0)return -1;
    if(!campaign)return representative;
@@ -429,9 +483,14 @@ class Core {
    auto visit=[&](int k){
     if(k<0||k==actor)return;
     if(support){
-     if(u.team[k]!=u.team[actor]||claimed[k]||(grave?u.hp[k]>0:(!alive(k)||u.hp[k]>=u.max_hp[k])))return;
+     const auto& a=support_actions[actor];
+     if(!patient_valid(actor,k)||claimed[k]||(a.failed==k&&clock<a.failed_until))return;
     }else if(!alive(k)||u.team[k]==u.team[actor])return;
     float score=(u.position[k]-u.position[actor]).length()+(support?0.f:std::max(0,load[k]-3)*85.f);
+    if(support&&!grave){
+     bool immediate=score<=405.f&&!line_blocked(u.position[actor],u.position[k],0);
+     score+=(immediate?0.f:100000.f)+std::floor(u.hp[k]/u.max_hp[k]*10.f)*1000.f;
+    }
     if(score<cost){cost=score;best=k;}
    };
    visit(representative);
@@ -452,8 +511,22 @@ class Core {
    Order next{};next.target=enemy.target[cell];next.escort=fields[team][Rear].target[cell];
    const auto& support=fields[team][u.undead[i]?Dead:Wounded];
    if(u.role[i]==Cleric){
-    next.patient=select_near(i,support.target[cell],true,u.undead[i]);
-    if(campaign&&next.patient>=0)claimed[next.patient]=1;
+    if(!campaign)next.patient=support.target[cell];
+    else if(clock>=u.ready[i]&&clock>=u.stun[i]){
+     const int old=u.patient[i];
+     if(patient_valid(i,old)&&claimed[old]==i+1)next.patient=old;
+     else{
+      next.patient=select_near(i,support.target[cell],true,u.undead[i]);
+      if(next.patient<0&&support.target[cell]>=0&&u.undead[i]){
+       int cx=cell%director_cols,cy=cell/director_cols;
+       for(int y=std::max(0,cy-2);y<=std::min(director_rows-1,cy+2)&&next.patient<0;++y)
+        for(int x=std::max(0,cx-2);x<=std::min(director_cols-1,cx+2)&&next.patient<0;++x)
+         next.patient=select_near(i,support.target[y*director_cols+x],true,u.undead[i]);
+      }
+      if(next.patient>=0)support_actions[i].approach_until=clock+std::max(5.f,(u.position[i]-u.position[next.patient]).length()/100.f+2.f);
+     }
+     if(next.patient>=0)claimed[next.patient]=i+1;
+    }
    }
    if(campaign){next.target=select_near(i,next.target,false,false);if(next.target>=0)++load[next.target];}
    const Field& route=next.patient>=0?support:enemy;
@@ -484,7 +557,9 @@ class Core {
    move(i,goal,speed);
   };
   if(campaign&&u.role[i]==Sentry&&u.team[i]==1){execute_sentry(i);return;}
-  if(campaign&&u.role[i]==Knight){execute_knight(i,j);return;}
+  if(campaign&&u.role[i]==Knight){check_iron(i);execute_knight(i,j);return;}
+  if(campaign&&u.role[i]==Cleric){execute_support(i);return;}
+  if(campaign&&(u.role[i]==Archer||u.role[i]==Mage)){execute_ranged(i);return;}
   if(campaign&&(u.role[i]==Skeleton||u.role[i]==Giant||u.role[i]==Sentry)){
    const bool giant=u.role[i]==Giant,knight=u.role[i]==Knight||u.role[i]==Sentry;
    const bool player=!target&&u.team[i]==1&&player_hp>0.f;
@@ -493,17 +568,18 @@ class Core {
    const float distance=(point-u.position[i]).length();
    const float hand=giant?22.f:knight?45.f:8.f;
    const float reach=u.radius[i]+(target?u.radius[j]:player_radius)+hand;
-   const float power=(giant?4.f:knight?7.f:2.f)*u.attack_scale[i];
+   const float power=attack_power(i,giant?4.f:knight?7.f:2.f);
    const float dot=giant?.56f:knight?0.f:.72f;
    const float speed=giant?132.f:knight?220.f:150.f;
    if(u.swing[i]!=-INF){
     if(clock>=u.swing[i]){
      if(giant||knight){
       // Rare sweep attacks use exact live distance/cone checks.
-      for(int k:teams[1-u.team[i]])if(alive(k)){
+      nearby(u.position[i],u.position[i],u.radius[i]+hand+projectile_margin,[&](int k){
+       if(!alive(k)||u.team[k]==u.team[i])return;
        Vec d=u.position[k]-u.position[i];float r=u.radius[i]+u.radius[k]+hand;
        if(d.length_squared()<=r*r&&u.facing[i].dot(d.normalized())>=dot&&!line_blocked(u.position[i],u.position[k],0.f))damage(k,power,d.normalized(),u.id[i]);
-      }
+      });
      }else if(target&&distance<=reach&&u.facing[i].dot(axis)>=dot&&!line_blocked(u.position[i],point,0.f))damage(j,power,axis,u.id[i]);
      if(player&&distance<=reach&&u.facing[i].dot(axis)>=dot&&!line_blocked(u.position[i],point,0.f))hurt_player(power,u.id[i],point);
      u.swing[i]=-INF;u.strike[i]=clock+(giant?.32f:knight?.2f:.18f);
@@ -545,6 +621,11 @@ class Core {
    return;
   }
   if(u.role[i]==Shield){
+   if(campaign&&!target&&u.team[i]==1&&player_hp>0){
+    Vec axis=(player_position-u.position[i]).normalized();u.facing[i]=axis;
+    Vec goal=alive(o.escort)?u.position[o.escort]+axis*100.f:u.home[i];
+    travel(goal,145);return;
+   }
    if(target)u.facing[i]=aim;
    Vec goal=target?u.position[i]+aim*std::clamp(gap-155.f,-75.f,105.f):u.home[i];
    if(alive(o.escort)&&target&&gap<155)goal=u.position[o.escort]+aim*100;
@@ -773,7 +854,7 @@ public:
   Store next;
   for(const auto&v:units){
    if(v.id<=0||next.index.count(v.id)||v.team<0||v.team>1||!(v.role==0||v.role==1||v.role==2||v.role==3||v.role==6||(campaign&&(v.role==4||v.role==5||v.role==7)))||!std::isfinite(v.hp)||v.hp<=0||!std::isfinite(v.radius)||v.radius<=0||!std::isfinite(v.position.x)||!std::isfinite(v.position.y))return false;
-   if(!std::isfinite(v.current_hp)||v.current_hp>v.hp||!std::isfinite(v.attack_scale)||v.attack_scale<=0.f)return false;
+   if(!std::isfinite(v.current_hp)||v.current_hp>v.hp||!std::isfinite(v.attack_scale)||v.attack_scale<=0.f||v.rank<0||!std::isfinite(v.attack_rate)||v.attack_rate<=0.f)return false;
    projectile_margin=std::max(projectile_margin,v.radius+ProjectileContact::bullet_radius+4.f);
    next.add(v);
   }
@@ -781,7 +862,7 @@ public:
   for(int i=0;i<int(u.size());++i)teams[u.team[i]].push_back(i);
   sentries.clear();sentry_actions.clear();chosen_sentry=-1;
   if(campaign){
-   sentry_actions.resize(u.size());knights.assign(u.size(),{});
+   sentry_actions.resize(u.size());knights.assign(u.size(),{});support_actions.assign(u.size(),{});player_motion={};
    for(int i:teams[1])if(u.role[i]==Sentry){auto& a=sentry_actions[i];a.post=u.home[i];a.guard_squad=units[i].guard_squad;a.offset=units[i].guard_offset;sentries.push_back(i);}
   }
   centralized=director||campaign;director_updates=director_cells=director_commands=director_us=0;
@@ -825,7 +906,7 @@ public:
    if(c.kind==UnitStats&&campaign){
     if(c.amount>0&&c.direction.x>0&&c.direction.y>0){
      const float ratio=u.hp[i]/u.max_hp[i];u.max_hp[i]=c.amount;u.hp[i]=c.amount*ratio;
-     u.attack_scale[i]=c.direction.x;u.attack_rate[i]=c.direction.y;
+     u.attack_scale[i]=c.direction.x;u.attack_rate[i]=c.direction.y;if(c.speed>=0)u.rank[i]=int(c.speed);
     }
    }else if(c.kind==Hit)damage(i,c.amount,c.direction,0);
    else if(c.kind==Restore)heal(i,c.amount,0);
@@ -845,6 +926,7 @@ public:
     });
    }
   }
+  if(campaign)player_motion=(player_position-player_previous)/DT;
   if(centralized){
    if(tick_==1||(tick_-1)%6==0){plan_director();if(campaign)update_sentry_posts();}
    if(campaign&&!sentries.empty())select_sentry();
@@ -874,9 +956,12 @@ public:
    if(u.hp[i]>0)(u.team[i]==0?s.allies:s.enemies)++;
    mix(u.id[i]);mix(u.team[i]);mix(u.role[i]);mix(u.squad[i]);mix(u.formation[i]);mix(u.undead[i]);mix(u.active[i]);mix(u.guarded[i]);mix(u.target[i]);mix(u.patient[i]);
    mv(u.position[i]);mv(u.previous[i]);mv(u.velocity[i]);mv(u.facing[i]);mv(u.home[i]);mv(u.goal[i]);mv(u.aim[i]);mv(u.hit_direction[i]);
-   mf(u.hp[i]);mf(u.max_hp[i]);mf(u.radius[i]);mf(u.swing[i]);mf(u.strike[i]);mf(u.ready[i]);mf(u.plan[i]);mf(u.fire[i]);mf(u.flash[i]);mf(u.heal[i]);mf(u.ward[i]);mf(u.ward_ready[i]);mf(u.rise[i]);mf(u.hit[i]);if(campaign)mf(u.stun[i]);
+   mf(u.hp[i]);mf(u.max_hp[i]);mf(u.radius[i]);mf(u.swing[i]);mf(u.strike[i]);mf(u.ready[i]);mf(u.plan[i]);mf(u.fire[i]);mf(u.flash[i]);mf(u.heal[i]);mf(u.ward[i]);mf(u.ward_ready[i]);mf(u.rise[i]);mf(u.hit[i]);if(campaign){mf(u.stun[i]);mix(u.rank[i]);mf(u.attack_rate[i]);mf(u.attack_scale[i]);}
   }
-  if(campaign)for(int i=0;i<int(u.size());++i)if(u.role[i]==Knight){const auto& a=knights[i];mix(a.mode);mf(a.thrust_ready);mf(a.until);mv(a.axis);mv(a.origin);mix(a.player_hit);for(int k:a.hits)mix(k);}
+  if(campaign)for(int i=0;i<int(u.size());++i){
+   if(u.role[i]==Knight){const auto& a=knights[i];mix(a.mode);mf(a.thrust_ready);mf(a.until);mf(a.dash_ready);mf(a.dash_left);mf(a.iron_until);mix(a.iron_used);mv(a.axis);mv(a.origin);mix(a.player_hit);for(int k:a.hits)mix(k);}
+   if(u.role[i]==Cleric){const auto& a=support_actions[i];mf(a.approach_until);mf(a.reconnect);mf(a.failed_until);mix(a.failed);mix(a.treated);mix(a.following);}
+  }
   for(int i:sentries){const auto& a=sentry_actions[i];mix(a.state);mix(a.guard_squad);mv(a.offset);mv(a.post);mv(a.end);mf(a.until);mf(a.ready);mf(a.fire);mix(a.hit);}
   for(const auto&b:bullets){mix(b.source);mix(b.team);mix(b.role);mv(b.previous);mv(b.position);mv(b.velocity);mf(b.damage);mf(b.life);}
   for(const auto&e:events){mix(e.tick);mix(e.kind);mix(e.source);mix(e.target);mf(e.value);mv(e.point);}
@@ -884,6 +969,129 @@ public:
  }
  Snapshot snapshot()const{Snapshot s;snapshot_into(s);return s;}
 };
+inline bool Core::priest_landing(int k,Vec& landing){
+ const Vec origin=u.position[k];const float r=u.radius[k];
+ auto free=[&](Vec p){
+  if(p.x<low.x+r+3||p.y<low.y+r+3||p.x>high.x-r-3||p.y>high.y-r-3)return false;
+  if(terrain_contact(p,{},r+3,nullptr,false)<=1.f)return false;
+  if(player_hp>0&&(p-player_position).length_squared()<std::pow(r+player_radius+3,2))return false;
+  bool ok=true;
+  nearby(p,p,r+projectile_margin+4,[&](int j){
+   if(j!=k&&u.hp[j]>0&&(u.position[j]-p).length_squared()<std::pow(r+u.radius[j]+3,2))ok=false;
+  });
+  return ok;
+ };
+ if(free(origin)){landing=origin;return true;}
+ for(int ring=1;ring<=4;++ring)for(int n=0;n<16;++n){
+  float angle=n*6.2831853f/16.f;Vec p=origin+Vec{std::cos(angle),std::sin(angle)}*(16.f*ring);
+  if(free(p)){landing=p;return true;}
+ }
+ return false;
+}
+inline void Core::execute_support(int i){
+ auto& a=support_actions[i];const auto& o=orders[i];int k=o.patient,j=o.target;
+ auto travel=[&](Vec goal,float speed){
+  if(o.route&&line_blocked(u.position[i],goal,u.radius[i]))goal=o.waypoint;
+  move(i,goal,speed);
+ };
+ if(clock<u.ready[i]||!patient_valid(i,k)){
+  if(k>=0)clear_support(i);
+  travel(alive(j)?u.position[j]-(u.position[j]-u.position[i]).normalized()*580.f:u.home[i],145.f);
+  return;
+ }
+ const bool raising=u.undead[i];
+ Vec d=u.position[k]-u.position[i];float gap=d.length();Vec axis=d.normalized();
+ bool linked=!line_blocked(u.position[i],u.position[k],0);
+ if(raising){
+  if(alive(j)&&(u.position[j]-u.position[i]).length_squared()<150.f*150.f){clear_support(i,true);return;}
+  if(gap>405.f||!linked){
+   u.heal[i]=-INF;travel(u.position[k]-axis*275.f,175.f);return;
+  }
+  u.velocity[i]={};u.facing[i]=axis;u.aim[i]=u.position[k];
+  if(u.heal[i]==-INF)u.heal[i]=clock+.6f;
+  if(clock>=u.heal[i]){
+   Vec landing;
+   if(priest_landing(k,landing)){
+    u.position[k]=u.previous[k]=landing;restore(k,true);u.ready[i]=clock+6.f;
+    // Newly rising body is reserved immediately for the next priest.
+    int cell=crowd_y(landing.y)*crowd_columns+crowd_x(landing.x);
+    crowd_positions[k]=landing;crowd_next[k]=crowd_heads[cell];crowd_heads[cell]=k;
+    clear_support(i);
+   }else clear_support(i,true);
+  }
+  return;
+ }
+ if(u.heal[i]!=-INF){
+  if(!linked){clear_support(i,true);return;}
+  if(gap>405.f){
+   if(a.reconnect==-INF)a.reconnect=clock+.25f;
+   if(clock>=a.reconnect){clear_support(i,true);return;}
+  }else if(a.reconnect!=-INF){a.reconnect=-INF;}
+  else if(clock>u.heal[i]){
+   heal(k,3.6f*DT,u.id[i]);a.treated=true;
+   if(u.hp[k]>=u.max_hp[k]){clear_support(i);return;}
+  }
+ }else if(gap<=405.f&&linked){u.heal[i]=clock+.6f;}
+ if(gap>320.f||!linked)a.following=true;
+ if(gap<=275.f&&linked)a.following=false;
+ u.facing[i]=axis;u.aim[i]=u.position[k];
+ if(a.following)travel(u.position[k]+u.velocity[k]*.25f-axis*275.f,175.f);
+ else u.velocity[i]={};
+}
+inline void Core::execute_ranged(int i){
+ const auto& o=orders[i];int j=o.target;
+ const bool mage=u.role[i]==Mage,target=alive(j),player=!target&&u.team[i]==1&&player_hp>0;
+ const Vec point=target?u.position[j]:player_position;
+ const Vec off=point-u.position[i];float gap=off.length();
+ const float speed=mage?565.f:710.f,life=mage?1.6f:1.15f,windup=mage?.60f:.32f;
+ if(mage&&o.ward&&clock>=u.ward_ready[i]){
+  u.ward[i]=clock+.65f;u.ward_ready[i]=clock+4.f;u.fire[i]=-INF;event(Ward,u.id[i],i,0,u.position[i]);
+ }
+ if(clock<u.ward[i]){u.velocity[i]={};return;}
+ if(!target&&!player){u.fire[i]=-INF;move(i,u.home[i],145);return;}
+ auto travel=[&](Vec goal){
+  if(o.route&&line_blocked(u.position[i],goal,u.radius[i]))goal=o.waypoint;
+  move(i,goal,145);
+ };
+ if(u.fire[i]!=-INF){
+  if(j>=0&&!target){u.fire[i]=-INF;return;}
+  // Refresh predicted aim until 0.20 s before the shot, then keep it fixed.
+  if(clock<u.fire[i]-.20f){
+   Vec predicted;
+   if(!intercept(u.position[i],point,target?u.velocity[j]:player_motion,speed,u.fire[i]-clock,life,predicted)
+      ||(predicted-u.position[i]).length_squared()>690.f*690.f||line_blocked(u.position[i],predicted,ProjectileContact::bullet_radius)){
+    u.fire[i]=-INF;return;
+   }
+   u.aim[i]=predicted;
+  }
+  Vec axis=(u.aim[i]-u.position[i]).normalized();u.facing[i]=axis;u.velocity[i]={};
+  if(clock>=u.fire[i]){
+   if(!line_blocked(u.position[i],u.aim[i],ProjectileContact::bullet_radius)&&axis.length_squared()>0){
+    Vec origin=u.position[i]+axis*std::min(mage?29.f:20.f,(u.aim[i]-u.position[i]).length()*.5f);
+    bullets.push_back({origin,origin,axis*speed,attack_power(i,mage?2.f:1.f),life,u.team[i],u.role[i],u.id[i]});
+    u.flash[i]=clock+.12f;u.ready[i]=clock+(mage?2.4f:1.35f)/u.attack_rate[i];
+    if(target)event(Shot,u.id[i],j,0,origin);
+    else{++event_counts[Shot];events.push_back({tick_,Shot,u.id[i],0,0,origin});}
+   }
+   u.fire[i]=-INF;
+  }
+  return;
+ }
+ u.facing[i]=off.normalized();u.aim[i]=point;
+ // Leave melee reach rather than stand still inside a hostile blade.
+ if(target&&gap<112.f&&(u.role[j]==Skeleton||u.role[j]==Giant||u.role[j]==Knight||u.role[j]==Sentry)){travel(u.position[i]-u.facing[i]*180.f);return;}
+ if(gap<=690.f&&!line_blocked(u.position[i],point,ProjectileContact::bullet_radius)){
+  u.velocity[i]={};
+  if(clock>=u.ready[i]){
+   Vec predicted;
+   if(intercept(u.position[i],point,target?u.velocity[j]:player_motion,speed,windup,life,predicted)
+      &&(predicted-u.position[i]).length_squared()<=690.f*690.f&&!line_blocked(u.position[i],predicted,ProjectileContact::bullet_radius)){
+    u.aim[i]=predicted;u.fire[i]=clock+windup;
+   }
+  }
+ }else if(target&&gap<=690.f)seek_firing_post(i,j,u.facing[i]);
+ else travel(point-u.facing[i]*455.f);
+}
 inline void Core::player_weapon(const Command& c){
  Vec axis=c.direction.normalized();if(axis.length_squared()==0)return;
  if(c.id==1||c.id==3){bullets.push_back({c.origin,c.origin,axis*c.speed,c.amount,c.life,0,c.id==3?8:Archer,0});return;}
@@ -918,6 +1126,17 @@ inline void Core::player_weapon(const Command& c){
 }
 inline void Core::execute_knight(int i,int j){
  auto& a=knights[i];
+ if(a.mode==0&&clock>=u.strike[i]&&clock>=u.ready[i]&&clock>=u.plan[i]){
+  u.plan[i]=clock+.10f;
+  int best=-1;float nearest=INF;
+  nearby(u.position[i],u.position[i],95.f+projectile_margin,[&](int k){
+   if(!alive(k)||u.team[k]==u.team[i])return;
+   Vec d=u.position[k]-u.position[i];float gap=d.length();
+   if(gap>u.radius[i]+u.radius[k]+45.f||line_blocked(u.position[i],u.position[k],0))return;
+   if(gap<nearest||(gap==nearest&&k<best)){nearest=gap;best=k;}
+  });
+  if(best>=0){j=best;orders[i].target=j;u.target[i]=j;}
+ }
  bool target=alive(j),player=!target&&u.team[i]==1&&player_hp>0;
  Vec point=target?u.position[j]:player_position,off=point-u.position[i];
  float gap=off.length();
@@ -931,19 +1150,34 @@ inline void Core::execute_knight(int i,int j){
   std::sort(contacts.begin(),contacts.end());
   float stop=1.f;
   for(auto [t,k]:contacts){if(t>stop)break;Vec dir=(u.position[k]-start).normalized();if(dir.length_squared()==0)dir=a.axis;
-   a.hits.push_back(k);damage(k,power*u.attack_scale[i],dir,u.id[i]);
+   a.hits.push_back(k);damage(k,attack_power(i,power),dir,u.id[i]);
    if(u.role[k]==Shield&&u.facing[k].dot(dir*(-1))>.58f)stop=t;
   }
   if(!a.player_hit&&u.team[i]==1&&player_hp>0){
    float t=ProjectileContact::circle(start,step,player_position,width+player_radius);
-   if(t<=stop&&!line_blocked(start,player_position,0)){a.player_hit=true;hurt_player(power*u.attack_scale[i],u.id[i],player_position);}
+   if(t<=stop&&!line_blocked(start,player_position,0)){a.player_hit=true;hurt_player(attack_power(i,power),u.id[i],player_position);}
   }
   return stop;
  };
  if(a.mode==1||a.mode==2){
   u.velocity[i]={};
   if(a.mode==2&&clock<u.swing[i]-.15f&&(target||player)&&gap>.01f){a.axis=off.normalized();u.facing[i]=a.axis;}
+  if(a.mode==1&&clock<u.swing[i]-.10f&&(target||player)&&gap>40.f+(target?u.radius[j]:player_radius)&&gap<=145.f+(target?u.radius[j]:player_radius)){
+   Vec axis=off.normalized(),step=axis*std::min(180.f*DT,gap-40.f-(target?u.radius[j]:player_radius));
+   if(terrain_contact(u.position[i],step,u.radius[i])>1.f){
+    u.position[i]=u.position[i]+step;u.velocity[i]=step/DT;a.axis=axis;u.facing[i]=axis;
+   }
+  }
   if(clock<u.swing[i])return;
+  if(a.mode==2&&!target&&!player){a.mode=0;u.swing[i]=-INF;return;}
+  if(a.mode==1){
+   bool victim=false;
+   nearby(u.position[i],u.position[i],95.f+projectile_margin,[&](int k){
+    if(alive(k)&&u.team[k]!=u.team[i]&&(u.position[k]-u.position[i]).length_squared()<=std::pow(95.f+u.radius[k],2)&&!line_blocked(u.position[i],u.position[k],0))victim=true;
+   });
+   if(u.team[i]==1&&player_hp>0&&(player_position-u.position[i]).length_squared()<=std::pow(95.f+player_radius,2)&&!line_blocked(u.position[i],player_position,0))victim=true;
+   if(!victim){a.mode=0;u.swing[i]=-INF;return;}
+  }
   a.origin=u.position[i];a.hits.clear();a.player_hit=false;
   if(a.mode==1){a.mode=3;a.until=clock+.28f;}
   else{a.mode=4;a.until=clock+.30f;a.thrust_ready=clock+4.f;}
@@ -975,11 +1209,30 @@ inline void Core::execute_knight(int i,int j){
  Vec axis=off.normalized();u.facing[i]=axis;
  float reach=u.radius[i]+(target?u.radius[j]:player_radius)+45.f;
  if(clock>=u.ready[i]&&!line_blocked(u.position[i],point,0)){
-  if(gap<=reach){a.mode=1;a.axis=axis;u.swing[i]=clock+.40f;u.velocity[i]={};return;}
-  if(gap>=120.f&&gap<=300.f&&clock>=a.thrust_ready){a.mode=2;a.axis=axis;u.swing[i]=clock+.60f;u.velocity[i]={};return;}
+  if(gap<=reach){if(a.dash_left>0){a.dash_left=0;a.dash_ready=clock+.8f;}a.mode=1;a.axis=axis;u.swing[i]=clock+.40f;u.velocity[i]={};return;}
+  if(gap>=120.f&&gap<=300.f&&clock>=a.thrust_ready){if(a.dash_left>0){a.dash_left=0;a.dash_ready=clock+.8f;}a.mode=2;a.axis=axis;u.swing[i]=clock+.60f;u.velocity[i]={};return;}
  }
  Vec goal=target?melee_post(i,j,reach,axis):point-axis*(reach-3.f);
- const auto& o=orders[i];if(o.route&&line_blocked(u.position[i],goal,u.radius[i]))goal=o.waypoint;
+ const auto& o=orders[i];
+ const bool direct=!line_blocked(u.position[i],goal,u.radius[i]);
+ if(o.route&&!direct)goal=o.waypoint;
+ float distance=(goal-u.position[i]).length();
+ // A dash must end in engagement range, never just shorten a long route.
+ if(direct&&distance<=180.f&&distance>.1f&&(goal-point).length()<=reach&&
+    (a.dash_left>0||clock>=a.dash_ready)){
+  if(a.dash_left<=0)a.dash_left=180.f;
+  Vec step=(goal-u.position[i]).limit(std::min(a.dash_left,1000.f*DT));
+  bool blocked=false;
+  nearby(u.position[i],u.position[i]+step,53.f+projectile_margin,[&](int k){
+   if(k!=j&&alive(k)&&u.team[k]!=u.team[i]&&u.role[k]==Shield&&ProjectileContact::circle(u.position[i],step,u.position[k],53.f)<=1)blocked=true;
+  });
+  if(!blocked&&terrain_contact(u.position[i],step,u.radius[i])>1.f){
+   u.position[i]=u.position[i]+step;u.velocity[i]=step/DT;a.dash_left-=step.length();
+   if(a.dash_left<=.01f||distance<=step.length()+.01f){a.dash_left=0;a.dash_ready=clock+.8f;}
+   return;
+  }
+ }
+ if(a.dash_left>0){a.dash_left=0;a.dash_ready=clock+.8f;}
  move(i,goal,220.f);
 }
 inline void Core::execute_sentry(int i){
@@ -987,8 +1240,10 @@ inline void Core::execute_sentry(int i){
  if(a.state==Hold&&chosen_sentry==i){a.state=Pursue;a.until=clock+2.f;}
  if((a.state==Pursue||a.state==Aim)&&(player_hp<=0||clock>=a.until||(player_position-a.post).length_squared()>310.f*310.f||(u.position[i]-a.post).length_squared()>310.f*310.f))sentry_return(i);
  if(a.state==Pursue&&(player_position-u.position[i]).length_squared()<=168.f*168.f&&!line_blocked(u.position[i],player_position,0.f)){
-  Vec axis=(player_position-u.position[i]).normalized();
-  if(axis.length_squared()>0){
+  Vec prediction;
+  bool predicted=intercept(u.position[i],player_position,player_motion,520.f,.32f,150.f/520.f,prediction);
+  Vec axis=predicted?(prediction-u.position[i]).normalized():Vec{};
+  if(axis.length_squared()>0&&!line_blocked(u.position[i],prediction,0.f)){
    a.end=a.post+(u.position[i]+axis*150.f-a.post).limit(310.f);
    a.end={std::clamp(a.end.x,low.x+24,high.x-24),std::clamp(a.end.y,low.y+24,high.y-24)};
    a.state=Aim;a.fire=clock+.32f;u.swing[i]=a.fire;u.facing[i]=axis;u.velocity[i]={};
@@ -1010,7 +1265,7 @@ inline void Core::execute_sentry(int i){
   if((a.end-u.position[i]).length_squared()<.01f)sentry_return(i);
   return;
  }
- Vec goal=a.state==Pursue?a.post+(player_position-a.post).limit(298.f):a.post;
+ Vec goal=a.state==Pursue?a.post+(player_position+player_motion*.25f-a.post).limit(298.f):a.post;
  move(i,goal,a.state==Pursue?300.f:218.f);
  if(u.velocity[i].length_squared()>28.f*28.f)u.facing[i]=u.velocity[i].normalized();
  if(a.state==Return&&(u.position[i]-a.post).length_squared()<18.f*18.f)a.state=Hold;
