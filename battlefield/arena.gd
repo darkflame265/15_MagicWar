@@ -160,7 +160,7 @@ var _native_motion_preview := false
 var _campaign_profile_hidden := false
 var _campaign_profile_frozen := false
 var _courtyard_core_play := false
-const ENGINE5_STAGE_MODES := ["engine5_stage","engine5_terrain","engine5_detour","engine5_cover","engine5_player","engine5_tactical"]
+const ENGINE5_STAGE_MODES := ["director_courtyard","engine5_stage","engine5_terrain","engine5_detour","engine5_cover","engine5_player","engine5_tactical"]
 var _campaign_gpu_instance_uploads := 0
 var _campaign_gpu_instance_reuses := 0
 var _campaign_profile_stage := ""
@@ -304,7 +304,7 @@ func _ready() -> void:
 	var profile_mode := ""
 	for arg in args:
 		if arg.begins_with("--combat-profile="):
-			profile_count = clampi(int(arg.get_slice("=",1)),25,1000)
+			profile_count = clampi(int(arg.get_slice("=",1)),25,2000)
 		elif arg.begins_with("--combat-profile-mode="):
 			var requested := arg.get_slice("=",1)
 			if (requested == "engine5_playable" or requested in DevelopmentMapMenu.WAR_MODES) and not requested.ends_with("auto") and not requested.ends_with("scale") and not requested.begins_with("auto_"):
@@ -426,10 +426,10 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 		_engine5_fixture = preload("res://battlefield/army/independent_battle_fixture.gd").new()
 		add_child(_engine5_fixture)
 		_engine5_fixture.z_index = 1
-		if not _engine5_fixture.call("setup",battle,false,false,true):
+		if not _engine5_fixture.call("setup",battle,false,false,true,mode=="director_courtyard"):
 			get_tree().quit(2)
 			return
-		if mode != "engine5_stage" and not _engine5_fixture.call("configure_terrain",battle.cover.solid_footprints,mode != "engine5_terrain",mode in ["engine5_cover","engine5_player","engine5_tactical"],mode == "engine5_tactical"):
+		if mode != "engine5_stage" and not _engine5_fixture.call("configure_terrain",battle.cover.solid_footprints,mode != "engine5_terrain",mode in ["engine5_cover","engine5_player","engine5_tactical","director_courtyard"],mode in ["engine5_tactical","director_courtyard"]):
 			push_error("Engine 5 failed to load courtyard terrain")
 			get_tree().quit(2)
 			return
@@ -461,11 +461,11 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_combat_profile.initial_metadata["campaign_stage"] = location
 	_combat_profile.initial_metadata["campaign_mode"] = mode
 	if native_stage:
-		_combat_profile.initial_metadata["campaign_workload"] = "engine5_courtyard_non_parity"
+		_combat_profile.initial_metadata["campaign_workload"] = "director_courtyard_non_parity" if mode=="director_courtyard" else "engine5_courtyard_non_parity"
 		_combat_profile.initial_metadata["engine5_terrain"] = mode != "engine5_stage"
-		_combat_profile.initial_metadata["engine5_detours"] = mode in ["engine5_detour","engine5_cover","engine5_player","engine5_tactical"]
-		_combat_profile.initial_metadata["engine5_terrain_combat"] = mode in ["engine5_cover","engine5_player","engine5_tactical"]
-		_combat_profile.initial_metadata["engine5_player_collision"] = mode in ["engine5_player","engine5_tactical"]
+		_combat_profile.initial_metadata["engine5_detours"] = mode in ["engine5_detour","engine5_cover","engine5_player","engine5_tactical","director_courtyard"]
+		_combat_profile.initial_metadata["engine5_terrain_combat"] = mode in ["engine5_cover","engine5_player","engine5_tactical","director_courtyard"]
+		_combat_profile.initial_metadata["engine5_player_collision"] = mode in ["engine5_player","engine5_tactical","director_courtyard"]
 	_combat_profile.initial_metadata["campaign_revision"] = 2
 	_combat_profile.initial_metadata["campaign_fast_geometry"] = roster.cover.campaign_fast_geometry
 	_combat_profile.initial_metadata["campaign_fast_targets"] = roster.campaign_fast_paths
@@ -528,7 +528,7 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 	battle.wards.use_trajectory_cache = _war_mode in ["ward","recommended","army","parallel","next_gen"]
 	battle.wards.use_native_victims = _war_mode in ["recommended","army","parallel","next_gen","ward_victims_only"]
 	battle.wards.use_native_score = _war_mode in ["recommended","army","parallel","next_gen","ward_score_only"]
-	var core_diagnostic := _war_mode in ["engine5_playable","engine5_core_serial","engine5_core_thread","engine5_core_no_troops"]
+	var core_diagnostic := _war_mode in ["director_serial","director_thread","engine5_playable","engine5_core_serial","engine5_core_thread","engine5_core_no_troops"]
 	var bridge_profile := _war_mode == "engine5_bridge_profile"
 	var engine4 := _war_mode.begins_with("engine4_") or bridge_profile
 	var engine3 := _war_mode.begins_with("engine3_") or engine4
@@ -618,7 +618,7 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 		_engine5_fixture.name = "IndependentBattleDiagnostic"
 		add_child(_engine5_fixture)
 		_engine5_fixture.z_index = 1
-		_engine5_fixture.call("setup",battle,replenish,_war_mode == "engine5_core_thread" or _war_mode == "engine5_core_no_troops",_war_mode != "engine5_core_no_troops")
+		_engine5_fixture.call("setup",battle,replenish,_war_mode in ["engine5_core_thread","engine5_core_no_troops","director_thread"],_war_mode != "engine5_core_no_troops",_war_mode in ["director_serial","director_thread"])
 		if _war_mode == "engine5_playable":
 			fire_at = 0.0
 	battle.collect_bodies(bodies[0])
@@ -707,6 +707,9 @@ func _play_engine5_courtyard() -> void:
 
 func _start_war_options(total: int, mode: String, uncapped: bool, replenish: bool) -> void:
 	_close_development_maps()
+	if mode == "director_courtyard":
+		_start_campaign_profile("courtyard",PackedStringArray(["--campaign-mode=director_courtyard","--campaign-count=200","--engine5-courtyard-play"]))
+		return
 	if mode == "engine5_terrain":
 		_play_engine5_courtyard()
 		return
@@ -2538,7 +2541,7 @@ func _process(delta: float) -> void:
 		_engine5_fixture.call("present",_render_fraction())
 		battle.clock = float(_engine5_fixture.get("current_clock"))
 		battle.counts = _engine5_fixture.get("current_counts")
-		if _campaign_profile and _campaign_profile_mode in ["engine5_player","engine5_tactical"]:
+		if _campaign_profile and _campaign_profile_mode in ["engine5_player","engine5_tactical","director_courtyard"]:
 			var core_player_hp := float(_engine5_fixture.get("current_player_hp"))
 			if core_player_hp >= 0.0:
 				player_hp = core_player_hp
@@ -2667,7 +2670,7 @@ func _physics_process(delta: float) -> void:
 		if not _courtyard_core_play or (battle.counts.x > 0 and battle.counts.y > 0):
 			if _war_mode == "engine5_playable" or _courtyard_core_play:
 				_advance_engine5_player(delta)
-			elif _campaign_profile_mode in ["engine5_player","engine5_tactical"]:
+			elif _campaign_profile_mode in ["engine5_player","engine5_tactical","director_courtyard"]:
 				_engine5_fixture.call("update_player_body",bodies[0],_player_projectile_radius())
 			_engine5_fixture.call("advance_tick")
 			if _campaign_profile:

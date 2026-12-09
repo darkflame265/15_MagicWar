@@ -42,6 +42,8 @@ struct Snapshot {
  std::vector<Pose> units;std::vector<Bullet> bullets;std::vector<Event> events;
  std::array<uint64_t,8> event_counts{};uint64_t checks=0;
  uint64_t detour_requests=0,detour_found=0,detour_us=0;
+ bool centralized=false;
+ uint64_t director_updates=0,director_cells=0,director_commands=0,director_us=0;
  uint64_t terrain_projectile_blocks=0,terrain_melee_blocks=0;
  float player_hp=-1.f;
 };
@@ -78,6 +80,20 @@ class Core {
  Vec player_position{};
  float player_hp=-1.f,player_radius=0.f;
  Store u;
+ // Director: one multi-source distance/target field per team and purpose.
+ // The fields are shared by every role; commands are replaced in one pass.
+ static constexpr float director_cell=96.f;
+ enum FieldKind { Enemy=0,Rear=1,Wounded=2,Dead=3 };
+ struct Field {std::vector<int> target,next;};
+ struct Order {int target=-1,patient=-1,escort=-1;Vec waypoint{};bool route=false,ward=false;};
+ bool centralized=false;
+ int director_cols=0,director_rows=0;
+ std::array<std::array<Field,4>,2> fields;
+ std::vector<Order> orders;
+ std::vector<int> frontier;
+ std::vector<uint8_t> director_edges;
+ std::array<std::vector<uint8_t>,2> danger;
+ uint64_t director_updates=0,director_cells=0,director_commands=0,director_us=0;
  Vec low{},high{};
  uint64_t tick_=0,checks=0;
  float clock=0;bool replenish=false;
@@ -94,6 +110,7 @@ class Core {
   if(tactical_motion)firing_posts[i]={};
   u.swing[i]=u.strike[i]=u.fire[i]=u.flash[i]=u.heal[i]=u.ward[i]=-INF;
   u.target[i]=u.patient[i]=-1;u.ready[i]=clock;u.plan[i]=clock;u.velocity[i]={};
+  if(centralized)orders[i]={};
  }
  void restore(int i,bool raised){
   u.hp[i]=u.max_hp[i];u.active[i]=!raised;u.rise[i]=raised?clock+.4f:-INF;reset_actions(i);
@@ -206,7 +223,7 @@ class Core {
    if((detours[i].point-u.position[i]).length_squared()>36.f)goal=detours[i].point;
    else detours[i].expires_at=0.f;
   }
-  if(tactical_motion)push=crowd_push(i);
+  if(tactical_motion||centralized)push=crowd_push(i);
   Vec off=goal-u.position[i];Vec desired=off.normalized()*(speed*std::clamp(off.length()/21.f,0.f,1.f))+push;
   desired=desired.limit(speed+25);u.velocity[i]=u.velocity[i]+(desired-u.velocity[i]).limit(1150*DT);
   Vec p=u.position[i]+u.velocity[i]*DT;
@@ -261,6 +278,174 @@ class Core {
    origin=u.position[i];
   bullets.push_back({origin,origin,dir*(mage?565.f:710.f),mage?2.f:1.f,mage?1.6f:1.15f,u.team[i],u.role[i],u.id[i]});
   u.flash[i]=clock+.12f;u.ready[i]=clock+(mage?2.4f:1.35f);event(Shot,u.id[i],j,0,origin);
+ }
+ int director_index(Vec p)const{
+  const int x=std::clamp(int((p.x-low.x)/director_cell),0,director_cols-1);
+  const int y=std::clamp(int((p.y-low.y)/director_cell),0,director_rows-1);
+  return y*director_cols+x;
+ }
+ Vec director_center(int cell)const{
+  return {std::clamp(low.x+(cell%director_cols+.5f)*director_cell,low.x+24,high.x-24),
+          std::clamp(low.y+(cell/director_cols+.5f)*director_cell,low.y+24,high.y-24)};
+ }
+ void director_geometry(){
+  director_cols=std::max(1,int(std::ceil((high.x-low.x)/director_cell)));
+  director_rows=std::max(1,int(std::ceil((high.y-low.y)/director_cell)));
+  const int cells=director_cols*director_rows;
+  director_edges.assign(cells,0);
+  for(int c=0;c<cells;++c){
+   const int x=c%director_cols,y=c/director_cols;
+   const int adjacent[]={x>0?c-1:-1,x+1<director_cols?c+1:-1,y>0?c-director_cols:-1,y+1<director_rows?c+director_cols:-1};
+   for(int k=0;k<4;++k)if(adjacent[k]>=0){
+    const Vec a=director_center(c),b=director_center(adjacent[k]);
+    if(terrain.empty()||terrain_contact(a,b-a,20.f,nullptr,false)>1.f)director_edges[c]|=uint8_t(1<<k);
+   }
+  }
+  for(auto&team:fields)for(auto&f:team){f.target.assign(cells,-1);f.next.assign(cells,-1);}
+  for(auto&d:danger)d.assign(cells,0);
+  frontier.reserve(cells);orders.assign(u.size(),{});
+  // Local collision/separation remains a bounded neighborhood query.
+  crowd_columns=std::max(1,int((high.x-low.x)/crowd_cell)+1);
+  crowd_rows=std::max(1,int((high.y-low.y)/crowd_cell)+1);
+  crowd_heads.resize(size_t(crowd_columns)*crowd_rows);
+  crowd_next.resize(u.size());crowd_positions.resize(u.size());
+ }
+ void director_seed(Field&f,int i){
+  const int cell=director_index(u.position[i]);
+  // Stable representative of this cell: nearest to its center.
+  if(f.target[cell]<0||(u.position[i]-director_center(cell)).length_squared()<(u.position[f.target[cell]]-director_center(cell)).length_squared()){
+   f.target[cell]=i;f.next[cell]=cell;
+  }
+ }
+ void director_fill(Field&f){
+  frontier.clear();
+  for(int c=0;c<int(f.target.size());++c)if(f.target[c]>=0)frontier.push_back(c);
+  for(size_t head=0;head<frontier.size();++head){
+   const int c=frontier[head];++director_cells;
+   const int adjacent[]={c-1,c+1,c-director_cols,c+director_cols};
+   for(int k=0;k<4;++k)if(director_edges[c]&(1<<k)){
+    const int n=adjacent[k];if(f.target[n]>=0)continue;
+    f.target[n]=f.target[c];f.next[n]=c;frontier.push_back(n);
+   }
+  }
+ }
+ void plan_director(){
+  const auto started=std::chrono::steady_clock::now();++director_updates;
+  for(auto&team:fields)for(auto&f:team){std::fill(f.target.begin(),f.target.end(),-1);std::fill(f.next.begin(),f.next.end(),-1);}
+  for(auto&d:danger)std::fill(d.begin(),d.end(),0);
+  for(int i=0;i<int(u.size());++i){
+   const int team=u.team[i];
+   if(alive(i)){
+    director_seed(fields[1-team][Enemy],i);
+    if(u.role[i]==Archer||u.role[i]==Mage||u.role[i]==Cleric)director_seed(fields[team][Rear],i);
+    if(u.hp[i]<u.max_hp[i])director_seed(fields[team][Wounded],i);
+   }else if(u.hp[i]<=0)director_seed(fields[team][Dead],i);
+  }
+  // Conservative shared projectile danger cells; exact collision is still
+  // handled by step_bullets. Ward response is approximate in this prototype.
+  for(const auto&b:bullets){
+   const int cell=director_index(b.position+b.velocity*.15f);
+   const int x=cell%director_cols,y=cell/director_cols;
+   for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx)
+    if(x+dx>=0&&x+dx<director_cols&&y+dy>=0&&y+dy<director_rows)
+     danger[1-b.team][(y+dy)*director_cols+x+dx]=1;
+  }
+  for(auto&team:fields)for(auto&f:team)director_fill(f);
+  for(int i=0;i<int(u.size());++i){
+   if(!alive(i)){orders[i]={};continue;}
+   const int team=u.team[i],cell=director_index(u.position[i]);
+   const auto& enemy=fields[team][Enemy];
+   Order next{};next.target=enemy.target[cell];next.escort=fields[team][Rear].target[cell];
+   const auto& support=fields[team][u.undead[i]?Dead:Wounded];
+   if(u.role[i]==Cleric)next.patient=support.target[cell];
+   const Field& route=next.patient>=0?support:enemy;
+   if(route.next[cell]>=0&&route.next[cell]!=cell){
+    next.waypoint=director_center(route.next[cell]);next.route=true;
+   }
+   next.ward=danger[team][cell]!=0;
+   // Keep the windup's original target; a new order cannot retarget a strike.
+   if(u.swing[i]!=-INF||u.fire[i]!=-INF)next.target=orders[i].target;
+   if(next.patient!=orders[i].patient)u.heal[i]=-INF;
+   orders[i]=next;u.target[i]=next.target;u.patient[i]=next.patient;++director_commands;
+  }
+  director_us+=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count();
+ }
+ // Execute orders, not a private tactical brain. Range, timers, geometry,
+ // damage and sprite pose remain per body. No nearest(), individual firing
+ // post search, escort scan or projectile scan is performed here.
+ void execute_order(int i){
+  if(!alive(i))return;
+  u.previous[i]=u.position[i];
+  const auto& o=orders[i];const int j=o.target;
+  const bool target=alive(j);
+  const Vec aim=target?(u.position[j]-u.position[i]).normalized():u.facing[i];
+  const float gap=target?(u.position[j]-u.position[i]).length():INF;
+  auto travel=[&](Vec goal,float speed){
+   if(o.route&&!terrain.empty()&&terrain_contact(u.position[i],goal-u.position[i],u.radius[i],nullptr,false)<=1.f)goal=o.waypoint;
+   move(i,goal,speed);
+  };
+  if(u.role[i]==Skeleton){
+   if(u.swing[i]!=-INF){
+    if(clock>=u.swing[i]){
+     if(target&&gap<=u.radius[i]+u.radius[j]+8&&u.facing[i].dot(aim)>=.72f){
+      if(line_blocked(u.position[i],u.position[j],0.f))++terrain_melee_blocks;
+      else damage(j,2,aim,u.id[i]);
+     }
+     u.swing[i]=-INF;u.strike[i]=clock+.18f;
+    }
+    u.velocity[i]={};return;
+   }
+   if(clock<u.strike[i])return;
+   if(!target){u.velocity[i]={};return;}
+   const float reach=u.radius[i]+u.radius[j]+8;
+   if(gap<=reach&&!line_blocked(u.position[i],u.position[j],0.f)){
+    u.velocity[i]={};u.facing[i]=aim;
+    if(clock>=u.ready[i]){u.swing[i]=clock+.23f;u.ready[i]=clock+1.25f;}
+   }else{
+    travel(u.position[j]-aim*(reach-3),150);
+    if(u.velocity[i].length_squared()>900)u.facing[i]=u.velocity[i].normalized();
+   }
+   return;
+  }
+  if(u.role[i]==Shield){
+   if(target)u.facing[i]=aim;
+   Vec goal=target?u.position[i]+aim*std::clamp(gap-155.f,-75.f,105.f):u.home[i];
+   if(alive(o.escort)&&target&&gap<155)goal=u.position[o.escort]+aim*100;
+   travel(goal,145);return;
+  }
+  if(u.role[i]==Cleric){
+   const int k=o.patient;
+   const bool raising=u.undead[i];
+   const bool valid=k>=0&&k!=i&&(raising?u.hp[k]<=0:alive(k)&&u.hp[k]<u.max_hp[k]);
+   if(valid){
+    const Vec d=u.position[k]-u.position[i];const float len=d.length();
+    if(len<=405&&clock>=u.ready[i]&&!line_blocked(u.position[i],u.position[k],0.f)){
+     if(u.heal[i]==-INF)u.heal[i]=clock+.6f;
+     u.facing[i]=d.normalized();
+     if(clock>=u.heal[i]){
+      if(raising){restore(k,true);u.heal[i]=-INF;u.ready[i]=clock+6;}
+      else{heal(k,3.6f*DT,u.id[i]);if(u.hp[k]>=u.max_hp[k]){u.heal[i]=-INF;u.ready[i]=clock+3;}}
+     }
+    }else u.heal[i]=-INF;
+    travel(len>320?u.position[k]-d.normalized()*275:u.position[i],175);return;
+   }
+   u.heal[i]=-INF;travel(target?u.position[j]-aim*580:u.home[i],145);return;
+  }
+  if(!target){u.fire[i]=-INF;move(i,u.position[i],145);return;}
+  u.facing[i]=aim;u.aim[i]=u.position[j];
+  if(u.role[i]==Mage&&o.ward&&clock>=u.ward_ready[i]){
+   u.ward[i]=clock+.65f;u.ward_ready[i]=clock+3.f;u.fire[i]=-INF;event(Ward,u.id[i],i,0,u.position[i]);
+  }
+  if(clock<u.ward[i]){u.velocity[i]={};return;}
+  if(gap<=690&&!line_blocked(u.position[i],u.position[j],ProjectileContact::bullet_radius)){
+   move(i,u.position[i],145);
+   if(clock>=u.ready[i]){
+    if(u.fire[i]==-INF)u.fire[i]=clock+(u.role[i]==Mage?.60f:.32f);
+    if(clock>=u.fire[i]){shoot(i,j);u.fire[i]=-INF;}
+   }
+  }else{
+   u.fire[i]=-INF;travel(u.position[i]+aim*std::clamp(gap-455.f,85.f,105.f),145);
+  }
  }
  void step_unit(int i){
   if(!alive(i))return;
@@ -412,8 +597,9 @@ public:
    const float length=(b-a).length();
    if(length>0.0001f)terrain.push_back({a,b,(b-a)/length,length});
   }
+  if(centralized)director_geometry();
  }
- bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill){
+ bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill,bool director=false){
   terrain.clear();
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
   player_hp=-1.f;player_radius=0.f;player_position={};
@@ -426,6 +612,8 @@ public:
   }
   u=std::move(next);low=lo;high=hi;replenish=refill;tick_=0;clock=0;checks=0;bullets.clear();events.clear();event_counts={};teams={};
   for(int i=0;i<int(u.size());++i)teams[u.team[i]].push_back(i);
+  centralized=director;director_updates=director_cells=director_commands=director_us=0;
+  if(centralized)director_geometry();
   return true;
  }
  void step(const std::vector<Command>&commands={}){
@@ -451,8 +639,11 @@ public:
    if(u.hp[i]<=0&&replenish)restore(i,false);
    if(u.hp[i]>0&&!u.active[i]&&clock>=u.rise[i])u.active[i]=1;
   }
-  if(tactical_motion)rebuild_crowd();
-  for(int i=0;i<int(u.size());++i)step_unit(i);
+  if(tactical_motion||centralized)rebuild_crowd();
+  if(centralized){
+   if(tick_==1||(tick_-1)%6==0)plan_director();
+   for(int i=0;i<int(u.size());++i)execute_order(i);
+  }else for(int i=0;i<int(u.size());++i)step_unit(i);
   step_bullets();
  }
  void snapshot_into(Snapshot&s)const{
@@ -460,10 +651,12 @@ public:
   s.detour_requests=detour_requests;s.detour_found=detour_found;s.detour_us=detour_us;
   s.terrain_projectile_blocks=terrain_projectile_blocks;s.terrain_melee_blocks=terrain_melee_blocks;
   s.player_hp=player_hp;
+  s.centralized=centralized;s.director_updates=director_updates;s.director_cells=director_cells;s.director_commands=director_commands;s.director_us=director_us;
   s.allies=s.enemies=0;s.units.clear();s.units.reserve(u.size());uint64_t hash=1469598103934665603ull;
   auto mix=[&](uint64_t v){hash^=v;hash*=1099511628211ull;};
   auto mf=[&](float v){uint32_t n;std::memcpy(&n,&v,sizeof(n));mix(n);};
   auto mv=[&](Vec v){mf(v.x);mf(v.y);};
+  if(centralized){mix(director_updates);mix(director_cells);mix(director_commands);}
   mix(tick_);mix(replenish);mv(low);mv(high);mix(checks);
   if(player_hp>=0.f){mf(player_hp);mf(player_radius);mv(player_position);}
   for(int i=0;i<int(u.size());++i){

@@ -69,3 +69,45 @@ performed by the implementation itself.
   `detour_requests`, `detour_found` and `detour_us` measure the local search separately. Treat
   the legacy roster as a reference with different rules. Compare
   presentation and GPU cost separately with an actual renderer.
+
+
+## Central director (experimental, deliberately different AI)
+
+The director is a new opt-in strategy for the independent native Core, not
+a rewrite of the campaign's authoritative BattalionBattle. One owner keeps
+both teams in a data-oriented store. Every six physics ticks it builds
+multi-source 96px grid fields for enemies, rear escorts, wounded and dead
+units, plus shared projectile danger. Terrain links are precomputed. The
+field provides a representative target and next cell; individual bodies
+execute commands at 60Hz with local crowd spacing, terrain and projectile
+contact, attack windup, shield facing, HP, healing and delayed revival.
+No per-body full enemy/escort/patient scan is used in the director path.
+The same cell can assign several bodies the same target; these are
+approximate tactics, not legacy combat parity.
+
+- F10 **중앙 통제 전쟁 테스트 (실험)** uses director_serial and the chosen
+  roster size (up to 1000 vs 1000). Existing 전쟁 테스트 실행 remains unchanged.
+- F10 **중앙 통제 안뜰 100 vs 100 (플레이 실험)** uses the existing courtyard,
+  isolated from campaign saves and progression. WASD and basic left-click
+  player shots, hostile projectile contact and terrain are connected.
+- CLI: --combat-profile=2000 --combat-profile-mode=director_serial
+  --replenish --uncapped --war-seconds=5; director_thread uses the worker.
+  Use engine5_core_serial as the comparable prototype, not the full campaign.
+- CLI: --campaign-profile=courtyard --campaign-mode=director_courtyard
+  --campaign-count=200 --campaign-seconds=5 --campaign-headless.
+- JSON independent_core_counts includes director_updates, director_cells,
+  director_commands and director_us, plus completed/requested ticks and
+  compute/publish totals. A high display FPS alone does not prove 60Hz.
+- tests/native/central_director_test.cpp checks the command path, healing,
+  raising, player projectiles, blocked terrain and deterministic worker
+  execution, and compares 200/500/1000/2000 units in alternating 3-repeat
+  600-tick CPU trials. The two modes do not produce identical outcomes.
+
+Limitations: only five standard roles; no giant skeleton or knight, no
+full player-target tactics, boss patterns, item/relic/skill effects,
+campaign recruitment or stage-clear integration. The native renderer
+does not yet reproduce all effects or draw ordering. The approximate
+grid may produce concentration around representative targets or miss
+narrow routes. Per-projectile target scans remain. Do not switch normal
+campaign to this core until these gameplay and visual issues are tested
+and the required integrations are complete.

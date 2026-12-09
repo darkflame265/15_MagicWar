@@ -33,7 +33,7 @@ class IndependentBattleHost : public godot::RefCounted {
 protected:
  static void _bind_methods(){
   using namespace godot;
-  ClassDB::bind_method(D_METHOD("setup","ids","positions","facings","meta","field","refill","threaded"),&IndependentBattleHost::setup);
+  ClassDB::bind_method(D_METHOD("setup","ids","positions","facings","meta","field","refill","threaded","director"),&IndependentBattleHost::setup,DEFVAL(false));
   ClassDB::bind_method(D_METHOD("configure_render","parent","textures"),&IndependentBattleHost::configure_render);
   ClassDB::bind_method(D_METHOD("configure_terrain","edges","detours","block_attacks","tactical_motion"),&IndependentBattleHost::configure_terrain,DEFVAL(false),DEFVAL(false),DEFVAL(false));
   ClassDB::bind_method(D_METHOD("request_tick"),&IndependentBattleHost::request_tick);
@@ -48,7 +48,7 @@ protected:
 public:
  ~IndependentBattleHost(){shutdown();}
  bool setup(const godot::PackedInt64Array&ids,const godot::PackedVector2Array&positions,const godot::PackedVector2Array&facings,
-  const godot::PackedFloat64Array&meta,godot::Rect2 field,bool refill,bool threaded){
+  const godot::PackedFloat64Array&meta,godot::Rect2 field,bool refill,bool threaded,bool director){
   const int n=ids.size();if(positions.size()!=n||facings.size()!=n||meta.size()!=n*7)return false;
   std::vector<IndependentBattle::UnitInit> units;units.reserve(n);
   for(int i=0;i<n;++i){
@@ -56,7 +56,7 @@ public:
    units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6])});
   }
   commands.clear();displayed.reset();frames=draw_updates=transform_updates=events_drained=0;
-  return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded);
+  return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director);
  }
  bool configure_render(RID root,const godot::Array&atlases){
   free_render();auto*rs=godot::RenderingServer::get_singleton();if(!rs||!root.is_valid()||atlases.size()!=9)return false;
@@ -142,6 +142,7 @@ public:
   d["compute_us"]=int64_t(x.compute_us);d["compute_max_us"]=int64_t(x.compute_max_us);d["publish_us"]=int64_t(x.publish_us);d["buffer_reallocations"]=int64_t(x.buffer_reallocations);
   d["render_frames"]=int64_t(frames);d["command_updates"]=int64_t(draw_updates);d["transforms"]=int64_t(transform_updates);d["events_drained"]=int64_t(events_drained);
   if(s){d["snapshot_tick"]=int64_t(s->tick);d["checksum"]=godot::String::num_uint64(s->hash);d["candidate_checks"]=int64_t(s->checks);
+   d["centralized"]=s->centralized;d["director_updates"]=int64_t(s->director_updates);d["director_cells"]=int64_t(s->director_cells);d["director_commands"]=int64_t(s->director_commands);d["director_us"]=int64_t(s->director_us);
    d["detour_requests"]=int64_t(s->detour_requests);d["detour_found"]=int64_t(s->detour_found);d["detour_us"]=int64_t(s->detour_us);
    d["terrain_projectile_blocks"]=int64_t(s->terrain_projectile_blocks);d["terrain_melee_blocks"]=int64_t(s->terrain_melee_blocks);
    godot::PackedInt64Array counts;for(auto n:s->event_counts)counts.append(int64_t(n));d["event_counts"]=counts;}

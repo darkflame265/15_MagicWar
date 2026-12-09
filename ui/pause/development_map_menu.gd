@@ -39,8 +39,8 @@ var _optimization_panel: VBoxContainer
 var _optimization_toggle: Button
 var _menu_scroll: ScrollContainer
 var _menu_content: VBoxContainer
-const WAR_COUNTS := [100,200,300,500,1000]
-const WAR_MODES := ["baseline","campaign_current","engine5_auto","engine5_scale","engine5_bridge_profile","engine5_core_serial","engine5_core_thread","engine5_core_no_troops","engine4_auto","engine4_scale","engine4_state","engine4_resident","engine4_shadow","engine4_planned","engine4_planned_shadow","engine4_direct_shadow","engine4_full","engine4_thread","engine4_no_troops","engine3_auto","engine3_scale","engine3_slots","engine3_snapshot","engine3_pose_shadow","engine3_batch","engine3_motion_shadow","engine3_motion","engine3_async_shadow","engine3_async","engine3_full","engine3_full_batch","engine3_full_async","engine3_no_troops","engine3_frozen_legacy","engine3_frozen_native","engine2_proven","engine2_open_nav","engine2_motion_shadow","engine2_motion","engine2_canvas_native","engine2_full_motion","engine2_proven_motion","engine2_world","engine2_world_4","engine2_world_shadow","engine2_canvas","engine2_full","engine2_full_4","engine2_frame_only","engine2_no_troops","engine2_frozen","engine2_auto","engine2_resume_auto","engine2_scale","target","movement","ward","rear","mesh","shader","optimized","recommended","army","parallel","ordered","next_gen","ward_batch","ward_batch_parallel","ward_batch_2","ward_batch_6","army_only","ward_score_only","ward_victims_only","health_only","ordered_atlas","ward_grouped","ward_grouped_2","ward_grouped_4","ward_grouped_6","ward_combined","ward_combined_4","skeleton_batch","approach_batch","skeleton_motion","skeleton_combined","local_queries","retained_pose","retained_mesh","focused_all","auto_legacy","scale_auto","auto"]
+const WAR_COUNTS := [100,200,300,500,1000,2000]
+const WAR_MODES := ["director_serial","director_thread","director_courtyard","baseline","campaign_current","engine5_auto","engine5_scale","engine5_bridge_profile","engine5_core_serial","engine5_core_thread","engine5_core_no_troops","engine4_auto","engine4_scale","engine4_state","engine4_resident","engine4_shadow","engine4_planned","engine4_planned_shadow","engine4_direct_shadow","engine4_full","engine4_thread","engine4_no_troops","engine3_auto","engine3_scale","engine3_slots","engine3_snapshot","engine3_pose_shadow","engine3_batch","engine3_motion_shadow","engine3_motion","engine3_async_shadow","engine3_async","engine3_full","engine3_full_batch","engine3_full_async","engine3_no_troops","engine3_frozen_legacy","engine3_frozen_native","engine2_proven","engine2_open_nav","engine2_motion_shadow","engine2_motion","engine2_canvas_native","engine2_full_motion","engine2_proven_motion","engine2_world","engine2_world_4","engine2_world_shadow","engine2_canvas","engine2_full","engine2_full_4","engine2_frame_only","engine2_no_troops","engine2_frozen","engine2_auto","engine2_resume_auto","engine2_scale","target","movement","ward","rear","mesh","shader","optimized","recommended","army","parallel","ordered","next_gen","ward_batch","ward_batch_parallel","ward_batch_2","ward_batch_6","army_only","ward_score_only","ward_victims_only","health_only","ordered_atlas","ward_grouped","ward_grouped_2","ward_grouped_4","ward_grouped_6","ward_combined","ward_combined_4","skeleton_batch","approach_batch","skeleton_motion","skeleton_combined","local_queries","retained_pose","retained_mesh","focused_all","auto_legacy","scale_auto","auto"]
 
 
 func _ready() -> void:
@@ -124,6 +124,14 @@ func _ready() -> void:
 	run.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	run.pressed.connect(_run_war)
 	war.add_child(run)
+	var director := Button.new()
+	director.text = "중앙 통제 전쟁 테스트 (실험)"
+	director.pressed.connect(func() -> void: war_selected.emit(WAR_COUNTS[_war_count.selected],"director_serial",_war_uncapped.button_pressed,_war_replenish.button_pressed))
+	column.add_child(director)
+	var courtyard := Button.new()
+	courtyard.text = "중앙 통제 안뜰 100 vs 100 (플레이 실험)"
+	courtyard.pressed.connect(func() -> void: war_selected.emit(200,"director_courtyard",true,false))
+	column.add_child(courtyard)
 	var flags := HBoxContainer.new()
 	column.add_child(flags)
 	_war_uncapped = CheckBox.new()

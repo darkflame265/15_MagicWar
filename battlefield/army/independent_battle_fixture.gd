@@ -14,6 +14,7 @@ var current_player_hp := -1.0
 var draw_troops := true
 var setup_error := ""
 var terrain_edges := 0
+var centralized := false
 
 func _reject_setup(reason: String) -> bool:
 	setup_error = reason
@@ -22,7 +23,8 @@ func _reject_setup(reason: String) -> bool:
 	push_error("Independent battle diagnostic setup failed: " + reason)
 	return false
 
-func setup(battle: BattalionBattle, refill: bool, threaded: bool, render_units: bool) -> bool:
+func setup(battle: BattalionBattle, refill: bool, threaded: bool, render_units: bool, director := false) -> bool:
+	centralized = director
 	draw_troops = render_units
 	setup_error = ""
 	terrain_edges = 0
@@ -47,7 +49,7 @@ func setup(battle: BattalionBattle, refill: bool, threaded: bool, render_units: 
 	var textures: Array[RID] = []
 	for atlas: Texture2D in ATLASES:
 		textures.append(atlas.get_rid())
-	if not host.setup(ids,points,facings,meta,battle.field,refill,threaded):
+	if not host.setup(ids,points,facings,meta,battle.field,refill,threaded,director):
 		return _reject_setup("native roster rejected (%d units, field %s)" % [ids.size(),str(battle.field)])
 	host.present(0.0,false)
 	var frame: Dictionary = host.frame_info()
@@ -105,7 +107,7 @@ func statistics() -> Dictionary:
 	result["requested_ticks"] = requested_ticks
 	result["pending_ticks"] = pending_ticks
 	result["max_pending_ticks"] = max_pending_ticks
-	result["workload"] = "independent_open_field_non_parity"
+	result["workload"] = "central_director_non_parity" if centralized else "independent_open_field_non_parity"
 	result["terrain_edges"] = terrain_edges
 	return result
 
