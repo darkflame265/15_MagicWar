@@ -207,3 +207,49 @@ for eligible plain bodies, not a replacement renderer.
   input. Fixed 12 melee/6 ranged stationary boss fixture verifies attack
   participation, swings, releases and melee damage. Full campaign tests
   still check map switches, loot, recruitment and stage transition.
+
+
+## Resident movement store (data-oriented migration checkpoint)
+
+F10 has a fourth selection, **데이터 지향 상주형 실행기 (실험)**.
+It extends the campaign director batch path, not the independent Core.
+The normal campaign and previous director execution remain selectable
+and unchanged by default.
+
+- CampaignResidentWorld owns stable numeric slots and contiguous native
+  position/velocity/deadline arrays between ordinary movement steps.
+  The existing Soldier still owns authoritative gameplay HP, collision,
+  special movement, status, inventory, death, rewards, and progression.
+  Each ordinary movement request references its slot; initial pose and
+  subsequent deviations (terrain correction, lunge, blink, stun, etc.)
+  are sent as sparse patches. A failed batch clears the resident cache
+  and falls back to the original stateless integration.
+- The native deadline queue wakes ranged cooldown slots and ignores
+  outdated timer entries using versions. The authoritative cooldown and
+  warning checks remain as guards. This does not replace melee windup,
+  healing, spell or other game timers. Targetability revisions can
+  request an earlier central plan (at most 20 Hz; regular plan 10 Hz).
+- Exact stationary native integration is skipped. Idle cleric movement
+  with no treatment/cast target may join the batch; emergency movement,
+  treatment and actual resurrection remain synchronous. This changes
+  movement ordering; it is not universal combat parity or distance LOD.
+- The existing central planner and flow field are reused. Its roster
+  snapshot, per-body requests and per-body result projection remain in
+  GDScript; only movement pose and deadline arrays persist in native.
+  No native authoritative HP, full collision/attack simulation,
+  general LOD, multithread/SIMD migration or new renderer is claimed.
+- CLI A/B: --campaign-mode=director_execution vs director_resident with
+  --campaign-profile=courtyard or duel --campaign-count=200
+  --campaign-seconds=5 --campaign-headless. Three alternating final-code
+  runs per mode/map. Native statistics include processed members, pose
+  patches, stationary skips, timer updates/wakes and fallbacks. Counts
+  include warmup; they are not equal to measured-window timing samples.
+- Final 200-body AI CPU comparison: courtyard 5.802 -> 5.955 ms
+  (+2.64%), duel 7.793 -> 7.210 ms (-7.49%). Duel minimum live counts
+  differed substantially (legacy batch 190 each run, resident 114/163/182).
+  No consistent performance win or rendered FPS claim. Keep opt-in.
+  Data transfer reduction alone cannot remove the remaining GDScript
+  object processing and collision/event projection costs.
+- Native movement equivalence, corrected pose, replaced deadline,
+  missing/duplicate slots, reset, ordinary map progression, loot,
+  profiling and fixed boss participation verified by campaign_director_test.

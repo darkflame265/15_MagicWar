@@ -647,12 +647,17 @@ func advance_directed(battle: BattalionBattle, order: BattalionBattle.Squad, uni
 		goal=goal.clamp(unit.personal_move_bounds.position,unit.personal_move_bounds.end)
 	if not (battle.director.execution_enabled and battle.director.spacing_enabled) and unit.steering_group==battle._tick%BattalionBattle.STEERING_GROUPS:
 		battle._update_steering(unit)
+	if battle.director.resident_enabled and not escaping and unit.field_role==BattalionBattle.Role.CLERIC and goal==unit.position and unit.velocity==Vector2.ZERO and battle.director._terrain_empty and battle.field.grow(-maxf(24.0,unit.movement_clearance)).has_point(unit.position):
+		unit.personal_goal=goal
+		battle.director.idle_skips+=1
+		return
 	var waypoint: Vector2=battle.navigation_target(unit,battle._within_field(goal)) if escaping else battle.director.waypoint_for(battle,unit,battle._within_field(goal))
 	var separation:=Vector2.ZERO if escaping or goal==unit.position or unit.grave_cast_at<INF else unit.push*2.5
 	unit.personal_goal=goal
 	# Support casting and emergency movement remain synchronous. Ordinary
 	# movement and subsequent ranged release share one authoritative phase.
-	if not escaping and unit.field_role!=BattalionBattle.Role.CLERIC and battle.director.queue_move(battle,unit,waypoint,speed,separation):
+	var idle_support: bool=battle.director.resident_enabled and unit.field_role==BattalionBattle.Role.CLERIC and unit.heal_patient==null and unit.grave_target==null and unit.grave_cast_at==INF
+	if not escaping and (unit.field_role!=BattalionBattle.Role.CLERIC or idle_support) and battle.director.queue_move(battle,unit,waypoint,speed,separation):
 		if ranged:
 			battle.director.queue_fire(unit,target,_reach(unit))
 		return

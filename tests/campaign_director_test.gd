@@ -66,6 +66,48 @@ func test_execution() -> void:
 	check(open==goals,"open field returns goal directly")
 	check(BulletSimulation.campaign_director_integrate(points,PackedVector2Array(),req,pushes,dt).is_empty(),"invalid batch rejected")
 
+func test_resident() -> void:
+	var store=ClassDB.instantiate("CampaignResidentWorld")
+	check(store!=null,"resident native class registered")
+	var slots:=PackedInt32Array([0,1])
+	var empty_i:=PackedInt32Array()
+	var empty_v:=PackedVector4Array()
+	var empty_t:=PackedFloat64Array()
+	var positions:=PackedVector2Array([Vector2(100,100),Vector2(200,200)])
+	var vel:=PackedVector2Array([Vector2.ZERO,Vector2.ZERO])
+	var poses:=PackedVector4Array([Vector4(100,100,0,0),Vector4(200,200,0,0)])
+	var requests:=PackedVector4Array([Vector4(450,100,145,0),Vector4(200,200,145,0)])
+	var sep:=PackedVector2Array([Vector2.ZERO,Vector2.ZERO])
+	var dt:=1.0/60.0
+	for i in 120:
+		var clock:=float(i)*dt
+		var patches:=slots if i==0 else empty_i
+		var values:=poses if i==0 else empty_v
+		if i==60:
+			positions[0]=Vector2(320,100)
+			vel[0]=Vector2(-15,10)
+			patches=PackedInt32Array([0])
+			values=PackedVector4Array([Vector4(320,100,-15,10)])
+		var deadlines:=PackedFloat64Array([0.5,1.0]) if i==0 else (PackedFloat64Array([1.5]) if i==20 else empty_t)
+		var timers:=slots if i==0 else (PackedInt32Array([0]) if i==20 else empty_i)
+		var packet: Array=store.step(slots,patches,values,requests,sep,timers,deadlines,dt,clock)
+		check(packet.size()==2,"resident step packet "+str(i))
+		var baseline: PackedVector4Array=BulletSimulation.campaign_director_integrate(positions,vel,requests,sep,dt)
+		var next: PackedVector4Array=packet[0]
+		var flags: PackedInt32Array=packet[1]
+		for j in 2:
+			check(next[j].is_equal_approx(baseline[j]),"resident equals stateless step")
+			positions[j]=Vector2(next[j].z,next[j].w)
+			vel[j]=Vector2(next[j].x,next[j].y)
+		check((flags[0]==1)==(clock>=(0.5 if i<20 else 1.5)) and (flags[1]==1)==(clock>=1.0),"deadline event and stale replacement")
+	var stats: Dictionary=store.statistics()
+	check(stats.members==240 and stats.pose_patches==3 and stats.timer_updates==3 and stats.timer_wakes==2,"sparse synchronization and event counts")
+	check(stats.stationary_skips>=120,"stationary native bodies skip integration")
+	check(store.step(PackedInt32Array([0,0]),empty_i,empty_v,requests,sep,empty_i,empty_t,dt,2.0).is_empty(),"duplicate slot rejected")
+	check(store.step(PackedInt32Array([99]),empty_i,empty_v,PackedVector4Array([requests[0]]),PackedVector2Array([Vector2.ZERO]),empty_i,empty_t,dt,2.0).is_empty(),"unregistered slot rejected")
+	store.clear()
+	check(store.statistics().slots==0 and store.statistics().pending_timers==0,"stage reset clears native data and timers")
+
 # Controlled contact fixture: all 12 melee attackers and six shooters
 # have time to reach a large stationary boss. Count actual windup and
 # release participation, not just movement/target assignment.
@@ -74,11 +116,13 @@ func test_combat_participation() -> void:
 	var bullets:=BulletField.new()
 	root.add_child(bullets)
 	var records: Array[Dictionary]=[]
-	for enabled in [false,true]:
+	for variant in 3:
+		var enabled:=variant>0
 		seed(20261209)
 		var b: BattalionBattle=fixture.make_battle(false)
 		b.director.enabled=true
 		b.director.execution_enabled=enabled
+		b.director.resident_enabled=variant==2
 		b.individual.use_group_movement=true
 		b.cover.use_group_open_navigation=true
 		var melee: Array[BattalionBattle.Soldier]=[]
@@ -109,7 +153,7 @@ func test_combat_participation() -> void:
 					firing[i]=true
 					shots+=1
 			bullets.clear()
-		var record: Dictionary={"execution":enabled,"melee_participants":attacking.size(),"ranged_participants":firing.size(),"swings":swings,"shots":shots,"melee_damage":boss.max_hp-boss.hp}
+		var record: Dictionary={"execution":enabled,"resident":variant==2,"melee_participants":attacking.size(),"ranged_participants":firing.size(),"swings":swings,"shots":shots,"melee_damage":boss.max_hp-boss.hp}
 		records.append(record)
 		print("DIRECTOR_PARTICIPATION ",JSON.stringify(record))
 		b.director.clear()
@@ -117,11 +161,13 @@ func test_combat_participation() -> void:
 	check(records[1].ranged_participants>=maxi(4,ceili(records[0].ranged_participants*0.7)),"ranged release participation preserved")
 	check(records[1].melee_damage>0.0 and records[1].melee_damage>=records[0].melee_damage*0.6,"actual melee damage not lost")
 	check(records[1].shots>=records[0].shots*0.6,"actual projectile releases not lost")
+	for key in ["melee_participants","ranged_participants","swings","shots","melee_damage"]:
+		check(records[2][key]==records[1][key],"resident fixed-boss participation "+key)
 	bullets.free()
 	fixture.free()
 
 func test_map(arena,location: int, directed:=true) -> void:
-	arena._development_maps._campaign_ai.select(1 if directed else 0)
+	arena._development_maps._campaign_ai.select(3 if directed else 0)
 	arena._development_maps._loot_count.select(1)
 	arena._start_development_map(location)
 	arena.set_process(false)
@@ -144,6 +190,8 @@ func test_map(arena,location: int, directed:=true) -> void:
 		check(arena.battle.director.commands>0,"live units receive commands "+str(location))
 		check(arena.battle.director.execution_enabled and arena.battle.director.spacing_batches>0,"shared spacing actually runs "+str(location))
 		check(arena.battle.director.movement_batches>0 and arena.battle.director.moved_units>0,"movement batch actually runs "+str(location))
+		var stats: Dictionary=arena.battle.director.resident_statistics()
+		check(stats.enabled and stats.get("members",0)>0 and stats.get("fallbacks",-1)==0,"resident store runs in real map "+str(location))
 	check(arena.battle.clock>0,"real stage clock advances "+str(location))
 	for squad in arena.battle.squads:
 		for soldier in squad.soldiers:
@@ -153,6 +201,7 @@ func test_map(arena,location: int, directed:=true) -> void:
 func run() -> void:
 	test_assignment()
 	test_execution()
+	test_resident()
 	test_combat_participation()
 	var arena=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)
@@ -168,7 +217,7 @@ func run() -> void:
 		quit(int(failures>0))
 		return
 	# Actual item-death callback and reward UI must stay authoritative.
-	arena._development_maps._campaign_ai.select(1)
+	arena._development_maps._campaign_ai.select(3)
 	arena._development_maps._loot_count.select(2)
 	arena._start_development_map(LOC.LORD_GATE)
 	check(arena._loot_carriers.carriers.size()==1,"real forced loot carrier")
@@ -216,12 +265,12 @@ func run() -> void:
 	arena._start_development_map(LOC.LORD_COURTYARD)
 	check(arena.battle.director.enabled and not arena.battle.director.execution_enabled,"previous director A/B selection")
 	arena._development_maps._campaign_render_batch.button_pressed=true
-	arena._development_maps._campaign_ai.select(1)
+	arena._development_maps._campaign_ai.select(3)
 	arena._start_development_map(LOC.LORD_COURTYARD)
 	check(arena.use_batched_troop_bodies and arena.use_ordered_troop_triangles and arena._campaign_pose_cache_enabled(),"opt-in ordered render batch and pose cache")
 	arena._development_maps._campaign_render_batch.button_pressed=false
 	arena._development_maps._campaign_record.button_pressed=true
-	arena._development_maps._campaign_ai.select(1)
+	arena._development_maps._campaign_ai.select(3)
 	arena._start_development_map(LOC.LORD_COURTYARD)
 	check(arena._live_profile_requested and not arena._live_profile_active,"real map recording waits for combat")
 	arena._active_map().begin_combat(arena.bodies[0])

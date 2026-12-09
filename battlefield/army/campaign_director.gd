@@ -3,6 +3,24 @@ extends RefCounted
 # an opt-in command producer; never runs an independent combat simulation.
 var enabled := false
 var execution_enabled := false
+var resident_enabled := false
+var _resident = null
+var _resident_slots: Dictionary = {}
+var _resident_pose := PackedVector4Array()
+var _resident_deadline := PackedFloat64Array()
+var _step_slots := PackedInt32Array()
+var _patch_slots := PackedInt32Array()
+var _patch_pose := PackedVector4Array()
+var _timer_slots := PackedInt32Array()
+var _timer_values := PackedFloat64Array()
+var _timer_ready := PackedInt32Array()
+var _fire_move_indices := PackedInt32Array()
+var _resident_next_event := -INF
+var idle_skips := 0
+var resident_fallbacks := 0
+var resident_cooldown_skips := 0
+var _last_target_revision := -1
+
 var flow_enabled := true
 var spacing_enabled := true
 var batch_enabled := true
@@ -53,11 +71,25 @@ func clear() -> void:
 	_spacing_points.clear()
 	_reset_requests()
 	collecting=false
+	_resident_slots.clear()
+	_resident_pose.clear()
+	_resident_deadline.clear()
+	_resident_next_event=-INF
+	_last_target_revision=-1
+	if _resident!=null:
+		_resident.clear()
 
 func prepare(battle: BattalionBattle, bullets: BulletField) -> void:
-	if not enabled or battle.clock < _next:
+	if not enabled:
 		return
+	# Death/revival/team change invalidates a cached plan. Keep the regular
+	# 10Hz schedule for other tactical changes (not HP changes alone).
+	var revision:=CombatTarget.targetability_revision
+	if battle.clock < _next and (not resident_enabled or revision==_last_target_revision or battle.clock<_resident_next_event):
+		return
+	_last_target_revision=revision
 	_next = battle.clock+0.1
+	_resident_next_event=battle.clock+0.05
 	orders.clear()
 	_incoming.clear()
 	if not _native_ok:
@@ -96,7 +128,9 @@ func prepare(battle: BattalionBattle, bullets: BulletField) -> void:
 		if body.hp<body.max_hp and not battle.clerics.reservations.has(body):
 			flags|=4
 		meta.append(Vector4(body.team,-1,flags,body.hit_radius))
-	var plan: PackedInt32Array = BulletSimulation.campaign_director_plan(positions,meta,battle.field)
+	if resident_enabled and _resident==null:
+		_resident=ClassDB.instantiate("CampaignResidentWorld")
+	var plan: PackedInt32Array = _resident.plan_snapshot(positions,meta,battle.field) if resident_enabled and _resident!=null else BulletSimulation.campaign_director_plan(positions,meta,battle.field)
 	if plan.size()!=bodies.size()*4:
 		return
 	updates+=1
@@ -210,6 +244,30 @@ func _reset_requests() -> void:
 	_fire_units.clear()
 	_fire_targets.clear()
 	_fire_reaches.clear()
+	_step_slots.clear()
+	_patch_slots.clear()
+	_patch_pose.clear()
+	_timer_slots.clear()
+	_timer_values.clear()
+	_timer_ready.clear()
+	_fire_move_indices.clear()
+
+func resident_statistics() -> Dictionary:
+	var stats: Dictionary=_resident.statistics() if _resident!=null else {}
+	stats["enabled"]=resident_enabled
+	stats["fallbacks"]=resident_fallbacks
+	stats["cooldown_skips"]=resident_cooldown_skips
+	stats["idle_skips"]=idle_skips
+	return stats
+
+func _slot_for(unit: BattalionBattle.Soldier) -> int:
+	var slot: int=_resident_slots.get(unit,-1)
+	if slot<0:
+		slot=_resident_pose.size()
+		_resident_slots[unit]=slot
+		_resident_pose.append(Vector4(INF,INF,INF,INF))
+		_resident_deadline.append(INF)
+	return slot
 
 func queue_move(battle: BattalionBattle,unit: BattalionBattle.Soldier,waypoint: Vector2,speed: float,sep: Vector2) -> bool:
 	if not collecting:
@@ -217,6 +275,17 @@ func queue_move(battle: BattalionBattle,unit: BattalionBattle.Soldier,waypoint: 
 	_moving.append(unit)
 	_positions.append(unit.position)
 	_velocities.append(unit.velocity)
+	if resident_enabled and _resident!=null:
+		var slot:=_slot_for(unit)
+		_step_slots.append(slot)
+		var pose:=Vector4(unit.position.x,unit.position.y,unit.velocity.x,unit.velocity.y)
+		if _resident_pose[slot]!=pose:
+			_patch_slots.append(slot)
+			_patch_pose.append(pose)
+		if _resident_deadline[slot]!=unit.shot_ready_at:
+			_timer_slots.append(slot)
+			_timer_values.append(unit.shot_ready_at)
+			_resident_deadline[slot]=unit.shot_ready_at
 	_requests.append(Vector4(waypoint.x,waypoint.y,speed*unit.movement_factor(battle.clock),0))
 	_separation.append(sep)
 	return true
@@ -225,6 +294,8 @@ func queue_fire(unit: BattalionBattle.Soldier,target: CombatTarget,reach: float)
 	_fire_units.append(unit)
 	_fire_targets.append(target)
 	_fire_reaches.append(reach)
+	if resident_enabled:
+		_fire_move_indices.append(_moving.size()-1)
 
 func fire(battle: BattalionBattle,unit: BattalionBattle.Soldier,target: CombatTarget,reach: float,bullets: BulletField) -> void:
 	# Preserve cancellation semantics but never prepare an aim/LOS during
@@ -241,10 +312,30 @@ func finish_execution(battle: BattalionBattle,delta: float,bullets: BulletField)
 	collecting=false
 	_terrain_empty=battle.cover!=null and battle.cover.ruins.is_empty() and battle.cover.solid_footprints.is_empty()
 	if not _moving.is_empty():
-		var values: PackedVector4Array=BulletSimulation.campaign_director_integrate(_positions,_velocities,_requests,_separation,delta)
+		var values:=PackedVector4Array()
+		var resident_step:=resident_enabled and _resident!=null and _step_slots.size()==_moving.size()
+		if resident_step:
+			var packet: Array=_resident.step(_step_slots,_patch_slots,_patch_pose,_requests,_separation,_timer_slots,_timer_values,delta,battle.clock)
+			if packet.size()==2:
+				values=packet[0]
+				_timer_ready=packet[1]
+				# Commit native predicted poses in the existing application loop.
+			else:
+				resident_fallbacks+=1
+				# Keep the native state coherent on a rejected batch.
+				_resident.clear()
+				_resident_slots.clear()
+				_resident_pose.clear()
+				_resident_deadline.clear()
+				resident_step=false
+		if values.size()!=_moving.size():
+			values=BulletSimulation.campaign_director_integrate(_positions,_velocities,_requests,_separation,delta)
 		movement_batches+=1
 		for i in _moving.size():
 			var unit:=_moving[i]
+			if resident_step:
+				var predicted:=values[i]
+				_resident_pose[_step_slots[i]]=Vector4(predicted.z,predicted.w,predicted.x,predicted.y)
 			if not unit.active or unit.hp<=0.0 or unit.deployment_pending or battle.clock<maxf(unit.stun_until,unit.blink_until):
 				continue
 			if unit.position!=_positions[i] or unit.velocity!=_velocities[i]:
@@ -258,7 +349,7 @@ func finish_execution(battle: BattalionBattle,delta: float,bullets: BulletField)
 			unit.velocity=Vector2(value.x,value.y)
 			var point:=Vector2(value.z,value.w)
 			var inset:=maxf(24.0,unit.movement_clearance)
-			if _terrain_empty and not battle.individual.use_target_grid and not battle.individual.use_native_army and point!=unit.position and battle.field.grow(-inset).has_point(point):
+			if _terrain_empty and not battle.individual.use_target_grid and not battle.individual.use_native_army and (point!=unit.position or resident_enabled) and battle.field.grow(-inset).has_point(point):
 				unit.position=point
 				unit.travel.stationary_position=Vector2.INF
 			else:
@@ -272,7 +363,14 @@ func finish_execution(battle: BattalionBattle,delta: float,bullets: BulletField)
 			if squad.count>0:
 				squad.center=battle._live_center(squad)
 	for i in _fire_units.size():
-		fire(battle,_fire_units[i],_fire_targets[i],_fire_reaches[i],bullets)
+		var unit:=_fire_units[i]
+		var target:=_fire_targets[i]
+		var index:=_fire_move_indices[i] if resident_enabled else -1
+		if index>=0 and index<_timer_ready.size() and _timer_ready[index]==0 and unit.mobile_warning==null and battle.clock<unit.shot_ready_at:
+			resident_cooldown_skips+=1
+			IndividualCombat.update_ranged_facing(unit,target,battle.clock)
+		else:
+			fire(battle,unit,target,_fire_reaches[i],bullets)
 	_reset_requests()
 
 # Broadphase per occupied cell, refreshed every tick. Keep exact final escape

@@ -154,6 +154,7 @@ var _war_report := false
 var _campaign_profile := false
 var _campaign_director_selected := false
 var _director_execution_selected := true
+var _director_resident_selected := false
 var _campaign_render_batch_selected := false
 var _live_profile_requested := false
 var _live_profile_active := false
@@ -367,10 +368,11 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 		elif arg.begins_with("--profile-output="):
 			output = arg.trim_prefix("--profile-output=")
 	var native_stage := mode in ENGINE5_STAGE_MODES
-	_campaign_director_selected = mode in ["director_campaign","director_execution"]
-	_director_execution_selected = mode=="director_execution"
+	_campaign_director_selected = mode in ["director_campaign","director_execution","director_resident"]
+	_director_execution_selected = mode in ["director_execution","director_resident"]
+	_director_resident_selected = mode=="director_resident"
 	_campaign_render_batch_selected = "--campaign-render-batch" in args
-	if location not in ["duel","courtyard"] or count not in [10,50,100,200,500,1000,2000] or (not native_stage and mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries","director_campaign","director_execution"]) or cap not in [0,120] or (native_stage and (location != "courtyard" or "--campaign-freeze-roster" in args)):
+	if location not in ["duel","courtyard"] or count not in [10,50,100,200,500,1000,2000] or (not native_stage and mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries","director_campaign","director_execution","director_resident"]) or cap not in [0,120] or (native_stage and (location != "courtyard" or "--campaign-freeze-roster" in args)):
 		push_error("Invalid campaign profile arguments")
 		get_tree().quit(2)
 		return
@@ -872,7 +874,8 @@ func _start_development_map(location: int) -> void:
 	var choice := location as DevelopmentMapMenu.Location
 	var locations := DevelopmentMapMenu.Location
 	_campaign_director_selected = _development_maps._campaign_ai.selected>=1
-	_director_execution_selected = _development_maps._campaign_ai.selected==1
+	_director_execution_selected = _development_maps._campaign_ai.selected in [1,3]
+	_director_resident_selected = _development_maps._campaign_ai.selected==3
 	_campaign_render_batch_selected = _development_maps._campaign_render_batch.button_pressed
 	_loot_force_count = -1 if choice == locations.CAMPAIGN else _development_maps.loot_force_count()
 	if choice in [locations.WAR_TEST,locations.WAR_TEST_BASELINE]:
@@ -2946,7 +2949,7 @@ func _play_work_sounds() -> void:
 # controls, changing FPS settings, or quitting the game on completion.
 func _director_execution_stats() -> Dictionary:
 	var d=battle.director
-	return {"enabled":d.execution_enabled,"flow_queries":d.flow_queries,"flow_hits":d.flow_hits,"flow_fallbacks":d.flow_fallbacks,"spacing_batches":d.spacing_batches,"movement_batches":d.movement_batches,"moved_units":d.moved_units,"fire_skips":d.fire_skips}
+	return {"enabled":d.execution_enabled,"flow_queries":d.flow_queries,"flow_hits":d.flow_hits,"flow_fallbacks":d.flow_fallbacks,"spacing_batches":d.spacing_batches,"movement_batches":d.movement_batches,"moved_units":d.moved_units,"fire_skips":d.fire_skips,"resident":d.resident_statistics()}
 
 func _begin_live_profile() -> void:
 	_live_profile_requested=false
@@ -2959,6 +2962,7 @@ func _begin_live_profile() -> void:
 	_combat_profile.initial_metadata["live_campaign"]=true
 	_combat_profile.initial_metadata["director_enabled"]=battle.director.enabled
 	_combat_profile.initial_metadata["director_execution"]=battle.director.execution_enabled
+	_combat_profile.initial_metadata["director_resident"]=battle.director.resident_enabled
 	_combat_profile.initial_metadata["render_batch"]=_campaign_render_batch_selected
 	_combat_profile.initial_metadata["development_location"]=_development_location
 	_combat_profile.initial_metadata["director_updates_start"]=battle.director.updates
@@ -3731,10 +3735,11 @@ func _configure_campaign_paths() -> void:
 	battle.rear_safety.use_group_pressure_clear=battle.individual.use_group_movement
 	battle.individual.begin_group_phase(-1)
 	var profile_queries := _campaign_profile and _campaign_profile_mode in ["exact_queries","shared_queries"]
-	var fast_ai := not stress and (not _profile_fixture or _war_mode=="campaign_current") and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","director_campaign","director_execution"])
+	var fast_ai := not stress and (not _profile_fixture or _war_mode=="campaign_current") and (not _campaign_profile or profile_queries or _campaign_profile_mode in ["optimized","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","director_campaign","director_execution","director_resident"])
 	var director_available:=ClassDB.class_has_method("BulletSimulation","campaign_director_plan")
 	battle.director.enabled = not stress and not _profile_fixture and _campaign_director_selected and director_available and not _courtyard_core_play
 	battle.director.execution_enabled=battle.director.enabled and ClassDB.class_has_method("BulletSimulation","campaign_director_integrate") and _director_execution_selected and "--no-director-execution" not in OS.get_cmdline_user_args()
+	battle.director.resident_enabled=battle.director.execution_enabled and _director_resident_selected and ClassDB.class_exists("CampaignResidentWorld")
 	battle.director.flow_enabled="--no-director-flow" not in OS.get_cmdline_user_args()
 	battle.director.spacing_enabled="--no-director-spacing" not in OS.get_cmdline_user_args()
 	battle.director.batch_enabled="--no-director-batch" not in OS.get_cmdline_user_args()
