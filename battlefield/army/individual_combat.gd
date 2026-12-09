@@ -750,10 +750,6 @@ func _firing_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, target
 			return cached
 	if now < unit.rear_post_retry:
 		return Vector2.INF
-	if not battle.claim_firing_post_search():
-		# Retry on the next physics tick. Never mark a deferred search as a failed route.
-		unit.personal_plan_at = now
-		return Vector2.INF
 	unit.rear_post_retry = now + REAR_SEARCH_INTERVAL + float(unit.steering_group % 4) * 0.035
 	unit.rear_post = Vector2.INF
 	var limit := 112.0 if age < 0.5 else (240.0 if age < 1.5 else 480.0)

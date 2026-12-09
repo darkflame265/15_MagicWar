@@ -83,9 +83,6 @@ func _check_movement_reuse() -> void:
 	battle.cover.ruins.append(barriers.add_ruin(origin + Vector2(0, -80), origin + Vector2(0, 80)))
 	battle.move_unit_step(unit, 0.0)
 	_check(unit.position != origin, "moving terrain invalidates a stationary unit's clearance")
-	var budget := battle.claim_firing_post_search() and battle.claim_firing_post_search() and not battle.claim_firing_post_search()
-	battle.clock += 1.0 / 60.0
-	_check(budget and battle.claim_firing_post_search(), "deferred firing searches get a new budget next tick")
 
 func _check_pressure(battle: BattalionBattle) -> void:
 	var safety := RearSafety.new()
