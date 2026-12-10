@@ -234,7 +234,7 @@ public:
   commands.push_back({IndependentBattle::PlayerShot,0,float(damage),pure(direction.normalized()),pure(p)});return true;
  }
  bool campaign_player_weapon(int type,V p,V direction,double damage,double speed,double life,double width){
-  if(!campaign||type<0||type>3||!p.is_finite()||!direction.is_finite()||direction==V()||!std::isfinite(damage)||damage<=0||!std::isfinite(speed)||speed<=0||speed>3000||!std::isfinite(life)||life<=0||life>30||!std::isfinite(width)||width<0||width>100||commands.size()>=20000)return false;
+  if(!campaign||type<0||type>4||!p.is_finite()||!direction.is_finite()||direction==V()||!std::isfinite(damage)||damage<=0||!std::isfinite(speed)||speed<=0||speed>3000||!std::isfinite(life)||life<=0||life>30||!std::isfinite(width)||width<0||width>100||commands.size()>=20000)return false;
   commands.push_back({IndependentBattle::PlayerWeapon,type,float(damage),pure(direction.normalized()),pure(p),float(speed),float(life),float(width)});return true;
  }
  bool campaign_player_shield(double radius,double mana){

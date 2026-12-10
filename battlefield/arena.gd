@@ -3166,30 +3166,12 @@ func _engine6_fire_weapon(aim: Vector2) -> void:
 	var multiplier:=ItemEffects.weapon_damage(_items)
 	var bonus:=player_support.attack_bonus(barriers.clock)
 	var accepted:=false
-	if slot==BattleWeapons.Weapon.VOLLEY:
-		# Reuse the original formation, origin validation and item speed.
-		# Beam/shell, guidance and ricochet still require a dedicated native port.
-		var target:=bodies[0]+aim
-		var origins: PackedVector2Array
-		if weapons.volley.rank==ArcaneVolley.CONSTELLATION:
-			origins=PackedVector2Array([bodies[0]+ArcaneVolley.random_offset(weapons.volley_radius(),rng)])
-		else:
-			origins=weapons.volley.take_regular(bodies[0],target,weapons.volley_radius(),rng)
-		var speed:=weapons.volley_speed()
-		for origin in origins:
-			var safe:=_safe_arcane_origin(origin)
-			if not safe.is_finite():
-				safe=bodies[0]
-			var direction:=ArcaneVolley.axis(safe,target)
-			if _engine6.weapon(slot,safe,direction,(BattleWeapons.VOLLEY_BOLT_DAMAGE+bonus)*multiplier,speed,BattleWeapons.volley_lifetime(battle.field,speed)):
-				accepted=true
-				arcane_fx.fire(safe,direction,barriers.clock)
-				combat_fx.emit_volley_muzzle(safe,direction,CombatEffects.now())
-	elif slot==BattleWeapons.Weapon.LASER:
+	if slot==BattleWeapons.Weapon.LASER:
 		var reach:=1050.0 if growth.evolution==BattleGrowth.Card.DEEP_PIERCE else (950.0 if growth.owned[BattleGrowth.Card.LONG_BEAM] else BattleWeapons.LASER_REACH)
 		var width:=8.0 if growth.owned[BattleGrowth.Card.BROAD_BEAM] else BattleWeapons.LASER_HALF_WIDTH
-		var pierce:=6.0 if growth.evolution==BattleGrowth.Card.DEEP_PIERCE else 4.0
-		accepted=_engine6.weapon(slot,bodies[0],axis,(7.0+bonus)*multiplier,reach,pierce,width)
+		var twin:=growth.evolution==BattleGrowth.Card.TWIN_BEAMS
+		var pierce:=3.0 if twin else (6.0 if growth.evolution==BattleGrowth.Card.DEEP_PIERCE else 4.0)
+		accepted=_engine6.weapon(4 if twin else slot,bodies[0],axis,(7.0+bonus)*multiplier,reach,pierce,width)
 	else:
 		var reach:=230.0 if growth.owned[BattleGrowth.Card.LONG_FLAME] else BattleWeapons.FLAME_REACH
 		var half_angle:=deg_to_rad(52.5) if growth.owned[BattleGrowth.Card.WIDE_FLAME] else BattleWeapons.FLAME_HALF_ANGLE
@@ -3239,7 +3221,9 @@ func _advance_engine6_campaign(delta: float) -> void:
 			return
 	if _live_profile_requested:
 		_begin_live_profile()
-	if aiming and barriers.clock>=fire_at:
+	if weapons.selected==BattleWeapons.Weapon.VOLLEY:
+		_advance_arcane_attack(aiming and aim.length_squared()>=0.001,bodies[0]+aim)
+	elif aiming and barriers.clock>=fire_at:
 		_engine6_fire_weapon(aim)
 	if not _engine6.configure_shield(player_shield.radius if player_shield.active else 0.0,barriers.mana[0]):
 		push_error("Engine 6 shield state rejected")
@@ -3750,7 +3734,7 @@ func _advance_arcane_attack(requested: bool, target: Vector2) -> void:
 		var windup := ArcaneVolley.WINDUP if volley.beam_rank > 0 else 0.0
 		var was_reserved := volley.regular_at != INF
 		volley.reserve_regular(clock, fire_at, weapons.volley_radius(), rng, windup)
-		if volley.auto_tracking and volley.beam_rank > 0 and not was_reserved and volley.regular_at != INF:
+		if not is_instance_valid(_engine6) and volley.auto_tracking and volley.beam_rank > 0 and not was_reserved and volley.regular_at != INF:
 			var locked := _pick_arcane_lock(target)
 			_arcane_charge_aim = locked.attack_center() if locked != null else Vector2.INF
 	elif volley.beam_rank == 0:
@@ -3783,6 +3767,21 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 	for i in portals.size():
 		var resolved := _safe_arcane_origin(portals[i])
 		portals[i] = resolved if resolved.is_finite() else bodies[0]
+	if is_instance_valid(_engine6):
+		var speed := weapons.volley_speed()
+		var damage := (BattleWeapons.VOLLEY_BOLT_DAMAGE + player_support.attack_bonus(barriers.clock))*ItemEffects.weapon_damage(_items)
+		var accepted := false
+		for origin in portals:
+			var direction := ArcaneVolley.axis(origin,target)
+			if _engine6.weapon(BattleWeapons.Weapon.VOLLEY,origin,direction,damage,speed,BattleWeapons.volley_lifetime(battle.field,speed)):
+				accepted = true
+				if not origin.is_equal_approx(bodies[0]):
+					arcane_fx.fire(origin,direction,barriers.clock)
+					combat_fx.emit_volley_muzzle(origin,direction,CombatEffects.now())
+		if accepted:
+			weapons.growth.record_shot(BattleWeapons.Weapon.VOLLEY)
+			player_pose.cast(target-bodies[0],barriers.clock)
+		return
 	if not portals.is_empty():
 		_begin_entry_combat()
 		_item_arcane_bonus(target)
@@ -3877,7 +3876,7 @@ func _advance_constellation(target: Vector2) -> void:
 	var was_empty := volley.pending.is_empty()
 	volley.fill_constellation(clock, rng, fire_at)
 	var forward := ArcaneVolley.axis(bodies[0], target)
-	if was_empty and volley.auto_tracking and volley.beam_rank > 0:
+	if not is_instance_valid(_engine6) and was_empty and volley.auto_tracking and volley.beam_rank > 0:
 		var locked := _pick_arcane_lock(target)
 		_arcane_charge_aim = locked.attack_center() if locked != null else Vector2.INF
 	while not volley.pending.is_empty() and volley.pending[0].fire_at <= clock:

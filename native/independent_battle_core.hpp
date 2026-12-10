@@ -1693,34 +1693,57 @@ inline void Core::player_weapon(const Command& c){
  Vec axis=c.direction.normalized();if(axis.length_squared()==0)return;
  if(c.id==1||c.id==3){bullets.push_back({c.origin,c.origin,axis*c.speed,c.amount,c.life,0,c.id==3?8:Archer,0});return;}
  const float reach=c.speed,width=c.width;Vec end=c.origin+axis*reach;
- std::vector<std::pair<float,int>> contacts;
- if(c.id==0){
-  auto screen=first_ward(0,c.origin,end-c.origin,width);
-  float stop=std::min(1.f,screen.first);bool reached=true;
-  nearby(c.origin,end,width+projectile_margin,[&](int k){
-   if(!alive(k)||u.team[k]!=1)return;
-   float t=ProjectileContact::circle(c.origin,end-c.origin,u.position[k],width+u.radius[k]);
-   if(u.role[k]==Shield)t=std::min(t,ProjectileContact::shield(c.origin,end,u.position[k],u.facing[k]));
-   if(t<=1.f)contacts.emplace_back(t,k);
-  });
-  std::sort(contacts.begin(),contacts.end());
-  int tier=0;
-  for(auto [t,k]:contacts){
-   if(screen.second>=0&&t>=stop)break;
-   damage(k,c.amount,axis,0);
-   if(++tier>=int(c.life)||(u.role[k]==Shield&&u.facing[k].dot(axis*(-1))>.58f)){stop=t;reached=false;break;}
-  }
-  if(reached&&screen.second>=0)absorb_ward(screen.second,c.amount);
-  traces.push_back({c.origin,c.origin+(end-c.origin)*stop,clock+.13f,width,0});
+ if(c.id==0||c.id==4){
+  std::vector<int> hit;
+  const auto beam=[&](Vec origin){
+   const Vec travel=axis*reach,tip=origin+travel;
+   auto screen=first_ward(0,origin,travel,width);
+   const float wall=terrain_combat?terrain_contact(origin,travel,width,nullptr,false):INF;
+   const float obstacle=std::min(wall,screen.first);
+   float stop=std::min(1.f,obstacle);
+   bool stopped_by_unit=false;
+   struct Contact {float time;int unit;bool shield;};
+   std::vector<Contact> contacts;
+   nearby(origin,tip,width+projectile_margin,[&](int k){
+    if(!alive(k)||u.team[k]!=1)return;
+    const float body=ProjectileContact::circle(origin,travel,u.position[k],width+u.radius[k]);
+    const float shield=u.role[k]==Shield?ProjectileContact::shield(origin,tip,u.position[k],u.facing[k]):INF;
+    const float time=std::min(body,shield);
+    if(time<=1.f&&time<obstacle)contacts.push_back({time,k,shield<obstacle});
+   });
+   std::sort(contacts.begin(),contacts.end(),[](const Contact& a,const Contact& b){
+    return a.time==b.time?a.unit<b.unit:a.time<b.time;
+   });
+   int tier=0;
+   for(const auto& contact:contacts){
+    if(std::find(hit.begin(),hit.end(),contact.unit)==hit.end()){
+     damage(contact.unit,c.amount,axis,0);
+     hit.push_back(contact.unit);
+     ++tier;
+    }
+    if(contact.shield||tier>=int(c.life)){stop=contact.time;stopped_by_unit=true;break;}
+   }
+   if(!stopped_by_unit&&screen.second>=0&&screen.first<wall)absorb_ward(screen.second,c.amount);
+   traces.push_back({origin,origin+travel*stop,clock+.13f,width,0});
+  };
+  if(c.id==4){
+   const Vec side=axis.orthogonal()*18.f;
+   beam(c.origin-side);beam(c.origin+side);
+  }else beam(c.origin);
  }else if(c.id==2){
   std::vector<int> touched;
   nearby(c.origin,c.origin,reach+projectile_margin,[&](int k){
    if(!alive(k)||u.team[k]!=1)return;
    Vec off=u.position[k]-c.origin;float dist=off.length();
-   if(dist>reach+u.radius[k]||axis.dot(off.normalized())<std::cos(width))return;
-   auto screen=first_ward(0,c.origin,off,0);
+   if(dist>reach+u.radius[k])return;
+   const Vec side=axis.orthogonal();
+   const float angle=std::clamp(std::atan2(off.dot(side),off.dot(axis)),-width,width);
+   const Vec direction=axis*std::cos(angle)+side*std::sin(angle),travel=direction*reach;
+   const float contact=ProjectileContact::circle(c.origin,travel,u.position[k],u.radius[k]);
+   if(contact>1.f||(terrain_combat&&terrain_contact(c.origin,travel,0.f,nullptr,false)<=contact))return;
+   auto screen=first_ward(0,c.origin,travel*contact,0);
    if(screen.second>=0){if(std::find(touched.begin(),touched.end(),screen.second)==touched.end())touched.push_back(screen.second);return;}
-   damage(k,c.amount,off.normalized(),0);
+   damage(k,c.amount,direction,0);
   });
   if(active_wards>0)for(int n=-8;n<=8;++n){float angle=n*width/8.f;Vec ray=(axis*std::cos(angle)+axis.orthogonal()*std::sin(angle))*reach;
    auto screen=first_ward(0,c.origin,ray,0);

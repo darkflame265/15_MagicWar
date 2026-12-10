@@ -131,6 +131,27 @@ func test_player_weapons() -> void:
 	check(h.frame_info().player_hp==30.0 and h.frame_info().shield_mana<20.0,"shield blocks enemy fire and spends mana")
 	h.shutdown()
 
+func test_native_weapon_terrain_and_twin() -> void:
+	var h := IndependentBattleHost.new()
+	var meta := PackedFloat64Array([1, ROLE.RANGED, 0, 0, 0, 100, 14, 100, 1, 1,
+		1, ROLE.RANGED, 1, 0, 0, 100, 14, 100, 1, 1])
+	check(h.setup(PackedInt64Array([1, 2]), PackedVector2Array([Vector2(180, 300), Vector2(260, 300)]),
+		PackedVector2Array([Vector2.LEFT, Vector2.LEFT]), meta, Rect2(0, 0, 900, 700),
+		false, false, true, true), "twin terrain fixture")
+	check(h.configure_terrain(PackedVector2Array([Vector2(220, 180), Vector2(220, 420)]), true, true, true),
+		"solid terrain between targets")
+	h.campaign_player_init(Vector2(100, 300), 30.0, 14.0)
+	check(h.campaign_player_weapon(4,Vector2(100, 300),Vector2.RIGHT,7,850,3,6),"twin beam command")
+	tick_host(h, 1)
+	check(h.campaign_unit(1)[4] == 93.0, "overlapping twin beams share damage ownership")
+	check(h.campaign_unit(2)[4] == 100.0, "twin beams stop at solid terrain")
+	h.campaign_player_weapon(0,Vector2(100, 300),Vector2.RIGHT,7,850,4,6)
+	h.campaign_player_weapon(2,Vector2(100, 300),Vector2.RIGHT,4,200,1,PI/4)
+	tick_host(h, 1)
+	check(h.campaign_unit(1)[4] == 82.0 and h.campaign_unit(2)[4] == 100.0,
+		"single laser and flame stop at solid terrain")
+	h.shutdown()
+
 func test_native_skills() -> void:
 	var h:=IndependentBattleHost.new()
 	var ids:=PackedInt64Array([1,2])
@@ -631,6 +652,7 @@ func run() -> void:
 	test_sentry()
 	test_knight()
 	test_player_weapons()
+	test_native_weapon_terrain_and_twin()
 	test_native_skills()
 	test_support_parity()
 	test_iron_will()
@@ -664,6 +686,17 @@ func run() -> void:
 		arena.free()
 		quit(1)
 		return
+	# Use the active arena scheduler while the native host owns projectiles.
+	arena.weapons.selected = BattleWeapons.Weapon.VOLLEY
+	arena.weapons.volley.rank = ArcaneVolley.CONSTELLATION
+	arena.fire_at = arena.barriers.clock
+	arena._advance_arcane_attack(true,arena.bodies[0]+Vector2.RIGHT*400)
+	check(arena.weapons.volley.pending.size()==ArcaneVolley.PENDING_LIMIT and
+		arena.weapons.volley.pending[0].fire_at>arena.barriers.clock,
+		"constellation reserves its original delayed launches in native combat")
+	arena._advance_arcane_attack(false,arena.bodies[0]+Vector2.RIGHT*400)
+	check(arena.weapons.volley.pending.is_empty(),"constellation cancels queued launches on release")
+	arena.weapons.volley.rank = 0
 	var map=arena._active_map()
 	var old_balance: int=arena._souls.balance
 	check(arena._loot_carriers.carriers.size()==1,"forced loot carrier retained")
