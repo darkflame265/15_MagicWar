@@ -95,6 +95,12 @@
 - Keep render-frame timings distinct from 60 Hz physics; normalize phase total time by display frames for ranking, and do not add nested CPU/GPU scopes. Preserve actual gameplay and visual quality. Normal native LordGate HUD retains draw commands between ~60 Hz updates, with immediate skill-hover/viewport invalidation; keep world/units/damage effects full-rate and specialist/debug/inspection/shop paths unchanged.
 - Group remaining visual/audio/UI work and verify measurable regressions as features are restored. Do not restore retired content or remove rollback paths before validation. Use at most one rendered benchmark process per task when feasible; the hall harness alternates full-rate and retained HUD in one window.
 
+## Combat HUD design and performance policy
+
+- Use a dark violet / aged brass / pale text palette with true HP, blue mana and spell-specific accents. Never misrepresent actual HP. Keep normal, warning and critical states readable without color alone. Slow warning pulse only, no uncontrolled flash/shake; optional new effects must justify value and measured cost.
+- Keep static backdrop, live resources and skill slots separately retained. Resource HP changes/active effects must not trigger whole-slot regeneration; normal native gate/courtyard/hall HUD remains ~60 Hz with semantic hover invalidation. Existing world, precision markers and projectile rendering stay full rate. Preserve current ability inputs, stats, cooldowns and active content; no retired items/relics/aura.
+- Continue next with TAB status/upgrade layout, boss visual verification, actual attack/grave/rise feedback and audio; then full scenario stability and rendered stress. Record performance against same-session cached HUD control; active effect performance and small-resolution/manual play remain unverified.
+
 ## Quiet execution policy
 
 - On Windows use tools/run_quiet.py for builds, Godot tests, benchmarks and suitable console commands. Example: python tools/run_quiet.py --log performance_reports/quiet/build.log build. Test: python tools/run_quiet.py --log performance_reports/quiet/test.log godot -- --script res://tests/engine6_campaign_test.gd -- --engine5-playtest.

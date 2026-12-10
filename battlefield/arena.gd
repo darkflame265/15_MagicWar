@@ -70,6 +70,17 @@ var _blink_camera_offset := Vector2.ZERO
 var _blink_camera_elapsed := BLINK_CAMERA_TIME
 var hud := Node2D.new()
 var skill_hud := Node2D.new()
+var _resource_hud := Node2D.new()
+var _hud_backdrop := Node2D.new()
+var _health_feedback := preload("res://ui/skill_bar/health_feedback.gd").new()
+var _perf_legacy_hud := false
+var _resource_redraw_at := 0
+var _resource_last_size := Vector2.ZERO
+var _resource_last_hp := Vector2.INF
+var _resource_last_mana := -1.0
+var _resource_last_dash := -1.0
+var _resource_last_shield := false
+var _resource_effect_live := false
 var bullets := BulletField.new()
 var bodies := PackedVector2Array()
 var old_player := Vector2.ZERO
@@ -244,6 +255,14 @@ func _ready() -> void:
 	hud.name = "Hud"
 	hud_layer.add_child(hud)
 	hud.draw.connect(_draw_hud)
+	_hud_backdrop.name="CombatHudBackdrop"
+	_hud_backdrop.scale=Vector2.ONE*BattleSkillBar.HUD_SCALE
+	hud_layer.add_child(_hud_backdrop)
+	_hud_backdrop.draw.connect(_draw_hud_backdrop)
+	_resource_hud.name="CombatResources"
+	_resource_hud.scale=Vector2.ONE*BattleSkillBar.HUD_SCALE
+	hud_layer.add_child(_resource_hud)
+	_resource_hud.draw.connect(_draw_resource_hud)
 	skill_hud.name = "SkillHud"
 	skill_hud.scale = Vector2.ONE * BattleSkillBar.HUD_SCALE
 	hud_layer.add_child(skill_hud)
@@ -881,6 +900,9 @@ func _close_development_maps() -> void:
 const LORD_DUEL = preload("res://battlefield/lord_duel_arena.gd")
 
 func _start_development_map(location: int) -> void:
+	_health_feedback.reset()
+	_battle_skill_bar.reset_feedback()
+	_resource_last_hp=Vector2.INF
 	if _development_maps == null:
 		return
 	var choice := location as DevelopmentMapMenu.Location
@@ -982,6 +1004,9 @@ func _exit_tree() -> void:
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
 	_finish_live_profile("reset")
+	_health_feedback.reset()
+	_battle_skill_bar.reset_feedback()
+	_resource_last_hp=Vector2.INF
 	_stop_engine6()
 	_engine6_failed=false
 	_engine6_last_stats.clear()
@@ -2391,7 +2416,8 @@ var _hud_redraw_at := 0
 var _hud_last_hover := -2
 var _hud_last_size := Vector2.ZERO
 
-func _queue_combat_hud() -> void:
+func _queue_combat_hud(delta: float) -> void:
+	_update_resource_hud(delta)
 	var now := Time.get_ticks_usec()
 	var cursor := get_viewport().get_mouse_position()
 	var size := get_viewport_rect().size
@@ -2457,7 +2483,7 @@ func _process(delta: float) -> void:
 		_engine2_layer.prepare(frame_fraction,old_player.lerp(bodies[0],frame_fraction))
 	queue_redraw()
 	_refresh_lord_visual(delta)
-	_queue_combat_hud()
+	_queue_combat_hud(delta)
 	_damage_visual.queue_redraw()
 	_combat_profile.record("process_cpu",profile_started)
 	if _war_test:
@@ -5031,7 +5057,50 @@ func _draw_skill_hud() -> void:
 	_draw_skill_hud_impl()
 	_combat_profile.record("skill_hud_draw_cpu",started)
 
+func _combat_skill_hud_visible() -> bool:
+	return battle!=null and not stress and tactics==null
+
+func _update_resource_hud(delta: float) -> void:
+	var visible_now:=_combat_skill_hud_visible() and not _perf_legacy_hud
+	var became_visible:=visible_now and not _resource_hud.visible
+	_resource_hud.visible=visible_now
+	_hud_backdrop.visible=visible_now
+	if not visible_now:
+		return
+	var size:=get_viewport_rect().size
+	var resized:=size!=_resource_last_size
+	if resized or became_visible:
+		_resource_last_size=size
+		_hud_backdrop.queue_redraw()
+	var hp:=Vector2(player_hp,player_target.max_hp)
+	_health_feedback.advance(hp.x,hp.y,delta)
+	var now:=Time.get_ticks_usec()
+	var mana:=barriers.mana[0]
+	var dash_seconds:=ceilf(maxf(0.0,dash.ready_at-barriers.clock)*10.0)*0.1
+	var effects:=_health_feedback.trail>_health_feedback.hp or _health_feedback.hit_light()>0.0 or _health_feedback.heal_light()>0.0 or (_health_feedback.hp>0.0 and _health_feedback.ratio()<=0.2)
+	var changed:=hp!=_resource_last_hp or mana!=_resource_last_mana or dash_seconds!=_resource_last_dash or player_shield.active!=_resource_last_shield
+	if resized or became_visible or hp!=_resource_last_hp or player_shield.active!=_resource_last_shield or (now>=_resource_redraw_at and (changed or effects or _resource_effect_live)):
+		_resource_redraw_at=now+16667
+		_resource_last_hp=hp
+		_resource_last_mana=mana
+		_resource_last_dash=dash_seconds
+		_resource_last_shield=player_shield.active
+		_resource_effect_live=effects
+		_resource_hud.queue_redraw()
+
+func _draw_hud_backdrop() -> void:
+	if _combat_skill_hud_visible() and not _perf_legacy_hud:
+		_battle_skill_bar.draw_backdrop(_hud_backdrop,get_viewport_rect().size/BattleSkillBar.HUD_SCALE)
+
+func _draw_resource_hud() -> void:
+	if not _combat_skill_hud_visible() or _perf_legacy_hud:
+		return
+	var started:=_combat_profile.stamp()
+	_battle_skill_bar.draw_live_resources(_resource_hud,_font,get_viewport_rect().size/BattleSkillBar.HUD_SCALE,_health_feedback,barriers.mana[0],player_shield.active,maxf(0.0,dash.ready_at-barriers.clock))
+	_combat_profile.record("resource_hud_draw_cpu",started)
+
 func _draw_skill_hud_impl() -> void:
+	_battle_skill_bar.modern=not _perf_legacy_hud
 	if battle == null or stress or tactics != null:
 		return
 	var size := get_viewport_rect().size / BattleSkillBar.HUD_SCALE
@@ -5123,7 +5192,10 @@ func _hud_label_width(label: String) -> float:
 
 func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -> void:
 	var frame := Rect2(origin, Vector2(_hud_label_width(label), 35.0))
-	hud.draw_rect(frame, Color("#0b1120", 0.64 * opacity))
+	hud.draw_rect(frame, Color("#0b1120", 0.64 * opacity) if _perf_legacy_hud else Color("#17131f",0.88*opacity))
+	if not _perf_legacy_hud:
+		hud.draw_rect(frame,Color(BattleSkillBar.FRAME_INK,0.48*opacity),false,1.0)
+		hud.draw_rect(Rect2(frame.position+Vector2(1,7),Vector2(3,21)),Color(ink,0.9*opacity))
 	hud.draw_line(frame.position + Vector2(0.0, frame.size.y), frame.end, Color(ink, 0.38 * opacity), 1.2, true)
 	hud.draw_string(_font, origin + Vector2(14.0, 24.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(ink, opacity))
 
@@ -5194,15 +5266,15 @@ func _draw_campaign_notice(size: Vector2) -> void:
 		var width := minf(size.x * 0.48, 720.0) if field_boss is LORD_DUEL.LordMage else minf(size.x * 0.25, 440.0)
 		var origin := Vector2((size.x - width) * 0.5, HUD_MARGIN)
 		var panel := Rect2(origin, Vector2(width, 47.0))
-		var track := Rect2(origin + Vector2(12.0, 31.0), Vector2(width - 24.0, 6.0))
+		var track := Rect2(origin + Vector2(12.0, 29.0), Vector2(width - 24.0, 12.0 if not _perf_legacy_hud else 6.0))
 		var awakened: bool = field_boss is LORD_DUEL.LordMage and field_boss.phase==2
-		hud.draw_rect(panel, Color("#280d1d",0.90) if awakened else Color("#0b1120", 0.70))
-		if awakened:
-			hud.draw_rect(panel,Color("#e85975",0.82),false,1.5)
+		hud.draw_rect(panel, Color("#280d1d",0.90) if awakened else Color("#17131f", 0.90))
+		hud.draw_rect(panel,Color("#e85975",0.82) if awakened else Color(BattleSkillBar.FRAME_INK,0.7),false,1.5)
 		hud.draw_string(_font, origin + Vector2(0.0, 24.0), (("%s  /  %s  /  %.0f / %.0f" % ["AWAKENED LORD MAGE ? II" if awakened else "LORD MAGE ? I", LORD_DUEL.LordMage.NAMES[field_boss.spell], field_boss.hp, field_boss.max_hp]) if field_boss is LORD_DUEL.LordMage else "VANGUARD"), HORIZONTAL_ALIGNMENT_CENTER, width, 19, Color("#ffafb9") if awakened else Color("#ffe4b2"))
 		hud.draw_rect(track, Color("#39334a"))
 		hud.draw_rect(Rect2(track.position, Vector2(track.size.x * clampf(field_boss.hp / field_boss.max_hp, 0.0, 1.0), track.size.y)),
 			Color("#e73660") if awakened else BattalionBattle.ENEMY_COLOR)
+		hud.draw_rect(track.grow(1),Color("#c49c7f",0.75),false,1.0)
 
 		if field_boss is LORD_DUEL.LordMage:
 			hud.draw_line(track.get_center()-Vector2(0,5),track.get_center()+Vector2(0,5),Color("#ffe8bf"),2.0)

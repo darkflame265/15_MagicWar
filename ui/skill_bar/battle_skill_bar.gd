@@ -16,7 +16,7 @@ const COLORS := [BattleWeapons.LASER_COLOR, Color("#bda6ff"), BattleWeapons.FLAM
 const SLOT := 86.0
 const GAP := 9.0
 const WIDTH := SLOT * 7.0 + GAP * 6.0
-const FOOTPRINT := 150.0
+const FOOTPRINT := 180.0
 const HUD_SCALE := 0.8
 const WALL := 3
 const LIGHTNING_SLOT := WALL + 1
@@ -25,11 +25,22 @@ const BRASS := Color("#ae9162")
 const ALERT := Color("#ff777b")
 const MANA_INK := Color("#72ccff")
 const HEALTH_INK := Color("#e88b9b")
+const FRAME_INK := Color("#a58a64")
+const PANEL_INK := Color("#16121fe8")
+const TEXT_INK := Color("#eee5d9")
+const HealthFeedback = preload("res://ui/skill_bar/health_feedback.gd")
+var modern := true
+var _cooldown_seen := PackedFloat32Array([-1,-1,-1,-1,-1,-1,-1])
+var _ready_until := PackedFloat32Array([0,0,0,0,0,0,0])
+
+func reset_feedback() -> void:
+	_cooldown_seen.fill(-1)
+	_ready_until.fill(0)
 
 const ICONS := preload("res://ui/skill_bar/spell_icon_atlas.webp")
 
 static func screen_rect(size: Vector2) -> Rect2:
-	var width := (WIDTH + 16.0) * HUD_SCALE
+	var width := (WIDTH + 20.0) * HUD_SCALE
 	var height := FOOTPRINT * HUD_SCALE
 	return Rect2(Vector2((size.x - width) * 0.5, size.y - height), Vector2(width, height))
 
@@ -46,7 +57,8 @@ static func hovered_slot(size: Vector2, cursor: Vector2) -> int:
 func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapons: BattleWeapons, spells: BattleSpells, barriers: BarrierSystem, shield: PlayerShield, playing: bool, health: Vector2, dash_seconds: float, field_lightning := false, resurrection_available := false) -> void:
 	var row := Vector2((size.x - WIDTH) * 0.5, size.y - 112.0)
 	var mana := barriers.mana[0]
-	_draw_resources(canvas, font, row, health, mana, shield.active, dash_seconds, BarrierSystem.MAX_MANA)
+	if not modern:
+		_draw_resources(canvas, font, row, health, mana, shield.active, dash_seconds, BarrierSystem.MAX_MANA)
 	var hovered := hovered_slot(size,cursor)
 	for i in KEY_LABELS.size():
 		var frame := Rect2(row + Vector2(i * (SLOT + GAP), 0), Vector2.ONE * SLOT)
@@ -63,19 +75,23 @@ func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapon
 			duration = spells.lightning_cooldown_used if i == LIGHTNING_SLOT else BattleSpells.COOLDOWNS[i - WALL]
 			remaining = maxf(0.0, spells.ready[i - WALL] - barriers.clock)
 		var warn: bool = (i == WALL and mana <= 0.0) or (selected and mana < BattleWeapons.COSTS[i])
-		_draw_slot(canvas, font, frame, i, remaining, duration, available, warn, pointer_over or selected or (i == WALL and shield.active), field_lightning and i == LIGHTNING_SLOT)
+		if modern and _cooldown_seen[i]>0.0 and remaining<=0.0 and available:
+			_ready_until[i]=barriers.clock+0.25
+		_cooldown_seen[i]=remaining
+		var ready_flash:=clampf((_ready_until[i]-barriers.clock)/0.25,0.0,1.0) if modern and remaining<=0.0 and available else 0.0
+		_draw_slot(canvas, font, frame, i, remaining, duration, available, warn, pointer_over or selected or (i == WALL and shield.active), field_lightning and i == LIGHTNING_SLOT, selected, ready_flash)
 	if hovered >= 0:
 		_draw_tooltip(canvas, font, size, row + Vector2(hovered * (SLOT + GAP) + SLOT * 0.5, -10.0), hovered, weapons, field_lightning)
 
-func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remaining: float, duration: float, available: bool, shortage: bool, hovered: bool, field_lightning: bool) -> void:
-	var border: Color = COLORS[index] if hovered else BRASS
+func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remaining: float, duration: float, available: bool, shortage: bool, hovered: bool, field_lightning: bool, selected: bool, ready_flash: float) -> void:
+	var border: Color = COLORS[index] if hovered else (FRAME_INK if modern else BRASS)
 	if shortage:
 		border = ALERT
 	elif remaining > 0.0 or not available:
 		border = border.darkened(0.28)
 	var outer := _bevel(frame, 9.0)
 	canvas.draw_colored_polygon(_bevel(Rect2(frame.position + Vector2(0, 4), frame.size), 10.0).slice(0, -1), Color("#080a11d9"))
-	canvas.draw_colored_polygon(outer.slice(0, -1), Color("#18151b"))
+	canvas.draw_colored_polygon(outer.slice(0, -1), Color("#201a2a") if modern else Color("#18151b"))
 	canvas.draw_polyline(outer, border, 2.5, true)
 	var inner := frame.grow(-5.0)
 	var dim := 1.0 if available and remaining <= 0.0 else 0.58
@@ -84,6 +100,13 @@ func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remain
 	else:
 		draw_icon(canvas, inner, index, dim)
 	canvas.draw_rect(inner, Color(border, 0.63), false, 1.0)
+	if modern and selected:
+		canvas.draw_line(frame.position+Vector2(12,2),frame.position+Vector2(SLOT-12,2),border,3.0)
+		canvas.draw_rect(Rect2(frame.position+Vector2(12,frame.size.y-7),Vector2(SLOT-24,3)),border)
+	if modern and ready_flash>0.0:
+		canvas.draw_polyline(outer,Color("#fff0bd",ready_flash*0.85),3.0,true)
+	if modern and shortage:
+		canvas.draw_string(font,frame.position+Vector2(5,16),"!",HORIZONTAL_ALIGNMENT_LEFT,-1,17,ALERT)
 	if remaining > 0.0:
 		_draw_cooldown(canvas, font, frame.get_center(), remaining, duration)
 	var key_label: String = KEY_LABELS[index]
@@ -157,6 +180,67 @@ func _draw_cooldown(canvas: CanvasItem, font: Font, center: Vector2, remaining: 
 	canvas.draw_string_outline(font, offset, label, HORIZONTAL_ALIGNMENT_CENTER, 76, 26, 5, Color("#080912"))
 	canvas.draw_string(font, offset, label, HORIZONTAL_ALIGNMENT_CENTER, 76, 26, Color("#fff4e5"))
 
+# Static, retained backdrop: only redrawn on viewport/layout change.
+func draw_backdrop(canvas: CanvasItem, size: Vector2) -> void:
+	var row:=Vector2((size.x-WIDTH)*0.5,size.y-112.0)
+	var frame:=Rect2(row-Vector2(10,66),Vector2(WIDTH+20,178))
+	var shape:=_bevel(frame,12.0)
+	canvas.draw_colored_polygon(shape.slice(0,-1),PANEL_INK)
+	canvas.draw_polyline(shape,Color(FRAME_INK,0.75),1.5,true)
+	canvas.draw_line(row+Vector2(9,-4),row+Vector2(WIDTH-9,-4),Color(FRAME_INK,0.35),1.0)
+
+# Independently retained resource layer. No slot/icon redraw for HP feedback.
+func draw_live_resources(canvas: CanvasItem,font: Font,size: Vector2,feedback: HealthFeedback,mana: float,shielding: bool,dash_seconds: float) -> void:
+	var row:=Vector2((size.x-WIDTH)*0.5,size.y-112.0)
+	var gap:=16.0
+	var width:=(WIDTH-gap)*0.5
+	var hp_color:=feedback.ink()
+	var gem:=row+Vector2(19,-32)
+	var crystal:=PackedVector2Array([gem+Vector2(0,-20),gem+Vector2(13,-4),gem+Vector2(8,12),gem+Vector2(0,20),gem+Vector2(-8,12),gem+Vector2(-13,-4)])
+	canvas.draw_colored_polygon(crystal,Color("#2c2138"))
+	canvas.draw_polyline(PackedVector2Array([crystal[0],crystal[1],crystal[2],crystal[3],crystal[4],crystal[5],crystal[0]]),FRAME_INK,1.4,true)
+	canvas.draw_colored_polygon(PackedVector2Array([gem+Vector2(0,-15),gem+Vector2(9,-3),gem+Vector2(0,15),gem+Vector2(-9,-3)]),hp_color)
+	canvas.draw_line(gem+Vector2(0,-15),gem+Vector2(0,15),Color("#f6e4ff",0.55),1.2)
+	var hp_width:=width-40.0
+	var hp_pos:=row+Vector2(40,-32)
+	var mp_pos:=row+Vector2(width+gap,-32)
+	_resource_frame(canvas,font,hp_pos,hp_width,"HP", "%s / %s" % [CombatHealthView.format_amount(feedback.hp),CombatHealthView.format_amount(feedback.maximum)],hp_color)
+	var track:=Rect2(hp_pos+Vector2(0,4)+feedback.shake_offset(),Vector2(hp_width,15))
+	canvas.draw_rect(track.grow(2),Color("#0c0912"))
+	canvas.draw_rect(track,Color("#362433"))
+	canvas.draw_rect(Rect2(track.position,Vector2(track.size.x*feedback.trail/maxf(1.0,feedback.maximum),15)),Color("#dfb881"))
+	canvas.draw_rect(Rect2(track.position,Vector2(track.size.x*feedback.ratio(),15)),hp_color)
+	var healing:=feedback.heal_light()
+	if healing>0.0 and feedback.hp>feedback.heal_from:
+		var from:=track.position.x+hp_width*feedback.heal_from/feedback.maximum
+		canvas.draw_rect(Rect2(from,track.position.y,hp_width*(feedback.hp-feedback.heal_from)/feedback.maximum,15),Color("#b8f4d7",healing))
+	for mark in [0.25,0.5,0.75]:
+		var x:=track.position.x+hp_width*float(mark)
+		canvas.draw_line(Vector2(x,track.position.y),Vector2(x,track.end.y),Color("#130e19",0.75),1.0)
+	if feedback.hit_light()>0.0 and feedback.ratio()>0.0:
+		var x:=track.position.x+hp_width*feedback.ratio()
+		canvas.draw_line(Vector2(x,track.position.y),Vector2(x,track.end.y),Color("#fff1d7",feedback.hit_light()),2.0)
+	canvas.draw_rect(track.grow(1),Color(hp_color,0.6+feedback.warning()*0.4),false,1.5)
+	if feedback.hp>0.0 and feedback.ratio()<=0.2:
+		canvas.draw_string(font,hp_pos+Vector2(0,-16),"LOW HP",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("#ff909b"))
+	var mp_color:=PlayerShield.INK if shielding else (ALERT if mana<=0.0 else MANA_INK)
+	_resource_frame(canvas,font,mp_pos,width,"MP", "%d / %d" % [floori(mana),BarrierSystem.MAX_MANA],mp_color)
+	var mp_track:=Rect2(mp_pos+Vector2(0,4),Vector2(width,15))
+	canvas.draw_rect(mp_track.grow(2),Color("#0c0912"))
+	canvas.draw_rect(mp_track,Color("#1c2b43"))
+	canvas.draw_rect(Rect2(mp_track.position,Vector2(width*clampf(mana/BarrierSystem.MAX_MANA,0.0,1.0),15)),mp_color)
+	canvas.draw_rect(mp_track.grow(1),Color(mp_color,0.9 if shielding else 0.55),false,1.5)
+	if shielding:
+		canvas.draw_string(font,mp_pos+Vector2(0,-16),"AEGIS ACTIVE",HORIZONTAL_ALIGNMENT_LEFT,-1,13,mp_color)
+	elif mana<=0.0:
+		canvas.draw_string(font,mp_pos+Vector2(0,-16),"NO MANA",HORIZONTAL_ALIGNMENT_LEFT,-1,13,ALERT)
+	if dash_seconds>0.0:
+		canvas.draw_string(font,mp_pos+Vector2(0,-16),"SHIFT %.1fs" % dash_seconds,HORIZONTAL_ALIGNMENT_RIGHT,width,13,TEXT_INK)
+
+func _resource_frame(canvas: CanvasItem,font: Font,pos: Vector2,width: float,label: String,amount: String,ink: Color) -> void:
+	canvas.draw_string(font,pos,label,HORIZONTAL_ALIGNMENT_LEFT,-1,16,ink)
+	canvas.draw_string(font,pos,amount,HORIZONTAL_ALIGNMENT_RIGHT,width,17,TEXT_INK)
+
 func _draw_resources(canvas: CanvasItem, font: Font, row: Vector2, health: Vector2, mana: float,
 		shielding: bool, dash_seconds: float, max_mana := BarrierSystem.MAX_MANA) -> void:
 	var gap := 16.0
@@ -215,7 +299,7 @@ func _draw_tooltip(canvas: CanvasItem, font: Font, viewport: Vector2, anchor: Ve
 	var left := clampf(anchor.x - width * 0.5, 10.0, viewport.x - width - 10.0)
 	var box := Rect2(Vector2(left, anchor.y - height - 51.0), Vector2(width, height))
 	canvas.draw_rect(Rect2(box.position + Vector2(0, 4), box.size), Color("#080a12b8"))
-	canvas.draw_rect(box, Color("#111827fa"))
+	canvas.draw_rect(box, Color("#1c1726fa") if modern else Color("#111827fa"))
 	canvas.draw_rect(box, BRASS, false, 1.4)
 	canvas.draw_string(font, box.position + Vector2(16, 27), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, COLORS[index])
 	canvas.draw_string(font, box.position + Vector2(16, 52), detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#e7ecf4"))

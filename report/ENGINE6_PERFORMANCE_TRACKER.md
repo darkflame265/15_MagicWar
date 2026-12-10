@@ -59,3 +59,7 @@ HUD cache 114/114; Engine 6 campaign 515/515; default route 42/42; specialist en
 4. Resolve resource cleanup warnings and other actual gameplay bugs; full scenario/manual validation; only then remove legacy engine paths. No premature fallback removal.
 
 For future records capture commit/build, map, roster, initial/min units, camera, viewport, renderer, GPU, cap/VSync, scripted inputs, warmup, repeated FPS/frame intervals, tail, normalized CPU phases, GPU timings, native tick counters and memory if available. Keep exact historical comparisons separate from approximate evidence and do not treat nested timings as additive.
+
+## Combat HUD redesign checkpoint
+
+See ENGINE6_COMBAT_HUD_REDESIGN.md and engine6_evidence/engine6_hud_redesign_ab.json. Same-process cached old vs modern A/B: 842.84 -> 803.62 FPS, 1.18647 -> 1.24436 ms; 77 durable hall units, 13 peak bullets, no player fire. One modern sample 789.65 FPS and max 8.885ms. Idle resource layer retained, active effects not separately timed. New HUD has independent resource updates and a static backdrop; no AI change. Continue actual active-input/UI validation before further effects.
