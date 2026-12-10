@@ -61,7 +61,7 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 			BattalionBattle.Role.GIANT_SKELETON:
 				attacks.append(BattleMelee.attack_power(battle,unit,GiantSkeleton.SWEEP_DAMAGE))
 				if unit.skeleton != null:
-					skills.append(skill("휩쓸기",cooldown(unit.skeleton.attack_interval/battle.item_attack_speed(unit))))
+					skills.append(skill("휩쓸기",cooldown(unit.skeleton.attack_interval)))
 			BattalionBattle.Role.SHIELD:
 				skills.append(skill("정면 방어","상시"))
 			BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE:

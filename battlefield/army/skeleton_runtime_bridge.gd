@@ -178,7 +178,7 @@ func _pack(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: Comba
 	_scalars.append(brain.hand_reach)
 	_scalars.append(brain.speed)
 	_scalars.append(unit.movement_factor(battle.clock))
-	_scalars.append(battle.item_attack_speed(unit))
+	_scalars.append(1.0)
 	_scalars.append(brain.windup_time)
 	_scalars.append(brain.recovery_time)
 	_scalars.append(brain.attack_interval)

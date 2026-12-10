@@ -143,7 +143,7 @@ func advance(battle: BattalionBattle,delta: float) -> void:
 			_target_poses.append(Vector4(tp.x,tp.y,tv.x,tv.y))
 			_goals.append(goal)
 			_pushes.append((unit.push*2.5).limit_length(62.0))
-			_parameters.append(Vector4(unit.hit_radius,target.hit_radius if valid else 0.0,unit.movement_factor(battle.clock),battle.item_attack_speed(unit)))
+			_parameters.append(Vector4(unit.hit_radius,target.hit_radius if valid else 0.0,unit.movement_factor(battle.clock),1.0))
 			_flags.append(int(valid)|(2 if stunned else 0)|(4 if screened else 0)|(8 if terrain else 0))
 	if _actors.is_empty():
 		return

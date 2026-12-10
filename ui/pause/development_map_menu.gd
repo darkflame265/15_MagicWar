@@ -29,7 +29,6 @@ var _war_count: OptionButton
 var _campaign_ai: OptionButton
 var _campaign_record: CheckBox
 var _campaign_render_batch: CheckBox
-var _loot_count: OptionButton
 var _war_uncapped: CheckBox
 var _war_replenish: CheckBox
 var _war_deep_ai: CheckBox
@@ -123,13 +122,6 @@ func _ready() -> void:
 		var button := _buttons[index]
 		button.focus_neighbor_top = button.get_path_to(_buttons[posmod(index - 1, _buttons.size())])
 		button.focus_neighbor_bottom = button.get_path_to(_buttons[(index + 1) % _buttons.size()])
-	var loot_row := HBoxContainer.new()
-	column.add_child(loot_row)
-	loot_row.add_child(_label("희귀 보물 유닛 (개별 맵)",18,Color("#aebfd4")))
-	_loot_count = OptionButton.new()
-	for entry in ["랜덤 (5%)","0명 강제","1명 강제","2명 강제"]:
-		_loot_count.add_item(entry)
-	loot_row.add_child(_loot_count)
 	column.add_child(HSeparator.new())
 	column.add_child(_label("성능 테스트",18,Color("#aebfd4")))
 	var war := HBoxContainer.new()
@@ -200,9 +192,6 @@ func _ready() -> void:
 	column.add_child(_label("↑ ↓ 선택    Enter 실행    Esc 닫기", 17, Color("#aebfd4")))
 	_resize_menu.call_deferred()
 	hide()
-
-func loot_force_count() -> int:
-	return _loot_count.selected-1 if _loot_count != null else -1
 
 func _resize_menu() -> void:
 	if _menu_scroll==null or _menu_content==null:

@@ -49,7 +49,7 @@ static func interval(mage: bool) -> float:
 static func power(unit: BattalionBattle.Soldier, mage: bool, clock: float) -> float:
 	var role := ArmyFormation.MAGE if mage else ArmyFormation.ARCHER
 	var power := BattalionBattle.unit_base_power(base_power(mage) + unit.army_rank * float(ArmyFormation.UPGRADE_STEP[role]),unit.team,unit.undead)
-	return (power + unit.support.attack_bonus(clock))*unit.item_attack_multiplier
+	return (power + unit.support.attack_bonus(clock))
 
 static func base_power(mage: bool) -> float:
 	return 2.0 if mage else 1.0
@@ -130,7 +130,7 @@ static func advance_mobile(battle: BattalionBattle, unit: BattalionBattle.Soldie
 	warning.released = true
 	warning.launch_at = battle.clock
 	launch(shot, mage, battle.clock, bullets, warning)
-	unit.shot_ready_at = battle.clock + interval(mage)/battle.item_attack_speed(unit)
+	unit.shot_ready_at = battle.clock + interval(mage)
 	unit.mobile_warning = null
 	unit.lead_origin = Vector2.INF
 	unit.lead_aim = Vector2.INF

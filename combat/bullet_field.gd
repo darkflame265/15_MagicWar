@@ -24,7 +24,6 @@ var shell_profiles := PackedVector4Array()
 var army_participation := 0
 var absorbed := 0.0
 var impacts := PackedFloat32Array()
-var relic_wall_contacts := PackedVector2Array()
 var chain_hits := PackedVector4Array()
 var chain_velocities := PackedVector2Array()
 var chain_trails := PackedVector4Array()
@@ -163,7 +162,6 @@ var player_dash_time := 0.0
 var largest_player_hit := 0.0
 
 func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), body_radii := PackedFloat32Array(), shield: PlayerShield = null, previous_player := Vector2.ZERO, retarget := Callable(), body_ids := PackedInt64Array(), defensive_contributions := PackedInt32Array(), boss_guard: RefCounted = null, boss_previous := Vector2.ZERO, boss_center := Vector2.ZERO) -> Vector2:
-	relic_wall_contacts.clear()
 	var active: Array[BarrierSystem.Wall] = []
 	var endpoints := PackedVector4Array()
 	var wall_data := PackedVector4Array()
@@ -216,15 +214,6 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 			absorbed -= active[i].hp - maxf(0.0, results[hit_count + i])
 		if active[i].undead_ward and results[hit_count + i] < active[i].hp:
 			army_participation |= 1 << ArmyFormation.MAGE
-		if not stress and active[i].team == 0 and not active[i].terrain and not active[i].squad_ward and results[hit_count+i] < active[i].hp:
-			for j in range(0,impacts.size(),6):
-				if int(impacts[j+4]) not in [1,3,7] or impacts[j+5] >= 0.0:
-					continue
-				var point := Vector2(impacts[j],impacts[j+1])
-				for k in range(1,active[i].points.size()):
-					if point.distance_squared_to(Geometry2D.get_closest_point_to_segment(point,active[i].points[k-1],active[i].points[k])) < 2.25:
-						relic_wall_contacts.append(point)
-						break
 		active[i].hp = results[hit_count + i]
 		if not stress and not active[i].terrain and active[i].hp <= 0.0:
 			barriers.record_break(active[i], impacts)

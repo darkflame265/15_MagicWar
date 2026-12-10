@@ -306,7 +306,7 @@ func advance_planned(battle: BattalionBattle, unit: BattalionBattle.Soldier, tar
 			facing = aim
 		if clock >= ready_at:
 			swing_at = clock + windup_time
-			ready_at = clock + attack_interval/battle.item_attack_speed(unit)
+			ready_at = clock + attack_interval
 		return
 
 	if battle.director.enabled:

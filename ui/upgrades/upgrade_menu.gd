@@ -11,10 +11,10 @@ signal arcane_ricochet_changed(enabled: bool)
 signal responsive_flight_changed(enabled: bool)
 signal lightning_field_changed(enabled: bool)
 
-enum Tab { WEAPONS, SPELLS, PLAYER, ARMY, ARTIFACTS }
+enum Tab { WEAPONS, SPELLS, PLAYER, ARMY }
 
-const TABS := ["무기", "스킬", "플레이어", "병력", "아이템"]
-const TAB_ORDER := [Tab.ARMY, Tab.WEAPONS, Tab.SPELLS, Tab.PLAYER, Tab.ARTIFACTS]
+const TABS := ["무기", "스킬", "플레이어", "병력"]
+const TAB_ORDER := [Tab.ARMY, Tab.WEAPONS, Tab.SPELLS, Tab.PLAYER]
 const ARMY_ATLASES := [
 	SkeletonPose.ATLAS, GiantSkeletonPose.ATLAS, TroopPose.SKELETON_ARCHER_ATLAS,
 	TroopPose.MINIATURE_ATLAS, TroopPose.SKELETON_SHIELD_ATLAS,
@@ -82,8 +82,6 @@ var army_location := ""
 var army_live_by_role := PackedInt32Array([0, 0, 0, 0, 0])
 var army_total_by_role := PackedInt32Array([0,0,0,0,0])
 var souls: SoulEconomy
-var artifacts: ArtifactInventory
-var items: ItemInventory
 var _font: Font
 var _preview_view: SubViewport
 var _preview: UpgradeSpellPreview
@@ -161,7 +159,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func _advance_preview(step: float) -> void:
-	if active_tab in [Tab.ARMY, Tab.ARTIFACTS] or not _has_arcane_preview(NODES[selected[active_tab]]):
+	if active_tab in [Tab.ARMY] or not _has_arcane_preview(NODES[selected[active_tab]]):
 		return
 	_preview_debt += step
 	var interval := UPDATE_STEP * 0.5 if _preview.beam_rank > 0 else UPDATE_STEP
@@ -174,7 +172,7 @@ func _sync_preview() -> void:
 	_preview_debt = 0.0
 	if not visible:
 		return
-	if active_tab in [Tab.ARMY, Tab.ARTIFACTS]:
+	if active_tab in [Tab.ARMY]:
 		_preview_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	var node: Dictionary = NODES[selected[active_tab]]
@@ -219,12 +217,6 @@ func _input(event: InputEvent) -> void:
 
 func _select_at(point: Vector2) -> void:
 	var panel := _panel_rect()
-	if active_tab == Tab.ARTIFACTS:
-		for tab in TABS.size():
-			if _tab_rect(panel,tab).has_point(point):
-				active_tab = tab
-				return
-		return
 	for tab in TABS.size():
 		if _tab_rect(panel, tab).has_point(point):
 			active_tab = tab
@@ -398,7 +390,7 @@ func _node_rect(node: Dictionary, panel: Rect2) -> Rect2:
 	return Rect2(Vector2(center_x - width * 0.5, y), Vector2.ONE * width)
 
 func _node_at(point: Vector2, panel: Rect2) -> StringName:
-	if active_tab in [Tab.ARMY, Tab.ARTIFACTS]:
+	if active_tab in [Tab.ARMY]:
 		return &""
 	for id: StringName in NODES:
 		var node: Dictionary = NODES[id]
@@ -428,15 +420,10 @@ func _draw_item_icon(node: Dictionary, frame: Rect2, ink: Color) -> void:
 		UpgradeArt.ability_icon(self, frame, node.slot, ink)
 
 func _is_visible_node(node: Dictionary) -> bool:
-	return active_tab not in [Tab.ARMY, Tab.ARTIFACTS] and _root_id(node) == _root_id(NODES[selected[active_tab]])
+	return active_tab not in [Tab.ARMY] and _root_id(node) == _root_id(NODES[selected[active_tab]])
 
 func _draw() -> void:
 	var panel := _panel_rect()
-	if active_tab == Tab.ARTIFACTS:
-		_draw_artifacts(panel)
-		_draw_header(panel,get_local_mouse_position())
-		_draw_footer(panel)
-		return
 	var cursor := get_local_mouse_position()
 	if active_tab == Tab.ARMY:
 		var roster := _army_roster_rect(panel)
@@ -539,9 +526,6 @@ func _draw_army_roster(box: Rect2) -> void:
 		var base_attack := BattalionBattle.unit_base_power(attacks[role],0,true)
 		var stats := "기본 HP %d · 공격 %d" % [int(base_hp),int(base_attack)] if role != ArmyFormation.SHIELD else "기본 HP %d · 방어" % int(base_hp)
 		draw_string(_font,row.position+Vector2(side+18,48),stats,HORIZONTAL_ALIGNMENT_RIGHT,row.size.x-side-30.0,16,GOLD)
-	if items != null:
-		var bonus := "공격 +%d%% · 체력 +%d%% · 공속 +%d%%" % [roundi((ItemEffects.army_damage(items)-1)*100),roundi((ItemEffects.army_health(items)-1)*100),roundi((ItemEffects.army_speed(items)-1)*100)]
-		_draw_army_center(bonus,Vector2(box.get_center().x,box.end.y-55),18,GOLD)
 	_draw_army_center("언데드 기본 체력·공격 50% · 최소 1",Vector2(box.get_center().x,box.end.y-18),17,MUTED)
 
 func _draw_army_center(label: String, origin: Vector2, size: int, ink: Color) -> void:
@@ -640,20 +624,17 @@ func _draw_header(panel: Rect2, cursor: Vector2) -> void:
 		var label_width := _font.get_string_size(TABS[tab], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 		var group_x := frame.get_center().x - (label_width + 48.0) * 0.5
 		var icon_center := Vector2(group_x + 17.0, frame.get_center().y)
-		if tab == Tab.ARTIFACTS:
-			UpgradeArt.points_crystal(self,icon_center)
-		else:
-			UpgradeArt.tab_icon(self, icon_center, tab, current)
+		UpgradeArt.tab_icon(self, icon_center, tab, current)
 		draw_string(_font, Vector2(group_x + 48.0, frame.position.y + 41.0), TABS[tab], HORIZONTAL_ALIGNMENT_LEFT, -1, 30, text_ink)
 	_draw_points(panel)
 
 func _draw_points(panel: Rect2) -> void:
-	var overview := active_tab in [Tab.ARTIFACTS,Tab.ARMY]
+	var overview := active_tab in [Tab.ARMY]
 	if overview and souls == null:
 		return
 	var label := "업그레이드 포인트"
 	var amount := UPGRADE_POINTS
-	var last_tab := _tab_rect(panel, Tab.ARTIFACTS)
+	var last_tab := _tab_rect(panel, Tab.PLAYER)
 	var available: float = panel.end.x-last_tab.end.x-38.0
 	var width := minf(300.0,available)
 	if width < 100.0:
@@ -985,7 +966,7 @@ func _draw_footer(panel: Rect2) -> void:
 	var y := panel.end.y - FOOTER_HEIGHT
 	draw_rect(Rect2(0.0, y, panel.size.x, FOOTER_HEIGHT), Color("#090e1c"))
 	draw_line(Vector2(0.0, y), Vector2(panel.end.x, y), Color("#4c3b6e"), 1.5, true)
-	if active_tab not in [Tab.ARMY, Tab.ARTIFACTS]:
+	if active_tab not in [Tab.ARMY]:
 		var player_root_only := active_tab == Tab.PLAYER and _root_id(NODES[selected[active_tab]]) != &"utility"
 		var controls := "좌클릭  선택" if player_root_only else "좌클릭  선택 · 적용     우클릭  취소"
 		draw_string(_font, Vector2(25.0, y + 33.0), controls, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
@@ -1017,52 +998,3 @@ func _draw_tooltip(node: Dictionary, panel: Rect2) -> void:
 	UpgradeArt.plate(self, box, Color("#161e34"), Color(_node_ink(node), 0.87), 9.0, true)
 	draw_string(_font, box.position + Vector2(18, 33), node.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, PAPER)
 	draw_string(_font, box.position + Vector2(18, 61), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#dae6f5"))
-
-
-func _artifact_card(panel: Rect2, index: int, count: int) -> Rect2:
-	var width := minf(360.0,(panel.size.x-100.0)/maxi(1,count)-24.0)
-	var height := minf(420.0,panel.size.y-260.0)
-	return Rect2(Vector2(panel.get_center().x-(width*count+24.0*(count-1))*0.5+index*(width+24.0),220.0),Vector2(width,height))
-
-func _draw_artifacts(panel: Rect2) -> void:
-	var center := panel.get_center().x
-	_draw_army_center("보스 유물",Vector2(center,145),30,GOLD)
-	var relics: Array[int] = artifacts.owned if artifacts != null else []
-	for i in 3:
-		var rect := Rect2(Vector2(center-240+i*165,165),Vector2(150,105))
-		UpgradeArt.plate(self,rect,Color("#171b30"),GOLD if i < relics.size() else MUTED,8.0)
-		if i < relics.size():
-			draw_texture_rect(ArtifactInventory.icon(relics[i]),Rect2(rect.position+Vector2(40,0),Vector2(70,70)),false)
-			_draw_army_center(ArtifactInventory.NAMES[relics[i]],Vector2(rect.get_center().x,rect.end.y-12),18,PAPER)
-	var owned: Array[int] = items.owned if items != null else []
-	_draw_army_center("일반 아이템  %d / 6" % owned.size(),Vector2(center,315),30,GOLD)
-	var width := minf(220.0,(panel.size.x-100)/6.0-10)
-	for i in 6:
-		var rect := Rect2(Vector2(center-3*(width+10)+i*(width+10),338),Vector2(width,180))
-		var id := owned[i] if i < owned.size() else -1
-		var ink: Color = ItemCatalog.COLORS[ItemCatalog.RARITY[id]] if id >= 0 else MUTED
-		UpgradeArt.plate(self,rect,Color("#171b30"),ink,10.0,rect.has_point(get_local_mouse_position()))
-		if id >= 0:
-			var texture := ItemCatalog.icon(id)
-			if texture != null:
-				draw_texture_rect(texture,Rect2(Vector2(rect.get_center().x-40,rect.position.y+8),Vector2(80,80)),false)
-			_draw_army_center(ItemCatalog.NAMES[id],Vector2(rect.get_center().x,rect.position.y+112),16,ink)
-			_draw_army_center(" / ".join(ItemCatalog.TAGS[id]),Vector2(rect.get_center().x,rect.position.y+145),18,PAPER)
-			if rect.has_point(get_local_mouse_position()):
-				_draw_army_center(ItemCatalog.DETAILS[id],Vector2(center,550),24,ink)
-		else:
-			_draw_army_center("빈 슬롯",rect.get_center(),22,MUTED)
-	_draw_army_center("권능",Vector2(center,600),28,GOLD)
-	for i in ItemCatalog.POWERS.size():
-		var tag: String = ItemCatalog.POWERS[i]
-		var count := items.count_power(tag) if items != null else 0
-		var available := ItemCatalog.available_power(tag)
-		var pos := Vector2(center-470+(i%2)*490,635+floori(i/2.0)*62)
-		_draw_army_center("%s  %d / %d" % [tag,count,4 if available >= 4 else 2],pos+Vector2(65,22),22,PAPER)
-		for j in 4:
-			draw_rect(Rect2(pos+Vector2(150+j*65,3),Vector2(58,24)),Color("#b79ae8") if count>j else (Color("#161720") if available<4 and j>=2 else Color("#383147")))
-
-		if Rect2(pos,Vector2(470,56)).has_point(get_local_mouse_position()):
-			var detail: String = ItemCatalog.POWER_TWO[i]
-			detail += "  /  "+(ItemCatalog.POWER_FOUR[i] if available >= 4 else "4개 효과: 아이템 추가 후 개방")
-			_draw_army_center(detail,Vector2(center,900),20,PAPER)

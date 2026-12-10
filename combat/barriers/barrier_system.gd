@@ -87,8 +87,6 @@ class WallBreak:
 var walls: Array[Wall] = []
 var breaks: Array[WallBreak] = []
 const MAX_MANA := 100.0
-var item_max_mana := MAX_MANA
-var item_wall_multiplier := 1.0
 var mana := PackedFloat32Array([MAX_MANA, MAX_MANA])
 var ready_at := PackedFloat32Array([0.0, 0.0])
 var clock := 0.0
@@ -101,7 +99,7 @@ func advance(delta: float, restore_player_mana := true) -> void:
 			breaks.pop_front()
 	for team in 2:
 		if team != 0 or restore_player_mana:
-			mana[team] = minf(item_max_mana if team == 0 else MAX_MANA, mana[team] + delta * 14.0)
+			mana[team] = minf(MAX_MANA, mana[team] + delta * 14.0)
 	for i in range(walls.size() - 1, -1, -1):
 		if walls[i].hp <= 0.0 or walls[i].expires_at <= clock:
 			walls.remove_at(i)
@@ -137,17 +135,6 @@ func record_break(wall: Wall, impacts: PackedFloat32Array) -> void:
 	if breaks.size() >= MAX_BREAKS:
 		breaks.pop_front()
 	breaks.append(effect)
-
-func set_item_stats(mana_multiplier: float, wall_multiplier: float) -> void:
-	var ratio := mana[0]/maxf(1.0,item_max_mana)
-	item_max_mana = MAX_MANA*mana_multiplier
-	mana[0] = clampf(ratio*item_max_mana,0.0,item_max_mana)
-	for wall in walls:
-		if wall.team == 0 and not wall.terrain and not wall.squad_ward and wall.max_hp > 0.0:
-			var health_ratio := wall.hp/wall.max_hp
-			wall.max_hp = wall.max_hp/maxf(0.01,item_wall_multiplier)*wall_multiplier
-			wall.hp = wall.max_hp*health_ratio
-	item_wall_multiplier = wall_multiplier
 
 func cost(length: float) -> float:
 	return lerpf(12.0, 34.0, _length_ratio(length))
@@ -207,7 +194,7 @@ func _can_commit(team: int, price: float) -> bool:
 	return count < 2
 
 func _commit(team: int, points: PackedVector2Array, price: float, hp: float, delay: float, duration: float) -> Wall:
-	var wall := _add_wall(team, points, hp*(item_wall_multiplier if team == 0 else 1.0), delay, duration)
+	var wall := _add_wall(team, points, hp, delay, duration)
 	mana[team] -= price
 	ready_at[team] = clock + COOLDOWN
 	return wall

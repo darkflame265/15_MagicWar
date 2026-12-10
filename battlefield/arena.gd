@@ -209,9 +209,6 @@ var rng := RandomNumberGenerator.new()
 var _font: Font
 var _battle_skill_bar := BattleSkillBar.new()
 var upgrade_menu := UpgradeMenu.new()
-var _artifact_reward := preload("res://ui/artifacts/artifact_reward.tscn").instantiate()
-var _artifact_drop := ArtifactDrop.new()
-var _artifact_visual := Node2D.new()
 var pause_menu := preload("res://ui/pause/pause_menu.gd").new()
 var _development_maps: DevelopmentMapMenu
 var _development_location := DevelopmentMapMenu.Location.CAMPAIGN
@@ -234,10 +231,7 @@ func _ready() -> void:
 	_damage_visual.z_index = 100
 	add_child(_damage_visual)
 	_damage_visual.draw.connect(_draw_damage_visual)
-	_artifact_visual.name = "ArtifactDropVisual"
-	_artifact_visual.z_index = 90
-	add_child(_artifact_visual)
-	_artifact_visual.draw.connect(_draw_artifact_drop)
+
 	camera.name = "BattleCamera"
 	camera.enabled = false
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -267,9 +261,7 @@ func _ready() -> void:
 	upgrade_menu.arcane_ricochet_changed.connect(_set_arcane_ricochet)
 	upgrade_menu.responsive_flight_changed.connect(_set_responsive_flight)
 	upgrade_menu.lightning_field_changed.connect(_set_lightning_field)
-	menu_layer.add_child(_artifact_reward)
-	_artifact_reward.chosen.connect(_choose_artifact)
-	_artifact_reward.dismissed.connect(_dismiss_artifact_reward)
+
 	pause_menu.name = "PauseMenu"
 	menu_layer.add_child(pause_menu)
 	pause_menu.resume_requested.connect(_close_pause_menu)
@@ -393,7 +385,6 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_practice = true
 	seed(seed_value)
 	rng.seed = seed_value
-	_item_rng.seed = seed_value
 	var destination: VillageA = LORD_DUEL.new() if location == "duel" else LordGate.new(true)
 	var map := _new_area()
 	destination.setup(map)
@@ -897,7 +888,6 @@ func _start_development_map(location: int) -> void:
 	_director_melee_selected = _development_maps._campaign_ai.selected==4
 	_engine6_selected = _development_maps._campaign_ai.selected==5
 	_campaign_render_batch_selected = _development_maps._campaign_render_batch.button_pressed
-	_loot_force_count = -1 if choice == locations.CAMPAIGN else _development_maps.loot_force_count()
 	if choice in [locations.WAR_TEST,locations.WAR_TEST_BASELINE]:
 		_close_development_maps()
 		_war_auto.clear()
@@ -962,26 +952,6 @@ func _add_development_recruits(formation: Array) -> void:
 	for group: Array in formation:
 		var role := BattalionBattle.recruited_role(group[0])
 		_credit_debug_recruit(role, group[2])
-
-var _artifacts := ArtifactInventory.new()
-var _items := ItemInventory.new()
-var _item_rng := RandomNumberGenerator.new()
-const LootCarrier = preload("res://battlefield/loot_carrier.gd")
-var _loot_carriers := LootCarrier.new()
-var _loot_rng := RandomNumberGenerator.new()
-var _loot_reward_open := false
-var _loot_force_count := -1
-var _item_clear_keys: Dictionary[String,bool] = {}
-var _item_gold_bonus := 0
-var _item_prism_at := -INF
-var _item_arcane_at := -INF
-var _item_notice_at := -INF
-var _item_notice := ""
-var _item_power_notice := ""
-var _item_recent_id := -1
-var _item_last_stand: Dictionary[String,bool] = {}
-var _relic_fire_at := 0.0
-var _relic_reflect_at := 0.0
 var _souls: SoulEconomy
 var _soul_flash_at := -INF
 var _soul_display_balance := 0
@@ -1001,7 +971,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(_engine2_layer):
 		_engine2_layer.release_native()
 		_engine2_layer = null
-	if get_tree().paused and (upgrade_menu.visible or pause_menu.visible or _artifact_reward.visible or (_development_maps != null and _development_maps.visible)):
+	if get_tree().paused and (upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible)):
 		CombatEffects.resume_clock()
 		get_tree().paused = false
 	Engine.time_scale = 1.0
@@ -1048,28 +1018,8 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	TroopPose.retained_skeleton_mesh = false
 	_retained_troop_frame = null
 	_troop_bodies.prepare_shared_atlas(false)
-	_artifact_drop.reset()
-	if _artifact_reward.visible:
-		_close_artifact_reward()
-	_artifacts = ArtifactInventory.new()
-	_items = ItemInventory.new()
-	weapons.item_damage_multiplier = 1.0
-	weapons.volley.item_speed_multiplier = 1.0
-	_item_rng.randomize()
-	_loot_rng.randomize()
-	_loot_carriers.reset()
-	_loot_reward_open = false
-	_item_clear_keys.clear()
-	_item_gold_bonus = 0
-	_item_prism_at = -INF
-	_item_arcane_at = -INF
-	_item_last_stand.clear()
-	_item_notice_at = -INF
-	_item_notice = ""
-	_item_power_notice = ""
-	_item_recent_id = -1
-	_relic_fire_at = 0.0
-	_relic_reflect_at = 0.0
+
+
 	_debug_recruits.clear()
 	_souls = SoulEconomy.new() if start_in_forest else null
 	_soul_flash_at = -INF
@@ -1214,7 +1164,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _campaign_profile:
 		return
-	if _artifact_reward.visible or upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible):
+	if upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible):
 		return
 	if _development_maps != null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F10:
 		get_viewport().set_input_as_handled()
@@ -1274,11 +1224,6 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if battle != null and not stress and not shop_open and _playing() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
-		if _artifact_drop.active:
-			get_viewport().set_input_as_handled()
-			if _artifact_drop.can_interact(bodies[0],barriers.clock):
-				_open_artifact_reward()
-			return
 		# G remains a chest interaction, not a stage transition.
 		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened:
 			if _interact_with_gate():
@@ -1329,8 +1274,6 @@ func _input(event: InputEvent) -> void:
 					_try_player_dash(_move_direction(), get_global_mouse_position())
 					get_viewport().set_input_as_handled()
 			KEY_R:
-				if _artifact_drop.active:
-					return
 				if _village_active and village is LORD_DUEL:
 					_restart_lord_duel()
 				elif _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
@@ -1403,13 +1346,6 @@ func _set_lightning_field(enabled: bool) -> void:
 	upgrade_menu.lightning_field = enabled
 	lightning_aiming = false
 
-func _item_skill_cast(slot: int) -> void:
-	if not ItemEffects.has_major(_items,"순환"):
-		return
-	for other in range(1,4):
-		if other != slot and spells.ready[other] > barriers.clock:
-			spells.ready[other] = barriers.clock+(spells.ready[other]-barriers.clock)*0.85
-
 func _handle_lightning_input(pressed: bool, cursor: Vector2) -> void:
 	if not pressed:
 		if lightning_aiming:
@@ -1425,8 +1361,6 @@ func _handle_lightning_input(pressed: bool, cursor: Vector2) -> void:
 	var ready_before := spells.ready[1]
 	spells.shoot(bodies[0], cursor, barriers.clock, bullets, tracker)
 	if spells.ready[1] > ready_before:
-		spells.ready[1] = barriers.clock+(spells.ready[1]-barriers.clock)*ItemEffects.cooldown(_items,1)
-		_item_skill_cast(1)
 		_begin_entry_combat()
 		player_pose.cast(cursor - bodies[0], barriers.clock)
 
@@ -1450,8 +1384,6 @@ func _try_lightning_field(center: Vector2) -> bool:
 			field_boss.hit_lightning(now, BattleSpells.FIELD_STUN)
 			contacts.append(field_boss.position)
 	spells.cast_field(bodies[0], center, contacts, now)
-	spells.ready[1] = now+(spells.ready[1]-now)*ItemEffects.cooldown(_items,1)
-	_item_skill_cast(1)
 	player_pose.cast(center - bodies[0], now)
 	return true
 
@@ -1466,12 +1398,6 @@ func _resurrection_available() -> bool:
 		return false
 	if _combat_active():
 		return true
-	if _artifacts.has_relic(ArtifactInventory.Relic.CROWN):
-		for squad in battle.squads:
-			if squad.team == 1:
-				for soldier in squad.soldiers:
-					if soldier.hp <= 0.0 and soldier.recruitable_after_defeat and not soldier.relic_raised:
-						return true
 	for squad in battle.squads:
 		if squad.team != 0:
 			continue
@@ -1484,9 +1410,6 @@ func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
 	if _village_active and not village is LordGate and not village is LORD_DUEL:
 		if pressed and _resurrection_available():
 			var center := village.raise_party(bodies[0])
-			_item_stage_clear()
-			if _artifacts.has_relic(ArtifactInventory.Relic.CROWN):
-				battle.raise_fallen_enemies(bodies[0],PackedInt32Array(),true)
 			battle.finish_battle(Vector2.RIGHT)
 			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
 			player_pose.cast(Vector2.RIGHT, barriers.clock)
@@ -1499,16 +1422,9 @@ func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
 			player_pose.cast(center - bodies[0], barriers.clock)
 		return
 	if pressed:
-		var raised := false
-		if _artifacts.has_relic(ArtifactInventory.Relic.CROWN) and _resurrection_available() and barriers.clock >= spells.ready[2] and not battle.resurrection_queue.running():
-			var landings := battle.raise_fallen_enemies(bodies[0], PackedInt32Array(), true)
-			if not landings.is_empty():
-				raised = true
-				spells.resurrection_fx.cast_global(bodies[0], landings, battle.field, barriers.clock)
-		if _try_resurrection() or raised:
+		if _try_resurrection():
 			player_pose.cast(Vector2.RIGHT,barriers.clock)
-			spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]*ItemEffects.cooldown(_items,2)
-			_item_skill_cast(2)
+			spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]
 			lightning_aiming = false
 
 func _resurrection_plan() -> Dictionary[BattalionBattle.Soldier, Vector2]:
@@ -1524,7 +1440,7 @@ func _try_resurrection() -> bool:
 		return false
 	if not battle.resurrection_queue.start(battle, bodies[0]):
 		return false
-	spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]*ItemEffects.cooldown(_items,2)
+	spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]
 	spells.resurrection_fx.cast_global(bodies[0], PackedVector2Array(), battle.field, barriers.clock)
 	player_pose.cast(Vector2.RIGHT, barriers.clock)
 	return true
@@ -1572,8 +1488,7 @@ func _try_blink(cursor: Vector2) -> bool:
 	spells.blink_from = origin
 	spells.blink_to = landing
 	spells.blink_at = barriers.clock
-	spells.ready[3] = barriers.clock + BattleSpells.COOLDOWNS[3]*ItemEffects.cooldown(_items,3)
-	_item_skill_cast(3)
+	spells.ready[3] = barriers.clock + BattleSpells.COOLDOWNS[3]
 	bodies[0] = landing
 	_check_entry_boundary()
 	old_player = landing
@@ -1638,16 +1553,11 @@ func _hurt_player(damage: float) -> void:
 	if dash.protected_time > 0.0 or _player_hit_immune():
 		_ignored_player_hit = true
 		return
-	var remaining := player_support.remaining_damage(damage*(0.9 if _items.has(ItemCatalog.Id.SHIELD) else 1.0), barriers.clock)
+	var remaining := player_support.remaining_damage(damage, barriers.clock)
 	_blocked_player_hit = damage > 0.0 and remaining <= 0.0
 	var before := player_hp
 	if remaining > 0.0:
 		player_hp = CombatTarget.health_after_hit(player_hp, remaining)
-		if player_hp <= 0.0 and ItemEffects.has_major(_items,"불멸"):
-			var key := _item_stage_key()
-			if not _item_last_stand.has(key):
-				_item_last_stand[key] = true
-				player_hp = minf(1.0,player_target.max_hp)
 	if before > player_hp:
 		_player_hit_immune_until = barriers.clock + PLAYER_HIT_INVULNERABILITY
 	if not stress and before > player_hp:
@@ -1725,7 +1635,7 @@ func _playing() -> bool:
 
 # Victory controls the encounter lifecycle, not the player's ability to act.
 func _can_use_abilities() -> bool:
-	return _playing() and not shop_open and not upgrade_menu.visible and not pause_menu.visible and not _artifact_reward.visible
+	return _playing() and not shop_open and not upgrade_menu.visible and not pause_menu.visible
 
 func _entry_map() -> BattleStage:
 	if battle == null or stress:
@@ -1771,147 +1681,12 @@ func _active_map() -> BattleStage:
 func _run_won() -> bool:
 	return maps[0] != null and maps[1] != null and maps[0].cleared and maps[1].cleared
 
-func _offer_artifacts(key: String) -> void:
-	if _souls == null or field_boss == null or not _artifacts.offer(key):
-		return
-	var point := battle.cover.outside_ruins(field_boss.position.clamp(battle.field.position+Vector2.ONE*BODY_RADIUS,battle.field.end-Vector2.ONE*BODY_RADIUS),bodies[0],BODY_RADIUS)
-	_artifact_drop.spawn(point,barriers.clock)
-	_exit_zone.reset()
-
-func _offer_items(key: String, tier := 0) -> void:
-	if _souls == null or _artifact_drop.active or not _items.offer(key,_item_rng,tier):
-		return
-	_artifact_drop.spawn(bodies[0],barriers.clock)
-	_artifact_drop.is_item = true
-	_exit_zone.reset()
-
-func _item_stage_key() -> String:
-	if _side_room != null and not _village_active:
-		return "side_%d" % _route_choice
-	if _village_active:
-		return village.map_title
-	return "stage_%d" % stage
-
-func _item_stage_clear() -> void:
-	if _souls == null or forest_start:
-		return
-	var key := _item_stage_key()
-	if _item_clear_keys.has(key):
-		return
-	_item_clear_keys[key] = true
-	if _items.has(ItemCatalog.Id.RING):
-		player_hp = minf(player_target.max_hp,player_hp+player_target.max_hp*0.1)
-	# Ordinary victories no longer create guaranteed item drops. Keep clear effects.
-
-func _bind_loot_carriers(map: BattleStage) -> void:
-	_loot_carriers.unbind()
-	if _souls == null or map == null or map.cleared or forest_start or stress or benchmark or _profile_fixture or _campaign_profile or _war_test or _courtyard_core_play:
-		return
-	_loot_carriers.bind(_item_stage_key(), map.battle, _loot_rng, _loot_force_count)
-
-func _check_loot_carriers() -> bool:
-	if _loot_carriers.carriers.is_empty() and _loot_carriers.pending.is_empty() and _loot_carriers.bursts.is_empty():
-		return false
-	if _loot_carriers.poll(barriers.clock) > 0:
-		counter_feedback.loot()
-	if player_hp <= 0.0:
-		return false
-	return _open_next_loot_reward()
-
-func _open_next_loot_reward() -> bool:
-	if _artifact_reward.visible or _artifact_drop.active:
-		return false
-	while not _loot_carriers.pending.is_empty():
-		var key: String = _loot_carriers.pending.pop_front()
-		var tier := 2 if _side_room != null else (1 if _village_active and village is LordGate and village.inside else 0)
-		if not _items.offer(key, _item_rng, tier):
-			continue
-		_loot_reward_open = true
-		_exit_zone.reset()
-		weapons.volley.cancel_pending()
-		_artifact_reward.open(_items.pending, _items, true)
-		_pause_combat()
-		return true
-	return false
-
-func _finish_loot_reward() -> void:
-	_loot_reward_open = false
-	_artifact_reward.hide()
-	if not _open_next_loot_reward():
-		_resume_combat()
-
-func _dismiss_artifact_reward() -> void:
-	if _loot_reward_open:
-		_items.pending.clear()
-		_finish_loot_reward()
-	else:
-		_close_artifact_reward()
-
-func _apply_item_effects() -> void:
-	if _souls != null:
-		_souls.item_rate = ItemEffects.soul_rate(_items)
-		_souls.item_clear_bonus = ItemEffects.clear_bonus(_items)
-	barriers.set_item_stats(ItemEffects.mana(_items),ItemEffects.wall(_items))
-	weapons.item_damage_multiplier = ItemEffects.weapon_damage(_items)
-	weapons.volley.item_speed_multiplier = ItemEffects.weapon_speed(_items)
-	spells.item_lightning_multiplier = ItemEffects.lightning(_items)
-	var ratio := player_hp/maxf(1.0,player_target.max_hp)
-	player_target.max_hp = CombatTarget.PLAYER_STARTING_HP*ItemEffects.health(_items)
-	player_hp = player_target.max_hp*ratio
-	if battle != null:
-		battle.item_resurrection_haste = _items.has(ItemCatalog.Id.COFFIN)
-		battle.item_resurrection_speed = ItemEffects.resurrection_speed(_items)
-		battle.item_global_speed = ItemEffects.army_speed(_items)
-		battle.item_death_pulse = ItemEffects.has_major(_items,"파멸")
-		battle.set_item_damage(ItemEffects.army_damage(_items))
-		battle.set_item_health(ItemEffects.army_health(_items))
-		if is_instance_valid(_engine6):
-			_engine6.update_item_stats(battle,bodies[0],player_hp,_player_projectile_radius())
-
-func _open_artifact_reward() -> void:
-	if _artifact_reward.visible:
-		return
-	var pending := _items.pending if _artifact_drop.is_item else _artifacts.pending
-	if pending.is_empty():
-		return
-	_exit_zone.reset()
-	weapons.volley.cancel_pending()
-	_artifact_reward.open(pending,_items if _artifact_drop.is_item else null)
-	_pause_combat()
-
-func _close_artifact_reward() -> void:
-	_artifact_reward.hide()
-	_resume_combat()
-
-func _choose_artifact(id: int) -> void:
-	if not _artifact_reward.visible:
-		return
-	if _loot_reward_open or _artifact_drop.is_item:
-		var slot: int = _artifact_reward.replace_slot
-		var activated := _items.newly_active(_items.preview(id,slot))
-		if not _items.choose(id,slot):
-			return
-		_apply_item_effects()
-		_item_notice_at = CombatEffects.now()
-		_item_recent_id = id
-		_item_notice = "아이템 획득 · "+ItemCatalog.NAMES[id]
-		_item_power_notice = "권능 활성화 · "+" / ".join(activated) if not activated.is_empty() else ""
-	else:
-		if not _artifacts.choose(id):
-			return
-	if _loot_reward_open:
-		_finish_loot_reward()
-	else:
-		_artifact_drop.collect(id,barriers.clock)
-		_close_artifact_reward()
-	hud.queue_redraw()
-
 func _open_upgrade_menu() -> void:
 	_exit_zone.reset()
 	weapons.volley.cancel_pending()
 	upgrade_menu.player_base_values = {
 		&"health": player_target.max_hp,
-		&"mana": barriers.item_max_mana,
+		&"mana": BarrierSystem.MAX_MANA,
 		&"utility": FLIGHT_SPEED,
 	}
 	upgrade_menu.arcane_rank = weapons.volley.rank
@@ -1931,8 +1706,8 @@ func _sync_army_menu() -> void:
 	upgrade_menu.army_live_by_role = living
 	upgrade_menu.army_total_by_role = army.legion_total_counts() if army != null else living.duplicate()
 	upgrade_menu.souls = _souls
-	upgrade_menu.artifacts = _artifacts
-	upgrade_menu.items = _items
+
+
 	upgrade_menu.queue_redraw()
 
 func _base_flight_inertia() -> Vector3:
@@ -1968,9 +1743,6 @@ func _close_pause_menu() -> void:
 	_resume_combat()
 
 func _restart_from_pause() -> void:
-	if _artifact_drop.active:
-		_close_pause_menu()
-		return
 	if _village_active and village is LORD_DUEL:
 		_restart_lord_duel()
 		_close_pause_menu()
@@ -1984,8 +1756,6 @@ func _restart_from_pause() -> void:
 	_close_pause_menu()
 
 func _can_restart_current_map() -> bool:
-	if _artifact_drop.active:
-		return false
 	if _village_active and village is LORD_DUEL:
 		return true
 	if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
@@ -2004,7 +1774,6 @@ func _pause_combat() -> void:
 	hud.queue_redraw()
 	skill_hud.queue_redraw()
 	_damage_visual.queue_redraw()
-	_artifact_visual.queue_redraw()
 
 func _resume_combat() -> void:
 	CombatEffects.resume_clock()
@@ -2186,16 +1955,13 @@ func _interact_with_gate() -> bool:
 		return false
 	_chest_opened = true
 	_side_room.cleared_at = barriers.clock
-	unlocks.gold += roundi(CampaignGates.TREASURE_GOLD*(1.25 if _items.has(ItemCatalog.Id.COIN) else 1.0))
-	_offer_items("treasure",1)
+	unlocks.gold += CampaignGates.TREASURE_GOLD
 	if not unlocks.save_profile():
 		push_warning("Treasure gold could not be saved.")
 	return true
 
 func _stage_exit_regions() -> Array[Rect2]:
 	var zones: Array[Rect2] = []
-	if _artifact_drop.active:
-		return zones
 	if battle == null or stress or not _playing() or tactics != null or encounter != null:
 		return zones
 	var field := battle.field
@@ -2384,23 +2150,18 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 		battle.director_melee.clear()
 	battle = map.battle
 	_configure_campaign_paths()
-	battle.item_resurrection_haste = _items.has(ItemCatalog.Id.COFFIN)
-	battle.item_resurrection_speed = ItemEffects.resurrection_speed(_items)
-	battle.item_global_speed = ItemEffects.army_speed(_items)
-	battle.item_death_pulse = ItemEffects.has_major(_items,"파멸")
-	_item_arcane_at = -INF
-	_item_prism_at = -INF
-	battle.set_item_damage(ItemEffects.army_damage(_items))
-	battle.set_item_health(ItemEffects.army_health(_items))
+
+
+
+
+
+
 	map.bind_souls(_souls)
-	_bind_loot_carriers(map)
-	_relic_fire_at = 0.0
-	_relic_reflect_at = 0.0
 	barriers = map.barriers
-	barriers.item_max_mana = BarrierSystem.MAX_MANA*ItemEffects.mana(_items)
-	barriers.item_wall_multiplier = ItemEffects.wall(_items)
+
+
 	spells = map.spells
-	spells.item_lightning_multiplier = ItemEffects.lightning(_items)
+
 	bullets = map.bullets
 	bullets.show()
 	field_boss = map.boss
@@ -2442,8 +2203,6 @@ func _fresh_attempt(index: BattleStage.Stage, previous: BattleStage) -> BattleSt
 	return replacement
 
 func _restart_lord_duel() -> void:
-	if _artifact_drop.active:
-		return
 	var previous := village.area
 	var duel := LORD_DUEL.new()
 	duel.setup(_new_area())
@@ -2501,8 +2260,6 @@ func _clear_current_map() -> void:
 	_finish_cleared_battle(map, BattleStage.exit_direction(stage))
 	if _run_won():
 		_reward_battle()
-	if field_boss != null and field_boss.hp <= 0.0:
-		_offer_artifacts("field_boss")
 
 func _finish_cleared_battle(map: BattleStage, direction: Vector2, gather_columns := 0) -> void:
 	battle.finish_battle(direction, gather_columns)
@@ -2512,7 +2269,6 @@ func _finish_cleared_battle(map: BattleStage, direction: Vector2, gather_columns
 	map.victory_revived = battle.revive_victory_losses(occupied)
 	battle.heal_victory_survivors()
 	map.recruit_fallen_enemies(player)
-	_item_stage_clear()
 	_cancel_focus()
 	pending_path.clear()
 	bullets.clear()
@@ -2539,7 +2295,6 @@ func _reward_battle() -> void:
 			reward += map.survival_gold
 	if _side_room != null:
 		reward += _side_room.survival_gold
-	reward = roundi(reward*(1.25 if _items.has(ItemCatalog.Id.COIN) else 1.0))
 	unlocks.gold += reward
 	if reward > 0 and not unlocks.save_profile():
 		# Keep this session's reward available so a later purchase can retry saving it.
@@ -2678,7 +2433,6 @@ func _process(delta: float) -> void:
 	hud.queue_redraw()
 	skill_hud.queue_redraw()
 	_damage_visual.queue_redraw()
-	_artifact_visual.queue_redraw()
 	_combat_profile.record("process_cpu",profile_started)
 	if _war_test:
 		var wall_now := Time.get_ticks_usec()
@@ -2797,7 +2551,7 @@ func _physics_process(delta: float) -> void:
 			_combat_profile.restart_measurement()
 			_combat_profile.initial_metadata["freeze_clock"] = battle.clock
 		return
-	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible or _artifact_reward.visible:
+	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible:
 		_exit_zone.reset()
 		return
 	if is_instance_valid(_engine5_fixture) and (_profile_fixture or (_campaign_profile and _campaign_profile_mode in ENGINE5_STAGE_MODES)):
@@ -2835,8 +2589,6 @@ func _physics_process(delta: float) -> void:
 	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
 	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock)
 	combat_fx.record_position(bodies[0])
-	if _check_loot_carriers():
-		return
 	if battle != null and not stress and not _profile_fixture and not _campaign_profile and _advance_stage_exit(delta):
 		return
 	if (battle == null or stress) and _attack_held():
@@ -3115,8 +2867,6 @@ func _start_engine6() -> bool:
 	battle.director_melee.clear()
 	battle.director.enabled=false
 	battle.director_melee.enabled=false
-	if battle.item_global_speed!=1.0:
-		_engine6.update_item_stats(battle,bodies[0],player_hp,_player_projectile_radius())
 	_campaign_snapshot_units.clear()
 	_campaign_snapshot_aims.clear()
 	return true
@@ -3142,13 +2892,11 @@ func _engine6_lightning_input(pressed: bool,cursor: Vector2) -> void:
 			return
 		var axis:=bodies[0].direction_to(cursor)
 		var origin:=bodies[0]+axis*24.0
-		if not _engine6.weapon(3,origin,axis,1.6*spells.item_lightning_multiplier,1920.0,0.5):
+		if not _engine6.weapon(3,origin,axis,1.6,1920.0,0.5):
 			return
 		spells.lightning_fx.cast(origin,axis,barriers.clock)
 		spells.lightning_cooldown_used=BattleSpells.COOLDOWNS[1]
 		spells.ready[1]=barriers.clock+spells.lightning_cooldown_used
-	spells.ready[1]=barriers.clock+(spells.ready[1]-barriers.clock)*ItemEffects.cooldown(_items,1)
-	_item_skill_cast(1)
 	player_pose.cast(cursor-bodies[0],barriers.clock)
 
 func _engine6_raise() -> void:
@@ -3156,8 +2904,7 @@ func _engine6_raise() -> void:
 		return
 	if not _engine6.host.campaign_raise():
 		return
-	spells.ready[2]=barriers.clock+BattleSpells.COOLDOWNS[2]*ItemEffects.cooldown(_items,2)
-	_item_skill_cast(2)
+	spells.ready[2]=barriers.clock+BattleSpells.COOLDOWNS[2]
 	spells.resurrection_fx.cast_global(bodies[0],PackedVector2Array(),battle.field,barriers.clock)
 	player_pose.cast(Vector2.RIGHT,barriers.clock)
 	lightning_aiming=false
@@ -3171,7 +2918,7 @@ func _engine6_fire_weapon(aim: Vector2) -> void:
 	if barriers.mana[0]<cost:
 		return
 	var growth:=weapons.growth
-	var multiplier:=ItemEffects.weapon_damage(_items)
+	var multiplier:=1.0
 	var bonus:=player_support.attack_bonus(barriers.clock)
 	var accepted:=false
 	if slot==BattleWeapons.Weapon.LASER:
@@ -3194,7 +2941,7 @@ func _engine6_fire_weapon(aim: Vector2) -> void:
 		accepted=_engine6.weapon(slot,bodies[0],axis,(damage+bonus)*multiplier,reach,1.0,half_angle)
 	if accepted:
 		barriers.mana[0]-=cost
-		fire_at=barriers.clock+weapons.attack_interval()/maxf(0.1,ItemEffects.weapon_speed(_items))
+		fire_at=barriers.clock+weapons.attack_interval()
 		weapons.growth.record_shot(slot)
 		player_pose.cast(aim,barriers.clock)
 		if slot!=BattleWeapons.Weapon.VOLLEY:
@@ -3285,8 +3032,8 @@ func _advance_engine6_campaign(delta: float) -> void:
 				unit.position=point
 				unit.previous=point
 				unit.active=false
-				unit.rise_until=battle.clock+SkeletonInfantry.RISE_TIME/battle.item_resurrection_speed
-				unit.item_haste_until=unit.rise_until+5.0 if battle.item_resurrection_haste else -INF
+				unit.rise_until=battle.clock+SkeletonInfantry.RISE_TIME
+
 				unit.last_damage_at=-INF
 				if source==0:
 					spells.resurrection_fx.add_global_landings(PackedVector2Array([point]),barriers.clock)
@@ -3334,15 +3081,13 @@ func _advance_engine6_campaign(delta: float) -> void:
 		spells.lightning_fx.set_native_field_contacts(lightning_contacts)
 	if shield_feedback:
 		counter_feedback.personal_shield()
-	_engine6.sync_loot(_loot_carriers.carriers)
+
 	_combat_profile.record("battle_ai_total",ai_started)
 	gate.advance(bodies[0],delta)
 	dash.finish_tick()
 	if _campaign_profile or _live_profile_active:
 		_combat_profile.completed_ticks+=1
 	_combat_profile.record("physics_total",started)
-	if _check_loot_carriers():
-		return
 	if player_hp<=0.0:
 		_finish_live_profile("defeat")
 		_reward_battle()
@@ -3441,8 +3186,6 @@ func _advance_battle(delta: float) -> void:
 	_advance_battle_weapons(delta, not stress and _attack_requested(), get_global_mouse_position(), live_boss, traveler_damage, peaceful)
 	_combat_profile.record("weapons_total",weapons_started)
 	# Resolve after the damage batch, before victory recruitment/transition.
-	if _check_loot_carriers():
-		return
 	if _profile_fixture:
 		return
 	if not stress:
@@ -3462,7 +3205,6 @@ func _advance_battle(delta: float) -> void:
 			map.cleared_at = barriers.clock
 			map.award_soul_boss()
 			bullets.clear()
-			_offer_artifacts("lord_mage")
 		elif battle.counts.y > 0:
 			battle.xp += delta * 0.45
 		elif lord_gate != null and not map.cleared and map.deployment.pending() == 0 and not battle.resurrection_queue.running() and player_hp > 0.0:
@@ -3481,56 +3223,14 @@ func _advance_battle(delta: float) -> void:
 	elif battle.counts.y == 0 or battle.combat_elapsed() + FieldBoss.WARNING_TIME >= BattalionBattle.DURATION:
 		field_boss = FieldBoss.new(BattleStage.MAP_B_BOSS_ENTRY, minf(battle.preparation_time + BattalionBattle.DURATION, barriers.clock + FieldBoss.WARNING_TIME))
 
-func _item_arcane_bonus(aim: Vector2) -> void:
-	if not ItemEffects.has_major(_items,"마력") or barriers.clock < _item_arcane_at:
-		return
-	var axis := ArcaneVolley.axis(bodies[0],aim)
-	var origin := _safe_arcane_origin(bodies[0]+axis*65.0)
-	if not origin.is_finite():
-		origin = bodies[0]
-	bullets.spawn(origin,ArcaneVolley.axis(origin,aim)*1280.0,0,2.0*ItemEffects.weapon_damage(_items),2.1,0,true)
-	_item_arcane_at = barriers.clock+0.8
-
-func _item_death_bursts() -> void:
-	if battle.item_death_events.is_empty():
-		return
-	var points := battle.item_death_events.duplicate()
-	battle.item_death_events.clear()
-	if not ItemEffects.has_major(_items,"파멸"):
-		return
-	# Damage caused by a burst cannot recursively generate more bursts.
-	battle.item_death_pulse = false
-	for point in points:
-		for target in battle.living_targets(1):
-			if target.hp > 0.0 and target.position.distance_squared_to(point) <= 110.0*110.0:
-				target.take_damage(3.0,battle.clock)
-		combat_fx.emit_volley_muzzle(point,Vector2.RIGHT,CombatEffects.now())
-	battle.item_death_pulse = true
-
 func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2, live_boss: FieldBoss, traveler_damage: float, peaceful: bool) -> void:
-	if not peaceful and not stress and _artifacts.has_relic(ArtifactInventory.Relic.GRIMOIRE) and barriers.clock >= _relic_fire_at:
-		var nearest: CombatTarget
-		var distance := INF
-		for enemy in battle.living_targets(1):
-			var d := bodies[0].distance_squared_to(enemy.attack_center())
-			if d < distance:
-				distance = d
-				nearest = enemy
-		if nearest != null:
-			var target := nearest.attack_center()
-			var axis := bodies[0].direction_to(target)
-			var origin := _safe_arcane_origin(bodies[0]+axis*80.0)
-			if not origin.is_finite():
-				origin = bodies[0]
-			bullets.spawn(origin,origin.direction_to(target)*1280.0,0,2.0,2.1,0,true)
-			_relic_fire_at = barriers.clock+0.65
 	var was_preparing := _entry_preparing()
 	var arcane := weapons.selected == BattleWeapons.Weapon.VOLLEY
 	var fire_weapon: bool = attack_requested and not arcane and barriers.clock >= fire_at and barriers.mana[0] >= BattleWeapons.COSTS[weapons.selected]
 	if fire_weapon:
 		_begin_entry_combat()
 		barriers.mana[0] -= BattleWeapons.COSTS[weapons.selected]
-		fire_at = barriers.clock + (weapons.attack_interval()/ItemEffects.weapon_speed(_items))
+		fire_at = barriers.clock + (weapons.attack_interval())
 	if arcane and not stress:
 		_advance_arcane_attack(attack_requested, aim)
 	else:
@@ -3553,39 +3253,11 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 	if not peaceful:
 		battle.army_participation |= bullets.army_participation
 	battle.wards.observe_impacts(bullets.impacts, battle.collision_units, barriers.clock, delta)
-	if _artifacts.has_relic(ArtifactInventory.Relic.MIRROR) and not peaceful and barriers.clock >= _relic_reflect_at:
-		for i in range(0,bullets.impacts.size(),6):
-			var point := Vector2(bullets.impacts[i],bullets.impacts[i+1])
-			var kind := int(bullets.impacts[i+4])
-			var axis := Vector2(bullets.impacts[i+2],bullets.impacts[i+3])
-			if kind != CombatEffects.PLAYER_SHIELD:
-				if not bullets.relic_wall_contacts.has(point):
-					continue
-				var nearest: CombatTarget
-				var distance := INF
-				for enemy in battle.living_targets(1):
-					var d := point.distance_squared_to(enemy.attack_center())
-					if d < distance:
-						distance = d
-						nearest = enemy
-				if nearest == null:
-					continue
-				axis = point.direction_to(nearest.attack_center())
-			bullets.spawn(point+axis*8.0,axis*1000.0,0,3.0,2.0,0,true)
-			_relic_reflect_at = barriers.clock+0.18
-			break
 	var focused := weapons.growth.evolution == BattleGrowth.Card.FOCUSED_BARRAGE
 	for impact in range(0, bullets.impacts.size(), 6):
 		var kind := int(bullets.impacts[impact + 4])
 		if kind == BattleWeapons.PLAYER_BOLT_HIT or kind == BattleWeapons.PLAYER_BOLT_GUARDED:
 			battle.note_player_attack(int(bullets.impacts[impact + 5]), bodies[0])
-			if not peaceful and _items.has(ItemCatalog.Id.PRISM) and barriers.clock >= _item_prism_at and _item_rng.randf() < 0.15:
-				var point := Vector2(bullets.impacts[impact],bullets.impacts[impact+1])
-				var axis := Vector2(bullets.impacts[impact+2],bullets.impacts[impact+3]).normalized()
-				if axis != Vector2.ZERO:
-					# Generic projectile kind cannot trigger this bolt-only proc again.
-					bullets.spawn(point+axis*12.0,axis.rotated(_item_rng.randf_range(-0.25,0.25))*1280.0,0,2.0*ItemEffects.weapon_damage(_items),1.0,0,true)
-					_item_prism_at = barriers.clock+0.08
 		elif kind == BattleSpells.LIGHTNING_IMPACT or kind == CombatEffects.COUNTER:
 			battle.note_player_attack(int(bullets.impacts[impact + 5]), bodies[0])
 	if focused and not bullets.impacts.is_empty():
@@ -3605,7 +3277,6 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		var axis := bodies[0].direction_to(aim)
 		battle.rear_safety.note_player_attack(bodies[0], aim, battle.clock)
 		weapons.strike(bodies[0], axis if axis != Vector2.ZERO else Vector2.RIGHT, battle, barriers, bullets, multiplier)
-		_item_arcane_bonus(aim)
 		counter_feedback.weapon(weapons.selected)
 	for impact in range(first_contact, bullets.impacts.size(), 6):
 		battle.note_player_attack(int(bullets.impacts[impact + 5]), bodies[0])
@@ -3641,7 +3312,6 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		field_boss.take_damage(bullets.damage_by_body[index], battle.clock)
 		var loss := BulletField.player_loss(before - field_boss.hp, bullets.damage_by_body[index], bullets.player_damage_by_body[index])
 		_show_player_hit(field_boss.get_instance_id(), field_boss.position, field_boss.hit_radius, loss)
-	_item_death_bursts()
 	_record_final_beam_finishes()
 
 func _record_final_beam_finishes() -> void:
@@ -3792,7 +3462,7 @@ func _advance_arcane_attack(requested: bool, target: Vector2) -> void:
 	elif volley.beam_rank == 0:
 		volley.cancel_regular()
 	if clock + ArcaneVolley.TIME_EPSILON >= volley.regular_at:
-		fire_at = volley.regular_at + (weapons.attack_interval()/ItemEffects.weapon_speed(_items))
+		fire_at = volley.regular_at + (weapons.attack_interval())
 		_fire_player(target)
 
 
@@ -3838,7 +3508,7 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 			_native_arcane_lock_radius=lock[2] if locked else 0.0
 			_arcane_lock_until=barriers.clock+0.18
 			_arcane_charge_aim=locked_aim if locked else Vector2.INF
-		var relay_power := BattleWeapons.CHAIN_DAMAGE*ItemEffects.weapon_damage(_items) if weapons.volley.ricochet else 0.0
+		var relay_power := BattleWeapons.CHAIN_DAMAGE if weapons.volley.ricochet else 0.0
 		if weapons.volley.projectile_type() == ArcaneVolley.Projectile.BEAM:
 			var beam_rank := weapons.volley.beam_rank
 			var power: float = ArcaneBeam.DAMAGE_PER_TICK[beam_rank] + player_support.attack_bonus(barriers.clock)
@@ -3851,7 +3521,7 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 		var guided := locked
 		var speed := ArcaneShell.SPEED if rank > 0 else weapons.volley_speed()
 		var base: float = ArcaneShell.DIRECT[rank] if rank > 0 else BattleWeapons.VOLLEY_BOLT_DAMAGE
-		var damage := (base + player_support.attack_bonus(barriers.clock))*ItemEffects.weapon_damage(_items)
+		var damage := (base + player_support.attack_bonus(barriers.clock))
 		var lifetime := BattleWeapons.volley_lifetime(battle.field,speed,guided)
 		var accepted := false
 		for origin in portals:
@@ -3867,7 +3537,6 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 		return
 	if not portals.is_empty():
 		_begin_entry_combat()
-		_item_arcane_bonus(target)
 	var volley := weapons.volley
 	var locked: CombatTarget
 	if volley.auto_tracking:
@@ -3928,7 +3597,7 @@ func _launch_arcane_shell(origin: Vector2, target: Vector2, tracked: CombatTarge
 	var clock := barriers.clock
 	var rank := weapons.volley.shell_rank
 	var life := BattleWeapons.volley_lifetime(battle.field, ArcaneShell.SPEED, tracked != null)
-	var power: float = (ArcaneShell.DIRECT[rank] + player_support.attack_bonus(clock))*ItemEffects.weapon_damage(_items)
+	var power: float = (ArcaneShell.DIRECT[rank] + player_support.attack_bonus(clock))
 	var kind := ArcaneShell.CHAIN_KIND if weapons.volley.ricochet else ArcaneShell.FIRST_KIND
 	ArcaneShell.spawn(bullets, rank, origin, axis, power, life, kind, clock, tracked, 0, ArcaneShell.SPEED)
 	battle.wards.track_projectile(0, origin, axis * ArcaneShell.SPEED, power, life, clock)
@@ -3942,7 +3611,7 @@ func _launch_arcane_bolt(origin: Vector2, target: Vector2, tracked: CombatTarget
 	var clock := barriers.clock
 	var lifetime := BattleWeapons.volley_lifetime(battle.field, speed, tracked != null)
 	var velocity := direction * speed
-	var power := (BattleWeapons.VOLLEY_BOLT_DAMAGE + player_support.attack_bonus(clock))*ItemEffects.weapon_damage(_items)
+	var power := (BattleWeapons.VOLLEY_BOLT_DAMAGE + player_support.attack_bonus(clock))
 	var kind := BattleWeapons.CHAIN_SOURCE_BOLT if weapons.volley.ricochet else BattleWeapons.PLAYER_BOLT
 	if tracked == null:
 		bullets.spawn(origin, velocity, 0, power, lifetime, kind, true)
@@ -4134,11 +3803,6 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 		_lord_palette_field = bullets
 	if is_instance_valid(bullets):
 		bullets.set_lord_phase_two(field_boss is LORD_DUEL.LordMage and field_boss.phase==2 and field_boss.hp>0.0)
-
-func _draw_artifact_drop() -> void:
-	if barriers != null and _font != null:
-		_artifact_drop.draw_world(_artifact_visual,_font,old_player.lerp(bodies[0],_render_fraction()),barriers.clock)
-		_loot_carriers.draw_world(_artifact_visual,_render_fraction(),barriers.clock)
 
 func _configure_campaign_paths() -> void:
 	if battle == null:
@@ -5177,7 +4841,7 @@ func _draw_hud() -> void:
 		status = "VICTORY / R to restart" if player_hp > 0.0 else "DEFEAT / R to restart"
 	hud.draw_string(_font, Vector2(48, 83), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#a3bdd8"))
 	_draw_meter(Vector2(490, 38), "PLAYER", player_hp, player_target.max_hp, PLAYER_COLOR)
-	_draw_meter(Vector2(720, 38), "FOCUS", barriers.mana[0], barriers.item_max_mana, Color("#a897ff"))
+	_draw_meter(Vector2(720, 38), "FOCUS", barriers.mana[0], BarrierSystem.MAX_MANA, Color("#a897ff"))
 	if battle != null:
 		hud.draw_string(_font, Vector2(950, 38), "ALLIES %d    ENEMIES %d" % [battle.counts.x, battle.counts.y], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 	else:
@@ -5275,23 +4939,6 @@ func _draw_campaign_hud() -> void:
 		if _precision_flight():
 			hud.draw_arc(point, radius + 6.0, 0.0, TAU, 24, Color("#ffa2b6"), 1.0, true)
 		_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN + 42.0), "CTRL: FOCUS  /  SHIFT: DASH", Color("#f5d1de"))
-
-	if not _artifacts.owned.is_empty():
-		var relic_y := HUD_MARGIN+84.0
-		var relic_x := HUD_MARGIN
-		for id in _artifacts.owned:
-			var frame := Rect2(Vector2(relic_x,relic_y),Vector2(48,48))
-			var ink: Color = ArtifactInventory.COLORS[id]
-			hud.draw_rect(frame,Color("#111525dc"))
-			hud.draw_rect(frame,ink,false,1.5)
-			hud.draw_texture_rect(ArtifactInventory.icon(id),frame.grow(-3.0),false)
-			if frame.has_point(cursor):
-				_draw_hud_tag(Vector2(relic_x,relic_y+56),ArtifactInventory.NAMES[id],ink)
-			relic_x += 56.0
-		var temporary_count := battle.temporary_relic_count()
-		if temporary_count > 0:
-			_draw_hud_tag(Vector2(HUD_MARGIN,relic_y+100),"임시 군단 %d기" % temporary_count,Color("#8ed6ae"))
-	_draw_item_hud(size,cursor)
 	_draw_campaign_notice(size)
 	_draw_threats()
 	if _inspection_visible:
@@ -5300,44 +4947,6 @@ func _draw_campaign_hud() -> void:
 		_draw_health_tooltip(cursor, _inspected_target)
 	if shop_open:
 		BattleGrowthView.draw(hud, _font, size, weapons.growth, unlocks, true)
-
-func _draw_item_hud(size: Vector2, cursor: Vector2) -> void:
-	if _souls == null:
-		return
-	var y := HUD_MARGIN+84.0 if _artifacts.owned.is_empty() else HUD_MARGIN+224.0
-	var side := 44.0
-	var step := side+6.0
-	var hovered := -1
-	var ink := Color("#aab7c3")
-	var elapsed := CombatEffects.now()-_item_notice_at
-	for i in ItemInventory.CAPACITY:
-		var frame := Rect2(Vector2(HUD_MARGIN+i*step,y),Vector2.ONE*side)
-		var id := _items.owned[i] if i < _items.owned.size() else -1
-		ink = ItemCatalog.COLORS[ItemCatalog.RARITY[id]] if id >= 0 else Color("#4c5064")
-		hud.draw_rect(frame,Color("#111525dc"))
-		hud.draw_rect(frame,ink,false,1.5)
-		if id >= 0:
-			var texture := ItemCatalog.icon(id)
-			if texture != null:
-				hud.draw_texture_rect(texture,frame.grow(-2.0),false)
-			if id == _item_recent_id and elapsed < 1.25:
-				hud.draw_rect(frame.grow(2.0),Color(ink,1.0-elapsed/1.25),false,3.0)
-		if frame.has_point(cursor):
-			hovered = id
-	if hovered >= 0:
-		ink = ItemCatalog.COLORS[ItemCatalog.RARITY[hovered]]
-		_draw_hud_tag(Vector2(HUD_MARGIN,y+52),ItemCatalog.NAMES[hovered]+" · "+ItemCatalog.RARITY_NAMES[ItemCatalog.RARITY[hovered]],ink)
-		_draw_hud_tag(Vector2(HUD_MARGIN,y+88),ItemCatalog.DETAILS[hovered],Color("#e0d9ed"))
-		var tags := PackedStringArray()
-		for tag in ItemCatalog.TAGS[hovered]:
-			tags.append("%s %d" % [tag,_items.count_power(tag)])
-		_draw_hud_tag(Vector2(HUD_MARGIN,y+124),"권능: "+" / ".join(tags),Color("#c5a7f4"))
-	if elapsed < 3.0 and not _item_notice.is_empty():
-		var alpha := minf(1.0,(3.0-elapsed)*2.0)
-		var top := HUD_MARGIN+145.0+(60.0 if _inspection_visible else 0.0)
-		_draw_hud_tag(Vector2((size.x-_hud_label_width(_item_notice))*0.5,top),_item_notice,Color("#efd5a1"),alpha)
-		if not _item_power_notice.is_empty():
-			_draw_hud_tag(Vector2((size.x-_hud_label_width(_item_power_notice))*0.5,top+38),_item_power_notice,Color("#c7a4ff"),alpha)
 
 func _hud_label_width(label: String) -> float:
 	return ceili(_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x) + 28.0
@@ -5349,8 +4958,6 @@ func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -
 	hud.draw_string(_font, origin + Vector2(14.0, 24.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(ink, opacity))
 
 func _campaign_notice() -> String:
-	if _artifact_drop.active:
-		return "승리 · 영혼 결정체에 접근하여 [G] 아이템 획득" if _artifact_drop.is_item else "승리 · 영혼 결정체에 접근하여 [G] 유물 획득"
 	if _village_active and village is LORD_DUEL:
 		if player_hp <= 0.0:
 			return "DEFEAT / R"
@@ -5481,7 +5088,7 @@ func _inspection_preference_changed() -> void:
 		_clear_inspection_input()
 
 func _inspection_available() -> bool:
-	return not _engine6_wants_map() and battle != null and not stress and not benchmark and not _profile_fixture and not _campaign_profile and not _war_test and not _courtyard_core_play and tactics == null and not get_tree().paused and not shop_open and not pause_menu.visible and not upgrade_menu.visible and not _artifact_reward.visible and (_development_maps == null or not _development_maps.visible)
+	return not _engine6_wants_map() and battle != null and not stress and not benchmark and not _profile_fixture and not _campaign_profile and not _war_test and not _courtyard_core_play and tactics == null and not get_tree().paused and not shop_open and not pause_menu.visible and not upgrade_menu.visible and (_development_maps == null or not _development_maps.visible)
 
 func _handle_inspection_key(event: InputEventKey, focused: bool) -> bool:
 	if not focused or not _inspection_available():
@@ -5554,16 +5161,8 @@ func _draw_health_tooltip(cursor: Vector2, target: CombatTarget) -> void:
 	var ink := BattalionBattle.ALLY_COLOR if target.team == 0 else BattalionBattle.ENEMY_COLOR
 	# Leave the boss/status/inspection banners and the bottom skill bar unobstructed.
 	var top := _inspection_banner_rect(viewport).end.y+8.0
-	if not _item_notice.is_empty() and CombatEffects.now()-_item_notice_at < 3.0:
-		top = maxf(top,HUD_MARGIN+145.0+60.0+(76.0 if not _item_power_notice.is_empty() else 38.0))
 	var bottom := BattleSkillBar.screen_rect(viewport).position.y-8.0
 	var safe := Rect2(Vector2(6.0,top),Vector2(maxf(0.0,viewport.x-12.0),maxf(0.0,bottom-top)))
-	if _souls != null and not _artifacts.owned.is_empty():
-		# The left relic/inventory stack extends below the top guidance.
-		var left := HUD_MARGIN+maxf(ItemInventory.CAPACITY*50.0,float(_artifacts.owned.size())*56.0)+8.0
-		if safe.end.x-left >= InspectionView.WIDTH:
-			safe.size.x = safe.end.x-left
-			safe.position.x = left
 	InspectionView.draw(hud,_font,cursor,safe,info,ink)
 
 func _draw_tactical_hud() -> void:

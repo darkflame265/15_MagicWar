@@ -58,7 +58,6 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_blink","point"),&IndependentBattleHost::campaign_blink);
   ClassDB::bind_method(D_METHOD("campaign_occupants"),&IndependentBattleHost::campaign_occupants);
   ClassDB::bind_method(D_METHOD("campaign_raise"),&IndependentBattleHost::campaign_raise);
-  ClassDB::bind_method(D_METHOD("campaign_resurrection_items","speed","haste"),&IndependentBattleHost::campaign_resurrection_items);
   ClassDB::bind_method(D_METHOD("campaign_landing_footprints","polygons"),&IndependentBattleHost::campaign_landing_footprints);
   ClassDB::bind_method(D_METHOD("campaign_lightning_field","point"),&IndependentBattleHost::campaign_lightning_field);
   ClassDB::bind_method(D_METHOD("configure_render","parent","textures"),&IndependentBattleHost::configure_render);
@@ -334,10 +333,6 @@ public:
    data.push_back(std::move(vertices));
   }
   return runner.configure_landing_footprints(data);
- }
- bool campaign_resurrection_items(double speed,bool haste){
-  if(!campaign||!std::isfinite(speed)||speed<=0||speed>10)return false;
-  commands.push_back({IndependentBattle::ResurrectionItems,0,float(speed),{haste?1.f:0.f,0}});return true;
  }
  bool campaign_raise(){
   if(!campaign||!displayed||displayed->raising||std::any_of(commands.begin(),commands.end(),[](const IndependentBattle::Command& c){return c.kind==IndependentBattle::PlayerRaise;}))return false;

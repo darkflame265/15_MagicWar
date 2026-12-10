@@ -199,7 +199,7 @@ func run() -> void:
 	check(u.mobile_warning!=null,"first windup begins after offset")
 	cadence.clock=u.mobile_warning.launch_at
 	cadence.advance_mobile_fire(order,u,aim,700.0,bullets)
-	check(is_equal_approx(u.shot_ready_at,cadence.clock+SoldierFire.interval(false)/cadence.item_attack_speed(u)),"original cooldown after first shot")
+	check(is_equal_approx(u.shot_ready_at,cadence.clock+SoldierFire.interval(false)),"original cooldown after first shot")
 	cadence.clock=u.shot_ready_at
 	cadence.advance_mobile_fire(order,u,aim,700.0,bullets)
 	check(u.mobile_warning!=null and cadence.individual.group_fire_offsets==1,"next windup has no additional offset")

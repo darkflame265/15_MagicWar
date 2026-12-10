@@ -58,11 +58,10 @@ func run() -> void:
 	battle._add_squad(0,role.SKELETON,Vector2(300,300),Vector2.ZERO,1,true)
 	var weak := battle.squads[-1].soldiers[0]
 	weak.army_rank = 2
-	battle.set_item_damage(2.0)
 	weak.support.power_until = battle.clock+2.0
 	var power := SkeletonInfantry.POWER+weak.army_rank*float(ArmyFormation.UPGRADE_STEP[ArmyFormation.WEAK])
 	var outgoing := roundf(BattleMelee.attack_power(battle,weak,power))
-	check(Data.describe(weak,battle).attack==Vector2(outgoing,outgoing),"rank item support actual power")
+	check(Data.describe(weak,battle).attack==Vector2(outgoing,outgoing),"rank support actual power")
 	var victim := CombatTarget.new()
 	victim.team = 1
 	victim.hp = 100.0
@@ -74,11 +73,10 @@ func run() -> void:
 	mage_unit.army_rank = 2
 	mage_unit.support.power_until = battle.clock+2.0
 	var fire_power := roundf(SoldierFire.power(mage_unit,true,battle.clock))
-	check(Data.describe(mage_unit,battle).attack==Vector2(fire_power,fire_power),"projectile buff/item/rank parity")
+	check(Data.describe(mage_unit,battle).attack==Vector2(fire_power,fire_power),"projectile buff/rank parity")
 	battle._add_squad(0,role.GIANT_SKELETON,Vector2.ZERO,Vector2.ZERO,1,true)
 	var giant := battle.squads[-1].soldiers[0]
-	battle.item_global_speed = 2.0
-	check(has_skill(Data.describe(giant,battle),"휩쓸기",Data.cooldown(giant.skeleton.attack_interval/2.0)),"attack speed affects sweep cadence")
+	check(has_skill(Data.describe(giant,battle),"휩쓸기",Data.cooldown(giant.skeleton.attack_interval)),"base sweep cadence")
 	for phase in [1,2]:
 		var boss := Mage.new(Vector2.ZERO,0.0)
 		boss.phase = phase

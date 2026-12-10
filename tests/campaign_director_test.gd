@@ -207,7 +207,6 @@ func test_combat_participation() -> void:
 
 func test_map(arena,location: int, directed:=true) -> void:
 	arena._development_maps._campaign_ai.select(4 if directed else 0)
-	arena._development_maps._loot_count.select(1)
 	arena._start_development_map(location)
 	arena.set_process(false)
 	arena.set_physics_process(false)
@@ -262,22 +261,8 @@ func run() -> void:
 		print("LEGACY_CONTROL checks=",checks," failures=",failures)
 		quit(int(failures>0))
 		return
-	# Actual item-death callback and reward UI must stay authoritative.
-	arena._development_maps._campaign_ai.select(4)
-	arena._development_maps._loot_count.select(2)
-	arena._start_development_map(LOC.LORD_GATE)
-	check(arena._loot_carriers.carriers.size()==1,"real forced loot carrier")
-	if not arena._loot_carriers.carriers.is_empty():
-		var unit: BattalionBattle.Soldier=arena._loot_carriers.carriers[0]
-		unit.take_damage(100000.0,arena.barriers.clock)
-		arena._physics_process(1.0/60.0)
-		check(arena._loot_reward_open and paused,"authoritative death opens loot")
-		if not arena._items.pending.is_empty():
-			arena._choose_artifact(arena._items.pending[0])
-		check(arena._items.owned.size()==1 and not paused,"item reward selected and resumes")
 	# Clear the real approach with ordinary death events and ensure the next
 	# map receives the recruited roster without changing the AI selection.
-	arena._development_maps._loot_count.select(1)
 	arena._start_development_map(LOC.LORD_GATE)
 	var gate_map=arena._active_map()
 	gate_map.begin_combat(arena.bodies[0])

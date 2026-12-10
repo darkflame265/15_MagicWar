@@ -480,6 +480,73 @@ func test_native_blink_mobile_and_sentry() -> void:
 	check(h.campaign_unit(1)[1].distance_to(Vector2(250,300))<20 and h.frame_info().player_hp==20,"blink cancels sentry aim and returns to post")
 	h.shutdown()
 
+func test_native_shield_chronological() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,800)
+	var ids := PackedInt64Array([1,2])
+	var points := PackedVector2Array([Vector2(600,300),Vector2(570,360)])
+	var faces := PackedVector2Array([Vector2.LEFT,Vector2.LEFT])
+	var meta := PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1])
+	var dt := 1.0/60.0
+	for mode in 3:
+		check(h.setup(ids,points,faces,meta,field,false,false,true,true),"chronological shield fixture "+str(mode))
+		h.campaign_player_init(Vector2(100,330),30,14)
+		tick_host(h,21)
+		var origins := PackedVector2Array([Vector2.INF,Vector2.INF])
+		var axes := PackedVector2Array([Vector2.ZERO,Vector2.ZERO])
+		for event in h.campaign_events():
+			if event[0]==5:
+				var index: int=event[1]-1
+				var target: Vector2=h.campaign_ranged_state(event[1])[4]
+				axes[index]=event[4].direction_to(target)
+				origins[index]=event[4]+axes[index]*710.0*dt
+		check(h.frame_info().bullets==2 and origins[0].is_finite() and origins[1].is_finite(),"two ordered hostile shots exist")
+		if not origins[0].is_finite() or not origins[1].is_finite():
+			h.shutdown()
+			continue
+		var center := origins[0]+axes[0]*105.0
+		if mode==1:
+			# Both contacts occur strictly after time zero. Place the circle so
+			# source 2 crosses before source 1, despite source 1 spawning first.
+			var d := origins[1]-origins[0]
+			var along := (105.0*105.0-101.0*101.0+d.length_squared())/(2.0*d.length())
+			var side := d.normalized().orthogonal()
+			if side.dot(axes[0])<0:
+				side=-side
+			center=origins[0]+d.normalized()*along+side*sqrt(maxf(0.0,105.0*105.0-along*along))
+		elif mode==2:
+			center=(origins[0]+origins[1])*0.5
+		var times := PackedFloat32Array()
+		for i in 2:
+			var t := 0.0 if origins[i].distance_to(center)<=99.5 else Geometry2D.segment_intersects_circle(origins[i],origins[i]+axes[i]*710.0*dt,center,99.5)
+			times.append(t)
+		check(times[0]>=0 and times[1]>=0 and (times[1]<times[0] if mode!=2 else times[0]==times[1]),"fixture proves contact order or exact-time tie "+str(mode))
+		var legacy := BulletField.new()
+		root.add_child(legacy)
+		var old_barriers := BarrierSystem.new()
+		old_barriers.mana[0]=1.5
+		var old_shield := PlayerShield.new()
+		old_shield.press(100.0)
+		for i in 2:
+			legacy.spawn(origins[i],axes[i]*710.0,1,1.0,1.0)
+		legacy.advance(dt,old_barriers,PackedVector2Array([center]),false,PackedVector4Array([Vector4.ZERO]),field,Rect2(),PackedFloat32Array([14]),old_shield,center)
+		h.campaign_player_init(center,30,14)
+		h.campaign_player_shield(96,1.5)
+		tick_host(h,1)
+		var absorbed := 0
+		for event in h.campaign_events():
+			if event[0]==15:
+				absorbed+=1
+				check(event[1]==(1 if mode==2 else 2),"earliest shield contact wins; stable spawn order breaks ties")
+				var matched := false
+				for i in range(0,legacy.impacts.size(),6):
+					if int(legacy.impacts[i+4])==CombatEffects.PLAYER_SHIELD:
+						matched=matched or Vector2(legacy.impacts[i],legacy.impacts[i+1]).distance_to(event[4])<0.1
+				check(matched,"native impact location agrees with original chronological resolution")
+		check(absorbed==1 and h.frame_info().shield_mana==0.0 and h.frame_info().bullets==legacy.count and old_barriers.mana[0]==0.0,"scarce mana absorbs exactly one and collapses")
+		legacy.free()
+		h.shutdown()
+
 func test_native_shield_interior() -> void:
 	var h := IndependentBattleHost.new()
 	var field := Rect2(0,0,1200,800)
@@ -623,44 +690,6 @@ func test_native_raise_footprints() -> void:
 	tick_host(h,1)
 	check(h.campaign_unit(1)[4]==10,"old footprint does not block new map")
 	h.shutdown()
-
-func test_native_resurrection_items() -> void:
-	var h := IndependentBattleHost.new()
-	var field := Rect2(0,0,1200,800)
-	var meta := PackedFloat64Array([0,ROLE.RANGED,0,0,1,100,14,100,1,1,1,ROLE.RANGED,1,0,0,10000,14,10000,1,1])
-	var points := PackedVector2Array([Vector2(300,300),Vector2(650,300)])
-	for boosted in [false,true]:
-		check(h.setup(PackedInt64Array([1,2]),points,PackedVector2Array([Vector2.RIGHT,Vector2.LEFT]),meta,field,false,false,true,true),"resurrection item fixture")
-		h.campaign_player_init(Vector2(100,100),100,14)
-		# Stop the enemy while the allied grave is being prepared.
-		h.campaign_lightning_field(points[1])
-		check(h.campaign_resurrection_items(1.25 if boosted else 1.0,boosted),"apply active resurrection modifiers")
-		h.queue_command(1,1,1000,Vector2.RIGHT)
-		tick_host(h,29)
-		check(h.campaign_raise(),"item resurrection requested")
-		tick_host(h,1)
-		var born: float=h.frame_info().clock
-		tick_host(h,20)
-		check(h.campaign_unit(1)[5]==boosted,"25 percent rise speed follows original 0.4 / 1.25 seconds")
-		tick_host(h,4)
-		check(h.campaign_unit(1)[5],"normal and boosted units finish rising")
-		var fast := false
-		var expired := false
-		for i in 440:
-			# Keep enemy stationary and harmless so the allied archer survives.
-			if i%45==0:
-				h.campaign_lightning_field(h.campaign_unit(2)[1])
-			tick_host(h,1)
-			for event in h.campaign_events():
-				if event[0]==5 and event[1]==1:
-					var now: float=h.frame_info().clock
-					var interval: float=h.campaign_ranged_state(1)[5]-now
-					var should_haste: bool = boosted and now<born+0.4/1.25+5.0
-					check(absf(interval-1.35/(1.3 if should_haste else 1.0))<0.001,"resurrection attack interval matches original")
-					fast=fast or should_haste
-					expired=expired or now>born+5.5
-		check(fast==boosted and expired,"temporary haste expires and normal fire resumes")
-		h.shutdown()
 
 func test_native_lightning_contacts() -> void:
 	var h := IndependentBattleHost.new()
@@ -1119,9 +1148,8 @@ func test_native_rear_safety() -> void:
 	check(not h.campaign_ranged_state(1)[1],"rear safety rejoin after pressure ends")
 	h.shutdown()
 
-func start_map(arena,loc: int,loot: int=1) -> void:
+func start_map(arena,loc: int) -> void:
 	arena._development_maps._campaign_ai.select(5)
-	arena._development_maps._loot_count.select(loot)
 	arena._start_development_map(loc)
 	arena.set_process(false)
 	arena.set_physics_process(false)
@@ -1177,9 +1205,9 @@ func run() -> void:
 	test_native_blink_mobile_and_sentry()
 	test_native_raise_queue_completion()
 	test_native_shield_interior()
+	test_native_shield_chronological()
 	test_native_raise_failed_and_edge()
 	test_native_raise_footprints()
-	test_native_resurrection_items()
 	test_native_lightning_contacts()
 	test_support_parity()
 	test_iron_will()
@@ -1205,10 +1233,13 @@ func run() -> void:
 	arena.set_process(false)
 	arena.set_physics_process(false)
 	arena.unlocks.saves_enabled=false
+	check(arena.upgrade_menu.TABS.size()==4,"only army, weapons, spells and player upgrade tabs remain")
+	for path in ["res://player/items/item_catalog.gd","res://player/items/item_inventory.gd","res://player/items/item_effects.gd","res://player/artifacts/artifact_inventory.gd","res://ui/artifacts/artifact_reward.tscn","res://battlefield/loot_carrier.gd","res://battlefield/artifact_drop.gd"]:
+		check(not FileAccess.file_exists(path),"retired item resource deleted: "+path)
 	for loc in [LOC.LORD_GATE,LOC.LORD_COURTYARD,LOC.LORD_HALL]:
 		start_map(arena,loc)
 	# Force a real native death through the same core that owns HP.
-	start_map(arena,LOC.LORD_GATE,2)
+	start_map(arena,LOC.LORD_GATE)
 	if not is_instance_valid(arena._engine6):
 		arena.free()
 		quit(1)
@@ -1264,22 +1295,18 @@ func run() -> void:
 		check(not arena.spells.lightning_fx._field_contacts.is_empty(),"native field contacts feed original lightning artwork")
 	var map=arena._active_map()
 	var old_balance: int=arena._souls.balance
-	check(arena._loot_carriers.carriers.size()==1,"forced loot carrier retained")
-	if not arena._loot_carriers.carriers.is_empty():
-		var carrier: BattalionBattle.Soldier=arena._loot_carriers.carriers[0]
-		var id: int=arena._engine6.ids_by_unit[carrier]
-		arena._engine6.host.queue_command(1,id,100000.0,Vector2.RIGHT)
-		arena._physics_process(1.0/60.0)
-		check(arena._loot_reward_open and paused,"native death opens original rare loot UI")
-		check(arena._souls.balance>old_balance,"native enemy death awards souls")
-		if not arena._items.pending.is_empty():
-			arena._choose_artifact(arena._items.pending[0])
-		check(arena._items.owned.size()==1 and not paused,"original item selection resumes native core")
-	# Exercise item acquisition bridge and E at the actual native/legacy boundary.
-	for item in [ItemCatalog.Id.COFFIN,ItemCatalog.Id.NECKLACE]:
-		if not arena._items.has(item):
-			arena._items.owned.append(item)
-	arena._apply_item_effects()
+	var defeated_enemy: BattalionBattle.Soldier
+	for unit: BattalionBattle.Soldier in arena._engine6.records:
+		if unit.team==1 and unit.hp>0.0:
+			defeated_enemy=unit
+			arena._engine6.host.queue_command(1,arena._engine6.ids_by_unit[unit],100000.0,Vector2.RIGHT)
+			break
+	arena._physics_process(1.0/60.0)
+	check(defeated_enemy!=null and arena._souls.balance>old_balance,"native enemy death still awards souls")
+	check(not paused and is_instance_valid(arena._engine6),"enemy death does not pause for deleted loot")
+	check(arena.player_target.max_hp==CombatTarget.PLAYER_STARTING_HP,"player max HP has no item multiplier")
+	check(arena.barriers.mana[0]<=BarrierSystem.MAX_MANA,"mana has no item multiplier")
+	# E at the actual native/legacy boundary without item modifiers.
 	var rising: BattalionBattle.Soldier
 	for unit: BattalionBattle.Soldier in arena._engine6.records:
 		if unit.team==0 and unit.undead and unit.hp>0.0:
@@ -1288,11 +1315,11 @@ func run() -> void:
 			break
 	for i in 29:
 		arena._physics_process(1.0/60.0)
-	check(rising!=null and rising.hp==0.0,"actual allied grave for boosted E")
+	check(rising!=null and rising.hp==0.0,"actual allied grave for E")
 	arena._engine6_raise()
 	arena._physics_process(1.0/60.0)
-	check(rising!=null and rising.hp>0.0 and not rising.active,"actual E starts a boosted rise")
-	check(absf(rising.rise_until-arena.battle.clock-0.32)<0.001 and absf(rising.item_haste_until-rising.rise_until-5.0)<0.001,"actual item effects and dormant rise timer stay aligned")
+	check(rising!=null and rising.hp>0.0 and not rising.active,"actual E starts a normal rise")
+	check(absf(rising.rise_until-arena.battle.clock-0.4)<0.001,"normal rise timer stays aligned without items")
 	# Native death marks inactive; the legacy handoff must preserve a deployed grave.
 	var fallen: BattalionBattle.Soldier
 	for unit: BattalionBattle.Soldier in arena._engine6.records:
