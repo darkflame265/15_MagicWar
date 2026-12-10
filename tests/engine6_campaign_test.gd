@@ -443,6 +443,41 @@ func test_independent_mobile_fire() -> void:
 	check(h.frame_info().volley_cycles==0 and h.frame_info().volley_shots==0,"no campaign group scheduler activity")
 	h.shutdown()
 
+func test_mixed_pursuit_matches_campaign() -> void:
+	var battle := BattalionBattle.new()
+	var field := Rect2(0, 0, 2400, 1000)
+	battle.setup_gate_room(field, BarrierSystem.new(), BattleSpells.new())
+	var ids := PackedInt64Array()
+	var points := PackedVector2Array()
+	var faces := PackedVector2Array()
+	var meta := PackedFloat64Array()
+	for role in [ROLE.SHIELD, ROLE.RANGED, ROLE.MAGE, ROLE.CLERIC, ROLE.CLERIC]:
+		var count: int = [14, 18, 4, 2][role]
+		battle._add_squad(1, role, Vector2(300, 180 + role * 170), Vector2.ZERO, count)
+		for unit in battle.squads[-1].soldiers:
+			ids.append(ids.size() + 1)
+			points.append(unit.position)
+			faces.append(Vector2.RIGHT)
+			meta.append_array(PackedFloat64Array([1, role, unit.squad_index, unit.formation_index, 0, 100, 14, 100, 1, 1]))
+	battle.pursuit.sync_individual(battle)
+	var h := IndependentBattleHost.new()
+	check(h.setup(ids, points, faces, meta, field, false, false, true, true), "mixed pursuit setup")
+	h.campaign_player_init(Vector2(1500, 500), 100, 14)
+	h.campaign_set_pursuit(true)
+	tick_host(h, 1)
+	var matched := true
+	var slot := 0
+	for squad in battle.squads:
+		for unit in squad.soldiers:
+			slot += 1
+			var state := h.campaign_ranged_state(slot)
+			matched = matched and not state.is_empty() and state[0] == unit.pursuit_assigned
+	check(matched and not battle.pursuit.members.is_empty(), "mixed pursuit matches default campaign membership")
+	h.campaign_set_pursuit(false)
+	tick_host(h, 6)
+	check(h.frame_info().pursuing == 0, "mixed pursuit clears all roles")
+	h.shutdown()
+
 func test_native_pursuit_assignment() -> void:
 	var h:=IndependentBattleHost.new()
 	var ids:=PackedInt64Array()
@@ -566,6 +601,7 @@ func run() -> void:
 	test_native_giant_sweep()
 	test_native_melee_cutoff()
 	test_independent_mobile_fire()
+	test_mixed_pursuit_matches_campaign()
 	test_native_pursuit_assignment()
 	test_native_mage_pursuit()
 	test_native_rear_safety()

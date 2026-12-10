@@ -1106,10 +1106,15 @@ public:
    if(!detours.empty()){mv(detours[i].point);mf(detours[i].retry_at);mf(detours[i].expires_at);}
    if(tactical_motion){mv(firing_posts[i].point);mf(firing_posts[i].retry_at);mix(firing_posts[i].valid);}
    s.units.push_back({u.id[i],u.team[i],u.role[i],u.squad[i],u.formation[i],bool(u.undead[i]),bool(u.active[i]),u.previous[i],u.position[i],u.velocity[i],u.facing[i],u.aim[i],u.hit_direction[i],u.hp[i],u.max_hp[i],u.swing[i],u.strike[i],u.fire[i],u.ready[i],u.flash[i],u.heal[i],u.ward[i],u.hit[i],bool(u.guarded[i]),u.radius[i]});
+   if(campaign&&u.role[i]<=Cleric){
+    auto& pose=s.units.back();pose.pursuing=ranged_actions[i].pursuit&&alive(i);
+    s.pursuing+=pose.pursuing;
+    mix(ranged_actions[i].pursuit);
+   }
    if(campaign&&(u.role[i]==Archer||u.role[i]==Mage)){
-    const auto& a=ranged_actions[i];auto& pose=s.units.back();pose.pursuing=a.pursuit&&alive(i);
-    pose.retreating=a.escaping;pose.volley_group=a.volley?ranged_group[i]:-1;s.pursuing+=pose.pursuing;
-    mf(a.review);mf(a.refresh);mf(a.safe_after);mv(a.retreat);mv(a.hazard);mix(a.escaping);mix(a.pursuit);mix(a.volley);mix(a.locked);
+    const auto& a=ranged_actions[i];auto& pose=s.units.back();
+    pose.retreating=a.escaping;pose.volley_group=a.volley?ranged_group[i]:-1;
+    mf(a.review);mf(a.refresh);mf(a.safe_after);mv(a.retreat);mv(a.hazard);mix(a.escaping);mix(a.volley);mix(a.locked);
    }
    if(campaign&&melee_role(i)){
     const auto& a=melee_actions[i];auto& pose=s.units.back();
@@ -1342,14 +1347,18 @@ inline void Core::execute_melee(int i,int j){
 }
 inline void Core::plan_guards(){
  std::array<int,2> front{};
- for(int i=0;i<int(u.size());++i)if(alive(i)&&u.role[i]==Shield)++front[u.team[i]];
+ for(int i=0;i<int(u.size());++i)if(alive(i)&&u.role[i]==Shield&&!ranged_actions[i].pursuit)++front[u.team[i]];
  for(int i=0;i<int(u.size());++i)if(alive(i)&&u.role[i]==Shield){
-  int j=orders[i].target;bool target=alive(j),player=!target&&u.team[i]==1&&player_hp>0;
+  int j=ranged_actions[i].pursuit?-1:orders[i].target;bool target=alive(j),player=!target&&u.team[i]==1&&player_hp>0;
   Vec origin=u.position[i];shield_goals[i]=origin;
   if(!target&&!player)continue;
   Vec off=(target?u.position[j]:player_position)-origin;float gap=off.length();Vec forward=off.normalized();
   if(forward.length_squared()==0)continue;
   u.facing[i]=forward;
+  if(ranged_actions[i].pursuit){
+   shield_goals[i]=origin+forward*std::clamp(gap-200.f,-100.f,105.f);
+   continue;
+  }
   int protected_unit=-1,neighbor=-1;float nearest=230.f*230.f,neighbor_gap=135.f*135.f;
   nearby(origin,origin,230.f,[&](int k){
    if(k==i||!alive(k)||u.team[k]!=u.team[i])return;
@@ -1372,11 +1381,12 @@ inline void Core::plan_guards(){
 }
 inline void Core::execute_guard(int i){
  const auto& o=orders[i];Vec goal=shield_goals[i];
- int j=o.target;
+ const bool pursuing=ranged_actions[i].pursuit;
+ int j=pursuing?-1:o.target;
  if(alive(j))u.facing[i]=(u.position[j]-u.position[i]).normalized();
  else if(u.team[i]==1&&player_hp>0)u.facing[i]=(player_position-u.position[i]).normalized();
  if(o.route&&line_blocked(u.position[i],goal,u.radius[i]))goal=o.waypoint;
- move(i,goal,145);
+ move(i,goal,pursuing?238.f:145.f);
 }
 inline void Core::update_wards(){
  for(int k=0;k<int(ward_walls.size());++k){
@@ -1481,19 +1491,23 @@ inline void Core::sync_pursuit(){
  if(!pursuit_enabled||player_hp<=0){
   if(pursuit_last_total==0)return;
   pursuit_last_total=0;
-  for(int i:ranged_units)if(ranged_actions[i].pursuit){ranged_actions[i].pursuit=false;ranged_actions[i].volley=false;u.fire[i]=-INF;}
+  for(int i:teams[1])if(ranged_actions[i].pursuit){ranged_actions[i].pursuit=false;ranged_actions[i].volley=false;u.fire[i]=-INF;}
   return;
  }
  int total=0;for(int i:teams[1])if(alive(i))++total;
  if(total==pursuit_last_total)return;
  pursuit_last_total=total;
- std::array<std::vector<int>,2> available;
- for(int i:ranged_units)if(u.team[i]==1&&alive(i))available[u.role[i]==Mage?1:0].push_back(i);
+ std::array<std::vector<int>,4> available;
+ for(int i:teams[1])if(u.role[i]>=Shield&&u.role[i]<=Cleric){
+  if(alive(i))available[u.role[i]].push_back(i);
+  else ranged_actions[i].pursuit=false;
+ }
  constexpr int pattern[]={0,1,1,2,1,0,1,3,1,0,1,2,1,0,1,1,0,1,0,1,1,0,1,1,0,1,1,0,1,1};
  int wanted[4]={};
  if(pursuit_enabled&&player_hp>0)for(int n=0;n<total/2;++n)++wanted[pattern[n%30]];
- for(int r=0;r<2;++r){
-  auto& pool=available[r];int quota=std::min(wanted[r+1],std::max(0,int(pool.size())-(r?2:12)));
+ constexpr int reserve[]={10,12,2,2};
+ for(int r=Shield;r<=Cleric;++r){
+  auto& pool=available[r];int quota=std::min(wanted[r],std::max(0,int(pool.size())-reserve[r]));
   // Keep surviving assigned members, then fill evenly across the remaining roster.
   std::vector<int> candidates;
   auto set=[&](int i,bool on){auto& a=ranged_actions[i];if(a.pursuit!=on){a.pursuit=on;a.volley=false;u.fire[i]=-INF;}};
