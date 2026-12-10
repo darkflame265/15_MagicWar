@@ -592,8 +592,31 @@ func ready_to_leave() -> bool:
 	return raised and area.battle.clock >= cleared_at + SkeletonInfantry.RISE_TIME
 
 var _combat_work_stopped := false
+var _navigation_warm_initialized := false
+var _navigation_warm_requests: Array[Array] = []
+
+# Route node construction is static and keyed by clearance/field. Warm
+# at most one graph per preparation tick, never delay the player's combat
+# entry. The existing wall/footprint invalidation still owns correctness.
+func warm_civilian_navigation() -> void:
+	var cover := area.battle.cover
+	if area.combat_started or civilians.is_empty() or not cover.use_shared_navigation:
+		return
+	if not _navigation_warm_initialized:
+		_navigation_warm_initialized=true
+		for person in civilians:
+			var clearance: float=person.body.movement_clearance
+			for field in [safe_field,area.battle.field.grow(-maxf(24.0,clearance))]:
+				var key: Array=[clearance,field]
+				if not _navigation_warm_requests.has(key):
+					_navigation_warm_requests.append(key)
+	if not _navigation_warm_requests.is_empty():
+		var key: Array=_navigation_warm_requests.pop_front()
+		cover._route_graph(key[0],key[1])
+
 func advance_preparation(delta: float, player: Vector2) -> void:
 	_combat_work_stopped = false
+	warm_civilian_navigation()
 	var battle := area.battle
 	_follow_party(_living_allies(), player, delta)
 	for person in civilians:
@@ -1125,6 +1148,13 @@ static func _make_contact_shadow() -> GradientTexture2D:
 	texture.fill_from = Vector2(0.5, 0.5)
 	texture.fill_to = Vector2(1.0, 0.5)
 	return texture
+
+# Only single immutable texture draws are eligible for canvas modulation.
+# Smoke, well, firewood, hearth and anvil keep their live commands.
+func prop_is_static(item: Array) -> bool:
+	if item[3]:
+		return item[1]!=2
+	return item[1] not in [0,2,FIREWOOD_INDEX,COOK_HEARTH_INDEX]
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var foot: Vector2 = item[0]

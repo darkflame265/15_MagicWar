@@ -161,6 +161,10 @@ func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
 		return OCCLUSION.target_alpha(actors, item[0].y, prop_rect(item), structure_pixels, _structure_region(index))
 	return super.desired_prop_alpha(item, actors)
 
+func prop_is_static(item: Array) -> bool:
+	var index: int=item[1]
+	return ENTRANCE_REPLACEMENTS.has(index) or index==STABLE_INDEX or index==ROADSIDE_STALL_INDEX or index>=STRUCTURE_BASE or super.prop_is_static(item)
+
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var index: int = item[1]
 	if ENTRANCE_REPLACEMENTS.has(index):

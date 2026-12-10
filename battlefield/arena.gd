@@ -244,6 +244,11 @@ func _ready() -> void:
 	_retained_ground.hide()
 	add_child(_retained_ground)
 	_retained_ground.draw.connect(_draw_retained_ground)
+	_village_depth.name="VillageDepth"
+	_village_depth.arena=self
+	_village_depth.show_behind_parent=true
+	_village_depth.hide()
+	add_child(_village_depth)
 	_troop_rings.prepare()
 	combat_fx.prepare_batched_sparks()
 	ResurrectionFx.prepare_batches()
@@ -1840,6 +1845,9 @@ func _pause_combat() -> void:
 	_clear_inspection_input()
 	CombatEffects.pause_clock()
 	get_tree().paused = true
+	# Inline presentation preserves the original paused fraction (1.0)
+	# and redraws correctly on viewport/menu changes without _process.
+	_sync_village_depth(0.0)
 	queue_redraw()
 	_refresh_lord_visual()
 	hud.queue_redraw()
@@ -2177,6 +2185,7 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
 func _invalidate_stage_render_cache() -> void:
+	_village_depth.clear_stage()
 	_retained_ground_map = null
 	_retained_ground.hide()
 	_retained_ground.queue_redraw()
@@ -2592,6 +2601,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_engine2_layer):
 		var frame_fraction := _render_fraction()
 		_engine2_layer.prepare(frame_fraction,old_player.lerp(bodies[0],frame_fraction))
+	_sync_village_depth(delta)
 	queue_redraw()
 	var lord_started:=_combat_profile.stamp()
 	_refresh_lord_visual(delta)
@@ -3212,6 +3222,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		battle.player_target=player_target
 		player_target.position=bodies[0]
 		player_target.hp=player_hp
+		battle.cover.route_profile=_combat_profile if _combat_profile.enabled else null
 		battle.cover.begin_shot_queries(battle.clock)
 		battle._rebuild_grid()
 		_combat_profile.record("engine6_specialist_prepare",specialist_started)
@@ -3996,6 +4007,25 @@ func _stress_volley() -> void:
 		bullets.spawn(center + offset, Vector2(-1200, 0), 1, 1.0, 1.0)
 	boss_fire_at = barriers.clock + 1.25
 
+var _village_depth = preload("res://ui/combat/village_depth_layer.gd").new()
+var _perf_force_inline_village := false
+func _sync_village_depth(delta: float) -> void:
+	var eligible: bool=not get_tree().paused and not _perf_force_inline_village and _village_active and village!=null and _engine6_civilian_map() and is_instance_valid(_engine6) and village.area.combat_started and not is_instance_valid(_engine2_layer)
+	if not eligible:
+		if _village_depth.village!=null:
+			_village_depth.clear_stage()
+		return
+	if _village_depth.village!=village:
+		_village_depth.setup(village)
+	var f:=_render_fraction()
+	var player:=old_player.lerp(bodies[0],f)
+	var points:=PackedVector2Array([player])
+	for unit: BattalionBattle.Soldier in _engine6.records:
+		if unit.hp>0.0 and unit.active:
+			points.append(unit.previous.lerp(unit.position,f))
+	# Original fades use get_process_delta_time; keep identical semantics.
+	_village_depth.prepare(f,player,_view_bounds().grow(30.0),get_process_delta_time(),points)
+
 var _retained_ground := Node2D.new()
 var _retained_ground_map: VillageA
 var _perf_force_full_ground := false
@@ -4407,7 +4437,8 @@ func _draw() -> void:
 	if _troop_bodies.use_retained_instances:
 		_troop_bodies.set_interpolation_fraction(fraction)
 	var player: Vector2 = _engine2_layer.player if split_draw else old_player.lerp(bodies[0], fraction)
-	if not split_draw:
+	var retained_village: bool=_village_depth.visible and _village_depth.village==village
+	if not split_draw and not retained_village:
 		_draw_world_background(self,player)
 	var boss := old_boss.lerp(bodies[1], fraction)
 	if tactics != null:
@@ -4416,7 +4447,7 @@ func _draw() -> void:
 		_draw_encounter()
 	elif battle != null:
 		var soldier := _inspected_target as BattalionBattle.Soldier
-		if not split_draw:
+		if not split_draw and not retained_village:
 			_draw_battle_underlay(self,fraction)
 			if forest_start:
 				_draw_forest_actors(fraction, player)
@@ -5215,22 +5246,24 @@ func _draw_boss_attack() -> void:
 			for angle in [-0.114, 0.114]:
 				draw_line(field_boss.position, field_boss.position + field_boss.aim.rotated(angle) * 1050.0, Color(color, 0.65), 2.0, true)
 
-func _draw_player(center: Vector2) -> void:
-	draw_arc(center, PLAYER_RING_RADIUS, 0, TAU, 48, Color("#13261b"), 5.5, true)
-	draw_arc(center, PLAYER_RING_RADIUS, 0, TAU, 48, PLAYER_RING, 2.8, true)
+func _draw_player(center: Vector2, canvas: CanvasItem=null) -> void:
+	if canvas==null:
+		canvas=self
+	canvas.draw_arc(center, PLAYER_RING_RADIUS, 0, TAU, 48, Color("#13261b"), 5.5, true)
+	canvas.draw_arc(center, PLAYER_RING_RADIUS, 0, TAU, 48, PLAYER_RING, 2.8, true)
 	var hit_fade := clampf(1.0 - (CombatEffects.now() - combat_fx.player_hit_at) / 0.25, 0.0, 1.0)
 	var direction := combat_fx.player_hit_direction
 	var attack_pose := not shop_open and not upgrade_menu.visible and not pause_menu.visible and _playing() and _attack_requested()
 	var blink_alpha := 1.0
 	if _player_hit_immune():
 		blink_alpha = 0.35 if int((_player_hit_immune_until-barriers.clock)/0.06)%2==0 else 1.0
-	player_pose.draw(self, center, barriers.clock, hit_fade, direction, attack_pose,blink_alpha)
+	player_pose.draw(canvas, center, barriers.clock, hit_fade, direction, attack_pose,blink_alpha)
 	if spells != null:
-		spells.resurrection_fx.draw_notice(self, _font, center, barriers.clock)
+		spells.resurrection_fx.draw_notice(canvas, _font, center, barriers.clock)
 	if hit_fade > 0.0:
 		var tip := center + direction * 35.0
 		var side := direction.orthogonal() * 7.0
-		draw_polyline(PackedVector2Array([tip - direction * 7.0 - side, tip, tip - direction * 7.0 + side]), Color(ENEMY_COLOR, hit_fade), 3.0, true)
+		canvas.draw_polyline(PackedVector2Array([tip - direction * 7.0 - side, tip, tip - direction * 7.0 + side]), Color(ENEMY_COLOR, hit_fade), 3.0, true)
 
 # Mask only the unused viewport margins of the fixed lord arena.
 # World simulation and projectile spawn distances remain resolution independent.

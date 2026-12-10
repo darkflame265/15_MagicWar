@@ -104,6 +104,7 @@ const SHARED_CORRIDOR_LIMIT := 128
 var _footprint_points := BattleBoundsGrid.new()
 var _footprint_sweeps := BattleBoundsGrid.new()
 var _footprint_order := PackedInt32Array()
+var route_profile: RefCounted
 var shared_corridor_hits := 0
 var use_shot_cache := false
 var use_native_screened := false
@@ -616,6 +617,12 @@ func begin_route(from: Vector2, destinations: PackedVector2Array, clearance: flo
 	return query
 
 func _initialize_route(query: RouteQuery) -> void:
+	var started: int=route_profile.stamp() if route_profile!=null else 0
+	_initialize_route_impl(query)
+	if started!=0:
+		route_profile.record("specialist_route_initialize",started)
+
+func _initialize_route_impl(query: RouteQuery) -> void:
 	query.nodes = PackedVector2Array([query.origin])
 	for point in query.destinations:
 		if _valid_route_point(point, query.area, query.clearance, query.avoid):
@@ -660,6 +667,13 @@ func _initialize_route(query: RouteQuery) -> void:
 	query.costs[0] = 0.0
 
 func advance_route(query: RouteQuery, deadline_usec := -1) -> bool:
+	var started: int=route_profile.stamp() if route_profile!=null else 0
+	var result:=_advance_route_impl(query,deadline_usec)
+	if started!=0:
+		route_profile.record("specialist_route_advance",started)
+	return result
+
+func _advance_route_impl(query: RouteQuery, deadline_usec: int) -> bool:
 	if query.done:
 		return true
 	if deadline_usec >= 0 and query.graph != _route_graph(query.clearance, query.area):
@@ -728,6 +742,7 @@ func _route_graph(clearance: float, area: Rect2) -> RouteGraph:
 	var key := [clearance, area]
 	if _route_graphs.has(key):
 		return _route_graphs[key]
+	var started: int=route_profile.stamp() if route_profile!=null else 0
 	var graph := RouteGraph.new()
 	graph.terrain_edges = wall_points
 	graph.has_terrain_snapshot = true
@@ -754,6 +769,8 @@ func _route_graph(clearance: float, area: Rect2) -> RouteGraph:
 				graph.points.append(point)
 	graph.links.resize(graph.points.size() * graph.points.size())
 	_route_graphs[key] = graph
+	if started!=0:
+		route_profile.record("specialist_route_graph_build",started)
 	return graph
 
 # Knight approach candidates use a wider offset than ordinary movement routes.

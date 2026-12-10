@@ -175,6 +175,9 @@ class Core {
  static constexpr float crowd_cell=64.f;
  int crowd_columns=0,crowd_rows=0;
  std::vector<int> crowd_heads,crowd_next;
+ struct DirectorEnemyCandidate {int index;Vec position;};
+ std::vector<int> director_enemy_start,director_enemy_count;
+ std::vector<DirectorEnemyCandidate> director_enemy_candidates;
  std::vector<int> crowd_shield_heads,crowd_shield_next;
  std::vector<Vec> crowd_positions;
  struct FiringPost { Vec point{};float retry_at=0.f;bool valid=false; };
@@ -836,6 +839,13 @@ class Core {
     if(!claimed[k])claimed[k]=i+1;else clear_support(i);
    }
   }
+  const bool reuse_enemy=campaign&&u.size()>=256&&crowd_heads.size()<=65536;
+  if(reuse_enemy){
+   director_enemy_start.assign(crowd_heads.size()*2,-1);
+   director_enemy_count.resize(crowd_heads.size()*2);
+   director_enemy_candidates.clear();
+   director_enemy_candidates.reserve(std::min(u.size()*9,crowd_heads.size()*108));
+  }
   auto select_near=[&](int actor,int representative,bool support,bool grave){
    if(representative<0)return -1;
    if(!campaign)return representative;
@@ -860,9 +870,29 @@ class Core {
    // are represented by the precomputed dead field, not an all-body scan.
    if(!grave){
     const Vec p=u.position[representative];int cx=crowd_x(p.x),cy=crowd_y(p.y);
-    for(int y=std::max(0,cy-1);y<=std::min(crowd_rows-1,cy+1);++y)
-     for(int x=std::max(0,cx-1);x<=std::min(crowd_columns-1,cx+1);++x)
-      for(int k=crowd_heads[y*crowd_columns+x],limit=0;k>=0&&limit<12;k=crowd_next[k],++limit)visit(k);
+    auto enumerate=[&](auto&& consume){
+     for(int y=std::max(0,cy-1);y<=std::min(crowd_rows-1,cy+1);++y)
+      for(int x=std::max(0,cx-1);x<=std::min(crowd_columns-1,cx+1);++x)
+       for(int k=crowd_heads[y*crowd_columns+x],limit=0;k>=0&&limit<12;k=crowd_next[k],++limit)consume(k);
+    };
+    if(reuse_enemy&&!support){
+     const int team=u.team[actor],key=(cy*crowd_columns+cx)*2+team;
+     int& begin=director_enemy_start[key];
+     if(begin<0){
+      begin=int(director_enemy_candidates.size());
+      // The first twelve grid members are counted before filtering, as in
+      // the original scan. No HP or position changes during plan_director.
+      enumerate([&](int k){if(alive(k)&&u.team[k]!=team)director_enemy_candidates.push_back({k,u.position[k]});});
+      director_enemy_count[key]=int(director_enemy_candidates.size())-begin;
+     }
+     const Vec origin=u.position[actor];
+     const int end=begin+director_enemy_count[key];
+     for(int n=begin;n<end;++n){
+      const auto& entry=director_enemy_candidates[n];
+      const float score=(entry.position-origin).length();
+      if(score<cost){cost=score;best=entry.index;}
+     }
+    }else enumerate(visit);
    }
    return best;
   };
