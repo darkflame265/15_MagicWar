@@ -239,6 +239,11 @@ var _campaign_unlocks: BattleUnlocks
 @onready var _forest_roots: Array[Sprite2D] = [$ForestScenery/RoadsideFern, $ForestScenery/NorthFern, $ForestScenery/EastFern]
 
 func _ready() -> void:
+	_retained_ground.name = "RetainedGround"
+	_retained_ground.show_behind_parent = true
+	_retained_ground.hide()
+	add_child(_retained_ground)
+	_retained_ground.draw.connect(_draw_retained_ground)
 	_troop_rings.prepare()
 	combat_fx.prepare_batched_sparks()
 	ResurrectionFx.prepare_batches()
@@ -2172,6 +2177,9 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
 func _invalidate_stage_render_cache() -> void:
+	_retained_ground_map = null
+	_retained_ground.hide()
+	_retained_ground.queue_redraw()
 	_hud_last_map=null
 	_campaign_snapshot_battle=null
 	_campaign_snapshot_units.clear()
@@ -2535,6 +2543,7 @@ var _perf_native_body_batch_override:=-1
 
 func _process(delta: float) -> void:
 	var profile_started := _combat_profile.stamp()
+	_sync_retained_ground()
 	var active_stage := _entry_map()
 	if active_stage != null:
 		active_stage.background_obstacles.advance(bodies[0], delta)
@@ -3199,11 +3208,14 @@ func _advance_engine6_campaign(delta: float) -> void:
 		return
 	var ai_started:=_combat_profile.stamp()
 	if specialist:
+		var specialist_started := _combat_profile.stamp()
 		battle.player_target=player_target
 		player_target.position=bodies[0]
 		player_target.hp=player_hp
 		battle.cover.begin_shot_queries(battle.clock)
 		battle._rebuild_grid()
+		_combat_profile.record("engine6_specialist_prepare",specialist_started)
+		var decision_started := _combat_profile.stamp()
 		battle.native_civilian_hit=_engine6.civilian_hit
 		if forest_start:
 			forest.advance(battle,bodies[0],delta)
@@ -3211,16 +3223,22 @@ func _advance_engine6_campaign(delta: float) -> void:
 		else:
 			village.advance(bodies[0],delta)
 		battle.native_civilian_hit=Callable()
+		battle.cover.end_shot_queries()
+		_combat_profile.record("engine6_specialist_decision",decision_started)
+		var submit_started := _combat_profile.stamp()
 		if not _engine6.submit_civilians():
 			push_error("Engine 6 civilian intent rejected")
 			set_physics_process(false)
 			return
+		_combat_profile.record("engine6_specialist_submit",submit_started)
+	var native_started := _combat_profile.stamp()
 	if not _engine6.advance(bodies[0],_player_projectile_radius(),_campaign_profile and _campaign_durable_roster,dash.protected_time):
 		push_error("Engine 6 failed to advance; refusing to run a second combat engine.")
 		set_physics_process(false)
 		if _campaign_profile:
 			get_tree().quit(3)
 		return
+	_combat_profile.record("engine6_native_step",native_started)
 	battle.clock=_engine6.current_clock
 	battle.counts=_engine6.counts
 	player_hp=_engine6.player_hp
@@ -3339,10 +3357,13 @@ func _advance_engine6_campaign(delta: float) -> void:
 	if shield_feedback:
 		counter_feedback.personal_shield()
 
-	if specialist and not _engine6.mirror_specialist(battle):
-		push_error("Engine 6 specialist mirror rejected")
-		set_physics_process(false)
-		return
+	if specialist:
+		var mirror_started := _combat_profile.stamp()
+		if not _engine6.mirror_specialist(battle):
+			push_error("Engine 6 specialist mirror rejected")
+			set_physics_process(false)
+			return
+		_combat_profile.record("engine6_specialist_mirror",mirror_started)
 	_combat_profile.record("battle_ai_total",ai_started)
 	if gate!=null:
 		gate.advance(bodies[0],delta)
@@ -3975,12 +3996,36 @@ func _stress_volley() -> void:
 		bullets.spawn(center + offset, Vector2(-1200, 0), 1, 1.0, 1.0)
 	boss_fire_at = barriers.clock + 1.25
 
+var _retained_ground := Node2D.new()
+var _retained_ground_map: VillageA
+var _perf_force_full_ground := false
+var _retained_ground_draws := 0
+
+func _sync_retained_ground() -> void:
+	var owner: VillageA = null
+	if _village_active and village!=null and village.has_static_ground_prefix() and not _perf_force_full_ground and not is_instance_valid(_engine2_layer):
+		owner = village
+	if owner == _retained_ground_map:
+		return
+	_retained_ground_map = owner
+	_retained_ground.visible = owner!=null
+	_retained_ground.queue_redraw()
+
+func _draw_retained_ground() -> void:
+	if _retained_ground_map!=null:
+		_retained_ground_map.draw_ground_base(_retained_ground)
+		_retained_ground_draws+=1
+
 func _draw_field(canvas: CanvasItem = null) -> void:
 	if canvas == null:
 		canvas = self
 	if _village_active:
-		village.draw_ground(canvas)
-
+		var ground_started := _combat_profile.stamp()
+		if canvas==self and village==_retained_ground_map and _retained_ground.visible:
+			village.draw_ground_details(canvas)
+		else:
+			village.draw_ground(canvas)
+		_combat_profile.record("village_ground_cpu",ground_started)
 		return
 	if forest_start:
 		forest.draw_arrival(canvas, barriers.clock)

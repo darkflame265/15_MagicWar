@@ -132,6 +132,10 @@ func ready_to_leave() -> bool:
 func advance(_player: Vector2, _delta: float) -> float:
 	return 0.0
 
+# Tint and awakening floor depend on the live phase and camera.
+func has_static_ground_prefix() -> bool:
+	return false
+
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(canvas.get_global_transform_with_canvas().affine_inverse() * canvas.get_viewport_rect(), Color("#15141a"))
 	var strength := 0.0

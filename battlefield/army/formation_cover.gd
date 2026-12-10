@@ -717,8 +717,10 @@ func advance_route(query: RouteQuery, deadline_usec := -1) -> bool:
 func _route_graph(clearance: float, area: Rect2) -> RouteGraph:
 	# Standalone walls can be updated directly; footprints change through add_footprint.
 	var wall_points := PackedVector2Array()
-	for wall in ruins:
-		if not _solid_edges.has(wall):
+	var scoped := _navigation_scope and _navigation_wall_count == ruins.size()
+	var walls := _navigation_walls if scoped else ruins
+	for wall in walls:
+		if scoped or not _solid_edges.has(wall):
 			wall_points.append_array(wall.points)
 	if wall_points != _graph_wall_points:
 		_route_graphs.clear()

@@ -174,9 +174,11 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	else:
 		super.draw_prop(canvas, item, opacity)
 
-func draw_ground(canvas: CanvasItem) -> void:
+func draw_ground_base(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000),Color("#252b27"))
 	canvas.draw_texture_rect(ENTRANCE_GROUND,map_field,false)
+
+func draw_ground_details(canvas: CanvasItem) -> void:
 	draw_work_ground(canvas)
 	for shadow in contact_shadows:
 		canvas.draw_texture_rect(_contact_shadow,shadow,false,Color("#242522",0.78))

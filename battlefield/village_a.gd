@@ -591,7 +591,9 @@ func can_raise() -> bool:
 func ready_to_leave() -> bool:
 	return raised and area.battle.clock >= cleared_at + SkeletonInfantry.RISE_TIME
 
+var _combat_work_stopped := false
 func advance_preparation(delta: float, player: Vector2) -> void:
+	_combat_work_stopped = false
 	var battle := area.battle
 	_follow_party(_living_allies(), player, delta)
 	for person in civilians:
@@ -609,6 +611,7 @@ func advance_preparation(delta: float, player: Vector2) -> void:
 		routine.advance(battle.clock,not area.combat_started)
 
 func end_preparation() -> void:
+	_combat_work_stopped = true
 	stop_workstations()
 	for routine in daily_life:
 		routine.stop(area.battle.clock)
@@ -675,10 +678,8 @@ func _living_allies() -> Array[BattalionBattle.Soldier]:
 func advance(player: Vector2, delta: float) -> float:
 	var battle := area.battle
 	var allies := _living_allies()
-	if area.combat_started:
-		stop_workstations()
-		for routine in daily_life:
-			routine.stop(battle.clock)
+	if area.combat_started and not _combat_work_stopped:
+		end_preparation()
 	if raised or not alerted:
 		if not battle.native_civilian_hit.is_valid():
 			_follow_party(allies, player, delta)
@@ -986,6 +987,9 @@ func _move_person(person: Civilian, goal: Vector2, speed: float, delta: float) -
 		if other == person or other.body.hp <= 0.0:
 			continue
 		var offset := unit.position - other.body.position
+		var squared := offset.length_squared()
+		if squared > (SPACING + 0.01) * (SPACING + 0.01):
+			continue
 		var gap := offset.length()
 		if gap < SPACING and gap > 0.01:
 			separation += offset / gap * (SPACING - gap) * 3.0
@@ -1006,6 +1010,8 @@ func _separate_civilians(delta: float) -> void:
 			if b.body.hp <= 0.0 or b.state == State.WORK:
 				continue
 			var offset := a.body.position - b.body.position
+			if offset.length_squared() > (SPACING + 0.01) * (SPACING + 0.01):
+				continue
 			var gap := offset.length()
 			if gap >= SPACING:
 				continue
@@ -1061,7 +1067,16 @@ func draw_work_ground(canvas: CanvasItem) -> void:
 		if station.dropped_at.is_finite():
 			canvas.draw_texture_rect(HAY_BUNDLE,Rect2(station.dropped_at-Vector2(6,3),Vector2(12,7)),false)
 
+# Only the immutable prefix is retained. Animated props, dropped objects,
+# worked soil and contact shadows stay in their original draw order.
+func has_static_ground_prefix() -> bool:
+	return true
+
 func draw_ground(canvas: CanvasItem) -> void:
+	draw_ground_base(canvas)
+	draw_ground_details(canvas)
+
+func draw_ground_base(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000), Color("#252b27"))
 	canvas.draw_texture_rect(GROUND, map_field, false)
 	for rect in VILLAGE_STRAW_DECOR:
@@ -1073,6 +1088,8 @@ func draw_ground(canvas: CanvasItem) -> void:
 		var point: Vector2 = item[0]
 		var size: Vector2 = item[2]
 		canvas.draw_texture_rect(yard_textures[item[1]],Rect2(point-size*0.5,size),false)
+
+func draw_ground_details(canvas: CanvasItem) -> void:
 	for station in workstations:
 		if station.kind == Workstation.Kind.TILL_SOIL:
 			for p in station.worked_ground:

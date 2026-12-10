@@ -71,6 +71,11 @@ func _run() -> void:
 	root.add_child(arena)
 	await process_frame
 	arena.set_physics_process(false)
+	arena.unlocks.saves_enabled = false
+	# This suite deliberately manipulates script-owned soldier HP and fire
+	# timers. Native authority is covered independently by the Engine 6
+	# recruitment route test, not by writing into dormant mirror records.
+	arena._engine6_selected = false
 	arena._reset_forest()
 	arena.bodies[0] = VillageA.FOREST_GATE
 	arena._advance_stage_exit(0.26)
@@ -280,6 +285,13 @@ func _run() -> void:
 		check(meets_anvil,"hammer impact is on visible anvil top")
 	custom_rows.sort()
 	check(smiths==2 and custom_rows==[0,1] and anvil_count==2,"both former masons are distinct smiths at separate anvils")
+	# Real deployment must complete before victory/recruitment is legal.
+	arena._begin_entry_combat()
+	for i in 720:
+		if arena.village.area.deployment.pending()==0:
+			break
+		arena._physics_process(1.0/60.0)
+	check(arena.village.area.deployment.pending()==0,"Village A carried roster deploys before recruitment")
 	eliminate()
 	raise_all()
 	check(roster()==Vector2i(39,2),"Village A recruits all 28 civilians")
@@ -397,6 +409,10 @@ func _test_lord_gate(gate: LordGate) -> void:
 	arena.bodies[0] = far
 	arena._advance_stage_exit(0.26)
 	check(arena.village == gate, "interior stays locked while guards are alive")
+	# Leave the exit zone before the combat fixture. Standing inside it
+	# during the opening correctly auto-transitions once victory is ready.
+	arena.bodies[0] = near
+	arena.old_player = near
 	arena._check_entry_boundary()
 	check(arena._combat_active() and arena._resurrection_available(), "gate combat uses normal legion resurrection")
 	for i in 18:

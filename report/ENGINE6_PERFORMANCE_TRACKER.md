@@ -116,3 +116,8 @@ See ENGINE6_B_RENDERED_VALIDATION.md and engine6_evidence/engine6_b_validation.j
 ## Long-tail terrain and village rendering checkpoint
 
 See ENGINE6_LONG_TAIL_TERRAIN_RENDER.md and engine6_evidence/engine6_long_tail_terrain_render.json. Exact terrain index 8-64 edges: 80,000 contact checks, 2340 matching strict ticks, 11/11 scenarios. 48-edge compact 5000 mean -41.9%, P99 -48.1%. Civilian depth partition and footprint cache 783/783. Rendered 57/57 each; 30s compact 238.0 -> 251.7 FPS, P99 12.944 -> 11.789ms, max 20.675 -> 20.833ms, >16.67ms 4 -> 7. Village world CPU -27.9%, village tail worsens. Separate runs, not exact A/B. Portal invalid Rect2 error fixed 24 -> 0. Older entrance suite failures 6 default/2 legacy reproduced at 8ac10fe. Ten light and 20 additional headless suites pass; manual/audio, recruitment test ownership, worst tails, density and legacy cleanup remain.
+
+
+## Village A and 512-edge spatial index checkpoint
+
+See ENGINE6_VILLAGE512_OPTIMIZATION.md and engine6_evidence/engine6_village512.json. All current normal maps now supported by native static index; 192,000 contact checks, 15/15 cases, 3420 strict ticks. Village 246.5 -> 265.9 / 286.0 FPS, P99 9.995 -> 6.518 / 6.047ms; different runs. Dominant costs world draw 1.412 and renderer CPU 1.160ms/frame, native step .010ms/frame. Frozen ground A/B/A pixel-identical, ~2.3% FPS benefit. Compact 5000 20s 293 FPS, P99 10.565, max 13.288ms; 48-edge synthetic case modestly regressed. Native recruitment 81/81, legacy fixture corrected (deployment and auto-exit), 59 rendered, 783 partition, 10 light plus 14 headless suites pass. Next: retained depth-safe prop/resident rendering, specialist/director tails, density, manual campaign/audio/focus, then legacy removal.

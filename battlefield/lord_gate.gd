@@ -364,7 +364,7 @@ func notice() -> String:
 		return "성문 개방 중"
 	return "성문 수비대를 격파하라  /  남은 병력 %d" % area.battle.counts.y
 
-func draw_ground(canvas: CanvasItem) -> void:
+func draw_ground_base(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000), Color("#252b24"))
 	if hall:
 		# The new native 16:9 composition covers the fixed camera without stretching
@@ -392,6 +392,9 @@ func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_texture_rect(_contact_shadow, Rect2(GUARD_SUPPLY_POINT - Vector2(47, 12), Vector2(94, 30)),
 		false, Color("#242522", 0.63))
 	_draw_contact_shadows(canvas)
+
+func draw_ground_details(_canvas: CanvasItem) -> void:
+	pass
 
 func _draw_contact_shadows(canvas: CanvasItem) -> void:
 	for shadow in contact_shadows:

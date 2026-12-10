@@ -81,35 +81,41 @@ class Core {
  // The original edge order is recovered by lowest-set-bit iteration.
  static constexpr float terrain_cell=128.f;
  static constexpr float terrain_index_limit=1000000.f;
+ static constexpr size_t terrain_max_edges=512;
  int terrain_columns=0,terrain_rows=0;
+ size_t terrain_words=0;
  std::vector<uint64_t> terrain_x_ranges,terrain_y_ranges;
  int terrain_axis_cell(float v,float origin,int count)const{
   return int(std::clamp((v-origin)/terrain_cell,0.f,float(count-1)));
  }
  void rebuild_terrain_index(){
   terrain_x_ranges.clear();terrain_y_ranges.clear();
-  terrain_columns=terrain_rows=0;
+  terrain_columns=terrain_rows=0;terrain_words=0;
   // Small sets are cheaper to scan; large/exceptional maps keep the
   // original exact path instead of silently truncating the edge mask.
-  if(terrain.size()<8||terrain.size()>64)return;
+  if(terrain.size()<8||terrain.size()>terrain_max_edges)return;
   auto supported=[](Vec p){return std::abs(p.x)<=terrain_index_limit&&std::abs(p.y)<=terrain_index_limit;};
   if(!supported(low)||!supported(high))return;
   for(const auto&e:terrain)if(!supported(e.a)||!supported(e.b))return;
   terrain_columns=std::clamp(int((high.x-low.x)/terrain_cell)+1,1,128);
   terrain_rows=std::clamp(int((high.y-low.y)/terrain_cell)+1,1,128);
-  std::vector<uint64_t> xs(terrain_columns),ys(terrain_rows);
+  terrain_words=(terrain.size()+63)/64;
+  std::vector<uint64_t> xs(size_t(terrain_columns)*terrain_words),ys(size_t(terrain_rows)*terrain_words);
   for(size_t i=0;i<terrain.size();++i){
-   const auto&e=terrain[i];const uint64_t bit=uint64_t(1)<<i;
+   const auto&e=terrain[i];const uint64_t bit=uint64_t(1)<<(i%64);const size_t word=i/64;
    const int x0=terrain_axis_cell(std::min(e.a.x,e.b.x),low.x,terrain_columns);
    const int x1=terrain_axis_cell(std::max(e.a.x,e.b.x),low.x,terrain_columns);
    const int y0=terrain_axis_cell(std::min(e.a.y,e.b.y),low.y,terrain_rows);
    const int y1=terrain_axis_cell(std::max(e.a.y,e.b.y),low.y,terrain_rows);
-   for(int x=x0;x<=x1;++x)xs[x]|=bit;
-   for(int y=y0;y<=y1;++y)ys[y]|=bit;
+   for(int x=x0;x<=x1;++x)xs[size_t(x)*terrain_words+word]|=bit;
+   for(int y=y0;y<=y1;++y)ys[size_t(y)*terrain_words+word]|=bit;
   }
-  auto intervals=[](const std::vector<uint64_t>& cells,std::vector<uint64_t>& ranges){
-   const size_t n=cells.size();ranges.assign(n*n,0);
-   for(size_t i=0;i<n;++i){uint64_t bits=0;for(size_t j=i;j<n;++j){bits|=cells[j];ranges[i*n+j]=bits;}}
+  auto intervals=[&](const std::vector<uint64_t>& cells,std::vector<uint64_t>& ranges){
+   const size_t n=cells.size()/terrain_words;ranges.assign(n*n*terrain_words,0);
+   for(size_t i=0;i<n;++i)for(size_t w=0;w<terrain_words;++w){
+    uint64_t bits=0;
+    for(size_t j=i;j<n;++j){bits|=cells[j*terrain_words+w];ranges[(i*n+j)*terrain_words+w]=bits;}
+   }
   };
   intervals(xs,terrain_x_ranges);intervals(ys,terrain_y_ranges);
  }
@@ -125,7 +131,11 @@ class Core {
    const int x1=terrain_axis_cell(std::max(start.x,end.x)+pad,low.x,terrain_columns);
    const int y0=terrain_axis_cell(std::min(start.y,end.y)-pad,low.y,terrain_rows);
    const int y1=terrain_axis_cell(std::max(start.y,end.y)+pad,low.y,terrain_rows);
-   uint64_t bits=terrain_x_ranges[size_t(x0)*terrain_columns+x1]&terrain_y_ranges[size_t(y0)*terrain_rows+y1];
+   const uint64_t* xs=terrain_x_ranges.data()+(size_t(x0)*terrain_columns+x1)*terrain_words;
+   const uint64_t* ys=terrain_y_ranges.data()+(size_t(y0)*terrain_rows+y1)*terrain_words;
+   // Ascending words and ascending bits preserve the authored edge tie order.
+   for(size_t w=0;w<terrain_words;++w){
+   uint64_t bits=xs[w]&ys[w];
    while(bits){
     unsigned long index=0;
 #if defined(_MSC_VER) && defined(_M_X64)
@@ -135,8 +145,9 @@ class Core {
 #else
     while(((bits>>index)&1u)==0)++index;
 #endif
-    if(f(terrain[index]))return;
+    if(f(terrain[w*64+index]))return;
     bits&=bits-1;
+   }
    }
    return;
   }
@@ -1565,7 +1576,7 @@ public:
   }
  }
  bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill,bool director=false,bool campaign_mode=false){
-  terrain.clear();terrain_x_ranges.clear();terrain_y_ranges.clear();terrain_columns=terrain_rows=0;landing_footprints.clear();
+  terrain.clear();terrain_x_ranges.clear();terrain_y_ranges.clear();terrain_columns=terrain_rows=0;terrain_words=0;landing_footprints.clear();
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
   player_raise_queue.clear();player_raise_next=0;player_raise_reserved.clear();player_raise_success=0;shell_echoes.clear();arcane_rays.clear();arcane_cast_hits.clear();arcane_ray_serial=0;relay_requests.clear();relay_random=0x8ae27f431c5d9bULL;
   player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_view_valid=false;player_view_min=player_view_max={};player_immune_until=-INF;player_protected=false;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};player_sentry_hit={};

@@ -94,7 +94,7 @@ bool terrain_contacts(){
  auto random=[&](){state=1664525u*state+1013904223u;return float(state>>8)/16777216.f;};
  int checks=0,mismatches=0;
  Core core;
- for(int count:{4,8,48,64,72}){
+ for(int count:{4,8,48,64,65,72,89,107,180,256,512,513}){
   if(!core.setup(units,lo,hi,false,true,true))return false;
   std::vector<V> edges;
   for(int i=0;i<count;++i){
@@ -128,7 +128,7 @@ bool terrain_contacts(){
   }
  }
  std::cout<<"TERRAIN_CONTACT_PARITY checks="<<checks<<" mismatches="<<mismatches<<"\n";
- return mismatches==0&&checks==80000;
+ return mismatches==0&&checks==192000;
 }
 int main(int argc,char**argv){
  std::cout<<std::fixed<<std::setprecision(6);
@@ -150,7 +150,11 @@ int main(int argc,char**argv){
  if(rich){
   cases.push_back({5000,1280,720,480,1,true,false,true,"terrain48_compact",48});
   cases.push_back({2000,3840,2160,300,1,true,false,true,"terrain64_spacious",64});
-  cases.push_back({1000,1280,720,240,1,true,false,true,"terrain72_fallback",72});
+  cases.push_back({1000,1280,720,240,1,true,false,true,"terrain72_indexed",72});
+  cases.push_back({42,1920,1080,360,1,true,false,true,"village180",180});
+  cases.push_back({2000,1920,1080,240,1,true,false,true,"terrain180_large",180});
+  cases.push_back({1000,3840,2160,240,1,true,false,true,"terrain512_indexed",512});
+  cases.push_back({200,3840,2160,240,1,true,false,true,"terrain516_fallback",516});
   pass=terrain_contacts();
  }
  for(const auto& c:cases){
