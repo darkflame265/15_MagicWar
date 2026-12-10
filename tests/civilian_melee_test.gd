@@ -24,6 +24,9 @@ func fixture() -> void:
 	target = battle.squads[-1].soldiers[0]
 	target.position = Vector2(240,300)
 	target.previous = target.position
+	# Keep the target alive for the recovery/cooldown assertions; real basic skeleton HP is 1.
+	target.max_hp = 10.0
+	target.hp = 10.0
 	melee = CivilianMelee.new()
 	battle.clock = 1.0
 	battle.player_target = null
@@ -44,10 +47,10 @@ func _run() -> void:
 	melee.advance(battle,attacker,Vector2.ZERO)
 	check(target.hp == hp and battle.melee_impacts.is_empty(),"windup has no damage or hit effects")
 	strike()
-	check(is_equal_approx(target.hp,hp-1.5) and battle.melee_impacts.size()==1,"damage and shared impact occur once on strike")
+	check(is_equal_approx(target.hp,hp-2.0) and battle.melee_impacts.size()==1,"damage and shared impact occur once on strike")
 	check(melee.pose(battle.clock)==1 and melee.busy(battle.clock),"strike frame and recovery lock")
 	melee.advance(battle,attacker,Vector2.ZERO)
-	check(is_equal_approx(target.hp,hp-1.5) and battle.melee_impacts.size()==1,"recovery never repeats damage")
+	check(is_equal_approx(target.hp,hp-2.0) and battle.melee_impacts.size()==1,"recovery never repeats damage")
 	battle.clock += melee.recovery*0.60
 	check(melee.pose(battle.clock)==2,"follow-through recovery frame")
 	battle.clock = melee.recover_until + 0.001

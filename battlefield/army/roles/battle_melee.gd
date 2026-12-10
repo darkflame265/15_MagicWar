@@ -15,6 +15,9 @@ static func attack_power(battle: BattalionBattle, attacker: BattalionBattle.Sold
 static func apply_contact(battle: BattalionBattle, attacker: BattalionBattle.Soldier, target: CombatTarget,
 		power: float, contact: Vector2, direction: Vector2, guarded: bool) -> void:
 	var damage := attack_power(battle,attacker,power)
+	if battle.native_civilian_hit.is_valid() and attacker.field_role==BattalionBattle.Role.TRAVELER:
+		battle.native_civilian_hit.call(attacker,target,damage,contact,direction)
+		return
 	if target == battle.player_target:
 		battle.charge_damage = maxf(battle.charge_damage,damage)
 		battle.charge_direction = direction

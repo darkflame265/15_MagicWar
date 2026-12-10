@@ -81,7 +81,7 @@
 ## Current campaign rollout priorities (user decision)
 
 - Shields maintain the frontline, face combat targets and use ordinary spacing/terrain. No projectile prediction, reactive projectile-facing or precision rear-ally protection repositioning. Preserve directional shield collision and defense.
-- F5 defaults to Engine 6 in supported mass battles (gate, courtyard, hall); explicitly label specialist legacy encounters until they are migrated. --legacy-campaign remains a rollback/debug option. Do not falsely label all maps native.
+- F5 defaults to Engine 6 across all seven ordinary campaign maps. Ordinary combat uses native army and projectile authority. Early authored civilian decisions remain in a bounded script adapter; Lord duel uses native army AI and the existing boss-aware C++ projectile solver with original boss/player damage and phase rules. Never run duplicate troop AI or projectile simulation. --legacy-campaign remains a rollback/debug option. Do not claim full native boss replacement or every debug map migrated.
 - Prefer grouped implementation and verification across remaining priorities within the user-requested maximum 30 minute task budget. Move directly to the next coherent task if validation and time allow, without requesting repeated approval. Prioritize actual campaign coverage and playable results over exact AI trajectories. Preserve working specialist behavior; no unchecked forced conversion. Keep final legacy code cleanup after verification.
 
 ## Retired passive support aura (user decision supersedes earlier reports)

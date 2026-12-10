@@ -44,6 +44,10 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_wards"),&IndependentBattleHost::campaign_wards);
   ClassDB::bind_method(D_METHOD("campaign_roster"),&IndependentBattleHost::campaign_roster);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
+  ClassDB::bind_method(D_METHOD("campaign_external_pose","id","point","velocity","facing"),&IndependentBattleHost::campaign_external_pose);
+  ClassDB::bind_method(D_METHOD("campaign_external_hit","source","target","damage","point","direction"),&IndependentBattleHost::campaign_external_hit);
+  ClassDB::bind_method(D_METHOD("campaign_duel_state","id","point","velocity","facing","hp","active","status","support","iron"),&IndependentBattleHost::campaign_duel_state);
+  ClassDB::bind_method(D_METHOD("campaign_duel_escape","id","goal"),&IndependentBattleHost::campaign_duel_escape);
   ClassDB::bind_method(D_METHOD("campaign_unit_stats","id","max_hp","power","attack_rate","rank"),&IndependentBattleHost::campaign_unit_stats,DEFVAL(-1));
   ClassDB::bind_method(D_METHOD("campaign_player_init","point","hp","radius"),&IndependentBattleHost::campaign_player_init);
   ClassDB::bind_method(D_METHOD("campaign_unit_support","id","shield","shield_remaining","power_remaining"),&IndependentBattleHost::campaign_unit_support);
@@ -128,6 +132,7 @@ public:
   rs->canvas_item_clear(overlay);
   int index=0;
   for(const auto&u:s.units){
+   if(campaign&&(u.role==IndependentBattle::Traveler||u.role==IndependentBattle::BossProxy))continue;
    auto&slot=sprites[u.id];if(!slot.rid.is_valid()){
     slot.rid=rs->canvas_item_create();rs->canvas_item_set_parent(slot.rid,parent);rs->canvas_item_set_draw_index(slot.rid,index);
     rs->canvas_item_set_visible(slot.rid,false);
@@ -206,12 +211,12 @@ public:
  godot::Array campaign_events(){
   using namespace godot;Array out;if(!campaign)return out;
   auto events=runner.take_events();events_drained+=events.size();
-  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail||e.kind==IndependentBattle::PlayerSupportContact||(e.kind==IndependentBattle::Damage&&e.target==0)){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Damage&&e.target>0){row.append(e.length);}out.append(row);}
+  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::DuelShot){row.append(vec(e.axis));row.append(e.length);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail||e.kind==IndependentBattle::PlayerSupportContact||(e.kind==IndependentBattle::Damage&&e.target==0)){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Damage&&e.target>0){row.append(e.length);}out.append(row);}
   return out;
  }
  godot::Array unit_row(const IndependentBattle::Pose&u)const{
   godot::Array row;row.append(u.id);row.append(vec(u.position));row.append(vec(u.velocity));row.append(vec(u.facing));row.append(u.hp);row.append(u.active);
-  row.append(u.support.shield);row.append(u.support.shield_until);row.append(u.support.power_until);return row;
+  row.append(u.support.shield);row.append(u.support.shield_until);row.append(u.support.power_until);row.append(u.stun_until);row.append(u.slow_until);row.append(vec(u.previous));row.append(u.iron_until);row.append(u.iron_used);return row;
  }
  godot::Array campaign_ranged_state(int64_t id)const{
   if(campaign&&displayed)for(const auto& u:displayed->units)if(u.id==id){
@@ -264,6 +269,24 @@ public:
   if(!campaign||!view.is_finite()||view.size.x<0||view.size.y<0||commands.size()>=20000)return false;
   IndependentBattle::Command command{IndependentBattle::PlayerView,0,0,{}};
   command.view_min=pure(view.position);command.view_max=pure(view.get_end());commands.push_back(command);return true;
+ }
+ bool campaign_external_pose(int64_t id,V point,V velocity,V facing){
+  if(!campaign||id<=0||!point.is_finite()||!velocity.is_finite()||!facing.is_finite()||commands.size()>=20000)return false;
+  IndependentBattle::Command c{IndependentBattle::ExternalPose,id,0,pure(facing.normalized()),pure(point)};c.view_min=pure(velocity);commands.push_back(c);return true;
+ }
+ bool campaign_external_hit(int64_t source,int64_t target,double amount,V point,V direction){
+  if(!campaign||source<=0||target<0||!std::isfinite(amount)||amount<=0||!point.is_finite()||!direction.is_finite()||commands.size()>=20000)return false;
+  IndependentBattle::Command c{IndependentBattle::ExternalHit,target,float(amount),pure(direction.normalized()),pure(point)};c.cast_group=source;commands.push_back(c);return true;
+ }
+ bool campaign_duel_state(int64_t id,V point,V velocity,V facing,double hp,bool active,godot::Vector3 status,godot::Vector3 support,godot::Vector2 iron){
+  if(!campaign||id<=0||!point.is_finite()||!velocity.is_finite()||!facing.is_finite()||!std::isfinite(hp)||hp<0||!status.is_finite()||!support.is_finite()||!iron.is_finite()||commands.size()>=20000)return false;
+  IndependentBattle::Command c{IndependentBattle::DuelState,id,float(hp),pure(facing.normalized()),pure(point),float(status.x),float(status.y),float(support.x)};
+  c.guided=active;c.cast_group=status.z>0?1:0;c.view_min=pure(velocity);c.view_max={float(support.y),float(support.z)};c.sigil=iron.x>0;c.relay_power=float(iron.y);
+  commands.push_back(c);return true;
+ }
+ bool campaign_duel_escape(int64_t id,V goal){
+  if(!campaign||id<=0||!goal.is_finite()||commands.size()>=20000)return false;
+  commands.push_back({IndependentBattle::DuelEscape,id,0,{},pure(goal)});return true;
  }
  bool campaign_unit_stats(int64_t id,double max_hp,double power,double rate,int rank){
   if(!campaign||id<=0||!std::isfinite(max_hp)||!std::isfinite(power)||!std::isfinite(rate)||max_hp<=0||power<=0||rate<=0||commands.size()>=20000)return false;

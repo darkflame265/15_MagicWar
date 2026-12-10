@@ -19,14 +19,23 @@ func ticks(a,n: int) -> void:
 
 func clear_special(a,label: String) -> bool:
 	a._begin_entry_combat()
+	for i in 720:
+		if is_instance_valid(a._engine6) or a._engine6_failed:
+			break
+		ticks(a,1)
+	var started: bool=is_instance_valid(a._engine6)
+	check(started,label+" auto native start")
+	if not started:
+		return false
 	ticks(a,45)
-	check(not is_instance_valid(a._engine6),label+" specialized path")
-	for squad in a.battle.squads:
-		if squad.team==1:
-			for unit in squad.soldiers:
-				unit.take_damage(unit.hp,a.battle.clock)
-	ticks(a,2)
-	check(a.battle.counts.y==0,label+" all enemies defeated")
+	var stats: Dictionary=a._engine6.statistics()
+	check(stats.legacy_ai_ticks==0 and stats.specialist_mirrors>0 and stats.civilian_count>0,label+" native ownership with civilian adapter")
+	for unit in a._engine6.records:
+		if unit.team==1:
+			a._engine6.host.queue_command(1,a._engine6.ids_by_unit[unit],100000,Vector2.RIGHT)
+	ticks(a,1)
+	check(a.battle.counts.y==0 and not is_instance_valid(a._engine6),label+" native defeat and handoff")
+	check(not a._entry_map().cleared and a._engine6_last_stats.get("exports",0)==1,label+" requires E after native export")
 	a._handle_resurrection_input(true,a.bodies[0])
 	ticks(a,90)
 	var cleared: bool=a._entry_map().cleared
@@ -95,10 +104,17 @@ func run() -> void:
 						check(a.village is LordGate and a.village.hall,"real courtyard to hall")
 						if clear_native(a,"hall"):
 							a._leave_village()
-							check(a.field_boss!=null and not a._engine6_wants_map(),"real hall to specialized boss")
+							check(a.field_boss!=null and a._engine6_wants_map(),"real hall to native boss adapter")
+							for i in 720:
+								if is_instance_valid(a._engine6) or a._engine6_failed:
+									break
+								ticks(a,1)
+							check(is_instance_valid(a._engine6),"boss native army starts")
 							ticks(a,120)
 							check(a.field_boss!=null and a.field_boss.hp>0.0 and a.player_hp>0.0,"boss encounter advances")
-							print("ROUTE boss active=",a.field_boss.active," hp=",a.field_boss.hp)
+							if is_instance_valid(a._engine6):
+								check(a._engine6.statistics().legacy_ai_ticks==0 and a._engine6.bullet_count==0,"boss native army, one projectile owner")
+								print("ROUTE boss active=",a.field_boss.active," hp=",a.field_boss.hp," stats=",a._engine6.statistics())
 	a.free()
 	print("ENGINE6_DEFAULT_ROUTE checks=",checks," failures=",failures)
 	quit(int(failures>0))

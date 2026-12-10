@@ -339,6 +339,8 @@ var wards := WardPlanner.new()
 var grave_priests := GravePriest.new()
 var spells: BattleSpells
 var player_target: CombatTarget
+# Set only while the specialist native adapter is executing civilian intents.
+var native_civilian_hit: Callable
 var boss_target: FieldBoss
 var _previous_golem: CombatTarget
 var golem_body := -1

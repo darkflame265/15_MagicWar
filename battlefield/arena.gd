@@ -159,6 +159,7 @@ var _director_resident_selected := false
 var _director_melee_selected := false
 var _engine6_selected := false
 var _engine6_pending_q := Vector2.INF
+var _engine6_duel_raise_requested:=false
 var _engine6: Node2D
 var _engine6_failed := false
 var _engine6_last_stats: Dictionary={}
@@ -1183,7 +1184,7 @@ func _input(event: InputEvent) -> void:
 		_open_upgrade_menu()
 		return
 	# Native combat is the only owner. Reuse input/UI, never legacy soldier AI.
-	if _engine6_wants_map():
+	if _engine6_wants_map() and not _engine6_duel_map():
 		if event is InputEventKey and event.physical_keycode==KEY_Q:
 			if not event.echo:
 				_engine6_lightning_input(event.pressed,get_global_mouse_position())
@@ -1201,7 +1202,8 @@ func _input(event: InputEvent) -> void:
 				KEY_F:
 					_try_blink(get_global_mouse_position())
 				KEY_E:
-					_engine6_raise()
+					if not _engine6_civilian_map():
+						_engine6_raise()
 				KEY_SHIFT:
 					if _playing():
 						_try_player_dash(_move_direction(),get_global_mouse_position())
@@ -1408,6 +1410,10 @@ func _resurrection_available() -> bool:
 	return false
 
 func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
+	if _engine6_duel_map() and is_instance_valid(_engine6):
+		if pressed:
+			_engine6_duel_raise_requested=true
+		return
 	if _village_active and not village is LordGate and not village is LORD_DUEL:
 		if pressed and _resurrection_available():
 			var center := village.raise_party(bodies[0])
@@ -1460,7 +1466,7 @@ func _advance_resurrection_queue() -> void:
 
 func _spell_occupants() -> PackedVector3Array:
 	var occupied: PackedVector3Array
-	if is_instance_valid(_engine6):
+	if is_instance_valid(_engine6) and not _engine6_duel_map():
 		# This is an explicit skill-time snapshot only, not a per-tick roster export.
 		occupied=_engine6.host.campaign_occupants()
 	else:
@@ -2441,7 +2447,7 @@ func _process(delta: float) -> void:
 			_war_peak_ms = maxf(_war_peak_ms,_war_last_ms)
 	if (_profile_fixture or _campaign_profile or _live_profile_active) and _combat_profile.enabled:
 		_combat_profile.render_sample(get_viewport().get_viewport_rid())
-	var measured_bullets: int = _engine6.bullet_count if is_instance_valid(_engine6) else (bullets.count if bullets != null else 0)
+	var measured_bullets: int = _engine6.bullet_count if is_instance_valid(_engine6) and not _engine6_duel_map() else (bullets.count if bullets != null else 0)
 	if is_instance_valid(_engine5_fixture):
 		measured_bullets = int(_engine5_fixture.get("current_bullets"))
 	if _live_profile_active and _combat_profile.enabled:
@@ -2570,7 +2576,7 @@ func _physics_process(delta: float) -> void:
 	if _engine6_wants_map() and _entry_preparing() and _attack_requested():
 		if weapons.selected==BattleWeapons.Weapon.VOLLEY or (barriers.clock>=fire_at and barriers.mana[0]>=BattleWeapons.COSTS[weapons.selected]):
 			_begin_entry_combat()
-	if _engine6_wants_map() and (_combat_active() or is_instance_valid(_engine6)):
+	if _engine6_wants_map() and not _engine6_duel_map() and (_combat_active() or is_instance_valid(_engine6)):
 		_advance_engine6_campaign(delta)
 		return
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -2843,11 +2849,27 @@ func _finish_live_profile(reason: String) -> void:
 		print("Live campaign profile skipped: less than warmup.")
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
 
+func _engine6_civilian_map() -> bool:
+	return forest_start or (_village_active and not village is LordGate and not village is LORD_DUEL)
+
+func _engine6_duel_map() -> bool:
+	return _village_active and village is LORD_DUEL and field_boss is LORD_DUEL.LordMage
+
 func _engine6_wants_map() -> bool:
-	return _engine6_selected and not _engine6_failed and _village_active and village is LordGate and field_boss==null and battle!=null and not _active_map().cleared
+	if not _engine6_selected or _engine6_failed or battle==null or (field_boss!=null and not _engine6_duel_map()):
+		return false
+	var map := _entry_map()
+	if map==null or map.cleared:
+		return false
+	if _engine6_civilian_map():
+		# After all opponents die the original E recruitment owns the
+		# peaceful phase; never re-import an already defeated encounter.
+		return battle.counts.y>0 or is_instance_valid(_engine6)
+	return _village_active and (village is LordGate or _engine6_duel_map())
 
 func _stop_engine6() -> void:
 	_engine6_pending_q=Vector2.INF
+	_engine6_duel_raise_requested=false
 	if is_instance_valid(_engine6):
 		_engine6_last_stats=_engine6.statistics()
 		_engine6.shutdown()
@@ -2861,12 +2883,13 @@ func _start_engine6() -> bool:
 	_engine6.name="Engine6Campaign"
 	_engine6.z_index=1
 	add_child(_engine6)
-	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius()):
+	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius(),field_boss if _engine6_duel_map() else null):
 		_stop_engine6()
 		_engine6_failed=true
 		push_warning("Engine 6 roster rejected; previous campaign remains available.")
 		return false
-	bullets.clear()
+	if not _engine6_duel_map():
+		bullets.clear()
 	battle.director.clear()
 	battle.director_melee.clear()
 	battle.director.enabled=false
@@ -2968,8 +2991,9 @@ func _engine6_fire_weapon(aim: Vector2) -> void:
 
 func _advance_engine6_campaign(delta: float) -> void:
 	var started:=_combat_profile.stamp()
-	var map:=_active_map()
+	var map:=_entry_map()
 	var gate:=village as LordGate
+	var specialist:=_engine6_civilian_map()
 	barriers.advance(delta,not player_shield.active)
 	player_shield.drain(barriers,delta,bodies[0])
 	old_player=bodies[0]
@@ -3020,6 +3044,23 @@ func _advance_engine6_campaign(delta: float) -> void:
 		set_physics_process(false)
 		return
 	var ai_started:=_combat_profile.stamp()
+	if specialist:
+		battle.player_target=player_target
+		player_target.position=bodies[0]
+		player_target.hp=player_hp
+		battle.cover.begin_shot_queries(battle.clock)
+		battle._rebuild_grid()
+		battle.native_civilian_hit=_engine6.civilian_hit
+		if forest_start:
+			forest.advance(battle,bodies[0],delta)
+			_chopping_tree.rotation=forest.tree_sway(battle.clock)
+		else:
+			village.advance(bodies[0],delta)
+		battle.native_civilian_hit=Callable()
+		if not _engine6.submit_civilians():
+			push_error("Engine 6 civilian intent rejected")
+			set_physics_process(false)
+			return
 	if not _engine6.advance(bodies[0],_player_projectile_radius(),_campaign_profile and _campaign_durable_roster,dash.protected_time):
 		push_error("Engine 6 failed to advance; refusing to run a second combat engine.")
 		set_physics_process(false)
@@ -3121,8 +3162,13 @@ func _advance_engine6_campaign(delta: float) -> void:
 	if shield_feedback:
 		counter_feedback.personal_shield()
 
+	if specialist and not _engine6.mirror_specialist(battle):
+		push_error("Engine 6 specialist mirror rejected")
+		set_physics_process(false)
+		return
 	_combat_profile.record("battle_ai_total",ai_started)
-	gate.advance(bodies[0],delta)
+	if gate!=null:
+		gate.advance(bodies[0],delta)
 	dash.finish_tick()
 	if _campaign_profile or _live_profile_active:
 		_combat_profile.completed_ticks+=1
@@ -3138,6 +3184,11 @@ func _advance_engine6_campaign(delta: float) -> void:
 			return
 		_finish_live_profile("combat_end")
 		_stop_engine6()
+		if specialist:
+			# E remains the tutorial/initial recruitment action. Hand off
+			# defeated bodies, but do not auto-clear or auto-recruit.
+			battle.collect_bodies(bodies[0],null,_player_projectile_radius())
+			return
 		map.cleared=true
 		map.cleared_at=barriers.clock
 		_finish_cleared_battle(map,Vector2.RIGHT,LordGate.GATHER_COLUMNS)
@@ -3147,8 +3198,29 @@ func _advance_engine6_campaign(delta: float) -> void:
 	else:
 		battle.xp+=delta*0.45
 
+func _advance_engine6_duel_ai() -> bool:
+	battle.charge_damage=0.0
+	battle.charge_impacts.clear()
+	battle.melee_impacts.clear()
+	battle.melee_blocks.clear()
+	battle.cover.begin_shot_queries(battle.clock)
+	if not _engine6.submit_duel(battle,field_boss,bodies[0],player_hp,_player_projectile_radius()):
+		return false
+	if _engine6_duel_raise_requested:
+		_engine6_duel_raise_requested=false
+		_engine6_raise()
+	if not _engine6.advance(bodies[0],_player_projectile_radius(),true,dash.protected_time):
+		return false
+	battle.clock=_engine6.current_clock
+	battle.counts=_engine6.counts
+	if not _engine6.apply_duel_events(battle,field_boss,bullets,spells,barriers.clock):
+		return false
+	# All shots are submitted to the existing boss-aware projectile solver.
+	# No native common projectile advances in the duel.
+	return _engine6.bullet_count==0
+
 func _advance_battle(delta: float) -> void:
-	if _engine6_wants_map() and not _entry_preparing():
+	if _engine6_wants_map() and not _engine6_duel_map() and not _entry_preparing():
 		return
 	_advance_resurrection_queue()
 	_check_entry_boundary()
@@ -3187,6 +3259,15 @@ func _advance_battle(delta: float) -> void:
 		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
 		return
 	var live_boss := field_boss if field_boss != null and field_boss.hp > 0.0 else null
+	if _engine6_duel_map() and _engine6_wants_map() and not is_instance_valid(_engine6) and map.deployment.pending()==0 and not battle.resurrection_queue.running() and battle._rising.is_empty():
+		_start_engine6()
+	if is_instance_valid(_engine6) and _engine6_duel_map():
+		# The authored boss AI reads the current small mirrored army.
+		battle.player_target=player_target
+		player_target.position=bodies[0]
+		player_target.hp=player_hp
+		battle.boss_target=live_boss
+		battle._rebuild_grid()
 	if live_boss != null:
 		if live_boss is LORD_DUEL.LordMage:
 			live_boss.legion = battle
@@ -3200,7 +3281,13 @@ func _advance_battle(delta: float) -> void:
 			battle.rally_count > 0, boss_taunted, battle.cover, battle.field)
 	_replenish_war_units()
 	var ai_started := _combat_profile.stamp()
-	battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
+	if is_instance_valid(_engine6) and _engine6_duel_map():
+		if not _advance_engine6_duel_ai():
+			push_error("Engine 6 duel adapter rejected; refusing duplicate army AI")
+			set_physics_process(false)
+			return
+	else:
+		battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
 	_combat_profile.record("battle_ai_total",ai_started)
 	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
 	if live_boss is LORD_DUEL.LordMage:
@@ -3234,6 +3321,9 @@ func _advance_battle(delta: float) -> void:
 		return
 	if _village_active:
 		if village is LORD_DUEL and field_boss != null and field_boss.hp <= 0.0 and not map.cleared and player_hp > 0.0:
+			if is_instance_valid(_engine6):
+				_engine6.finalize_duel(battle)
+				_stop_engine6()
 			map.cleared = true
 			map.cleared_at = barriers.clock
 			map.award_soul_boss()
@@ -3519,7 +3609,7 @@ func _safe_arcane_origin(desired: Vector2) -> Vector2:
 	return resolved
 
 func _update_arcane_charge_aim(target: Vector2) -> void:
-	if is_instance_valid(_engine6):
+	if is_instance_valid(_engine6) and not _engine6_duel_map():
 		var lock: Array = _engine6.host.campaign_arcane_lock(target,bodies[0],_view_bounds())
 		_arcane_charge_aim = lock[1] if not lock.is_empty() else Vector2.INF
 	else:
@@ -3530,7 +3620,7 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 	for i in portals.size():
 		var resolved := _safe_arcane_origin(portals[i])
 		portals[i] = resolved if resolved.is_finite() else bodies[0]
-	if is_instance_valid(_engine6):
+	if is_instance_valid(_engine6) and not _engine6_duel_map():
 		var visible := _view_bounds()
 		var lock: Array = _engine6.host.campaign_arcane_lock(target,bodies[0],visible) if weapons.volley.auto_tracking else []
 		var locked := not lock.is_empty()
@@ -4063,7 +4153,7 @@ func _draw() -> void:
 			if not pose.is_empty() and pose[4]>0 and pose[5] and arcane_view.has_point(pose[1]):
 				var lock_fade := clampf((_arcane_lock_until - barriers.clock) / 0.10, 0.0, 1.0)
 				ArcaneVolleyFx.draw_tracking_mark(self,pose[1],_native_arcane_lock_radius+8.0,lock_fade)
-		elif not is_instance_valid(_engine6) and weapons.selected == BattleWeapons.Weapon.VOLLEY and _arcane_lock_target != null and _arcane_lock_target.can_be_targeted_by(0):
+		elif (not is_instance_valid(_engine6) or _engine6_duel_map()) and weapons.selected == BattleWeapons.Weapon.VOLLEY and _arcane_lock_target != null and _arcane_lock_target.can_be_targeted_by(0):
 			var lock_fade := clampf((_arcane_lock_until - barriers.clock) / 0.10, 0.0, 1.0)
 			if lock_fade > 0.0 and arcane_view.has_point(_arcane_lock_target.attack_center()):
 				ArcaneVolleyFx.draw_tracking_mark(self, _arcane_lock_target.attack_center(), _arcane_lock_target.attack_radius() + 8.0, lock_fade)
@@ -4108,7 +4198,7 @@ func _draw_world_background(canvas: CanvasItem, player: Vector2, draw_floor := t
 	player_shield.draw(canvas,player,CombatEffects.now())
 
 func _draw_battle_underlay(canvas: CanvasItem, fraction: float) -> void:
-	if is_instance_valid(_engine6):
+	if is_instance_valid(_engine6) and not _engine6_duel_map():
 		return
 	_draw_graves(canvas)
 	var soldier := _inspected_target as BattalionBattle.Soldier
@@ -4382,7 +4472,7 @@ func _draw_graves(canvas: CanvasItem = null) -> void:
 
 func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	var engine5 := is_instance_valid(_engine6) or (_campaign_profile and _campaign_profile_mode in ENGINE5_STAGE_MODES)
-	if not engine5:
+	if not engine5 or _engine6_civilian_map():
 		village.draw_graves(self)
 	var view := _view_bounds().grow(30.0)
 	var lord_gate := village as LordGate
@@ -4395,6 +4485,10 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	if engine5:
 		frame = TroopDrawFrame.new()
 		frame.occluders.append(player)
+		if is_instance_valid(_engine6) and _engine6_civilian_map():
+			for unit: BattalionBattle.Soldier in _engine6.records:
+				if unit.hp>0.0 and unit.active:
+					frame.occluders.append(unit.previous.lerp(unit.position,fraction))
 		for i in depths.size()+1:
 			frame.slices.append(TroopDrawSlice.new())
 	else:
@@ -4924,10 +5018,10 @@ func _draw_campaign_hud() -> void:
 		stage_text += "   PRACTICE"
 	if _engine6_selected:
 		if is_instance_valid(_engine6):
-			stage_text += "  |  Engine 6.0"
+			stage_text += "  |  Engine 6.0 (boss adapter)" if _engine6_duel_map() else "  |  Engine 6.0"
 		elif _engine6_wants_map():
 			stage_text += "  |  Engine 6.0 (entry)"
-		elif _village_active and village is LordGate and _active_map().cleared:
+		elif (_village_active and (village is LordGate or _engine6_duel_map()) and _active_map().cleared) or (_engine6_civilian_map() and _engine6_last_stats.get("exports",0)>0):
 			stage_text += "  |  Engine 6.0 (cleared)"
 		elif _engine6_failed:
 			stage_text += "  |  Legacy (import failed)"
@@ -4946,7 +5040,7 @@ func _draw_campaign_hud() -> void:
 			ally_label, BattalionBattle.ALLY_COLOR)
 	var metrics_visible: bool = bool(GameSettings.values.get("show_fps",false)) or show_battle_debug
 	if metrics_visible:
-		var metrics := "%d FPS  /  %d BULLETS" % [Engine.get_frames_per_second(),_engine6.bullet_count if is_instance_valid(_engine6) else bullets.count]
+		var metrics := "%d FPS  /  %d BULLETS" % [Engine.get_frames_per_second(),_engine6.bullet_count if is_instance_valid(_engine6) and not _engine6_duel_map() else bullets.count]
 		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(metrics), HUD_MARGIN + (0.0 if _village_active and village is LORD_DUEL else 42.0)), metrics, Color("#c0cde0"))
 	if show_battle_debug and (forest_start or _village_active):
 		var terrain_label := "오브젝트 충돌"

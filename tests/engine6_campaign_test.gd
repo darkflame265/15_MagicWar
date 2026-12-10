@@ -1662,7 +1662,16 @@ func run() -> void:
 	check(is_instance_valid(arena._engine6),"next stage imports survivor roster")
 	arena._development_maps._campaign_ai.select(5)
 	arena._start_development_map(LOC.LORD_DUEL)
-	check(not arena._engine6_wants_map() and not is_instance_valid(arena._engine6),"unsupported boss remains explicit legacy")
+	check(arena._engine6_wants_map(),"duel selects native army adapter")
+	for i in 720:
+		if is_instance_valid(arena._engine6) or arena._engine6_failed:
+			break
+		arena._physics_process(1.0/60.0)
+	check(is_instance_valid(arena._engine6) and arena._engine6.duel_boss_id>0,"actual duel imports boss proxy and army")
+	if is_instance_valid(arena._engine6):
+		for i in 60:
+			arena._physics_process(1.0/60.0)
+		check(arena._engine6.statistics().legacy_ai_ticks==0 and arena._engine6.bullet_count==0,"duel native army, one dedicated projectile solver")
 	arena._development_maps._campaign_ai.select(0)
 	arena._start_development_map(LOC.LORD_COURTYARD)
 	check(not arena._engine6_selected and not is_instance_valid(arena._engine6),"legacy selection restored")

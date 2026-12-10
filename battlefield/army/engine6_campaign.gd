@@ -23,8 +23,16 @@ var death_count:=0
 var _last_events: Array=[]
 var _battle_ref: WeakRef
 var _legacy_tick_at_import:=0
+var civilian_records: Array[BattalionBattle.Soldier]=[]
+var specialist_mirror_count:=0
+var specialist_intent_count:=0
+var duel_boss_id:=0
+var duel_shots:=0
+var duel_melee_hits:=0
+var duel_escape_intents:=0
+var duel_finalized:=false
 
-func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float) -> bool:
+func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: FieldBoss=null) -> bool:
 	if not host.has_method("campaign_sync") or battle.cover==null or hp<=0.0:
 		return false
 	var ids:=PackedInt64Array()
@@ -33,21 +41,30 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float) -> bo
 	var meta:=PackedFloat64Array()
 	for squad in battle.squads:
 		for unit in squad.soldiers:
-			if unit.field_role==BattalionBattle.Role.TRAVELER or unit.deployment_pending or unit.resurrection_pending or unit.max_hp<=0.0:
+			if unit.deployment_pending or unit.resurrection_pending or unit.max_hp<=0.0:
 				return false
 			var id:=records.size()+1
 			records.append(unit)
+			if unit.field_role==BattalionBattle.Role.TRAVELER:
+				civilian_records.append(unit)
 			ids_by_unit[unit]=id
 			ids.append(id)
 			points.append(unit.position)
-			facings.append(unit.skeleton.facing if unit.skeleton!=null else squad.facing)
+			facings.append(unit.attack_direction if unit.field_role==BattalionBattle.Role.TRAVELER else (unit.skeleton.facing if unit.skeleton!=null else squad.facing))
 			var guard_squad: int = -1
 			var guard_offset := Vector2.ZERO
 			if squad.sentry != null and squad.sentry.protects != null:
 				guard_squad = battle.squads.find(squad.sentry.protects)
 				guard_offset = squad.sentry.offset
 			meta.append_array(PackedFloat64Array([unit.team,unit.field_role,unit.squad_index,unit.formation_index,int(unit.undead),unit.max_hp,unit.hit_radius,unit.hp,int(unit.active),1.0,guard_squad,guard_offset.x,guard_offset.y,unit.army_rank,1.0,squad.escort,squad.rear_depth]))
-	if records.is_empty() or not host.setup(ids,points,facings,meta,battle.field,false,false,true,true):
+	if boss!=null:
+		duel_boss_id=records.size()+1
+		ids.append(duel_boss_id)
+		points.append(boss.position)
+		facings.append(boss.aim)
+		# BossProxy is a target in the army grid, not a second boss AI.
+		meta.append_array(PackedFloat64Array([1,9,0,0,0,boss.max_hp,boss.hit_radius,boss.hp,int(boss.active),1.0,-1,0,0,0,1,-1,100]))
+	if ids.is_empty() or not host.setup(ids,points,facings,meta,battle.field,false,false,true,true):
 		return false
 	# Import ordinary support state once, never scan the dormant roster per tick.
 	for i in records.size():
@@ -115,6 +132,128 @@ func advance(point: Vector2,radius: float,protected: bool,dash_time: float=0.0) 
 	event_count+=_last_events.size()
 	return true
 
+# The small specialist encounters retain their authored script decisions.
+# Only their movement and attack intents cross the boundary; no legacy
+# BattalionBattle.advance or legacy projectile simulation executes.
+func civilian_hit(attacker: BattalionBattle.Soldier,target: CombatTarget,amount: float,point: Vector2,axis: Vector2) -> void:
+	var id: int=ids_by_unit.get(attacker,0)
+	var target_id: int=ids_by_unit.get(target,0)
+	if target_id==0:
+		var battle: BattalionBattle=_battle_ref.get_ref() as BattalionBattle
+		if battle==null or target!=battle.player_target:
+			return
+	if host.campaign_external_hit(id,target_id,amount,point,axis):
+		specialist_intent_count+=1
+
+func submit_civilians() -> bool:
+	for unit in civilian_records:
+		if unit.hp>0.0 and unit.active:
+			if not host.campaign_external_pose(ids_by_unit[unit],unit.position,unit.velocity,unit.attack_direction):
+				return false
+	return true
+
+func mirror_specialist(battle: BattalionBattle) -> bool:
+	var roster: Array=host.campaign_roster()
+	if roster.size()!=records.size()+(1 if duel_boss_id>0 else 0):
+		return false
+	for row: Array in roster:
+		if duel_boss_id>0 and row[0]==duel_boss_id:
+			continue
+		var unit:=record_for(row[0])
+		if unit==null:
+			return false
+		unit.previous=row[11]
+		unit.position=row[1]
+		unit.velocity=row[2]
+		if row[4]<unit.hp:
+			unit.last_damage_at=battle.clock
+			unit.hit_at=CombatEffects.now()
+		unit.hp=row[4]
+		unit.active=bool(row[5])
+		unit.support.shield=row[6]
+		unit.support.shield_until=clock_offset+float(row[7])
+		unit.support.power_until=clock_offset+float(row[8])
+		unit.stun_until=clock_offset+float(row[9])
+		unit.slowed_until=clock_offset+float(row[10])
+		unit.attack_direction=row[3]
+		if unit.skeleton!=null:
+			unit.skeleton.facing=row[3]
+		if unit.field_role==BattalionBattle.Role.KNIGHT:
+			if bool(row[13]) and not unit.iron_will_used:
+				unit.iron_will_started=battle.clock
+				unit.iron_will_sound_pending=true
+			unit.iron_will_until=clock_offset+float(row[12])
+			unit.iron_will_used=bool(row[13])
+		if unit.field_role==BattalionBattle.Role.SHIELD:
+			unit.guard_facing=row[3]
+	specialist_mirror_count+=1
+	return true
+
+# The duel's existing C++ BulletSimulation is the only projectile owner.
+# Sync its resolved HP/status, boss target and authored hazard escape requests
+# into the native army loop; never run BattalionBattle.advance concurrently.
+func submit_duel(battle: BattalionBattle,boss: FieldBoss,player: Vector2,hp: float,radius: float) -> bool:
+	if duel_boss_id<=0:
+		return false
+	if not host.campaign_player_init(player,hp,radius):
+		return false
+	if not host.campaign_duel_state(duel_boss_id,boss.position,Vector2.ZERO,boss.aim,boss.hp,boss.active,Vector3.ZERO,Vector3.ZERO,Vector2.ZERO):
+		return false
+	for unit in records:
+		var id: int=ids_by_unit[unit]
+		var status:=Vector3(maxf(0.0,maxf(unit.stun_until,unit.blink_until)-battle.clock),maxf(0.0,unit.slowed_until-battle.clock),float(is_finite(unit.last_damage_at)))
+		var support:=Vector3(unit.support.shield,maxf(0.0,unit.support.shield_until-battle.clock),maxf(0.0,unit.support.power_until-battle.clock))
+		var iron:=Vector2(float(unit.iron_will_used),maxf(0.0,unit.iron_will_until-battle.clock))
+		var facing:=unit.guard_facing if unit.field_role==BattalionBattle.Role.SHIELD else unit.attack_direction
+		if not host.campaign_duel_state(id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,iron):
+			return false
+		if unit.team==0 and unit.hp>0.0 and unit.active and boss.hp>0.0:
+			var hazard: Vector2=boss.pattern_field.escape_goal(unit.position,unit.hit_radius,battle.clock)
+			if hazard.is_finite():
+				if not host.campaign_duel_escape(id,hazard):
+					return false
+				duel_escape_intents+=1
+	return true
+
+func apply_duel_events(battle: BattalionBattle,boss: FieldBoss,bullets: BulletField,spells: BattleSpells,now: float) -> bool:
+	for event: Array in take_events():
+		var kind: int=event[0]
+		var unit:=record_for(event[1] if kind==19 else event[2])
+		if kind==18:
+			boss.take_damage(event[3],battle.clock)
+			duel_melee_hits+=1
+		elif kind==19 and unit!=null:
+			var mage:=unit.field_role==BattalionBattle.Role.MAGE
+			var contribution:=1 << (ArmyFormation.MAGE if mage else ArmyFormation.ARCHER) if unit.team==0 and unit.undead else 0
+			bullets.spawn(event[4],event[5],unit.team,event[3],event[6],CounterEncounter.CHARGE_KIND if mage else CounterEncounter.ARROW_KIND,false,Vector3.ZERO,contribution)
+			duel_shots+=1
+		elif kind==4 and unit!=null:
+			unit.rise_until=battle.clock+SkeletonInfantry.RISE_TIME
+			unit.last_damage_at=-INF
+			if event[1]==0:
+				spells.resurrection_fx.add_global_landings(PackedVector2Array([event[4]]),now)
+		elif kind==12 and event[3]==0:
+			spells.ready[2]=now
+	if not mirror_specialist(battle):
+		return false
+	for squad in battle.squads:
+		squad.count=0
+		for unit in squad.soldiers:
+			if unit.hp>0.0:
+				squad.count+=1
+		squad.center=battle._live_center(squad)
+	return true
+
+func finalize_duel(battle: BattalionBattle) -> void:
+	# The specialist records already contain the final boss projectile batch.
+	# Do not overwrite it with the earlier native AI snapshot.
+	for unit in records:
+		if unit.hp<=0.0 and unit.team==0 and unit.undead and is_finite(unit.last_damage_at):
+			unit.active=true
+		if unit.hp>0.0 and not unit.active and not battle._rising.has(unit):
+			battle._rising.append(unit)
+	duel_finalized=true
+
 func take_events() -> Array:
 	var events:=_last_events
 	_last_events=[]
@@ -176,6 +315,14 @@ func statistics() -> Dictionary:
 	result["script_events"]=event_count
 	result["script_deaths"]=death_count
 	result["roster_size"]=records.size()
+	result["specialist_mirrors"]=specialist_mirror_count
+	result["civilian_intents"]=specialist_intent_count
+	result["civilian_count"]=civilian_records.size()
+	result["duel_adapter"]=duel_boss_id>0
+	result["duel_shots"]=duel_shots
+	result["duel_melee_hits"]=duel_melee_hits
+	result["duel_escape_intents"]=duel_escape_intents
+	result["duel_finalized"]=duel_finalized
 	var battle: BattalionBattle=_battle_ref.get_ref() as BattalionBattle if _battle_ref!=null else null
 	result["legacy_ai_ticks"]=battle._tick-_legacy_tick_at_import if battle!=null else -1
 	return result
@@ -184,6 +331,7 @@ func shutdown() -> void:
 	valid=false
 	host.shutdown()
 	records.clear()
+	civilian_records.clear()
 	ids_by_unit.clear()
 	_last_events.clear()
 	hide()

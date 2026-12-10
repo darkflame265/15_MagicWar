@@ -1,0 +1,79 @@
+{
+  "baseline": "a6125b0",
+  "default_route": {
+    "checks": 42,
+    "failures": 0,
+    "allied_counts": [
+      5,
+      13,
+      41,
+      50,
+      62,
+      77
+    ],
+    "boss_hp_after_121_native_ticks": 591,
+    "duel_shots": 25,
+    "legacy_ai_ticks": 0
+  },
+  "campaign": {
+    "checks": 515,
+    "failures": 0
+  },
+  "special_encounters": {
+    "checks": 21,
+    "failures": 0,
+    "successful_runs": 3,
+    "forest_melee_intents": 3,
+    "forest_player_hp_after_melee": 16,
+    "forest_guide_hp_after_laser": 5,
+    "duel_phase": 2,
+    "duel_hp": 0,
+    "duel_native_ticks": 352,
+    "duel_shots": 90,
+    "duel_melee_hits": 68,
+    "legacy_ai_ticks": 0
+  },
+  "boss_projectile_contact": {
+    "checks": 123,
+    "failures": 0
+  },
+  "civilian_melee": {
+    "baseline_failures_reproduced_with_original_melee_handler": 3,
+    "corrected_fixture_failures": 0
+  },
+  "active_stress": [
+    {
+      "graves": 40,
+      "legacy_ai_ticks": 0,
+      "min_allies": 460,
+      "peak_bullets": 332,
+      "physics_max_ms": 2.359,
+      "physics_mean_ms": 0.757644444444444,
+      "physics_p99_ms": 1.827,
+      "present_max_ms": 0.597,
+      "present_mean_ms": 0.154408333333333,
+      "q_requested": 1,
+      "raised": true,
+      "shots_requested": 40,
+      "ticks": 360,
+      "units": 1000
+    },
+    {
+      "graves": 40,
+      "legacy_ai_ticks": 0,
+      "min_allies": 960,
+      "peak_bullets": 581,
+      "physics_max_ms": 5.819,
+      "physics_mean_ms": 1.61898611111111,
+      "physics_p99_ms": 4.69,
+      "present_max_ms": 1.092,
+      "present_mean_ms": 0.335783333333333,
+      "q_requested": 1,
+      "raised": true,
+      "shots_requested": 40,
+      "ticks": 360,
+      "units": 2000
+    }
+  ],
+  "rendered_gpu_fps_tested": false
+}

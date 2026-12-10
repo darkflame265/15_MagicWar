@@ -666,7 +666,8 @@ func advance(player: Vector2, delta: float) -> float:
 		for routine in daily_life:
 			routine.stop(battle.clock)
 	if raised or not alerted:
-		_follow_party(allies, player, delta)
+		if not battle.native_civilian_hit.is_valid():
+			_follow_party(allies, player, delta)
 		if raised:
 			return 0.0
 	_update_alerts(player, allies)

@@ -97,7 +97,7 @@ func _ready() -> void:
 	_campaign_ai.add_item("중앙 통제 AI (이전 실행기)")
 	_campaign_ai.add_item("데이터 지향 상주형 실행기 (실험)")
 	_campaign_ai.add_item("네이티브 해골병 전투 (실험)")
-	_campaign_ai.add_item("Engine 6.0 (default: gate, courtyard, hall)")
+	_campaign_ai.add_item("Engine 6.0 (default campaign)")
 	_campaign_ai.select(5 if "--legacy-campaign" not in OS.get_cmdline_user_args() else 0)
 	_campaign_ai.tooltip_text="선택한 실제 캠페인 맵부터 적용. 기존 스킬·보상 사용."
 	column.add_child(_campaign_ai)
