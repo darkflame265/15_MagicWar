@@ -2979,11 +2979,16 @@ func _advance_engine6_campaign(delta: float) -> void:
 	# Existing profile aura affects the player before combat, just as in the
 	# default engine. Only native applies the resulting HP change.
 	var heal := 0.0
+	var aura_pulse := false
 	if unlocks.aura >= 0:
-		var pulse := unlocks.aura == SupportStatus.Skill.SHIELD and barriers.clock >= _shield_pulse_at
-		if pulse:
+		aura_pulse = unlocks.aura == SupportStatus.Skill.SHIELD and barriers.clock >= _shield_pulse_at
+		if aura_pulse:
 			_shield_pulse_at = barriers.clock+4.0
-		heal=maxf(0.0,player_support.apply_aura(unlocks.aura,player_hp,player_target.max_hp,barriers.clock,delta,pulse)-player_hp)
+		heal=maxf(0.0,player_support.apply_aura(unlocks.aura,player_hp,player_target.max_hp,barriers.clock,delta,aura_pulse)-player_hp)
+	if not _engine6.host.campaign_troop_aura(unlocks.aura,aura_pulse):
+		push_error("Engine 6 troop aura state rejected")
+		set_physics_process(false)
+		return
 	var support_shield := player_support.shield if player_support.shielded(barriers.clock) else 0.0
 	var immunity := maxf(0.0,_player_hit_immune_until-barriers.clock) if _engine6.step_count==0 else 0.0
 	if not _engine6.host.campaign_player_support(support_shield,heal,player_target.max_hp,immunity):
@@ -3095,10 +3100,10 @@ func _advance_engine6_campaign(delta: float) -> void:
 			damage_numbers.record(player_target.get_instance_id(),DamageNumbers.anchor_for(bodies[0],DamageNumbers.Kind.PLAYER,Rect2(-PlayerPose.PIVOT*(PlayerPose.DISPLAY_SIZE/PlayerPose.CELL),Vector2.ONE*PlayerPose.DISPLAY_SIZE)),event[3],effect_time,true)
 			combat_fx.emit_impact(point,event[5],CombatEffects.PLAYER,effect_time)
 			counter_feedback.hurt()
-		elif kind==1 and source==0 and id>0:
+		elif kind==1 and id>0 and float(event[5])>0.0:
 			var unit: BattalionBattle.Soldier=_engine6.record_for(id)
 			if unit!=null:
-				_show_player_hit(unit.get_instance_id(),point,unit.hit_radius,event[3],unit.field_role)
+				_show_player_hit(unit.get_instance_id(),point,unit.hit_radius,event[5],unit.field_role)
 	if not lightning_contacts.is_empty():
 		spells.lightning_fx.set_native_field_contacts(lightning_contacts)
 	if shield_feedback:

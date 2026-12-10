@@ -1,0 +1,257 @@
+[
+  {
+    "source": "engine6_troop_damage/battle_1000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T17-01-54_3138486.json",
+    "units": 1000,
+    "min_units": 1000,
+    "legacy_ai_ticks": 0,
+    "metrics": {
+      "battle_ai_total": {
+        "max_ms": 2.916,
+        "mean_ms": 0.911299003322259,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.742,
+        "p95_ms": 1.585,
+        "p99_ms": 2.547,
+        "samples": 301,
+        "total_ms": 274.301
+      },
+      "physics_total": {
+        "max_ms": 4.317,
+        "mean_ms": 1.01809966777409,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.833,
+        "p95_ms": 1.688,
+        "p99_ms": 2.954,
+        "samples": 301,
+        "total_ms": 306.448
+      },
+      "frame_interval": {
+        "avg_fps": 120.009000675051,
+        "max_ms": 13.361,
+        "mean_ms": 8.33270833333333,
+        "over_16_67_ms": 0,
+        "over_8_33_ms": 300,
+        "p50_ms": 8.303,
+        "p95_ms": 10.054,
+        "p99_equivalent_fps": 89.7827258035554,
+        "p99_ms": 11.138,
+        "samples": 600,
+        "total_ms": 4999.625
+      },
+      "engine6_present": {
+        "max_ms": 1.531,
+        "mean_ms": 0.237620632279534,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.215,
+        "p95_ms": 0.365,
+        "p99_ms": 0.682,
+        "samples": 601,
+        "total_ms": 142.81
+      }
+    }
+  },
+  {
+    "source": "engine6_troop_damage/battle_2000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T17-02-04_3116020.json",
+    "units": 2000,
+    "min_units": 2000,
+    "legacy_ai_ticks": 0,
+    "metrics": {
+      "battle_ai_total": {
+        "max_ms": 8.992,
+        "mean_ms": 1.9162,
+        "over_8_33_ms": 1,
+        "p50_ms": 1.527,
+        "p95_ms": 3.85,
+        "p99_ms": 5.144,
+        "samples": 300,
+        "total_ms": 574.86
+      },
+      "physics_total": {
+        "max_ms": 9.121,
+        "mean_ms": 2.02311,
+        "over_8_33_ms": 1,
+        "p50_ms": 1.619,
+        "p95_ms": 3.947,
+        "p99_ms": 5.348,
+        "samples": 300,
+        "total_ms": 606.933
+      },
+      "frame_interval": {
+        "avg_fps": 120.029959477886,
+        "max_ms": 18.0,
+        "mean_ms": 8.33125333333333,
+        "over_16_67_ms": 1,
+        "over_8_33_ms": 299,
+        "p50_ms": 7.821,
+        "p95_ms": 12.04,
+        "p99_equivalent_fps": 74.4158356898348,
+        "p99_ms": 13.438,
+        "samples": 600,
+        "total_ms": 4998.752
+      },
+      "engine6_present": {
+        "max_ms": 2.66,
+        "mean_ms": 0.438322795341099,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.413,
+        "p95_ms": 0.658,
+        "p99_ms": 1.09,
+        "samples": 601,
+        "total_ms": 263.432
+      }
+    }
+  },
+  {
+    "source": "engine6_troop_damage_repeat/battle_1000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T17-02-29_3128358.json",
+    "units": 1000,
+    "min_units": 1000,
+    "legacy_ai_ticks": 0,
+    "metrics": {
+      "battle_ai_total": {
+        "max_ms": 4.063,
+        "mean_ms": 0.889206666666666,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.726,
+        "p95_ms": 1.557,
+        "p99_ms": 2.43,
+        "samples": 300,
+        "total_ms": 266.762
+      },
+      "physics_total": {
+        "max_ms": 4.25,
+        "mean_ms": 0.989900000000001,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.815,
+        "p95_ms": 1.684,
+        "p99_ms": 2.508,
+        "samples": 300,
+        "total_ms": 296.97
+      },
+      "frame_interval": {
+        "avg_fps": 120.005808281121,
+        "max_ms": 14.534,
+        "mean_ms": 8.33293,
+        "over_16_67_ms": 0,
+        "over_8_33_ms": 300,
+        "p50_ms": 8.312,
+        "p95_ms": 10.022,
+        "p99_equivalent_fps": 90.2445627650934,
+        "p99_ms": 11.081,
+        "samples": 600,
+        "total_ms": 4999.758
+      },
+      "engine6_present": {
+        "max_ms": 5.337,
+        "mean_ms": 0.238,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.207,
+        "p95_ms": 0.32,
+        "p99_ms": 0.828,
+        "samples": 601,
+        "total_ms": 143.038
+      }
+    }
+  },
+  {
+    "source": "engine6_troop_damage_repeat/battle_2000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T17-02-39_3190671.json",
+    "units": 2000,
+    "min_units": 2000,
+    "legacy_ai_ticks": 0,
+    "metrics": {
+      "battle_ai_total": {
+        "max_ms": 5.684,
+        "mean_ms": 1.81708,
+        "over_8_33_ms": 0,
+        "p50_ms": 1.454,
+        "p95_ms": 3.731,
+        "p99_ms": 4.756,
+        "samples": 300,
+        "total_ms": 545.124
+      },
+      "physics_total": {
+        "max_ms": 5.806,
+        "mean_ms": 1.92579666666667,
+        "over_8_33_ms": 0,
+        "p50_ms": 1.557,
+        "p95_ms": 3.841,
+        "p99_ms": 4.867,
+        "samples": 300,
+        "total_ms": 577.739
+      },
+      "frame_interval": {
+        "avg_fps": 120.011305064937,
+        "max_ms": 14.419,
+        "mean_ms": 8.33254833333334,
+        "over_16_67_ms": 0,
+        "over_8_33_ms": 300,
+        "p50_ms": 7.406,
+        "p95_ms": 12.115,
+        "p99_equivalent_fps": 76.8639508070715,
+        "p99_ms": 13.01,
+        "samples": 600,
+        "total_ms": 4999.529
+      },
+      "engine6_present": {
+        "max_ms": 1.673,
+        "mean_ms": 0.415226289517471,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.408,
+        "p95_ms": 0.596,
+        "p99_ms": 0.744,
+        "samples": 601,
+        "total_ms": 249.551
+      }
+    }
+  },
+  {
+    "source": "engine6_troop_damage_repeat/battle_2000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T17-02-50_3170207.json",
+    "units": 2000,
+    "min_units": 2000,
+    "legacy_ai_ticks": 0,
+    "metrics": {
+      "battle_ai_total": {
+        "max_ms": 5.85,
+        "mean_ms": 1.80845,
+        "over_8_33_ms": 0,
+        "p50_ms": 1.428,
+        "p95_ms": 3.663,
+        "p99_ms": 4.548,
+        "samples": 300,
+        "total_ms": 542.535
+      },
+      "physics_total": {
+        "max_ms": 5.986,
+        "mean_ms": 1.92007666666667,
+        "over_8_33_ms": 0,
+        "p50_ms": 1.549,
+        "p95_ms": 3.768,
+        "p99_ms": 4.739,
+        "samples": 300,
+        "total_ms": 576.023
+      },
+      "frame_interval": {
+        "avg_fps": 120.047130503436,
+        "max_ms": 14.698,
+        "mean_ms": 8.33006166666667,
+        "over_16_67_ms": 0,
+        "over_8_33_ms": 300,
+        "p50_ms": 7.49,
+        "p95_ms": 12.112,
+        "p99_equivalent_fps": 77.3036487322202,
+        "p99_ms": 12.936,
+        "samples": 600,
+        "total_ms": 4998.037
+      },
+      "engine6_present": {
+        "max_ms": 0.923,
+        "mean_ms": 0.416965058236273,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.41,
+        "p95_ms": 0.594,
+        "p99_ms": 0.729,
+        "samples": 601,
+        "total_ms": 250.596
+      }
+    }
+  }
+]
