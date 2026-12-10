@@ -1230,6 +1230,26 @@ func test_native_melee_cutoff() -> void:
 	check(h.frame_info().melee_intercepts>0,"following pursuer predicts rear target cutoff")
 	h.shutdown()
 
+func test_native_clear_ranged_alternate() -> void:
+	var h:=IndependentBattleHost.new()
+	var field:=Rect2(0,0,1200,800)
+	var points:=PackedVector2Array([Vector2(300,300),Vector2(450,300),Vector2(500,500)])
+	var faces:=PackedVector2Array([Vector2.RIGHT,Vector2.LEFT,Vector2.LEFT])
+	var meta:=PackedFloat64Array([0,ROLE.RANGED,0,0,1,100,14,100,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1,1,ROLE.RANGED,2,0,0,100,14,100,1,1])
+	var wall:=PackedVector2Array([Vector2(375,240),Vector2(375,345)])
+	check(h.setup(PackedInt64Array([1,2,3]),points,faces,meta,field,false,false,true,true),"clear alternate fixture")
+	check(h.configure_terrain(wall,true,true,true),"clear alternate wall")
+	tick_host(h,1)
+	var state:=h.campaign_ranged_state(1)
+	check(state[3]>0.0 and state[4].distance_to(points[2])<5.0,"archer immediately aims at clear alternate rather than blocked closest")
+	tick_host(h,20)
+	var found:=false
+	for event in h.campaign_events():
+		if event[0]==5 and event[1]==1:
+			found=event[2]==3
+	check(found,"independent shot uses visible alternate")
+	h.shutdown()
+
 func test_independent_mobile_fire() -> void:
 	var h:=IndependentBattleHost.new()
 	var ids:=PackedInt64Array([1,2,3])
@@ -1457,6 +1477,7 @@ func run() -> void:
 	test_native_melee_lock_and_cover()
 	test_native_giant_sweep()
 	test_native_melee_cutoff()
+	test_native_clear_ranged_alternate()
 	test_independent_mobile_fire()
 	test_lone_player_chase_and_escort()
 	test_mixed_pursuit_matches_campaign()

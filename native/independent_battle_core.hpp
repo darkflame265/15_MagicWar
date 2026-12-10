@@ -829,7 +829,47 @@ class Core {
     }
     pursuit_escorts[i]=escort;
    }
-   if(campaign){next.target=select_near(i,next.target,false,false);if(next.target>=0)++load[next.target];}
+   if(campaign){
+    next.target=select_near(i,next.target,false,false);
+    // The default individual ranged planner tries the closest clear target
+    // inside firing reach before walking around an obstacle. Only run the
+    // bounded spatial search when the selected ray is actually blocked.
+    if((u.role[i]==Archer||u.role[i]==Mage)&&!hunts_player(i)&&next.target>=0&&
+       line_blocked(u.position[i],u.position[next.target],ProjectileContact::bullet_radius)){
+     int alternate=-1;
+     const float reach=ranged_fire_reach(i);
+     float best=reach*reach;
+     // Visit concentric grid rings. Once the distance to every
+     // unvisited cell exceeds the best clear target, the exact result
+     // is final. Preserve stable roster tie-breaking.
+     const Vec origin=u.position[i];
+     const int cx=crowd_x(origin.x),cy=crowd_y(origin.y);
+     const int limit=int(std::ceil(reach/crowd_cell))+1;
+     for(int ring=0;ring<=limit;++ring){
+      for(int y=std::max(0,cy-ring);y<=std::min(crowd_rows-1,cy+ring);++y)
+       for(int x=std::max(0,cx-ring);x<=std::min(crowd_columns-1,cx+ring);++x){
+        if(std::max(std::abs(x-cx),std::abs(y-cy))!=ring)continue;
+        const float dx=std::max({0.f,low.x+x*crowd_cell-origin.x,origin.x-(low.x+(x+1)*crowd_cell)});
+        const float dy=std::max({0.f,low.y+y*crowd_cell-origin.y,origin.y-(low.y+(y+1)*crowd_cell)});
+        if(dx*dx+dy*dy>best)continue;
+        for(int k=crowd_heads[y*crowd_columns+x];k>=0;k=crowd_next[k]){
+         if(!alive(k)||u.team[k]==team)continue;
+         const float gap=(u.position[k]-origin).length_squared();
+         if(gap>best||(gap==best&&alternate>=0&&k<alternate))continue;
+         if(line_blocked(origin,u.position[k],ProjectileContact::bullet_radius))continue;
+         best=gap;alternate=k;
+        }
+       }
+      const float outside=std::min({origin.x-(low.x+(cx-ring)*crowd_cell),
+       low.x+(cx+ring+1)*crowd_cell-origin.x,
+       origin.y-(low.y+(cy-ring)*crowd_cell),
+       low.y+(cy+ring+1)*crowd_cell-origin.y});
+      if(outside>0.f&&outside*outside>best)break;
+     }
+     if(alternate>=0)next.target=alternate;
+    }
+    if(next.target>=0)++load[next.target];
+   }
    const Field& route=next.patient>=0?support:enemy;
    if(route.next[cell]>=0&&route.next[cell]!=cell){
     next.waypoint=director_center(route.next[cell]);next.route=true;
