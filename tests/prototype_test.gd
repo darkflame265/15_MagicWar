@@ -2046,12 +2046,12 @@ func _test_battle_unlocks() -> void:
 	profile.path = "user://unlock_test_%d.cfg" % Time.get_ticks_usec()
 	profile.gold = 30
 	profile.select(0)
-	profile.select(3)
+	profile.select(0)
 	profile.select(3)
 	var reloaded := BattleUnlocks.new()
 	reloaded.path = profile.path
 	reloaded.load_profile()
-	_check(reloaded.gold == 5 and reloaded.aura == 0 and reloaded.starting_weapon == 2, "arsenal purchases and equipped items persist across reloads")
+	_check(reloaded.gold == 20 and reloaded.owned == 8 and reloaded.starting_weapon == 2, "arsenal purchases and equipped items persist across reloads")
 	DirAccess.remove_absolute(profile.path)
 
 func _reset_royal_fixture(arena: Node2D) -> void:

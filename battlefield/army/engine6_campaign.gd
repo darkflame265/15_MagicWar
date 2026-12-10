@@ -52,8 +52,8 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float) -> bo
 	# Import ordinary support state once, never scan the dormant roster per tick.
 	for i in records.size():
 		var status := records[i].support
-		if status.shield>0.0 or status.power_until>battle.clock or status.heal_credit>0.0 or status.aura_power:
-			if not host.campaign_unit_support(i+1,status.shield,maxf(0.0,status.shield_until-battle.clock),maxf(0.0,status.power_until-battle.clock),status.heal_credit,status.aura_power):
+		if status.shield>0.0 or status.power_until>battle.clock:
+			if not host.campaign_unit_support(i+1,status.shield,maxf(0.0,status.shield_until-battle.clock),maxf(0.0,status.power_until-battle.clock)):
 				return false
 	var edges:=PackedVector2Array()
 	# FormationCover already registers footprint edges as ruins.
@@ -146,8 +146,6 @@ func handoff(battle: BattalionBattle) -> bool:
 		unit.support.shield=row[6]
 		unit.support.shield_until=clock_offset+float(row[7])
 		unit.support.power_until=clock_offset+float(row[8])
-		unit.support.heal_credit=row[9]
-		unit.support.aura_power=row[10]
 		# Fallen undead remain deployed graves. Living units still rising
 		# must finish their original timer in the legacy victory phase.
 		unit.active=bool(row[5]) or (unit.hp<=0.0 and unit.team==0 and unit.undead and is_finite(unit.last_damage_at))

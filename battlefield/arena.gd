@@ -86,7 +86,6 @@ var weapons := BattleWeapons.new()
 var unlocks := BattleUnlocks.new()
 var shop_open := false
 var _battle_rewarded := false
-var _shield_pulse_at := 0.0
 var _wait_for_attack_release := false
 var _blocked_player_hit := false
 const PLAYER_HIT_INVULNERABILITY := 0.5
@@ -1135,7 +1134,6 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_set_lightning_field(false)
 	shop_open = false
 	_battle_rewarded = false
-	_shield_pulse_at = 0.0
 	_wait_for_attack_release = false
 	if battle != null and not stress:
 		weapons.selected = unlocks.starting_weapon as BattleWeapons.Weapon
@@ -2126,12 +2124,10 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	dash.ready_at += shift
 	_player_hit_immune_until += shift
 	dash.cancel()
-	_shield_pulse_at += shift
 	player_support.shield_until += shift
 	player_support.absorb_flash_until += shift
 	player_support.heal_until += shift
 	player_support.power_until += shift
-	player_support.aura_power = unlocks.aura == SupportStatus.Skill.POWER and not map.cleared
 	for slot in support_ready_at.size():
 		support_ready_at[slot] += shift
 	support_cast_at.fill(-10.0)
@@ -2976,22 +2972,9 @@ func _advance_engine6_campaign(delta: float) -> void:
 			return
 	if _live_profile_requested:
 		_begin_live_profile()
-	# Existing profile aura affects the player before combat, just as in the
-	# default engine. Only native applies the resulting HP change.
-	var heal := 0.0
-	var aura_pulse := false
-	if unlocks.aura >= 0:
-		aura_pulse = unlocks.aura == SupportStatus.Skill.SHIELD and barriers.clock >= _shield_pulse_at
-		if aura_pulse:
-			_shield_pulse_at = barriers.clock+4.0
-		heal=maxf(0.0,player_support.apply_aura(unlocks.aura,player_hp,player_target.max_hp,barriers.clock,delta,aura_pulse)-player_hp)
-	if not _engine6.host.campaign_troop_aura(unlocks.aura,aura_pulse):
-		push_error("Engine 6 troop aura state rejected")
-		set_physics_process(false)
-		return
 	var support_shield := player_support.shield if player_support.shielded(barriers.clock) else 0.0
 	var immunity := maxf(0.0,_player_hit_immune_until-barriers.clock) if _engine6.step_count==0 else 0.0
-	if not _engine6.host.campaign_player_support(support_shield,heal,player_target.max_hp,immunity):
+	if not _engine6.host.campaign_player_support(support_shield,0.0,player_target.max_hp,immunity):
 		push_error("Engine 6 player support state rejected")
 		set_physics_process(false)
 		return
@@ -3174,12 +3157,6 @@ func _advance_battle(delta: float) -> void:
 		battle.collect_bodies(bodies[0], null, _player_projectile_radius())
 		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
 		return
-	if not stress and unlocks.aura >= 0:
-		var pulse := unlocks.aura == SupportStatus.Skill.SHIELD and barriers.clock >= _shield_pulse_at
-		if pulse:
-			_shield_pulse_at = barriers.clock + 4.0
-		player_hp = player_support.apply_aura(unlocks.aura, player_hp, player_target.max_hp, barriers.clock, delta, pulse)
-		battle.apply_aura(unlocks.aura, bodies[0], delta, pulse)
 	var live_boss := field_boss if field_boss != null and field_boss.hp > 0.0 else null
 	if live_boss != null:
 		if live_boss is LORD_DUEL.LordMage:
@@ -4038,8 +4015,6 @@ func _draw() -> void:
 	if not (forest_start or _village_active):
 		_draw_player(player)
 	player_support.draw_on(self, player, 36.0, barriers.clock)
-	if battle != null and not stress and unlocks.aura >= 0:
-		draw_arc(player, SupportStatus.REACH, 0.0, TAU, 48, Color(SupportStatus.COLORS[unlocks.aura], 0.32), 1.6, true)
 	_draw_support_casts()
 	if spells.hp > 0.0 and player_shield.protects(player, spells.point):
 		PlayerShield.draw_protected(self, spells.point)

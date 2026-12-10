@@ -72,6 +72,17 @@
 - 아이템은 횥후 사용자가 직접 정의한 것만 새로 구현한다. 과거 아이템·유물·세트 효과를 복원하거나 이식하지 않는다. 이전 보고서의 아이템/유물 이식 계획보다 본 결정이 우선한다.
 - 일반 무기·스킬·플레이어 강화, 병력 등급·편성, 영혼·골드, 전투 클리어 병력 편입과 E 부활은 별개 시스템으로 유지한다.
 
+## Retired passive support aura (user decision supersedes earlier reports)
+
+- Player-centered passive shield, healing and power auras are retired, not postponed. Remove acquisition, equipment, runtime effect, visual and save state from both engines. Never restore or migrate them, even from old reports or tests.
+- Preserve priest healing, E resurrection, player right-click shield, shield soldiers, ordinary damage batching and separate explicitly cast temporary support state. Do not reactivate dormant support skills.
+
+## Quiet execution policy
+
+- On Windows use tools/run_quiet.py for builds, Godot tests, benchmarks and suitable console commands. Example: python tools/run_quiet.py --log performance_reports/quiet/build.log build. Test: python tools/run_quiet.py --log performance_reports/quiet/test.log godot -- --script res://tests/engine6_campaign_test.gd -- --engine5-playtest.
+- Default Godot tests to headless; permit a GUI with --allow-gui only when rendered verification is needed, preferably at most once per task. Do not lower mandatory validation standards. Report any deferred rendering checks.
+- Avoid stealing desktop focus. The runner suppresses child console windows via CREATE_NO_WINDOW and logs output and exit status. The MCP parent shell may still create a window; do not claim complete invisibility without verification. Do not terminate unrelated processes.
+
 ## Git 버전 관리
 
 - 사용자 요청에 따른 작업 단위가 완료되면 관련 테스트를 실행하고 통과한 변경 사항을 Git Commit으로 저장한다. 작업 중 작은 수정마다 커밋하지 않는다.

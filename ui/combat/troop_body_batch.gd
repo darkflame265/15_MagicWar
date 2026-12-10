@@ -121,7 +121,7 @@ func eligible(soldier: BattalionBattle.Soldier, clock: float, now: float) -> boo
 		and now-soldier.hit_at >= 0.12 and clock >= soldier.stun_until and not soldier.pursuit_assigned \
 		and clock-soldier.cleric_heal_at >= 0.48 and not soldier.support.shielded(clock) \
 		and clock >= soldier.support.absorb_flash_until and clock >= soldier.support.heal_until \
-		and clock >= soldier.support.power_until and not soldier.support.aura_power \
+		and clock >= soldier.support.power_until \
 		and clock >= soldier.slowed_until
 
 func add_sprite(canvas: CanvasItem, atlas: Texture2D, body: Rect2, region: Rect2, pose: Transform2D, ink := Color.WHITE, ordered_overlap := false, tick_origin := Vector2.INF, travel := Vector2.ZERO) -> void:

@@ -861,72 +861,25 @@ func test_native_mixed_player_damage() -> void:
 		check(h.frame_info().player_hp==30.0-expected and count==1 and h.frame_info().bullets==0,"mixed same-tick damage resolves once")
 		h.shutdown()
 
-func test_native_troop_aura() -> void:
-	var h := IndependentBattleHost.new()
-	var field := Rect2(0,0,1800,800)
-	var ids := PackedInt64Array([1,2])
-	var points := PackedVector2Array([Vector2(400,300),Vector2(1200,300)])
-	var faces := PackedVector2Array([Vector2.RIGHT,Vector2.RIGHT])
-	var meta := PackedFloat64Array([0,ROLE.RANGED,0,0,1,20,14,10,1,1,0,ROLE.RANGED,1,0,1,20,14,10,1,1])
-	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"ordinary aura fixture")
-	h.campaign_player_init(points[0],30,14)
-	var original := SupportStatus.new()
-	var hp := original.apply_aura(SupportStatus.Skill.SHIELD,10,20,0,1.0/60.0,true)
-	check(h.campaign_troop_aura(SupportStatus.Skill.SHIELD,true),"aura command")
-	tick_host(h,1)
-	check(h.campaign_unit(1)[6]==original.shield and h.campaign_unit(2)[6]==0.0,"shield aura affects nearby troops only")
-	h.queue_command(1,1,5.0,Vector2.RIGHT)
-	tick_host(h,1)
-	hp=CombatTarget.health_after_hit(hp,original.remaining_damage(5,1.0/60.0))
-	check(h.campaign_unit(1)[4]==hp and h.campaign_unit(1)[6]==original.shield,"support absorbs ordinary unit hit")
-	h.campaign_troop_aura(SupportStatus.Skill.SHIELD,false)
-	tick_host(h,1)
-	check(h.campaign_unit(1)[6]==3.0,"shield does not refresh between pulses")
-	h.campaign_troop_aura(SupportStatus.Skill.SHIELD,true)
-	tick_host(h,1)
-	check(h.campaign_unit(1)[6]==8.0,"shield pulse restores existing capacity")
-	h.campaign_troop_aura(SupportStatus.Skill.POWER,false)
-	tick_host(h,1)
-	check(h.campaign_unit(1)[10] and not h.campaign_unit(2)[10],"power aura scoped to nearby allies")
-	h.campaign_player_body(points[1],14,false)
-	h.campaign_troop_aura(SupportStatus.Skill.POWER,false)
-	tick_host(h,1)
-	check(not h.campaign_unit(1)[10] and h.campaign_unit(2)[10],"power aura follows player range")
-	h.campaign_player_body(points[0],14,false)
-	var heal_status := SupportStatus.new()
-	var old_hp := 10.0
-	for i in 151:
-		h.campaign_troop_aura(SupportStatus.Skill.HEAL,false)
-		tick_host(h,1)
-		old_hp=heal_status.apply_aura(SupportStatus.Skill.HEAL,old_hp,20,i/60.0,1.0/60.0,false)
-	check(h.campaign_unit(1)[4]==old_hp and old_hp==11.0 and h.campaign_unit(2)[4]==10.0,"heal aura matches original 2.5-second credit and range")
-	h.campaign_player_body(points[1],14,false)
-	h.campaign_troop_aura(SupportStatus.Skill.HEAL,false)
-	tick_host(h,1)
-	check(h.campaign_unit(1)[9]==0.0,"heal credit resets when leaving range")
-	tick_host(h,100)
-	h.queue_command(1,1,2.0,Vector2.RIGHT)
-	tick_host(h,1)
-	check(h.campaign_unit(1)[4]==9.0,"expired support shield no longer absorbs")
-	h.shutdown()
-	# Exercise outgoing power, not just the stored status flag.
-	var shooter := BattalionBattle.Soldier.new()
-	shooter.team=0
-	shooter.undead=true
-	shooter.army_rank=0
-	for enabled in [false,true]:
-		points=PackedVector2Array([Vector2(400,300),Vector2(700,300)])
-		meta=PackedFloat64Array([0,ROLE.RANGED,0,0,1,20,14,20,1,1,1,ROLE.RANGED,1,0,0,20,14,20,1,1])
-		check(h.setup(ids,points,faces,meta,field,false,false,true,true),"power damage fixture")
-		h.campaign_player_init(points[0],30,14)
-		h.campaign_lightning_field(points[1])
-		shooter.support.aura_power=enabled
-		var expected := SoldierFire.power(shooter,false,0.0)
-		for i in 55:
-			h.campaign_troop_aura(SupportStatus.Skill.POWER if enabled else -1,false)
-			tick_host(h,1)
-		check(h.campaign_unit(2)[4]==20.0-expected,"actual archer damage uses ordinary aura power "+str(enabled))
-		h.shutdown()
+func test_retired_aura_profile() -> void:
+	var profile := BattleUnlocks.new()
+	profile.path="user://retired_aura_test_%d.cfg" % Time.get_ticks_usec()
+	var config := ConfigFile.new()
+	config.set_value("battle","owned",15)
+	config.set_value("battle","aura",2)
+	config.set_value("battle","gold",23)
+	config.set_value("battle","starting_weapon",2)
+	check(config.save(profile.path)==OK,"old profile fixture")
+	profile.load_profile()
+	check(profile.owned==8 and profile.gold==23 and profile.starting_weapon==2,"ignore retired bits, preserve gold and starting weapon")
+	profile.select(1)
+	profile.select(2)
+	profile.select(3)
+	check(profile.owned==8 and profile.gold==23,"retired shop slots cannot purchase")
+	check(profile.save_profile(),"save migrated profile")
+	config.clear()
+	check(config.load(profile.path)==OK and not config.has_section_key("battle","aura"),"new save omits aura")
+	DirAccess.remove_absolute(profile.path)
 
 func test_native_unit_damage_batch() -> void:
 	var h := IndependentBattleHost.new()
@@ -965,7 +918,7 @@ func test_native_unit_damage_batch() -> void:
 	points[1]=Vector2(900,600)
 	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"mixed weapon batch fixture")
 	h.campaign_player_init(Vector2(100,300),30,14)
-	check(h.campaign_unit_support(1,3.5,4.0,0.0,0.0,false),"import support capacity")
+	check(h.campaign_unit_support(1,3.5,4.0,0.0),"import support capacity")
 	h.campaign_player_weapon(1,Vector2(475,300),Vector2.RIGHT,1.6,3000,0.5,0)
 	h.campaign_player_weapon(0,Vector2(450,300),Vector2.RIGHT,7,100,4,6)
 	tick_host(h,1)
@@ -980,7 +933,7 @@ func test_native_unit_damage_batch() -> void:
 	meta=PackedFloat64Array([1,ROLE.SHIELD,0,0,0,20,17,20,1,1,1,ROLE.RANGED,1,0,0,20,14,20,1,1])
 	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"guard batch fixture")
 	h.campaign_player_init(Vector2(100,300),30,14)
-	h.campaign_unit_support(1,1.5,4.0,0.0,0.0,false)
+	h.campaign_unit_support(1,1.5,4.0,0.0)
 	for i in 2:
 		h.campaign_player_weapon(1,Vector2(460,300),Vector2.RIGHT,7,3000,0.5,0)
 	tick_host(h,1)
@@ -1489,7 +1442,7 @@ func run() -> void:
 	test_native_player_damage_batch()
 	test_native_lightning_iron_threshold()
 	test_native_mixed_player_damage()
-	test_native_troop_aura()
+	test_retired_aura_profile()
 	test_native_unit_damage_batch()
 	test_support_parity()
 	test_iron_will()
@@ -1575,21 +1528,12 @@ func run() -> void:
 		arena._engine6.host.campaign_lightning_field(enemy_point)
 		arena._physics_process(1.0/60.0)
 		check(not arena.spells.lightning_fx._field_contacts.is_empty(),"native field contacts feed original lightning artwork")
-	# The retained profile aura is not an item. Exercise the shared player
-	# status path in the actual native campaign without changing profile saves.
-	var old_aura: int=arena.unlocks.aura
-	arena.unlocks.aura=SupportStatus.Skill.SHIELD
-	arena._shield_pulse_at=arena.barriers.clock
+	# Retired passive aura must have no acquisition or runtime entry point.
+	check(BattleUnlocks.TITLES.size()==1,"only starting weapon remains in arsenal")
+	check(not arena.battle.has_method("apply_aura") and not arena.player_support.has_method("apply_aura"),"legacy passive aura removed")
+	check(not arena._engine6.host.has_method("campaign_troop_aura"),"native passive aura removed")
 	arena._physics_process(1.0/60.0)
-	check(arena.player_support.shield==8.0 and arena.player_support.shielded(arena.barriers.clock),"active native map applies existing profile shield aura")
-	var aura_units := 0
-	for row: Array in arena._engine6.host.campaign_roster():
-		var unit: BattalionBattle.Soldier=arena._engine6.record_for(row[0])
-		if unit.team==0 and row[6]>0.0:
-			aura_units+=1
-	check(aura_units>0,"active native map forwards aura to living allied roster")
-	arena.unlocks.aura=old_aura
-	arena.player_support.reset()
+	check(arena.player_support.shield==0.0,"no passive player shield")
 	var map=arena._active_map()
 	var old_balance: int=arena._souls.balance
 	var defeated_enemy: BattalionBattle.Soldier
@@ -1633,7 +1577,7 @@ func run() -> void:
 			var row: Array=arena._engine6.host.campaign_unit(arena._engine6.ids_by_unit[unit])
 			if row[4]>0.0 and row[5]:
 				supported=unit
-				check(arena._engine6.host.campaign_unit_support(row[0],0.0,0.0,3.5,0.0,false),"support handoff fixture")
+				check(arena._engine6.host.campaign_unit_support(row[0],0.0,0.0,3.5),"support handoff fixture")
 				break
 	check(supported!=null,"living ally for support handoff")
 	var expected:=0

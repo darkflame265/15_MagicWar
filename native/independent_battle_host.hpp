@@ -46,8 +46,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
   ClassDB::bind_method(D_METHOD("campaign_unit_stats","id","max_hp","power","attack_rate","rank"),&IndependentBattleHost::campaign_unit_stats,DEFVAL(-1));
   ClassDB::bind_method(D_METHOD("campaign_player_init","point","hp","radius"),&IndependentBattleHost::campaign_player_init);
-  ClassDB::bind_method(D_METHOD("campaign_unit_support","id","shield","shield_remaining","power_remaining","heal_credit","aura_power"),&IndependentBattleHost::campaign_unit_support);
-  ClassDB::bind_method(D_METHOD("campaign_troop_aura","aura","pulse"),&IndependentBattleHost::campaign_troop_aura);
+  ClassDB::bind_method(D_METHOD("campaign_unit_support","id","shield","shield_remaining","power_remaining"),&IndependentBattleHost::campaign_unit_support);
   ClassDB::bind_method(D_METHOD("campaign_player_support","shield","heal","maximum","immunity_remaining"),&IndependentBattleHost::campaign_player_support,DEFVAL(0.0));
   ClassDB::bind_method(D_METHOD("campaign_player_body","point","radius","protected","dash_time"),&IndependentBattleHost::campaign_player_body,DEFVAL(0.0));
   ClassDB::bind_method(D_METHOD("campaign_set_view","view"),&IndependentBattleHost::campaign_set_view);
@@ -212,7 +211,7 @@ public:
  }
  godot::Array unit_row(const IndependentBattle::Pose&u)const{
   godot::Array row;row.append(u.id);row.append(vec(u.position));row.append(vec(u.velocity));row.append(vec(u.facing));row.append(u.hp);row.append(u.active);
-  row.append(u.support.shield);row.append(u.support.shield_until);row.append(u.support.power_until);row.append(u.support.heal_credit);row.append(u.support.aura_power);return row;
+  row.append(u.support.shield);row.append(u.support.shield_until);row.append(u.support.power_until);return row;
  }
  godot::Array campaign_ranged_state(int64_t id)const{
   if(campaign&&displayed)for(const auto& u:displayed->units)if(u.id==id){
@@ -274,14 +273,10 @@ public:
   if(!campaign||!p.is_finite()||!std::isfinite(hp)||hp<=0||!std::isfinite(radius)||radius<=0)return false;
   commands.push_back({IndependentBattle::PlayerInit,0,float(hp),{float(radius),0},pure(p)});return true;
  }
- bool campaign_unit_support(int64_t id,double shield,double shield_remaining,double power_remaining,double heal_credit,bool aura_power){
-  if(!campaign||id<=0||!std::isfinite(shield)||shield<0||!std::isfinite(shield_remaining)||shield_remaining<0||!std::isfinite(power_remaining)||power_remaining<0||!std::isfinite(heal_credit)||heal_credit<0||heal_credit>=2.5)return false;
-  IndependentBattle::Command c{IndependentBattle::TroopSupport,id,float(shield),{}, {},float(shield_remaining),float(power_remaining),float(heal_credit)};
-  c.guided=aura_power;commands.push_back(c);return true;
- }
- bool campaign_troop_aura(int aura,bool pulse){
-  if(!campaign||aura<-1||aura>2)return false;
-  commands.push_back({IndependentBattle::TroopAura,aura,pulse?1.f:0.f,{}});return true;
+ bool campaign_unit_support(int64_t id,double shield,double shield_remaining,double power_remaining){
+  if(!campaign||id<=0||!std::isfinite(shield)||shield<0||!std::isfinite(shield_remaining)||shield_remaining<0||!std::isfinite(power_remaining)||power_remaining<0)return false;
+  IndependentBattle::Command c{IndependentBattle::TroopSupport,id,float(shield),{}, {},float(shield_remaining),float(power_remaining)};
+  commands.push_back(c);return true;
  }
  bool campaign_player_support(double shield,double heal,double maximum,double immunity_remaining=0.0){
   if(!campaign||!std::isfinite(shield)||shield<0||!std::isfinite(heal)||heal<0||!std::isfinite(maximum)||maximum<=0||!std::isfinite(immunity_remaining)||immunity_remaining<0)return false;

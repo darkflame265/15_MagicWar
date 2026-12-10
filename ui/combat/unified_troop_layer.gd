@@ -112,7 +112,7 @@ func _post_effect(unit: BattalionBattle.Soldier, squad: BattalionBattle.Squad, c
 				return true
 		elif clock < unit.heal_ready or unit.heal_at >= 0.0 or (clock >= maxf(unit.stun_until,unit.blink_until) and unit.heal_ready > 0.0 and clock-unit.heal_ready < 0.22):
 			return true
-	return clock-unit.cleric_heal_at < 0.48 or unit.support.shielded(clock) or clock < unit.support.absorb_flash_until or clock < unit.support.heal_until or clock < unit.support.power_until or unit.support.aura_power or unit.slowed_until > clock
+	return clock-unit.cleric_heal_at < 0.48 or unit.support.shielded(clock) or clock < unit.support.absorb_flash_until or clock < unit.support.heal_until or clock < unit.support.power_until or unit.slowed_until > clock
 
 func _pack(slot: Slot, squad: BattalionBattle.Squad, index: int, clock: float) -> void:
 	var unit := slot.unit

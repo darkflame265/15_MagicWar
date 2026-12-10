@@ -2,16 +2,14 @@ class_name BattleUnlocks
 extends RefCounted
 
 const SAVE_PATH := "user://battle_unlocks.cfg"
-const TITLES := ["Shield Aura", "Healing Aura", "Power Aura", "Starting Weapon"]
-const DETAILS := ["Refresh 8 shield every 4 s within 230 px.",
-	"Restore 2 HP/s to you and allies within 230 px.",
-	"Grant you and allies within 230 px +1 attack damage.",
-	"Choose which weapon is selected at the start."]
-const PRICES := [15, 15, 15, 10]
+const TITLES := ["Starting Weapon"]
+const DETAILS := ["Choose which weapon is selected at the start."]
+const PRICES := [10]
+# Retain bit 3 for compatibility with existing profile files.
+const STARTING_WEAPON_BIT := 8
 
 var gold := 0
 var owned := 0
-var aura := -1
 var starting_weapon := 1
 const ARMY_MAX_RANK := 3
 const ARMY_XP_PER_POINT := 2
@@ -40,11 +38,8 @@ func load_profile() -> void:
 		army_ranks[role] = clampi(saved_ranks[role], 0, earned_army_points(role)) if role < saved_ranks.size() else 0
 	for stage in army_claims.size():
 		army_claims[stage] = saved_claims[stage] & ARMY_ROLE_MASK if stage < saved_claims.size() else 0
-	owned = int(config.get_value("battle", "owned", 0)) & 15
-	aura = clampi(int(config.get_value("battle", "aura", -1)), -1, 2)
-	if aura >= 0 and not unlocked(aura):
-		aura = -1
-	if unlocked(3):
+	owned = int(config.get_value("battle", "owned", 0)) & STARTING_WEAPON_BIT
+	if unlocked(0):
 		starting_weapon = clampi(int(config.get_value("battle", "starting_weapon", 1)), 0, 2)
 
 func save_profile() -> bool:
@@ -53,7 +48,6 @@ func save_profile() -> bool:
 	var config := ConfigFile.new()
 	config.set_value("battle", "gold", gold)
 	config.set_value("battle", "owned", owned)
-	config.set_value("battle", "aura", aura)
 	config.set_value("battle", "starting_weapon", starting_weapon)
 	config.set_value("army", "xp", army_xp)
 	config.set_value("army", "ranks", army_ranks)
@@ -66,7 +60,7 @@ func save_profile() -> bool:
 	return not save_error
 
 func unlocked(item: int) -> bool:
-	return (owned & (1 << item)) != 0
+	return item == 0 and (owned & STARTING_WEAPON_BIT) != 0
 
 func earned_army_points(role: int) -> int:
 	return mini(ARMY_MAX_RANK, floori(float(army_xp[role]) / ARMY_XP_PER_POINT))
@@ -102,25 +96,17 @@ func reward_army_clear(stage: int, participation: int) -> int:
 	return rewarded
 
 func select(item: int) -> void:
-	if item < 0 or item >= PRICES.size():
+	if item != 0:
 		return
-	var previous := Vector4i(gold, owned, aura, starting_weapon)
-	if not unlocked(item):
-		if gold < PRICES[item]:
+	var previous := Vector3i(gold, owned, starting_weapon)
+	if not unlocked(0):
+		if gold < PRICES[0]:
 			return
-		gold -= PRICES[item]
-		owned |= 1 << item
-		if item == 3:
-			if not save_profile():
-				gold = previous.x
-				owned = previous.y
-			return
-	if item == 3:
-		starting_weapon = posmod(starting_weapon + 1, 3)
+		gold -= PRICES[0]
+		owned |= STARTING_WEAPON_BIT
 	else:
-		aura = -1 if aura == item else item
+		starting_weapon = posmod(starting_weapon + 1, 3)
 	if not save_profile():
 		gold = previous.x
 		owned = previous.y
-		aura = previous.z
-		starting_weapon = previous.w
+		starting_weapon = previous.z

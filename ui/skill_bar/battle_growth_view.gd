@@ -26,12 +26,8 @@ static func draw(canvas: CanvasItem, font: Font, size: Vector2, growth: BattleGr
 		if shop:
 			if not unlocks.unlocked(card):
 				note += "  /  %d gold" % BattleUnlocks.PRICES[card]
-			elif card == 3:
-				note += "  /  Weapon %d" % (unlocks.starting_weapon + 1)
 			else:
-				note += "  /  Equipped" if unlocks.aura == card else "  /  Equip"
-			if card < 3:
-				accent = SupportStatus.COLORS[card]
+				note += "  /  Weapon %d" % (unlocks.starting_weapon + 1)
 		elif evolving or card < BattleGrowth.REGULAR_COUNT:
 			var slot := floori((card - BattleGrowth.FIRST_EVOLUTION if evolving else card) * 0.5)
 			accent = BattleSkillBar.COLORS[slot]
@@ -45,5 +41,5 @@ static func draw(canvas: CanvasItem, font: Font, size: Vector2, growth: BattleGr
 		paragraph.draw(canvas.get_canvas_item(), frame.position + Vector2(12, 50), INK)
 		canvas.draw_string(font, frame.position + Vector2(12, 128), note, HORIZONTAL_ALIGNMENT_LEFT, frame.size.x - 24, 17, accent)
 	if shop:
-		var hint := "Save failed. The purchase was rolled back." if unlocks.save_error else "Equip one aura for the next battle. G or Esc to close."
+		var hint := "Save failed. The purchase was rolled back." if unlocks.save_error else "Choose the starting weapon. G or Esc to close."
 		canvas.draw_string(font, Vector2(0, size.y * 0.5 + 149.0), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, INK)

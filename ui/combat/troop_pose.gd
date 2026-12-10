@@ -132,7 +132,7 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 		if body_batch != null:
 			body_batch.flush(canvas)
 		_draw_heal_burst(canvas, point, clock - soldier.cleric_heal_at)
-	if soldier.support.shielded(clock) or clock < soldier.support.absorb_flash_until or clock < soldier.support.heal_until or clock < soldier.support.power_until or soldier.support.aura_power:
+	if soldier.support.shielded(clock) or clock < soldier.support.absorb_flash_until or clock < soldier.support.heal_until or clock < soldier.support.power_until:
 		soldier.support.draw_on(canvas, point, 20.0 if miniatures else 17.0, clock)
 
 # Effects on each stable soldier slot bracket its native body, preserving
@@ -161,7 +161,7 @@ static func draw_unified_post(canvas: CanvasItem, squad: BattalionBattle.Squad, 
 		_suppress_body = false
 	if clock-soldier.cleric_heal_at < 0.48:
 		_draw_heal_burst(canvas,point,clock-soldier.cleric_heal_at)
-	if soldier.support.shielded(clock) or clock < soldier.support.absorb_flash_until or clock < soldier.support.heal_until or clock < soldier.support.power_until or soldier.support.aura_power:
+	if soldier.support.shielded(clock) or clock < soldier.support.absorb_flash_until or clock < soldier.support.heal_until or clock < soldier.support.power_until:
 		soldier.support.draw_on(canvas,point,20.0,clock)
 
 static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier,

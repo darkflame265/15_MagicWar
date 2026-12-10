@@ -2373,16 +2373,6 @@ func note_player_attack(body: int, attacker := Vector2.INF) -> void:
 func _response_taunted(squad: Squad) -> bool:
 	return spells != null and spells.hp > 0.0 and (spells.taunts(squad.center) if _map_b else _rear_lure == squad)
 
-func apply_aura(aura: int, center: Vector2, delta: float, shield_pulse: bool) -> void:
-	for squad in squads:
-		if squad.team != 0 or squad.count == 0:
-			continue
-		for soldier in squad.soldiers:
-			if soldier.hp <= 0.0 or soldier.deployment_pending:
-				continue
-			var in_range := center.distance_squared_to(soldier.position) <= SupportStatus.REACH ** 2
-			soldier.hp = soldier.support.apply_aura(aura if in_range else -1, soldier.hp, soldier.max_hp, clock, delta, shield_pulse)
-
 func _mark_hit(soldier: Soldier, direction: Vector2, shield: bool, time: float) -> void:
 	soldier.hit_at = time
 	soldier.hit_direction = direction
