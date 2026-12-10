@@ -519,6 +519,20 @@ static func is_evacuating_job(job: Job) -> bool:
 func scenery_footprint(item: Array) -> PackedVector2Array:
 	return prop_footprint(item)
 
+# Scenery is authored at map setup. Key by the full item (including any
+# custom firewood polygon), not only its position, to retain distinct layers.
+var _render_footprints: Dictionary = {}
+func render_footprint(item: Array) -> Array:
+	if not _render_footprints.has(item):
+		var polygon := scenery_footprint(item)
+		var bounds := Rect2()
+		if not polygon.is_empty():
+			bounds = Rect2(polygon[0],Vector2.ZERO)
+			for point in polygon:
+				bounds = bounds.expand(point)
+		_render_footprints[item] = [polygon,bounds]
+	return _render_footprints[item]
+
 func _add_scenery(item: Array) -> void:
 	var footprint := scenery_footprint(item)
 	area.battle.cover.add_footprint(footprint)
@@ -1196,15 +1210,40 @@ static func legacy_work_pose(job: Job) -> bool:
 	# Axe workers require a real workstation. Do not swing at empty air.
 	return job in [Job.FARMER,Job.PORTER,Job.STONEMASON]
 
-func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float) -> void:
-	var clock := area.battle.clock
+# Preserve roster order inside each half-open depth slice. Interpolate
+# once per actor per rendered frame instead of rescanning all civilians
+# between every pair of static scenery props.
+func people_draw_slices(fraction: float, depths: Array[float]) -> Array[Array]:
+	var slices: Array[Array] = []
+	for i in depths.size()+1:
+		slices.append([])
 	for person in civilians:
 		var unit := person.body
 		if unit.hp <= 0.0:
 			continue
 		var point := unit.previous.lerp(unit.position, fraction)
-		if not ForestPath.in_depth_slice(point, back, front):
+		var index := depths.bsearch(point.y+ForestPath.FOOT_OFFSET,false)
+		slices[index].append([person,point])
+	return slices
+
+func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float) -> void:
+	# Keep the independent slice API for diagnostics and direct callers.
+	var entries: Array = []
+	for person in civilians:
+		var unit := person.body
+		if unit.hp <= 0.0:
 			continue
+		var point := unit.previous.lerp(unit.position, fraction)
+		if ForestPath.in_depth_slice(point,back,front):
+			entries.append([person,point])
+	draw_people_entries(canvas,entries)
+
+func draw_people_entries(canvas: CanvasItem, entries: Array) -> void:
+	var clock := area.battle.clock
+	for entry in entries:
+		var person: Civilian = entry[0]
+		var unit := person.body
+		var point: Vector2 = entry[1]
 		var noticed := person.state != State.WORK
 		var moving := unit.velocity.length_squared() > 144.0
 		var facing := unit.attack_direction

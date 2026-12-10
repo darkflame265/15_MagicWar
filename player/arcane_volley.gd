@@ -108,7 +108,7 @@ const PORTAL_CLEARANCE := 30.0
 const PORTAL_ANGLE_STEP := PI / 6.0
 
 static func _valid_origin(point: Vector2, caster: Vector2, safe: Rect2, cover: FormationCover, clearance: float) -> bool:
-	if not safe.has_point(point):
+	if not safe.has_area() or not safe.has_point(point):
 		return false
 	if cover == null:
 		return true

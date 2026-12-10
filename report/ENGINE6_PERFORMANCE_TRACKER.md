@@ -111,3 +111,8 @@ See ENGINE6_DBD_A_HANDOFF_TERMINAL.md and engine6_evidence/engine6_dbd_a_handoff
 ## B rendered validation and spatial optimization checkpoint
 
 See ENGINE6_B_RENDERED_VALIDATION.md and engine6_evidence/engine6_b_validation.json. Seven normal-HP maps with scripted clears and boss fixtures, 76/76 rendered; 28 headless suites (1506 counted assertions plus aggregate suites); 8/8 C++ parity. Compact 5000 native mean -7.9%, director tick -9.8%; actual separate active 5000 samples 252.3 -> 271.3 FPS, P99 13.256 -> 12.255 ms, max worsened 15.082 -> 18.303 ms. Retired unreferenced knight dodge only removed. Memory point samples recorded. Manual natural campaign/audio/focus and long tail/density validation remain before legacy removal.
+
+
+## Long-tail terrain and village rendering checkpoint
+
+See ENGINE6_LONG_TAIL_TERRAIN_RENDER.md and engine6_evidence/engine6_long_tail_terrain_render.json. Exact terrain index 8-64 edges: 80,000 contact checks, 2340 matching strict ticks, 11/11 scenarios. 48-edge compact 5000 mean -41.9%, P99 -48.1%. Civilian depth partition and footprint cache 783/783. Rendered 57/57 each; 30s compact 238.0 -> 251.7 FPS, P99 12.944 -> 11.789ms, max 20.675 -> 20.833ms, >16.67ms 4 -> 7. Village world CPU -27.9%, village tail worsens. Separate runs, not exact A/B. Portal invalid Rect2 error fixed 24 -> 0. Older entrance suite failures 6 default/2 legacy reproduced at 8ac10fe. Ten light and 20 additional headless suites pass; manual/audio, recruitment test ownership, worst tails, density and legacy cleanup remain.

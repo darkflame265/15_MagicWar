@@ -10,6 +10,9 @@
 #include <unordered_map>
 #include <cstring>
 #include <chrono>
+#if defined(_MSC_VER) && defined(_M_X64)
+#include <intrin.h>
+#endif
 
 // Engine 5 experimental open-field fixture, NOT a parity port of campaign
 // tactics. Pure C++ ownership, stable IDs and deterministic sequential ticks.
@@ -73,6 +76,72 @@ struct Store {
 class Core {
  struct TerrainEdge { Vec a,b,axis;float length; };
  std::vector<TerrainEdge> terrain;
+ // Static conservative broad phase. Each axis stores the union of edge
+ // AABBs for every inclusive cell interval; intersect the two bitsets.
+ // The original edge order is recovered by lowest-set-bit iteration.
+ static constexpr float terrain_cell=128.f;
+ static constexpr float terrain_index_limit=1000000.f;
+ int terrain_columns=0,terrain_rows=0;
+ std::vector<uint64_t> terrain_x_ranges,terrain_y_ranges;
+ int terrain_axis_cell(float v,float origin,int count)const{
+  return int(std::clamp((v-origin)/terrain_cell,0.f,float(count-1)));
+ }
+ void rebuild_terrain_index(){
+  terrain_x_ranges.clear();terrain_y_ranges.clear();
+  terrain_columns=terrain_rows=0;
+  // Small sets are cheaper to scan; large/exceptional maps keep the
+  // original exact path instead of silently truncating the edge mask.
+  if(terrain.size()<8||terrain.size()>64)return;
+  auto supported=[](Vec p){return std::abs(p.x)<=terrain_index_limit&&std::abs(p.y)<=terrain_index_limit;};
+  if(!supported(low)||!supported(high))return;
+  for(const auto&e:terrain)if(!supported(e.a)||!supported(e.b))return;
+  terrain_columns=std::clamp(int((high.x-low.x)/terrain_cell)+1,1,128);
+  terrain_rows=std::clamp(int((high.y-low.y)/terrain_cell)+1,1,128);
+  std::vector<uint64_t> xs(terrain_columns),ys(terrain_rows);
+  for(size_t i=0;i<terrain.size();++i){
+   const auto&e=terrain[i];const uint64_t bit=uint64_t(1)<<i;
+   const int x0=terrain_axis_cell(std::min(e.a.x,e.b.x),low.x,terrain_columns);
+   const int x1=terrain_axis_cell(std::max(e.a.x,e.b.x),low.x,terrain_columns);
+   const int y0=terrain_axis_cell(std::min(e.a.y,e.b.y),low.y,terrain_rows);
+   const int y1=terrain_axis_cell(std::max(e.a.y,e.b.y),low.y,terrain_rows);
+   for(int x=x0;x<=x1;++x)xs[x]|=bit;
+   for(int y=y0;y<=y1;++y)ys[y]|=bit;
+  }
+  auto intervals=[](const std::vector<uint64_t>& cells,std::vector<uint64_t>& ranges){
+   const size_t n=cells.size();ranges.assign(n*n,0);
+   for(size_t i=0;i<n;++i){uint64_t bits=0;for(size_t j=i;j<n;++j){bits|=cells[j];ranges[i*n+j]=bits;}}
+  };
+  intervals(xs,terrain_x_ranges);intervals(ys,terrain_y_ranges);
+ }
+ template<class F> void visit_terrain(Vec start,Vec travel,float radius,F&& f)const{
+  const Vec end=start+travel;
+  if(terrain_columns>0&&terrain_rows>0&&radius>=0.f&&radius<=terrain_index_limit&&
+     std::abs(start.x)<=terrain_index_limit&&std::abs(start.y)<=terrain_index_limit&&
+     std::abs(end.x)<=terrain_index_limit&&std::abs(end.y)<=terrain_index_limit){
+   // One world unit is deliberately conservative for float rounding at
+   // the supported coordinate limit. Exact capsule math is unchanged.
+   const float pad=radius+1.f;
+   const int x0=terrain_axis_cell(std::min(start.x,end.x)-pad,low.x,terrain_columns);
+   const int x1=terrain_axis_cell(std::max(start.x,end.x)+pad,low.x,terrain_columns);
+   const int y0=terrain_axis_cell(std::min(start.y,end.y)-pad,low.y,terrain_rows);
+   const int y1=terrain_axis_cell(std::max(start.y,end.y)+pad,low.y,terrain_rows);
+   uint64_t bits=terrain_x_ranges[size_t(x0)*terrain_columns+x1]&terrain_y_ranges[size_t(y0)*terrain_rows+y1];
+   while(bits){
+    unsigned long index=0;
+#if defined(_MSC_VER) && defined(_M_X64)
+    _BitScanForward64(&index,bits);
+#elif defined(__GNUC__) || defined(__clang__)
+    index=static_cast<unsigned long>(__builtin_ctzll(bits));
+#else
+    while(((bits>>index)&1u)==0)++index;
+#endif
+    if(f(terrain[index]))return;
+    bits&=bits-1;
+   }
+   return;
+  }
+  for(const auto& edge:terrain)if(f(edge))return;
+ }
  struct SolidFootprint {std::vector<Vec> vertices;Vec lo,hi;};
  std::vector<SolidFootprint> landing_footprints;
  bool inside_landing_footprint(Vec p)const{
@@ -518,14 +587,15 @@ class Core {
  }
  float terrain_contact(Vec start,Vec travel,float radius,const TerrainEdge **obstacle=nullptr,bool allow_escape=true)const{
   float first=INF;
-  for(const auto& edge:terrain){
+  visit_terrain(start,travel,radius,[&](const TerrainEdge& edge){
    const float hit=ProjectileContact::capsule(start,travel,edge.a,edge.b,edge.axis,edge.axis.orthogonal(),edge.length,radius);
    if(hit==0.f&&allow_escape){
     const Vec closest=edge.a+edge.axis*std::clamp((start-edge.a).dot(edge.axis),0.f,edge.length);
-    if((start-closest).dot(travel)>0.f)continue;
+    if((start-closest).dot(travel)>0.f)return false;
    }
    if(hit<first){first=hit;if(obstacle)*obstacle=&edge;}
-  }
+   return false;
+  });
   return first;
  }
  void find_detour(int i,Vec goal,const TerrainEdge& edge){
@@ -586,7 +656,14 @@ class Core {
   Vec normal=(clamped-p).normalized();u.velocity[i]=u.velocity[i]-normal*std::min(0.f,u.velocity[i].dot(normal));u.position[i]=clamped;
  }
  bool line_blocked(Vec from,Vec to,float radius)const{
-  return terrain_combat&&terrain_contact(from,to-from,radius,nullptr,false)<=1.f;
+  if(!terrain_combat)return false;
+  const Vec travel=to-from;
+  bool blocked=false;
+  visit_terrain(from,travel,radius,[&](const TerrainEdge& edge){
+   blocked=ProjectileContact::capsule(from,travel,edge.a,edge.b,edge.axis,edge.axis.orthogonal(),edge.length,radius)<=1.f;
+   return blocked;
+  });
+  return blocked;
  }
  Vec melee_post(int i,int target,float reach,Vec aim)const{
   Vec face=(u.home[i]-u.home[target]).normalized();
@@ -1448,6 +1525,15 @@ class Core {
   }bullets.resize(out);
  }
 public:
+#ifdef MAGICWAR_TERRAIN_TEST
+ // Test-only exact contact and original edge-index observation.
+ struct TerrainProbe{float time;int edge;bool blocked;};
+ TerrainProbe terrain_probe(Vec start,Vec travel,float radius,bool escape)const{
+  const TerrainEdge* edge=nullptr;
+  const float hit=terrain_contact(start,travel,radius,&edge,escape);
+  return {hit,edge?int(edge-terrain.data()):-1,line_blocked(start,start+travel,radius)};
+ }
+#endif
  void set_terrain(const std::vector<Vec>& endpoints,bool enable_detours=false,bool block_attacks=false,bool improve_motion=false){
   terrain.clear();
   terrain_combat=block_attacks;
@@ -1466,6 +1552,7 @@ public:
    const float length=(b-a).length();
    if(length>0.0001f)terrain.push_back({a,b,(b-a)/length,length});
   }
+  rebuild_terrain_index();
   if(centralized)director_geometry();
  }
  void set_landing_footprints(const std::vector<std::vector<Vec>>& polygons){
@@ -1478,7 +1565,7 @@ public:
   }
  }
  bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill,bool director=false,bool campaign_mode=false){
-  terrain.clear();landing_footprints.clear();
+  terrain.clear();terrain_x_ranges.clear();terrain_y_ranges.clear();terrain_columns=terrain_rows=0;landing_footprints.clear();
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
   player_raise_queue.clear();player_raise_next=0;player_raise_reserved.clear();player_raise_success=0;shell_echoes.clear();arcane_rays.clear();arcane_cast_hits.clear();arcane_ray_serial=0;relay_requests.clear();relay_random=0x8ae27f431c5d9bULL;
   player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_view_valid=false;player_view_min=player_view_max={};player_immune_until=-INF;player_protected=false;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};player_sentry_hit={};

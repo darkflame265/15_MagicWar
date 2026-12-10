@@ -11,6 +11,7 @@ FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--reference", default="0c6efba")
+    p.add_argument("--terrain-rich", action="store_true", help="Add rich terrain and 80,000 contact oracle cases")
     opt = p.parse_args()
     if os.name != "nt":
         p.error("This runner uses the Windows MSVC toolchain")
@@ -41,12 +42,14 @@ def main():
         build.check_returncode()
         if not exe.is_file():
             raise RuntimeError("MSVC did not produce the fixture executable")
-        run = subprocess.run([str(exe)], cwd=d, creationflags=FLAGS,
+        run = subprocess.run([str(exe), *(["--terrain-rich"] if opt.terrain_rich else [])], cwd=d, creationflags=FLAGS,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         output = run.stdout.decode(errors="replace")
         print(output, flush=True)
-        if run.returncode == 0 and (output.count("SPATIAL_CASE ") != 8 or "SPATIAL_PARITY pass=1" not in output):
+        if run.returncode == 0 and (output.count("SPATIAL_CASE ") != (11 if opt.terrain_rich else 8) or "SPATIAL_PARITY pass=1" not in output):
             raise RuntimeError("Missing fixture results; cannot treat as a pass")
+        if opt.terrain_rich and "TERRAIN_CONTACT_PARITY checks=80000 mismatches=0" not in output:
+            raise RuntimeError("Missing or failing contact oracle")
         return run.returncode
 
 if __name__ == "__main__":

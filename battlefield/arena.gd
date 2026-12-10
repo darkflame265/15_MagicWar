@@ -4746,39 +4746,51 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 		if depths.is_empty() or depth > depths.back():
 			depths.append(depth)
 	var frame: TroopDrawFrame
+	var occluders := PackedVector2Array()
 	if engine5:
-		frame = TroopDrawFrame.new()
-		frame.occluders.append(player)
+		occluders.append(player)
 		if is_instance_valid(_engine6) and _engine6_civilian_map():
 			for unit: BattalionBattle.Soldier in _engine6.records:
 				if unit.hp>0.0 and unit.active:
-					frame.occluders.append(unit.previous.lerp(unit.position,fraction))
-		for i in depths.size()+1:
-			frame.slices.append(TroopDrawSlice.new())
+					occluders.append(unit.previous.lerp(unit.position,fraction))
+		# Native bodies already have a rendering owner; no empty legacy
+		# troop packets or per-slice legacy mesh submissions are needed.
 	else:
 		frame = _collect_troop_draw_slices(fraction, depths, player)
+		occluders = frame.occluders
+	var people_started := _combat_profile.stamp()
+	var people_slices: Array[Array] = village.people_draw_slices(fraction,depths)
+	_combat_profile.record("village_people_partition",people_started)
 	var slice_index := 0
 	var back := -INF
 	for item in village.scenery:
 		var front: float = item[0].y
 		if front > back:
-			_draw_village_slice(frame.slices[slice_index], fraction, player, back, front, slice_index)
+			_draw_village_slice(null if engine5 else frame.slices[slice_index], people_slices[slice_index], fraction, player, back, front, slice_index)
 			slice_index += 1
 		var bounds := lord_gate.scenery_bounds(item) if lord_gate != null else VillageA.prop_rect(item)
 		if view.intersects(bounds):
-			var opacity := village.update_prop_alpha(item, frame.occluders, get_process_delta_time(), player)
+			var opacity := village.update_prop_alpha(item, occluders, get_process_delta_time(), player)
 			village.draw_prop(self, item, opacity)
-			battle.cover.draw_footprint(self, village.scenery_footprint(item), player, show_battle_debug, village.prop_occludes(item, player))
+			var geometry: Array = village.render_footprint(item)
+			var force := village.prop_occludes(item, player)
+			# Only skip a footprint whose maximum outline distance is
+			# certainly exceeded. Forced/debug outlines still draw exactly.
+			if show_battle_debug or force or (geometry[1] as Rect2).grow(91.0).has_point(player):
+				battle.cover.draw_footprint(self, geometry[0], player, show_battle_debug, force)
 		else:
 			village.prop_alpha.erase(item[0])
 		back = front
-	_draw_village_slice(frame.slices[slice_index], fraction, player, back, INF, slice_index)
+	_draw_village_slice(null if engine5 else frame.slices[slice_index], people_slices[slice_index], fraction, player, back, INF, slice_index)
 	if lord_gate != null:
 		lord_gate.draw_gate(self, _font, player, show_battle_debug)
 
-func _draw_village_slice(troops: TroopDrawSlice, fraction: float, player: Vector2, back: float, front: float, layer: int) -> void:
-	village.draw_people(self, fraction, back, front)
-	_draw_troop_slice(troops, fraction, player, layer)
+func _draw_village_slice(troops: TroopDrawSlice, people: Array, fraction: float, player: Vector2, back: float, front: float, layer: int) -> void:
+	var people_started := _combat_profile.stamp()
+	village.draw_people_entries(self,people)
+	_combat_profile.record("village_people_draw_cpu",people_started)
+	if troops != null:
+		_draw_troop_slice(troops, fraction, player, layer)
 	if FOREST.in_depth_slice(player, back, front):
 		_draw_player(player)
 
