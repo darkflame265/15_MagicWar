@@ -129,6 +129,13 @@ func test_player_weapons() -> void:
 	h.campaign_player_shield(96.0,20.0)
 	tick_host(h,65)
 	check(h.frame_info().player_hp==30.0 and h.frame_info().shield_mana<20.0,"shield blocks enemy fire and spends mana")
+	var boundary := 0
+	for event in h.campaign_events():
+		if event[0]==15 and event[3]==0:
+			boundary += 1
+			check(is_equal_approx(event[4].distance_to(Vector2(100,300)),96.0) and is_equal_approx(event[5].length(),1.0),
+				"boundary shield feedback uses actual contact and normal")
+	check(boundary>0,"shield emits swept boundary contact")
 	h.shutdown()
 
 func test_native_weapon_terrain_and_twin() -> void:
@@ -283,6 +290,131 @@ func test_native_skills() -> void:
 	check(h.campaign_unit(2)[2]==Vector2.ZERO,"lightning field interrupts movement")
 	tick_host(h,30)
 	check(h.campaign_unit(2)[1].distance_to(before)<1.0,"lightning stun holds")
+	h.shutdown()
+
+func test_native_shield_interior() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,800)
+	var ids := PackedInt64Array([1,2])
+	var points := PackedVector2Array([Vector2(600,300),Vector2(300,300)])
+	var faces := PackedVector2Array([Vector2.LEFT,Vector2.RIGHT])
+	var meta := PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1,0,ROLE.SHIELD,1,0,0,100,17,100,1,1])
+	for sufficient in [true,false]:
+		check(h.setup(ids,points,faces,meta,field,false,false,true,true),"shield interior fixture")
+		h.campaign_player_init(Vector2(100,100),30,14)
+		tick_host(h,21)
+		check(h.frame_info().bullets==1,"incoming hostile bolt exists before shield")
+		var center := Vector2(560,300)
+		h.campaign_player_init(center,30,14)
+		h.campaign_player_shield(96,20.0 if sufficient else 0.5)
+		tick_host(h,1)
+		var contacts := 0
+		for event in h.campaign_events():
+			if event[0]==15:
+				contacts += 1
+				check(event[3]==1 and event[4].distance_to(center)<96 and is_equal_approx(event[5].length(),1.0),
+					"interior purge stores exact world position rather than radius projection")
+		if sufficient:
+			check(contacts==1 and h.frame_info().shield_mana==19.0 and h.frame_info().bullets==0,"interior shot purged at ordinary mana cost")
+		else:
+			check(contacts==0 and h.frame_info().shield_mana==0.0,"insufficient mana collapses without a false absorption effect")
+		h.shutdown()
+
+func test_native_raise_queue_completion() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1800,1000)
+	var ids := PackedInt64Array()
+	var points := PackedVector2Array()
+	var faces := PackedVector2Array()
+	var meta := PackedFloat64Array()
+	for i in 25:
+		ids.append(i+1)
+		points.append(Vector2(250+(i%5)*100,200+floori(i/5.0)*100))
+		faces.append(Vector2.RIGHT)
+		meta.append_array(PackedFloat64Array([0,ROLE.SKELETON,i,0,1,10,14,10,1,1]))
+	# A priest may start a cast, but must release queued player graves.
+	ids.append(26)
+	points.append(Vector2(730,620))
+	faces.append(Vector2.LEFT)
+	meta.append_array(PackedFloat64Array([0,ROLE.CLERIC,25,0,1,100,14,100,1,1]))
+	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"staged E with 25 graves")
+	h.campaign_player_init(Vector2(100,100),30,14)
+	for i in range(1,26):
+		h.queue_command(1,i,100,Vector2.RIGHT)
+	tick_host(h,29)
+	check(h.campaign_raise(),"start staged raise")
+	check(not h.campaign_raise(),"duplicate queued request rejected")
+	tick_host(h,1)
+	check(h.frame_info().raising and h.statistics().event_counts[4]==20,"first tick raises at most 20 graves")
+	check(not h.campaign_raise(),"second cast rejected while first is running")
+	tick_host(h,1)
+	check(not h.frame_info().raising and h.statistics().event_counts[4]==25,"all 25 graves restored once")
+	var completed := 0
+	for event in h.campaign_events():
+		if event[0]==12:
+			completed += 1
+			check(event[3]==25,"completion reports accepted landings")
+		elif event[0]==4:
+			check(event[1]==0,"player queue owns each revival, not grave priest")
+	check(completed==1,"one completion event for the entire cast")
+	h.shutdown()
+
+func test_native_raise_failed_and_edge() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,600,600)
+	var meta := PackedFloat64Array([0,ROLE.SKELETON,0,0,1,10,14,10,1,1])
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(300,300)]),PackedVector2Array([Vector2.RIGHT]),meta,field,false,false,true,true),"blocked E fixture")
+	var walls := PackedVector2Array()
+	for x in range(210,391,20):
+		walls.append(Vector2(x,190))
+		walls.append(Vector2(x,410))
+	check(h.configure_terrain(walls,true,true,true),"no free landing inside four search rings")
+	h.campaign_player_init(Vector2(100,100),30,14)
+	h.queue_command(1,1,100,Vector2.RIGHT)
+	tick_host(h,29)
+	check(h.campaign_raise(),"blocked grave can begin search")
+	tick_host(h,1)
+	check(not h.frame_info().raising and h.campaign_unit(1)[4]==0,"failed landing leaves grave intact")
+	var failed := false
+	for event in h.campaign_events():
+		if event[0]==12:
+			failed = event[3]==0
+	check(failed,"zero-landings completion allows cooldown refund")
+	check(h.campaign_raise(),"failed grave reservation released")
+	h.shutdown()
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(1,40)]),PackedVector2Array([Vector2.RIGHT]),meta,field,false,false,true,true),"edge E fixture")
+	h.campaign_player_init(Vector2(300,300),30,14)
+	h.queue_command(1,1,100,Vector2.RIGHT)
+	tick_host(h,29)
+	check(h.campaign_raise(),"edge grave accepted")
+	tick_host(h,1)
+	var cover := FormationCover.new(BarrierSystem.new(),false,false,false,true)
+	var expected := BattleSpells.nearby_landing(Vector2(1,40),PackedVector3Array([Vector3(300,300,14)]),field,cover,14)
+	check(h.campaign_unit(1)[1].is_equal_approx(expected),"edge landing matches current BattleSpells search")
+	h.shutdown()
+
+func test_native_lightning_contacts() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,800)
+	var points := PackedVector2Array([Vector2(500,300),Vector2(900,300)])
+	var meta := PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1])
+	check(h.setup(PackedInt64Array([1,2]),points,PackedVector2Array([Vector2.LEFT,Vector2.LEFT]),meta,field,false,false,true,true),"lightning presentation fixture")
+	h.campaign_player_init(Vector2(200,300),30,14)
+	h.campaign_lightning_field(points[0])
+	tick_host(h,1)
+	var contacts := 0
+	for event in h.campaign_events():
+		if event[0]==13:
+			contacts += 1
+			check(event[2]==1 and event[4]==points[0],"Q field contact reports actual stunned target")
+	check(contacts==1,"Q field emits only in-range contact")
+	h.campaign_player_weapon(3,Vector2(450,300),Vector2.RIGHT,2,1920,0.5,0)
+	tick_host(h,3)
+	var impact := false
+	for event in h.campaign_events():
+		if event[0]==14:
+			impact = event[2]==1 and event[5]==Vector2.RIGHT
+	check(impact and h.campaign_unit(1)[4]==98,"Q projectile delivers native damage and impact axis")
 	h.shutdown()
 
 func test_support_parity() -> void:
@@ -764,6 +896,10 @@ func run() -> void:
 	test_native_arcane_relay(false,1)
 	test_native_arcane_sigil()
 	test_native_skills()
+	test_native_raise_queue_completion()
+	test_native_shield_interior()
+	test_native_raise_failed_and_edge()
+	test_native_lightning_contacts()
 	test_support_parity()
 	test_iron_will()
 	test_ranged_mobile_aim()
@@ -832,6 +968,19 @@ func run() -> void:
 	arena._close_upgrade_menu()
 	arena._physics_process(1.0/60.0)
 	check(not paused and arena.weapons.beam._native_rays.is_empty(),"changing projectile cancels native beam pulses")
+	var enemy_point := Vector2.INF
+	for unit: BattalionBattle.Soldier in arena._engine6.records:
+		if unit.team==1 and unit.hp>0.0:
+			var pose: Array=arena._engine6.host.campaign_unit(arena._engine6.ids_by_unit[unit])
+			if not pose.is_empty() and pose[5]:
+				enemy_point=pose[1]
+				break
+	check(enemy_point.is_finite(),"actual map lightning contact fixture")
+	if enemy_point.is_finite():
+		arena.spells.lightning_fx.place_field(enemy_point,PackedVector2Array(),arena.barriers.clock)
+		arena._engine6.host.campaign_lightning_field(enemy_point)
+		arena._physics_process(1.0/60.0)
+		check(not arena.spells.lightning_fx._field_contacts.is_empty(),"native field contacts feed original lightning artwork")
 	var map=arena._active_map()
 	var old_balance: int=arena._souls.balance
 	check(arena._loot_carriers.carriers.size()==1,"forced loot carrier retained")

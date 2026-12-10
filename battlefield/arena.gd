@@ -3155,6 +3155,7 @@ func _engine6_raise() -> void:
 	_item_skill_cast(2)
 	spells.resurrection_fx.cast_global(bodies[0],PackedVector2Array(),battle.field,barriers.clock)
 	player_pose.cast(Vector2.RIGHT,barriers.clock)
+	lightning_aiming=false
 
 func _engine6_fire_weapon(aim: Vector2) -> void:
 	if aim.length_squared()<0.001:
@@ -3242,15 +3243,14 @@ func _advance_engine6_campaign(delta: float) -> void:
 	battle.counts=_engine6.counts
 	player_hp=_engine6.player_hp
 	if player_shield.active:
-		var spent: float=barriers.mana[0]-_engine6.shield_mana
 		barriers.mana[0]=_engine6.shield_mana
-		if spent>0.0:
-			player_shield.record_impact(-player_velocity.normalized() if player_velocity!=Vector2.ZERO else Vector2.UP,CombatEffects.now())
-			counter_feedback.personal_shield()
 		if barriers.mana[0]<=0.0:
 			player_shield.deplete(bodies[0])
 	weapons.beam.expire_native(barriers.clock)
 	var events: Array=_engine6.take_events()
+	var lightning_contacts := PackedVector2Array()
+	var shield_feedback := false
+	var effect_time := CombatEffects.now()
 	for event: Array in events:
 		var kind: int=event[0]
 		var source: int=event[1]
@@ -3277,6 +3277,21 @@ func _advance_engine6_campaign(delta: float) -> void:
 				unit.active=false
 				if source==0:
 					spells.resurrection_fx.add_global_landings(PackedVector2Array([point]),barriers.clock)
+		elif kind==12: # Player resurrection queue finished.
+			if event[3]==0:
+				spells.ready[2]=barriers.clock
+		elif kind==13:
+			lightning_contacts.append(point)
+		elif kind==14:
+			spells.lightning_fx.impact(point,event[5],barriers.clock)
+			combat_fx.emit_impact(point,event[5],CombatEffects.GUARD,effect_time)
+		elif kind==15:
+			var outward: Vector2=event[5]
+			if event[3]>0:
+				player_shield.record_purge(point,outward,effect_time)
+			else:
+				player_shield.record_impact(outward,effect_time)
+			shield_feedback=combat_fx.emit_impact(point,outward,CombatEffects.GUARD,effect_time) or shield_feedback
 		elif kind==9:
 			var style := int(event[3])
 			var pulse := absi(style)
@@ -3298,6 +3313,10 @@ func _advance_engine6_campaign(delta: float) -> void:
 			var unit: BattalionBattle.Soldier=_engine6.record_for(id)
 			if unit!=null:
 				_show_player_hit(unit.get_instance_id(),point,unit.hit_radius,event[3],unit.field_role)
+	if not lightning_contacts.is_empty():
+		spells.lightning_fx.set_native_field_contacts(lightning_contacts)
+	if shield_feedback:
+		counter_feedback.personal_shield()
 	_engine6.sync_loot(_loot_carriers.carriers)
 	_combat_profile.record("battle_ai_total",ai_started)
 	gate.advance(bodies[0],delta)

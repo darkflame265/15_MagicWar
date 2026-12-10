@@ -31,6 +31,9 @@ func place_field(center: Vector2, contacts: PackedVector2Array, clock: float) ->
 	_field_at = clock
 	_field_contacts = contacts.slice(0, MAX_STRIKES)
 
+func set_native_field_contacts(contacts: PackedVector2Array) -> void:
+	_field_contacts = contacts.slice(0, MAX_STRIKES)
+
 static func draw_reticle(canvas: CanvasItem, center: Vector2, radius: float, clock: float, valid: bool) -> void:
 	var ink := RETICLE if valid else Color("#f18487")
 	canvas.draw_arc(center, radius, 0.0, TAU, 64, Color(ink, 0.78), 2.0, true)
