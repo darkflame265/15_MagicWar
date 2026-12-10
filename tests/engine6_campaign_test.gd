@@ -1230,6 +1230,34 @@ func test_native_melee_cutoff() -> void:
 	check(h.frame_info().melee_intercepts>0,"following pursuer predicts rear target cutoff")
 	h.shutdown()
 
+func test_native_no_artificial_target_distribution() -> void:
+	var h := IndependentBattleHost.new()
+	var ids := PackedInt64Array()
+	var points := PackedVector2Array()
+	var faces := PackedVector2Array()
+	var meta := PackedFloat64Array()
+	for i in 6:
+		ids.append(i+1)
+		points.append(Vector2(200,225+i*30))
+		faces.append(Vector2.RIGHT)
+		meta.append_array(PackedFloat64Array([0,ROLE.RANGED,0,i,1,100,14,100,1,1]))
+	for i in 2:
+		ids.append(i+7)
+		points.append(Vector2(500+i*35,300))
+		faces.append(Vector2.LEFT)
+		meta.append_array(PackedFloat64Array([1,ROLE.MAGE,1,i,0,100,14,100,1,1]))
+	check(h.setup(ids,points,faces,meta,Rect2(0,0,1200,800),false,false,true,true),"target concentration fixture")
+	h.campaign_lightning_field(Vector2(517,300))
+	var shots := 0
+	for tick in 30:
+		tick_host(h,1)
+		for event in h.campaign_events():
+			if event[0]==5 and event[1]>=1 and event[1]<=6:
+				shots+=1
+				check(event[2]==7,"nearest target not rejected by artificial attacker quota")
+	check(shots==6,"all six independent archers fire")
+	h.shutdown()
+
 func test_native_clear_ranged_alternate() -> void:
 	var h:=IndependentBattleHost.new()
 	var field:=Rect2(0,0,1200,800)
@@ -1477,6 +1505,7 @@ func run() -> void:
 	test_native_melee_lock_and_cover()
 	test_native_giant_sweep()
 	test_native_melee_cutoff()
+	test_native_no_artificial_target_distribution()
 	test_native_clear_ranged_alternate()
 	test_independent_mobile_fire()
 	test_lone_player_chase_and_escort()

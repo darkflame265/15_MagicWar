@@ -72,6 +72,12 @@
 - 아이템은 횥후 사용자가 직접 정의한 것만 새로 구현한다. 과거 아이템·유물·세트 효과를 복원하거나 이식하지 않는다. 이전 보고서의 아이템/유물 이식 계획보다 본 결정이 우선한다.
 - 일반 무기·스킬·플레이어 강화, 병력 등급·편성, 영혼·골드, 전투 클리어 병력 편입과 E 부활은 별개 시스템으로 유지한다.
 
+## AI simplification and parity policy
+
+- Preserve current combat rules, stats, skill conditions and role identity; do not require identical individual movement paths or exact casualty counts. Investigate material combat/quality differences instead of matching historical implementation blindly.
+- Do not restore artificial attack target distribution quotas/load penalties, retired campaign mage ward planner/collision, fixed guard groups or forced volleys. Keep player RMB shield and ordinary shield soldiers distinct.
+- For simplification of active behavior, compare matched fixtures, crowd quality and performance before adopting it. Exclusive melee approach leases currently reduce severe overlap relative to the tested no-lease variant; keep them until a better measured alternative exists. Earlier restoration reports are historical evidence, not instructions to restore complexity.
+
 ## Retired passive support aura (user decision supersedes earlier reports)
 
 - Player-centered passive shield, healing and power auras are retired, not postponed. Remove acquisition, equipment, runtime effect, visual and save state from both engines. Never restore or migrate them, even from old reports or tests.

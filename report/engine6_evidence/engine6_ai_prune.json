@@ -1,0 +1,3561 @@
+{
+  "baseline": "a8b834f",
+  "mixed_before": [
+    {
+      "legacy_ticks": 360,
+      "mean_step_ms": 1.55703055555556,
+      "native": false,
+      "samples": [
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 35.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 72.0,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 0
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 0
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 0
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 666.231521606445,
+              "distance": 668.195759624243,
+              "hp": 30.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 336.228851318359,
+              "distance": 349.706046104431,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 87.9993896484375,
+              "distance": 87.9993896484375,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 710.135406494141,
+              "distance": 717.386414587498,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 125.215797424316,
+              "distance": 125.506896734238,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 614.446098327637,
+              "distance": 617.292075693607,
+              "hp": 66.6,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 5
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 353.550392150879,
+              "distance": 367.758539557457,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 86.2426376342773,
+              "distance": 87.9996814727783,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 720.300003051758,
+              "distance": 721.650881886482,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 125.271240234375,
+              "distance": 125.508281588554,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 60
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 855.435256958008,
+              "distance": 1262.26786228828,
+              "hp": 27.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 10
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 605.451507568359,
+              "distance": 861.178945403546,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 394.356719970703,
+              "distance": 514.661287307739,
+              "hp": 25.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 3,
+              "displacement": 871.916885375977,
+              "distance": 906.26536616683,
+              "hp": 3.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 151.963302612305,
+              "distance": 153.886794805527,
+              "hp": 21.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 846.664703369141,
+              "distance": 1262.1297734119,
+              "hp": 67.1,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 10
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 107.80572706461,
+              "distance": 107.80572450161,
+              "hp": 38.0,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 353.077293395996,
+              "distance": 922.535917295143,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 386.574340820313,
+              "distance": 512.580374717712,
+              "hp": 90.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 1,
+              "displacement": 887.981155395508,
+              "distance": 1250.71097379923,
+              "hp": 1.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 149.655136108398,
+              "distance": 219.079768419266,
+              "hp": 77.48,
+              "shots": 0
+            }
+          },
+          "tick": 180
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 809.941360473633,
+              "distance": 1472.55703692045,
+              "hp": 27.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 156.232496261597,
+              "distance": 156.387024760246,
+              "hp": 20.0,
+              "shots": 20
+            },
+            "0:2": {
+              "alive": 4,
+              "displacement": 312.607774734497,
+              "distance": 314.539675340056,
+              "hp": 16.0,
+              "shots": 10
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 730.102096557617,
+              "distance": 1495.58429163066,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 0,
+              "displacement": 394.356719970703,
+              "distance": 514.661287307739,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 0,
+              "displacement": 825.743301391602,
+              "distance": 987.477078855038,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 0,
+              "displacement": 151.963302612305,
+              "distance": 153.886794805527,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 892.878204345703,
+              "distance": 1419.17752350261,
+              "hp": 72.0,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 42.4,
+              "shots": 20
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 107.80572706461,
+              "distance": 107.80572450161,
+              "hp": 38.0,
+              "shots": 10
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 580.624732971191,
+              "distance": 1391.00915111415,
+              "hp": 14.6,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 428.027801513672,
+              "distance": 652.580481529236,
+              "hp": 90.9600000000003,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 887.981155395508,
+              "distance": 1250.71097379923,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 149.655136108398,
+              "distance": 219.079768419266,
+              "hp": 76.02,
+              "shots": 0
+            }
+          },
+          "tick": 360
+        }
+      ],
+      "terrain": false,
+      "units": 50
+    },
+    {
+      "legacy_ticks": 0,
+      "mean_step_ms": 0.0439583333333333,
+      "native": true,
+      "samples": [
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 35.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 72.0,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 0
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 0
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 0
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 672.0634765625,
+              "distance": 679.003357172012,
+              "hp": 32.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 18.0,
+              "shots": 5
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 400.315292358398,
+              "distance": 407.975914716721,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 109.072257995605,
+              "distance": 109.081860542297,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 703.039428710938,
+              "distance": 706.969952762127,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 124.716323852539,
+              "distance": 124.980605095625,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 672.641738891602,
+              "distance": 677.648778617382,
+              "hp": 68.5999984741211,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 41.4000015258789,
+              "shots": 5
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 37.9999995231628,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 343.223335266113,
+              "distance": 351.974117994308,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 67.4101181030273,
+              "distance": 68.546513736248,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 701.989669799805,
+              "distance": 703.29174041748,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 127.988945007324,
+              "distance": 128.117881774902,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 60
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 4,
+              "displacement": 835.485282897949,
+              "distance": 1078.20938675385,
+              "hp": 26.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 16.0,
+              "shots": 10
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 16.0,
+              "distance": 16.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 812.569595336914,
+              "distance": 1042.95311486721,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 386.570251464844,
+              "distance": 606.57275146246,
+              "hp": 46.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 1,
+              "displacement": 827.575805664063,
+              "distance": 836.054160147905,
+              "hp": 1.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 152.718673706055,
+              "distance": 153.387131661177,
+              "hp": 19.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 832.514739990234,
+              "distance": 1103.24630982056,
+              "hp": 64.1800127029419,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0000019073486,
+              "shots": 10
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 44.5537071228027,
+              "distance": 45.3999262750149,
+              "hp": 37.9999995231628,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 499.904472351074,
+              "distance": 783.895168334246,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 347.116180419922,
+              "distance": 545.434016406536,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 738.128883361816,
+              "distance": 1451.78719848394,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 244.666564941406,
+              "distance": 245.001152873039,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 180
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 4,
+              "displacement": 741.448448181152,
+              "distance": 1298.52064993698,
+              "hp": 26.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 16.0,
+              "shots": 20
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 16.0,
+              "distance": 16.0,
+              "hp": 20.0,
+              "shots": 10
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 926.363525390625,
+              "distance": 1389.25024981589,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 387.087738037109,
+              "distance": 773.048130482435,
+              "hp": 26.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 0,
+              "displacement": 854.397079467773,
+              "distance": 885.877392172813,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 0,
+              "displacement": 152.718673706055,
+              "distance": 153.387131661177,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 795.661262512207,
+              "distance": 1569.3975821347,
+              "hp": 55.3399987220764,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 40.9503440856934,
+              "distance": 41.0728531777859,
+              "hp": 43.0000019073486,
+              "shots": 20
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 120.003719329834,
+              "distance": 151.454439580441,
+              "hp": 37.9999995231628,
+              "shots": 10
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 775.615203857422,
+              "distance": 1494.15112685424,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 327.364044189453,
+              "distance": 581.183904975653,
+              "hp": 91.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 738.128883361816,
+              "distance": 1451.78719848394,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 299.306976318359,
+              "distance": 383.711028397083,
+              "hp": 77.0,
+              "shots": 0
+            }
+          },
+          "tick": 360
+        }
+      ],
+      "terrain": false,
+      "units": 50
+    },
+    {
+      "legacy_ticks": 360,
+      "mean_step_ms": 1.50890555555556,
+      "native": false,
+      "samples": [
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 35.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 72.0,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 0
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 0
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 0
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 666.231521606445,
+              "distance": 668.195759624243,
+              "hp": 30.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 351.210174560547,
+              "distance": 353.053975701332,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 175.998962402344,
+              "distance": 175.998954534531,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 713.882507324219,
+              "distance": 714.203614294529,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 125.185653686523,
+              "distance": 125.502019405365,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 614.446098327637,
+              "distance": 617.292075693607,
+              "hp": 66.6,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 5
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 335.203712463379,
+              "distance": 363.555285692215,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 146.665786743164,
+              "distance": 146.665781974792,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 716.451889038086,
+              "distance": 716.763344436884,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 125.507141113281,
+              "distance": 125.507723927498,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 60
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 4,
+              "displacement": 852.453948974609,
+              "distance": 1251.58165140264,
+              "hp": 21.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 19.0,
+              "shots": 10
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 18.0955295562744,
+              "distance": 18.0955293774605,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 525.01579284668,
+              "distance": 845.785353621002,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 382.011383056641,
+              "distance": 688.336267471313,
+              "hp": 38.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 3,
+              "displacement": 918.333038330078,
+              "distance": 1028.20870524645,
+              "hp": 3.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 238.303726196289,
+              "distance": 238.751287698746,
+              "hp": 23.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 848.158157348633,
+              "distance": 1262.23637897708,
+              "hp": 60.98,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 10
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 237.771064758301,
+              "distance": 823.098520830274,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 314.402954101563,
+              "distance": 701.245300292969,
+              "hp": 91.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 1006.70040893555,
+              "distance": 1011.55850151181,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 162.906280517578,
+              "distance": 162.907901644707,
+              "hp": 72.2,
+              "shots": 0
+            }
+          },
+          "tick": 180
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 3,
+              "displacement": 859.082443237305,
+              "distance": 1295.17695141271,
+              "hp": 14.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 19.0,
+              "shots": 20
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 18.0955295562744,
+              "distance": 18.0955293774605,
+              "hp": 20.0,
+              "shots": 10
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 620.477645874023,
+              "distance": 1456.0748614443,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 382.011383056641,
+              "distance": 688.336267471313,
+              "hp": 22.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 0,
+              "displacement": 935.192123413086,
+              "distance": 1088.61654239893,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 238.303726196289,
+              "distance": 238.751287698746,
+              "hp": 2.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 4,
+              "displacement": 874.358810424805,
+              "distance": 1389.09257800039,
+              "hp": 52.2,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 20
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 10
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 432.569728851318,
+              "distance": 1176.03473861888,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 314.402954101563,
+              "distance": 701.245300292969,
+              "hp": 93.3600000000002,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 1006.70040893555,
+              "distance": 1011.55850151181,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 162.906280517578,
+              "distance": 162.907901644707,
+              "hp": 73.4600000000001,
+              "shots": 0
+            }
+          },
+          "tick": 360
+        }
+      ],
+      "terrain": true,
+      "units": 50
+    },
+    {
+      "legacy_ticks": 0,
+      "mean_step_ms": 0.0295694444444444,
+      "native": true,
+      "samples": [
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 35.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 72.0,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 0
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 0
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 0
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 672.0634765625,
+              "distance": 679.003357172012,
+              "hp": 32.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 18.0,
+              "shots": 5
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 407.799346923828,
+              "distance": 411.127618044615,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 172.152099609375,
+              "distance": 183.087294787169,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 626.717010498047,
+              "distance": 667.79737085104,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 124.219024658203,
+              "distance": 124.572446674109,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 672.641738891602,
+              "distance": 677.648778617382,
+              "hp": 66.5999984741211,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0000019073486,
+              "shots": 5
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 37.9999995231628,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 344.906860351563,
+              "distance": 351.086954295635,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 183.788162231445,
+              "distance": 192.432037860155,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 562.858711242676,
+              "distance": 636.185367166996,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 125.465255737305,
+              "distance": 126.971571564674,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 60
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 3,
+              "displacement": 712.261489868164,
+              "distance": 1160.26894728187,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 17.0,
+              "shots": 10
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 840.167938232422,
+              "distance": 1126.45012092963,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 425.264221191406,
+              "distance": 519.526862456929,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 0,
+              "displacement": 1120.0703125,
+              "distance": 1179.84960785508,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 220.478363037109,
+              "distance": 221.785091727972,
+              "hp": 34.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 817.164978027344,
+              "distance": 1300.71022680961,
+              "hp": 69.7600688934326,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0000019073486,
+              "shots": 10
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 37.9999995231628,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 279.101337432861,
+              "distance": 807.484238289297,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 378.477355957031,
+              "distance": 403.717026792059,
+              "hp": 86.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 2,
+              "displacement": 1153.43241882324,
+              "distance": 1304.49955976009,
+              "hp": 2.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 178.733413696289,
+              "distance": 180.89815890789,
+              "hp": 77.0,
+              "shots": 0
+            }
+          },
+          "tick": 180
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 2,
+              "displacement": 695.040962219238,
+              "distance": 1184.61477352865,
+              "hp": 8.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 17.0,
+              "shots": 20
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 10
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 774.010620117188,
+              "distance": 1679.81787890049,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 426.653472900391,
+              "distance": 521.289650940336,
+              "hp": 8.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 1,
+              "displacement": 1135.83746337891,
+              "distance": 1244.16906040907,
+              "hp": 1.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 220.478363037109,
+              "distance": 221.785091727972,
+              "hp": 24.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 904.860214233398,
+              "distance": 1591.54501393996,
+              "hp": 55.7999992370605,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0000019073486,
+              "shots": 20
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 37.9999995231628,
+              "shots": 10
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 794.667266845703,
+              "distance": 1667.26508239657,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 376.214813232422,
+              "distance": 412.095642351604,
+              "hp": 62.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 1153.43241882324,
+              "distance": 1304.49955976009,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 178.733413696289,
+              "distance": 180.89815890789,
+              "hp": 72.0,
+              "shots": 0
+            }
+          },
+          "tick": 360
+        }
+      ],
+      "terrain": true,
+      "units": 50
+    }
+  ],
+  "mixed_after": [
+    {
+      "legacy_ticks": 360,
+      "mean_step_ms": 1.38223333333333,
+      "native": false,
+      "samples": [
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 35.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 72.0,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 0
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 0
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 0
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 666.231521606445,
+              "distance": 668.195759624243,
+              "hp": 30.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 336.228851318359,
+              "distance": 349.706046104431,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 87.9993896484375,
+              "distance": 87.9993896484375,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 710.135406494141,
+              "distance": 717.386414587498,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 125.215797424316,
+              "distance": 125.506896734238,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 614.446098327637,
+              "distance": 617.292075693607,
+              "hp": 66.6,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 5
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 353.550392150879,
+              "distance": 367.758539557457,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 86.2426376342773,
+              "distance": 87.9996814727783,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 720.300003051758,
+              "distance": 721.650881886482,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 125.271240234375,
+              "distance": 125.508281588554,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 60
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 855.435256958008,
+              "distance": 1262.26786228828,
+              "hp": 27.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 10
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 605.451507568359,
+              "distance": 861.178945403546,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 394.356719970703,
+              "distance": 514.661287307739,
+              "hp": 25.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 3,
+              "displacement": 871.916885375977,
+              "distance": 906.26536616683,
+              "hp": 3.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 151.963302612305,
+              "distance": 153.886794805527,
+              "hp": 21.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 846.664703369141,
+              "distance": 1262.1297734119,
+              "hp": 67.1,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 10
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 107.80572706461,
+              "distance": 107.80572450161,
+              "hp": 38.0,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 353.077293395996,
+              "distance": 922.535917295143,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 386.574340820313,
+              "distance": 512.580374717712,
+              "hp": 90.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 1,
+              "displacement": 887.981155395508,
+              "distance": 1250.71097379923,
+              "hp": 1.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 149.655136108398,
+              "distance": 219.079768419266,
+              "hp": 77.48,
+              "shots": 0
+            }
+          },
+          "tick": 180
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 809.941360473633,
+              "distance": 1472.55703692045,
+              "hp": 27.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 156.232496261597,
+              "distance": 156.387024760246,
+              "hp": 20.0,
+              "shots": 20
+            },
+            "0:2": {
+              "alive": 4,
+              "displacement": 312.607774734497,
+              "distance": 314.539675340056,
+              "hp": 16.0,
+              "shots": 10
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 730.102096557617,
+              "distance": 1495.58429163066,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 0,
+              "displacement": 394.356719970703,
+              "distance": 514.661287307739,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 0,
+              "displacement": 825.743301391602,
+              "distance": 987.477078855038,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 0,
+              "displacement": 151.963302612305,
+              "distance": 153.886794805527,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 892.878204345703,
+              "distance": 1419.17752350261,
+              "hp": 72.0,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 42.4,
+              "shots": 20
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 107.80572706461,
+              "distance": 107.80572450161,
+              "hp": 38.0,
+              "shots": 10
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 580.624732971191,
+              "distance": 1391.00915111415,
+              "hp": 14.6,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 428.027801513672,
+              "distance": 652.580481529236,
+              "hp": 90.9600000000003,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 887.981155395508,
+              "distance": 1250.71097379923,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 149.655136108398,
+              "distance": 219.079768419266,
+              "hp": 76.02,
+              "shots": 0
+            }
+          },
+          "tick": 360
+        }
+      ],
+      "terrain": false,
+      "units": 50
+    },
+    {
+      "legacy_ticks": 0,
+      "mean_step_ms": 0.0252861111111111,
+      "native": true,
+      "samples": [
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 35.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 72.0,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 0
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 0
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 0
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 671.632766723633,
+              "distance": 678.950336098671,
+              "hp": 30.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 398.597503662109,
+              "distance": 407.330473423004,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 109.072059631348,
+              "distance": 109.081651926041,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 705.312088012695,
+              "distance": 707.926041305065,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 122.624153137207,
+              "distance": 123.297237366438,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 671.808441162109,
+              "distance": 679.096552342176,
+              "hp": 66.5999984741211,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0000019073486,
+              "shots": 5
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 37.9999995231628,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 370.506225585938,
+              "distance": 380.379804849625,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 67.4089813232422,
+              "distance": 68.5464281439781,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 704.449554443359,
+              "distance": 705.631100445986,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 122.03832244873,
+              "distance": 122.179481297731,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 60
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 814.257690429688,
+              "distance": 940.977641293779,
+              "hp": 27.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 425.971900939941,
+              "distance": 473.125189930201,
+              "hp": 20.0,
+              "shots": 10
+            },
+            "0:2": {
+              "alive": 3,
+              "displacement": 480.867122650146,
+              "distance": 491.773107856512,
+              "hp": 12.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 775.12565612793,
+              "distance": 1061.94184419513,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 382.216613769531,
+              "distance": 602.522223234177,
+              "hp": 46.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 1,
+              "displacement": 848.593322753906,
+              "distance": 863.690608561039,
+              "hp": 1.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 152.264266967773,
+              "distance": 153.155001223087,
+              "hp": 26.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 868.088302612305,
+              "distance": 1119.03941663448,
+              "hp": 62.2399969100952,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0000019073486,
+              "shots": 10
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 1.91661250591278,
+              "distance": 1.9166151881218,
+              "hp": 37.9999995231628,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 777.539474487305,
+              "distance": 936.862803339958,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 429.218994140625,
+              "distance": 678.630408644676,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 746.050369262695,
+              "distance": 1388.57336851954,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 246.795791625977,
+              "distance": 250.159568101168,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 180
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 4,
+              "displacement": 723.872108459473,
+              "distance": 1237.83049858664,
+              "hp": 18.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 3,
+              "displacement": 1141.23956298828,
+              "distance": 1360.49796876311,
+              "hp": 12.0,
+              "shots": 17
+            },
+            "0:2": {
+              "alive": 1,
+              "displacement": 558.169010162354,
+              "distance": 733.701641380787,
+              "hp": 4.0,
+              "shots": 7
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 1610.11642456055,
+              "distance": 2136.78861882538,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 355.40966796875,
+              "distance": 754.174810817902,
+              "hp": 26.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 0,
+              "displacement": 873.180313110352,
+              "distance": 900.176156401634,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 152.264266967773,
+              "distance": 153.155001223087,
+              "hp": 22.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 942.746841430664,
+              "distance": 1419.07408908465,
+              "hp": 67.7000093460083,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0000019073486,
+              "shots": 20
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 36.1414527893066,
+              "distance": 36.485571205616,
+              "hp": 37.9999995231628,
+              "shots": 10
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 685.325286865234,
+              "distance": 1241.49178411381,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 801.131774902344,
+              "distance": 1335.63458013535,
+              "hp": 90.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 746.050369262695,
+              "distance": 1388.57336851954,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 246.795791625977,
+              "distance": 250.159568101168,
+              "hp": 75.0,
+              "shots": 0
+            }
+          },
+          "tick": 360
+        }
+      ],
+      "terrain": false,
+      "units": 50
+    },
+    {
+      "legacy_ticks": 360,
+      "mean_step_ms": 1.42166388888889,
+      "native": false,
+      "samples": [
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 35.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 72.0,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 0
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 0
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 0
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 666.231521606445,
+              "distance": 668.195759624243,
+              "hp": 30.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 351.210174560547,
+              "distance": 353.053975701332,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 175.998962402344,
+              "distance": 175.998954534531,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 713.882507324219,
+              "distance": 714.203614294529,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 125.185653686523,
+              "distance": 125.502019405365,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 614.446098327637,
+              "distance": 617.292075693607,
+              "hp": 66.6,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 5
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 335.203712463379,
+              "distance": 363.555285692215,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 146.665786743164,
+              "distance": 146.665781974792,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 716.451889038086,
+              "distance": 716.763344436884,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 125.507141113281,
+              "distance": 125.507723927498,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 60
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 4,
+              "displacement": 852.453948974609,
+              "distance": 1251.58165140264,
+              "hp": 21.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 19.0,
+              "shots": 10
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 18.0955295562744,
+              "distance": 18.0955293774605,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 525.01579284668,
+              "distance": 845.785353621002,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 382.011383056641,
+              "distance": 688.336267471313,
+              "hp": 38.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 3,
+              "displacement": 918.333038330078,
+              "distance": 1028.20870524645,
+              "hp": 3.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 238.303726196289,
+              "distance": 238.751287698746,
+              "hp": 23.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 848.158157348633,
+              "distance": 1262.23637897708,
+              "hp": 60.98,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 10
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 237.771064758301,
+              "distance": 823.098520830274,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 314.402954101563,
+              "distance": 701.245300292969,
+              "hp": 91.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 1006.70040893555,
+              "distance": 1011.55850151181,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 162.906280517578,
+              "distance": 162.907901644707,
+              "hp": 72.2,
+              "shots": 0
+            }
+          },
+          "tick": 180
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 3,
+              "displacement": 859.082443237305,
+              "distance": 1295.17695141271,
+              "hp": 14.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 19.0,
+              "shots": 20
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 18.0955295562744,
+              "distance": 18.0955293774605,
+              "hp": 20.0,
+              "shots": 10
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 620.477645874023,
+              "distance": 1456.0748614443,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 382.011383056641,
+              "distance": 688.336267471313,
+              "hp": 22.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 0,
+              "displacement": 935.192123413086,
+              "distance": 1088.61654239893,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 238.303726196289,
+              "distance": 238.751287698746,
+              "hp": 2.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 4,
+              "displacement": 874.358810424805,
+              "distance": 1389.09257800039,
+              "hp": 52.2,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 20
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 10
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 432.569728851318,
+              "distance": 1176.03473861888,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 314.402954101563,
+              "distance": 701.245300292969,
+              "hp": 93.3600000000002,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 1006.70040893555,
+              "distance": 1011.55850151181,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 162.906280517578,
+              "distance": 162.907901644707,
+              "hp": 73.4600000000001,
+              "shots": 0
+            }
+          },
+          "tick": 360
+        }
+      ],
+      "terrain": true,
+      "units": 50
+    },
+    {
+      "legacy_ticks": 0,
+      "mean_step_ms": 0.0286583333333332,
+      "native": true,
+      "samples": [
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 35.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 0
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 72.0,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0,
+              "shots": 0
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 38.0,
+              "shots": 0
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 22.8,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 0
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 671.632766723633,
+              "distance": 678.950336098671,
+              "hp": 30.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 400.214172363281,
+              "distance": 406.214552491903,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 137.742828369141,
+              "distance": 176.653089493513,
+              "hp": 48.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 5,
+              "displacement": 588.827735900879,
+              "distance": 647.122979462147,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 123.823287963867,
+              "distance": 124.066360086203,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 671.808441162109,
+              "distance": 679.096552342176,
+              "hp": 66.5999984741211,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0000019073486,
+              "shots": 5
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 37.9999995231628,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 367.496971130371,
+              "distance": 390.784800112247,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 139.106704711914,
+              "distance": 144.836307317019,
+              "hp": 96.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 5,
+              "displacement": 559.080207824707,
+              "distance": 640.431156829,
+              "hp": 5.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 125.985832214355,
+              "distance": 126.486325442791,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 60
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 773.021965026855,
+              "distance": 1021.44619220984,
+              "hp": 32.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 81.5427207946777,
+              "distance": 82.122286260128,
+              "hp": 20.0,
+              "shots": 10
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 84.5918002128601,
+              "distance": 92.5018160939217,
+              "hp": 20.0,
+              "shots": 5
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 741.456924438477,
+              "distance": 1129.84096491337,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 1,
+              "displacement": 298.605926513672,
+              "distance": 363.230217821896,
+              "hp": 36.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 2,
+              "displacement": 1079.26718139648,
+              "distance": 1167.02853134274,
+              "hp": 2.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 218.428756713867,
+              "distance": 221.731925725937,
+              "hp": 40.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 793.714561462402,
+              "distance": 1164.16051449813,
+              "hp": 61.9000072479248,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0000019073486,
+              "shots": 10
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 37.9999995231628,
+              "shots": 5
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 541.154945373535,
+              "distance": 888.399165468523,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 284.008239746094,
+              "distance": 305.94060459733,
+              "hp": 93.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 1,
+              "displacement": 1127.7106628418,
+              "distance": 1246.90658719838,
+              "hp": 1.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 180.533721923828,
+              "distance": 182.077962517738,
+              "hp": 80.0,
+              "shots": 0
+            }
+          },
+          "tick": 180
+        },
+        {
+          "roles": {
+            "0:0": {
+              "alive": 5,
+              "displacement": 757.086502075195,
+              "distance": 1240.76999325398,
+              "hp": 26.0,
+              "shots": 0
+            },
+            "0:1": {
+              "alive": 5,
+              "displacement": 81.5427207946777,
+              "distance": 82.122286260128,
+              "hp": 20.0,
+              "shots": 20
+            },
+            "0:2": {
+              "alive": 5,
+              "displacement": 84.5918002128601,
+              "distance": 92.5018160939217,
+              "hp": 20.0,
+              "shots": 10
+            },
+            "0:3": {
+              "alive": 3,
+              "displacement": 916.488433837891,
+              "distance": 1694.75817903128,
+              "hp": 12.0,
+              "shots": 0
+            },
+            "0:4": {
+              "alive": 0,
+              "displacement": 298.605926513672,
+              "distance": 363.230217821896,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "0:6": {
+              "alive": 2,
+              "displacement": 1117.30766296387,
+              "distance": 1275.7298052907,
+              "hp": 2.0,
+              "shots": 0
+            },
+            "0:7": {
+              "alive": 1,
+              "displacement": 218.428756713867,
+              "distance": 221.731925725937,
+              "hp": 32.0,
+              "shots": 0
+            },
+            "1:0": {
+              "alive": 5,
+              "displacement": 836.146560668945,
+              "distance": 1337.74257265445,
+              "hp": 60.1999979019165,
+              "shots": 0
+            },
+            "1:1": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 43.0000019073486,
+              "shots": 20
+            },
+            "1:2": {
+              "alive": 5,
+              "displacement": 0.0,
+              "distance": 0.0,
+              "hp": 37.9999995231628,
+              "shots": 10
+            },
+            "1:3": {
+              "alive": 3,
+              "displacement": 686.151092529297,
+              "distance": 1314.15127327071,
+              "hp": 22.7999997138977,
+              "shots": 0
+            },
+            "1:4": {
+              "alive": 1,
+              "displacement": 284.008239746094,
+              "distance": 305.94060459733,
+              "hp": 83.0,
+              "shots": 0
+            },
+            "1:6": {
+              "alive": 0,
+              "displacement": 1127.7106628418,
+              "distance": 1246.90658719838,
+              "hp": 0.0,
+              "shots": 0
+            },
+            "1:7": {
+              "alive": 1,
+              "displacement": 180.533721923828,
+              "distance": 182.077962517738,
+              "hp": 74.0,
+              "shots": 0
+            }
+          },
+          "tick": 360
+        }
+      ],
+      "terrain": true,
+      "units": 50
+    }
+  ],
+  "melee_leases_retained": [
+    {
+      "attackers": 8,
+      "count": 8,
+      "damage": 24.0,
+      "mean_step_ms": 0.00220833333333334,
+      "overlap_pairs_sampled": 89,
+      "plans": 19,
+      "reuses": 72,
+      "strikes": 24
+    },
+    {
+      "attackers": 24,
+      "count": 24,
+      "damage": 72.0,
+      "mean_step_ms": 0.00522222222222218,
+      "overlap_pairs_sampled": 885,
+      "plans": 215,
+      "reuses": 84,
+      "strikes": 72
+    },
+    {
+      "attackers": 64,
+      "count": 64,
+      "damage": 168.0,
+      "mean_step_ms": 0.014125,
+      "overlap_pairs_sampled": 6550,
+      "plans": 868,
+      "reuses": 104,
+      "strikes": 168
+    }
+  ],
+  "melee_leases_disabled_trial": [
+    {
+      "attackers": 8,
+      "count": 8,
+      "damage": 24.0,
+      "mean_step_ms": 0.002925,
+      "overlap_pairs_sampled": 149,
+      "plans": 8,
+      "reuses": 83,
+      "strikes": 24
+    },
+    {
+      "attackers": 24,
+      "count": 24,
+      "damage": 72.0,
+      "mean_step_ms": 0.00635833333333332,
+      "overlap_pairs_sampled": 1411,
+      "plans": 24,
+      "reuses": 279,
+      "strikes": 72
+    },
+    {
+      "attackers": 64,
+      "count": 64,
+      "damage": 166.0,
+      "mean_step_ms": 0.0140666666666666,
+      "overlap_pairs_sampled": 9134,
+      "plans": 64,
+      "reuses": 909,
+      "strikes": 166
+    }
+  ],
+  "performance": [
+    {
+      "source": "battle_1000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T17-37-36_3051687.json",
+      "units": 1000,
+      "legacy_ai_ticks": 0,
+      "metrics": {
+        "battle_ai_total": {
+          "max_ms": 2.45,
+          "mean_ms": 0.83315,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.656,
+          "p95_ms": 1.889,
+          "p99_ms": 2.144,
+          "samples": 300,
+          "total_ms": 249.945
+        },
+        "physics_total": {
+          "max_ms": 2.567,
+          "mean_ms": 0.914283333333333,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.729,
+          "p95_ms": 1.98,
+          "p99_ms": 2.238,
+          "samples": 300,
+          "total_ms": 274.285
+        },
+        "frame_interval": {
+          "avg_fps": 120.008736636027,
+          "max_ms": 11.155,
+          "mean_ms": 8.33272666666666,
+          "over_16_67_ms": 0,
+          "over_8_33_ms": 300,
+          "p50_ms": 8.142,
+          "p95_ms": 10.089,
+          "p99_equivalent_fps": 94.1796948577887,
+          "p99_ms": 10.618,
+          "samples": 600,
+          "total_ms": 4999.636
+        },
+        "engine6_present": {
+          "max_ms": 0.486,
+          "mean_ms": 0.182856905158069,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.167,
+          "p95_ms": 0.293,
+          "p99_ms": 0.433,
+          "samples": 601,
+          "total_ms": 109.897
+        },
+        "process_cpu": {
+          "max_ms": 0.756,
+          "mean_ms": 0.223848585690516,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.205,
+          "p95_ms": 0.372,
+          "p99_ms": 0.506,
+          "samples": 601,
+          "total_ms": 134.533
+        }
+      }
+    },
+    {
+      "source": "battle_2000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T17-37-46_2951573.json",
+      "units": 2000,
+      "legacy_ai_ticks": 0,
+      "metrics": {
+        "battle_ai_total": {
+          "max_ms": 5.732,
+          "mean_ms": 1.59661129568106,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.303,
+          "p95_ms": 3.358,
+          "p99_ms": 4.424,
+          "samples": 301,
+          "total_ms": 480.58
+        },
+        "physics_total": {
+          "max_ms": 5.859,
+          "mean_ms": 1.67633222591362,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.382,
+          "p95_ms": 3.43,
+          "p99_ms": 4.52,
+          "samples": 301,
+          "total_ms": 504.576
+        },
+        "frame_interval": {
+          "avg_fps": 120.003984132273,
+          "max_ms": 20.625,
+          "mean_ms": 8.33305666666667,
+          "over_16_67_ms": 1,
+          "over_8_33_ms": 300,
+          "p50_ms": 7.688,
+          "p95_ms": 11.418,
+          "p99_equivalent_fps": 76.9289945380414,
+          "p99_ms": 12.999,
+          "samples": 600,
+          "total_ms": 4999.834
+        },
+        "engine6_present": {
+          "max_ms": 14.4,
+          "mean_ms": 0.386149750415973,
+          "over_8_33_ms": 1,
+          "p50_ms": 0.333,
+          "p95_ms": 0.577,
+          "p99_ms": 0.799,
+          "samples": 601,
+          "total_ms": 232.076
+        },
+        "process_cpu": {
+          "max_ms": 14.524,
+          "mean_ms": 0.434529118136439,
+          "over_8_33_ms": 1,
+          "p50_ms": 0.375,
+          "p95_ms": 0.644,
+          "p99_ms": 0.98,
+          "samples": 601,
+          "total_ms": 261.152
+        }
+      }
+    }
+  ]
+}

@@ -125,7 +125,6 @@ class Core {
   if(!campaign){const float ready=u.ready[i];reset_actions(i);u.ready[i]=std::max(ready,u.ready[i]);return;}
   // Interrupt current actions, not the entire unit's targeting/navigation state.
   u.fire[i]=-INF;
-  if(u.role[i]==Mage)cancel_ward(i);
   if(u.role[i]==Cleric&&u.patient[i]>=0)clear_support(i);
   if(melee_role(i)){u.swing[i]=u.strike[i]=-INF;melee_actions[i].lunging=false;}
   if(u.role[i]==Knight){
@@ -150,11 +149,8 @@ class Core {
  int chosen_sentry=-1;
  struct KnightAction {int mode=0;float thrust_ready=0,until=0,dash_ready=0,dash_left=0,iron_until=-INF;Vec axis{},origin{};std::vector<int> hits;bool player_hit=false,iron_used=false;};
  std::vector<KnightAction> knights;
- struct RangedAction {float review=0,refresh=0,safe_after=0;Vec retreat{},hazard{};bool escaping=false,pursuit=false,volley=false,locked=false,imminent=false;};
- struct VolleyGroup {std::vector<int> members;float launch=-INF,next=0;};
+ struct RangedAction {float review=0,safe_after=0;Vec retreat{},hazard{};bool escaping=false,pursuit=false,imminent=false;};
  std::vector<RangedAction> ranged_actions;
- std::vector<VolleyGroup> volley_groups;
- std::vector<int> ranged_group,ranged_units;
  bool pursuit_enabled=false,lone_player=false;int pursuit_last_total=-1;
  bool hunts_player(int i)const{return u.team[i]==1&&player_hp>0&&(lone_player||ranged_actions[i].pursuit);}
  uint64_t volley_cycles=0,volley_shots=0,pursuit_shots=0,rear_retreats=0;
@@ -164,13 +160,6 @@ class Core {
  float ranged_aim_reach(int i)const{return ranged_actions[i].pursuit?(u.role[i]==Mage?1940.f:1780.f):690.f;}
  void sync_pursuit();
  bool rear_escape(int i);
- void advance_volley_groups(){
-  for(auto& g:volley_groups)if(g.launch!=-INF&&clock>g.launch+DT*.5f){
-   float rate=INF;bool mage=false;
-   for(int i:g.members)if(alive(i)&&!ranged_actions[i].pursuit){rate=std::min(rate,u.attack_rate[i]);mage=u.role[i]==Mage;}
-   g.next=g.launch+(mage?2.4f:1.35f)/(std::isfinite(rate)?rate:1.f);g.launch=-INF;
-  }
- }
  // Resident approach leases, keyed by 40 px team-specific cells.
  // No full-roster approach scans or bridge calls are needed.
  struct MeleeAction {int target=-1;Vec goal{},planned{};float review=0,lease=0;uint64_t key=0;bool reserved=false,lunging=false,cutoff=false;};
@@ -205,7 +194,7 @@ class Core {
   melee_posts[a.key]=i;a.reserved=true;a.lease=clock+.55f;
  }
  bool melee_screened(int team,Vec from,Vec to){
-  return line_blocked(from,to,4.f+ProjectileContact::bullet_radius)||first_ward(team,from,to-from,ProjectileContact::bullet_radius).second>=0;
+  return line_blocked(from,to,4.f+ProjectileContact::bullet_radius);
  }
  void plan_melee(int i,int k,float hand,float reach,Vec axis,float flee);
  void execute_melee(int i,int j);
@@ -229,14 +218,6 @@ class Core {
  bool priest_landing(int k,Vec& landing);
  void execute_support(int i);
  void execute_ranged(int i);
- struct WardWall {int caster=-1;Vec outward{};float deploy=0,expires=0,hp=0;bool pending=false;};
- std::vector<WardWall> ward_walls;
- std::vector<int> ward_casts,mages,ward_heads,ward_next;
- std::vector<int> ward_anchors;
- struct GuardGroup {int team=0,squad=-1;std::vector<int> members,rear;Vec center{},front{},goal{};float depth=100.f;int count=0;};
- std::vector<GuardGroup> guard_groups;
- std::vector<int> guard_group,guard_rank,escort_group;
- std::vector<float> escort_depth;
  std::vector<Vec> shield_goals,shield_threats;
  std::vector<int> pursuit_escorts;
  std::vector<int> player_raise_queue;
@@ -255,72 +236,6 @@ class Core {
   if(guard<0)return false;
   post=u.position[guard]-u.facing[guard]*100.f;return true;
  }
- void rebuild_ward_grid(){
-  if(active_wards==0)return;
-  ward_heads.assign(crowd_heads.size(),-1);
-  ward_next.resize(u.size());
-  for(int k:ward_anchors)if(ward_walls[k].hp>0&&!ward_walls[k].pending&&ward_target_alive(k)){
-   if(k==player_slot())continue;
-   Vec p=u.position[k];int cell=crowd_y(p.y)*crowd_columns+crowd_x(p.x);
-   ward_next[k]=ward_heads[cell];ward_heads[cell]=k;
-  }
- }
- uint64_t ward_blocks=0,ward_breaks=0,next_bullet_serial=0;
- int player_slot()const{return int(u.size());}
- bool ward_target_alive(int k)const{return k==player_slot()?player_hp>0:alive(k);}
- Vec ward_center(int k)const{return k==player_slot()?player_position:u.position[k];}
- Vec ward_motion(int k)const{return k==player_slot()?player_motion:u.velocity[k];}
- int ward_team(int k)const{return k==player_slot()?0:u.team[k];}
- float ward_radius(int k)const{return k==player_slot()?player_radius:u.radius[k];}
- std::array<Vec,9> ward_points(int k,Vec outward)const{
-  std::array<Vec,9> points;Vec center=ward_center(k),side=outward.orthogonal();
-  float gap=std::max(42.f,ward_radius(k)+12.f);
-  for(int n=0;n<9;++n){float t=n*.25f-1.f;points[n]=center+side*(74.f*t)+outward*(gap+30.f*(1-t*t));}
-  return points;
- }
- float ward_contact(int k,Vec from,Vec travel,float radius)const{
-  const auto& w=ward_walls[k];
-  if(w.hp<=0||w.pending||clock>=w.expires||!ward_target_alive(k))return INF;
-  Vec center=ward_center(k),end=from+travel;float margin=std::max(115.f,ward_radius(k)+88.f)+radius;
-  if(center.x<std::min(from.x,end.x)-margin||center.x>std::max(from.x,end.x)+margin||
-     center.y<std::min(from.y,end.y)-margin||center.y>std::max(from.y,end.y)+margin)return INF;
-  auto points=ward_points(k,w.outward);float first=INF;
-  for(int n=1;n<9;++n){Vec d=points[n]-points[n-1];float len=d.length();Vec axis=d/len;
-   first=std::min(first,ProjectileContact::capsule(from,travel,points[n-1],points[n],axis,axis.orthogonal(),len,radius+4.f));
-  }
-  return first;
- }
- std::pair<float,int> first_ward(int team,Vec from,Vec travel,float radius){
-  float first=INF;int hit=-1;
-  if(active_wards==0)return {first,hit};
-  auto visit=[&](int k){
-   if(ward_team(k)==team)return;
-   float t=ward_contact(k,from,travel,radius);
-   if(t<first){first=t;hit=k;}
-  };
-  Vec end=from+travel;float margin=radius+115.f;
-  if(active_wards<=8){for(int k:ward_anchors)if(k!=player_slot()&&ward_walls[k].hp>0)visit(k);}
-  else if(!ward_heads.empty()){
-   int x0=crowd_x(std::min(from.x,end.x)-margin),x1=crowd_x(std::max(from.x,end.x)+margin);
-   int y0=crowd_y(std::min(from.y,end.y)-margin),y1=crowd_y(std::max(from.y,end.y)+margin);
-   for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)
-    for(int k=ward_heads[y*crowd_columns+x];k>=0;k=ward_next[k])visit(k);
-  }
-  if(ward_walls[player_slot()].hp>0)visit(player_slot());
-  return {first,hit};
- }
- int active_wards=0;
- void absorb_ward(int k,float damage){
-  auto& w=ward_walls[k];++ward_blocks;w.hp=std::max(0.f,w.hp-damage);
-  if(w.hp<=.0001f){w.hp=0;++ward_breaks;--active_wards;}
- }
- void cancel_ward(int i){
-  int k=ward_casts[i];if(k<0)return;
-  if(ward_walls[k].pending&&ward_walls[k].caster==i)ward_walls[k]={};
-  ward_casts[i]=-1;u.ward[i]=-INF;
- }
- void plan_wards();
- void update_wards();
  float attack_power(int i,float base)const{
   if(campaign){
    if(u.role[i]==Skeleton||u.role[i]==Archer||u.role[i]==Mage)base+=u.rank[i];
@@ -415,7 +330,6 @@ class Core {
   if(campaign&&(u.role[i]==Archer||u.role[i]==Mage)){
    bool pursuit=ranged_actions[i].pursuit;ranged_actions[i]={};ranged_actions[i].pursuit=pursuit;ranged_actions[i].review=clock+float(uint64_t(u.id[i])%6)*DT;
   }
-  if(campaign&&u.role[i]==Mage)cancel_ward(i);
   if(campaign&&melee_role(i)){release_melee_post(i);melee_actions[i]={};}
   if(campaign&&u.role[i]==Knight){
    auto& a=knights[i];a.mode=0;a.hits.clear();a.player_hit=false;a.dash_left=0;
@@ -757,9 +671,9 @@ class Core {
      danger[1-b.team][(y+dy)*director_cols+x+dx]=1;
   }
   for(auto&team:fields)for(auto&f:team)director_fill(f);
-  std::vector<int> load,claimed;
+  std::vector<int> claimed;
   if(campaign){
-   load.assign(u.size(),0);claimed.assign(u.size(),0);
+   claimed.assign(u.size(),0);
    for(int i=0;i<int(u.size());++i)if(u.role[i]==Cleric&&alive(i)){
     int k=u.patient[i];auto& a=support_actions[i];
     if(clock<u.stun[i]||clock<u.ready[i]||!patient_valid(i,k)){if(k>=0)clear_support(i);continue;}
@@ -777,7 +691,7 @@ class Core {
      const auto& a=support_actions[actor];
      if(!patient_valid(actor,k)||claimed[k]||(a.failed==k&&clock<a.failed_until))return;
     }else if(!alive(k)||u.team[k]==u.team[actor])return;
-    float score=(u.position[k]-u.position[actor]).length()+(support?0.f:std::max(0,load[k]-3)*85.f);
+    float score=(u.position[k]-u.position[actor]).length();
     if(support&&!grave){
      bool immediate=score<=405.f&&!line_blocked(u.position[actor],u.position[k],0);
      const float band=std::floor(u.hp[k]/u.max_hp[k]*10.f);
@@ -868,7 +782,6 @@ class Core {
      }
      if(alternate>=0)next.target=alternate;
     }
-    if(next.target>=0)++load[next.target];
    }
    const Field& route=next.patient>=0?support:enemy;
    if(route.next[cell]>=0&&route.next[cell]!=cell){
@@ -1319,8 +1232,6 @@ class Core {
    if(t>1.f)continue;
    // Terrain contacts are ordered ahead of personal shield at an equal time.
    if(terrain_combat&&terrain_contact(b.position,travel,ProjectileContact::bullet_radius,nullptr,false)<=t)continue;
-   const auto screen=first_ward(b.team,b.position,travel,ProjectileContact::bullet_radius);
-   if(screen.second>=0&&screen.first<=t)continue;
    if(!inside){
     float body=projectile_player_contact(b,travel,duration);
     nearby(b.position,b.position+travel,projectile_margin,[&](int j){
@@ -1398,11 +1309,10 @@ class Core {
     for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)for(int j=crowd_heads[y*crowd_columns+x];j>=0;j=crowd_next[j])candidate(j);
    }else for(int j:teams[1-b.team])candidate(j);
    const float player_hit=projectile_player_contact(b,travel,duration);
-   auto screen=campaign?first_ward(b.team,b.position,travel,ProjectileContact::bullet_radius):std::pair<float,int>{INF,-1};
    if(terrain_combat){
     const TerrainEdge* edge=nullptr;
     const float wall=terrain_contact(b.position,travel,ProjectileContact::bullet_radius,&edge,false);
-    if(wall<=1.f&&wall<=std::min({best,player_hit,screen.first})){
+    if(wall<=1.f&&wall<=std::min(best,player_hit)){
      ++terrain_projectile_blocks;
      if(campaign&&b.role==8&&edge){
       const Vec center=b.position+travel*wall;
@@ -1412,7 +1322,6 @@ class Core {
      shell_impact(b,b.position+travel*wall,-1);continue;
     }
    }
-   if(screen.second>=0&&screen.first<=std::min(best,player_hit)){absorb_ward(screen.second,b.damage);shell_impact(b,b.position+travel*screen.first,-1);continue;}
    if(player_hit<=1.f&&(player_hit<best||(campaign&&player_hit==best))){hurt_player(b.damage,b.source,player_position+(b.position+travel*player_hit-player_position).normalized()*player_radius,b.velocity.normalized());continue;}
    auto relay_trail=[&](Vec tip){
     if(b.relay_source>=0&&b.shell_rank==0&&(tip-b.previous).length_squared()>.01f){
@@ -1503,15 +1412,13 @@ public:
   sentries.clear();sentry_actions.clear();chosen_sentry=-1;
   if(campaign){
    sentry_actions.resize(u.size());knights.assign(u.size(),{});support_actions.assign(u.size(),{});player_motion={};
-   ranged_actions.assign(u.size(),{});ranged_group.assign(u.size(),-1);volley_groups.clear();ranged_units.clear();
+   ranged_actions.assign(u.size(),{});
    pursuit_enabled=false;pursuit_last_total=-1;volley_cycles=volley_shots=pursuit_shots=rear_retreats=0;
    for(int i=0;i<int(u.size());++i)if(u.role[i]==Archer||u.role[i]==Mage){
-    ranged_units.push_back(i);ranged_actions[i].review=float(uint64_t(u.id[i])%6)*DT;
+    ranged_actions[i].review=float(uint64_t(u.id[i])%6)*DT;
    }
    melee_actions.assign(u.size(),{});melee_posts.clear();melee_posts.reserve(u.size());melee_plans=melee_reuses=melee_intercepts=melee_lunges=0;
-   ward_walls.assign(u.size()+1,{});ward_casts.assign(u.size(),-1);mages.clear();ward_heads.clear();ward_anchors.clear();ward_blocks=ward_breaks=next_bullet_serial=0;active_wards=0;
-   // Ward code retained only for later cleanup; no campaign casters registered.
-   guard_groups.clear();guard_group.assign(u.size(),-1);guard_rank.assign(u.size(),0);escort_group.assign(u.size(),-1);escort_depth.assign(u.size(),100.f);shield_goals.assign(u.size(),{});shield_threats.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
+shield_goals.assign(u.size(),{});shield_threats.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    for(int i:teams[1])if(u.role[i]==Sentry){auto& a=sentry_actions[i];a.post=u.home[i];a.guard_squad=units[i].guard_squad;a.offset=units[i].guard_offset;sentries.push_back(i);}
   }
   centralized=director||campaign;director_updates=director_cells=director_commands=director_us=0;
@@ -1608,7 +1515,6 @@ public:
      player_raise_queue.clear();player_raise_next=0;
     }
    }
-   rebuild_ward_grid();
    traces.erase(std::remove_if(traces.begin(),traces.end(),[&](const WeaponTrace&t){return clock>=t.until;}),traces.end());
    for(const auto& c:commands){
     if(c.kind==PlayerWeapon&&c.id!=0&&c.id!=2&&c.id!=4)player_weapon(c);
@@ -1641,7 +1547,7 @@ public:
    if(campaign&&!sentries.empty())select_sentry();
    for(int i=0;i<int(u.size());++i)execute_order(i);
   }else for(int i=0;i<int(u.size());++i)step_unit(i);
-  if(campaign){rebuild_crowd();rebuild_ward_grid();}
+  if(campaign)rebuild_crowd();
   if(!arcane_rays.empty())step_arcane_rays();
   step_bullets();
   if(!relay_requests.empty())resolve_relays();
@@ -1654,12 +1560,9 @@ public:
   s.detour_requests=detour_requests;s.detour_found=detour_found;s.detour_us=detour_us;
   s.terrain_projectile_blocks=terrain_projectile_blocks;s.terrain_melee_blocks=terrain_melee_blocks;
   s.player_hp=player_hp;s.shield_mana=shield_mana;s.raising=!player_raise_queue.empty();s.traces=traces;s.campaign=campaign;s.projectile_candidates=projectile_candidates;
-  s.wards.clear();s.ward_blocks=ward_blocks;s.ward_breaks=ward_breaks;
+  s.wards.clear();s.ward_blocks=s.ward_breaks=0;
   s.melee_plans=melee_plans;s.melee_reuses=melee_reuses;s.melee_intercepts=melee_intercepts;s.melee_lunges=melee_lunges;
   s.volley_cycles=volley_cycles;s.volley_shots=volley_shots;s.pursuit_shots=pursuit_shots;s.rear_retreats=rear_retreats;s.pursuing=0;
-  if(campaign)for(int k=0;k<int(ward_walls.size());++k){const auto& w=ward_walls[k];
-   if((w.pending||w.hp>0)&&ward_target_alive(k))s.wards.push_back({ward_points(k,w.outward),w.hp,w.expires,ward_team(k),k==player_slot()?0:u.id[k],w.pending});
-  }
   s.centralized=centralized;s.director_updates=director_updates;s.director_cells=director_cells;s.director_commands=director_commands;s.director_us=director_us;
   s.allies=s.enemies=0;s.units.clear();s.units.reserve(u.size());uint64_t hash=1469598103934665603ull;
   auto mix=[&](uint64_t v){hash^=v;hash*=1099511628211ull;};
@@ -1685,8 +1588,8 @@ public:
    }
    if(campaign&&(u.role[i]==Archer||u.role[i]==Mage)){
     const auto& a=ranged_actions[i];auto& pose=s.units.back();
-    pose.retreating=a.escaping;pose.volley_group=a.volley?ranged_group[i]:-1;
-    mf(a.review);mf(a.refresh);mf(a.safe_after);mv(a.retreat);mv(a.hazard);mix(a.escaping);mix(a.imminent);mix(a.volley);mix(a.locked);
+    pose.retreating=a.escaping;pose.volley_group=-1;
+    mf(a.review);mf(a.safe_after);mv(a.retreat);mv(a.hazard);mix(a.escaping);mix(a.imminent);
    }
    if(campaign&&melee_role(i)){
     const auto& a=melee_actions[i];auto& pose=s.units.back();
@@ -1705,9 +1608,7 @@ public:
   }
   if(campaign){for(size_t i=0;i<arcane_ready.size();++i){mf(arcane_ready[i]);mf(arcane_slow_until[i]);}
    for(const auto& ray:arcane_rays){mix(ray.serial);mix(ray.group);mv(ray.origin);mv(ray.axis);mf(ray.range);mf(ray.next);mix(ray.pulse);mix(ray.relay_source);mix(ray.chained);mf(ray.relay_power);}
-   mix(relay_random);mix(player_raise_success);mix(player_raise_next);for(int i:player_raise_queue){mix(i);mix(player_raise_reserved[i]);}mix(pursuit_enabled);mix(pursuit_last_total);mix(volley_cycles);mix(volley_shots);mix(pursuit_shots);mix(rear_retreats);for(const auto&g:volley_groups){mf(g.launch);mf(g.next);}mix(melee_plans);mix(melee_reuses);mix(melee_intercepts);mix(melee_lunges);for(const auto&g:guard_groups){mix(g.squad);mix(g.count);mv(g.center);mv(g.front);mv(g.goal);}mix(ward_blocks);mix(ward_breaks);for(int k=0;k<int(ward_walls.size());++k){
-   const auto& w=ward_walls[k];if(w.pending||w.hp>0){mix(k);mix(w.caster);mv(w.outward);mf(w.hp);mf(w.deploy);mf(w.expires);mix(w.pending);}
-  }}
+   mix(relay_random);mix(player_raise_success);mix(player_raise_next);for(int i:player_raise_queue){mix(i);mix(player_raise_reserved[i]);}mix(pursuit_enabled);mix(pursuit_last_total);mix(volley_cycles);mix(volley_shots);mix(pursuit_shots);mix(rear_retreats);mix(melee_plans);mix(melee_reuses);mix(melee_intercepts);mix(melee_lunges);}
   for(int i:sentries){const auto& a=sentry_actions[i];mix(a.state);mix(a.guard_squad);mv(a.offset);mv(a.post);mv(a.end);mf(a.until);mf(a.ready);mf(a.fire);mix(a.hit);}
   for(const auto&b:bullets){mix(b.source);mix(b.team);mix(b.role);mv(b.previous);mv(b.position);mv(b.velocity);mf(b.damage);mf(b.life);if(campaign){mix(b.serial);mix(b.shell_rank);mix(b.target);mix(b.retarget);mix(b.sigil);mf(b.relay_power);mix(b.relay_source);mv(b.relay_origin);mv(b.view_min);mv(b.view_max);}}
   for(const auto& echo:shell_echoes){mv(echo.point);mf(echo.due);mix(echo.direct);}
@@ -2002,110 +1903,11 @@ inline void Core::execute_guard(int i){
  if(detours.empty()&&o.route&&line_blocked(u.position[i],goal,u.radius[i]))goal=o.waypoint;
  move(i,goal,(pursuing||hunts_player(i))?238.f:145.f);
 }
-inline void Core::update_wards(){
- for(int k=0;k<int(ward_walls.size());++k){
-  auto& w=ward_walls[k];
-  if(w.pending){
-   int i=w.caster;
-   if(!ward_target_alive(k)||!alive(i)||clock<u.stun[i]||
-      (ward_center(k)+w.outward*72.f-u.position[i]).length_squared()>=615.f*615.f)cancel_ward(i);
-  }else if(w.hp>0&&(clock>=w.expires||!ward_target_alive(k))){w={};--active_wards;}
- }
- ward_anchors.erase(std::remove_if(ward_anchors.begin(),ward_anchors.end(),[&](int k){return ward_walls[k].hp<=0;}),ward_anchors.end());
-}
-inline void Core::plan_wards(){
- const uint64_t phase=tick_%4;
- bool due=false;int available=0;std::array<bool,2> interested{};
- for(int i:mages)if(alive(i)){
-  int k=ward_casts[i];
-  if(k>=0&&clock>=ward_walls[k].deploy){due=true;interested[u.team[i]]=true;}
-  else if(k<0&&clock>=u.ward_ready[i]&&clock>=u.stun[i]){++available;interested[u.team[i]]=true;}
- }
- if(!due&&available==0)return;
- struct Threat {float contact=INF,risk=0;Vec outward{},from{},velocity{};float delay=0,life=0;};
- std::vector<Threat> threats(u.size()+1);
- auto scan=[&](int team,Vec origin,Vec velocity,float delay,float life,float power){
-  if(!interested[1-team])return;
-  float horizon=std::min(life,.48f-delay);if(horizon<=0)return;
-  Vec travel=velocity*horizon;int victim=-1;float best=INF;
-  auto visit=[&](int k){
-   if(ward_team(k)==team||!ward_target_alive(k))return;
-   Vec v=ward_motion(k),center=ward_center(k)+v*delay;
-   float t=ProjectileContact::circle(origin,(velocity-v)*horizon,center,ward_radius(k)+ProjectileContact::bullet_radius);
-   if(k!=player_slot()&&u.role[k]==Shield)t=std::min(t,ProjectileContact::shield(origin,origin+(velocity-v)*horizon,center,u.facing[k]));
-   if(t<best){best=t;victim=k;}
-  };
-  nearby(origin,origin+travel,projectile_margin+120.f,[&](int k){if(alive(k))visit(k);});
-  if(team==1&&player_hp>0)visit(player_slot());
-  if(victim<0||!std::isfinite(best))return;
-  float terrain_hit=terrain_contact(origin,travel,ProjectileContact::bullet_radius,nullptr,false);
-  if(terrain_hit<=best)return;
-  auto wall=first_ward(team,origin,travel,ProjectileContact::bullet_radius);
-  if(wall.first<=best&&wall.second>=0&&ward_walls[wall.second].hp>=power)return;
-  if(victim==player_slot()&&shield_mana>=std::clamp(power,1.f,3.f)&&shield_radius>0)return;
-  auto& w=ward_walls[victim];
-  if(w.hp>0&&!w.pending)return;
-  Vec outward=velocity.normalized()*(-1.f);
-  // Evaluate a curved wall against the actual relative ray, not a danger cell.
-  if(w.pending)outward=w.outward;
-  auto points=ward_points(victim,outward);Vec motion=ward_motion(victim);
-  float hit=INF;
-  for(int n=1;n<9;++n){Vec d=points[n]-points[n-1];float len=d.length();Vec axis=d/len;
-   hit=std::min(hit,ProjectileContact::capsule(origin-motion*delay,(velocity-motion)*horizon,
-       points[n-1],points[n],axis,axis.orthogonal(),len,4.f+ProjectileContact::bullet_radius));
-  }
-  float arrival=delay+hit*horizon;
-  float required=w.pending?std::max(0.f,w.deploy-clock):.12f;
-  if(!std::isfinite(hit)||hit>=best||arrival<required)return;
-  auto& t=threats[victim];
-  float risk=power/std::max(1.f,victim==player_slot()?player_hp:u.hp[victim]);
-  if(arrival<t.contact){t={arrival,risk,outward,origin,velocity,delay,life};}
-  else t.risk+=risk;
- };
- // The same incoming ray is reviewed once per four ticks, and a
- // caster's 0.12 s windup rounds to eight ticks (same review phase).
- for(const auto& b:bullets)if((b.source?uint64_t(b.source):b.serial)%4==phase)
-  scan(b.team,b.position,b.velocity,0,b.life,b.damage);
- // Forecast committed unit volleys too, while the projectile is still in windup.
- for(int i=0;i<int(u.size());++i)if(uint64_t(u.id[i])%4==phase&&alive(i)&&(u.role[i]==Archer||u.role[i]==Mage)&&u.fire[i]!=-INF&&u.fire[i]>=clock){
-  bool mage=u.role[i]==Mage;Vec axis=(u.aim[i]-u.position[i]).normalized();
-  if(axis.length_squared()>0)scan(u.team[i],u.position[i]+axis*std::min(mage?29.f:20.f,(u.aim[i]-u.position[i]).length()*.5f),
-   axis*ranged_speed(i),u.fire[i]-clock,ranged_life(i),attack_power(i,mage?2.f:1.f));
- }
- for(int i:mages){
-  int k=ward_casts[i];if(k<0||clock<ward_walls[k].deploy)continue;
-  auto& w=ward_walls[k];
-  if(std::isfinite(threats[k].contact)){
-   w.pending=false;w.hp=19.2f;w.expires=clock+3.f;++active_wards;ward_anchors.push_back(k);
-   u.ward_ready[i]=clock+4.f;u.ward[i]=clock+.12f;ward_casts[i]=-1;
-   ++event_counts[Ward];events.push_back({tick_,Ward,u.id[i],k==player_slot()?0:u.id[k],w.hp,ward_center(k)});
-  }else cancel_ward(i);
- }
- if(available<=0)return;
- std::vector<int> candidates;
- for(int k=0;k<int(threats.size());++k)if(std::isfinite(threats[k].contact)&&ward_walls[k].hp<=0&&!ward_walls[k].pending&&threats[k].contact>=.12f)candidates.push_back(k);
- std::sort(candidates.begin(),candidates.end(),[&](int a,int b){
-  if(threats[a].risk!=threats[b].risk)return threats[a].risk>threats[b].risk;
-  if(threats[a].contact!=threats[b].contact)return threats[a].contact<threats[b].contact;
-  return a<b;
- });
- for(int k:candidates){
-  if(available<=0)break;
-  Vec point=ward_center(k)+threats[k].outward*72.f;int caster=-1;float best=615.f*615.f;
-  for(int i:mages)if(alive(i)&&u.team[i]==ward_team(k)&&ward_casts[i]<0&&clock>=u.ward_ready[i]&&clock>=u.stun[i]){
-   float dist=(u.position[i]-point).length_squared();
-   if(dist<best){best=dist;caster=i;}
-  }
-  if(caster<0)continue;
-  ward_walls[k]={caster,threats[k].outward,clock+.12f,0,0,true};ward_casts[caster]=k;
-  u.ward[caster]=clock+.12f;u.fire[caster]=-INF;--available;
- }
-}
 inline void Core::sync_pursuit(){
  if(!pursuit_enabled||player_hp<=0){
   if(pursuit_last_total==0)return;
   pursuit_last_total=0;
-  for(int i:teams[1])if(ranged_actions[i].pursuit){ranged_actions[i].pursuit=false;ranged_actions[i].volley=false;u.fire[i]=-INF;}
+  for(int i:teams[1])if(ranged_actions[i].pursuit){ranged_actions[i].pursuit=false;u.fire[i]=-INF;}
   return;
  }
  int total=0;for(int i:teams[1])if(alive(i))++total;
@@ -2124,7 +1926,7 @@ inline void Core::sync_pursuit(){
   auto& pool=available[r];int quota=std::min(wanted[r],std::max(0,int(pool.size())-reserve[r]));
   // Keep surviving assigned members, then fill evenly across the remaining roster.
   std::vector<int> candidates;
-  auto set=[&](int i,bool on){auto& a=ranged_actions[i];if(a.pursuit!=on){a.pursuit=on;a.volley=false;u.fire[i]=-INF;}};
+  auto set=[&](int i,bool on){auto& a=ranged_actions[i];if(a.pursuit!=on){a.pursuit=on;u.fire[i]=-INF;}};
   for(int i:pool)if(ranged_actions[i].pursuit&&quota>0)--quota;else{set(i,false);candidates.push_back(i);}
   for(int n=0;n<quota;++n){int seat=int((n+.5)*candidates.size()/quota);set(candidates[seat],true);}
  }
@@ -2197,7 +1999,7 @@ inline void Core::execute_ranged(int i){
  if(escaping){
   const bool keep_aim=!a.imminent&&u.fire[i]!=-INF&&!hunting&&!a.pursuit;
   move(i,a.retreat,(hunting?238.f:145.f)*(keep_aim?.70f:1.f));
-  if(!keep_aim){u.fire[i]=-INF;a.volley=false;return;}
+  if(!keep_aim){u.fire[i]=-INF;return;}
  }
  if(!target&&!player){u.fire[i]=-INF;u.velocity[i]={};return;}
  Vec point=target?u.position[j]:player_position;
@@ -2262,11 +2064,9 @@ inline void Core::player_weapon(const Command& c){
   std::vector<int> hit;
   const auto beam=[&](Vec origin){
    const Vec travel=axis*reach,tip=origin+travel;
-   auto screen=first_ward(0,origin,travel,width);
    const float wall=terrain_combat?terrain_contact(origin,travel,width,nullptr,false):INF;
-   const float obstacle=std::min(wall,screen.first);
+   const float obstacle=wall;
    float stop=std::min(1.f,obstacle);
-   bool stopped_by_unit=false;
    struct Contact {float time;int unit;bool shield;};
    std::vector<Contact> contacts;
    nearby(origin,tip,width+projectile_margin,[&](int k){
@@ -2286,9 +2086,8 @@ inline void Core::player_weapon(const Command& c){
      hit.push_back(contact.unit);
      ++tier;
     }
-    if(contact.shield||tier>=int(c.life)){stop=contact.time;stopped_by_unit=true;break;}
+    if(contact.shield||tier>=int(c.life)){stop=contact.time;break;}
    }
-   if(!stopped_by_unit&&screen.second>=0&&screen.first<wall)absorb_ward(screen.second,c.amount);
    traces.push_back({origin,origin+travel*stop,clock+.13f,width,0});
   };
   if(c.id==4){
@@ -2296,7 +2095,6 @@ inline void Core::player_weapon(const Command& c){
    beam(c.origin-side);beam(c.origin+side);
   }else beam(c.origin);
  }else if(c.id==2){
-  std::vector<int> touched;
   nearby(c.origin,c.origin,reach+projectile_margin,[&](int k){
    if(!alive(k)||u.team[k]!=1)return;
    Vec off=u.position[k]-c.origin;float dist=off.length();
@@ -2306,15 +2104,8 @@ inline void Core::player_weapon(const Command& c){
    const Vec direction=axis*std::cos(angle)+side*std::sin(angle),travel=direction*reach;
    const float contact=ProjectileContact::circle(c.origin,travel,u.position[k],u.radius[k]);
    if(contact>1.f||(terrain_combat&&terrain_contact(c.origin,travel,0.f,nullptr,false)<=contact))return;
-   auto screen=first_ward(0,c.origin,travel*contact,0);
-   if(screen.second>=0){if(std::find(touched.begin(),touched.end(),screen.second)==touched.end())touched.push_back(screen.second);return;}
    queue_unit_damage(k,c.amount,direction,0);
   });
-  if(active_wards>0)for(int n=-8;n<=8;++n){float angle=n*width/8.f;Vec ray=(axis*std::cos(angle)+axis.orthogonal()*std::sin(angle))*reach;
-   auto screen=first_ward(0,c.origin,ray,0);
-   if(screen.second>=0&&std::find(touched.begin(),touched.end(),screen.second)==touched.end())touched.push_back(screen.second);
-  }
-  for(int k:touched)absorb_ward(k,c.amount);
   traces.push_back({c.origin,end,clock+.18f,width,2});
  }
 }
