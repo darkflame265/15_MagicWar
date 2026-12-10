@@ -15,6 +15,10 @@ func prepare() -> void:
 	_quad = QuadMesh.new()
 	_quad.size = Vector2.ONE * 2.0 * (REFERENCE_RADIUS + PAD)
 
+func native_assets() -> Array[RID]:
+	prepare()
+	return [_quad.get_rid(),_textures[0].get_rid(),_textures[1].get_rid()]
+
 func draw(canvas: CanvasItem, layer: int, soldiers: Array[BattalionBattle.Soldier], points: PackedVector2Array) -> void:
 	for team in 2:
 		var buffer := PackedFloat32Array()

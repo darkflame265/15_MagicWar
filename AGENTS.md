@@ -106,6 +106,12 @@
 - Preserve full-rate precision hit circles, camera/cursor overlays, boss pattern visuals and interpolation. Warning meshes fed by identical discrete combat tick data should not be re-uploaded every rendered frame; keep same authored timings and geometry. Never drop warnings for FPS.
 - Common optimization applies to all current and future maps. Only element-level cadence differs. Use report/ENGINE6_COMMON_HUD_BOSS_PROFILE.md for the measured boss checkpoint and limits. Do not attribute varying attack workloads to identical-workload benchmarks. Further work prioritizes render-server/world/boss drawing, then measured specialist bridge costs, plus remaining active visual/audio/UI and stability. TAB uses responsive logical layout, no new progression or retired content.
 
+## Native presentation and feedback policy
+
+- Native snapshot owns live/fall/grave/rise visibility and interpolation. Preserve existing approved sprite cells and exact combat timers; no duplicate legacy grave or AI path while native owns the battle. Restore team rings with two retained batches, do not upload unchanged buffers. Preserve special boss/civilian presentation.
+- Combat feedback uses actual resolved HP and guard events, visible/bounded pooled sparks and rate-limited sounds. Low HP warning once at <=20%, rearm above 25%; no loop, no fake HP. Keep empty damage-number canvas retained. No restoration of retired content or unapproved art replacements.
+- Record visual/audio limitations and actual phase captures in report/ENGINE6_VISUAL_FEEDBACK_RESTORATION.md. Next prioritize real-play validation of remaining specialist art/animation and sound, repeated-map lifecycle/leak diagnosis, rendered active stress and measured rendering optimization; old engine cleanup last.
+
 ## Quiet execution policy
 
 - On Windows use tools/run_quiet.py for builds, Godot tests, benchmarks and suitable console commands. Example: python tools/run_quiet.py --log performance_reports/quiet/build.log build. Test: python tools/run_quiet.py --log performance_reports/quiet/test.log godot -- --script res://tests/engine6_campaign_test.gd -- --engine5-playtest.

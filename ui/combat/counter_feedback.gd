@@ -6,6 +6,8 @@ const AMBIENT_INTERVAL := 0.25
 const BARRIER_INTERVAL := 0.20
 const PERSONAL_SHIELD_INTERVAL := 0.15
 var _last_cue := {}
+var _critical_hp := false
+var _vitality := AudioStreamPlayer.new()
 var _guard := AudioStreamPlayer.new()
 var _impact := AudioStreamPlayer.new()
 var _light := AudioStreamPlayer.new()
@@ -48,6 +50,9 @@ func _ready() -> void:
 	_iron_will.volume_db = -16.0
 	_iron_will.stream = _tone(0.42, 720.0, 260.0, 0.12)
 	add_child(_iron_will)
+	_vitality.volume_db=-23.0
+	_vitality.stream=_tone(0.40,124.0,72.0,0.10)
+	add_child(_vitality)
 
 
 
@@ -63,7 +68,22 @@ func stop() -> void:
 	_last_cue.clear()
 	_weapon.stop()
 	_iron_will.stop()
+	_vitality.stop()
+	_critical_hp=false
 
+
+# One low resonant warning on entry; hysteresis avoids repeated cues
+# from small heal/damage oscillations. No heartbeat loop.
+func vitality_warning(hp: float,maximum: float,active: bool) -> bool:
+	if hp<=0.0 or maximum<=0.0 or hp/maximum>0.25:
+		_critical_hp=false
+		return false
+	if not active or _critical_hp or hp/maximum>0.20:
+		return false
+	_critical_hp=true
+	if DisplayServer.get_name()!="headless" and not _vitality.playing:
+		_vitality.play()
+	return true
 
 func iron_will() -> void:
 	if DisplayServer.get_name() != "headless" and not _iron_will.playing:

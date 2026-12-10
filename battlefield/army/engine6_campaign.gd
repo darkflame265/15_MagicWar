@@ -32,19 +32,22 @@ var duel_melee_hits:=0
 var duel_escape_intents:=0
 var duel_finalized:=false
 
-func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: FieldBoss=null) -> bool:
+func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: FieldBoss=null,ring_assets: Array[RID]=[]) -> bool:
 	if not host.has_method("campaign_sync") or battle.cover==null or hp<=0.0:
 		return false
 	var ids:=PackedInt64Array()
 	var points:=PackedVector2Array()
 	var facings:=PackedVector2Array()
 	var meta:=PackedFloat64Array()
+	var ring_caps:=Vector2i.ZERO
 	for squad in battle.squads:
 		for unit in squad.soldiers:
 			if unit.deployment_pending or unit.resurrection_pending or unit.max_hp<=0.0:
 				return false
 			var id:=records.size()+1
 			records.append(unit)
+			if unit.field_role!=BattalionBattle.Role.TRAVELER:
+				ring_caps[unit.team]+=1
 			if unit.field_role==BattalionBattle.Role.TRAVELER:
 				civilian_records.append(unit)
 			ids_by_unit[unit]=id
@@ -86,6 +89,8 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 		textures.append(atlas.get_rid())
 	textures.append(BulletField.projectile_atlas().get_rid())
 	if not host.configure_render(get_canvas_item(),textures):
+		return false
+	if not ring_assets.is_empty() and not host.configure_team_rings(ring_assets,ring_caps.x,ring_caps.y,battle.field):
 		return false
 	if not host.campaign_player_init(point,hp,radius):
 		return false

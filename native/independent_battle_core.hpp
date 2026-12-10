@@ -31,20 +31,20 @@ struct Vec {
  Vec limit(float m)const{float l=length();return l>m?*this*(m/l):*this;}
 };
 enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, Sentry=5, Skeleton=6, Giant=7, Traveler=8, BossProxy=9 };
-enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8, BeamSample=9, RelayLaunch=10, RelayArrival=11, RaiseComplete=12, LightningContact=13, LightningImpact=14, ShieldContact=15, RelayTrail=16, PlayerSupportContact=17, DuelBossHit=18, DuelShot=19 };
+enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8, BeamSample=9, RelayLaunch=10, RelayArrival=11, RaiseComplete=12, LightningContact=13, LightningImpact=14, ShieldContact=15, RelayTrail=16, PlayerSupportContact=17, DuelBossHit=18, DuelShot=19, IronWill=20 };
 enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13, ArcaneBeamCast=14, ClearArcaneBeams=15, PlayerView=16, PlayerSupport=17, TroopSupport=18, ExternalPose=19, ExternalHit=20, DuelState=21, DuelEscape=22 };
 struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f; };
 struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;bool guided=false;Vec view_min{},view_max{};int64_t cast_group=0;bool sigil=false;float relay_power=0;int64_t lock_id=-1;};
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};};
 struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{};bool sigil=false;float relay_power=0;int relay_source=-1;Vec relay_origin{}; };
 struct TroopSupportState {float shield=0,shield_until=0,power_until=0;};
-struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF,iron_until=-INF;bool iron_used=false;};
+struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF,iron_until=-INF;bool iron_used=false;float rise_until=-INF;bool raise_reserved=false,healing_active=false;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 struct Snapshot {
  uint64_t tick=0,hash=0;float clock=0;int allies=0,enemies=0;
  std::vector<Pose> units;std::vector<Bullet> bullets;std::vector<Event> events;
- std::array<uint64_t,20> event_counts{};uint64_t checks=0;
+ std::array<uint64_t,21> event_counts{};uint64_t checks=0;
  uint64_t detour_requests=0,detour_found=0,detour_us=0;
  bool centralized=false;
  uint64_t director_updates=0,director_cells=0,director_commands=0,director_us=0;
@@ -249,7 +249,7 @@ class Core {
  void check_iron(int i){
   if(!campaign||u.role[i]!=Knight||!alive(i))return;
   auto& a=knights[i];
-  if(!a.iron_used&&u.hp[i]<=u.max_hp[i]*.5f){a.iron_used=true;a.iron_until=clock+3.f;u.stun[i]=-INF;}
+  if(!a.iron_used&&u.hp[i]<=u.max_hp[i]*.5f){a.iron_used=true;a.iron_until=clock+3.f;u.stun[i]=-INF;if(!external_duel)event(IronWill,u.id[i],i,0,u.position[i]);}
  }
  bool intercept(Vec from,Vec target,Vec velocity,float speed,float delay,float lifetime,Vec& result){
   Vec d=target+velocity*delay-from;
@@ -317,7 +317,7 @@ class Core {
  float clock=0;bool replenish=false;
  std::vector<Bullet> bullets;
  std::vector<Event> events;
- std::array<uint64_t,20> event_counts{};
+ std::array<uint64_t,21> event_counts{};
  std::array<std::vector<int>,2> teams;
  bool alive(int i)const{return i>=0&&size_t(i)<u.size()&&u.hp[i]>0&&u.active[i];}
  void event(EventKind kind,int64_t source,int i,float value,Vec point){
@@ -371,6 +371,7 @@ class Core {
   if(lost>0.f){
    event(Damage,source,i,lost,u.position[i]);
    events.back().length=std::round(lost*std::clamp(owned/amount,0.f,1.f));
+    events.back().axis=direction;events.back().hidden=guarded; // Damage presentation metadata only.
   }
   check_iron(i);
   if(u.hp[i]<=0){u.active[i]=0;reset_actions(i);event(Death,source,i,0,u.position[i]);}
@@ -1630,7 +1631,10 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    if(tactical_motion){mv(firing_posts[i].point);mf(firing_posts[i].retry_at);mix(firing_posts[i].valid);}
    s.units.push_back({u.id[i],u.team[i],u.role[i],u.squad[i],u.formation[i],bool(u.undead[i]),bool(u.active[i]),u.previous[i],u.position[i],u.velocity[i],u.facing[i],u.aim[i],u.hit_direction[i],u.hp[i],u.max_hp[i],u.swing[i],u.strike[i],u.fire[i],u.ready[i],u.flash[i],u.heal[i],u.ward[i],u.hit[i],bool(u.guarded[i]),u.radius[i]});
    if(campaign){
-    s.units.back().support=troop_support[i];s.units.back().stun_until=u.stun[i];s.units.back().slow_until=arcane_slow_until[i];
+    s.units.back().rise_until=u.rise[i];s.units.back().raise_reserved=!player_raise_reserved.empty()&&player_raise_reserved[i];
+     if(u.role[i]==Cleric&&!u.undead[i]&&std::isfinite(u.heal[i])&&clock>=u.heal[i])
+      s.units.back().healing_active=support_actions[i].treated&&support_actions[i].reconnect==-INF;
+     s.units.back().support=troop_support[i];s.units.back().stun_until=u.stun[i];s.units.back().slow_until=arcane_slow_until[i];
     if(u.role[i]==Knight){s.units.back().iron_until=knights[i].iron_until;s.units.back().iron_used=knights[i].iron_used;}
     const auto& status=troop_support[i];
     mf(status.shield);mf(status.shield_until);mf(status.power_until);

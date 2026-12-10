@@ -12,7 +12,15 @@ func _initialize() -> void:
 	assert(feedback.claim_cue(&"personal_shield",2.0,CounterFeedback.PERSONAL_SHIELD_INTERVAL))
 	assert(not feedback.claim_cue(&"barrier",2.16,CounterFeedback.BARRIER_INTERVAL))
 	assert(feedback.claim_cue(&"personal_shield",2.16,CounterFeedback.PERSONAL_SHIELD_INTERVAL))
-	for player in [feedback._guard,feedback._impact,feedback._light,feedback._hurt,feedback._shield,feedback._weapon,feedback._iron_will,feedback._personal_shield,feedback._ambient]:
+	assert(not feedback.vitality_warning(20,20,true))
+	assert(not feedback.vitality_warning(4,20,false))
+	assert(feedback.vitality_warning(4,20,true))
+	assert(not feedback.vitality_warning(3,20,true))
+	assert(not feedback.vitality_warning(5,20,true))
+	assert(not feedback.vitality_warning(6,20,true))
+	assert(feedback.vitality_warning(4,20,true))
+	assert(not feedback.vitality_warning(0,20,true))
+	for player in [feedback._vitality,feedback._guard,feedback._impact,feedback._light,feedback._hurt,feedback._shield,feedback._weapon,feedback._iron_will,feedback._personal_shield,feedback._ambient]:
 		player.free()
 	feedback.free()
 	print("COMBAT AUDIO COOLDOWNS PASS")

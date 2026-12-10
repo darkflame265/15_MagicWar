@@ -67,3 +67,7 @@ See ENGINE6_COMBAT_HUD_REDESIGN.md and engine6_evidence/engine6_hud_redesign_ab.
 ## Common HUD and Lord duel checkpoint
 
 See ENGINE6_COMMON_HUD_BOSS_PROFILE.md and engine6_evidence/engine6_boss_hud_ab.json. User-reported 200-400 FPS duel vs 600-700 hall/courtyard. Same-process diagnostic full-rate to common HUD + tick warning sync: phase 1 325.99 -> 496.39 FPS, phase 2 347.65 -> 507.72 FPS. Actual attack counts/HP differ, not exact equal-workload or historical checkout comparison. Skill draw normalized cost ~0.51 -> 0.025ms/frame, precision overlay stays full rate. Final boss label and narrow panel refinements headless only; no hall repeat. Remaining major measured scopes render-server CPU/GPU, world and boss draw; specialist submit/mirror included within AI. All 7 maps common retention; 905 assertions pass.
+
+## Troop presentation and combat feedback checkpoint
+
+See ENGINE6_VISUAL_FEEDBACK_RESTORATION.md and engine6_evidence/engine6_visual_feedback_profile.json. Final current-build rendered hall ordinary 894.81 FPS, active 778.39 FPS (different loads, not old/new A/B); actual native phase captures 1/2/3/4/1 and rings 77/74/74/74/77. Headless active 1000/2000 physics mean .7390/1.5175ms and native present .1648/.3241ms, not GPU FPS. 1009 counted assertions plus audio and damage-number suites pass. Remaining visual quality, audio mix, repeated-map leak diagnosis and rendered stress are next.

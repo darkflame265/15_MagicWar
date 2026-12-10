@@ -2457,6 +2457,7 @@ func _queue_combat_hud(delta: float) -> void:
 	var available := _can_use_abilities()
 	var changed := hover!=_hud_last_hover or size!=_hud_last_size or weapons.selected!=_hud_last_weapon or available!=_hud_last_available or player_shield.active!=_hud_last_shield or lightning_field_enabled!=_hud_last_field or map!=_hud_last_map or _inspection_visible!=_hud_last_inspection or shop_open!=_hud_last_shop or show_battle_debug!=_hud_last_debug
 	if _perf_force_full_hud or now>=_hud_redraw_at or changed:
+		counter_feedback.vitality_warning(player_hp,player_target.max_hp,battle!=null and _combat_active() and not get_tree().paused)
 		_hud_redraw_at=now+16667
 		_hud_last_hover=hover
 		_hud_last_size=size
@@ -2546,7 +2547,10 @@ func _process(delta: float) -> void:
 	_refresh_lord_visual(delta)
 	_combat_profile.record("lord_visual_sync",lord_started)
 	_queue_combat_hud(delta)
-	_damage_visual.queue_redraw()
+	var damage_active:=not stress and damage_numbers.has_active(CombatEffects.now())
+	if damage_active or _damage_draw_active:
+		_damage_visual.queue_redraw()
+	_damage_draw_active=damage_active
 	_combat_profile.record("process_cpu",profile_started)
 	if _war_test:
 		var wall_now := Time.get_ticks_usec()
@@ -2992,7 +2996,7 @@ func _start_engine6() -> bool:
 	_engine6.name="Engine6Campaign"
 	_engine6.z_index=1
 	add_child(_engine6)
-	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius(),field_boss if _engine6_duel_map() else null):
+	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius(),field_boss if _engine6_duel_map() else null,_troop_rings.native_assets()):
 		_stop_engine6()
 		_engine6_failed=true
 		push_warning("Engine 6 roster rejected; previous campaign remains available.")
@@ -3186,6 +3190,10 @@ func _advance_engine6_campaign(delta: float) -> void:
 	weapons.beam.expire_native(barriers.clock)
 	weapons.shell.expire_native_echoes(barriers.clock)
 	var events: Array=_engine6.take_events()
+	var native_hit_audio:=false
+	var native_ambient_audio:=false
+	var impact_budget:=12
+	var feedback_view:=_view_bounds().grow(60.0) if not events.is_empty() else Rect2()
 	var lightning_contacts := PackedVector2Array()
 	var shield_feedback := false
 	var effect_time := CombatEffects.now()
@@ -3218,6 +3226,9 @@ func _advance_engine6_campaign(delta: float) -> void:
 				unit.last_damage_at=-INF
 				if source==0:
 					spells.resurrection_fx.add_global_landings(PackedVector2Array([point]),barriers.clock)
+		elif kind==20: # Knight iron-will presentation, one event per activation.
+			if feedback_view.has_point(point):
+				counter_feedback.iron_will()
 		elif kind==12: # Player resurrection queue finished.
 			if event[3]==0:
 				spells.ready[2]=barriers.clock
@@ -3262,10 +3273,26 @@ func _advance_engine6_campaign(delta: float) -> void:
 			damage_numbers.record(player_target.get_instance_id(),DamageNumbers.anchor_for(bodies[0],DamageNumbers.Kind.PLAYER,Rect2(-PlayerPose.PIVOT*(PlayerPose.DISPLAY_SIZE/PlayerPose.CELL),Vector2.ONE*PlayerPose.DISPLAY_SIZE)),event[3],effect_time,true)
 			combat_fx.emit_impact(point,event[5],CombatEffects.PLAYER,effect_time)
 			counter_feedback.hurt()
-		elif kind==1 and id>0 and float(event[5])>0.0:
+		elif kind==1 and id>0:
 			var unit: BattalionBattle.Soldier=_engine6.record_for(id)
 			if unit!=null:
-				_show_player_hit(unit.get_instance_id(),point,unit.hit_radius,event[5],unit.field_role)
+				var owned: bool=float(event[5])>0.0
+				if owned:
+					_show_player_hit(unit.get_instance_id(),point,unit.hit_radius,event[5],unit.field_role)
+				# Presentation events are bounded and culled, never feed damage
+				# back into either simulation. Guard sparks aren't player shield audio.
+				if feedback_view.has_point(point):
+					var guarded: bool=bool(event[7]) if event.size()>7 else false
+					var axis: Vector2=event[6] if event.size()>6 else Vector2.ZERO
+					var ink:=CombatEffects.SHIELD if guarded else (CombatEffects.ALLY if unit.team==0 else (BattleWeapons.PLAYER_BOLT_HIT if owned else CombatEffects.BODY))
+					if impact_budget>0 and combat_fx.emit_impact(point,axis,ink,effect_time):
+						impact_budget-=1
+					native_hit_audio=native_hit_audio or (owned and unit.team!=0)
+					native_ambient_audio=native_ambient_audio or (not owned and not guarded and unit.team!=0)
+	if native_hit_audio:
+		counter_feedback.light()
+	elif native_ambient_audio and not shield_feedback:
+		counter_feedback.ambient()
 	if not lightning_contacts.is_empty():
 		spells.lightning_fx.set_native_field_contacts(lightning_contacts)
 	if shield_feedback:
@@ -3994,6 +4021,8 @@ const LordPresentation = preload("res://battlefield/encounters/lord_mage_present
 var _lord_presentation: LordPresentation
 var _lord_palette_field: BulletField
 
+var _damage_draw_active:=false
+
 func _draw_damage_visual() -> void:
 	var started := _combat_profile.stamp()
 	_draw_damage_visual_impl()
@@ -4601,7 +4630,7 @@ func _draw_wall_breaks(view: Rect2) -> void:
 func _draw_graves(canvas: CanvasItem = null) -> void:
 	if canvas == null:
 		canvas = self
-	if stress or battle.resurrection_sealed:
+	if stress or battle.resurrection_sealed or is_instance_valid(_engine6):
 		return
 	var view := _view_bounds().grow(30.0)
 	for squad in battle.squads:

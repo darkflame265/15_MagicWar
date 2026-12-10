@@ -23,14 +23,19 @@ class Entry:
 	var lane := 0
 
 var _entries: Array[Entry] = []
+var _active_until:=-INF
 
 func _init() -> void:
 	for i in CAPACITY:
 		_entries.append(Entry.new())
 
 func clear() -> void:
+	_active_until=-INF
 	for entry in _entries:
 		entry.started = -INF
+
+func has_active(clock: float) -> bool:
+	return clock<_active_until
 
 static func anchor_for(point: Vector2, kind: Kind, body: Rect2) -> Vector2:
 	# Body rectangles are local visual bounds, not physics hit radii.
@@ -79,6 +84,7 @@ func record(target_id: int, anchor: Vector2, amount: float, clock: float, incomi
 	slot.incoming = incoming
 	slot.kind = kind
 	slot.lane = (previous.lane + 1) % 3 if previous != null else 0
+	_active_until=maxf(_active_until,clock+float(DURATIONS[kind]))
 
 func _baseline(entry: Entry, font: Font, view: Rect2, clock: float) -> Vector2:
 	var t: float = clampf((clock - entry.started) / float(DURATIONS[entry.kind]), 0.0, 1.0)

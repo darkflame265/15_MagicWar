@@ -20,7 +20,9 @@ func _initialize() -> void:
 		if item.target_id == 1 and item.started >= 0.0:
 			count += 1
 	ok = ok and count == 2
+	ok = ok and numbers.has_active(0.31) and not numbers.has_active(2.0)
 	numbers.clear()
+	ok = ok and not numbers.has_active(0.31)
 	for i in 24:
 		numbers.record(i+1,normal,1.0,1.0)
 	numbers.record(100,point,5.0,1.01,true)

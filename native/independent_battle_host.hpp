@@ -11,6 +11,8 @@
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/packed_float64_array.hpp>
+#include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/aabb.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <unordered_map>
 
@@ -20,16 +22,36 @@ class IndependentBattleHost : public godot::RefCounted {
  IndependentBattle::Runner runner;
  std::vector<IndependentBattle::Command> commands;
  std::shared_ptr<const IndependentBattle::Snapshot> displayed;
- struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;};
+ struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;int phase=-1;};
  std::unordered_map<int64_t,Sprite> sprites;
  RID textures[11],projectile_atlas,parent,overlay;
+ // Two retained team-ring batches share the existing approved ring textures.
+ RID ring_mesh[2],ring_item[2];
+ godot::PackedFloat32Array ring_buffer[2];
+ int ring_capacity[2]{},ring_visible[2]{};
+ uint64_t ring_uploads=0;
  bool campaign=false;
  uint64_t frames=0,draw_updates=0,transform_updates=0,events_drained=0;
  bool configured=false;
+ // Presentation only: 0 hidden, 1 live, 2 falling, 3 grave, 4 rising.
+ static int visual_phase(const IndependentBattle::Pose& u,float clock,bool campaign){
+  if(u.hp>0&&u.active)return 1;
+  if(!campaign)return 0;
+  if(u.hp>0&&u.undead&&std::isfinite(u.rise_until))return 4;
+  if(u.hp<=0&&std::isfinite(u.hit)){
+   if(clock<u.hit+.44f)return 2;
+   if(u.team==0&&u.undead&&!u.raise_reserved)return 3;
+  }
+  return 0;
+ }
  static V vec(IndependentBattle::Vec p){return V(p.x,p.y);}
  static IndependentBattle::Vec pure(V p){return {float(p.x),float(p.y)};}
  void free_render(){
   auto*rs=godot::RenderingServer::get_singleton();if(rs){for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);}
+  for(int team=0;team<2;++team){
+   if(rs){if(ring_item[team].is_valid())rs->free_rid(ring_item[team]);if(ring_mesh[team].is_valid())rs->free_rid(ring_mesh[team]);}
+   ring_item[team]=ring_mesh[team]=RID();ring_buffer[team].clear();ring_capacity[team]=ring_visible[team]=0;
+  }
   sprites.clear();overlay=RID();parent=RID();configured=false;
  }
 protected:
@@ -39,6 +61,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_sync"),&IndependentBattleHost::campaign_sync);
   ClassDB::bind_method(D_METHOD("campaign_events"),&IndependentBattleHost::campaign_events);
   ClassDB::bind_method(D_METHOD("campaign_ranged_state","id"),&IndependentBattleHost::campaign_ranged_state);
+  ClassDB::bind_method(D_METHOD("campaign_visual_state","id"),&IndependentBattleHost::campaign_visual_state);
   ClassDB::bind_method(D_METHOD("campaign_set_pursuit","enabled"),&IndependentBattleHost::campaign_set_pursuit);
   ClassDB::bind_method(D_METHOD("campaign_melee_state","id"),&IndependentBattleHost::campaign_melee_state);
   ClassDB::bind_method(D_METHOD("campaign_wards"),&IndependentBattleHost::campaign_wards);
@@ -67,6 +90,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_landing_footprints","polygons"),&IndependentBattleHost::campaign_landing_footprints);
   ClassDB::bind_method(D_METHOD("campaign_lightning_field","point"),&IndependentBattleHost::campaign_lightning_field);
   ClassDB::bind_method(D_METHOD("configure_render","parent","textures"),&IndependentBattleHost::configure_render);
+  ClassDB::bind_method(D_METHOD("configure_team_rings","assets","allies","enemies","field"),&IndependentBattleHost::configure_team_rings);
   ClassDB::bind_method(D_METHOD("configure_terrain","edges","detours","block_attacks","tactical_motion"),&IndependentBattleHost::configure_terrain,DEFVAL(false),DEFVAL(false),DEFVAL(false));
   ClassDB::bind_method(D_METHOD("request_tick"),&IndependentBattleHost::request_tick);
   ClassDB::bind_method(D_METHOD("queue_command","kind","id","amount","direction"),&IndependentBattleHost::queue_command);
@@ -98,6 +122,28 @@ public:
   for(int i=0;i<(campaign?11:9);++i){RID r=atlases[i];if(!r.is_valid())return false;textures[i]=r;}
   parent=root;overlay=rs->canvas_item_create();rs->canvas_item_set_parent(overlay,parent);rs->canvas_item_set_draw_index(overlay,100000);configured=true;return true;
  }
+ bool configure_team_rings(const godot::Array&assets,int allies,int enemies,godot::Rect2 field){
+  using namespace godot;
+  auto*rs=RenderingServer::get_singleton();
+  if(!campaign||!configured||!rs||assets.size()!=3||allies<0||enemies<0||ring_item[0].is_valid()||ring_item[1].is_valid())return false;
+  RID quad=assets[0];RID tex[2]={RID(assets[1]),RID(assets[2])};
+  if(!quad.is_valid()||!tex[0].is_valid()||!tex[1].is_valid())return false;
+  ring_uploads=0;
+  int counts[2]={allies,enemies};
+  for(int team=0;team<2;++team){
+   if(counts[team]==0)continue;
+   ring_capacity[team]=counts[team];ring_buffer[team].resize(counts[team]*8);ring_buffer[team].fill(0);
+   ring_mesh[team]=rs->multimesh_create();
+   rs->multimesh_allocate_data(ring_mesh[team],counts[team],RenderingServer::MULTIMESH_TRANSFORM_2D);
+   rs->multimesh_set_mesh(ring_mesh[team],quad);
+   rs->multimesh_set_custom_aabb(ring_mesh[team],AABB(Vector3(field.position.x-64,field.position.y-64,-1),Vector3(field.size.x+128,field.size.y+128,2)));
+   rs->multimesh_set_visible_instances(ring_mesh[team],0);
+   ring_item[team]=rs->canvas_item_create();rs->canvas_item_set_parent(ring_item[team],parent);
+   rs->canvas_item_set_draw_index(ring_item[team],-2+team);
+   rs->canvas_item_add_multimesh(ring_item[team],ring_mesh[team],tex[team]);
+  }
+  return true;
+ }
  bool configure_terrain(const godot::PackedVector2Array& edges,bool enable_detours,bool block_attacks,bool improve_motion){
   if(edges.size()%2!=0)return false;
   std::vector<IndependentBattle::Vec> points;points.reserve(edges.size());
@@ -122,7 +168,12 @@ public:
   commands.push_back({IndependentBattle::PlayerBody,0,float(radius),{},pure(position)});
   return true;
  }
- void present(double fraction,bool draw_troops){
+  int campaign_visual_state(int64_t id)const{
+   if(!displayed)return 0;
+   for(const auto& u:displayed->units)if(u.id==id)return visual_phase(u,displayed->clock,campaign);
+   return 0;
+  }
+  void present(double fraction,bool draw_troops){
   using namespace godot;
   auto next=runner.read();if(!next)return;
   displayed=std::move(next);if(!campaign)events_drained+=runner.take_events().size();++frames;
@@ -130,25 +181,38 @@ public:
   auto*rs=RenderingServer::get_singleton();if(!rs)return;
   const auto&s=*displayed;fraction=std::clamp(fraction,0.0,1.0);
   rs->canvas_item_clear(overlay);
-  int index=0;
+  int index=0,ring_count[2]{};
+  bool ring_changed[2]{};
+  float* ring_data[2]={ring_capacity[0]>0?ring_buffer[0].ptrw():nullptr,ring_capacity[1]>0?ring_buffer[1].ptrw():nullptr};
   for(const auto&u:s.units){
    if(campaign&&(u.role==IndependentBattle::Traveler||u.role==IndependentBattle::BossProxy))continue;
    auto&slot=sprites[u.id];if(!slot.rid.is_valid()){
     slot.rid=rs->canvas_item_create();rs->canvas_item_set_parent(slot.rid,parent);rs->canvas_item_set_draw_index(slot.rid,index);
     rs->canvas_item_set_visible(slot.rid,false);
    }++index;
-   const bool visible=u.hp>0&&u.active;
+   const int phase=visual_phase(u,s.clock,campaign);
+   if(phase==1&&ring_data[u.team]&&ring_count[u.team]<ring_capacity[u.team]){
+    const V foot=vec(u.previous).lerp(vec(u.position),fraction)+V(0,u.role==IndependentBattle::Giant?33:u.role==IndependentBattle::Skeleton?10:12);
+    const float scale=(u.radius+1.5f)/18.f;
+    float* out=ring_data[u.team]+ring_count[u.team]++*8;
+    const float values[8]={scale,0,0,float(foot.x),0,scale*.49f,0,float(foot.y)};
+    for(int k=0;k<8;++k)if(out[k]!=values[k]){out[k]=values[k];ring_changed[u.team]=true;}
+   }
+    const bool visible=phase!=0;
    if(slot.visible!=visible){rs->canvas_item_set_visible(slot.rid,visible);slot.visible=visible;}
+   if(slot.phase!=phase){rs->canvas_item_set_draw_index(slot.rid,phase==3?index-100001:index-1);slot.phase=phase;}
    if(!visible)continue;
    TroopPoseKernel::Input<V> d;
    d.previous=vec(u.previous);d.current=vec(u.position);d.velocity=vec(u.velocity);d.front=vec(u.facing);d.locked=d.front;
    d.target=vec(u.aim);d.hit_direction=vec(u.hit_direction);d.role=u.role;d.team=u.team;d.formation=u.formation;d.squad=u.squad;
    d.flags=(u.undead?1:0)|(u.guarded?2:0);
-   if(u.fire!=-IndependentBattle::INF)d.flags|=TroopPoseKernel::AIMING;
+   if(s.clock<u.stun_until)d.flags|=TroopPoseKernel::STUNNED;
+    if(u.fire!=-IndependentBattle::INF)d.flags|=TroopPoseKernel::AIMING;
    if(s.clock<u.ward){d.flags|=TroopPoseKernel::WARD;d.target=d.current+d.front*85;}
    if(u.role==3&&u.heal!=-IndependentBattle::INF){d.flags|=u.undead?TroopPoseKernel::CASTING:TroopPoseKernel::TREATING;if(s.clock>=u.heal)d.flags|=TroopPoseKernel::HEAL;d.target=d.front;}
-   d.hit_at=u.hit;d.swing=u.swing;d.strike=u.strike;d.pull=std::clamp(1.0-(u.fire-s.clock)/.32,0.0,1.0);d.recoil=std::clamp(double(u.flash-s.clock)/.12,0.0,1.0);
-   auto f=TroopPoseKernel::evaluate(d,s.clock,s.clock,fraction);
+   d.hit_at=u.hit;d.swing=u.swing;d.strike=u.strike;d.pull=std::clamp(1.0-(u.fire-s.clock)/(u.role==IndependentBattle::Mage?.60:.32),0.0,1.0);d.recoil=std::clamp(double(u.flash-s.clock)/.12,0.0,1.0);
+    if(phase!=1){d.velocity=V();d.swing=d.strike=-IndependentBattle::INF;d.hit_at=-IndependentBattle::INF;d.flags&=TroopPoseKernel::UNDEAD;d.recoil=0;}
+    auto f=TroopPoseKernel::evaluate(d,s.clock,s.clock,fraction);
    Rect2 body=f.atlas==0?Rect2(-20.5,-25,41,41):Rect2(-27,-27,54,54);
    Rect2 region(f.column*128,f.row*128,128,128);
    Transform2D t(f.rotation,V(f.mirror,1),0,f.point);Color color(f.brightness,f.brightness,f.brightness);
@@ -160,26 +224,64 @@ public:
      constexpr int columns[]={1,3,0,3,1,2,2,2};
      int row=s.clock<u.strike?1:(d.velocity.length_squared()>25?2+int(s.clock*8)%4:0);
      f.atlas=9;body=Rect2(-70,-119.22,140,140);region=Rect2(columns[sector]*640,row*640,640,640);
-     t=Transform2D(0,V(flip,1),0,d.previous.lerp(d.current,fraction)+V(0,33));
+     t=Transform2D(0,V(flip,1),0,d.previous.lerp(d.current,fraction)+d.hit_direction*(phase==1?std::clamp(1.f-(s.clock-u.hit)/.12f,0.f,1.f)*5.f:0.f)+V(0,33));
     }else{
      constexpr int columns[]={2,1,0,1,2,3,3,3};
-     int row=(u.swing!=-IndependentBattle::INF?2:d.velocity.length_squared()>25?int(s.clock*5)%2:0)+(u.team==0?4:0);
+     int row=(phase==1&&(u.swing!=-IndependentBattle::INF||s.clock<u.strike)?2:d.velocity.length_squared()>25?int(s.clock*5)%2:0)+(u.team==0?4:0);
      f.atlas=10;body=Rect2(-34,-51,68,68);region=Rect2(columns[sector]*192,row*192,192,192);
-     t=Transform2D(0,V(flip,1),0,d.previous.lerp(d.current,fraction));
+     t=Transform2D(0,V(flip,1),0,d.previous.lerp(d.current,fraction)+d.hit_direction*(phase==1?std::clamp(1.f-(s.clock-u.hit)/.12f,0.f,1.f)*5.f:0.f));
     }
    }
-   RID texture=textures[f.atlas];
+    // Existing approved skeleton grave and rise cells. Other undead use
+    // the existing directional idle art revealed from the ground up.
+    if(phase==3){
+     f.atlas=0;body=Rect2(-25.5,-36,51,51);region=Rect2(0,1152,128,128);
+     color=Color(1,1,1);t=Transform2D(0,vec(u.position));
+    }else if(phase==2){
+     const float p=std::clamp((s.clock-u.hit)/.44f,0.f,1.f);
+     const float fall=std::pow(p,.55f);
+     const V point=vec(u.position)-vec(u.facing)*fall*8.f+V(0,fall*7+(u.role==IndependentBattle::Giant?33:0));
+     t=Transform2D(-std::copysign(double(fall)*.8,d.front.x),V(f.mirror,1.f-fall*.72f),0,point);
+     color=Color(.84,.78,.69,1-p*p);
+    }else if(phase==4){
+     const float p=std::clamp(1.f-(u.rise_until-s.clock)/.4f,0.f,1.f);
+     const float rise=std::max(.01f,p*p*(3.f-2.f*p));
+     if(u.role==IndependentBattle::Skeleton){
+      region.position.y=(6+std::min(2,int(p*3)))*128;
+     }else if(u.role==IndependentBattle::Giant){
+      t=Transform2D(0,V(f.mirror,.3f+.7f*rise),0,vec(u.position)+V(0,33));
+      color=Color(1,1,1,rise);
+     }else{
+      const float base=body.get_end().y;
+      body.size.y*=rise;body.position.y=9+(base-9)*rise*rise-body.size.y;
+      region.size.y*=rise;color=Color(1,1,1,std::min(1.f,p/.55f));
+     }
+    }
+    if(phase==1&&u.role==IndependentBattle::Knight&&s.clock<u.iron_until)
+     color=Color(f.brightness*1.16,f.brightness*1.04,f.brightness*.78);
+    RID texture=textures[f.atlas];
    if(!slot.initialized||slot.texture!=texture||slot.body!=body||slot.region!=region||slot.color!=color){
     rs->canvas_item_clear(slot.rid);rs->canvas_item_add_texture_rect_region(slot.rid,body,texture,region,color,false,true);
     slot.texture=texture;slot.body=body;slot.region=region;slot.color=color;++draw_updates;
    }
    if(!slot.initialized||slot.pose!=t){rs->canvas_item_set_transform(slot.rid,t);slot.pose=t;++transform_updates;}slot.initialized=true;
    V point=d.previous.lerp(d.current,fraction);
-   if(u.hp<u.max_hp){
+    if(phase==1&&u.hp<u.max_hp){
     rs->canvas_item_add_rect(overlay,Rect2(point+V(-11.5,-27),V(23,3.5)),Color(.08,.08,.08,.8));
     rs->canvas_item_add_rect(overlay,Rect2(point+V(-11.5,-27),V(23*u.hp/u.max_hp,3.5)),u.team==0?Color(.3,.9,.6):Color(.95,.3,.25));
    }
-   if(!campaign&&s.clock<u.ward)rs->canvas_item_add_line(overlay,point+d.front*26+d.front.orthogonal()*35,point+d.front*26-d.front.orthogonal()*35,Color(.3,.7,1,.8),3,true);
+    if(campaign&&phase==1&&u.healing_active){
+     const V start=point+V(0,-18),end=vec(u.aim)+V(0,-8);
+     if(start.distance_squared_to(end)<=430.f*430.f){
+      rs->canvas_item_add_line(overlay,start,end,Color(.42,.94,.66,.22),5,true);
+      rs->canvas_item_add_line(overlay,start,end,Color(.72,1,.81,.8),1.5,true);
+     }
+    }
+    if(!campaign&&s.clock<u.ward)rs->canvas_item_add_line(overlay,point+d.front*26+d.front.orthogonal()*35,point+d.front*26-d.front.orthogonal()*35,Color(.3,.7,1,.8),3,true);
+  }
+  for(int team=0;team<2;++team)if(ring_mesh[team].is_valid()){
+   if(ring_changed[team]){rs->multimesh_set_buffer(ring_mesh[team],ring_buffer[team]);++ring_uploads;}
+   if(ring_visible[team]!=ring_count[team]){ring_visible[team]=ring_count[team];rs->multimesh_set_visible_instances(ring_mesh[team],ring_visible[team]);}
   }
   for(const auto&t:s.traces){
    V start=vec(t.start),end=vec(t.end);
@@ -211,7 +313,7 @@ public:
  godot::Array campaign_events(){
   using namespace godot;Array out;if(!campaign)return out;
   auto events=runner.take_events();events_drained+=events.size();
-  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::DuelShot){row.append(vec(e.axis));row.append(e.length);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail||e.kind==IndependentBattle::PlayerSupportContact||(e.kind==IndependentBattle::Damage&&e.target==0)){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Damage&&e.target>0){row.append(e.length);}out.append(row);}
+  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::DuelShot){row.append(vec(e.axis));row.append(e.length);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail||e.kind==IndependentBattle::PlayerSupportContact||(e.kind==IndependentBattle::Damage&&e.target==0)){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Damage&&e.target>0){row.append(e.length);row.append(vec(e.axis));row.append(e.hidden);}out.append(row);}
   return out;
  }
  godot::Array unit_row(const IndependentBattle::Pose&u)const{
@@ -389,7 +491,7 @@ public:
   auto x=runner.stats();auto s=runner.read();godot::Dictionary d;
   d["accepted"]=int64_t(x.accepted);d["completed"]=int64_t(x.completed);d["backpressure"]=int64_t(x.rejected);d["max_backlog"]=int64_t(x.max_backlog);
   d["compute_us"]=int64_t(x.compute_us);d["compute_max_us"]=int64_t(x.compute_max_us);d["publish_us"]=int64_t(x.publish_us);d["buffer_reallocations"]=int64_t(x.buffer_reallocations);
-  d["render_frames"]=int64_t(frames);d["command_updates"]=int64_t(draw_updates);d["transforms"]=int64_t(transform_updates);d["events_drained"]=int64_t(events_drained);
+  d["render_frames"]=int64_t(frames);d["command_updates"]=int64_t(draw_updates);d["transforms"]=int64_t(transform_updates);d["events_drained"]=int64_t(events_drained);d["ring_uploads"]=int64_t(ring_uploads);d["ring_instances"]=ring_visible[0]+ring_visible[1];
   if(s){d["snapshot_tick"]=int64_t(s->tick);d["checksum"]=godot::String::num_uint64(s->hash);d["candidate_checks"]=int64_t(s->checks);
    d["campaign"]=s->campaign;d["projectile_candidates"]=int64_t(s->projectile_candidates);d["centralized"]=s->centralized;d["director_updates"]=int64_t(s->director_updates);d["director_cells"]=int64_t(s->director_cells);d["director_commands"]=int64_t(s->director_commands);d["director_us"]=int64_t(s->director_us);
    d["detour_requests"]=int64_t(s->detour_requests);d["detour_found"]=int64_t(s->detour_found);d["detour_us"]=int64_t(s->detour_us);
