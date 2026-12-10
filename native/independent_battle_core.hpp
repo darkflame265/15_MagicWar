@@ -267,6 +267,15 @@ class Core {
   for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)
    for(int k=crowd_heads[y*crowd_columns+x];k>=0;k=crowd_next[k])f(k);
  }
+ // Boolean occupancy queries do not need to visit the rest of a crowded
+ // cell after one blocker is found. Keep the exact same spatial bounds.
+ template<class F> bool nearby_any(Vec a,Vec b,float margin,F f)const{
+  int x0=crowd_x(std::min(a.x,b.x)-margin),x1=crowd_x(std::max(a.x,b.x)+margin);
+  int y0=crowd_y(std::min(a.y,b.y)-margin),y1=crowd_y(std::max(a.y,b.y)+margin);
+  for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)
+   for(int k=crowd_heads[y*crowd_columns+x];k>=0;k=crowd_next[k])if(f(k))return true;
+  return false;
+ }
  void update_sentry_posts(){
   if(sentries.empty())return;
   // Aggregate each protected squad once per director update.
@@ -653,13 +662,55 @@ class Core {
    }
   }
  }
+ // Exact nearest living escort, with the original lowest-roster-index tie
+ // break. The crowd grid was rebuilt before planning and no unit moves
+ // during this phase. Sparse rosters keep the simple linear candidate scan.
+ int closest_escort(int actor,const std::vector<int>& candidates)const{
+  if(candidates.empty())return -1;
+  const Vec origin=u.position[actor];
+  int best=-1;float distance=INF;
+  auto visit=[&](int k){
+   const float gap=(origin-u.position[k]).length_squared();
+   if(gap<distance||(gap==distance&&best>=0&&k<best)){distance=gap;best=k;}
+  };
+  if(candidates.size()<64){
+   for(int k:candidates)visit(k);
+   return best;
+  }
+  const int cx=crowd_x(origin.x),cy=crowd_y(origin.y);
+  const int max_ring=std::max({cx,crowd_columns-1-cx,cy,crowd_rows-1-cy});
+  // Conservative roundoff margin at cell boundaries; never prune a tie.
+  const float pad=8.f*std::numeric_limits<float>::epsilon()*
+   std::max({1.f,std::abs(origin.x),std::abs(origin.y),std::abs(low.x),std::abs(low.y),std::abs(high.x),std::abs(high.y)});
+  for(int ring=0;ring<=max_ring;++ring){
+   const int x0=std::max(0,cx-ring),x1=std::min(crowd_columns-1,cx+ring);
+   const int y0=std::max(0,cy-ring),y1=std::min(crowd_rows-1,cy+ring);
+   for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
+    if(std::max(std::abs(x-cx),std::abs(y-cy))!=ring)continue;
+    for(int k=crowd_heads[y*crowd_columns+x];k>=0;k=crowd_next[k]){
+     if(alive(k)&&u.team[k]==u.team[actor]&&(u.role[k]<=Mage||u.role[k]==Knight))visit(k);
+    }
+   }
+   if(best<0)continue;
+   float outside=INF;
+   if(x0>0)outside=std::min(outside,origin.x-(low.x+x0*crowd_cell));
+   if(x1+1<crowd_columns)outside=std::min(outside,low.x+(x1+1)*crowd_cell-origin.x);
+   if(y0>0)outside=std::min(outside,origin.y-(low.y+y0*crowd_cell));
+   if(y1+1<crowd_rows)outside=std::min(outside,low.y+(y1+1)*crowd_cell-origin.y);
+   const float bound=std::max(0.f,outside-pad);
+   if(bound*bound>distance)break;
+  }
+  return best;
+ }
  void plan_director(){
   const auto started=std::chrono::steady_clock::now();++director_updates;
   for(auto&team:fields)for(auto&f:team){std::fill(f.target.begin(),f.target.end(),-1);std::fill(f.next.begin(),f.next.end(),-1);}
   for(auto&d:danger)std::fill(d.begin(),d.end(),0);
+  std::array<std::vector<int>,2> escorts;
   for(int i=0;i<int(u.size());++i){
    const int team=u.team[i];
    if(alive(i)){
+    if(campaign&&(u.role[i]<=Mage||u.role[i]==Knight))escorts[team].push_back(i);
     director_seed(fields[1-team][Enemy],i);
     if(u.role[i]==Archer||u.role[i]==Mage||u.role[i]==Cleric)director_seed(fields[team][Rear],i);
     if(u.hp[i]<u.max_hp[i])director_seed(fields[team][Wounded],i);
@@ -740,12 +791,7 @@ class Core {
     }
    }
    if(campaign&&u.role[i]==Cleric&&(next.patient<0||clock<u.ready[i])){
-    int escort=-1;float distance=INF;
-    for(int other:teams[team])if(alive(other)&&(u.role[other]<=Mage||u.role[other]==Knight)){
-     float gap=(u.position[i]-u.position[other]).length_squared();
-     if(gap<distance){distance=gap;escort=other;}
-    }
-    pursuit_escorts[i]=escort;
+    pursuit_escorts[i]=closest_escort(i,escorts[team]);
    }
    if(campaign){
     next.target=select_near(i,next.target,false,false);
@@ -1719,11 +1765,9 @@ inline bool Core::priest_landing(int k,Vec& landing){
    if((p-near).length_squared()<clearance*clearance)return false;
   }
   if(player_hp>0&&(p-player_position).length_squared()<std::pow(r+player_radius,2))return false;
-  bool ok=true;
-  nearby(p,p,r+projectile_margin+4,[&](int j){
-   if(j!=k&&u.hp[j]>0&&(u.position[j]-p).length_squared()<std::pow(r+u.radius[j],2))ok=false;
+  return !nearby_any(p,p,r+projectile_margin+4,[&](int j){
+   return j!=k&&u.hp[j]>0&&(u.position[j]-p).length_squared()<std::pow(r+u.radius[j],2);
   });
-  return ok;
  };
  if(free(origin)){landing=origin;return true;}
  for(int ring=1;ring<=4;++ring)for(int n=0;n<16;++n){
@@ -2027,14 +2071,13 @@ inline bool Core::rear_escape(int i){
      candidate={std::clamp(candidate.x,low.x+24,high.x-24),std::clamp(candidate.y,low.y+24,high.y-24)};
      float gain=(candidate-hazard).length()-start;
      if(gain<=1.f||terrain_contact(origin,candidate-origin,u.radius[i],nullptr,false)<=1.f)continue;
-     bool unsafe=false;
-     nearby(candidate,candidate,140.f,[&](int k){
-      if(!alive(k)||u.team[k]==u.team[i]||(!melee_role(k)&&u.role[k]!=Knight)||clock<u.stun[k])return;
+     bool unsafe=nearby_any(candidate,candidate,140.f,[&](int k){
+      if(!alive(k)||u.team[k]==u.team[i]||(!melee_role(k)&&u.role[k]!=Knight)||clock<u.stun[k])return false;
       Vec off=u.position[k]-origin,travel=candidate-origin;
       float t=travel.length_squared()>0?std::clamp(off.dot(travel)/travel.length_squared(),0.f,1.f):0.f;
       float r=u.radius[k]+u.radius[i]+(u.role[k]==Knight?45.f:u.role[k]==Giant?22.f:8.f);
-      if((u.position[k]-(origin+travel*t)).length_squared()<=r*r&&
-         (candidate-u.position[k]).length_squared()<=(origin-u.position[k]).length_squared())unsafe=true;
+      return (u.position[k]-(origin+travel*t)).length_squared()<=r*r&&
+         (candidate-u.position[k]).length_squared()<=(origin-u.position[k]).length_squared();
      });
      if(unsafe)continue;
      float value=gain+(near_edge?(std::min(130.f,edge(candidate))-edge_dist)*1.2f:0.f);

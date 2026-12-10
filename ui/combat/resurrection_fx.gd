@@ -49,11 +49,20 @@ class Quads:
 static var _quad: QuadMesh
 static var _ring_texture: Texture2D
 static var _beam_texture: Texture2D
-var _rise_layers: Array[Quads] = []
+# Rendering resources must outlive retained CanvasItem commands. Stage FX
+# own gameplay/animation state, but the active arena owns the render pool.
+# Standalone users keep their own pool; no shared global mutable buffers.
+class RenderPool:
+	var rise_layers: Array[Quads] = []
+	var landing_rings: Quads
+	var landing_beams: Quads
+
+var _render_pool := RenderPool.new()
 var _rise_layer_index := 0
 var _rise_details_left := DETAIL_BUDGET
-var _landing_rings: Quads
-var _landing_beams: Quads
+
+func set_render_pool(pool: RenderPool) -> void:
+	_render_pool = pool
 
 var _from := Vector2.ZERO
 var _center := Vector2.ZERO
@@ -95,9 +104,9 @@ func draw_rise_layer(canvas: CanvasItem, points: PackedVector3Array, total_visib
 		return
 	prepare_batches()
 	# Separate meshes let buildings stay between the original depth slices.
-	if _rise_layer_index >= _rise_layers.size():
-		_rise_layers.append(Quads.new(_quad))
-	var rings := _rise_layers[_rise_layer_index]
+	if _rise_layer_index >= _render_pool.rise_layers.size():
+		_render_pool.rise_layers.append(Quads.new(_quad))
+	var rings := _render_pool.rise_layers[_rise_layer_index]
 	_rise_layer_index += 1
 	var density_fade := 1.0 - smoothstep(18.0, 80.0, total_visible)
 	for marker in points:
@@ -183,9 +192,9 @@ func _draw_global(canvas: CanvasItem, age: float) -> void:
 	if age < 0.35:
 		draw_emblem(canvas, _from, lerpf(24.0, 44.0, age / 0.35), 1.0 - age / 0.35)
 	prepare_batches()
-	if _landing_rings == null:
-		_landing_rings = Quads.new(_quad)
-		_landing_beams = Quads.new(_quad)
+	if _render_pool.landing_rings == null:
+		_render_pool.landing_rings = Quads.new(_quad)
+		_render_pool.landing_beams = Quads.new(_quad)
 	var view := canvas.get_global_transform_with_canvas().affine_inverse() * canvas.get_viewport_rect()
 	var view_margin := view.grow(105.0)
 	var cutoff := _cast_at + age - GLOBAL_DURATION
@@ -198,10 +207,10 @@ func _draw_global(canvas: CanvasItem, age: float) -> void:
 		var local := clampf((age - (_raised_at[i] - _cast_at)) / GLOBAL_DURATION, 0.0, 1.0)
 		var alpha := 1.0 - local
 		var height := lerpf(26.0, 92.0, local)
-		_landing_beams.add(foot - Vector2(0.0, height * 0.5), Vector2(16.0, height), Color(JADE, alpha * 0.72))
-		_add_ring(_landing_rings, foot, lerpf(12.0, 33.0, local), 1.0, alpha * 0.7)
-	_landing_beams.submit(canvas, _beam_texture)
-	_landing_rings.submit(canvas, _ring_texture)
+		_render_pool.landing_beams.add(foot - Vector2(0.0, height * 0.5), Vector2(16.0, height), Color(JADE, alpha * 0.72))
+		_add_ring(_render_pool.landing_rings, foot, lerpf(12.0, 33.0, local), 1.0, alpha * 0.7)
+	_render_pool.landing_beams.submit(canvas, _beam_texture)
+	_render_pool.landing_rings.submit(canvas, _ring_texture)
 
 func draw_notice(canvas: CanvasItem, font: Font, point: Vector2, clock: float) -> void:
 	var age := clock - _cast_at

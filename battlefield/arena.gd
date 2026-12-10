@@ -56,6 +56,7 @@ var field_counter_until := 0.0
 var field_next_counter := 0.0
 var encounter: CounterEncounter
 var tactics: TacticalTrial
+var _resurrection_render_pool := ResurrectionFx.RenderPool.new()
 var spells := BattleSpells.new()
 var counter_feedback := CounterFeedback.new()
 var combat_fx := CombatEffects.new()
@@ -1104,6 +1105,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	encounter = CounterEncounter.new() if use_counter else null
 	barriers = BarrierSystem.new()
 	spells = BattleSpells.new()
+	spells.resurrection_fx.set_render_pool(_resurrection_render_pool)
 	tactics = TacticalTrial.new(barriers, spells) if use_tactics else null
 	bullets.clear()
 	bodies = PackedVector2Array([Vector2(410, 565), Vector2(1510, 565)])
@@ -2212,6 +2214,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 
 
 	spells = map.spells
+	spells.resurrection_fx.set_render_pool(_resurrection_render_pool)
 
 	bullets = map.bullets
 	bullets.show()

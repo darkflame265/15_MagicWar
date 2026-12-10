@@ -76,3 +76,8 @@ See ENGINE6_VISUAL_FEEDBACK_RESTORATION.md and engine6_evidence/engine6_visual_f
 ## P0 development environment: recurring console focus theft
 
 User decision 2026-12-10: resolve recurring CMD/PowerShell window and input interruption before further repeated rendered testing. See [WebGPT console focus regression plan](WEBGPT_CONSOLE_FOCUS_PLAN.md). Server-side source patched and isolated module checks 21/21 passed; live restart and end-to-end focus/IME verification pending. Do not interrupt active work or change global Windows settings.
+
+
+## Render lifetime and exact spatial search checkpoint
+
+See ENGINE6_RENDER_LIFETIME_SPATIAL_OPTIMIZATION.md. Reproduced stage-owned resurrection mesh GL errors (8), arena-owned pool 0 including final actual rendered run. Exact spatial queries: strict compact 5000 CPU mean -17.9%, P99 -31.7%; 1320 matching ticks, mass raise 2 cases. Compact 0/40 vs 9x area 40/40; unchanged safety. Final real render 200/500/1000/2000/5000 = 658/560/509/405/243 FPS, boss 432/520, boss max spikes 32/37ms. Separate runs, no uniform FPS gain claim. 1058/1058 checks plus audio/damage and active stress. Further matched rendering/spike profiling, manual visual/audio/UI/normal-play validation, legacy cleanup after parity remain.

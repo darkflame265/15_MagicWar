@@ -1,0 +1,318 @@
+{
+  "reference": "0c6efba",
+  "toolchain": "same MSVC /O2 executable",
+  "cases": [
+    {
+      "case": "small",
+      "units": 200,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.043013,
+        "p99_ms": 0.1789,
+        "max_ms": 0.1792,
+        "director_tick_mean_ms": 0.127383,
+        "director_us": 3296,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "10740627851127247258"
+      },
+      "candidate": {
+        "mean_ms": 0.041747,
+        "p99_ms": 0.1722,
+        "max_ms": 0.1734,
+        "director_tick_mean_ms": 0.1235,
+        "director_us": 3171,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "10740627851127247258"
+      }
+    },
+    {
+      "case": "medium",
+      "units": 1000,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.409959,
+        "p99_ms": 1.4601,
+        "max_ms": 1.63,
+        "director_tick_mean_ms": 1.070274,
+        "director_us": 24003,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "6776971541821717331"
+      },
+      "candidate": {
+        "mean_ms": 0.386328,
+        "p99_ms": 1.1904,
+        "max_ms": 1.5669,
+        "director_tick_mean_ms": 0.9432,
+        "director_us": 20335,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "6776971541821717331"
+      }
+    },
+    {
+      "case": "large",
+      "units": 2000,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 1.009243,
+        "p99_ms": 3.6106,
+        "max_ms": 3.8149,
+        "director_tick_mean_ms": 2.982171,
+        "director_us": 74771,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "12579881190994845618"
+      },
+      "candidate": {
+        "mean_ms": 0.957887,
+        "p99_ms": 3.5563,
+        "max_ms": 3.6616,
+        "director_tick_mean_ms": 2.610817,
+        "director_us": 56072,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "12579881190994845618"
+      }
+    },
+    {
+      "case": "compact_5000",
+      "units": 5000,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 3.945129,
+        "p99_ms": 16.7169,
+        "max_ms": 17.284,
+        "director_tick_mean_ms": 13.339754,
+        "director_us": 344229,
+        "revive": 0,
+        "raise_complete": 1,
+        "raised_by_e": 0,
+        "last_hash": "2169257972933686675"
+      },
+      "candidate": {
+        "mean_ms": 3.239402,
+        "p99_ms": 11.4137,
+        "max_ms": 12.7894,
+        "director_tick_mean_ms": 9.338857,
+        "director_us": 194290,
+        "revive": 0,
+        "raise_complete": 1,
+        "raised_by_e": 0,
+        "last_hash": "2169257972933686675"
+      }
+    },
+    {
+      "case": "spacious_5000",
+      "units": 5000,
+      "width": 3840.0,
+      "height": 2160.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 2.452302,
+        "p99_ms": 9.6529,
+        "max_ms": 12.2459,
+        "director_tick_mean_ms": 8.178669,
+        "director_us": 244340,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "9184053862657267469"
+      },
+      "candidate": {
+        "mean_ms": 1.958409,
+        "p99_ms": 7.5105,
+        "max_ms": 9.3002,
+        "director_tick_mean_ms": 5.107486,
+        "director_us": 109699,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "9184053862657267469"
+      }
+    },
+    {
+      "case": "no_escort",
+      "units": 200,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 120,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.029611,
+        "p99_ms": 0.1358,
+        "max_ms": 0.1358,
+        "director_tick_mean_ms": 0.06848,
+        "director_us": 929,
+        "revive": 0,
+        "raise_complete": 0,
+        "raised_by_e": 0,
+        "last_hash": "8762267865190807186"
+      },
+      "candidate": {
+        "mean_ms": 0.023078,
+        "p99_ms": 0.0903,
+        "max_ms": 0.0903,
+        "director_tick_mean_ms": 0.04386,
+        "director_us": 580,
+        "revive": 0,
+        "raise_complete": 0,
+        "raised_by_e": 0,
+        "last_hash": "8762267865190807186"
+      }
+    },
+    {
+      "case": "compact_raise_40",
+      "units": 5000,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 240,
+      "strict": false,
+      "first_mismatch": 95,
+      "pass": true,
+      "reference": {
+        "mean_ms": 3.799757,
+        "p99_ms": 15.137,
+        "max_ms": 15.8768,
+        "director_tick_mean_ms": 12.57548,
+        "director_us": 327090,
+        "revive": 0,
+        "raise_complete": 1,
+        "raised_by_e": 0,
+        "last_hash": "4172922326141593431"
+      },
+      "candidate": {
+        "mean_ms": 3.29288,
+        "p99_ms": 11.6365,
+        "max_ms": 13.5539,
+        "director_tick_mean_ms": 9.402417,
+        "director_us": 191489,
+        "revive": 0,
+        "raise_complete": 1,
+        "raised_by_e": 0,
+        "last_hash": "7309247912743397202"
+      }
+    },
+    {
+      "case": "spacious_raise_40",
+      "units": 5000,
+      "width": 3840.0,
+      "height": 2160.0,
+      "ticks": 240,
+      "strict": false,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 2.3322,
+        "p99_ms": 8.6738,
+        "max_ms": 9.1937,
+        "director_tick_mean_ms": 7.590611,
+        "director_us": 222426,
+        "revive": 40,
+        "raise_complete": 1,
+        "raised_by_e": 40,
+        "last_hash": "17062380919340274457"
+      },
+      "candidate": {
+        "mean_ms": 1.866819,
+        "p99_ms": 5.0911,
+        "max_ms": 5.9656,
+        "director_tick_mean_ms": 4.235794,
+        "director_us": 85553,
+        "revive": 40,
+        "raise_complete": 1,
+        "raised_by_e": 40,
+        "last_hash": "17062380919340274457"
+      }
+    }
+  ],
+  "strict_matching_ticks": 1320,
+  "headless_checks": {
+    "engine6_lifecycle_test": 33,
+    "engine6_campaign_test": 515,
+    "engine6_default_route_test": 42,
+    "engine6_special_encounters_test": 21,
+    "engine6_special_visual_test": 16,
+    "engine6_visual_feedback_test": 104,
+    "engine6_common_hud_test": 74,
+    "engine6_health_feedback_test": 16,
+    "engine6_hud_cache_test": 114,
+    "boss_projectile_contact_test": 123
+  },
+  "active_stress": [
+    {
+      "graves": 40,
+      "legacy_ai_ticks": 0,
+      "min_allies": 460,
+      "peak_bullets": 332,
+      "physics_max_ms": 2.177,
+      "physics_mean_ms": 0.807344444444445,
+      "physics_p99_ms": 1.998,
+      "present_max_ms": 0.706,
+      "present_mean_ms": 0.189391666666667,
+      "q_requested": 1,
+      "raised": true,
+      "shots_requested": 40,
+      "ticks": 360,
+      "units": 1000
+    },
+    {
+      "graves": 40,
+      "legacy_ai_ticks": 0,
+      "min_allies": 960,
+      "peak_bullets": 581,
+      "physics_max_ms": 4.484,
+      "physics_mean_ms": 1.48778888888889,
+      "physics_p99_ms": 3.764,
+      "present_max_ms": 1.222,
+      "present_mean_ms": 0.362116666666666,
+      "q_requested": 1,
+      "raised": true,
+      "shots_requested": 40,
+      "ticks": 360,
+      "units": 2000
+    }
+  ],
+  "gl_multimesh_errors": {
+    "control_no_fx": 0,
+    "baseline_private_fx": 8,
+    "fixed_arena_pool": 0,
+    "fixed_run_after_probe": 0,
+    "final_run": 0
+  },
+  "audio_cooldowns_pass": true,
+  "damage_numbers_pass": true
+}
