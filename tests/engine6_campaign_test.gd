@@ -190,6 +190,35 @@ func test_native_arcane_sigil() -> void:
 	check(native_sigil_position(true) < native_sigil_position(false),
 		"direct sigil hit slows fleeing troop without changing damage")
 
+func test_native_arcane_relay(beam: bool, shell_rank := 0) -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,900)
+	var points := PackedVector2Array([Vector2(700,300),Vector2(755,390),Vector2(850,300)])
+	var meta := PackedFloat64Array()
+	for i in points.size():
+		meta.append_array(PackedFloat64Array([1,ROLE.RANGED,i,0,0,100,14,100,1,1]))
+	check(h.setup(PackedInt64Array([1,2,3]),points,PackedVector2Array([Vector2.LEFT,Vector2.LEFT,Vector2.LEFT]),
+		meta,field,false,false,true,true),"relay fixture")
+	check(h.configure_terrain(PackedVector2Array([Vector2(795,190),Vector2(795,470)]),true,true,true),"relay wall")
+	h.campaign_player_init(Vector2(80,300),30,14)
+	if beam:
+		check(h.campaign_arcane_beam(1,PackedVector2Array([Vector2(620,300)]),Vector2(950,300),2,1000,false,field,false,2),
+			"relay beam command")
+	else:
+		var speed := ArcaneShell.SPEED if shell_rank>0 else 1280.0
+		check(h.campaign_arcane_projectile(shell_rank,Vector2(620,300),Vector2(950,300),2,speed,1,false,field,false,2),
+			"ricochet projectile command")
+	tick_host(h,26)
+	check(h.campaign_unit(1)[4]==98 and h.campaign_unit(2)[4]==98 and h.campaign_unit(3)[4]==100,
+		"relay excludes the source and cannot choose a target behind a wall")
+	var launches := 0
+	var arrivals := 0
+	for event in h.campaign_events():
+		launches += int(event[0]==10)
+		arrivals += int(event[0]==11)
+	check(launches==1 and arrivals==1,"relay impact does not trigger another chain")
+	h.shutdown()
+
 func test_native_arcane_beam_pulses() -> void:
 	var h := IndependentBattleHost.new()
 	var field := Rect2(0,0,1200,900)
@@ -730,6 +759,9 @@ func run() -> void:
 	test_native_arcane_shell()
 	test_native_arcane_lock()
 	test_native_arcane_beam_pulses()
+	test_native_arcane_relay(false)
+	test_native_arcane_relay(true)
+	test_native_arcane_relay(false,1)
 	test_native_arcane_sigil()
 	test_native_skills()
 	test_support_parity()
@@ -790,7 +822,16 @@ func run() -> void:
 		arena._physics_process(1.0/60.0)
 	check(not arena.weapons.beam._native_rays.is_empty() and arena.weapons.beam._active.is_empty(),
 		"native beam geometry drives original presentation without legacy simulation")
-	arena.weapons.volley.beam_rank = 0
+	var tab := InputEventKey.new()
+	tab.physical_keycode = KEY_TAB
+	tab.pressed = true
+	arena._input(tab)
+	check(arena.upgrade_menu.visible and paused,"TAB opens the original upgrade menu in native combat")
+	arena._equip_arcane_projectile(ArcaneVolley.Projectile.BOLT,0)
+	check(arena.weapons.beam._native_rays.is_empty(),"changing projectile clears beam presentation")
+	arena._close_upgrade_menu()
+	arena._physics_process(1.0/60.0)
+	check(not paused and arena.weapons.beam._native_rays.is_empty(),"changing projectile cancels native beam pulses")
 	var map=arena._active_map()
 	var old_balance: int=arena._souls.balance
 	check(arena._loot_carriers.carriers.size()==1,"forced loot carrier retained")

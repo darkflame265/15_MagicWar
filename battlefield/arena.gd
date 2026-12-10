@@ -1225,6 +1225,10 @@ func _input(event: InputEvent) -> void:
 			elif event.physical_keycode == KEY_ESCAPE:
 				_open_pause_menu()
 		return
+	if battle != null and not stress and not shop_open and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
+		get_viewport().set_input_as_handled()
+		_open_upgrade_menu()
+		return
 	# Native combat is the only owner. Reuse input/UI, never legacy soldier AI.
 	if _engine6_wants_map():
 		if event is InputEventKey and event.physical_keycode==KEY_Q:
@@ -1266,10 +1270,6 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and _handle_inspection_key(event,get_window().has_focus()):
 		get_viewport().set_input_as_handled()
-		return
-	if battle != null and not stress and not shop_open and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
-		get_viewport().set_input_as_handled()
-		_open_upgrade_menu()
 		return
 	if battle != null and not stress and not shop_open and _playing() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
 		if _artifact_drop.active:
@@ -2019,6 +2019,8 @@ func _set_arcane_beam_rank(rank: int) -> void:
 	weapons.volley.beam_rank = rank
 	weapons.volley.cancel_pending()
 	weapons.beam.clear()
+	if is_instance_valid(_engine6):
+		_engine6.host.campaign_clear_arcane_beams()
 
 func _equip_arcane_projectile(type: int, rank: int) -> void:
 	_set_arcane_beam_rank(rank if type == ArcaneVolley.Projectile.BEAM else 0)
@@ -3276,8 +3278,16 @@ func _advance_engine6_campaign(delta: float) -> void:
 				if source==0:
 					spells.resurrection_fx.add_global_landings(PackedVector2Array([point]),barriers.clock)
 		elif kind==9:
-			var pulse := int(event[3])
-			weapons.beam.present_native(source,int(pulse/10.0),pulse%10,point,event[5],event[6],id>0,event[7],barriers.clock)
+			var style := int(event[3])
+			var pulse := absi(style)
+			weapons.beam.present_native(source,int(pulse/10.0),pulse%10,point,event[5],event[6],id>0,event[7],barriers.clock,style<0)
+		elif kind==10:
+			if id==1:
+				weapons.chain_fx.depart_beam(point,event[5],event[6],barriers.clock)
+			else:
+				weapons.chain_fx.depart(point,event[5],event[6],barriers.clock)
+		elif kind==11:
+			weapons.chain_fx.arrive(point,barriers.clock,id==1)
 		elif kind==8:
 			var style := int(event[3])
 			weapons.shell.flash(point,absi(style),barriers.clock,style<0)
@@ -3775,11 +3785,12 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 		var resolved := _safe_arcane_origin(portals[i])
 		portals[i] = resolved if resolved.is_finite() else bodies[0]
 	if is_instance_valid(_engine6):
+		var relay_power := BattleWeapons.CHAIN_DAMAGE*ItemEffects.weapon_damage(_items) if weapons.volley.ricochet else 0.0
 		if weapons.volley.projectile_type() == ArcaneVolley.Projectile.BEAM:
 			var beam_rank := weapons.volley.beam_rank
 			var power: float = ArcaneBeam.DAMAGE_PER_TICK[beam_rank] + player_support.attack_bonus(barriers.clock)
 			if _engine6.host.campaign_arcane_beam(beam_rank,portals,target,power,BattleWeapons.volley_map_reach(battle.field),
-					weapons.volley.auto_tracking,_view_bounds(),weapons.volley.slow_sigil):
+					weapons.volley.auto_tracking,_view_bounds(),weapons.volley.slow_sigil,relay_power):
 				weapons.growth.record_shot(BattleWeapons.Weapon.VOLLEY)
 				player_pose.cast(target-bodies[0],barriers.clock)
 			return
@@ -3793,7 +3804,7 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 		var accepted := false
 		for origin in portals:
 			var direction := ArcaneVolley.axis(origin,target)
-			if _engine6.host.campaign_arcane_projectile(rank,origin,target,damage,speed,lifetime,guided,visible,weapons.volley.slow_sigil):
+			if _engine6.host.campaign_arcane_projectile(rank,origin,target,damage,speed,lifetime,guided,visible,weapons.volley.slow_sigil,relay_power if rank==0 else (BattleWeapons.CHAIN_DAMAGE if weapons.volley.ricochet else 0.0)):
 				accepted = true
 				if not origin.is_equal_approx(bodies[0]):
 					arcane_fx.fire(origin,direction,barriers.clock)

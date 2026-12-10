@@ -49,8 +49,9 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_player_body","point","radius","protected"),&IndependentBattleHost::campaign_player_body);
   ClassDB::bind_method(D_METHOD("campaign_player_shot","point","direction","damage"),&IndependentBattleHost::campaign_player_shot);
   ClassDB::bind_method(D_METHOD("campaign_player_weapon","type","point","direction","damage","speed_or_reach","life_or_count","width"),&IndependentBattleHost::campaign_player_weapon);
-  ClassDB::bind_method(D_METHOD("campaign_arcane_projectile","rank","origin","cursor","damage","speed","life","guided","view","sigil"),&IndependentBattleHost::campaign_arcane_projectile,DEFVAL(false));
-  ClassDB::bind_method(D_METHOD("campaign_arcane_beam","rank","portals","cursor","damage","reach","guided","view","sigil"),&IndependentBattleHost::campaign_arcane_beam);
+  ClassDB::bind_method(D_METHOD("campaign_arcane_projectile","rank","origin","cursor","damage","speed","life","guided","view","sigil","relay_power"),&IndependentBattleHost::campaign_arcane_projectile,DEFVAL(false),DEFVAL(0.0));
+  ClassDB::bind_method(D_METHOD("campaign_arcane_beam","rank","portals","cursor","damage","reach","guided","view","sigil","relay_power"),&IndependentBattleHost::campaign_arcane_beam,DEFVAL(0.0));
+  ClassDB::bind_method(D_METHOD("campaign_clear_arcane_beams"),&IndependentBattleHost::campaign_clear_arcane_beams);
   ClassDB::bind_method(D_METHOD("campaign_player_shield","radius","mana"),&IndependentBattleHost::campaign_player_shield);
   ClassDB::bind_method(D_METHOD("campaign_blink","point"),&IndependentBattleHost::campaign_blink);
   ClassDB::bind_method(D_METHOD("campaign_occupants"),&IndependentBattleHost::campaign_occupants);
@@ -200,7 +201,7 @@ public:
  godot::Array campaign_events(){
   using namespace godot;Array out;if(!campaign)return out;
   auto events=runner.take_events();events_drained+=events.size();
-  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}out.append(row);}
+  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}out.append(row);}
   return out;
  }
  godot::Array unit_row(const IndependentBattle::Pose&u)const{
@@ -254,25 +255,30 @@ public:
   if(!campaign||type<0||type>4||!p.is_finite()||!direction.is_finite()||direction==V()||!std::isfinite(damage)||damage<=0||!std::isfinite(speed)||speed<=0||speed>3000||!std::isfinite(life)||life<=0||life>30||!std::isfinite(width)||width<0||width>100||commands.size()>=20000)return false;
   commands.push_back({IndependentBattle::PlayerWeapon,type,float(damage),pure(direction.normalized()),pure(p),float(speed),float(life),float(width)});return true;
  }
- bool campaign_arcane_projectile(int rank,V origin,V cursor,double damage,double speed,double life,bool guided,godot::Rect2 view,bool sigil){
+ bool campaign_arcane_projectile(int rank,V origin,V cursor,double damage,double speed,double life,bool guided,godot::Rect2 view,bool sigil,double relay_power){
   if(!campaign||rank<0||rank>4||!origin.is_finite()||!cursor.is_finite()||!view.is_finite()||
-     !std::isfinite(damage)||damage<=0||!std::isfinite(speed)||speed<=0||speed>3000||
+     !std::isfinite(damage)||damage<=0||!std::isfinite(relay_power)||relay_power<0||!std::isfinite(speed)||speed<=0||speed>3000||
      !std::isfinite(life)||life<=0||life>30||commands.size()>=20000)return false;
   IndependentBattle::Command command{IndependentBattle::PlayerWeapon,rank==0?5:6,float(damage),pure(cursor),pure(origin),float(speed),float(life),float(rank)};
-  command.guided=guided;command.view_min=pure(view.position);command.view_max=pure(view.get_end());command.sigil=sigil;
+  command.guided=guided;command.view_min=pure(view.position);command.view_max=pure(view.get_end());command.sigil=sigil;command.relay_power=float(relay_power);
   commands.push_back(command);return true;
  }
  int64_t beam_cast_serial=0;
- bool campaign_arcane_beam(int rank,const godot::PackedVector2Array& portals,V cursor,double damage,double reach,bool guided,godot::Rect2 view,bool sigil){
+ bool campaign_arcane_beam(int rank,const godot::PackedVector2Array& portals,V cursor,double damage,double reach,bool guided,godot::Rect2 view,bool sigil,double relay_power){
   if(!campaign||rank<1||rank>4||portals.is_empty()||portals.size()>16||!cursor.is_finite()||!view.is_finite()||
-     !std::isfinite(damage)||damage<=0||!std::isfinite(reach)||reach<=0||reach>16000||commands.size()+portals.size()>20000)return false;
+     !std::isfinite(damage)||damage<=0||!std::isfinite(relay_power)||relay_power<0||!std::isfinite(reach)||reach<=0||reach>16000||commands.size()+portals.size()>20000)return false;
   for(int i=0;i<portals.size();++i)if(!portals[i].is_finite())return false;
   const int64_t group=++beam_cast_serial;
   for(int i=0;i<portals.size();++i){
    IndependentBattle::Command command{IndependentBattle::ArcaneBeamCast,rank,float(damage),pure(cursor),pure(portals[i]),float(reach)};
-   command.guided=guided;command.view_min=pure(view.position);command.view_max=pure(view.get_end());command.cast_group=group;command.sigil=sigil;
+   command.guided=guided;command.view_min=pure(view.position);command.view_max=pure(view.get_end());command.cast_group=group;command.sigil=sigil;command.relay_power=float(relay_power);
    commands.push_back(command);
   }
+  return true;
+ }
+ bool campaign_clear_arcane_beams(){
+  if(!campaign||commands.size()>=20000)return false;
+  commands.push_back({IndependentBattle::ClearArcaneBeams,0,0,{}});
   return true;
  }
  bool campaign_player_shield(double radius,double mana){

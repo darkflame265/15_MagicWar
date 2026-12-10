@@ -31,13 +31,15 @@ func _acquire() -> ArcaneBeam:
 	return beam
 
 func present_native(serial: int, rank: int, pulses: int, origin: Vector2, axis: Vector2,
-		length: float, target_contact: bool, hidden: bool, clock: float) -> void:
+		length: float, target_contact: bool, hidden: bool, clock: float, relay := false) -> void:
 	var beam := _native_rays.get(serial) as ArcaneBeam
 	if beam == null:
 		beam = ArcaneBeam.new() if _available.is_empty() else _available.pop_back()
 		beam.start(rank, origin, origin + axis, PackedVector2Array([origin]), clock, length)
 		if hidden:
 			beam.hide_native_portal()
+		if relay:
+			beam.relay_source = -1
 		_native_rays[serial] = beam
 	beam.present_native(length, pulses, target_contact, clock)
 	_native_expiry[serial] = clock + ArcaneBeam.FINAL_RETRACTION_TIME + ArcaneBeam.TICK_GAP
