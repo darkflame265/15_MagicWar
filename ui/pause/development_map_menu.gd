@@ -23,6 +23,7 @@ const CHOICES := [
 	["영주 결투장", "보스전"],
 ]
 
+const ConfigPersistence = preload("res://systems/config_persistence.gd")
 var preferences_path := "user://development_map.cfg"
 var _buttons: Array[Button] = []
 var _war_count: OptionButton
@@ -209,7 +210,7 @@ func open() -> void:
 	var config := ConfigFile.new()
 	var last := Location.CAMPAIGN
 	if config.load(preferences_path) == OK:
-		last = clampi(int(config.get_value("map", "last", Location.CAMPAIGN)), 0, _buttons.size() - 1)
+		last = clampi(ConfigPersistence.integer(config,"map","last",Location.CAMPAIGN),0,_buttons.size()-1)
 	show()
 	_resize_menu.call_deferred()
 	_buttons[last].grab_focus()
@@ -226,7 +227,7 @@ func _select(index: int) -> void:
 		return
 	var config := ConfigFile.new()
 	config.set_value("map", "last", index)
-	if config.save(preferences_path) != OK:
+	if ConfigPersistence.replace(config,preferences_path) != OK:
 		push_warning("Could not save the last development map.")
 	map_selected.emit(index)
 

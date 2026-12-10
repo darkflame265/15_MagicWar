@@ -1227,6 +1227,17 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_open_upgrade_menu()
 		return
+	# Shared progression input precedes either combat owner. Chest interaction
+	# keeps its existing priority; the arsenal is still available only after
+	# a normal non-practice defeat/win.
+	if battle != null and not stress and not shop_open and _playing() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
+		# G remains a chest interaction, not a stage transition.
+		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened:
+			if _interact_with_gate():
+				get_viewport().set_input_as_handled()
+				return
+	if battle != null and not stress and _arsenal_input(event):
+		return
 	# Native combat is the only owner. Reuse input/UI, never legacy soldier AI.
 	if _engine6_wants_map() and not _engine6_duel_map():
 		if event is InputEventKey and event.physical_keycode==KEY_Q:
@@ -1267,14 +1278,6 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and _handle_inspection_key(event,get_window().has_focus()):
 		get_viewport().set_input_as_handled()
-		return
-	if battle != null and not stress and not shop_open and _playing() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
-		# G remains a chest interaction, not a stage transition.
-		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened:
-			if _interact_with_gate():
-				get_viewport().set_input_as_handled()
-				return
-	if battle != null and not stress and _arsenal_input(event):
 		return
 	if battle != null and not stress and _camera_zoom_input(event):
 		get_viewport().set_input_as_handled()

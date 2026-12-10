@@ -64,7 +64,11 @@ func run() -> void:
 	var courtyard := arena.village as LordGate
 	check(courtyard.pending_deployment() == 50, "direct courtyard start queues the post-gate roster")
 	arena._begin_entry_combat()
-	courtyard.advance(arena.bodies[0], 2.0)
+	# The common deployment queue is advanced by arena physics, not LordGate.advance.
+	for i in 720:
+		if courtyard.pending_deployment()==0:
+			break
+		arena._physics_process(1.0/60.0)
 	var deployed := {}
 	for squad in arena.battle.squads:
 		if squad.team == 0:

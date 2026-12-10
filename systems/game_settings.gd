@@ -2,6 +2,7 @@ extends Node
 ## Persistent player preferences. Benchmark overrides never enter this file.
 signal changed
 const SAVE_PATH := "user://settings.cfg"
+const ConfigPersistence = preload("res://systems/config_persistence.gd")
 const FPS_LIMITS := [30,60,90,120,144,165,180,240,0]
 const MODES := ["fullscreen","borderless","windowed"]
 const DASH_DIRECTIONS := ["last_move","mouse"]
@@ -99,7 +100,7 @@ static func write_preferences(path: String, data: Dictionary) -> Error:
 	config.set_value("controls","dash_direction",direction if direction is String and direction in DASH_DIRECTIONS else "last_move")
 	var inspection = data.get("inspection_mode","toggle")
 	config.set_value("controls","inspection_mode",inspection if inspection is String and inspection in INSPECTION_MODES else "toggle")
-	return config.save(path)
+	return ConfigPersistence.replace(config,path)
 
 func desktop_size() -> Vector2i:
 	if DisplayServer.get_name() == "headless":

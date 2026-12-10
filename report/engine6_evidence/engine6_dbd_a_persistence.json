@@ -1,0 +1,93 @@
+{
+  "passed": true,
+  "live_profile_hashes_unchanged": true,
+  "live_profile_metadata_unchanged": true,
+  "separate_test_dirs": true,
+  "suites": [
+    {
+      "suite": "engine6_persistence_arsenal_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 25,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_221543_936258/engine6_persistence_arsenal_test.log",
+      "user_data": "performance_reports/test_user_data/godot_040byi96/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "game_settings_test",
+      "passed": true,
+      "exit": 0,
+      "checks": null,
+      "pass_lines": 25,
+      "log": "performance_reports/light_checks/20261210_221543_936258/game_settings_test.log",
+      "user_data": "performance_reports/test_user_data/godot_08l5egjy/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "engine6_campaign_input_profile_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 25,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_221543_936258/engine6_campaign_input_profile_test.log",
+      "user_data": "performance_reports/test_user_data/godot_qry002uj/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "engine6_default_route_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 96,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_221543_936258/engine6_default_route_test.log",
+      "user_data": "performance_reports/test_user_data/godot_uapoqy0q/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "unit_inspection_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 34,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_221543_936258/unit_inspection_test.log",
+      "user_data": "performance_reports/test_user_data/godot_dwrept8v/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "player_dash_direction_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 67,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_221543_936258/player_dash_direction_test.log",
+      "user_data": "performance_reports/test_user_data/godot_8hnmd84m/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "stage_exit_zone_test",
+      "passed": true,
+      "exit": 0,
+      "checks": null,
+      "pass_lines": 1,
+      "log": "performance_reports/light_checks/20261210_221543_936258/stage_exit_zone_test.log",
+      "user_data": "performance_reports/test_user_data/godot_gpdftqmq/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "development_map_menu_test",
+      "passed": true,
+      "exit": 0,
+      "checks": null,
+      "pass_lines": 28,
+      "log": "performance_reports/light_checks/20261210_221543_936258/development_map_menu_test.log",
+      "user_data": "performance_reports/test_user_data/godot_f4f1yqhr/Godot/app_userdata/15_MagicWar"
+    }
+  ],
+  "reference": "51a5b87",
+  "baseline_arsenal_checks": 25,
+  "baseline_arsenal_failures": 6,
+  "counted_assertions": 300,
+  "standalone_exit_suite": "pass",
+  "no_gui_no_benchmark_no_compile": true,
+  "deferred": [
+    "manual whole-campaign playthrough",
+    "visual/audio and focus verification",
+    "matched active latency",
+    "5000 stress",
+    "legacy deletion"
+  ]
+}

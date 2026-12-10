@@ -2,6 +2,7 @@ class_name BattleUnlocks
 extends RefCounted
 
 const SAVE_PATH := "user://battle_unlocks.cfg"
+const ConfigPersistence = preload("res://systems/config_persistence.gd")
 const TITLES := ["Starting Weapon"]
 const DETAILS := ["Choose which weapon is selected at the start."]
 const PRICES := [10]
@@ -29,18 +30,18 @@ func load_profile() -> void:
 	if result != OK:
 		save_error = result != ERR_FILE_NOT_FOUND
 		return
-	gold = maxi(0, int(config.get_value("battle", "gold", 0)))
-	var saved_xp: PackedInt32Array = config.get_value("army", "xp", PackedInt32Array())
-	var saved_ranks: PackedInt32Array = config.get_value("army", "ranks", PackedInt32Array())
-	var saved_claims: PackedInt32Array = config.get_value("army", "stage_claims", PackedInt32Array())
+	save_error = false
+	gold = maxi(0, ConfigPersistence.integer(config,"battle","gold",0))
+	var saved_xp := ConfigPersistence.int_array(config,"army","xp")
+	var saved_ranks := ConfigPersistence.int_array(config,"army","ranks")
+	var saved_claims := ConfigPersistence.int_array(config,"army","stage_claims")
 	for role in army_xp.size():
 		army_xp[role] = maxi(0, saved_xp[role]) if role < saved_xp.size() else 0
 		army_ranks[role] = clampi(saved_ranks[role], 0, earned_army_points(role)) if role < saved_ranks.size() else 0
 	for stage in army_claims.size():
 		army_claims[stage] = saved_claims[stage] & ARMY_ROLE_MASK if stage < saved_claims.size() else 0
-	owned = int(config.get_value("battle", "owned", 0)) & STARTING_WEAPON_BIT
-	if unlocked(0):
-		starting_weapon = clampi(int(config.get_value("battle", "starting_weapon", 1)), 0, 2)
+	owned = maxi(0,ConfigPersistence.integer(config,"battle","owned",0)) & STARTING_WEAPON_BIT
+	starting_weapon = clampi(ConfigPersistence.integer(config,"battle","starting_weapon",1),0,2) if unlocked(0) else 1
 
 func save_profile() -> bool:
 	if not saves_enabled:
@@ -52,10 +53,7 @@ func save_profile() -> bool:
 	config.set_value("army", "xp", army_xp)
 	config.set_value("army", "ranks", army_ranks)
 	config.set_value("army", "stage_claims", army_claims)
-	var pending := path + ".tmp"
-	var result := config.save(pending)
-	if result == OK:
-		result = DirAccess.rename_absolute(pending, path)
+	var result := ConfigPersistence.replace(config,path)
 	save_error = result != OK
 	return not save_error
 
