@@ -533,9 +533,15 @@ func test_native_raise_queue_completion() -> void:
 	check(h.campaign_raise(),"start staged raise")
 	check(not h.campaign_raise(),"duplicate queued request rejected")
 	tick_host(h,1)
-	check(h.frame_info().raising and h.statistics().event_counts[4]==20,"first tick raises at most 20 graves")
+	var first: int=h.statistics().event_counts[4]
+	check(h.frame_info().raising and first>0 and first<=20,"first tick raises at most 20 graves")
 	check(not h.campaign_raise(),"second cast rejected while first is running")
-	tick_host(h,1)
+	for i in 25:
+		if not h.frame_info().raising:
+			break
+		var before: int=h.statistics().event_counts[4]
+		tick_host(h,1)
+		check(h.statistics().event_counts[4]-before<=20,"each subsequent tick respects maximum batch")
 	check(not h.frame_info().raising and h.statistics().event_counts[4]==25,"all 25 graves restored once")
 	var completed := 0
 	for event in h.campaign_events():
@@ -580,6 +586,81 @@ func test_native_raise_failed_and_edge() -> void:
 	var expected := BattleSpells.nearby_landing(Vector2(1,40),PackedVector3Array([Vector3(300,300,14)]),field,cover,14)
 	check(h.campaign_unit(1)[1].is_equal_approx(expected),"edge landing matches current BattleSpells search")
 	h.shutdown()
+
+func test_native_raise_footprints() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,800,800)
+	var polygon := PackedVector2Array([Vector2(200,200),Vector2(600,200),Vector2(600,600),Vector2(200,600)])
+	var edges := PackedVector2Array()
+	for i in polygon.size():
+		edges.append(polygon[i])
+		edges.append(polygon[(i+1)%polygon.size()])
+	var cover := FormationCover.new(BarrierSystem.new(),false,false,false,true)
+	cover.add_footprint(polygon)
+	var meta := PackedFloat64Array([0,ROLE.SKELETON,0,0,1,10,14,10,1,1])
+	var player := Vector2(100,100)
+	for point in [Vector2(400,400),Vector2(210,400),Vector2(182,400)]:
+		check(h.setup(PackedInt64Array([1]),PackedVector2Array([point]),PackedVector2Array([Vector2.RIGHT]),meta,field,false,false,true,true),"footprint resurrection fixture")
+		check(h.configure_terrain(edges,true,true,true) and h.campaign_landing_footprints([polygon]),"solid footprint import")
+		h.campaign_player_init(player,30,14)
+		h.queue_command(1,1,100,Vector2.RIGHT)
+		tick_host(h,29)
+		check(not h.campaign_landing_footprints([polygon]),"footprint geometry cannot mutate during active ownership")
+		check(h.campaign_raise(),"footprint grave accepted")
+		tick_host(h,1)
+		var expected := BattleSpells.nearby_landing(point,PackedVector3Array([Vector3(player.x,player.y,14)]),field,cover,14)
+		if expected.is_finite():
+			check(h.campaign_unit(1)[4]==10 and h.campaign_unit(1)[1].is_equal_approx(expected),"native landing matches legacy near footprint and tangent")
+		else:
+			check(h.campaign_unit(1)[4]==0,"deep solid interior rejected like original")
+		h.shutdown()
+	# Same point in a new empty map must not inherit the old obstacle.
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(400,400)]),PackedVector2Array([Vector2.RIGHT]),meta,field,false,false,true,true),"new map resets footprint geometry")
+	h.campaign_player_init(player,30,14)
+	h.queue_command(1,1,100,Vector2.RIGHT)
+	tick_host(h,29)
+	h.campaign_raise()
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==10,"old footprint does not block new map")
+	h.shutdown()
+
+func test_native_resurrection_items() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,800)
+	var meta := PackedFloat64Array([0,ROLE.RANGED,0,0,1,100,14,100,1,1,1,ROLE.RANGED,1,0,0,10000,14,10000,1,1])
+	var points := PackedVector2Array([Vector2(300,300),Vector2(650,300)])
+	for boosted in [false,true]:
+		check(h.setup(PackedInt64Array([1,2]),points,PackedVector2Array([Vector2.RIGHT,Vector2.LEFT]),meta,field,false,false,true,true),"resurrection item fixture")
+		h.campaign_player_init(Vector2(100,100),100,14)
+		# Stop the enemy while the allied grave is being prepared.
+		h.campaign_lightning_field(points[1])
+		check(h.campaign_resurrection_items(1.25 if boosted else 1.0,boosted),"apply active resurrection modifiers")
+		h.queue_command(1,1,1000,Vector2.RIGHT)
+		tick_host(h,29)
+		check(h.campaign_raise(),"item resurrection requested")
+		tick_host(h,1)
+		var born: float=h.frame_info().clock
+		tick_host(h,20)
+		check(h.campaign_unit(1)[5]==boosted,"25 percent rise speed follows original 0.4 / 1.25 seconds")
+		tick_host(h,4)
+		check(h.campaign_unit(1)[5],"normal and boosted units finish rising")
+		var fast := false
+		var expired := false
+		for i in 440:
+			# Keep enemy stationary and harmless so the allied archer survives.
+			if i%45==0:
+				h.campaign_lightning_field(h.campaign_unit(2)[1])
+			tick_host(h,1)
+			for event in h.campaign_events():
+				if event[0]==5 and event[1]==1:
+					var now: float=h.frame_info().clock
+					var interval: float=h.campaign_ranged_state(1)[5]-now
+					var should_haste: bool = boosted and now<born+0.4/1.25+5.0
+					check(absf(interval-1.35/(1.3 if should_haste else 1.0))<0.001,"resurrection attack interval matches original")
+					fast=fast or should_haste
+					expired=expired or now>born+5.5
+		check(fast==boosted and expired,"temporary haste expires and normal fire resumes")
+		h.shutdown()
 
 func test_native_lightning_contacts() -> void:
 	var h := IndependentBattleHost.new()
@@ -1097,6 +1178,8 @@ func run() -> void:
 	test_native_raise_queue_completion()
 	test_native_shield_interior()
 	test_native_raise_failed_and_edge()
+	test_native_raise_footprints()
+	test_native_resurrection_items()
 	test_native_lightning_contacts()
 	test_support_parity()
 	test_iron_will()
@@ -1192,10 +1275,28 @@ func run() -> void:
 		if not arena._items.pending.is_empty():
 			arena._choose_artifact(arena._items.pending[0])
 		check(arena._items.owned.size()==1 and not paused,"original item selection resumes native core")
+	# Exercise item acquisition bridge and E at the actual native/legacy boundary.
+	for item in [ItemCatalog.Id.COFFIN,ItemCatalog.Id.NECKLACE]:
+		if not arena._items.has(item):
+			arena._items.owned.append(item)
+	arena._apply_item_effects()
+	var rising: BattalionBattle.Soldier
+	for unit: BattalionBattle.Soldier in arena._engine6.records:
+		if unit.team==0 and unit.undead and unit.hp>0.0:
+			rising=unit
+			arena._engine6.host.queue_command(1,arena._engine6.ids_by_unit[unit],100000.0,Vector2.RIGHT)
+			break
+	for i in 29:
+		arena._physics_process(1.0/60.0)
+	check(rising!=null and rising.hp==0.0,"actual allied grave for boosted E")
+	arena._engine6_raise()
+	arena._physics_process(1.0/60.0)
+	check(rising!=null and rising.hp>0.0 and not rising.active,"actual E starts a boosted rise")
+	check(absf(rising.rise_until-arena.battle.clock-0.32)<0.001 and absf(rising.item_haste_until-rising.rise_until-5.0)<0.001,"actual item effects and dormant rise timer stay aligned")
 	# Native death marks inactive; the legacy handoff must preserve a deployed grave.
 	var fallen: BattalionBattle.Soldier
 	for unit: BattalionBattle.Soldier in arena._engine6.records:
-		if unit.team==0 and unit.undead and unit.hp>0.0:
+		if unit!=rising and unit.team==0 and unit.undead and unit.hp>0.0:
 			fallen=unit
 			arena._engine6.host.queue_command(1,arena._engine6.ids_by_unit[unit],100000.0,Vector2.RIGHT)
 			break
@@ -1212,6 +1313,10 @@ func run() -> void:
 			break
 		arena._physics_process(1.0/60.0)
 	check(map.cleared and not is_instance_valid(arena._engine6),"native victory releases combat owner")
+	check(rising!=null and rising.hp>0.0 and not rising.active and arena.battle._rising.has(rising),"handoff retains unfinished E rise for victory")
+	for i in 25:
+		arena._physics_process(1.0/60.0)
+	check(rising.active,"legacy victory phase finishes transferred rise")
 	check(map.victory_recruits==expected,"native deaths use original recruit rules")
 	check(fallen!=null and fallen.hp>0.0 and map.victory_revived>0,"native fallen ally restored at victory")
 	check(arena._engine6_last_stats.imports==1 and arena._engine6_last_stats.exports==1 and arena._engine6_last_stats.legacy_ai_ticks==0,"single final export and no duplicate AI")

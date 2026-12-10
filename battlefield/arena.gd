@@ -3285,6 +3285,9 @@ func _advance_engine6_campaign(delta: float) -> void:
 				unit.position=point
 				unit.previous=point
 				unit.active=false
+				unit.rise_until=battle.clock+SkeletonInfantry.RISE_TIME/battle.item_resurrection_speed
+				unit.item_haste_until=unit.rise_until+5.0 if battle.item_resurrection_haste else -INF
+				unit.last_damage_at=-INF
 				if source==0:
 					spells.resurrection_fx.add_global_landings(PackedVector2Array([point]),barriers.clock)
 		elif kind==12: # Player resurrection queue finished.
@@ -3344,7 +3347,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		_finish_live_profile("defeat")
 		_reward_battle()
 		return
-	if battle.counts.y==0 and not _campaign_profile:
+	if battle.counts.y==0 and not _campaign_profile and not _engine6.raising:
 		if not _engine6.handoff(battle):
 			push_error("Engine 6 roster handoff failed")
 			set_physics_process(false)

@@ -58,6 +58,8 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_blink","point"),&IndependentBattleHost::campaign_blink);
   ClassDB::bind_method(D_METHOD("campaign_occupants"),&IndependentBattleHost::campaign_occupants);
   ClassDB::bind_method(D_METHOD("campaign_raise"),&IndependentBattleHost::campaign_raise);
+  ClassDB::bind_method(D_METHOD("campaign_resurrection_items","speed","haste"),&IndependentBattleHost::campaign_resurrection_items);
+  ClassDB::bind_method(D_METHOD("campaign_landing_footprints","polygons"),&IndependentBattleHost::campaign_landing_footprints);
   ClassDB::bind_method(D_METHOD("campaign_lightning_field","point"),&IndependentBattleHost::campaign_lightning_field);
   ClassDB::bind_method(D_METHOD("configure_render","parent","textures"),&IndependentBattleHost::configure_render);
   ClassDB::bind_method(D_METHOD("configure_terrain","edges","detours","block_attacks","tactical_motion"),&IndependentBattleHost::configure_terrain,DEFVAL(false),DEFVAL(false),DEFVAL(false));
@@ -319,6 +321,23 @@ public:
   godot::PackedVector3Array out;
   if(campaign&&displayed)for(const auto& u:displayed->units)if(u.hp>0)out.append(godot::Vector3(u.position.x,u.position.y,u.radius));
   return out;
+ }
+ bool campaign_landing_footprints(const godot::Array& polygons){
+  if(!campaign)return false;
+  std::vector<std::vector<IndependentBattle::Vec>> data;
+  for(int i=0;i<polygons.size();++i){
+   if(polygons[i].get_type()!=godot::Variant::PACKED_VECTOR2_ARRAY)return false;
+   godot::PackedVector2Array polygon=polygons[i];
+   if(polygon.size()<3)return false;
+   std::vector<IndependentBattle::Vec> vertices;
+   for(int j=0;j<polygon.size();++j){if(!polygon[j].is_finite())return false;vertices.push_back(pure(polygon[j]));}
+   data.push_back(std::move(vertices));
+  }
+  return runner.configure_landing_footprints(data);
+ }
+ bool campaign_resurrection_items(double speed,bool haste){
+  if(!campaign||!std::isfinite(speed)||speed<=0||speed>10)return false;
+  commands.push_back({IndependentBattle::ResurrectionItems,0,float(speed),{haste?1.f:0.f,0}});return true;
  }
  bool campaign_raise(){
   if(!campaign||!displayed||displayed->raising||std::any_of(commands.begin(),commands.end(),[](const IndependentBattle::Command& c){return c.kind==IndependentBattle::PlayerRaise;}))return false;

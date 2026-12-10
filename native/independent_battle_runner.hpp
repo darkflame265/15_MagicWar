@@ -67,6 +67,11 @@ public:
   core.set_terrain(endpoints,enable_detours,block_attacks,improve_motion);
   return true;
  }
+ bool configure_landing_footprints(const std::vector<std::vector<Vec>>& polygons){
+  std::lock_guard<std::mutex> guard(lock);
+  if(stop||!published||accepted!=0)return false;
+  core.set_landing_footprints(polygons);return true;
+ }
  // Backpressure is explicit. Callers must retry a rejected tick, never
  // silently drop it. Queued commands remain with the caller until accepted.
  bool submit(const std::vector<Command>&commands={}){

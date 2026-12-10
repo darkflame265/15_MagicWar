@@ -1,0 +1,104 @@
+[
+  {
+    "source": "battle_1000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T15-55-38_3061762.json",
+    "units": 1000,
+    "min_units": 1000,
+    "legacy_ai_ticks": 0,
+    "metrics": {
+      "battle_ai_total": {
+        "max_ms": 2.001,
+        "mean_ms": 0.803776666666667,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.688,
+        "p95_ms": 1.372,
+        "p99_ms": 1.787,
+        "samples": 300,
+        "total_ms": 241.133
+      },
+      "physics_total": {
+        "max_ms": 2.127,
+        "mean_ms": 0.875203333333334,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.76,
+        "p95_ms": 1.427,
+        "p99_ms": 1.862,
+        "samples": 300,
+        "total_ms": 262.561
+      },
+      "frame_interval": {
+        "avg_fps": 120.00796852911,
+        "max_ms": 12.707,
+        "mean_ms": 8.33278,
+        "over_16_67_ms": 0,
+        "over_8_33_ms": 301,
+        "p50_ms": 8.408,
+        "p95_ms": 9.769,
+        "p99_equivalent_fps": 99.2457324335054,
+        "p99_ms": 10.076,
+        "samples": 600,
+        "total_ms": 4999.668
+      },
+      "engine6_present": {
+        "max_ms": 0.453,
+        "mean_ms": 0.189658901830283,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.181,
+        "p95_ms": 0.275,
+        "p99_ms": 0.341,
+        "samples": 601,
+        "total_ms": 113.985
+      }
+    }
+  },
+  {
+    "source": "battle_2000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T15-55-48_3129100.json",
+    "units": 2000,
+    "min_units": 2000,
+    "legacy_ai_ticks": 0,
+    "metrics": {
+      "battle_ai_total": {
+        "max_ms": 7.586,
+        "mean_ms": 1.72295348837209,
+        "over_8_33_ms": 0,
+        "p50_ms": 1.389,
+        "p95_ms": 3.579,
+        "p99_ms": 4.591,
+        "samples": 301,
+        "total_ms": 518.609
+      },
+      "physics_total": {
+        "max_ms": 7.667,
+        "mean_ms": 1.79709966777409,
+        "over_8_33_ms": 0,
+        "p50_ms": 1.463,
+        "p95_ms": 3.659,
+        "p99_ms": 4.658,
+        "samples": 301,
+        "total_ms": 540.927
+      },
+      "frame_interval": {
+        "avg_fps": 120.003288090094,
+        "max_ms": 16.626,
+        "mean_ms": 8.333105,
+        "over_16_67_ms": 0,
+        "over_8_33_ms": 299,
+        "p50_ms": 7.549,
+        "p95_ms": 11.899,
+        "p99_equivalent_fps": 76.3708568810142,
+        "p99_ms": 13.094,
+        "samples": 600,
+        "total_ms": 4999.863
+      },
+      "engine6_present": {
+        "max_ms": 2.525,
+        "mean_ms": 0.368545757071547,
+        "over_8_33_ms": 0,
+        "p50_ms": 0.355,
+        "p95_ms": 0.526,
+        "p99_ms": 0.658,
+        "samples": 601,
+        "total_ms": 221.496
+      }
+    }
+  }
+]

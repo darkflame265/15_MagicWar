@@ -11,6 +11,7 @@ var clock_offset:=0.0
 var current_clock:=0.0
 var counts:=Vector2i.ZERO
 var bullet_count:=0
+var raising:=false
 var player_hp:=0.0
 var shield_mana:=0.0
 var import_count:=0
@@ -45,7 +46,7 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float) -> bo
 			if squad.sentry != null and squad.sentry.protects != null:
 				guard_squad = battle.squads.find(squad.sentry.protects)
 				guard_offset = squad.sentry.offset
-			meta.append_array(PackedFloat64Array([unit.team,unit.field_role,unit.squad_index,unit.formation_index,int(unit.undead),unit.max_hp,unit.hit_radius,unit.hp,int(unit.active),unit.item_attack_multiplier,guard_squad,guard_offset.x,guard_offset.y,unit.army_rank,battle.item_attack_speed(unit),squad.escort,squad.rear_depth]))
+			meta.append_array(PackedFloat64Array([unit.team,unit.field_role,unit.squad_index,unit.formation_index,int(unit.undead),unit.max_hp,unit.hit_radius,unit.hp,int(unit.active),unit.item_attack_multiplier,guard_squad,guard_offset.x,guard_offset.y,unit.army_rank,(battle.item_global_speed if unit.team==0 and unit.undead else 1.0),squad.escort,squad.rear_depth]))
 	if records.is_empty() or not host.setup(ids,points,facings,meta,battle.field,false,false,true,true):
 		return false
 	var edges:=PackedVector2Array()
@@ -55,6 +56,10 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float) -> bo
 	if not host.configure_terrain(edges,true,true,true):
 		return false
 	terrain_segment_count=edges.size()/2
+	if not host.campaign_landing_footprints(battle.cover.solid_footprints):
+		return false
+	if not host.campaign_resurrection_items(battle.item_resurrection_speed,battle.item_resurrection_haste):
+		return false
 	var textures: Array[RID]=[]
 	for atlas: Texture2D in ATLASES:
 		textures.append(atlas.get_rid())
@@ -81,6 +86,7 @@ func _sync_frame() -> void:
 	current_clock=clock_offset+float(frame.get("clock",0.0))
 	counts=Vector2i(int(frame.get("allies",0)),int(frame.get("enemies",0)))
 	bullet_count=int(frame.get("bullets",0))
+	raising=bool(frame.get("raising",false))
 	shield_mana=float(frame.get("shield_mana",0.0))
 	var hp:=float(frame.get("player_hp",-1.0))
 	if hp>=0.0:
@@ -91,7 +97,8 @@ func update_item_stats(battle: BattalionBattle,point: Vector2,hp: float,radius: 
 		return
 	for unit in records:
 		if unit.team==0 and unit.undead:
-			host.campaign_unit_stats(ids_by_unit[unit],unit.max_hp,unit.item_attack_multiplier,battle.item_attack_speed(unit),unit.army_rank)
+			host.campaign_unit_stats(ids_by_unit[unit],unit.max_hp,unit.item_attack_multiplier,battle.item_global_speed,unit.army_rank)
+	host.campaign_resurrection_items(battle.item_resurrection_speed,battle.item_resurrection_haste)
 	host.campaign_player_init(point,hp,radius)
 
 func fire(point: Vector2,axis: Vector2,damage: float) -> bool:
@@ -156,9 +163,11 @@ func handoff(battle: BattalionBattle) -> bool:
 		unit.previous=unit.position
 		unit.velocity=row[2]
 		unit.hp=row[4]
-		# Native active means targetable now; legacy active means deployed.
-		# Fallen undead must remain deployed graves for victory restoration.
-		unit.active=bool(row[5]) or unit.hp>0.0 or (unit.team==0 and unit.undead and is_finite(unit.last_damage_at))
+		# Fallen undead remain deployed graves. Living units still rising
+		# must finish their original timer in the legacy victory phase.
+		unit.active=bool(row[5]) or (unit.hp<=0.0 and unit.team==0 and unit.undead and is_finite(unit.last_damage_at))
+		if unit.hp>0.0 and not unit.active and not battle._rising.has(unit):
+			battle._rising.append(unit)
 		if unit.skeleton!=null:
 			unit.skeleton.facing=row[3]
 			unit.skeleton.interrupt_attack()
