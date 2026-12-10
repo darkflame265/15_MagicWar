@@ -2976,6 +2976,20 @@ func _advance_engine6_campaign(delta: float) -> void:
 			return
 	if _live_profile_requested:
 		_begin_live_profile()
+	# Existing profile aura affects the player before combat, just as in the
+	# default engine. Only native applies the resulting HP change.
+	var heal := 0.0
+	if unlocks.aura >= 0:
+		var pulse := unlocks.aura == SupportStatus.Skill.SHIELD and barriers.clock >= _shield_pulse_at
+		if pulse:
+			_shield_pulse_at = barriers.clock+4.0
+		heal=maxf(0.0,player_support.apply_aura(unlocks.aura,player_hp,player_target.max_hp,barriers.clock,delta,pulse)-player_hp)
+	var support_shield := player_support.shield if player_support.shielded(barriers.clock) else 0.0
+	var immunity := maxf(0.0,_player_hit_immune_until-barriers.clock) if _engine6.step_count==0 else 0.0
+	if not _engine6.host.campaign_player_support(support_shield,heal,player_target.max_hp,immunity):
+		push_error("Engine 6 player support state rejected")
+		set_physics_process(false)
+		return
 	if weapons.selected==BattleWeapons.Weapon.VOLLEY:
 		_advance_arcane_attack(aiming and aim.length_squared()>=0.001,bodies[0]+aim)
 	elif aiming and barriers.clock>=fire_at:
@@ -3068,10 +3082,18 @@ func _advance_engine6_campaign(delta: float) -> void:
 		elif kind==8:
 			var style := int(event[3])
 			weapons.shell.present_native_flash(point,absi(style),barriers.clock,style<0)
+		elif kind==17:
+			# Mirror only absorbed capacity/flash. HP was resolved by C++.
+			player_support.shield=maxf(0.0,player_support.shield-float(event[3]))
+			player_support.absorb_flash_until=barriers.clock+0.12
+			if id==1:
+				combat_fx.emit_impact(point,event[5],CombatEffects.SHIELD,effect_time)
+				shield_feedback=true
 		elif kind==1 and id==0:
 			# Native already owns HP and invulnerability. This timer is presentation only.
 			_player_hit_immune_until=barriers.clock+PLAYER_HIT_INVULNERABILITY
 			damage_numbers.record(player_target.get_instance_id(),DamageNumbers.anchor_for(bodies[0],DamageNumbers.Kind.PLAYER,Rect2(-PlayerPose.PIVOT*(PlayerPose.DISPLAY_SIZE/PlayerPose.CELL),Vector2.ONE*PlayerPose.DISPLAY_SIZE)),event[3],effect_time,true)
+			combat_fx.emit_impact(point,event[5],CombatEffects.PLAYER,effect_time)
 			counter_feedback.hurt()
 		elif kind==1 and source==0 and id>0:
 			var unit: BattalionBattle.Soldier=_engine6.record_for(id)

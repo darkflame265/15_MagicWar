@@ -46,6 +46,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
   ClassDB::bind_method(D_METHOD("campaign_unit_stats","id","max_hp","power","attack_rate","rank"),&IndependentBattleHost::campaign_unit_stats,DEFVAL(-1));
   ClassDB::bind_method(D_METHOD("campaign_player_init","point","hp","radius"),&IndependentBattleHost::campaign_player_init);
+  ClassDB::bind_method(D_METHOD("campaign_player_support","shield","heal","maximum","immunity_remaining"),&IndependentBattleHost::campaign_player_support,DEFVAL(0.0));
   ClassDB::bind_method(D_METHOD("campaign_player_body","point","radius","protected","dash_time"),&IndependentBattleHost::campaign_player_body,DEFVAL(0.0));
   ClassDB::bind_method(D_METHOD("campaign_set_view","view"),&IndependentBattleHost::campaign_set_view);
   ClassDB::bind_method(D_METHOD("campaign_arcane_lock","cursor","caster","view"),&IndependentBattleHost::campaign_arcane_lock);
@@ -204,7 +205,7 @@ public:
  godot::Array campaign_events(){
   using namespace godot;Array out;if(!campaign)return out;
   auto events=runner.take_events();events_drained+=events.size();
-  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail){row.append(vec(e.axis));}out.append(row);}
+  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail||e.kind==IndependentBattle::PlayerSupportContact||(e.kind==IndependentBattle::Damage&&e.target==0)){row.append(vec(e.axis));}out.append(row);}
   return out;
  }
  godot::Array unit_row(const IndependentBattle::Pose&u)const{
@@ -269,6 +270,10 @@ public:
  bool campaign_player_init(V p,double hp,double radius){
   if(!campaign||!p.is_finite()||!std::isfinite(hp)||hp<=0||!std::isfinite(radius)||radius<=0)return false;
   commands.push_back({IndependentBattle::PlayerInit,0,float(hp),{float(radius),0},pure(p)});return true;
+ }
+ bool campaign_player_support(double shield,double heal,double maximum,double immunity_remaining=0.0){
+  if(!campaign||!std::isfinite(shield)||shield<0||!std::isfinite(heal)||heal<0||!std::isfinite(maximum)||maximum<=0||!std::isfinite(immunity_remaining)||immunity_remaining<0)return false;
+  commands.push_back({IndependentBattle::PlayerSupport,0,float(shield),{}, {},float(heal),float(maximum),float(immunity_remaining)});return true;
  }
  bool campaign_player_body(V p,double radius,bool protect,double dash_time=0.0){
   if(!campaign||!p.is_finite()||!std::isfinite(radius)||radius<=0||radius>256||!std::isfinite(dash_time)||dash_time<0)return false;

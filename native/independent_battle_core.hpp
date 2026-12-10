@@ -31,8 +31,8 @@ struct Vec {
  Vec limit(float m)const{float l=length();return l>m?*this*(m/l):*this;}
 };
 enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, Sentry=5, Skeleton=6, Giant=7 };
-enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8, BeamSample=9, RelayLaunch=10, RelayArrival=11, RaiseComplete=12, LightningContact=13, LightningImpact=14, ShieldContact=15, RelayTrail=16 };
-enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13, ArcaneBeamCast=14, ClearArcaneBeams=15, PlayerView=16 };
+enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8, BeamSample=9, RelayLaunch=10, RelayArrival=11, RaiseComplete=12, LightningContact=13, LightningImpact=14, ShieldContact=15, RelayTrail=16, PlayerSupportContact=17 };
+enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13, ArcaneBeamCast=14, ClearArcaneBeams=15, PlayerView=16, PlayerSupport=17 };
 struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f; };
 struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;bool guided=false;Vec view_min{},view_max{};int64_t cast_group=0;bool sigil=false;float relay_power=0;int64_t lock_id=-1;};
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};};
@@ -43,7 +43,7 @@ struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t targ
 struct Snapshot {
  uint64_t tick=0,hash=0;float clock=0;int allies=0,enemies=0;
  std::vector<Pose> units;std::vector<Bullet> bullets;std::vector<Event> events;
- std::array<uint64_t,17> event_counts{};uint64_t checks=0;
+ std::array<uint64_t,18> event_counts{};uint64_t checks=0;
  uint64_t detour_requests=0,detour_found=0,detour_us=0;
  bool centralized=false;
  uint64_t director_updates=0,director_cells=0,director_commands=0,director_us=0;
@@ -101,14 +101,35 @@ class Core {
  Vec player_position{},player_previous{};
  float player_hp=-1.f,player_radius=0.f,player_immune_until=-INF;
  bool campaign=false,player_protected=false;
- float player_dash_time=0.f;
+ float player_dash_time=0.f,player_support_shield=0.f;
+ struct PlayerHit {float amount=0;int64_t source=0;Vec point{},axis{};};
+ PlayerHit player_bullet_hit{},player_charge_hit{},player_sentry_hit{};
+
  float shield_radius=0,shield_mana=0;
  std::vector<WeaponTrace> traces;
  void player_weapon(const Command& c);
  void stun_unit(int i,float duration){
   if(!alive(i))return;
   check_iron(i);if(campaign&&u.role[i]==Knight&&clock<knights[i].iron_until)return;
-  const float ready=u.ready[i];reset_actions(i);u.ready[i]=std::max(ready,u.ready[i]);u.stun[i]=std::max(u.stun[i],clock+duration);
+  u.stun[i]=std::max(u.stun[i],clock+duration);
+  u.velocity[i]={};
+  if(!campaign){const float ready=u.ready[i];reset_actions(i);u.ready[i]=std::max(ready,u.ready[i]);return;}
+  // Interrupt current actions, not the entire unit's targeting/navigation state.
+  u.fire[i]=-INF;
+  if(u.role[i]==Mage)cancel_ward(i);
+  if(u.role[i]==Cleric&&u.patient[i]>=0)clear_support(i);
+  if(melee_role(i)){u.swing[i]=u.strike[i]=-INF;melee_actions[i].lunging=false;}
+  if(u.role[i]==Knight){
+   auto& a=knights[i];
+   if(a.mode==4)u.strike[i]=std::max(u.strike[i],clock+.35f);
+   else if(a.mode==3)u.strike[i]=-INF;
+   if(a.dash_left>0.f)a.dash_ready=std::max(a.dash_ready,clock+.8f);
+   a.mode=0;a.dash_left=0;a.hits.clear();a.player_hit=false;u.swing[i]=-INF;
+  }
+  if(u.role[i]==Sentry&&u.team[i]==1){
+   const auto state=sentry_actions[i].state;
+   if(state==Pursue||state==Aim||state==Dash)sentry_return(i);
+  }
  }
  float projectile_margin=90.f;
  uint64_t projectile_candidates=0;
@@ -369,7 +390,7 @@ class Core {
  float clock=0;bool replenish=false;
  std::vector<Bullet> bullets;
  std::vector<Event> events;
- std::array<uint64_t,17> event_counts{};
+ std::array<uint64_t,18> event_counts{};
  std::array<std::vector<int>,2> teams;
  bool alive(int i)const{return i>=0&&size_t(i)<u.size()&&u.hp[i]>0&&u.active[i];}
  void event(EventKind kind,int64_t source,int i,float value,Vec point){
@@ -410,13 +431,36 @@ class Core {
   check_iron(i);
   if(u.hp[i]<=0){u.active[i]=0;reset_actions(i);event(Death,source,i,0,u.position[i]);}
  }
- void hurt_player(float amount,int64_t source,Vec point){
-  if(player_hp<=0.f||amount<=0.f)return;
-  if(campaign&&(player_protected||player_dash_time>0.f||clock<player_immune_until))return;
-  float lost=std::min(player_hp,std::round(amount));
-  if(lost<=0.f)return;
-  player_hp-=lost;
-  if(campaign){player_immune_until=clock+.5f;++event_counts[Damage];events.push_back({tick_,Damage,source,0,lost,point});}
+ void hurt_player(float amount,int64_t source,Vec point,Vec axis={},bool charge=false,bool additive=false){
+  if(player_hp<=0.f||amount<=0.f||!std::isfinite(amount))return;
+  if(campaign){
+   auto& hit=additive?player_sentry_hit:charge?player_charge_hit:player_bullet_hit;
+   if(additive)hit={hit.amount+amount,source,point,axis};
+   else if(amount>hit.amount)hit={amount,source,point,axis};
+   return;
+  }
+  player_hp-=std::min(player_hp,std::round(amount));
+ }
+ void resolve_player_damage(){
+  if(!campaign||player_hp<=0.f||player_protected||player_dash_time>0.f||clock<player_immune_until)return;
+  // Legacy advances sentries before ordinary melee: their sum then competes
+  // with the largest melee contact and largest projectile, independent of roster order.
+  const auto& charge=player_charge_hit.amount>player_sentry_hit.amount?player_charge_hit:player_sentry_hit;
+  const auto& hit=charge.amount>player_bullet_hit.amount?charge:player_bullet_hit;
+  if(hit.amount<=0.f)return;
+  float remaining=hit.amount;
+  if(player_support_shield>0.f){
+   const float absorbed=std::min(remaining,player_support_shield);
+   remaining-=absorbed;player_support_shield-=absorbed;
+   ++event_counts[PlayerSupportContact];events.push_back({tick_,PlayerSupportContact,hit.source,remaining<=0.f?1:0,absorbed,hit.point,hit.axis});
+  }
+  if(remaining<=0.f)return;
+  const float before=player_hp;
+  player_hp=std::max(0.f,std::round(player_hp)-std::max(0.f,std::round(remaining)));
+  const float lost=before-player_hp;
+  if(lost>0.f){
+   player_immune_until=clock+.5f;++event_counts[Damage];events.push_back({tick_,Damage,hit.source,0,lost,hit.point,hit.axis});
+  }
  }
  void heal(int i,float amount,int64_t source){
   if(!alive(i)||amount<=0||!std::isfinite(amount))return;
@@ -1261,11 +1305,20 @@ class Core {
    const float player_hit=projectile_player_contact(b,travel,duration);
    auto screen=campaign?first_ward(b.team,b.position,travel,ProjectileContact::bullet_radius):std::pair<float,int>{INF,-1};
    if(terrain_combat){
-    const float wall=terrain_contact(b.position,travel,ProjectileContact::bullet_radius,nullptr,false);
-    if(wall<=1.f&&wall<=std::min({best,player_hit,screen.first})){++terrain_projectile_blocks;shell_impact(b,b.position+travel*wall,-1);continue;}
+    const TerrainEdge* edge=nullptr;
+    const float wall=terrain_contact(b.position,travel,ProjectileContact::bullet_radius,&edge,false);
+    if(wall<=1.f&&wall<=std::min({best,player_hit,screen.first})){
+     ++terrain_projectile_blocks;
+     if(campaign&&b.role==8&&edge){
+      const Vec center=b.position+travel*wall;
+      const Vec point=edge->a+edge->axis*std::clamp((center-edge->a).dot(edge->axis),0.f,edge->length);
+      ++event_counts[LightningImpact];events.push_back({tick_,LightningImpact,0,-1,0,point,edge->axis});
+     }
+     shell_impact(b,b.position+travel*wall,-1);continue;
+    }
    }
    if(screen.second>=0&&screen.first<=std::min(best,player_hit)){absorb_ward(screen.second,b.damage);shell_impact(b,b.position+travel*screen.first,-1);continue;}
-   if(player_hit<=1.f&&(player_hit<best||(campaign&&player_hit==best))){hurt_player(b.damage,b.source,player_position);continue;}
+   if(player_hit<=1.f&&(player_hit<best||(campaign&&player_hit==best))){hurt_player(b.damage,b.source,player_position+(b.position+travel*player_hit-player_position).normalized()*player_radius,b.velocity.normalized());continue;}
    auto relay_trail=[&](Vec tip){
     if(b.relay_source>=0&&b.shell_rank==0&&(tip-b.previous).length_squared()>.01f){
      ++event_counts[RelayTrail];events.push_back({tick_,RelayTrail,0,0,0,b.previous,tip});
@@ -1276,7 +1329,13 @@ class Core {
     const float before=u.hp[hit];
     if(!ward){
      damage(hit,b.damage,b.velocity.normalized(),b.source);
-     if(campaign&&b.role==8){stun_unit(hit,1.4f);++event_counts[LightningImpact];events.push_back({tick_,LightningImpact,0,u.id[hit],0,b.position+travel*best,b.velocity.normalized()});}
+     if(campaign&&b.role==8){
+      stun_unit(hit,1.4f);
+      Vec point=b.position+travel*best;
+      const bool guarded=u.role[hit]==Shield&&u.facing[hit].dot(b.velocity.normalized()*(-1.f))>.58f;
+      if(!guarded)point=u.position[hit]+(point-u.position[hit]).normalized()*u.radius[hit];
+      ++event_counts[LightningImpact];events.push_back({tick_,LightningImpact,0,u.id[hit],0,point,b.velocity.normalized()});
+     }
      if(b.sigil&&u.hp[hit]<before&&alive(hit))arcane_slow_until[hit]=clock+.35f;
     }
     Vec impact=b.position+travel*best;
@@ -1335,7 +1394,7 @@ public:
   terrain.clear();landing_footprints.clear();
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
   player_raise_queue.clear();player_raise_next=0;player_raise_reserved.clear();player_raise_success=0;shell_echoes.clear();arcane_rays.clear();arcane_cast_hits.clear();arcane_ray_serial=0;relay_requests.clear();relay_random=0x8ae27f431c5d9bULL;
-  player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_view_valid=false;player_view_min=player_view_max={};player_immune_until=-INF;player_protected=false;player_dash_time=0.f;
+  player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_view_valid=false;player_view_min=player_view_max={};player_immune_until=-INF;player_protected=false;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};player_sentry_hit={};
   campaign=campaign_mode;projectile_margin=90.f;projectile_candidates=0;shield_radius=shield_mana=0;traces.clear();
   detours.clear();detour_requests=detour_found=detour_us=0;
   if(units.empty()||!std::isfinite(lo.x)||!std::isfinite(lo.y)||!std::isfinite(hi.x)||!std::isfinite(hi.y)||hi.x-lo.x<=48||hi.y-lo.y<=48)return false;
@@ -1368,7 +1427,7 @@ public:
   return true;
  }
  void step(const std::vector<Command>&commands={}){
-  ++tick_;clock=float(tick_)/60.f;events.clear();player_previous=player_position;player_dash_time=0.f;
+  ++tick_;clock=float(tick_)/60.f;events.clear();player_previous=player_position;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};player_sentry_hit={};
   for(const auto&c:commands){
    if(c.kind==PlayerView&&campaign){player_view_min=c.view_min;player_view_max=c.view_max;player_view_valid=true;continue;}
    if(c.kind==PursuitEnabled&&campaign){pursuit_enabled=c.amount>0;pursuit_last_total=-1;continue;}
@@ -1398,6 +1457,12 @@ public:
     player_position=c.origin;player_radius=c.amount;
     if(campaign){player_protected=c.direction.x>0;player_dash_time=std::clamp(c.direction.y,0.f,DT);}
     if(player_hp<0.f)player_hp=20.f;
+    continue;
+   }
+   if(c.kind==PlayerSupport&&campaign){
+    player_support_shield=c.amount;
+    if(player_hp>0.f&&c.speed>0.f)player_hp=std::min(c.life,player_hp+c.speed);
+    if(c.width>0.f)player_immune_until=std::max(player_immune_until,clock+c.width);
     continue;
    }
    if(c.kind==PlayerShield&&campaign){shield_radius=c.direction.x;shield_mana=c.amount;continue;}
@@ -1485,6 +1550,7 @@ public:
   if(!arcane_rays.empty())step_arcane_rays();
   step_bullets();
   if(!relay_requests.empty())resolve_relays();
+  resolve_player_damage();
  }
  void snapshot_into(Snapshot&s)const{
   s.tick=tick_;s.clock=clock;s.bullets=bullets;s.events=events;s.event_counts=event_counts;s.checks=checks;
@@ -1505,7 +1571,7 @@ public:
   if(centralized){mix(director_updates);mix(director_cells);mix(director_commands);}
   mix(tick_);mix(replenish);mv(low);mv(high);mix(checks);
   if(player_hp>=0.f){mf(player_hp);mf(player_radius);mv(player_position);}
-  if(campaign){mv(player_previous);mf(player_dash_time);mix(player_protected);mf(player_immune_until);mix(player_view_valid);if(player_view_valid){mv(player_view_min);mv(player_view_max);}mf(shield_mana);mf(shield_radius);for(const auto&t:traces){mv(t.start);mv(t.end);mf(t.until);mf(t.width);mix(t.type);}}
+  if(campaign){mv(player_previous);mf(player_dash_time);mf(player_support_shield);mix(player_protected);mf(player_immune_until);mix(player_view_valid);if(player_view_valid){mv(player_view_min);mv(player_view_max);}mf(shield_mana);mf(shield_radius);for(const auto&t:traces){mv(t.start);mv(t.end);mf(t.until);mf(t.width);mix(t.type);}}
   for(int i=0;i<int(u.size());++i){
    if(!detours.empty()){mv(detours[i].point);mf(detours[i].retry_at);mf(detours[i].expires_at);}
    if(tactical_motion){mv(firing_posts[i].point);mf(firing_posts[i].retry_at);mix(firing_posts[i].valid);}
@@ -1705,7 +1771,7 @@ inline void Core::execute_melee(int i,int j){
   Vec point=melee_point(k),d=point-u.position[i];float r=u.radius[i]+melee_radius(k)+hand;
   if(d.length_squared()>r*r||u.facing[i].dot(d.normalized())<dot)return;
   if(melee_screened(u.team[i],u.position[i],point)){++terrain_melee_blocks;return;}
-  if(k==-2)hurt_player(power,u.id[i],point);else damage(k,power,d.normalized(),u.id[i]);
+  if(k==-2)hurt_player(power,u.id[i],point,d.normalized(),true);else damage(k,power,d.normalized(),u.id[i]);
  };
  if(u.swing[i]!=-INF){
   int k=a.target;
@@ -2181,7 +2247,7 @@ inline void Core::execute_knight(int i,int j){
   }
   if(!a.player_hit&&u.team[i]==1&&player_hp>0){
    float t=ProjectileContact::circle(start,step,player_position,width+player_radius);
-   if(t<=stop&&!line_blocked(start,player_position,0)){a.player_hit=true;hurt_player(attack_power(i,power),u.id[i],player_position);}
+   if(t<=stop&&!line_blocked(start,player_position,0)){a.player_hit=true;hurt_player(attack_power(i,power),u.id[i],player_position,(player_position-start).normalized(),true);}
   }
   return stop;
  };
@@ -2286,7 +2352,7 @@ inline void Core::execute_sentry(int i){
   float len=step.length_squared();
   Vec closest=start+step*(len>0?std::clamp((player_position-start).dot(step)/len,0.f,1.f):0.f);
   if(!a.hit&&player_hp>0&&(closest-player_position).length_squared()<=28.f*28.f&&!line_blocked(closest,player_position,0.f)){
-   a.hit=true;hurt_player(4.f*u.attack_scale[i],u.id[i],player_position);
+   a.hit=true;hurt_player(4.f*u.attack_scale[i],u.id[i],player_position,u.facing[i],true,true);
   }
   if((a.end-u.position[i]).length_squared()<.01f)sentry_return(i);
   return;

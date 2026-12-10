@@ -715,6 +715,152 @@ func test_native_lightning_contacts() -> void:
 	check(impact and h.campaign_unit(1)[4]==98,"Q projectile delivers native damage and impact axis")
 	h.shutdown()
 
+func test_native_lightning_terrain() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,800)
+	var player := Vector2(100,300)
+	var enemy := Vector2(500,300)
+	var wall := PackedVector2Array([Vector2(300,150),Vector2(300,450)])
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([enemy]),PackedVector2Array([Vector2.LEFT]),PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1]),field,false,false,true,true),"Q terrain setup")
+	check(h.configure_terrain(wall,true,true,true),"Q wall import")
+	h.campaign_player_init(player,30,14)
+	h.campaign_player_weapon(3,player+Vector2.RIGHT*24,Vector2.RIGHT,1.6,1920,0.5,0)
+	var legacy := BulletField.new()
+	root.add_child(legacy)
+	var barriers := BarrierSystem.new()
+	barriers.add_ruin(wall[0],wall[1])
+	var spells := BattleSpells.new()
+	spells.shoot(player,enemy,0.0,legacy)
+	var old_point := Vector2.INF
+	var native_point := Vector2.INF
+	var old_axis := Vector2.ZERO
+	var native_axis := Vector2.ZERO
+	for i in 12:
+		tick_host(h,1)
+		for event in h.campaign_events():
+			if event[0]==14:
+				check(event[2]==-1,"wall Q impact has no victim")
+				native_point=event[4]
+				native_axis=event[5]
+		legacy.advance(1.0/60.0,barriers,PackedVector2Array([player,enemy]),false,PackedVector4Array([Vector4.ZERO,Vector4(1,0,0,0)]),field,Rect2(),PackedFloat32Array([14,14]))
+		for j in range(0,legacy.impacts.size(),6):
+			if int(legacy.impacts[j+4])==BattleSpells.LIGHTNING_IMPACT:
+				old_point=Vector2(legacy.impacts[j],legacy.impacts[j+1])
+				old_axis=Vector2(legacy.impacts[j+2],legacy.impacts[j+3])
+	check(native_point.is_finite() and old_point.is_finite() and native_point.distance_to(old_point)<0.1 and native_axis.is_equal_approx(old_axis),"Q terrain contact position and segment direction match legacy")
+	check(h.campaign_unit(1)[4]==100 and h.frame_info().bullets==0 and legacy.count==0,"terrain consumes Q without damaging target behind wall")
+	legacy.free()
+	h.shutdown()
+
+func test_native_player_damage_batch() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,800)
+	var ids := PackedInt64Array([1,2])
+	var points := PackedVector2Array([Vector2(600,280),Vector2(600,320)])
+	var faces := PackedVector2Array([Vector2.LEFT,Vector2.LEFT])
+	var meta := PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,3])
+	var dt := 1.0/60.0
+	for mode in 5:
+		check(h.setup(ids,points,faces,meta,field,false,false,true,true),"player damage batch fixture "+str(mode))
+		h.campaign_player_init(Vector2(100,300),30,14)
+		tick_host(h,21)
+		var origins := PackedVector2Array([Vector2.INF,Vector2.INF])
+		var axes := PackedVector2Array([Vector2.ZERO,Vector2.ZERO])
+		for event in h.campaign_events():
+			if event[0]==5:
+				var index: int=event[1]-1
+				var target: Vector2=h.campaign_ranged_state(event[1])[4]
+				axes[index]=event[4].direction_to(target)
+				origins[index]=event[4]+axes[index]*710.0*dt
+		check(h.frame_info().bullets==2 and origins[0].is_finite() and origins[1].is_finite(),"two unequal hits are in flight")
+		if not origins[0].is_finite() or not origins[1].is_finite():
+			h.shutdown()
+			continue
+		var center := (origins[0]+origins[1])*0.5
+		var legacy := BulletField.new()
+		root.add_child(legacy)
+		var barriers := BarrierSystem.new()
+		for i in 2:
+			legacy.spawn(origins[i],axes[i]*710.0,1,1.0 if i==0 else 3.0,1.0)
+		legacy.advance(dt,barriers,PackedVector2Array([center]),false,PackedVector4Array([Vector4.ZERO]),field,Rect2(),PackedFloat32Array([40]))
+		check(legacy.largest_player_hit==3.0 and legacy.count==0,"original picks largest rather than sum or first")
+		var support := SupportStatus.new()
+		var capacity := 4.0 if mode==1 else 1.5 if mode==2 else 0.0
+		support.shield=capacity
+		support.shield_until=2.5
+		var hp := 30.0
+		if mode!=3 and mode!=4:
+			var remaining := support.remaining_damage(legacy.largest_player_hit,0.0)
+			if remaining>0:
+				hp=CombatTarget.health_after_hit(hp,remaining)
+		h.campaign_player_init(center,30,40)
+		h.campaign_player_support(capacity,0,30,0.4 if mode==4 else 0.0)
+		h.campaign_player_body(center,40,false,dt*0.5 if mode==3 else 0.0)
+		tick_host(h,1)
+		var damage_events := 0
+		var absorbed := 0.0
+		for event in h.campaign_events():
+			if event[0]==1 and event[2]==0:
+				damage_events+=1
+				check(event[1]==2 and event[3]==30-hp,"one damage event attributes strongest hit")
+			elif event[0]==17:
+				absorbed+=float(event[3])
+				check(event[2]==int(mode==1),"full versus partial support block")
+		check(h.frame_info().player_hp==hp and h.frame_info().bullets==0,"native HP agrees with original max hit and immunity")
+		check(damage_events==int(hp<30) and is_equal_approx(absorbed,capacity-support.shield),"support consumed once and HP event only on loss")
+		legacy.free()
+		h.shutdown()
+
+func test_native_lightning_iron_threshold() -> void:
+	var h := IndependentBattleHost.new()
+	var point := Vector2(500,300)
+	var field := Rect2(0,0,1800,800)
+	for threshold in [false,true]:
+		check(h.setup(PackedInt64Array([1]),PackedVector2Array([point]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1]),field,false,false,true,true),"direct Q knight fixture")
+		h.campaign_player_init(Vector2(1500,300),100,14)
+		if threshold:
+			h.queue_command(1,1,46,Vector2.RIGHT)
+		h.campaign_player_weapon(3,point-Vector2(25,0),Vector2.RIGHT,1.6,1920,0.5,0)
+		tick_host(h,1)
+		check(h.campaign_unit(1)[4]==(48.0 if threshold else 94.0),"Q damage can cross iron-will threshold")
+		var hit_pos: Vector2=h.campaign_unit(1)[1]
+		var impact := false
+		for event in h.campaign_events():
+			if event[0]==14:
+				impact=event[2]==1 and absf(event[4].distance_to(hit_pos)-20.0)<0.1
+		check(impact,"Q contact projected onto knight body")
+		tick_host(h,30)
+		var moved: float=h.campaign_unit(1)[1].distance_to(hit_pos)
+		check(moved>10.0 if threshold else moved<0.01,"threshold Q triggers iron immunity; otherwise knight remains stunned")
+		if not threshold:
+			tick_host(h,53)
+			check(h.campaign_unit(1)[1].distance_to(hit_pos)<0.01,"direct Q holds knight for 1.4 seconds")
+			tick_host(h,5)
+			check(h.campaign_unit(1)[1].distance_to(hit_pos)>0.01,"direct Q stun expires")
+		h.shutdown()
+
+func test_native_mixed_player_damage() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,800)
+	# The knight and archer both connect on tick 26 in this fixture.
+	# Check both orders of damage magnitude, with the melee processed first.
+	var player := Vector2(500,300)
+	for damage in [1.0,9.0]:
+		var meta := PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,damage])
+		check(h.setup(PackedInt64Array([1,2]),PackedVector2Array([Vector2(440,300),Vector2(540,300)]),PackedVector2Array([Vector2.RIGHT,Vector2.LEFT]),meta,field,false,false,true,true),"mixed melee and ranged fixture")
+		h.campaign_player_init(player,30,14)
+		tick_host(h,25)
+		check(h.frame_info().player_hp==30.0 and h.frame_info().bullets==1,"one hostile shot in flight, no early damage")
+		tick_host(h,1)
+		var expected := maxf(7.0,damage)
+		var count := 0
+		for event in h.campaign_events():
+			if event[0]==1 and event[2]==0:
+				count+=1
+				check(event[3]==expected and event[1]==(1 if damage<7.0 else 2),"mixed contacts retain strongest damage and source")
+		check(h.frame_info().player_hp==30.0-expected and count==1 and h.frame_info().bullets==0,"mixed same-tick damage resolves once")
+		h.shutdown()
+
 func test_support_parity() -> void:
 	var h:=IndependentBattleHost.new()
 	var ids:=PackedInt64Array([1,2,3,4])
@@ -1209,6 +1355,10 @@ func run() -> void:
 	test_native_raise_failed_and_edge()
 	test_native_raise_footprints()
 	test_native_lightning_contacts()
+	test_native_lightning_terrain()
+	test_native_player_damage_batch()
+	test_native_lightning_iron_threshold()
+	test_native_mixed_player_damage()
 	test_support_parity()
 	test_iron_will()
 	test_ranged_mobile_aim()
@@ -1293,6 +1443,15 @@ func run() -> void:
 		arena._engine6.host.campaign_lightning_field(enemy_point)
 		arena._physics_process(1.0/60.0)
 		check(not arena.spells.lightning_fx._field_contacts.is_empty(),"native field contacts feed original lightning artwork")
+	# The retained profile aura is not an item. Exercise the shared player
+	# status path in the actual native campaign without changing profile saves.
+	var old_aura: int=arena.unlocks.aura
+	arena.unlocks.aura=SupportStatus.Skill.SHIELD
+	arena._shield_pulse_at=arena.barriers.clock
+	arena._physics_process(1.0/60.0)
+	check(arena.player_support.shield==8.0 and arena.player_support.shielded(arena.barriers.clock),"active native map applies existing profile shield aura")
+	arena.unlocks.aura=old_aura
+	arena.player_support.reset()
 	var map=arena._active_map()
 	var old_balance: int=arena._souls.balance
 	var defeated_enemy: BattalionBattle.Soldier
