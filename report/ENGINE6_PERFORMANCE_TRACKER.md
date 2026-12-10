@@ -71,3 +71,8 @@ See ENGINE6_COMMON_HUD_BOSS_PROFILE.md and engine6_evidence/engine6_boss_hud_ab.
 ## Troop presentation and combat feedback checkpoint
 
 See ENGINE6_VISUAL_FEEDBACK_RESTORATION.md and engine6_evidence/engine6_visual_feedback_profile.json. Final current-build rendered hall ordinary 894.81 FPS, active 778.39 FPS (different loads, not old/new A/B); actual native phase captures 1/2/3/4/1 and rings 77/74/74/74/77. Headless active 1000/2000 physics mean .7390/1.5175ms and native present .1648/.3241ms, not GPU FPS. 1009 counted assertions plus audio and damage-number suites pass. Remaining visual quality, audio mix, repeated-map leak diagnosis and rendered stress are next.
+
+
+## P0 development environment: recurring console focus theft
+
+User decision 2026-12-10: resolve recurring CMD/PowerShell window and input interruption before further repeated rendered testing. See [WebGPT console focus regression plan](WEBGPT_CONSOLE_FOCUS_PLAN.md). Server-side source patched and isolated module checks 21/21 passed; live restart and end-to-end focus/IME verification pending. Do not interrupt active work or change global Windows settings.
