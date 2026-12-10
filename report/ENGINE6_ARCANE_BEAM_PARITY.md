@@ -1,0 +1,9 @@
+﻿# Engine 6 Arcane Beam and Slow Sigil
+
+Baseline f4d89e2. The active ArcaneBeam path uses a 0.05 s opening extension, a 0.08 s pulse interval, rank pulse counts 1/2/3/5, matching rank widths, first contact against troops or terrain, and shared target damage limits between portals. Arcane Sigil slows a surviving troop only if the direct arcane hit deals damage. Previously Engine 6 sent a bolt when the beam branch was selected.
+
+The native core now schedules rays, resolves first contacts and pulse damage, tracks shared hits by cast and pulse, and applies the existing 0.85 movement factor for 0.35 s after eligible direct bolt, shell or beam hits. Splash and echo do not trigger the sigil. GDScript uses native geometry events to drive the original beam artwork, portal art and final retraction. It does not run the legacy beam damage loop for these visual instances.
+
+Windows release DLL rebuilt. Campaign checks cover opening extension, duplicate-hit suppression, final-beam pulse count, first-contact occlusion, a direct-hit movement comparison, and the actual gate-map connection from native ray to legacy presentation. Scope remaining within weapons: relay and ricochet, exact guided target timing, shell echo telegraph, focus, destructible walls, shield tangent/impact art, and exact aggregated effects. Civilian stage authority, whole boss lifecycle, and full role/visual/audio parity also remain. F5 and legacy code stay as before.
+
+Final checks: campaign 232/232 in both headless and OpenGL, AI role optimization 49/49 and boss projectile contact 123/123. Five-second durable courtyard headless samples: 1000 units mean 0.959 ms / P99 2.229 ms, 2000 units mean 1.945 ms / P99 4.636 ms. Zero legacy AI ticks. The preceding guided-shell checkpoint measured means of 0.945 ms and 2.019 ms. These single runs did not include scripted beam spam or measure rendered FPS.

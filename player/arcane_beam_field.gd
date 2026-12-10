@@ -9,6 +9,8 @@ var chain_profiles := PackedVector4Array()
 var relay_arrivals := PackedVector2Array()
 var _active: Array[ArcaneBeam] = []
 var _available: Array[ArcaneBeam] = []
+var _native_rays: Dictionary[int, ArcaneBeam] = {}
+var _native_expiry: Dictionary[int, float] = {}
 var _target_ready: Dictionary[int, float] = {}
 
 func _init() -> void:
@@ -28,8 +30,30 @@ func _acquire() -> ArcaneBeam:
 	_active.append(beam)
 	return beam
 
+func present_native(serial: int, rank: int, pulses: int, origin: Vector2, axis: Vector2,
+		length: float, target_contact: bool, hidden: bool, clock: float) -> void:
+	var beam := _native_rays.get(serial) as ArcaneBeam
+	if beam == null:
+		beam = ArcaneBeam.new() if _available.is_empty() else _available.pop_back()
+		beam.start(rank, origin, origin + axis, PackedVector2Array([origin]), clock, length)
+		if hidden:
+			beam.hide_native_portal()
+		_native_rays[serial] = beam
+	beam.present_native(length, pulses, target_contact, clock)
+	_native_expiry[serial] = clock + ArcaneBeam.FINAL_RETRACTION_TIME + ArcaneBeam.TICK_GAP
+
+func expire_native(clock: float) -> void:
+	for serial in _native_expiry.keys():
+		if clock >= _native_expiry[serial]:
+			_available.append(_native_rays[serial])
+			_native_rays.erase(serial)
+			_native_expiry.erase(serial)
+
 func clear() -> void:
 	_available.append_array(_active)
+	_available.append_array(_native_rays.values())
+	_native_rays.clear()
+	_native_expiry.clear()
 	_active.clear()
 	_target_ready.clear()
 	impact_fx.clear()
@@ -67,4 +91,6 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 
 func draw(canvas: CanvasItem, clock: float, draw_portal: Callable, scale := 1.0) -> void:
 	for beam in _active:
+		beam.draw(canvas, clock, draw_portal, scale)
+	for beam in _native_rays.values():
 		beam.draw(canvas, clock, draw_portal, scale)

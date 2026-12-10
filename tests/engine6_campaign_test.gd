@@ -172,6 +172,47 @@ func test_native_arcane_shell() -> void:
 		"delayed echo excludes the direct target")
 	h.shutdown()
 
+func native_sigil_position(sigil: bool) -> float:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,900)
+	var meta := PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1])
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(220,300)]),
+		PackedVector2Array([Vector2.LEFT]),meta,field,false,false,true,true),"sigil troop fixture")
+	h.campaign_player_init(Vector2(80,300),30,14)
+	h.campaign_arcane_projectile(0,Vector2(180,300),Vector2(420,300),2,1280,1,false,field,sigil)
+	tick_host(h,18)
+	check(h.campaign_unit(1)[4]==98,"sigil preserves direct projectile damage")
+	var position: Vector2 = h.campaign_unit(1)[1]
+	h.shutdown()
+	return position.x
+
+func test_native_arcane_sigil() -> void:
+	check(native_sigil_position(true) < native_sigil_position(false),
+		"direct sigil hit slows fleeing troop without changing damage")
+
+func test_native_arcane_beam_pulses() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,900)
+	var points := PackedVector2Array([Vector2(700,300),Vector2(870,300)])
+	var meta := PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1])
+	check(h.setup(PackedInt64Array([1,2]),points,PackedVector2Array([Vector2.LEFT,Vector2.LEFT]),
+		meta,field,false,false,true,true),"arcane beam fixture")
+	h.campaign_player_init(Vector2(80,300),30,14)
+	var portals := PackedVector2Array([Vector2(500,295),Vector2(500,305)])
+	check(h.campaign_arcane_beam(4,portals,Vector2(990,300),5,1000,false,field,false),"final beam command")
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==100,"beam extends before opening damage")
+	tick_host(h,3)
+	check(h.campaign_unit(1)[4]==95,"overlapping portals share opening damage")
+	tick_host(h,27)
+	check(h.campaign_unit(1)[4]==75 and h.campaign_unit(2)[4]==100,"five timed pulses stop on first target")
+	var visible_samples := 0
+	for event in h.campaign_events():
+		if event[0]==9 and event[6]>0.0:
+			visible_samples+=1
+	check(visible_samples>=10,"native beam reports geometry for the current artwork")
+	h.shutdown()
+
 func test_native_arcane_lock() -> void:
 	var h := IndependentBattleHost.new()
 	var field := Rect2(0,0,1200,900)
@@ -688,6 +729,8 @@ func run() -> void:
 	test_native_weapon_terrain_and_twin()
 	test_native_arcane_shell()
 	test_native_arcane_lock()
+	test_native_arcane_beam_pulses()
+	test_native_arcane_sigil()
 	test_native_skills()
 	test_support_parity()
 	test_iron_will()
@@ -741,6 +784,13 @@ func run() -> void:
 	check(arena._engine6.bullet_count>before_shells and arena.bullets.count==0,
 		"active map launches and presents a shell through the native owner")
 	arena.weapons.volley.shell_rank = 0
+	arena.weapons.volley.beam_rank = ArcaneBeam.FINAL
+	arena._emit_arcane_portals(PackedVector2Array([cast_origin+Vector2.RIGHT*64]),cast_origin+Vector2.RIGHT*400)
+	for i in 4:
+		arena._physics_process(1.0/60.0)
+	check(not arena.weapons.beam._native_rays.is_empty() and arena.weapons.beam._active.is_empty(),
+		"native beam geometry drives original presentation without legacy simulation")
+	arena.weapons.volley.beam_rank = 0
 	var map=arena._active_map()
 	var old_balance: int=arena._souls.balance
 	check(arena._loot_carriers.carriers.size()==1,"forced loot carrier retained")

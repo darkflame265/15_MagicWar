@@ -89,6 +89,20 @@ func start(rank: int, caster: Vector2, target: Vector2, portals: PackedVector2Ar
 	for hits in _hit_walls:
 		hits.clear()
 
+# Presentation-only samples emitted by the native combat owner.
+func present_native(length: float, pulses: int, target_contact: bool, clock: float) -> void:
+	_lengths[0] = length
+	if _rank == FINAL:
+		_final_target_contacts[0] = int(target_contact)
+	if pulses != _ticks[0]:
+		_ticks[0] = pulses
+		_last_pulse_at[0] = clock
+		if target_contact:
+			_last_impact_at[0] = clock
+
+func hide_native_portal() -> void:
+	_hidden_portals[0] = 1
+
 func start_relay(rank: int, origin: Vector2, target: Vector2, clock: float, damage: float, source_id: int) -> void:
 	start(rank, origin, target, PackedVector2Array([origin]), clock, origin.distance_to(target))
 	relay_source = source_id

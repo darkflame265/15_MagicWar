@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include "projectile_contact_kernel.hpp"
 #include <algorithm>
 #include <cmath>
@@ -30,19 +31,19 @@ struct Vec {
  Vec limit(float m)const{float l=length();return l>m?*this*(m/l):*this;}
 };
 enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, Sentry=5, Skeleton=6, Giant=7 };
-enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8 };
-enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13 };
+enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8, BeamSample=9 };
+enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13, ArcaneBeamCast=14 };
 struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f; };
-struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;bool guided=false;Vec view_min{},view_max{};};
-struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;};
-struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{}; };
+struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;bool guided=false;Vec view_min{},view_max{};int64_t cast_group=0;bool sigil=false;};
+struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;};
+struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{};bool sigil=false; };
 struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 struct Snapshot {
  uint64_t tick=0,hash=0;float clock=0;int allies=0,enemies=0;
  std::vector<Pose> units;std::vector<Bullet> bullets;std::vector<Event> events;
- std::array<uint64_t,9> event_counts{};uint64_t checks=0;
+ std::array<uint64_t,10> event_counts{};uint64_t checks=0;
  uint64_t detour_requests=0,detour_found=0,detour_us=0;
  bool centralized=false;
  uint64_t director_updates=0,director_cells=0,director_commands=0,director_us=0;
@@ -350,7 +351,7 @@ class Core {
  float clock=0;bool replenish=false;
  std::vector<Bullet> bullets;
  std::vector<Event> events;
- std::array<uint64_t,9> event_counts{};
+ std::array<uint64_t,10> event_counts{};
  std::array<std::vector<int>,2> teams;
  bool alive(int i)const{return i>=0&&size_t(i)<u.size()&&u.hp[i]>0&&u.active[i];}
  void event(EventKind kind,int64_t source,int i,float value,Vec point){
@@ -490,6 +491,7 @@ class Core {
   detour_us+=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count();
  }
  void move(int i,Vec goal,float speed,Vec push={},bool melee_approach=false){
+  if(campaign&&clock<arcane_slow_until[i])speed*=.85f;
   const Vec requested=goal;
   if(!detours.empty()&&clock<detours[i].expires_at){
    if((detours[i].point-u.position[i]).length_squared()>36.f)goal=detours[i].point;
@@ -927,6 +929,81 @@ class Core {
  }
  struct ShellEcho {Vec point;float due;int direct;};
  std::vector<ShellEcho> shell_echoes;
+ struct ArcaneRay {
+  int64_t serial,group;
+  Vec origin,axis;
+  float range,power,started,next;
+  int rank,pulse=0;
+  bool sigil=false,hidden=false;
+ };
+ std::vector<ArcaneRay> arcane_rays;
+ std::map<int64_t,std::array<std::vector<int>,5>> arcane_cast_hits;
+ std::vector<float> arcane_ready,arcane_slow_until;
+ int64_t arcane_ray_serial=0;
+
+ void start_arcane_ray(const Command& c){
+  const Vec caster=player_position;
+  const int target=c.guided?arcane_target(c.direction,c.view_min,c.view_max,caster,1000.f,false):-1;
+  Vec axis=((target>=0?u.position[target]:c.direction)-c.origin).normalized();
+  if(axis.length_squared()==0)axis={1,0};
+  const Vec offset=c.origin-caster;
+  const float projection=offset.dot(axis);
+  const float reach=std::max(0.f,-projection+std::sqrt(std::max(0.f,projection*projection+c.speed*c.speed-offset.length_squared())));
+  arcane_rays.push_back({++arcane_ray_serial,c.cast_group,c.origin,axis,reach,c.amount,clock,clock,int(c.id),0,c.sigil,offset.length_squared()<.00001f});
+  arcane_cast_hits.try_emplace(c.cast_group);
+ }
+ void step_arcane_rays(){
+  constexpr float widths[]={0,6,11,15,23};
+  constexpr int pulses[]={0,1,2,3,5};
+  size_t out=0;
+  for(auto ray:arcane_rays){
+   if(clock+.00001f<ray.next||clock<=ray.started){arcane_rays[out++]=ray;continue;}
+   const float extension=ray.pulse==0?std::clamp((clock-ray.started)/.05f,0.f,1.f):1.f;
+   const float width=widths[ray.rank],length=ray.range*extension;
+   const Vec travel=ray.axis*length;
+   const float wall=terrain_combat?terrain_contact(ray.origin,travel,width,nullptr,false):INF;
+   float stop=wall;int first=-1;bool shield=false;
+   nearby(ray.origin,ray.origin+travel,width+projectile_margin,[&](int k){
+    if(!alive(k)||u.team[k]!=1)return;
+    const float body=ProjectileContact::circle(ray.origin,travel,u.position[k],u.radius[k]+width);
+    const float guarded=u.role[k]==Shield?ProjectileContact::shield(ray.origin,ray.origin+travel,u.position[k],u.facing[k]):INF;
+    const float hit=std::min(body,guarded);
+    if(hit<=1.f&&(hit<stop||(hit==stop&&first>=0&&k<first))){
+     first=k;stop=hit;shield=guarded<INF;
+    }
+   });
+   bool contact_damage=false;
+   if(first>=0){
+    auto& hits=arcane_cast_hits[ray.group][ray.pulse];
+    if(std::find(hits.begin(),hits.end(),first)==hits.end()){
+     hits.push_back(first);
+     if(clock+.00001f>=arcane_ready[first]){
+      arcane_ready[first]=clock+.08f;
+      const float before=u.hp[first];
+      damage(first,ray.power,ray.axis,0);
+      contact_damage=u.hp[first]<before;
+      if(ray.sigil&&contact_damage&&alive(first))arcane_slow_until[first]=clock+.35f;
+     }
+    }
+   }
+   const bool opening_miss=ray.pulse==0&&first<0&&wall==INF&&extension<1.f-.00001f;
+   const int completed=opening_miss?0:ray.pulse+1;
+   ++event_counts[BeamSample];
+   events.push_back({tick_,BeamSample,ray.serial,first>=0&&!shield?1:0,float(ray.rank*10+completed),
+    ray.origin,ray.axis,length*std::min(1.f,stop),ray.hidden});
+   if(!opening_miss){
+    ray.next=ray.pulse==0?clock+.08f:ray.next+.08f;
+    ++ray.pulse;
+   }
+   if(ray.pulse<pulses[ray.rank])arcane_rays[out++]=ray;
+  }
+  arcane_rays.resize(out);
+  for(auto it=arcane_cast_hits.begin();it!=arcane_cast_hits.end();){
+   if(std::none_of(arcane_rays.begin(),arcane_rays.end(),[&](const ArcaneRay& ray){return ray.group==it->first;}))it=arcane_cast_hits.erase(it);
+   else ++it;
+  }
+ }
+
 
  int arcane_target(Vec point,Vec view_min,Vec view_max,Vec origin,float reach,bool from_player){
   int best=-1;float best_edge=INF,best_center=INF;
@@ -1027,7 +1104,16 @@ class Core {
    }
    if(screen.second>=0&&screen.first<=std::min(best,player_hit)){absorb_ward(screen.second,b.damage);shell_impact(b,b.position+travel*screen.first,-1);continue;}
    if(player_hit<=1.f&&player_hit<best){hurt_player(b.damage,b.source,player_position);continue;}
-   if(hit>=0){if(!ward){damage(hit,b.damage,b.velocity.normalized(),b.source);if(campaign&&b.role==8)stun_unit(hit,1.4f);}shell_impact(b,b.position+travel*best,hit);continue;}
+   if(hit>=0){
+    if(!ward){
+     const float before=u.hp[hit];
+     damage(hit,b.damage,b.velocity.normalized(),b.source);
+     if(campaign&&b.role==8)stun_unit(hit,1.4f);
+     if(b.sigil&&u.hp[hit]<before&&alive(hit))arcane_slow_until[hit]=clock+.35f;
+    }
+    shell_impact(b,b.position+travel*best,hit);
+    continue;
+   }
    b.position=b.position+travel;b.life-=DT;
    if(b.life>0&&b.position.x>=low.x-120&&b.position.x<=high.x+120&&b.position.y>=low.y-120&&b.position.y<=high.y+120)bullets[out++]=b;
   }bullets.resize(out);
@@ -1056,7 +1142,7 @@ public:
  bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill,bool director=false,bool campaign_mode=false){
   terrain.clear();
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
-  player_raise_queue.clear();player_raise_next=0;shell_echoes.clear();
+  player_raise_queue.clear();player_raise_next=0;shell_echoes.clear();arcane_rays.clear();arcane_cast_hits.clear();arcane_ray_serial=0;
   player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_immune_until=-INF;player_protected=false;
   campaign=campaign_mode;projectile_margin=90.f;projectile_candidates=0;shield_radius=shield_mana=0;traces.clear();
   detours.clear();detour_requests=detour_found=detour_us=0;
@@ -1068,7 +1154,7 @@ public:
    projectile_margin=std::max(projectile_margin,v.radius+ProjectileContact::bullet_radius+4.f);
    next.add(v);
   }
-  u=std::move(next);low=lo;high=hi;replenish=refill;tick_=0;clock=0;checks=0;bullets.clear();events.clear();event_counts={};teams={};
+  u=std::move(next);arcane_ready.assign(u.size(),-INF);arcane_slow_until.assign(u.size(),-INF);low=lo;high=hi;replenish=refill;tick_=0;clock=0;checks=0;bullets.clear();events.clear();event_counts={};teams={};
   for(int i=0;i<int(u.size());++i)teams[u.team[i]].push_back(i);
   sentries.clear();sentry_actions.clear();chosen_sentry=-1;
   if(campaign){
@@ -1118,7 +1204,7 @@ public:
     continue;
    }
    if(c.kind==PlayerShield&&campaign){shield_radius=c.direction.x;shield_mana=c.amount;continue;}
-   if(c.kind==PlayerWeapon&&campaign)continue; // Resolve after the spatial grid is rebuilt.
+   if((c.kind==PlayerWeapon||c.kind==ArcaneBeamCast)&&campaign)continue; // Resolve after the spatial grid is rebuilt.
    if(c.kind==PlayerShot){
     const Vec direction=c.direction.normalized();
     if(direction.length_squared()>0.f)
@@ -1158,6 +1244,7 @@ public:
    traces.erase(std::remove_if(traces.begin(),traces.end(),[&](const WeaponTrace&t){return clock>=t.until;}),traces.end());
    for(const auto& c:commands){
     if(c.kind==PlayerWeapon)player_weapon(c);
+    if(c.kind==ArcaneBeamCast)start_arcane_ray(c);
     if(c.kind==LightningField)nearby(c.origin,c.origin,145.f+projectile_margin,[&](int i){
      if(alive(i)&&u.team[i]==1&&(u.position[i]-c.origin).length_squared()<=145.f*145.f)stun_unit(i,1.f);
     });
@@ -1175,6 +1262,7 @@ public:
    for(int i=0;i<int(u.size());++i)execute_order(i);
   }else for(int i=0;i<int(u.size());++i)step_unit(i);
   if(campaign){rebuild_crowd();rebuild_ward_grid();}
+  if(!arcane_rays.empty())step_arcane_rays();
   step_bullets();
  }
  void snapshot_into(Snapshot&s)const{
@@ -1226,11 +1314,13 @@ public:
    if(u.role[i]==Knight){const auto& a=knights[i];mix(a.mode);mf(a.thrust_ready);mf(a.until);mf(a.dash_ready);mf(a.dash_left);mf(a.iron_until);mix(a.iron_used);mv(a.axis);mv(a.origin);mix(a.player_hit);for(int k:a.hits)mix(k);}
    if(u.role[i]==Cleric){const auto& a=support_actions[i];mf(a.approach_until);mf(a.reconnect);mf(a.failed_until);mix(a.failed);mix(a.treated);mix(a.following);}
   }
-  if(campaign){mix(player_raise_next);for(int i:player_raise_queue)mix(i);mix(pursuit_enabled);mix(pursuit_last_total);mix(volley_cycles);mix(volley_shots);mix(pursuit_shots);mix(rear_retreats);for(const auto&g:volley_groups){mf(g.launch);mf(g.next);}mix(melee_plans);mix(melee_reuses);mix(melee_intercepts);mix(melee_lunges);for(const auto&g:guard_groups){mix(g.squad);mix(g.count);mv(g.center);mv(g.front);mv(g.goal);}mix(ward_blocks);mix(ward_breaks);for(int k=0;k<int(ward_walls.size());++k){
+  if(campaign){for(size_t i=0;i<arcane_ready.size();++i){mf(arcane_ready[i]);mf(arcane_slow_until[i]);}
+   for(const auto& ray:arcane_rays){mix(ray.serial);mix(ray.group);mv(ray.origin);mv(ray.axis);mf(ray.range);mf(ray.next);mix(ray.pulse);}
+   mix(player_raise_next);for(int i:player_raise_queue)mix(i);mix(pursuit_enabled);mix(pursuit_last_total);mix(volley_cycles);mix(volley_shots);mix(pursuit_shots);mix(rear_retreats);for(const auto&g:volley_groups){mf(g.launch);mf(g.next);}mix(melee_plans);mix(melee_reuses);mix(melee_intercepts);mix(melee_lunges);for(const auto&g:guard_groups){mix(g.squad);mix(g.count);mv(g.center);mv(g.front);mv(g.goal);}mix(ward_blocks);mix(ward_breaks);for(int k=0;k<int(ward_walls.size());++k){
    const auto& w=ward_walls[k];if(w.pending||w.hp>0){mix(k);mix(w.caster);mv(w.outward);mf(w.hp);mf(w.deploy);mf(w.expires);mix(w.pending);}
   }}
   for(int i:sentries){const auto& a=sentry_actions[i];mix(a.state);mix(a.guard_squad);mv(a.offset);mv(a.post);mv(a.end);mf(a.until);mf(a.ready);mf(a.fire);mix(a.hit);}
-  for(const auto&b:bullets){mix(b.source);mix(b.team);mix(b.role);mv(b.previous);mv(b.position);mv(b.velocity);mf(b.damage);mf(b.life);if(campaign){mix(b.serial);mix(b.shell_rank);mix(b.target);mix(b.retarget);mv(b.view_min);mv(b.view_max);}}
+  for(const auto&b:bullets){mix(b.source);mix(b.team);mix(b.role);mv(b.previous);mv(b.position);mv(b.velocity);mf(b.damage);mf(b.life);if(campaign){mix(b.serial);mix(b.shell_rank);mix(b.target);mix(b.retarget);mix(b.sigil);mv(b.view_min);mv(b.view_max);}}
   for(const auto& echo:shell_echoes){mv(echo.point);mf(echo.due);mix(echo.direct);}
   for(const auto&e:events){mix(e.tick);mix(e.kind);mix(e.source);mix(e.target);mf(e.value);mv(e.point);}
   for(auto n:event_counts)mix(n);s.hash=hash;
@@ -1766,7 +1856,7 @@ inline void Core::player_weapon(const Command& c){
   if(target>=0&&c.id==5)life=std::min((u.position[target]-c.origin).length(),(high-low).length())/c.speed+.55f;
   Bullet b{c.origin,c.origin,axis*c.speed,c.amount,life,0,Archer,0};
   b.shell_rank=c.id==6?int(c.width):0;
-  b.target=target;b.retarget=target>=0;b.view_min=c.view_min;b.view_max=c.view_max;
+  b.target=target;b.retarget=target>=0;b.view_min=c.view_min;b.view_max=c.view_max;b.sigil=c.sigil;
   bullets.push_back(b);return;
  }
  if(axis.length_squared()==0)return;

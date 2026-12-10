@@ -3247,6 +3247,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 			counter_feedback.personal_shield()
 		if barriers.mana[0]<=0.0:
 			player_shield.deplete(bodies[0])
+	weapons.beam.expire_native(barriers.clock)
 	var events: Array=_engine6.take_events()
 	for event: Array in events:
 		var kind: int=event[0]
@@ -3274,6 +3275,9 @@ func _advance_engine6_campaign(delta: float) -> void:
 				unit.active=false
 				if source==0:
 					spells.resurrection_fx.add_global_landings(PackedVector2Array([point]),barriers.clock)
+		elif kind==9:
+			var pulse := int(event[3])
+			weapons.beam.present_native(source,int(pulse/10.0),pulse%10,point,event[5],event[6],id>0,event[7],barriers.clock)
 		elif kind==8:
 			var style := int(event[3])
 			weapons.shell.flash(point,absi(style),barriers.clock,style<0)
@@ -3771,6 +3775,14 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 		var resolved := _safe_arcane_origin(portals[i])
 		portals[i] = resolved if resolved.is_finite() else bodies[0]
 	if is_instance_valid(_engine6):
+		if weapons.volley.projectile_type() == ArcaneVolley.Projectile.BEAM:
+			var beam_rank := weapons.volley.beam_rank
+			var power: float = ArcaneBeam.DAMAGE_PER_TICK[beam_rank] + player_support.attack_bonus(barriers.clock)
+			if _engine6.host.campaign_arcane_beam(beam_rank,portals,target,power,BattleWeapons.volley_map_reach(battle.field),
+					weapons.volley.auto_tracking,_view_bounds(),weapons.volley.slow_sigil):
+				weapons.growth.record_shot(BattleWeapons.Weapon.VOLLEY)
+				player_pose.cast(target-bodies[0],barriers.clock)
+			return
 		var rank := weapons.volley.shell_rank
 		var guided := weapons.volley.auto_tracking and weapons.volley.beam_rank == 0
 		var speed := ArcaneShell.SPEED if rank > 0 else weapons.volley_speed()
@@ -3781,7 +3793,7 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 		var accepted := false
 		for origin in portals:
 			var direction := ArcaneVolley.axis(origin,target)
-			if _engine6.host.campaign_arcane_projectile(rank,origin,target,damage,speed,lifetime,guided,visible):
+			if _engine6.host.campaign_arcane_projectile(rank,origin,target,damage,speed,lifetime,guided,visible,weapons.volley.slow_sigil):
 				accepted = true
 				if not origin.is_equal_approx(bodies[0]):
 					arcane_fx.fire(origin,direction,barriers.clock)
