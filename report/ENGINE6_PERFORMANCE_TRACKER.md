@@ -101,3 +101,8 @@ See ENGINE6_DBD_CAMPAIGN_INPUT.md. Shared R, Alt+Tab and F9 modifier handling; r
 ## DBD A persistence and shared input checkpoint
 
 See ENGINE6_DBD_A_PERSISTENCE_PARITY.md and engine6_evidence/engine6_dbd_a_persistence.json. Per-process Windows test data isolation; atomic config replacement; restored existing native defeat G-key arsenal and starting weapon persistence. Eight serial light suites passed (300 individual assertions plus exit suite); three live config files unchanged in content and timestamp. Legacy/active/disabled dependency inventory recorded; no legacy deletion. No GUI, native build, profiling, or large-scale stress. Manual full route, presentation/audio/focus, matched latency and 5000-scale validation remain deferred.
+
+
+## DBD A handoff and terminal checkpoint
+
+See ENGINE6_DBD_A_HANDOFF_TERMINAL.md and engine6_evidence/engine6_dbd_a_handoff_terminal.json. Native defeat cancels held effects, duel E guarded, forward forest objects released after survivor transfer. Handoff/retry and one-time boss soul award verified, 31 new checks; 10 serial light suites (352 individual assertions plus exit suite), live configs unchanged. No GUI, benchmark, memory-size sampling, native build or large stress. A planned work finished at this scope; remaining B manual/visual/audio/focus/latency/5000/legacy cleanup deferred.

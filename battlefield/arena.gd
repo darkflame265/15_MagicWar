@@ -1446,7 +1446,7 @@ func _resurrection_available() -> bool:
 
 func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
 	if _engine6_duel_map() and is_instance_valid(_engine6):
-		if pressed:
+		if pressed and _can_use_abilities():
 			_engine6_duel_raise_requested=true
 		return
 	if _village_active and not village is LordGate and not village is LORD_DUEL:
@@ -1803,7 +1803,7 @@ func _restart_from_keyboard() -> void:
 		_restart_lord_duel()
 	elif _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
 		_start_development_map(_development_location)
-	elif forest != null:
+	elif forest_start or _village_active:
 		_reset_forest()
 	else:
 		_reset(stress,battle!=null,encounter!=null,tactics!=null,BattleStage.Stage.MAP_A,battle!=null and not stress)
@@ -1969,6 +1969,11 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 		village.area.begin_combat(bodies[0])
 	if previous != null:
 		previous.area.bullets.queue_free()
+	# Ordinary route is forward-only. The roster and shared soul economy
+	# already belong to the destination; no dormant forest scene is needed.
+	if forest != null and source == forest.area:
+		source.bullets.queue_free()
+		forest = null
 
 func _move_village_army(source: BattleStage, target: BattleStage, entry: Vector2) -> void:
 	var roster := source.battle.send_survivors(entry)
@@ -3346,6 +3351,10 @@ func _advance_engine6_campaign(delta: float) -> void:
 		_combat_profile.completed_ticks+=1
 	_combat_profile.record("physics_total",started)
 	if player_hp<=0.0:
+		# Match the ordinary combat terminal path. Keep the frozen native
+		# snapshot for the defeat screen, but cancel player-held effects.
+		_cancel_focus()
+		weapons.volley.cancel_pending()
 		_finish_live_profile("defeat")
 		_reward_battle()
 		return

@@ -14,6 +14,8 @@ SUITES = (
     ("game_settings_test", (), r"SETTINGS FAILURES: 0"),
     ("engine6_campaign_input_profile_test", (), r"CAMPAIGN_INPUT_PROFILE checks=(\d+) failures=0"),
     ("engine6_default_route_test", (), r"ENGINE6_DEFAULT_ROUTE checks=(\d+) failures=0"),
+    ("engine6_handoff_terminal_test", (), r"HANDOFF_TERMINAL checks=(\d+) failures=0"),
+    ("engine6_special_encounters_test", ("--engine5-playtest",), r"ENGINE6_SPECIAL_ENCOUNTERS checks=(\d+) failures=0"),
     ("unit_inspection_test", (), r"UNIT_INSPECTION checks=(\d+) failures=0"),
     ("player_dash_direction_test", (), r"PLAYER_DASH_DIRECTION checks=(\d+) failures=0"),
     ("stage_exit_zone_test", (), r"PASS stage exit dwell and route selection"),

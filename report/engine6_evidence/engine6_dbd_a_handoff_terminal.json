@@ -1,0 +1,116 @@
+{
+  "passed": true,
+  "live_profile_hashes_unchanged": true,
+  "live_profile_metadata_unchanged": true,
+  "separate_test_dirs": true,
+  "suites": [
+    {
+      "suite": "engine6_persistence_arsenal_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 25,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_222834_478716/engine6_persistence_arsenal_test.log",
+      "user_data": "performance_reports/test_user_data/godot_trqz4hu3/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "game_settings_test",
+      "passed": true,
+      "exit": 0,
+      "checks": null,
+      "pass_lines": 25,
+      "log": "performance_reports/light_checks/20261210_222834_478716/game_settings_test.log",
+      "user_data": "performance_reports/test_user_data/godot_zoh5ia1d/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "engine6_campaign_input_profile_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 25,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_222834_478716/engine6_campaign_input_profile_test.log",
+      "user_data": "performance_reports/test_user_data/godot_tey26bgh/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "engine6_default_route_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 96,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_222834_478716/engine6_default_route_test.log",
+      "user_data": "performance_reports/test_user_data/godot_zw6mqglr/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "engine6_handoff_terminal_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 31,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_222834_478716/engine6_handoff_terminal_test.log",
+      "user_data": "performance_reports/test_user_data/godot_jscozcwq/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "engine6_special_encounters_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 21,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_222834_478716/engine6_special_encounters_test.log",
+      "user_data": "performance_reports/test_user_data/godot_w0dw8bua/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "unit_inspection_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 34,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_222834_478716/unit_inspection_test.log",
+      "user_data": "performance_reports/test_user_data/godot_heb5ge22/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "player_dash_direction_test",
+      "passed": true,
+      "exit": 0,
+      "checks": 67,
+      "pass_lines": 0,
+      "log": "performance_reports/light_checks/20261210_222834_478716/player_dash_direction_test.log",
+      "user_data": "performance_reports/test_user_data/godot_ddwigaje/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "stage_exit_zone_test",
+      "passed": true,
+      "exit": 0,
+      "checks": null,
+      "pass_lines": 1,
+      "log": "performance_reports/light_checks/20261210_222834_478716/stage_exit_zone_test.log",
+      "user_data": "performance_reports/test_user_data/godot_msvedmkd/Godot/app_userdata/15_MagicWar"
+    },
+    {
+      "suite": "development_map_menu_test",
+      "passed": true,
+      "exit": 0,
+      "checks": null,
+      "pass_lines": 28,
+      "log": "performance_reports/light_checks/20261210_222834_478716/development_map_menu_test.log",
+      "user_data": "performance_reports/test_user_data/godot_12tmx3t0/Godot/app_userdata/15_MagicWar"
+    }
+  ],
+  "reference": "53a47d3",
+  "baseline_handoff_checks": 26,
+  "baseline_handoff_failures": 2,
+  "final_handoff_checks": 31,
+  "counted_assertions": 352,
+  "standalone_exit_suite": "pass",
+  "mode": "DBD light only",
+  "native_build": false,
+  "gui": false,
+  "performance_measurement": false,
+  "large_scale_stress": false,
+  "deferred": [
+    "manual whole campaign",
+    "actual visual audio focus verification",
+    "matched active frame latency and 5000 scale",
+    "exhaustive memory measurement",
+    "legacy deletion"
+  ]
+}
