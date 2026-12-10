@@ -3242,7 +3242,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		set_physics_process(false)
 		return
 	var ai_started:=_combat_profile.stamp()
-	if not _engine6.advance(bodies[0],_player_projectile_radius(),dash.protected_time>0.0 or (_campaign_profile and _campaign_durable_roster)):
+	if not _engine6.advance(bodies[0],_player_projectile_radius(),_campaign_profile and _campaign_durable_roster,dash.protected_time):
 		push_error("Engine 6 failed to advance; refusing to run a second combat engine.")
 		set_physics_process(false)
 		if _campaign_profile:
@@ -3319,7 +3319,9 @@ func _advance_engine6_campaign(delta: float) -> void:
 			var style := int(event[3])
 			weapons.shell.present_native_flash(point,absi(style),barriers.clock,style<0)
 		elif kind==1 and id==0:
-			_show_player_hit(player_target.get_instance_id(),point,BODY_RADIUS,event[3])
+			# Native already owns HP and invulnerability. This timer is presentation only.
+			_player_hit_immune_until=barriers.clock+PLAYER_HIT_INVULNERABILITY
+			damage_numbers.record(player_target.get_instance_id(),DamageNumbers.anchor_for(bodies[0],DamageNumbers.Kind.PLAYER,Rect2(-PlayerPose.PIVOT*(PlayerPose.DISPLAY_SIZE/PlayerPose.CELL),Vector2.ONE*PlayerPose.DISPLAY_SIZE)),event[3],effect_time,true)
 			counter_feedback.hurt()
 		elif kind==1 and source==0 and id>0:
 			var unit: BattalionBattle.Soldier=_engine6.record_for(id)

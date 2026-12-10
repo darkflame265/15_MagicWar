@@ -405,6 +405,81 @@ func test_native_skills() -> void:
 	check(h.campaign_unit(2)[1].distance_to(before)<1.0,"lightning stun holds")
 	h.shutdown()
 
+func test_native_dash_projectile_parity() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,800)
+	var ids := PackedInt64Array([1,2])
+	var points := PackedVector2Array([Vector2(600,300),Vector2(300,300)])
+	var faces := PackedVector2Array([Vector2.LEFT,Vector2.RIGHT])
+	var meta := PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1,0,ROLE.SHIELD,1,0,0,100,17,100,1,1])
+	var dt := 1.0/60.0
+	for mode in range(6):
+		check(h.setup(ids,points,faces,meta,field,false,false,true,true),"dash projectile fixture "+str(mode))
+		h.campaign_player_init(Vector2(100,100),30,14)
+		tick_host(h,21)
+		check(h.frame_info().bullets==1,"hostile bolt in flight before dash")
+		var shot := Vector2.INF
+		for event in h.campaign_events():
+			if event[0]==5:
+				shot=event[4]
+		check(shot.is_finite(),"shot origin available")
+		# Compare this same straight segment against the original BulletSimulation.
+		var axis := Vector2.LEFT
+		var origin := shot+axis*710.0*dt
+		var center := origin-axis*16.0 if mode==5 else origin+axis*4.0
+		var protected_time := dt if mode in [0,3] else (dt*0.5 if mode in [1,5] else 0.0)
+		var durable := mode==4
+		var shield := mode==3
+		h.campaign_player_init(center,30,14)
+		h.campaign_player_body(center,14,durable,protected_time)
+		if shield:
+			h.campaign_player_shield(96,20)
+		tick_host(h,1)
+		var old := BulletSimulation.new()
+		old.spawn(origin,axis*710.0,1,1,1.0,0)
+		var body := PackedVector2Array([center])
+		# Legacy uses mixed-team units and body radius; body zero is the player.
+		var units := PackedVector4Array([Vector4(0,0,0,0)])
+		var shield_data := PackedVector4Array([Vector4(center.x,center.y,center.x,center.y),Vector4(96,20,0,0)]) if shield else PackedVector4Array()
+		old.advance(dt,body,PackedVector4Array(),PackedVector4Array(),3.5,field,units,true,PackedFloat32Array([14]),shield_data,{}, {},PackedInt64Array([0]),PackedInt32Array([0]),protected_time)
+		check(h.frame_info().bullets==old.get_count(),"dash collision matches original projectile lifetime "+str(mode))
+		var expected_hp := 29.0 if mode==2 else 30.0
+		check(h.frame_info().player_hp==expected_hp,"dash or durable HP protection preserves current behavior "+str(mode))
+		if shield:
+			check(h.frame_info().shield_mana==19.0,"active shield still absorbs during full dash")
+		if mode==0:
+			h.campaign_player_body(Vector2(100,100),14,false)
+			tick_host(h,35)
+			check(h.campaign_unit(2)[4]<100,"passed projectile still hits allied unit behind player")
+		if mode==5:
+			check(h.frame_info().bullets==1,"contact ends before protected tail, so projectile survives")
+		if mode==1:
+			check(h.frame_info().bullets==0,"final partial dash consumes tail contact but ignores HP damage")
+		h.shutdown()
+
+func test_native_blink_mobile_and_sentry() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1000,700)
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(200,300)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1]),field,false,false,true,true),"blink individual ranged fixture")
+	h.campaign_player_init(Vector2(500,300),30,14)
+	tick_host(h,12)
+	var fire_at: float=h.campaign_ranged_state(1)[3]
+	check(is_finite(fire_at),"ranged shot preparing before blink")
+	h.campaign_blink(Vector2(500,450))
+	tick_host(h,1)
+	var state: Array=h.campaign_ranged_state(1)
+	check(state[3]==fire_at and state[4].is_equal_approx(Vector2(500,450)),"blink retains valid mobile windup and recomputes aim without teleport velocity")
+	tick_host(h,65)
+	check(h.statistics().event_counts[5]==1 and h.frame_info().player_hp==29.0,"retargeted mobile shot releases at original deadline")
+	h.shutdown()
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(250,300)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.SENTRY,0,0,0,19,14,19,1,1,-1,0,0]),field,false,false,true,true),"blink sentry fixture")
+	h.campaign_player_init(Vector2(350,300),20,14)
+	tick_host(h,15)
+	h.campaign_blink(Vector2(700,600))
+	tick_host(h,45)
+	check(h.campaign_unit(1)[1].distance_to(Vector2(250,300))<20 and h.frame_info().player_hp==20,"blink cancels sentry aim and returns to post")
+	h.shutdown()
+
 func test_native_shield_interior() -> void:
 	var h := IndependentBattleHost.new()
 	var field := Rect2(0,0,1200,800)
@@ -747,13 +822,16 @@ func test_native_melee_actions() -> void:
 	h.campaign_player_body(Vector2(323.05,300),14,false)
 	tick_host(h,1)
 	check(h.campaign_melee_state(1)[3] and h.frame_info().melee_lunges==1,"moving target starts valid lunge")
-	for i in range(1,14):
+	for i in range(1,8):
 		h.campaign_player_body(Vector2(323.05+i*0.92,300),14,false)
 		tick_host(h,1)
 	check(h.campaign_unit(1)[1].x>300,"lunge advances in windup")
 	h.campaign_blink(Vector2(800,600))
 	tick_host(h,1)
-	check(not h.campaign_melee_state(1)[3] and h.campaign_melee_state(1)[5]==-INF and h.frame_info().player_hp==100,"blink cancels committed player swing")
+	var retained: Array=h.campaign_melee_state(1)
+	check(is_finite(retained[5]) and h.frame_info().player_hp==100,"blink does not cancel a committed melee windup")
+	tick_host(h,15)
+	check(h.frame_info().player_hp==100,"committed melee misses distant blink destination")
 	h.shutdown()
 
 func test_native_melee_lock_and_cover() -> void:
@@ -1014,6 +1092,8 @@ func run() -> void:
 	test_native_arcane_relay(false,1)
 	test_native_arcane_sigil()
 	test_native_skills()
+	test_native_dash_projectile_parity()
+	test_native_blink_mobile_and_sentry()
 	test_native_raise_queue_completion()
 	test_native_shield_interior()
 	test_native_raise_failed_and_edge()

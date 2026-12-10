@@ -87,6 +87,7 @@ class Core {
  Vec player_position{},player_previous{};
  float player_hp=-1.f,player_radius=0.f,player_immune_until=-INF;
  bool campaign=false,player_protected=false;
+ float player_dash_time=0.f;
  float shield_radius=0,shield_mana=0;
  std::vector<WeaponTrace> traces;
  void player_weapon(const Command& c);
@@ -396,7 +397,7 @@ class Core {
  }
  void hurt_player(float amount,int64_t source,Vec point){
   if(player_hp<=0.f||amount<=0.f)return;
-  if(campaign&&(player_protected||clock<player_immune_until))return;
+  if(campaign&&(player_protected||player_dash_time>0.f||clock<player_immune_until))return;
   float lost=std::min(player_hp,std::round(amount));
   if(lost<=0.f)return;
   player_hp-=lost;
@@ -1180,8 +1181,18 @@ class Core {
    }else for(int j:teams[1-b.team])candidate(j);
    float player_hit=INF,shield_hit=INF;
    auto screen=campaign?first_ward(b.team,b.position,travel,ProjectileContact::bullet_radius):std::pair<float,int>{INF,-1};
-   if(b.team==1&&player_hp>0.f)
-    player_hit=ProjectileContact::circle(b.position,travel,player_position,player_radius+ProjectileContact::bullet_radius);
+   if(b.team==1&&player_hp>0.f){
+    const float radius=player_radius+ProjectileContact::bullet_radius;
+    // Match BulletSimulation: only the player body is intangible, and
+    // the unprotected tail of the final dash tick can still collide.
+    if(campaign&&player_dash_time>0.f){
+     if(player_dash_time<duration){
+      const float fraction=player_dash_time/duration;
+      const float tail=ProjectileContact::circle(b.position+travel*fraction,travel*(1.f-fraction),player_position,radius);
+      if(tail<=1.f)player_hit=fraction+tail*(1.f-fraction);
+     }
+    }else player_hit=ProjectileContact::circle(b.position,travel,player_position,radius);
+   }
    if(campaign&&b.team==1&&player_hp>0&&shield_mana>0&&shield_radius>0)
     shield_hit=ProjectileContact::circle(b.position,travel-(player_position-player_previous)*(duration/DT),player_previous,shield_radius+ProjectileContact::bullet_radius);
    float wall=INF;
@@ -1206,7 +1217,7 @@ class Core {
     if(wall<=1.f&&wall<=std::min({best,player_hit,screen.first})){++terrain_projectile_blocks;continue;}
    }
    if(screen.second>=0&&screen.first<=std::min(best,player_hit)){absorb_ward(screen.second,b.damage);shell_impact(b,b.position+travel*screen.first,-1);continue;}
-   if(player_hit<=1.f&&player_hit<best){hurt_player(b.damage,b.source,player_position);continue;}
+   if(player_hit<=1.f&&(player_hit<best||(campaign&&player_hit==best))){hurt_player(b.damage,b.source,player_position);continue;}
    auto relay_trail=[&](Vec tip){
     if(b.relay_source>=0&&b.shell_rank==0&&(tip-b.previous).length_squared()>.01f){
      ++event_counts[RelayTrail];events.push_back({tick_,RelayTrail,0,0,0,b.previous,tip});
@@ -1267,7 +1278,7 @@ public:
   terrain.clear();
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
   player_raise_queue.clear();player_raise_next=0;player_raise_reserved.clear();player_raise_success=0;shell_echoes.clear();arcane_rays.clear();arcane_cast_hits.clear();arcane_ray_serial=0;relay_requests.clear();relay_random=0x8ae27f431c5d9bULL;
-  player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_view_valid=false;player_view_min=player_view_max={};player_immune_until=-INF;player_protected=false;
+  player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_view_valid=false;player_view_min=player_view_max={};player_immune_until=-INF;player_protected=false;player_dash_time=0.f;
   campaign=campaign_mode;projectile_margin=90.f;projectile_candidates=0;shield_radius=shield_mana=0;traces.clear();
   detours.clear();detour_requests=detour_found=detour_us=0;
   if(units.empty()||!std::isfinite(lo.x)||!std::isfinite(lo.y)||!std::isfinite(hi.x)||!std::isfinite(hi.y)||hi.x-lo.x<=48||hi.y-lo.y<=48)return false;
@@ -1300,7 +1311,7 @@ public:
   return true;
  }
  void step(const std::vector<Command>&commands={}){
-  ++tick_;clock=float(tick_)/60.f;events.clear();player_previous=player_position;
+  ++tick_;clock=float(tick_)/60.f;events.clear();player_previous=player_position;player_dash_time=0.f;
   for(const auto&c:commands){
    if(c.kind==PlayerView&&campaign){player_view_min=c.view_min;player_view_max=c.view_max;player_view_valid=true;continue;}
    if(c.kind==PursuitEnabled&&campaign){pursuit_enabled=c.amount>0;pursuit_last_total=-1;continue;}
@@ -1308,11 +1319,9 @@ public:
    if(c.kind==PlayerBlink&&campaign){
     player_position=player_previous=c.origin;
     for(int i:sentries)if(sentry_actions[i].state==Pursue||sentry_actions[i].state==Aim)sentry_return(i);
-    for(int i:teams[1])if(!alive(u.target[i])){
-     u.fire[i]=-INF;
-     if(u.role[i]==Knight&&knights[i].mode==2){knights[i].mode=0;u.swing[i]=-INF;}
-     if(melee_role(i)&&melee_actions[i].target==-2){release_melee_post(i);melee_actions[i]={};u.swing[i]=-INF;}
-    }
+    // Current individual mobile fire recomputes its ray every tick.
+    // Blink cancels sentry pursuit/aim, not unrelated committed melee,
+    // knight thrust or individual ranged windups. Do not resurrect group aim.
     continue;
    }
    if(c.kind==PlayerRaise&&campaign){
@@ -1330,7 +1339,7 @@ public:
    if(c.kind==LightningField&&campaign)continue;
    if(c.kind==PlayerBody){
     player_position=c.origin;player_radius=c.amount;
-    if(campaign)player_protected=c.direction.x>0;
+    if(campaign){player_protected=c.direction.x>0;player_dash_time=std::clamp(c.direction.y,0.f,DT);}
     if(player_hp<0.f)player_hp=20.f;
     continue;
    }
@@ -1434,7 +1443,7 @@ public:
   if(centralized){mix(director_updates);mix(director_cells);mix(director_commands);}
   mix(tick_);mix(replenish);mv(low);mv(high);mix(checks);
   if(player_hp>=0.f){mf(player_hp);mf(player_radius);mv(player_position);}
-  if(campaign){mv(player_previous);mix(player_view_valid);if(player_view_valid){mv(player_view_min);mv(player_view_max);}mf(shield_mana);mf(shield_radius);for(const auto&t:traces){mv(t.start);mv(t.end);mf(t.until);mf(t.width);mix(t.type);}}
+  if(campaign){mv(player_previous);mf(player_dash_time);mix(player_protected);mf(player_immune_until);mix(player_view_valid);if(player_view_valid){mv(player_view_min);mv(player_view_max);}mf(shield_mana);mf(shield_radius);for(const auto&t:traces){mv(t.start);mv(t.end);mf(t.until);mf(t.width);mix(t.type);}}
   for(int i=0;i<int(u.size());++i){
    if(!detours.empty()){mv(detours[i].point);mf(detours[i].retry_at);mf(detours[i].expires_at);}
    if(tactical_motion){mv(firing_posts[i].point);mf(firing_posts[i].retry_at);mix(firing_posts[i].valid);}

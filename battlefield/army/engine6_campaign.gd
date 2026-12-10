@@ -103,8 +103,8 @@ func weapon(type: int,point: Vector2,axis: Vector2,damage: float,speed: float,li
 func configure_shield(radius: float,mana: float) -> bool:
 	return valid and host.campaign_player_shield(radius,mana)
 
-func advance(point: Vector2,radius: float,protected: bool) -> bool:
-	if not valid or not host.campaign_player_body(point,radius,protected) or not host.request_tick():
+func advance(point: Vector2,radius: float,protected: bool,dash_time: float=0.0) -> bool:
+	if not valid or not host.campaign_player_body(point,radius,protected,dash_time) or not host.request_tick():
 		return false
 	step_count+=1
 	host.campaign_sync()

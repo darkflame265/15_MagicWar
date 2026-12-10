@@ -46,7 +46,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
   ClassDB::bind_method(D_METHOD("campaign_unit_stats","id","max_hp","power","attack_rate","rank"),&IndependentBattleHost::campaign_unit_stats,DEFVAL(-1));
   ClassDB::bind_method(D_METHOD("campaign_player_init","point","hp","radius"),&IndependentBattleHost::campaign_player_init);
-  ClassDB::bind_method(D_METHOD("campaign_player_body","point","radius","protected"),&IndependentBattleHost::campaign_player_body);
+  ClassDB::bind_method(D_METHOD("campaign_player_body","point","radius","protected","dash_time"),&IndependentBattleHost::campaign_player_body,DEFVAL(0.0));
   ClassDB::bind_method(D_METHOD("campaign_set_view","view"),&IndependentBattleHost::campaign_set_view);
   ClassDB::bind_method(D_METHOD("campaign_arcane_lock","cursor","caster","view"),&IndependentBattleHost::campaign_arcane_lock);
   ClassDB::bind_method(D_METHOD("campaign_player_shot","point","direction","damage"),&IndependentBattleHost::campaign_player_shot);
@@ -269,9 +269,9 @@ public:
   if(!campaign||!p.is_finite()||!std::isfinite(hp)||hp<=0||!std::isfinite(radius)||radius<=0)return false;
   commands.push_back({IndependentBattle::PlayerInit,0,float(hp),{float(radius),0},pure(p)});return true;
  }
- bool campaign_player_body(V p,double radius,bool protect){
-  if(!campaign||!p.is_finite()||!std::isfinite(radius)||radius<=0||radius>256)return false;
-  commands.push_back({IndependentBattle::PlayerBody,0,float(radius),{protect?1.f:0.f,0},pure(p)});return true;
+ bool campaign_player_body(V p,double radius,bool protect,double dash_time=0.0){
+  if(!campaign||!p.is_finite()||!std::isfinite(radius)||radius<=0||radius>256||!std::isfinite(dash_time)||dash_time<0)return false;
+  commands.push_back({IndependentBattle::PlayerBody,0,float(radius),{protect?1.f:0.f,float(dash_time)},pure(p)});return true;
  }
  bool campaign_player_shot(V p,V direction,double damage){
   if(!campaign||!p.is_finite()||!direction.is_finite()||direction==V()||!std::isfinite(damage)||damage<=0)return false;
