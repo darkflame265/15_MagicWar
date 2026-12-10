@@ -615,6 +615,11 @@ func start_map(arena,loc: int,loot: int=1) -> void:
 	if is_instance_valid(arena._engine6):
 		var s: Dictionary=arena._engine6.statistics()
 		check(s.imports==1 and s.exports==0 and s.completed>0 and s.legacy_ai_ticks==0,"one import, no per-tick export")
+		var expected_edges := 0
+		for wall in arena.battle.cover.ruins:
+			expected_edges += wall.points.size() / 2
+		check(expected_edges > 0 and s.terrain_segments == expected_edges,
+			"native map imports each registered terrain segment once " + str(loc))
 		var frame: Dictionary=arena._engine6.host.frame_info()
 		check(not arena.battle.wards.enabled and not arena.battle.individual.group_fire_stagger,"current campaign disables troop wards and group preview")
 		check(frame.wards==0 and frame.ward_blocks==0 and frame.volley_cycles==0 and frame.volley_shots==0,"native actual map has no obsolete ward or volley activity")

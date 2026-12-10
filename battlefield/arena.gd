@@ -3207,6 +3207,8 @@ func _engine6_fire_weapon(aim: Vector2) -> void:
 		fire_at=barriers.clock+weapons.attack_interval()/maxf(0.1,ItemEffects.weapon_speed(_items))
 		weapons.growth.record_shot(slot)
 		player_pose.cast(aim,barriers.clock)
+		if slot!=BattleWeapons.Weapon.VOLLEY:
+			counter_feedback.weapon(weapons.selected)
 
 func _advance_engine6_campaign(delta: float) -> void:
 	var started:=_combat_profile.stamp()
@@ -3258,6 +3260,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		barriers.mana[0]=_engine6.shield_mana
 		if spent>0.0:
 			player_shield.record_impact(-player_velocity.normalized() if player_velocity!=Vector2.ZERO else Vector2.UP,CombatEffects.now())
+			counter_feedback.personal_shield()
 		if barriers.mana[0]<=0.0:
 			player_shield.deplete(bodies[0])
 	var events: Array=_engine6.take_events()

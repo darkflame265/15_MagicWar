@@ -14,6 +14,7 @@ var bullet_count:=0
 var player_hp:=0.0
 var shield_mana:=0.0
 var import_count:=0
+var terrain_segment_count:=0
 var export_count:=0
 var step_count:=0
 var event_count:=0
@@ -48,14 +49,12 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float) -> bo
 	if records.is_empty() or not host.setup(ids,points,facings,meta,battle.field,false,false,true,true):
 		return false
 	var edges:=PackedVector2Array()
-	for polygon in battle.cover.solid_footprints:
-		for i in polygon.size():
-			edges.append(polygon[i])
-			edges.append(polygon[(i+1)%polygon.size()])
+	# FormationCover already registers footprint edges as ruins.
 	for wall in battle.cover.ruins:
 		edges.append_array(wall.points)
 	if not host.configure_terrain(edges,true,true,true):
 		return false
+	terrain_segment_count=edges.size()/2
 	var textures: Array[RID]=[]
 	for atlas: Texture2D in ATLASES:
 		textures.append(atlas.get_rid())
@@ -178,6 +177,7 @@ func handoff(battle: BattalionBattle) -> bool:
 func statistics() -> Dictionary:
 	var result: Dictionary=host.statistics()
 	result["imports"]=import_count
+	result["terrain_segments"]=terrain_segment_count
 	result["exports"]=export_count
 	result["script_steps"]=step_count
 	result["script_events"]=event_count
