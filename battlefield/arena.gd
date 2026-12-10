@@ -413,7 +413,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_director_melee_selected = mode=="director_native_melee"
 	_engine6_selected = mode=="engine6"
 	_campaign_render_batch_selected = "--campaign-render-batch" in args
-	if location not in ["duel","courtyard"] or count not in [10,50,100,200,500,1000,2000] or (not native_stage and mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries","director_campaign","director_execution","director_resident","director_native_melee","engine6"]) or (mode=="engine6" and (location!="courtyard" or "--campaign-freeze-roster" in args)) or cap not in [0,120] or (native_stage and (location != "courtyard" or "--campaign-freeze-roster" in args)):
+	if location not in ["duel","courtyard"] or (count not in [10,50,100,200,500,1000,2000] and not (mode=="engine6" and count==5000)) or (not native_stage and mode not in ["baseline","optimized","hidden","render","ai","safe","batch","roster","roster_batch","gpu_instances","shared_roster","exact_queries","shared_queries","director_campaign","director_execution","director_resident","director_native_melee","engine6"]) or (mode=="engine6" and (location!="courtyard" or "--campaign-freeze-roster" in args)) or cap not in [0,120] or (native_stage and (location != "courtyard" or "--campaign-freeze-roster" in args)):
 		push_error("Invalid campaign profile arguments")
 		get_tree().quit(2)
 		return
@@ -1026,12 +1026,8 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_stop_engine6()
 	_engine6_failed=false
 	_engine6_last_stats.clear()
+	_invalidate_stage_render_cache()
 	_live_profile_requested=false
-	_campaign_snapshot_battle = null
-	_campaign_snapshot_units.clear()
-	_campaign_snapshot_aims.clear()
-	_campaign_snapshot_poses.clear()
-	_campaign_snapshot_tick = -1
 	if _profile_fixture:
 		_combat_profile.enabled = false
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
@@ -2148,11 +2144,20 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 	destination.deployment_ranks = PackedInt32Array([0,0,0,0,0]).duplicate()
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
+func _invalidate_stage_render_cache() -> void:
+	_hud_last_map=null
+	_campaign_snapshot_battle=null
+	_campaign_snapshot_units.clear()
+	_campaign_snapshot_aims.clear()
+	_campaign_snapshot_poses.clear()
+	_campaign_snapshot_tick=-1
+
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
 	_finish_live_profile("transition")
 	_stop_engine6()
 	_engine6_failed=false
 	_engine6_last_stats.clear()
+	_invalidate_stage_render_cache()
 	_portal_cache.clear()
 	_exit_zone.reset()
 	map.background_obstacles.reset_reveal()
@@ -2493,6 +2498,9 @@ func _queue_combat_hud(delta: float) -> void:
 
 var _hud_margin_size:=Vector2.ZERO
 
+var _perf_force_native_full_draw:=false
+var _perf_native_body_batch_override:=-1
+
 func _process(delta: float) -> void:
 	var profile_started := _combat_profile.stamp()
 	var active_stage := _entry_map()
@@ -2527,7 +2535,8 @@ func _process(delta: float) -> void:
 	_update_inspection(get_viewport().get_mouse_position(),Engine.get_physics_interpolation_fraction(),get_window().has_focus())
 	if is_instance_valid(_engine6):
 		var native_render_started:=_combat_profile.stamp()
-		_engine6.present(_render_fraction())
+		var batch_bodies: bool=_engine6.records.size()>=1000 if _perf_native_body_batch_override<0 else _perf_native_body_batch_override==1
+		_engine6.present(_render_fraction(),Rect2() if _perf_force_native_full_draw else _view_bounds(),batch_bodies)
 		_combat_profile.record("engine6_present",native_render_started)
 	if is_instance_valid(_engine5_fixture):
 		var core_render_started := _combat_profile.stamp()

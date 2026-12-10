@@ -85,10 +85,12 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 	if not host.campaign_landing_footprints(battle.cover.solid_footprints):
 		return false
 	var textures: Array[RID]=[]
+	var sizes:=PackedVector2Array()
 	for atlas: Texture2D in ATLASES:
 		textures.append(atlas.get_rid())
+		sizes.append(atlas.get_size())
 	textures.append(BulletField.projectile_atlas().get_rid())
-	if not host.configure_render(get_canvas_item(),textures):
+	if not host.configure_render(get_canvas_item(),textures) or not host.configure_body_batch(sizes):
 		return false
 	if not ring_assets.is_empty() and not host.configure_team_rings(ring_assets,ring_caps.x,ring_caps.y,battle.field):
 		return false
@@ -267,9 +269,9 @@ func take_events() -> Array:
 func record_for(id: int) -> BattalionBattle.Soldier:
 	return records[id-1] if id>0 and id<=records.size() else null
 
-func present(fraction: float) -> void:
+func present(fraction: float, view: Rect2=Rect2(),batch:=false) -> void:
 	if valid:
-		host.present(fraction,true)
+		host.present(fraction,true,view,batch)
 
 func handoff(battle: BattalionBattle) -> bool:
 	if not valid:

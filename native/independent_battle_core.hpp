@@ -38,7 +38,7 @@ struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origi
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};};
 struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{};bool sigil=false;float relay_power=0;int relay_source=-1;Vec relay_origin{}; };
 struct TroopSupportState {float shield=0,shield_until=0,power_until=0;};
-struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF,iron_until=-INF;bool iron_used=false;float rise_until=-INF;bool raise_reserved=false,healing_active=false;};
+struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF,iron_until=-INF;bool iron_used=false;float rise_until=-INF;bool raise_reserved=false,healing_active=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 struct Snapshot {
@@ -1635,7 +1635,37 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
      if(u.role[i]==Cleric&&!u.undead[i]&&std::isfinite(u.heal[i])&&clock>=u.heal[i])
       s.units.back().healing_active=support_actions[i].treated&&support_actions[i].reconnect==-INF;
      s.units.back().support=troop_support[i];s.units.back().stun_until=u.stun[i];s.units.back().slow_until=arcane_slow_until[i];
-    if(u.role[i]==Knight){s.units.back().iron_until=knights[i].iron_until;s.units.back().iron_used=knights[i].iron_used;}
+    if(u.role[i]==Knight){
+     const auto& a=knights[i];auto& p=s.units.back();p.iron_until=a.iron_until;p.iron_used=a.iron_used;
+     p.special_action=a.mode;p.special_axis=a.axis;p.special_origin=a.origin;
+     if(a.mode==1||a.mode==2){
+      p.special_origin=u.position[i];
+      const float duration=a.mode==1?.40f:.60f;
+      p.special_progress=std::clamp(1.f-(u.swing[i]-clock)/duration,0.f,1.f);
+      p.special_locked=clock>=u.swing[i]-(a.mode==1?.10f:.15f);
+      if(a.mode==2){
+       // Authored thrust preview follows the real locked attack direction.
+       // Bound by terrain and field; never used to resolve damage.
+       float reach=360.f;const Vec at=u.position[i],axis=a.axis;
+       if(axis.x>1e-5f)reach=std::min(reach,(high.x-24-at.x)/axis.x);
+       if(axis.x< -1e-5f)reach=std::min(reach,(low.x+24-at.x)/axis.x);
+       if(axis.y>1e-5f)reach=std::min(reach,(high.y-24-at.y)/axis.y);
+       if(axis.y< -1e-5f)reach=std::min(reach,(low.y+24-at.y)/axis.y);
+       Vec travel=axis*std::max(0.f,reach);
+       const float wall=terrain_contact(at,travel,u.radius[i]);
+       p.special_end=at+travel*std::max(0.f,std::min(1.f,wall-.005f));
+      }
+     }else if(a.mode==3||a.mode==4){
+      p.special_progress=std::clamp(1.f-(a.until-clock)/(a.mode==3?.28f:.30f),0.f,1.f);
+     }else if(a.dash_left>0||u.velocity[i].length_squared()>700.f*700.f){
+      p.special_action=5;p.special_axis=u.velocity[i].normalized();
+     }
+    }else if(u.role[i]==Sentry){
+     const auto& a=sentry_actions[i];auto& p=s.units.back();
+     p.special_action=a.state==Aim?6:a.state==Dash?7:0;
+     p.special_end=a.end;p.special_origin=u.position[i];p.special_axis=u.facing[i];
+     if(a.state==Aim)p.special_progress=std::clamp(1.f-(a.fire-clock)/.32f,0.f,1.f);
+    }
     const auto& status=troop_support[i];
     mf(status.shield);mf(status.shield_until);mf(status.power_until);
    }

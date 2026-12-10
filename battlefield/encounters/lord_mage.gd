@@ -90,7 +90,14 @@ var arena_field: Rect2
 const THREAT_RADIUS := 300.0
 const KEEP_DISTANCE := 220.0
 const PULSE_RADIUS := 220.0
-var legion: BattalionBattle
+# Arena/battle owns this encounter; the boss only observes the current army.
+# A strong backlink would retain both ref-counted objects after a restart.
+var _legion_ref: WeakRef
+var legion: BattalionBattle:
+	get:
+		return _legion_ref.get_ref() as BattalionBattle if _legion_ref!=null else null
+	set(value):
+		_legion_ref=weakref(value) if value!=null else null
 var defense := ""
 var defense_at := -INF
 var defense_started := -INF
