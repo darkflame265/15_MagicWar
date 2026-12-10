@@ -465,6 +465,21 @@ func test_independent_mobile_fire() -> void:
 	check(h.frame_info().volley_cycles==0 and h.frame_info().volley_shots==0,"no campaign group scheduler activity")
 	h.shutdown()
 
+func test_lone_player_chase_and_escort() -> void:
+	var h := IndependentBattleHost.new()
+	var points := PackedVector2Array([Vector2(500, 400), Vector2(300, 400)])
+	var meta := PackedFloat64Array([1, ROLE.RANGED, 0, 0, 0, 100, 14, 100, 1, 1,
+		1, ROLE.CLERIC, 1, 0, 0, 100, 14, 100, 1, 1])
+	check(h.setup(PackedInt64Array([1, 2]), points, PackedVector2Array([Vector2.RIGHT, Vector2.RIGHT]),
+		meta, Rect2(0, 0, 1500, 800), false, false, true, true), "lone player chase fixture")
+	h.campaign_player_init(Vector2(1150, 400), 100, 14)
+	tick_host(h, 9)
+	check(h.campaign_unit(1)[1].x > 510 and h.campaign_ranged_state(1)[3] > 0,
+		"archer approaches lone player during windup without promotion")
+	check(h.campaign_unit(2)[1].x > 310, "cleric advances to the rear escort post")
+	check(not h.campaign_ranged_state(1)[0], "lone player chase preserves normal archer ballistics")
+	h.shutdown()
+
 func test_mixed_pursuit_matches_campaign() -> void:
 	var battle := BattalionBattle.new()
 	var field := Rect2(0, 0, 2400, 1000)
@@ -624,6 +639,7 @@ func run() -> void:
 	test_native_giant_sweep()
 	test_native_melee_cutoff()
 	test_independent_mobile_fire()
+	test_lone_player_chase_and_escort()
 	test_mixed_pursuit_matches_campaign()
 	test_native_pursuit_assignment()
 	test_native_mage_pursuit()
