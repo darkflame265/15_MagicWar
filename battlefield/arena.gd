@@ -2378,7 +2378,11 @@ func _bounded_camera_center(target: Vector2) -> Vector2:
 func _wall_bounds() -> Rect2:
 	return TacticalTrial.FIELD if tactics != null else (battle.field if battle != null else ARENA)
 
+var _perf_render_fraction_override := -1.0
+
 func _render_fraction() -> float:
+	if _perf_render_fraction_override>=0.0:
+		return _perf_render_fraction_override
 	return 1.0 if shop_open or get_tree().paused else Engine.get_physics_interpolation_fraction()
 
 func _compact_map_camera() -> bool:
@@ -4025,6 +4029,13 @@ func _draw_navigation_debug(soldier: BattalionBattle.Soldier, center: Vector2) -
 	draw_string(_font, center + Vector2(22.0, -23.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, route_color)
 
 var _lord_visual: Node2D
+var _lord_tick_layers: Array[Node2D] = []
+var _lord_layer_owner := 0
+var _lord_layer_clock := -INF
+var _lord_layer_phase := 0
+var _lord_layer_hp := -INF
+var _lord_layer_draws := 0
+var _perf_force_full_lord_draw := false
 const ConvergenceWarning = preload("res://battlefield/encounters/convergence_warning.gd")
 var _convergence_warning: ConvergenceWarning
 const BladeWarning = preload("res://battlefield/encounters/blade_warning.gd")
@@ -4048,10 +4059,40 @@ func _draw_lord_visual() -> void:
 	var started:=_combat_profile.stamp()
 	if field_boss is LORD_DUEL.LordMage:
 		var point := field_boss.previous.lerp(field_boss.position, _render_fraction())
-		field_boss.draw_lord(_lord_visual, point, barriers.clock)
+		if _perf_force_full_lord_draw:
+			field_boss.draw_lord(_lord_visual, point, barriers.clock)
+		else:
+			field_boss.draw_lord_shield(_lord_visual, point, barriers.clock)
 		var hover := get_global_mouse_position().distance_to(point + field_boss.BODY_OFFSET) <= field_boss.attack_radius() + 4.0
 		field_boss.draw_attack_marker(_lord_visual, point, show_battle_debug or hover or (_arcane_lock_target == field_boss and barriers.clock < _arcane_lock_until))
 	_combat_profile.record("lord_draw_cpu",started)
+
+# World-locked effects keep world coordinates. Actor-local commands use the
+# same interpolated position each render, without rebuilding tick geometry.
+func _draw_lord_tick_layer(index: int) -> void:
+	if not (field_boss is LORD_DUEL.LordMage) or _perf_force_full_lord_draw:
+		return
+	var started := _combat_profile.stamp()
+	field_boss.draw_lord_layer(_lord_tick_layers[index],Vector2.ZERO,barriers.clock,index)
+	_lord_layer_draws+=1
+	_combat_profile.record("lord_layer_draw_cpu",started)
+
+func _sync_lord_tick_layers(point: Vector2) -> void:
+	var owner := field_boss.get_instance_id()
+	var dirty: bool = owner!=_lord_layer_owner or barriers.clock!=_lord_layer_clock or field_boss.phase!=_lord_layer_phase or field_boss.hp!=_lord_layer_hp
+	_lord_layer_owner=owner
+	_lord_layer_clock=barriers.clock
+	_lord_layer_phase=field_boss.phase
+	_lord_layer_hp=field_boss.hp
+	for index in _lord_tick_layers.size():
+		var layer := _lord_tick_layers[index]
+		var enabled: bool=not _perf_force_full_lord_draw and field_boss.visual_layer_active(index,barriers.clock)
+		var was_visible := layer.visible
+		layer.visible=enabled
+		if enabled:
+			layer.position=point if field_boss.visual_layer_is_local(index) else Vector2.ZERO
+			if dirty or not was_visible:
+				layer.queue_redraw()
 
 var _perf_force_warning_sync:=false
 var _warning_clock:=-INF
@@ -4066,6 +4107,16 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 		_lord_visual.z_index = 2
 		add_child(_lord_visual)
 		_lord_visual.draw.connect(_draw_lord_visual)
+		# The original command order is retained behind the shield/marker
+		# canvas. Existing warning and awakening shader children keep Z order.
+		for index in LORD_DUEL.LordMage.VisualLayer.size():
+			var layer := Node2D.new()
+			layer.name="TickVisual%d"%index
+			layer.show_behind_parent=true
+			_lord_visual.add_child(layer)
+			layer.draw.connect(_draw_lord_tick_layer.bind(index))
+			layer.hide()
+			_lord_tick_layers.append(layer)
 		_convergence_warning = ConvergenceWarning.new()
 		_convergence_warning.name = "ConvergenceWarnings"
 		_lord_visual.add_child(_convergence_warning)
@@ -4092,11 +4143,13 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 			_warning_syncs+=1
 			_combat_profile.record("lord_warning_sync",warning_started)
 		var point := field_boss.previous.lerp(field_boss.position,_render_fraction())
+		_sync_lord_tick_layers(point)
 		if player_hp>0.0:
 			_lord_presentation.sync(field_boss,point,barriers.clock,delta)
 		else:
 			_lord_presentation.clear()
 	elif _warning_owner!=0:
+		_lord_layer_owner=0
 		_warning_owner=0
 		_warning_clock=-INF
 		_convergence_warning.clear()

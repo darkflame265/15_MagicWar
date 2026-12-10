@@ -81,3 +81,8 @@ User decision 2026-12-10: resolve recurring CMD/PowerShell window and input inte
 ## Render lifetime and exact spatial search checkpoint
 
 See ENGINE6_RENDER_LIFETIME_SPATIAL_OPTIMIZATION.md. Reproduced stage-owned resurrection mesh GL errors (8), arena-owned pool 0 including final actual rendered run. Exact spatial queries: strict compact 5000 CPU mean -17.9%, P99 -31.7%; 1320 matching ticks, mass raise 2 cases. Compact 0/40 vs 9x area 40/40; unchanged safety. Final real render 200/500/1000/2000/5000 = 658/560/509/405/243 FPS, boss 432/520, boss max spikes 32/37ms. Separate runs, no uniform FPS gain claim. 1058/1058 checks plus audio/damage and active stress. Further matched rendering/spike profiling, manual visual/audio/UI/normal-play validation, legacy cleanup after parity remain.
+
+
+## Retained Lord presentation and common reveal cache
+
+See ENGINE6_LORD_RETAINED_PRESENTATION.md and engine6_evidence/engine6_lord_retained_layers.json. Paired same-state fixed-tick boss CPU cost -18.1%/-9.5%, mean diagnostic frame -5.8%/-3.2%; phase1 P99 worsens, phase2 max slightly worsens. Eight spell atlases prepared on boss entry; no cold-load during combat. Common exact contact target reuse preserves fades. 1058 core checks, 32 rendered boss checks and background/isolated pattern/animation/audio/stress checks pass. Normal-play and actual spike/visual/audio/UI verification remain; no legacy deletion.

@@ -1,10 +1,10 @@
 extends SceneTree
-const Animation = preload("res://battlefield/encounters/lord_mage_animation.gd")
+const LordAnimation = preload("res://battlefield/encounters/lord_mage_animation.gd")
 const Grimoire = preload("res://battlefield/encounters/lord_mage_grimoire.gd")
 const Mage = preload("res://battlefield/encounters/lord_mage.gd")
 
 func _initialize() -> void:
-	var animation := Animation.new()
+	var animation := LordAnimation.new()
 	var img := Image.create_empty(384,384,false,Image.FORMAT_RGBA8)
 	var body := ImageTexture.create_from_image(img)
 	animation.atlases[0] = body
@@ -17,10 +17,10 @@ func _initialize() -> void:
 		assert(not sample.custom_action)
 	animation.clear_release()
 	assert(not animation.is_releasing(1.1))
-	assert(Animation.special_frame("awakening",0.519,1)==3)
-	assert(Animation.special_frame("awakening",0.52,2)==4)
-	assert(Animation.special_frame("death",1.0,2)==7)
-	assert(Animation.region(7)==Rect2(1152,384,384,384))
+	assert(LordAnimation.special_frame("awakening",0.519,1)==3)
+	assert(LordAnimation.special_frame("awakening",0.52,2)==4)
+	assert(LordAnimation.special_frame("death",1.0,2)==7)
+	assert(LordAnimation.region(7)==Rect2(1152,384,384,384))
 	var book := Grimoire.new()
 	assert(book.advance_frame(0.0,false)==0)
 	assert(book.advance_frame(0.1,true)==1)

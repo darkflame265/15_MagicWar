@@ -14,12 +14,19 @@ func run() -> void:
 	var arena: Node2D = load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)
 	arena.set_physics_process(false)
+	arena.set_process(false)
+	arena.unlocks.saves_enabled=false
 	var menu: DevelopmentMapMenu = arena._development_maps
 	if menu == null:
 		quit(1)
 		return
 	menu.preferences_path = "user://lord_mage_test_" + str(Time.get_ticks_usec()) + ".cfg"
+	# This older isolated boss-pattern fixture calls the legacy battle adapter directly.
+	menu._campaign_ai.select(0)
+	menu._campaign_record.button_pressed=false
+	arena._open_development_maps()
 	menu._select(DevelopmentMapMenu.Location.LORD_DUEL)
+	arena._begin_entry_combat()
 	var boss: Mage = arena.field_boss
 	check(boss != null and boss.max_hp == 600.0, "duel boss has fixed 600 HP")
 	check(arena.battle.counts == Vector2i(77,0) and arena._combat_active(), "duel inherits full post-hall roster")
@@ -92,7 +99,7 @@ func run() -> void:
 		var axes := Mage.convergence_axes(count,0.0,0.0,gap)
 		check(is_equal_approx(radius,360.0) and count==48 and TAU*radius/count>=47.0 and axes.size()>=count*0.9,"spaced convergence phase %d" % phase_id)
 		check(2.0*120.0*sin(PI/count)>2.0*(3.0+3.5),"convergence gaps pass player hitbox at radius 120 phase %d" % phase_id)
-		check(config.convergence==[1,5 if phase_id==1 else 8,1.12,1.2,420.0,1.2],"convergence differs only in wave count phase %d" % phase_id)
+		check(config.convergence==[1,5 if phase_id==1 else 8,1.12,1.2,420.0,1.0],"convergence differs only in wave count phase %d" % phase_id)
 		check(is_equal_approx(gap,0.12),"same escape lanes in both phases %d" % phase_id)
 		var flight_time := radius/float(config.convergence[4])
 		check(is_equal_approx(flight_time*float(config.convergence[4]),radius),"convergence lifetime ends at center phase %d" % phase_id)
@@ -227,9 +234,10 @@ func run() -> void:
 	boss._trace_beam(Vector2(1200,950),barriers,0.1)
 	check(boss.beam_damage > 0.0, "unblocked beam damages player")
 	boss.extra_beams = [{"end":boss.position+Vector2(400,400)}]
-	check(is_equal_approx(boss.beam_damage_at(boss.position+Vector2(300,300),3.0,0.1),1.0),"side beam uses phase two damage")
+	check(is_equal_approx(boss.beam_damage_at(boss.position+Vector2(300,300),3.0,0.1,101),5.0),"side beam uses phase two damage")
 	boss.extra_beams = [{"end":boss.beam_end}]
-	check(is_equal_approx(boss.beam_damage_at(Vector2(1200,950),3.0,0.1),1.0),"overlapping beams do not stack")
+	check(is_equal_approx(boss.beam_damage_at(Vector2(1200,950),3.0,0.1,102),5.0),"overlapping beams do not stack")
+	check(boss.beam_damage_at(Vector2(1200,950),3.0,0.1,102)==0.0,"same target beam cooldown prevents duplicate hit")
 	boss.take_damage(boss.hp,barriers.clock)
 	arena._advance_battle(1.0/60.0)
 	check(arena._entry_map().cleared and arena.bullets.count == 0, "victory clears live projectiles")

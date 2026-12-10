@@ -52,6 +52,8 @@ func setup(map: BattleStage) -> void:
 	compact_camera = true
 	area.battle.setup_gate_room(map_field, area.barriers, area.spells)
 	area.boss = LordMage.new(Vector2(1200,520) if landscape else Vector2(800,420),0.0)
+	# Resolve all spell-specific atlases on map entry, not inside combat draw.
+	area.boss.grimoire_visual.library.prepare_all()
 	area.deployment.forward = Vector2.UP
 	area.deployment_portals = PackedVector2Array([entry_point+Vector2(-230,40),entry_point+Vector2(230,40)])
 	area.battle.boss_army_combat = true

@@ -1,0 +1,232 @@
+{
+  "captures": [
+    "phase1",
+    "warning",
+    "beam",
+    "phase2"
+  ],
+  "checks": 32,
+  "failed": false,
+  "matched": [
+    {
+      "boss_draw_and_sync": {
+        "max_ms": 2.043,
+        "mean_ms": 1.01405833333333,
+        "p99_ms": 1.61,
+        "samples": 600
+      },
+      "checksum": "1688011782797046434",
+      "end_hp": 576.0,
+      "end_units": 77,
+      "frame": {
+        "max_ms": 8.255,
+        "mean_ms": 3.532635,
+        "p99_ms": 5.695,
+        "samples": 600
+      },
+      "full": true,
+      "peak_bullets": 153,
+      "phase": 1,
+      "same_state": true,
+      "start_hp": 598.0,
+      "start_units": 77,
+      "ticks": 180
+    },
+    {
+      "boss_draw_and_sync": {
+        "max_ms": 2.014,
+        "mean_ms": 0.830455,
+        "p99_ms": 1.553,
+        "samples": 600
+      },
+      "checksum": "1688011782797046434",
+      "end_hp": 576.0,
+      "end_units": 77,
+      "frame": {
+        "max_ms": 7.529,
+        "mean_ms": 3.32856666666667,
+        "p99_ms": 6.158,
+        "samples": 600
+      },
+      "full": false,
+      "peak_bullets": 153,
+      "phase": 1,
+      "same_state": true,
+      "start_hp": 598.0,
+      "start_units": 77,
+      "ticks": 180
+    },
+    {
+      "boss_draw_and_sync": {
+        "max_ms": 1.828,
+        "mean_ms": 0.792741666666667,
+        "p99_ms": 1.552,
+        "samples": 600
+      },
+      "checksum": "9440165144428459406",
+      "end_hp": 297.0,
+      "end_units": 77,
+      "frame": {
+        "max_ms": 6.499,
+        "mean_ms": 3.05559333333333,
+        "p99_ms": 5.302,
+        "samples": 600
+      },
+      "full": true,
+      "peak_bullets": 192,
+      "phase": 2,
+      "same_state": true,
+      "start_hp": 300.0,
+      "start_units": 77,
+      "ticks": 180
+    },
+    {
+      "boss_draw_and_sync": {
+        "max_ms": 1.866,
+        "mean_ms": 0.71744,
+        "p99_ms": 1.362,
+        "samples": 600
+      },
+      "checksum": "9440165144428459406",
+      "end_hp": 297.0,
+      "end_units": 77,
+      "frame": {
+        "max_ms": 6.771,
+        "mean_ms": 2.95807333333334,
+        "p99_ms": 4.478,
+        "samples": 600
+      },
+      "full": false,
+      "peak_bullets": 192,
+      "phase": 2,
+      "same_state": true,
+      "start_hp": 300.0,
+      "start_units": 77,
+      "ticks": 180
+    }
+  ],
+  "preparations": [
+    {
+      "load_count": 8,
+      "max_ms": 0.008,
+      "phase": 1,
+      "textures": 8,
+      "total_ms": 0.04
+    },
+    {
+      "load_count": 8,
+      "max_ms": 0.006,
+      "phase": 2,
+      "textures": 8,
+      "total_ms": 0.04
+    }
+  ],
+  "rows": [],
+  "source_commit": "7a0d863",
+  "regression_checks": {
+    "engine6_lifecycle_test": 33,
+    "engine6_campaign_test": 515,
+    "engine6_default_route_test": 42,
+    "engine6_special_encounters_test": 21,
+    "engine6_special_visual_test": 16,
+    "engine6_visual_feedback_test": 104,
+    "engine6_common_hud_test": 74,
+    "engine6_health_feedback_test": 16,
+    "engine6_hud_cache_test": 114,
+    "boss_projectile_contact_test": 123
+  },
+  "background_checks": 37,
+  "legacy_boss_checks": 96,
+  "screenshots": {
+    "phase1": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "changed_pixels": 39957,
+      "over_5": 33412,
+      "over_25": 26976,
+      "max_channel_delta": 240,
+      "bbox": [
+        142,
+        98,
+        1071,
+        681
+      ]
+    },
+    "warning": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "changed_pixels": 12,
+      "over_5": 2,
+      "over_25": 2,
+      "max_channel_delta": 41,
+      "bbox": [
+        961,
+        350,
+        1055,
+        423
+      ]
+    },
+    "beam": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "changed_pixels": 10,
+      "over_5": 2,
+      "over_25": 2,
+      "max_channel_delta": 41,
+      "bbox": [
+        961,
+        350,
+        1055,
+        394
+      ]
+    },
+    "phase2": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "changed_pixels": 0,
+      "over_5": 0,
+      "over_25": 0,
+      "max_channel_delta": 0,
+      "bbox": null
+    }
+  },
+  "first_render_summary": [
+    "LORD_LAYER_SAMPLE phase=0 full=false fps=832.68106649791 p99=1.895 max=2.65 layer_draws=0 peak=0 ticks=180",
+    "LORD_LAYER_SAMPLE phase=1 full=true fps=433.668583240878 p99=4.597 max=28.479 layer_draws=0 peak=153 ticks=180",
+    "LORD_LAYER_SAMPLE phase=1 full=false fps=512.99458021226 p99=3.836 max=4.939 layer_draws=360 peak=153 ticks=180",
+    "LORD_LAYER_SAMPLE phase=2 full=false fps=533.718559529189 p99=3.89 max=5.554 layer_draws=485 peak=192 ticks=180",
+    "LORD_LAYER_SAMPLE phase=2 full=true fps=490.50103863595 p99=4.321 max=4.921 layer_draws=0 peak=192 ticks=180",
+    "LORD_LAYER_SAMPLE phase=1 full=false fps=497.6589294527 p99=4.77 max=6.248 layer_draws=391 peak=531 ticks=180",
+    "LORD_LAYER_SAMPLE phase=1 full=true fps=467.76549979964 p99=3.907 max=25.993 layer_draws=0 peak=153 ticks=180"
+  ],
+  "additional_suites_passed": [
+    "boss animation",
+    "awakening presentation",
+    "blades",
+    "personal shield",
+    "combat audio",
+    "damage numbers",
+    "1000/2000 active stress"
+  ],
+  "phase1_boss_crop": {
+    "box": [
+      780,
+      230,
+      1100,
+      435
+    ],
+    "pixels": 65600,
+    "changed": 6360,
+    "over_25": 785,
+    "max": 221
+  },
+  "phase1_capture_limitation": "Reviewed contact sheet: troop positions differ between first full and retained captures; the first native army presentation had not settled. Whole-screen phase1 capture is not a strict pixel A/B. Warning, beam and phase2 frozen captures are near-identical or identical. Do not infer complete visual parity."
+}

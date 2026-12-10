@@ -19,9 +19,14 @@ class Part:
 	var world_rect := Rect2()
 
 var parts: Array[Part] = []
+var _target_player := Vector2.INF
+var _targets := PackedFloat64Array()
+var _contact_queries := 0
 
 func clear() -> void:
 	parts.clear()
+	_targets.clear()
+	_target_player=Vector2.INF
 
 func add_part(edge: PackedVector2Array, outer_y: float, field: Rect2) -> void:
 	if edge.size() < 2:
@@ -67,15 +72,25 @@ static func advance_reveal(current: float, target: float, delta: float) -> float
 	return move_toward(current, target, delta / (FADE_IN if target > current else FADE_OUT))
 
 func advance(player: Vector2, delta: float) -> void:
-	for part in parts:
-		var target := 0.0
-		if part.bounds.has_point(player):
-			var nearest := INF
-			for i in range(part.edge.size() - 1):
-				var point := Geometry2D.get_closest_point_to_segment(player, part.edge[i], part.edge[i + 1])
-				nearest = minf(nearest, player.distance_to(point))
-			target = contact_strength(nearest)
-		part.reveal = advance_reveal(part.reveal, target, delta)
+	# Physics owns the input position; visual fade still advances each frame.
+	# Geometry changes only through clear/add_part/add_region.
+	if player!=_target_player or _targets.size()!=parts.size():
+		_target_player=player
+		_targets.resize(parts.size())
+		for index in parts.size():
+			var part := parts[index]
+			var target := 0.0
+			if part.bounds.has_point(player):
+				var nearest := INF
+				for i in range(part.edge.size() - 1):
+					var point := Geometry2D.get_closest_point_to_segment(player, part.edge[i], part.edge[i + 1])
+					nearest = minf(nearest, player.distance_to(point))
+					_contact_queries+=1
+				target = contact_strength(nearest)
+			_targets[index]=target
+	for index in parts.size():
+		var part := parts[index]
+		part.reveal=advance_reveal(part.reveal,_targets[index],delta)
 
 # Crop the separate transparent obstacle layers at the existing part boundaries.
 # Cache both the world and source rectangles once, not during drawing.

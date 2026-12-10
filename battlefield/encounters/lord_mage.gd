@@ -752,7 +752,29 @@ func _sigil(canvas: CanvasItem, point: Vector2, radius: float, angle: float, ink
 		var tip := point + axis * radius
 		canvas.draw_polyline(PackedVector2Array([tip - axis * 7.0, tip + side, tip + axis * 7.0, tip - side, tip - axis * 7.0]), ink, 1.3, true)
 
+enum VisualLayer { PATTERN, AWAKEN, DEFENSE, RING, CUE, BEAM, BODY }
+
+func visual_layer_is_local(layer: int) -> bool:
+	return layer in [VisualLayer.AWAKEN, VisualLayer.RING, VisualLayer.BODY] or (layer==VisualLayer.CUE and not (aiming and spell in [Spell.SANCTUARY, Spell.WALLS]))
+
+func visual_layer_active(layer: int, now: float) -> bool:
+	if hp<=0.0 and now-defeated_at>=1.2:
+		return false
+	match layer:
+		VisualLayer.PATTERN: return not pattern_field.hazards.is_empty()
+		VisualLayer.AWAKEN: return awakening
+		VisualLayer.DEFENSE: return not defense.is_empty() or now-pulse_fx_at<0.35
+		VisualLayer.RING: return hp>0.0
+		VisualLayer.CUE: return hp>0.0 and aiming and spell in [Spell.SANCTUARY, Spell.WALLS, Spell.BEAM, Spell.AIMED, Spell.RING]
+		VisualLayer.BEAM: return hp>0.0 and beam_until>-INF and now-beam_until<BeamVisual.FADE_TIME
+		VisualLayer.BODY: return true
+	return false
+
 func draw_lord(canvas: CanvasItem, point: Vector2, now: float) -> void:
+	draw_lord_layer(canvas,point,now,-1)
+	draw_lord_shield(canvas,point,now)
+
+func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int) -> void:
 	var fade := 1.0 if hp > 0.0 else 1.0 - clampf((now - defeated_at) / 1.2, 0.0, 1.0)
 	if fade <= 0.0:
 		return
@@ -761,110 +783,121 @@ func draw_lord(canvas: CanvasItem, point: Vector2, now: float) -> void:
 	var casting := frame in [1, 2]
 	if casting:
 		ink = spell_color()
-	pattern_field.draw(canvas, now, phase==2)
-	if awakening:
-		AwakenFX.draw(canvas,point,now-awaken_at)
+	if layer == -1 or layer == VisualLayer.PATTERN:
+		pattern_field.draw(canvas, now, phase==2)
+	if layer == -1 or layer == VisualLayer.AWAKEN:
+		if awakening:
+			AwakenFX.draw(canvas,point,now-awaken_at)
+	if layer == -1 or layer == VisualLayer.DEFENSE:
+		if not defense.is_empty():
+			var progress := clampf((now-defense_started)/maxf(0.01,defense_at-defense_started),0.0,1.0)
+			var color := Color("#ffc58b")
+			var radius := float(tuning.awakening_pulse[0])
+			_sigil(canvas,defense_origin,radius,now,Color(color,0.9))
+			canvas.draw_arc(defense_origin,radius*progress,0,TAU,64,Color(color,0.65),3.0,true)
+		if now-pulse_fx_at < 0.35:
+			var age := clampf((now-pulse_fx_at)/0.35,0,1)
+			canvas.draw_arc(defense_origin,float(tuning.awakening_pulse[0])*age,0,TAU,64,Color(Color("#ff6a78") if phase==2 else Color("#ffd5a0"),1.0-age),12.0,true)
+	if layer == -1 or layer == VisualLayer.RING:
+		var release := clampf(1.0 - (now - release_at) / 0.20, 0.0, 1.0)
+		if hp > 0.0:
+			canvas.draw_circle(point, 49.0, Color("#241525", 0.24), true, -1.0, true)
+			# Phase-II rings are rendered by the persistent shader layer.
+			if phase==1:
+				_sigil(canvas, point, EMITTER_RADIUS, now * 0.55, Color(ink, 0.8 if casting else 0.30))
+			if casting and phase==1:
+				for i in 6:
+					var orb := point + Vector2.RIGHT.rotated(now * 0.55 + i * TAU / 6.0) * EMITTER_RADIUS
+					canvas.draw_circle(orb, 6.0 + release * 3.0, Color(ink, 0.36), true, -1.0, true)
+					canvas.draw_circle(orb, 2.5, Color("#fff0cc"), true, -1.0, true)
+			if release > 0.0:
+				canvas.draw_arc(point, EMITTER_RADIUS + (1.0 - release) * 28.0, 0, TAU, 48, Color(ink, release * 0.65), 2.0, true)
+	if layer == -1 or layer == VisualLayer.CUE:
+		if hp > 0.0:
+			if aiming and spell == Spell.SANCTUARY:
+				for x in sanctuary_columns(arena_field,0,tuning.sanctuary[0],tuning.sanctuary[1]):
+					canvas.draw_line(Vector2(x,arena_field.position.y+4.0),Vector2(x,arena_field.position.y+42.0),Color(SpellPalette.color_for(Spell.SANCTUARY),0.65),3.0,true)
+			elif aiming and spell == Spell.WALLS and phase==2:
+				# Cosmetic edge cue, not a new hazard or a filled danger zone.
+				for x in [arena_field.position.x+20.0,arena_field.end.x-20.0]:
+					canvas.draw_line(Vector2(x,arena_field.position.y+140),Vector2(x,arena_field.end.y-140),Color(ink,0.48),3.0,true)
+			elif aiming and spell == Spell.BEAM:
+				var axes := [aim] if phase==1 else [aim,aim.rotated(-0.50),aim.rotated(0.50)]
+				for axis: Vector2 in axes:
+					var end := point+axis*(arena_field.size.length()+100.0)
+					canvas.draw_line(point,end,Color(ink,0.13),tuning.beam[1],true)
+					canvas.draw_line(point,end,Color(ink,0.75),3.0,true)
+			elif aiming and spell in [Spell.AIMED, Spell.RING]:
+				var spread := PI if spell == Spell.RING else 0.38
+				canvas.draw_arc(point, EMITTER_RADIUS + 12.0, aim.angle() - spread, aim.angle() + spread, 48, Color(ink, 0.8), 2.5, true)
+	if layer == -1 or layer == VisualLayer.BEAM:
+		if hp > 0.0:
+			if beam_until>-INF and now-beam_until<BeamVisual.FADE_TIME:
+				var fade_beam := 1.0-clampf((now-beam_until)/BeamVisual.FADE_TIME,0,1)
+				BeamVisual.draw_boss(canvas,position,beam_end,float(tuning.beam[1])*fade_beam,now-beam_started,fade_beam,beam_blocked,phase==2,SpellPalette.color_for(Spell.BEAM))
+				for ray in extra_beams:
+					if now>=ray.start:
+						BeamVisual.draw_boss(canvas,position,ray.end,float(tuning.beam[1])*fade_beam,now-float(ray.start),fade_beam,ray.blocked,phase==2,SpellPalette.color_for(Spell.BEAM))
+	if layer == -1 or layer == VisualLayer.BODY:
+		var action := ""
+		var action_progress := 0.0
+		if hp<=0.0:
+			action = "death"
+			action_progress = (now-defeated_at)/1.2
+		elif awakening:
+			action = "awakening"
+			action_progress = (now-awaken_at)/AwakenFX.DURATION
+		var sample := body_animation.sample_body(phase,sprite,action,action_progress)
+		var float_offset := sin(now * 1.8) * 1.5 if hp > 0.0 else 0.0
+		var rect := Rect2(point - Vector2(78, 129 + float_offset), Vector2(156, 156))
+		var flash := clampf(1.0 - (now - hit_flash_at) / 0.10, 0.0, 1.0)
+		var body_texture: Texture2D = sample.texture
+		if body_texture != null:
+			var source: Rect2 = sample.source
+			var body_scale := Vector2.ONE
+			var body_offset := Vector2.ZERO
+			var body_angle := 0.0
+			rect.position += body_offset
+			var pivot := rect.position+Vector2(rect.size.x*0.5,rect.size.y*0.83)
+			if phase==2 and hp>0.0 and not awakening:
+				var motion := position-previous
+				if motion.length_squared()>0.35:
+					var direction := motion.normalized()
+					for i in range(3,0,-1):
+						var trail := Rect2(rect.position-direction*(float(i)*12.0),rect.size)
+						canvas.draw_texture_rect_region(body_texture,trail,source,Color(0.75,0.20,0.34,0.16/float(i)))
+			canvas.draw_set_transform(pivot,body_angle,body_scale)
+			canvas.draw_texture_rect_region(body_texture, Rect2(rect.position-pivot,rect.size), source, Color((1.0 if phase==1 or phase2_sprite!=null else 1.25)+flash*0.5, (1.0 if phase==1 or phase2_sprite!=null else 0.62)+flash*0.5,1.0+flash*0.5,fade))
+			canvas.draw_set_transform(Vector2.ZERO)
+			if phase==2 and hp>0.0 and not awakening and not sample.custom_action:
+				var eye_uv: Vector2 = ANIM_EYES[0] if sample.fixed_body else AWAKEN_EYES[0]
+				_draw_awaken_glow(canvas,rect.position+eye_uv*rect.size,13.0,0.56+0.16*sin(now*4.0))
+		else:
+			canvas.draw_circle(point, hit_radius, Color("#71364b", fade), true, -1.0, true)
+		if phase==2 and hp>0.0 and awakening:
+			var change := AwakenFX.flash_strength(now-awaken_at)
+			if change>0.0:
+				_draw_awaken_glow(canvas,point-Vector2(0,55),150.0,change*0.52)
+		if hp>0.0 and not awakening and now>=stun_until and grimoire_visual.texture!=null:
+			var book_pattern := grimoire_pattern_id(now)
+			grimoire_visual.draw(canvas,point+Vector2(67,-57-float_offset),now,book_pattern,phase,aiming,cast_progress(now),book_pattern>=0,-INF,AWAKEN_GLOW)
+		if casting and hp > 0.0 and (grimoire_visual.texture==null or awakening or now<stun_until):
+			var focus := point + Vector2(38,-57-float_offset)
+			var glow := 9.0 + cast_progress(now)*8.0
+			canvas.draw_circle(focus,glow,Color(ink,0.20),true,-1,true)
+			canvas.draw_arc(focus,glow,0,TAU,24,ink,2,true)
+			canvas.draw_circle(focus,3.0,Color.WHITE,true,-1,true)
+			if spell == Spell.BLADES:
+				canvas.draw_texture_rect(BLADE_READY,Rect2(focus-Vector2(20,20),Vector2(40,40)),false)
+			elif spell == Spell.CROSS:
+				canvas.draw_texture_rect(JUDGMENT_MARK,Rect2(focus-Vector2(23,23),Vector2(46,46)),false)
+		if flash > 0.0 and hp > 0.0:
+			canvas.draw_arc(point, hit_radius + 10.0 + (1.0 - flash) * 10.0, 0, TAU, 32, Color("#fff3dd", flash * 0.7), 1.5, true)
 
-	if not defense.is_empty():
-		var progress := clampf((now-defense_started)/maxf(0.01,defense_at-defense_started),0.0,1.0)
-		var color := Color("#ffc58b")
-		var radius := float(tuning.awakening_pulse[0])
-		_sigil(canvas,defense_origin,radius,now,Color(color,0.9))
-		canvas.draw_arc(defense_origin,radius*progress,0,TAU,64,Color(color,0.65),3.0,true)
-	if now-pulse_fx_at < 0.35:
-		var age := clampf((now-pulse_fx_at)/0.35,0,1)
-		canvas.draw_arc(defense_origin,float(tuning.awakening_pulse[0])*age,0,TAU,64,Color(Color("#ff6a78") if phase==2 else Color("#ffd5a0"),1.0-age),12.0,true)
-	var release := clampf(1.0 - (now - release_at) / 0.20, 0.0, 1.0)
-	if hp > 0.0:
-		canvas.draw_circle(point, 49.0, Color("#241525", 0.24), true, -1.0, true)
-		# Phase-II rings are rendered by the persistent shader layer.
-		if phase==1:
-			_sigil(canvas, point, EMITTER_RADIUS, now * 0.55, Color(ink, 0.8 if casting else 0.30))
-		if casting and phase==1:
-			for i in 6:
-				var orb := point + Vector2.RIGHT.rotated(now * 0.55 + i * TAU / 6.0) * EMITTER_RADIUS
-				canvas.draw_circle(orb, 6.0 + release * 3.0, Color(ink, 0.36), true, -1.0, true)
-				canvas.draw_circle(orb, 2.5, Color("#fff0cc"), true, -1.0, true)
-		if release > 0.0:
-			canvas.draw_arc(point, EMITTER_RADIUS + (1.0 - release) * 28.0, 0, TAU, 48, Color(ink, release * 0.65), 2.0, true)
-		if aiming and spell == Spell.SANCTUARY:
-			for x in sanctuary_columns(arena_field,0,tuning.sanctuary[0],tuning.sanctuary[1]):
-				canvas.draw_line(Vector2(x,arena_field.position.y+4.0),Vector2(x,arena_field.position.y+42.0),Color(SpellPalette.color_for(Spell.SANCTUARY),0.65),3.0,true)
-		elif aiming and spell == Spell.WALLS and phase==2:
-			# Cosmetic edge cue, not a new hazard or a filled danger zone.
-			for x in [arena_field.position.x+20.0,arena_field.end.x-20.0]:
-				canvas.draw_line(Vector2(x,arena_field.position.y+140),Vector2(x,arena_field.end.y-140),Color(ink,0.48),3.0,true)
-		elif aiming and spell == Spell.BEAM:
-			var axes := [aim] if phase==1 else [aim,aim.rotated(-0.50),aim.rotated(0.50)]
-			for axis: Vector2 in axes:
-				var end := point+axis*(arena_field.size.length()+100.0)
-				canvas.draw_line(point,end,Color(ink,0.13),tuning.beam[1],true)
-				canvas.draw_line(point,end,Color(ink,0.75),3.0,true)
-		elif aiming and spell in [Spell.AIMED, Spell.RING]:
-			var spread := PI if spell == Spell.RING else 0.38
-			canvas.draw_arc(point, EMITTER_RADIUS + 12.0, aim.angle() - spread, aim.angle() + spread, 48, Color(ink, 0.8), 2.5, true)
-		if beam_until>-INF and now-beam_until<BeamVisual.FADE_TIME:
-			var fade_beam := 1.0-clampf((now-beam_until)/BeamVisual.FADE_TIME,0,1)
-			BeamVisual.draw_boss(canvas,position,beam_end,float(tuning.beam[1])*fade_beam,now-beam_started,fade_beam,beam_blocked,phase==2,SpellPalette.color_for(Spell.BEAM))
-			for ray in extra_beams:
-				if now>=ray.start:
-					BeamVisual.draw_boss(canvas,position,ray.end,float(tuning.beam[1])*fade_beam,now-float(ray.start),fade_beam,ray.blocked,phase==2,SpellPalette.color_for(Spell.BEAM))
-
-	var action := ""
-	var action_progress := 0.0
-	if hp<=0.0:
-		action = "death"
-		action_progress = (now-defeated_at)/1.2
-	elif awakening:
-		action = "awakening"
-		action_progress = (now-awaken_at)/AwakenFX.DURATION
-	var sample := body_animation.sample_body(phase,sprite,action,action_progress)
-	var float_offset := sin(now * 1.8) * 1.5 if hp > 0.0 else 0.0
-	var rect := Rect2(point - Vector2(78, 129 + float_offset), Vector2(156, 156))
-	var flash := clampf(1.0 - (now - hit_flash_at) / 0.10, 0.0, 1.0)
-	var body_texture: Texture2D = sample.texture
-	if body_texture != null:
-		var source: Rect2 = sample.source
-		var body_scale := Vector2.ONE
-		var body_offset := Vector2.ZERO
-		var body_angle := 0.0
-		rect.position += body_offset
-		var pivot := rect.position+Vector2(rect.size.x*0.5,rect.size.y*0.83)
-		if phase==2 and hp>0.0 and not awakening:
-			var motion := position-previous
-			if motion.length_squared()>0.35:
-				var direction := motion.normalized()
-				for i in range(3,0,-1):
-					var trail := Rect2(rect.position-direction*(float(i)*12.0),rect.size)
-					canvas.draw_texture_rect_region(body_texture,trail,source,Color(0.75,0.20,0.34,0.16/float(i)))
-		canvas.draw_set_transform(pivot,body_angle,body_scale)
-		canvas.draw_texture_rect_region(body_texture, Rect2(rect.position-pivot,rect.size), source, Color((1.0 if phase==1 or phase2_sprite!=null else 1.25)+flash*0.5, (1.0 if phase==1 or phase2_sprite!=null else 0.62)+flash*0.5,1.0+flash*0.5,fade))
-		canvas.draw_set_transform(Vector2.ZERO)
-		if phase==2 and hp>0.0 and not awakening and not sample.custom_action:
-			var eye_uv: Vector2 = ANIM_EYES[0] if sample.fixed_body else AWAKEN_EYES[0]
-			_draw_awaken_glow(canvas,rect.position+eye_uv*rect.size,13.0,0.56+0.16*sin(now*4.0))
-	else:
-		canvas.draw_circle(point, hit_radius, Color("#71364b", fade), true, -1.0, true)
-	if phase==2 and hp>0.0 and awakening:
-		var change := AwakenFX.flash_strength(now-awaken_at)
-		if change>0.0:
-			_draw_awaken_glow(canvas,point-Vector2(0,55),150.0,change*0.52)
-	if hp>0.0 and not awakening and now>=stun_until and grimoire_visual.texture!=null:
-		var book_pattern := grimoire_pattern_id(now)
-		grimoire_visual.draw(canvas,point+Vector2(67,-57-float_offset),now,book_pattern,phase,aiming,cast_progress(now),book_pattern>=0,-INF,AWAKEN_GLOW)
-	if casting and hp > 0.0 and (grimoire_visual.texture==null or awakening or now<stun_until):
-		var focus := point + Vector2(38,-57-float_offset)
-		var glow := 9.0 + cast_progress(now)*8.0
-		canvas.draw_circle(focus,glow,Color(ink,0.20),true,-1,true)
-		canvas.draw_arc(focus,glow,0,TAU,24,ink,2,true)
-		canvas.draw_circle(focus,3.0,Color.WHITE,true,-1,true)
-		if spell == Spell.BLADES:
-			canvas.draw_texture_rect(BLADE_READY,Rect2(focus-Vector2(20,20),Vector2(40,40)),false)
-		elif spell == Spell.CROSS:
-			canvas.draw_texture_rect(JUDGMENT_MARK,Rect2(focus-Vector2(23,23),Vector2(46,46)),false)
-	if flash > 0.0 and hp > 0.0:
-		canvas.draw_arc(point, hit_radius + 10.0 + (1.0 - flash) * 10.0, 0, TAU, 32, Color("#fff3dd", flash * 0.7), 1.5, true)
-
+func draw_lord_shield(canvas: CanvasItem, point: Vector2, now: float) -> void:
+	var fade := 1.0 if hp > 0.0 else 1.0 - clampf((now - defeated_at) / 1.2, 0.0, 1.0)
+	if fade <= 0.0:
+		return
 	personal_shield.shield.draw(canvas,point+BODY_OFFSET,CombatEffects.now())
 
 static func _draw_awaken_glow(canvas: CanvasItem, point: Vector2, diameter: float, opacity: float) -> void:

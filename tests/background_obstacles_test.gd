@@ -62,8 +62,8 @@ func check_active_maps() -> void:
 		arena.queue_free()
 		return
 	menu.preferences_path = "user://background_obstacles_test_" + str(Time.get_ticks_usec()) + ".cfg"
-	var expected := [6, 0, 0, 0, 7, 5, 6]
-	var contacts := {1: Vector2(75, 215), 5: Vector2(640, 642), 6: Vector2(800, 847), 7: Vector2(1200, 1110)}
+	var expected := [6, 0, 0, 0, 7, 0, 6]
+	var contacts := {1: Vector2(75, 215), 5: Vector2(640, 642), 7: Vector2(1200, 1110)}
 	var previous: BattleStage
 	for location in range(1, expected.size() + 1):
 		if not menu.visible:
@@ -91,9 +91,40 @@ func check_active_maps() -> void:
 	arena.queue_free()
 	await process_frame
 
+func check_contact_cache() -> void:
+	var reveal := Reveal.new()
+	var rect := Rect2(0,0,200,200)
+	reveal.add_part(PackedVector2Array([Vector2(0,40),Vector2(100,40)]),0.0,rect)
+	var near := Vector2(50,58)
+	reveal.advance(near,0.02)
+	var initial: float=reveal.parts[0].reveal
+	var queries: int=reveal._contact_queries
+	reveal.advance(near,0.03)
+	check(queries>0 and reveal._contact_queries==queries,"same physics point reuses contact geometry")
+	check(is_equal_approx(reveal.parts[0].reveal,Reveal.advance_reveal(initial,1.0,0.03)),"fade still advances per display frame")
+	reveal.advance(near+Vector2(0,1),0.01)
+	check(reveal._contact_queries>queries,"new physics point invalidates contact")
+	queries=reveal._contact_queries
+	reveal.add_part(PackedVector2Array([Vector2(0,60),Vector2(100,60)]),0.0,rect)
+	reveal.advance(near+Vector2(0,1),0.03)
+	check(reveal._contact_queries>queries and reveal.parts[1].reveal>0.0,"added geometry invalidates contact")
+	reveal.clear()
+	reveal.add_part(PackedVector2Array([Vector2(0,150),Vector2(100,150)]),0.0,rect)
+	reveal.advance(near+Vector2(0,1),0.1)
+	check(reveal.parts[0].reveal==0.0,"clear discards old contact targets")
+
 func run() -> void:
+	check_contact_cache()
 	check_stage(Duel.new(), "duel", 6, 2, Vector2(1200, 1110), Vector2(1200, 700))
-	check_stage(LordGate.new(true, true), "hall", 5, 11, Vector2(800, 847), Vector2(800, 480))
+	# 0d17e9f removed independent hall obstacles; perimeter stays solid.
+	var hall := LordGate.new(true,true)
+	var hall_stage := new_stage()
+	hall.setup(hall_stage)
+	check(hall.hall_background!=null,"hall approved corridor texture")
+	check(hall_stage.background_obstacles.floor==null and hall_stage.background_obstacles.reveal.parts.is_empty(),"hall has no retired layered obstacle parts")
+	check(hall_stage.battle.cover.solid_footprints.size()==4,"hall preserves four perimeter collision footprints")
+	hall_stage.background_obstacles.advance(Vector2(800,847),0.1)
+	check(hall_stage.background_obstacles.reveal.parts.is_empty(),"hall contact does not revive deleted scenery")
 	check_stage(LordGate.new(true), "courtyard", 7, 9, Vector2(640, 642), Vector2(640, 360))
 	var gate := LordGate.new()
 	var gate_stage := new_stage()
