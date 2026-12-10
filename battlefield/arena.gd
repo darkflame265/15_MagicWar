@@ -2384,6 +2384,28 @@ func _advance_camera_zoom(delta: float) -> void:
 	var blend := ease(_zoom_elapsed / CAMERA_ZOOM_TIME, 0.5)
 	camera.zoom = Vector2.ONE * lerpf(_zoom_origin, _zoom_target, blend)
 
+# HUD text/meters depend on 60 Hz game state, not display interpolation.
+# Keep full-rate drawing for cursor-driven overlays and specialist encounters.
+var _perf_force_full_hud := false
+var _hud_redraw_at := 0
+var _hud_last_hover := -2
+var _hud_last_size := Vector2.ZERO
+
+func _queue_combat_hud() -> void:
+	var now := Time.get_ticks_usec()
+	var cursor := get_viewport().get_mouse_position()
+	var size := get_viewport_rect().size
+	var hover := BattleSkillBar.hovered_slot(size / BattleSkillBar.HUD_SCALE,cursor / BattleSkillBar.HUD_SCALE)
+	var cached := is_instance_valid(_engine6) and _village_active and village is LordGate and not _bullet_hell_mode() and not _inspection_visible and not shop_open and not show_battle_debug and not _perf_force_full_hud
+	# Moving across the battlefield must not force expensive tooltip regeneration.
+	# Entering/leaving a skill slot still redraws immediately.
+	if not cached or now>=_hud_redraw_at or hover!=_hud_last_hover or size!=_hud_last_size:
+		_hud_redraw_at=now+16667
+		_hud_last_hover=hover
+		_hud_last_size=size
+		hud.queue_redraw()
+		skill_hud.queue_redraw()
+
 func _process(delta: float) -> void:
 	var profile_started := _combat_profile.stamp()
 	var active_stage := _entry_map()
@@ -2435,8 +2457,7 @@ func _process(delta: float) -> void:
 		_engine2_layer.prepare(frame_fraction,old_player.lerp(bodies[0],frame_fraction))
 	queue_redraw()
 	_refresh_lord_visual(delta)
-	hud.queue_redraw()
-	skill_hud.queue_redraw()
+	_queue_combat_hud()
 	_damage_visual.queue_redraw()
 	_combat_profile.record("process_cpu",profile_started)
 	if _war_test:
@@ -3880,6 +3901,11 @@ var _lord_presentation: LordPresentation
 var _lord_palette_field: BulletField
 
 func _draw_damage_visual() -> void:
+	var started := _combat_profile.stamp()
+	_draw_damage_visual_impl()
+	_combat_profile.record("damage_draw_cpu",started)
+
+func _draw_damage_visual_impl() -> void:
 	if not stress:
 		damage_numbers.draw(_damage_visual, _font, _view_bounds(), CombatEffects.now())
 
@@ -4932,6 +4958,11 @@ func _draw_lord_arena_margins() -> void:
 			hud.draw_rect(margin,ink)
 
 func _draw_hud() -> void:
+	var started := _combat_profile.stamp()
+	_draw_hud_impl()
+	_combat_profile.record("hud_draw_cpu",started)
+
+func _draw_hud_impl() -> void:
 	if _courtyard_core_play:
 		hud.draw_rect(Rect2(0,0,get_viewport_rect().size.x,90),Color("#101624ee"))
 		var result := "교전 중"
@@ -4996,6 +5027,11 @@ func _draw_war_test_hud() -> void:
 	hud.draw_string(_font,Vector2(30,100),"R 재시작  ·  F10 맵 선택  ·  WASD 이동  ·  마우스 공격/방벽  ·  E 소생",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#a3bdd8"))
 
 func _draw_skill_hud() -> void:
+	var started := _combat_profile.stamp()
+	_draw_skill_hud_impl()
+	_combat_profile.record("skill_hud_draw_cpu",started)
+
+func _draw_skill_hud_impl() -> void:
 	if battle == null or stress or tactics != null:
 		return
 	var size := get_viewport_rect().size / BattleSkillBar.HUD_SCALE

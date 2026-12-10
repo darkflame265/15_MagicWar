@@ -1,0 +1,61 @@
+# Engine 6 performance tracker
+
+## 2026-12-10: Hall frame regression and HUD retention
+
+Baseline source commit 83e141c. User reported earlier Engine 6 hall 800+ FPS and recent 400-500 FPS. The historical exact commit, display settings, camera, combat state and FPS capture are unknown. Searched 465 existing local JSON profile files; hall live logs found for legacy (285.86 FPS) and earlier director (294.78 FPS), but no matching historical Engine 6 hall 800+ recording. These are not substitutes for a controlled historical Engine 6 comparison. Do not attribute the whole historical drop to any particular commit. The immediately prior specialist rollout does not run per-tick civilian/duel mirrors in hall; measured ordinary hall specialist_mirrors=0.
+
+### Reproducible rendered A/B
+
+Run from project root (one graphical process; no C++ rebuild needed):
+
+    python tools/run_quiet.py --allow-gui --timeout 100 --log performance_reports/quiet/hall_render_ab.log godot -- --rendering-method gl_compatibility --script res://tests/engine6_hall_render_profile.gd -- --engine5-playtest
+
+The harness uses actual F10 hall roster/geometry, 77 units, durable 10000 HP fixture, same seed, native engine, two-second warmup and five-second measurement, 60 Hz manually stepped physics, real rendered frames, no scripted player fire, no user interaction. Window 1920x1080, uncapped, VSync disabled, GL Compatibility RTX 3060 Ti/i5-12400F, Godot 4.7.2 debug/editor executable. Detailed profiler overhead applies to both variants. No changes to user's saved settings. Sequence A B B A: A old full-rate HUD redraw; B retained HUD with ~60 Hz update. All four samples retained all 77 units, peak 13 bullets, zero legacy AI ticks and zero specialist mirrors. Final snapshot ticks 480/481, so not exact equal tick counts in each sample. Different from an unassisted normal-HP playthrough. Evidence: engine6_evidence/engine6_hall_render_ab.json.
+
+| Run | FPS (1000/mean frame ms) | Mean frame ms | P99 frame ms | Max frame ms |
+|---|---:|---:|---:|---:|
+| A1 | 526.64 | 1.899 | 2.944 | 3.463 |
+| B1 | 860.83 | 1.162 | 2.498 | 4.246 |
+| B2 | 907.43 | 1.102 | 2.217 | 3.416 |
+| A2 | 526.47 | 1.899 | 3.013 | 3.987 |
+
+Pooled A: 526.55 FPS, 1.89914 ms/frame. Pooled B: 884.13 FPS, 1.13106 ms/frame. FPS +67.9%, mean frame time -40.4%. P99 improves in both B samples, max does not uniformly improve. P99 reciprocal FPS is not the average slowest 1% FPS. The latter was not calculated. No claim that all maps or active-input play achieve these numbers.
+
+### Actual workload ranking before change
+
+Pool per-phase total milliseconds / number of measured display-frame intervals, not mean per invocation. This correctly amortizes 60 Hz physics and lower-frequency HUD draws across higher-frequency rendering. CPU/GPU/server and nested timings overlap; this is not a sum or percentage breakdown of elapsed frame time.
+
+| Rank | Measured scope | Full rate ms/display frame | Retained HUD ms/display frame |
+|---:|---|---:|---:|
+| 1 | RenderingServer CPU (includes render submission) | 0.61959 | 0.57685 |
+| 2 | Skill HUD CPU draw | 0.52474 | 0.03848 |
+| 3 | RenderingServer GPU | 0.50775 | 0.48472 |
+| 4 | World draw CPU | 0.21988 | 0.21055 |
+| 5 | Campaign HUD CPU draw | 0.06434 | 0.00617 |
+| 6 | Arena process CPU (includes native present) | 0.05518 | 0.05125 |
+| 7 | Physics total (includes battle AI) | 0.01663 | 0.00981 |
+| 8 | Damage-number draw CPU | 0.01335 | 0.01119 |
+
+Nested diagnostic scopes: native present 0.02346 -> 0.02209 ms/display frame (inside process), battle_ai_total 0.00900 -> 0.00540 ms/display frame (inside physics), troop_draw_slice_cpu 0.00785 -> 0.00736 (inside world draw). Native battle AI inclusive mean per tick approximately 0.079 vs 0.080 ms; native runner compute_us/accepted approx 0.034 ms/tick, publish_us/accepted approx 0.006 ms/tick. AI and projectile/contact work not separately timed at finer granularity here; do not claim a standalone projectile rank. Memory usage not measured. Native rendering/AI is not the major measured source in this 77-unit hall case.
+
+HUD draw callbacks in ten measured seconds: 5265 -> 581 (~526.5 -> 58.1 calls/s). Combined HUD draw CPU per display frame 0.58908 -> 0.04465 ms, a reduction of about 92.4%; combined total CPU for the ten-second sampling window also falls ~87%. The skill HUD draws text, seven slots, icons, resources, cooldowns and tooltips each time. It was rebuilding draw commands for mostly unchanged game state every display frame. Retaining the commands between updates removes waste without changing unit behavior, rendering resolution, image quality or physics frequency. The measured A/B isolates redraw frequency, not the earlier exact commit responsible for the user's reported regression.
+
+### Applied
+
+- Retain campaign HUD/skill HUD canvas commands between updates in active native LordGate maps (gate, courtyard, hall). Update at approximately 60 Hz, immediate when viewport size or skill hover slot changes. Boss, precision/bullet-hell, debug/inspection, shop, non-native and special encounter paths remain full-rate. Damage effects and world/native unit rendering stay full-rate. No game rule, attack rate, AI or C++ change.
+- Added opt-in per-HUD and damage CPU draw timings and the single-window A/B harness. Full-rate diagnostic override is internal, not a new gameplay setting.
+- The rendered A/B used initial raw cursor-change invalidation. After measuring, replaced raw cursor with constant-time exact skill-slot hover hit test shared with BattleSkillBar.draw: movement outside or within one slot no longer forces a redraw; crossing a slot boundary immediately redraws. Tooltip is slot-anchored. Added explicit bullet-hell exclusion. Final refinement validated with 114 boundary assertions and headless campaign tests, not a second rendered run (user prefers one GUI launch per task). No manual input/visual approval. The measured numbers belong to the initial retention variant, not a separately measured final build.
+- Initial headless smoke lacked --engine5-playtest, so development menu was nil; fixed invocation, then rendered run completed. Existing test-exit resource warnings persist.
+
+### Verification
+
+HUD cache 114/114; Engine 6 campaign 515/515; default route 42/42; specialist encounters 21/21. One OpenGL A/B run (four phases), no script errors; no C++ rebuild required. No old items/relics/sets/auras or retired AI restored. Existing user import/UID/translation changes excluded.
+
+### Next priority
+
+1. User playtest in normal hall, confirm FPS and HUD responsiveness while moving/firing; performance capture same camera/size and record commit. Compare to exact older Engine 6 commit if identifiable, using isolated checkout, not overwriting working project.
+2. Finish remaining visual/audio/UI parity (native grave/rise, attack/hit motion and sound) in coherent batches; rerun hall A/B/normal trace and larger workloads after changes. Never restore retired content.
+3. Rendered stress matrix 200/500/1000/2000, then 5000 only if supported safely; compare average and tails, CPU/GPU and per-tick AI. Investigate RenderingServer/world draw next only if actual bottleneck warrants. Use lightweight sampling for final FPS and optional deep instrumentation separately.
+4. Resolve resource cleanup warnings and other actual gameplay bugs; full scenario/manual validation; only then remove legacy engine paths. No premature fallback removal.
+
+For future records capture commit/build, map, roster, initial/min units, camera, viewport, renderer, GPU, cap/VSync, scripted inputs, warmup, repeated FPS/frame intervals, tail, normalized CPU phases, GPU timings, native tick counters and memory if available. Keep exact historical comparisons separate from approximate evidence and do not treat nested timings as additive.

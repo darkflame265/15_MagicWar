@@ -1,0 +1,807 @@
+{
+  "baseline_commit": "83e141c",
+  "historical_800_fps_commit": "unknown",
+  "method": "single rendered process, A B B A, 2s warmup + 5s per sample, real F10 hall, durable 77-unit roster, no scripted player fire, GL Compatibility, 1920x1080 uncapped, detailed instrumentation, initial raw cursor gate variant; final semantic hover gate tested headless only",
+  "runs": [
+    {
+      "engine6": {
+        "accepted": 481,
+        "backpressure": 0,
+        "buffer_reallocations": 0,
+        "campaign": true,
+        "candidate_checks": 6578,
+        "centralized": true,
+        "checksum": "10639240806105386756",
+        "civilian_count": 0,
+        "civilian_intents": 0,
+        "command_updates": 4778,
+        "completed": 481,
+        "compute_max_us": 96,
+        "compute_us": 16178,
+        "detour_found": 0,
+        "detour_requests": 0,
+        "detour_us": 0,
+        "director_cells": 44038,
+        "director_commands": 6237,
+        "director_updates": 81,
+        "director_us": 2117,
+        "duel_adapter": false,
+        "duel_escape_intents": 0,
+        "duel_finalized": false,
+        "duel_melee_hits": 0,
+        "duel_shots": 0,
+        "event_counts": [
+          0,
+          514,
+          0,
+          112,
+          0,
+          105,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "events_drained": 731,
+        "exports": 0,
+        "imports": 1,
+        "legacy_ai_ticks": 0,
+        "max_backlog": 1,
+        "projectile_candidates": 6578,
+        "publish_us": 2894,
+        "render_frames": 3680,
+        "roster_size": 77,
+        "script_deaths": 0,
+        "script_events": 731,
+        "script_steps": 481,
+        "snapshot_tick": 481,
+        "specialist_mirrors": 0,
+        "terrain_melee_blocks": 0,
+        "terrain_projectile_blocks": 0,
+        "terrain_segments": 19,
+        "transforms": 87657
+      },
+      "full_rate_hud": true,
+      "metadata": {
+        "campaign_ordered_body_batches": 0,
+        "campaign_ordered_body_sprites": 0,
+        "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+        "debug_build": true,
+        "editor_feature": true,
+        "engine": "4.7.2-stable (official)",
+        "fps_cap": 0,
+        "gpu": "NVIDIA GeForce RTX 3060 Ti",
+        "logical_processors": 12,
+        "renderer": "gl_compatibility",
+        "vsync": 0,
+        "window": "(1920, 1080)"
+      },
+      "metrics": {
+        "battle_ai_total": {
+          "max_ms": 0.17,
+          "mean_ms": 0.0785647840531562,
+          "p99_ms": 0.145,
+          "samples": 301,
+          "total_ms": 23.648
+        },
+        "damage_draw_cpu": {
+          "max_ms": 0.094,
+          "mean_ms": 0.0134077448747156,
+          "p99_ms": 0.023,
+          "samples": 2634,
+          "total_ms": 35.3160000000008
+        },
+        "engine6_present": {
+          "max_ms": 0.072,
+          "mean_ms": 0.0234627942293092,
+          "p99_ms": 0.042,
+          "samples": 2634,
+          "total_ms": 61.8010000000005
+        },
+        "frame_interval": {
+          "max_ms": 3.463,
+          "mean_ms": 1.89882871249525,
+          "p99_ms": 2.944,
+          "samples": 2633,
+          "total_ms": 4999.61599999999
+        },
+        "hud_draw_cpu": {
+          "max_ms": 0.191,
+          "mean_ms": 0.0642324344853782,
+          "p99_ms": 0.123,
+          "samples": 2633,
+          "total_ms": 169.124000000001
+        },
+        "physics_total": {
+          "max_ms": 0.306,
+          "mean_ms": 0.144714285714286,
+          "p99_ms": 0.225,
+          "samples": 301,
+          "total_ms": 43.559
+        },
+        "process_cpu": {
+          "max_ms": 0.16,
+          "mean_ms": 0.0555053151100991,
+          "p99_ms": 0.103,
+          "samples": 2634,
+          "total_ms": 146.201000000001
+        },
+        "render_server_cpu": {
+          "max_ms": 1.29299998283386,
+          "mean_ms": 0.616520121682297,
+          "p99_ms": 0.978999972343445,
+          "samples": 2634,
+          "total_ms": 1623.91400051117
+        },
+        "render_server_gpu": {
+          "max_ms": 3.53999996185303,
+          "mean_ms": 0.501660592203441,
+          "p99_ms": 1.12899994850159,
+          "samples": 2634,
+          "total_ms": 1321.37399986386
+        },
+        "skill_hud_draw_cpu": {
+          "max_ms": 1.236,
+          "mean_ms": 0.52144056209647,
+          "p99_ms": 0.833,
+          "samples": 2633,
+          "total_ms": 1372.95300000001
+        },
+        "troop_draw_slice_cpu": {
+          "max_ms": 0.04,
+          "mean_ms": 0.00781655905810843,
+          "p99_ms": 0.013,
+          "samples": 2633,
+          "total_ms": 20.5809999999995
+        },
+        "world_draw_cpu": {
+          "max_ms": 0.433,
+          "mean_ms": 0.219054310672238,
+          "p99_ms": 0.368,
+          "samples": 2633,
+          "total_ms": 576.770000000002
+        }
+      },
+      "min_units": 77,
+      "peak_bullets": 13,
+      "units": 77
+    },
+    {
+      "engine6": {
+        "accepted": 480,
+        "backpressure": 0,
+        "buffer_reallocations": 0,
+        "campaign": true,
+        "candidate_checks": 6578,
+        "centralized": true,
+        "checksum": "4764064528474509569",
+        "civilian_count": 0,
+        "civilian_intents": 0,
+        "command_updates": 4787,
+        "completed": 480,
+        "compute_max_us": 104,
+        "compute_us": 16879,
+        "detour_found": 0,
+        "detour_requests": 0,
+        "detour_us": 0,
+        "director_cells": 43456,
+        "director_commands": 6160,
+        "director_updates": 80,
+        "director_us": 2203,
+        "duel_adapter": false,
+        "duel_escape_intents": 0,
+        "duel_finalized": false,
+        "duel_melee_hits": 0,
+        "duel_shots": 0,
+        "event_counts": [
+          0,
+          513,
+          0,
+          112,
+          0,
+          105,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "events_drained": 730,
+        "exports": 0,
+        "imports": 1,
+        "legacy_ai_ticks": 0,
+        "max_backlog": 1,
+        "projectile_candidates": 6578,
+        "publish_us": 2981,
+        "render_frames": 6034,
+        "roster_size": 77,
+        "script_deaths": 0,
+        "script_events": 730,
+        "script_steps": 480,
+        "snapshot_tick": 480,
+        "specialist_mirrors": 0,
+        "terrain_melee_blocks": 0,
+        "terrain_projectile_blocks": 0,
+        "terrain_segments": 19,
+        "transforms": 139031
+      },
+      "full_rate_hud": false,
+      "metadata": {
+        "campaign_ordered_body_batches": 0,
+        "campaign_ordered_body_sprites": 0,
+        "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+        "debug_build": true,
+        "editor_feature": true,
+        "engine": "4.7.2-stable (official)",
+        "fps_cap": 0,
+        "gpu": "NVIDIA GeForce RTX 3060 Ti",
+        "logical_processors": 12,
+        "renderer": "gl_compatibility",
+        "vsync": 0,
+        "window": "(1920, 1080)"
+      },
+      "metrics": {
+        "battle_ai_total": {
+          "max_ms": 0.192,
+          "mean_ms": 0.0818133333333334,
+          "p99_ms": 0.168,
+          "samples": 300,
+          "total_ms": 24.544
+        },
+        "damage_draw_cpu": {
+          "max_ms": 0.094,
+          "mean_ms": 0.0114549256505578,
+          "p99_ms": 0.023,
+          "samples": 4304,
+          "total_ms": 49.3020000000007
+        },
+        "engine6_present": {
+          "max_ms": 0.117,
+          "mean_ms": 0.022639721254356,
+          "p99_ms": 0.047,
+          "samples": 4305,
+          "total_ms": 97.4640000000024
+        },
+        "frame_interval": {
+          "max_ms": 4.246,
+          "mean_ms": 1.1616749535316,
+          "p99_ms": 2.498,
+          "samples": 4304,
+          "total_ms": 4999.84899999999
+        },
+        "hud_draw_cpu": {
+          "max_ms": 0.331,
+          "mean_ms": 0.0952758620689655,
+          "p99_ms": 0.193,
+          "samples": 290,
+          "total_ms": 27.63
+        },
+        "physics_total": {
+          "max_ms": 0.399,
+          "mean_ms": 0.148873333333333,
+          "p99_ms": 0.29,
+          "samples": 300,
+          "total_ms": 44.662
+        },
+        "process_cpu": {
+          "max_ms": 0.185,
+          "mean_ms": 0.0525955865272938,
+          "p99_ms": 0.109,
+          "samples": 4305,
+          "total_ms": 226.424
+        },
+        "render_server_cpu": {
+          "max_ms": 1.39100003242493,
+          "mean_ms": 0.590118234664306,
+          "p99_ms": 1.05400002002716,
+          "samples": 4305,
+          "total_ms": 2540.45900022984
+        },
+        "render_server_gpu": {
+          "max_ms": 1.97599995136261,
+          "mean_ms": 0.496886643030087,
+          "p99_ms": 1.12199997901917,
+          "samples": 4305,
+          "total_ms": 2139.09699824452
+        },
+        "skill_hud_draw_cpu": {
+          "max_ms": 1.272,
+          "mean_ms": 0.602082758620689,
+          "p99_ms": 1.172,
+          "samples": 290,
+          "total_ms": 174.604
+        },
+        "troop_draw_slice_cpu": {
+          "max_ms": 0.026,
+          "mean_ms": 0.00752044609665432,
+          "p99_ms": 0.015,
+          "samples": 4304,
+          "total_ms": 32.3680000000002
+        },
+        "world_draw_cpu": {
+          "max_ms": 0.648,
+          "mean_ms": 0.215578299256505,
+          "p99_ms": 0.415,
+          "samples": 4304,
+          "total_ms": 927.848999999999
+        }
+      },
+      "min_units": 77,
+      "peak_bullets": 13,
+      "units": 77
+    },
+    {
+      "engine6": {
+        "accepted": 480,
+        "backpressure": 0,
+        "buffer_reallocations": 0,
+        "campaign": true,
+        "candidate_checks": 6578,
+        "centralized": true,
+        "checksum": "4764064528474509569",
+        "civilian_count": 0,
+        "civilian_intents": 0,
+        "command_updates": 4787,
+        "completed": 480,
+        "compute_max_us": 107,
+        "compute_us": 16693,
+        "detour_found": 0,
+        "detour_requests": 0,
+        "detour_us": 0,
+        "director_cells": 43456,
+        "director_commands": 6160,
+        "director_updates": 80,
+        "director_us": 2184,
+        "duel_adapter": false,
+        "duel_escape_intents": 0,
+        "duel_finalized": false,
+        "duel_melee_hits": 0,
+        "duel_shots": 0,
+        "event_counts": [
+          0,
+          513,
+          0,
+          112,
+          0,
+          105,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "events_drained": 730,
+        "exports": 0,
+        "imports": 1,
+        "legacy_ai_ticks": 0,
+        "max_backlog": 1,
+        "projectile_candidates": 6578,
+        "publish_us": 2933,
+        "render_frames": 6357,
+        "roster_size": 77,
+        "script_deaths": 0,
+        "script_events": 730,
+        "script_steps": 480,
+        "snapshot_tick": 480,
+        "specialist_mirrors": 0,
+        "terrain_melee_blocks": 0,
+        "terrain_projectile_blocks": 0,
+        "terrain_segments": 19,
+        "transforms": 145428
+      },
+      "full_rate_hud": false,
+      "metadata": {
+        "campaign_ordered_body_batches": 0,
+        "campaign_ordered_body_sprites": 0,
+        "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+        "debug_build": true,
+        "editor_feature": true,
+        "engine": "4.7.2-stable (official)",
+        "fps_cap": 0,
+        "gpu": "NVIDIA GeForce RTX 3060 Ti",
+        "logical_processors": 12,
+        "renderer": "gl_compatibility",
+        "vsync": 0,
+        "window": "(1920, 1080)"
+      },
+      "metrics": {
+        "battle_ai_total": {
+          "max_ms": 0.166,
+          "mean_ms": 0.0772833333333333,
+          "p99_ms": 0.139,
+          "samples": 300,
+          "total_ms": 23.185
+        },
+        "damage_draw_cpu": {
+          "max_ms": 0.103,
+          "mean_ms": 0.0109312320916912,
+          "p99_ms": 0.019,
+          "samples": 4537,
+          "total_ms": 49.595000000003
+        },
+        "engine6_present": {
+          "max_ms": 0.107,
+          "mean_ms": 0.0215498016747472,
+          "p99_ms": 0.037,
+          "samples": 4538,
+          "total_ms": 97.7930000000029
+        },
+        "frame_interval": {
+          "max_ms": 3.416,
+          "mean_ms": 1.102017632797,
+          "p99_ms": 2.217,
+          "samples": 4537,
+          "total_ms": 4999.85399999999
+        },
+        "hud_draw_cpu": {
+          "max_ms": 0.264,
+          "mean_ms": 0.0924948453608248,
+          "p99_ms": 0.185,
+          "samples": 291,
+          "total_ms": 26.916
+        },
+        "physics_total": {
+          "max_ms": 0.296,
+          "mean_ms": 0.140173333333333,
+          "p99_ms": 0.226,
+          "samples": 300,
+          "total_ms": 42.052
+        },
+        "process_cpu": {
+          "max_ms": 0.221,
+          "mean_ms": 0.0499550462758931,
+          "p99_ms": 0.086,
+          "samples": 4538,
+          "total_ms": 226.696000000003
+        },
+        "render_server_cpu": {
+          "max_ms": 1.34500002861023,
+          "mean_ms": 0.564013221975516,
+          "p99_ms": 0.935999989509583,
+          "samples": 4538,
+          "total_ms": 2559.49200132489
+        },
+        "render_server_gpu": {
+          "max_ms": 1.74500000476837,
+          "mean_ms": 0.472967606791451,
+          "p99_ms": 1.09700000286102,
+          "samples": 4538,
+          "total_ms": 2146.3269996196
+        },
+        "skill_hud_draw_cpu": {
+          "max_ms": 1.06,
+          "mean_ms": 0.569010309278351,
+          "p99_ms": 0.891,
+          "samples": 291,
+          "total_ms": 165.582
+        },
+        "troop_draw_slice_cpu": {
+          "max_ms": 0.04,
+          "mean_ms": 0.00720564249504103,
+          "p99_ms": 0.012,
+          "samples": 4537,
+          "total_ms": 32.6920000000012
+        },
+        "world_draw_cpu": {
+          "max_ms": 0.636,
+          "mean_ms": 0.205780251267358,
+          "p99_ms": 0.346,
+          "samples": 4537,
+          "total_ms": 933.625000000001
+        }
+      },
+      "min_units": 77,
+      "peak_bullets": 13,
+      "units": 77
+    },
+    {
+      "engine6": {
+        "accepted": 480,
+        "backpressure": 0,
+        "buffer_reallocations": 0,
+        "campaign": true,
+        "candidate_checks": 6578,
+        "centralized": true,
+        "checksum": "4764064528474509569",
+        "civilian_count": 0,
+        "civilian_intents": 0,
+        "command_updates": 4787,
+        "completed": 480,
+        "compute_max_us": 133,
+        "compute_us": 16525,
+        "detour_found": 0,
+        "detour_requests": 0,
+        "detour_us": 0,
+        "director_cells": 43456,
+        "director_commands": 6160,
+        "director_updates": 80,
+        "director_us": 2162,
+        "duel_adapter": false,
+        "duel_escape_intents": 0,
+        "duel_finalized": false,
+        "duel_melee_hits": 0,
+        "duel_shots": 0,
+        "event_counts": [
+          0,
+          513,
+          0,
+          112,
+          0,
+          105,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "events_drained": 730,
+        "exports": 0,
+        "imports": 1,
+        "legacy_ai_ticks": 0,
+        "max_backlog": 1,
+        "projectile_candidates": 6578,
+        "publish_us": 2934,
+        "render_frames": 3712,
+        "roster_size": 77,
+        "script_deaths": 0,
+        "script_events": 730,
+        "script_steps": 480,
+        "snapshot_tick": 480,
+        "specialist_mirrors": 0,
+        "terrain_melee_blocks": 0,
+        "terrain_projectile_blocks": 0,
+        "terrain_segments": 19,
+        "transforms": 89628
+      },
+      "full_rate_hud": true,
+      "metadata": {
+        "campaign_ordered_body_batches": 0,
+        "campaign_ordered_body_sprites": 0,
+        "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+        "debug_build": true,
+        "editor_feature": true,
+        "engine": "4.7.2-stable (official)",
+        "fps_cap": 0,
+        "gpu": "NVIDIA GeForce RTX 3060 Ti",
+        "logical_processors": 12,
+        "renderer": "gl_compatibility",
+        "vsync": 0,
+        "window": "(1920, 1080)"
+      },
+      "metrics": {
+        "battle_ai_total": {
+          "max_ms": 0.174,
+          "mean_ms": 0.07904,
+          "p99_ms": 0.145,
+          "samples": 300,
+          "total_ms": 23.712
+        },
+        "damage_draw_cpu": {
+          "max_ms": 0.059,
+          "mean_ms": 0.0132829472085077,
+          "p99_ms": 0.023,
+          "samples": 2633,
+          "total_ms": 34.9740000000009
+        },
+        "engine6_present": {
+          "max_ms": 0.117,
+          "mean_ms": 0.0234489175845045,
+          "p99_ms": 0.044,
+          "samples": 2633,
+          "total_ms": 61.7410000000005
+        },
+        "frame_interval": {
+          "max_ms": 3.987,
+          "mean_ms": 1.89944870820669,
+          "p99_ms": 3.013,
+          "samples": 2632,
+          "total_ms": 4999.349
+        },
+        "hud_draw_cpu": {
+          "max_ms": 0.293,
+          "mean_ms": 0.0644494680851068,
+          "p99_ms": 0.139,
+          "samples": 2632,
+          "total_ms": 169.631000000001
+        },
+        "physics_total": {
+          "max_ms": 0.406,
+          "mean_ms": 0.14664,
+          "p99_ms": 0.258,
+          "samples": 300,
+          "total_ms": 43.992
+        },
+        "process_cpu": {
+          "max_ms": 0.193,
+          "mean_ms": 0.0548218761868596,
+          "p99_ms": 0.102,
+          "samples": 2633,
+          "total_ms": 144.346000000001
+        },
+        "render_server_cpu": {
+          "max_ms": 1.2960000038147,
+          "mean_ms": 0.622186480164302,
+          "p99_ms": 0.999000012874603,
+          "samples": 2633,
+          "total_ms": 1638.21700227261
+        },
+        "render_server_gpu": {
+          "max_ms": 3.20700001716614,
+          "mean_ms": 0.513448917351881,
+          "p99_ms": 1.10699999332428,
+          "samples": 2633,
+          "total_ms": 1351.9109993875
+        },
+        "skill_hud_draw_cpu": {
+          "max_ms": 1.282,
+          "mean_ms": 0.528049012158054,
+          "p99_ms": 0.83,
+          "samples": 2632,
+          "total_ms": 1389.825
+        },
+        "troop_draw_slice_cpu": {
+          "max_ms": 0.035,
+          "mean_ms": 0.00787993920972628,
+          "p99_ms": 0.013,
+          "samples": 2632,
+          "total_ms": 20.7399999999996
+        },
+        "world_draw_cpu": {
+          "max_ms": 0.741,
+          "mean_ms": 0.220706306990882,
+          "p99_ms": 0.377,
+          "samples": 2632,
+          "total_ms": 580.899000000001
+        }
+      },
+      "min_units": 77,
+      "peak_bullets": 13,
+      "units": 77
+    }
+  ],
+  "full_rate": {
+    "frames": 5265,
+    "avg_fps": 526.554498390584,
+    "metrics": {
+      "battle_ai_total": {
+        "ms_per_render_frame": 0.008995251661918328,
+        "calls": 601
+      },
+      "damage_draw_cpu": {
+        "ms_per_render_frame": 0.013350427350427673,
+        "calls": 5267
+      },
+      "engine6_present": {
+        "ms_per_render_frame": 0.023464767331434187,
+        "calls": 5267
+      },
+      "frame_interval": {
+        "ms_per_render_frame": 1.8991386514719828,
+        "calls": 5265
+      },
+      "hud_draw_cpu": {
+        "ms_per_render_frame": 0.06434093067426438,
+        "calls": 5265
+      },
+      "physics_total": {
+        "ms_per_render_frame": 0.01662886989553656,
+        "calls": 601
+      },
+      "process_cpu": {
+        "ms_per_render_frame": 0.055184615384615755,
+        "calls": 5267
+      },
+      "render_server_cpu": {
+        "ms_per_render_frame": 0.6195880347167673,
+        "calls": 5267
+      },
+      "render_server_gpu": {
+        "ms_per_render_frame": 0.507746438604247,
+        "calls": 5267
+      },
+      "skill_hud_draw_cpu": {
+        "ms_per_render_frame": 0.5247441595441615,
+        "calls": 5265
+      },
+      "troop_draw_slice_cpu": {
+        "ms_per_render_frame": 0.007848243114909611,
+        "calls": 5265
+      },
+      "world_draw_cpu": {
+        "ms_per_render_frame": 0.2198801519468192,
+        "calls": 5265
+      }
+    }
+  },
+  "retained_hud": {
+    "frames": 8841,
+    "avg_fps": 884.1262585498807,
+    "metrics": {
+      "battle_ai_total": {
+        "ms_per_render_frame": 0.005398597443728085,
+        "calls": 600
+      },
+      "damage_draw_cpu": {
+        "ms_per_render_frame": 0.011186178034159451,
+        "calls": 8841
+      },
+      "engine6_present": {
+        "ms_per_render_frame": 0.022085397579459935,
+        "calls": 8843
+      },
+      "frame_interval": {
+        "ms_per_render_frame": 1.1310601741884379,
+        "calls": 8841
+      },
+      "hud_draw_cpu": {
+        "ms_per_render_frame": 0.006169664065151001,
+        "calls": 581
+      },
+      "physics_total": {
+        "ms_per_render_frame": 0.0098081664970026,
+        "calls": 600
+      },
+      "process_cpu": {
+        "ms_per_render_frame": 0.05125212080081473,
+        "calls": 8843
+      },
+      "render_server_cpu": {
+        "ms_per_render_frame": 0.5768522793297964,
+        "calls": 8843
+      },
+      "render_server_gpu": {
+        "ms_per_render_frame": 0.4847216375821875,
+        "calls": 8843
+      },
+      "skill_hud_draw_cpu": {
+        "ms_per_render_frame": 0.03847822644497229,
+        "calls": 581
+      },
+      "troop_draw_slice_cpu": {
+        "ms_per_render_frame": 0.007358896052482909,
+        "calls": 8841
+      },
+      "world_draw_cpu": {
+        "ms_per_render_frame": 0.21055016400859633,
+        "calls": 8841
+      }
+    }
+  }
+}

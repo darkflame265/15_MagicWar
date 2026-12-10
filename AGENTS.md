@@ -89,6 +89,12 @@
 - Player-centered passive shield, healing and power auras are retired, not postponed. Remove acquisition, equipment, runtime effect, visual and save state from both engines. Never restore or migrate them, even from old reports or tests.
 - Preserve priest healing, E resurrection, player right-click shield, shield soldiers, ordinary damage batching and separate explicitly cast temporary support state. Do not reactivate dormant support skills.
 
+## Performance regression tracking
+
+- Record and reproduce material FPS regressions before blindly optimizing AI. Keep report/ENGINE6_PERFORMANCE_TRACKER.md and measured evidence up to date. Compare same map, roster, viewport, cap/VSync, renderer, combat/input and build; distinguish historical user FPS from measured A/B.
+- Keep render-frame timings distinct from 60 Hz physics; normalize phase total time by display frames for ranking, and do not add nested CPU/GPU scopes. Preserve actual gameplay and visual quality. Normal native LordGate HUD retains draw commands between ~60 Hz updates, with immediate skill-hover/viewport invalidation; keep world/units/damage effects full-rate and specialist/debug/inspection/shop paths unchanged.
+- Group remaining visual/audio/UI work and verify measurable regressions as features are restored. Do not restore retired content or remove rollback paths before validation. Use at most one rendered benchmark process per task when feasible; the hall harness alternates full-rate and retained HUD in one window.
+
 ## Quiet execution policy
 
 - On Windows use tools/run_quiet.py for builds, Godot tests, benchmarks and suitable console commands. Example: python tools/run_quiet.py --log performance_reports/quiet/build.log build. Test: python tools/run_quiet.py --log performance_reports/quiet/test.log godot -- --script res://tests/engine6_campaign_test.gd -- --engine5-playtest.

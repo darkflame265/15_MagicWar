@@ -33,16 +33,24 @@ static func screen_rect(size: Vector2) -> Rect2:
 	var height := FOOTPRINT * HUD_SCALE
 	return Rect2(Vector2((size.x - width) * 0.5, size.y - height), Vector2(width, height))
 
+# Same slot rectangles as draw(), with a constant-time hit test.
+# The tooltip is anchored to the slot, not the raw cursor.
+static func hovered_slot(size: Vector2, cursor: Vector2) -> int:
+	var row := Vector2((size.x - WIDTH) * 0.5, size.y - 112.0)
+	var offset := cursor - row
+	if offset.x < 0.0 or offset.x >= WIDTH or offset.y < 0.0 or offset.y >= SLOT + 18.0:
+		return -1
+	var index := floori(offset.x / (SLOT + GAP))
+	return index if offset.x - index * (SLOT + GAP) < SLOT else -1
+
 func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapons: BattleWeapons, spells: BattleSpells, barriers: BarrierSystem, shield: PlayerShield, playing: bool, health: Vector2, dash_seconds: float, field_lightning := false, resurrection_available := false) -> void:
 	var row := Vector2((size.x - WIDTH) * 0.5, size.y - 112.0)
 	var mana := barriers.mana[0]
 	_draw_resources(canvas, font, row, health, mana, shield.active, dash_seconds, BarrierSystem.MAX_MANA)
-	var hovered := -1
+	var hovered := hovered_slot(size,cursor)
 	for i in KEY_LABELS.size():
 		var frame := Rect2(row + Vector2(i * (SLOT + GAP), 0), Vector2.ONE * SLOT)
-		var pointer_over := frame.grow_individual(0, 0, 0, 18).has_point(cursor)
-		if pointer_over:
-			hovered = i
+		var pointer_over := hovered == i
 		var remaining := 0.0
 		var duration := 1.0
 		var available := resurrection_available if i == RESURRECTION_SLOT else playing
