@@ -5118,8 +5118,6 @@ func _draw_war_test_hud() -> void:
 	hud.draw_string(_font,Vector2(30,100),"R 재시작  ·  F10 맵 선택  ·  WASD 이동  ·  마우스 공격/방벽  ·  E 소생",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#a3bdd8"))
 
 func _draw_skill_hud() -> void:
-	if _engine6_wants_map():
-		return
 	if battle == null or stress or tactics != null:
 		return
 	var size := get_viewport_rect().size / BattleSkillBar.HUD_SCALE
@@ -5143,8 +5141,6 @@ func _draw_campaign_hud() -> void:
 	if _engine6_selected:
 		stage_text += "  |  Engine 6.0 실험" if _engine6_wants_map() else ("  |  Engine 6.0 전투 종료" if _village_active and village is LordGate and _active_map().cleared else "  |  기존 엔진 (미이식)")
 	_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN), stage_text, Color("#d6e2f6"))
-	if _engine6_wants_map():
-		_draw_hud_tag(Vector2(HUD_MARGIN,HUD_MARGIN+42.0),"WASD / LMB / RMB / 1-3 / Q E F / Shift",Color("#ffcf86"))
 
 	if not (_village_active and village is LORD_DUEL):
 		var enemy_width := _hud_label_width("ENEMIES %d" % battle.counts.y)

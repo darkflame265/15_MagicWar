@@ -192,6 +192,8 @@ class Core {
  std::vector<float> escort_depth;
  std::vector<Vec> shield_goals,shield_threats;
  std::vector<int> pursuit_escorts;
+ std::vector<int> player_raise_queue;
+ size_t player_raise_next=0;
  void plan_guards();
  void execute_guard(int i);
  bool escort_post(int i,Vec& post){
@@ -990,6 +992,7 @@ public:
  bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill,bool director=false,bool campaign_mode=false){
   terrain.clear();
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
+  player_raise_queue.clear();player_raise_next=0;
   player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_immune_until=-INF;player_protected=false;
   campaign=campaign_mode;projectile_margin=90.f;projectile_candidates=0;shield_radius=shield_mana=0;traces.clear();
   detours.clear();detour_requests=detour_found=detour_us=0;
@@ -1038,7 +1041,9 @@ public:
     continue;
    }
    if(c.kind==PlayerRaise&&campaign){
-    for(int i:teams[0])if(u.undead[i]&&u.hp[i]<=0&&std::isfinite(u.hit[i])&&clock>=u.hit[i]+.44f)restore(i,true);
+    if(player_raise_queue.empty()){
+     for(int i:teams[0])if(u.undead[i]&&u.hp[i]<=0&&std::isfinite(u.hit[i])&&clock>=u.hit[i]+.44f)player_raise_queue.push_back(i);
+    }
     continue;
    }
    if(c.kind==LightningField&&campaign)continue;
@@ -1072,6 +1077,19 @@ public:
   }
   if(tactical_motion||centralized)rebuild_crowd();
   if(campaign){
+   // Resolve E against current terrain and bodies, including rises already
+   // accepted this tick. A large cast shares work across simulation ticks.
+   size_t limit=std::min(player_raise_queue.size(),player_raise_next+20);
+   while(player_raise_next<limit){
+    int i=player_raise_queue[player_raise_next++];
+    Vec landing;
+    if(u.hp[i]>0||!priest_landing(i,landing))continue;
+    u.position[i]=u.previous[i]=landing;
+    restore(i,true);
+    int cell=crowd_y(landing.y)*crowd_columns+crowd_x(landing.x);
+    crowd_positions[i]=landing;crowd_next[i]=crowd_heads[cell];crowd_heads[cell]=i;
+   }
+   if(player_raise_next==player_raise_queue.size()){player_raise_queue.clear();player_raise_next=0;}
    rebuild_ward_grid();
    traces.erase(std::remove_if(traces.begin(),traces.end(),[&](const WeaponTrace&t){return clock>=t.until;}),traces.end());
    for(const auto& c:commands){
@@ -1144,7 +1162,7 @@ public:
    if(u.role[i]==Knight){const auto& a=knights[i];mix(a.mode);mf(a.thrust_ready);mf(a.until);mf(a.dash_ready);mf(a.dash_left);mf(a.iron_until);mix(a.iron_used);mv(a.axis);mv(a.origin);mix(a.player_hit);for(int k:a.hits)mix(k);}
    if(u.role[i]==Cleric){const auto& a=support_actions[i];mf(a.approach_until);mf(a.reconnect);mf(a.failed_until);mix(a.failed);mix(a.treated);mix(a.following);}
   }
-  if(campaign){mix(pursuit_enabled);mix(pursuit_last_total);mix(volley_cycles);mix(volley_shots);mix(pursuit_shots);mix(rear_retreats);for(const auto&g:volley_groups){mf(g.launch);mf(g.next);}mix(melee_plans);mix(melee_reuses);mix(melee_intercepts);mix(melee_lunges);for(const auto&g:guard_groups){mix(g.squad);mix(g.count);mv(g.center);mv(g.front);mv(g.goal);}mix(ward_blocks);mix(ward_breaks);for(int k=0;k<int(ward_walls.size());++k){
+  if(campaign){mix(player_raise_next);for(int i:player_raise_queue)mix(i);mix(pursuit_enabled);mix(pursuit_last_total);mix(volley_cycles);mix(volley_shots);mix(pursuit_shots);mix(rear_retreats);for(const auto&g:volley_groups){mf(g.launch);mf(g.next);}mix(melee_plans);mix(melee_reuses);mix(melee_intercepts);mix(melee_lunges);for(const auto&g:guard_groups){mix(g.squad);mix(g.count);mv(g.center);mv(g.front);mv(g.goal);}mix(ward_blocks);mix(ward_breaks);for(int k=0;k<int(ward_walls.size());++k){
    const auto& w=ward_walls[k];if(w.pending||w.hp>0){mix(k);mix(w.caster);mv(w.outward);mf(w.hp);mf(w.deploy);mf(w.expires);mix(w.pending);}
   }}
   for(int i:sentries){const auto& a=sentry_actions[i];mix(a.state);mix(a.guard_squad);mv(a.offset);mv(a.post);mv(a.end);mf(a.until);mf(a.ready);mf(a.fire);mix(a.hit);}
