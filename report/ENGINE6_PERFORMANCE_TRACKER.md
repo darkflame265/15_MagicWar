@@ -86,3 +86,8 @@ See ENGINE6_RENDER_LIFETIME_SPATIAL_OPTIMIZATION.md. Reproduced stage-owned resu
 ## Retained Lord presentation and common reveal cache
 
 See ENGINE6_LORD_RETAINED_PRESENTATION.md and engine6_evidence/engine6_lord_retained_layers.json. Paired same-state fixed-tick boss CPU cost -18.1%/-9.5%, mean diagnostic frame -5.8%/-3.2%; phase1 P99 worsens, phase2 max slightly worsens. Eight spell atlases prepared on boss entry; no cold-load during combat. Common exact contact target reuse preserves fades. 1058 core checks, 32 rendered boss checks and background/isolated pattern/animation/audio/stress checks pass. Normal-play and actual spike/visual/audio/UI verification remain; no legacy deletion.
+
+
+## Status UI and specialist feedback checkpoint
+
+See ENGINE6_STATUS_SPECIAL_FEEDBACK.md and engine6_evidence/engine6_status_special_feedback.json. Actual UI at four window sizes, paused army idle redraw count 0 vs forced 10/20 frames, living-only preview and exact casualties; contrast warning edges, corrected first-frame native sprite double interpolation, non-restarting weapon cues. Final 1058/1058 core, 184/184 rendered and additional headless checks passed; actual normal-HP six-second hall/duel traces, no legacy ticks. No comparable FPS benchmark or manual audio/full-campaign approval yet. Legacy cleanup still last.

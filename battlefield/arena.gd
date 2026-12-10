@@ -1736,6 +1736,11 @@ func _open_upgrade_menu() -> void:
 		&"utility": FLIGHT_SPEED,
 	}
 	upgrade_menu.arcane_rank = weapons.volley.rank
+	upgrade_menu.arcane_beam_rank = weapons.volley.beam_rank
+	upgrade_menu.arcane_shell_rank = weapons.volley.shell_rank
+	upgrade_menu.arcane_slow = weapons.volley.slow_sigil
+	upgrade_menu.responsive_flight = responsive_flight
+	upgrade_menu.lightning_field = lightning_field_enabled
 	upgrade_menu.arcane_projectile = weapons.volley.projectile_type()
 	upgrade_menu.arcane_tracking = weapons.volley.auto_tracking
 	upgrade_menu.arcane_ricochet = weapons.volley.ricochet

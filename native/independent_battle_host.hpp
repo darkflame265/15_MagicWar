@@ -277,6 +277,8 @@ public:
     if(phase==0&&found==sprites.end())continue;
     slot=&sprites[u.id];if(!slot->rid.is_valid()){
      slot->rid=rs->canvas_item_create();rs->canvas_item_set_parent(slot->rid,parent);rs->canvas_item_set_draw_index(slot->rid,index-1);
+     // Native present() already interpolates snapshot positions. Do not let Godot interpolate the same transform a second time.
+     rs->canvas_item_set_interpolated(slot->rid,false);
      rs->canvas_item_set_visible(slot->rid,false);
     }
    }
@@ -411,7 +413,12 @@ public:
        const float progress=u.special_action==1?p:std::max(0.f,u.special_progress-.30f)+p*std::min(.30f,u.special_progress);
        points.append(origin+axis.rotated(progress*6.2831853f)*95.f);
       }
-      poly(points,u.special_action==1?Color(team_color.r,team_color.g,team_color.b,.14f+.22f*u.special_progress):Color(1,.85,.65,.65),u.special_action==1?1.5f:4.5f);
+      // Contrast under-stroke keeps the authored boundary legible on
+      // both pale stone and dark ground. Same radius and action clock.
+      if(u.special_action==1){
+       poly(points,Color(.07,.05,.08,.68),4.f);
+       poly(points,Color(team_color.r,team_color.g,team_color.b,.42f+.26f*u.special_progress),2.f);
+      }else poly(points,Color(1,.85,.65,.65),4.5f);
      }
      if(u.special_action==2){
       V origin=vec(u.special_origin),end=vec(u.special_end),side=vec(u.special_axis).orthogonal()*35.f;
@@ -419,17 +426,25 @@ public:
        PackedVector2Array outline;outline.append(origin+side);outline.append(end+side);outline.append(end-side);outline.append(origin-side);
        PackedColorArray colors;colors.append(Color(warning.r,warning.g,warning.b,.10f+.12f*u.special_progress));
        rs->canvas_item_add_polygon(overlay,outline,colors);
-       outline.append(origin+side);poly(outline,Color(warning.r,warning.g,warning.b,.45f+.35f*u.special_progress),1.5f);
-       line(origin,end,Color(warning.r,warning.g,warning.b,.6f),1.5f);
+       outline.append(origin+side);
+       poly(outline,Color(.07,.05,.08,.68),4.f);
+       poly(outline,Color(warning.r,warning.g,warning.b,.56f+.30f*u.special_progress),2.f);
+       line(origin,end,Color(.07,.05,.08,.55),3.5f);
+       line(origin,end,Color(warning.r,warning.g,warning.b,.75f),1.8f);
       }
      }
     }
     if(u.special_action==6){
      V end=vec(u.special_end),axis=point.direction_to(end);
      float length=point.distance_to(end);
-     for(float d=0;d<length;d+=24.f)line(point+axis*d,point+axis*std::min(d+12.f,length),Color(1,.69,.42,.8),3.f);
+     for(float d=0;d<length;d+=24.f){
+      V a=point+axis*d,b=point+axis*std::min(d+12.f,length);
+      line(a,b,Color(.07,.05,.08,.70),5.f);
+      line(a,b,Color(1,.69,.42,.90),3.f);
+     }
      PackedVector2Array ring;for(int n=0;n<=20;++n)ring.append(end+V(28,0).rotated(n*6.2831853f/20));
-     poly(ring,Color(1,.69,.42,.63),2.f);
+     poly(ring,Color(.07,.05,.08,.68),4.5f);
+     poly(ring,Color(1,.69,.42,.82),2.5f);
     }else if(u.special_action==4||u.special_action==5||u.special_action==7){
      V axis=vec(u.special_axis),side=axis.orthogonal();
      for(int n=-1;n<=1;++n)line(point-axis*15+side*(n*11),point-axis*45+side*(n*11),Color(1,.84,.59,.48),1.5f);

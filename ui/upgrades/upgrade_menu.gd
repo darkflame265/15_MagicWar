@@ -65,7 +65,7 @@ const NODES := {
 	&"lightning_field": {"slot": BattleSkillBar.LIGHTNING_SLOT, "row": 1, "independent": &"lightning_field", "name": "뇌전 결계", "hint": "Q로 조준하고 떼면 원 안의 적을 마비시킨다.", "detail": "Q를 누른 채 지면을 조준하고 떼면 범위 안의 적을 동시에 마비시킨다. 피해 없이 준비 중인 공격을 끊는다."},
 }
 
-var active_tab: int = Tab.WEAPONS
+var active_tab: int = Tab.ARMY
 var arcane_rank := 0
 var arcane_beam_rank := 0
 var arcane_shell_rank := 0
@@ -93,6 +93,8 @@ var _preview_debt := 0.0
 var _hover_strength: Dictionary[StringName, float] = {}
 var _burst_at := -INF
 var _burst_name := ""
+var _army_hover_tab := -1
+var _army_draw_count := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -135,6 +137,7 @@ func _on_visibility_changed() -> void:
 	_draw_debt = 0.0
 	_last_tick = Time.get_ticks_usec()
 	_hover_strength.clear()
+	_army_hover_tab=-1
 	_burst_at = -INF
 	self_modulate.a = 0.0
 	_sync_preview()
@@ -147,6 +150,14 @@ func _process(_delta: float) -> void:
 	_elapsed += step
 	_draw_debt += step
 	self_modulate.a = smoothstep(0.0, 0.19, _elapsed)
+	# Paused roster content is static; the shader and fade remain animated.
+	if active_tab == Tab.ARMY:
+		var hover_tab := _tab_at(get_local_mouse_position(),_panel_rect())
+		if hover_tab!=_army_hover_tab:
+			_army_hover_tab=hover_tab
+			queue_redraw()
+		_draw_debt=0.0
+		return
 	_advance_preview(step)
 	if _draw_debt < UPDATE_STEP:
 		return
@@ -214,17 +225,26 @@ func _input(event: InputEvent) -> void:
 			_select_at(get_global_transform_with_canvas().affine_inverse()*event.position)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_cancel_at(get_global_transform_with_canvas().affine_inverse()*event.position)
-		_sync_preview()
-	if event is InputEventMouse:
+		if event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			_sync_preview()
+			queue_redraw()
+	if event is InputEventMouseMotion and active_tab!=Tab.ARMY:
 		queue_redraw()
 	get_viewport().set_input_as_handled()
 
+func _tab_at(point: Vector2, panel: Rect2) -> int:
+	for tab in TABS.size():
+		if _tab_rect(panel,tab).has_point(point):
+			return tab
+	return -1
+
 func _select_at(point: Vector2) -> void:
 	var panel := _panel_rect()
-	for tab in TABS.size():
-		if _tab_rect(panel, tab).has_point(point):
-			active_tab = tab
-			return
+	var tab := _tab_at(point,panel)
+	if tab>=0:
+		active_tab=tab
+		_army_hover_tab=-1
+		return
 	if active_tab == Tab.ARMY:
 		return
 	var focused: Dictionary = NODES[selected[active_tab]]
@@ -441,6 +461,7 @@ func _draw() -> void:
 	var panel := _panel_rect()
 	var cursor := get_local_mouse_position()
 	if active_tab == Tab.ARMY:
+		_army_draw_count+=1
 		var roster := _army_roster_rect(panel)
 		var preview := Rect2(Vector2(26.0,roster.position.y),Vector2(roster.position.x-45.0,roster.size.y))
 		_draw_army_formation(preview)
@@ -480,9 +501,20 @@ func _army_roster_rect(panel: Rect2) -> Rect2:
 	var width := clampf(panel.size.x * 0.285, 420.0, 600.0)
 	return Rect2(Vector2(panel.end.x - width - 26.0, top), Vector2(width, bottom - top))
 
+func army_preview_count(role: int) -> int:
+	return clampi(army_live_by_role[role],0,24)
+
+func army_summary() -> Vector3i:
+	var living:=0
+	var total:=0
+	for role in army_total_by_role.size():
+		living+=army_live_by_role[role]
+		total+=army_total_by_role[role]
+	return Vector3i(living,total,maxi(0,total-living))
+
 func _draw_army_formation(box: Rect2) -> void:
 	UpgradeArt.plate(self, box, Color("#1b1726"), Color("#806b51"), 16.0, true)
-	draw_string(_font, box.position + Vector2(24, 46), "출전 진형", HORIZONTAL_ALIGNMENT_LEFT, -1, 29, PAPER)
+	draw_string(_font, box.position + Vector2(24, 46), "생존 병력 · 자동 배치 미리보기", HORIZONTAL_ALIGNMENT_LEFT, -1, 29, PAPER)
 	var inner := box.grow(-30.0)
 	inner.position.y += 48.0
 	inner.size.y -= 84.0
@@ -496,7 +528,7 @@ func _draw_army_formation(box: Rect2) -> void:
 		draw_string(_font, area.position + Vector2(2,24), names[band], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, MUTED)
 		var count := 0
 		for role: int in bands[band]:
-			count += mini(army_total_by_role[role],24)
+			count += army_preview_count(role)
 		if count == 0:
 			continue
 		var columns := mini(count, maxi(1, floori((area.size.x - 40.0) / 58.0)))
@@ -504,7 +536,7 @@ func _draw_army_formation(box: Rect2) -> void:
 		var spacing := minf(58.0, minf((area.size.x - 36.0) / columns, (area.size.y - 30.0) / rows))
 		var index := 0
 		for role: int in bands[band]:
-			for i in mini(army_total_by_role[role],24):
+			for i in army_preview_count(role):
 				var row := floori(float(index) / columns)
 				var row_count := mini(columns, count - row * columns)
 				var point := area.get_center() + Vector2((index % columns - (row_count - 1)*0.5)*spacing, (row-(rows-1)*0.5)*spacing + 9.0)
@@ -513,43 +545,39 @@ func _draw_army_formation(box: Rect2) -> void:
 				TroopPose.draw_team_ring(self, point + Vector2(0,radius*0.44), radius*0.82, true)
 				_draw_army_portrait(Rect2(point-Vector2.ONE*radius,Vector2.ONE*radius*2.0),role,ink)
 				index += 1
-	var total := 0
-	for count in army_total_by_role:
-		total += count
-	_draw_army_center("출전 %d기 · 자동 진형 (병과별 최대 24기 미리보기)" % total, Vector2(box.get_center().x,box.end.y-18.0), 20, MUTED)
+	var summary:=army_summary()
+	if summary.x==0:
+		_draw_army_center("현재 생존 병력이 없습니다.",box.get_center(),26,MUTED,box.size.x-48.0)
+	_draw_army_center("생존 %d기 · 병과별 최대 24기 표시 (실제 위치 아님)" % summary.x, Vector2(box.get_center().x,box.end.y-18.0), 18, MUTED,box.size.x-48.0)
 
 func _draw_army_roster(box: Rect2) -> void:
 	UpgradeArt.plate(self,box,Color("#1b1726"),Color("#806b51"),16.0,true)
 	draw_string(_font,box.position+Vector2(24,42),"군단 현황",HORIZONTAL_ALIGNMENT_LEFT,-1,29,PAPER)
 	draw_string(_font,box.position+Vector2(24,70),army_location,HORIZONTAL_ALIGNMENT_LEFT,-1,18,MUTED)
-	var total := 0
-	var living := 0
-	for role in army_total_by_role.size():
-		total += army_total_by_role[role]
-		living += army_live_by_role[role]
-	draw_string(_font,box.position+Vector2(24,111),"군단 %d기 · 생존 %d기" % [total,living],HORIZONTAL_ALIGNMENT_LEFT,-1,25,GOLD)
-	var height := minf(93.0,(box.size.y-260.0)/ArmyFormation.SIZES.size())
+	var summary:=army_summary()
+	draw_string(_font,box.position+Vector2(24,111),"생존 %d / 전체 %d · 전사 %d" % [summary.x,summary.y,summary.z],HORIZONTAL_ALIGNMENT_LEFT,box.size.x-48,25,GOLD)
+	var height := minf(112.0,(box.size.y-260.0)/ArmyFormation.SIZES.size())
 	for role in ArmyFormation.SIZES.size():
 		var row := Rect2(box.position+Vector2(16,135+role*height),Vector2(box.size.x-32,height-6))
 		UpgradeArt.plate(self,row,Color("#292132"),STROKE,9.0)
 		var side := minf(48.0,row.size.y-8)
 		_draw_army_portrait(Rect2(row.position+Vector2(8,4),Vector2.ONE*side),role)
-		draw_string(_font,row.position+Vector2(side+18,25),ArmyFormation.ROLE_NAMES[role],HORIZONTAL_ALIGNMENT_LEFT,-1,20,PAPER)
-		draw_string(_font,row.position+Vector2(side+18,48),"생존 %d / 전체 %d" % [army_live_by_role[role],army_total_by_role[role]],HORIZONTAL_ALIGNMENT_LEFT,-1,17,MUTED)
+		draw_string(_font,row.position+Vector2(side+18,28),ArmyFormation.ROLE_NAMES[role],HORIZONTAL_ALIGNMENT_LEFT,-1,24,PAPER)
+		draw_string(_font,row.position+Vector2(side+18,54),"생존 %d / 전체 %d · 전사 %d" % [army_live_by_role[role],army_total_by_role[role],maxi(0,army_total_by_role[role]-army_live_by_role[role])],HORIZONTAL_ALIGNMENT_LEFT,-1,21,MUTED)
 		var base_hp := BattalionBattle.unit_max_health(ArmyFormation.BATTLE_ROLES[role],0,true)
 		var attacks := [SkeletonInfantry.POWER,GiantSkeleton.SWEEP_DAMAGE,SoldierFire.base_power(false),SoldierFire.base_power(true),0.0]
 		var base_attack := BattalionBattle.unit_base_power(attacks[role],0,true)
 		var stats := "기본 HP %d · 공격 %d" % [int(base_hp),int(base_attack)] if role != ArmyFormation.SHIELD else "기본 HP %d · 방어" % int(base_hp)
-		draw_string(_font,row.position+Vector2(side+18,48),stats,HORIZONTAL_ALIGNMENT_RIGHT,row.size.x-side-30.0,16,GOLD)
+		draw_string(_font,row.position+Vector2(side+18,79),stats,HORIZONTAL_ALIGNMENT_LEFT,row.size.x-side-30.0,20,GOLD)
 		var track:=Rect2(row.position+Vector2(side+18,row.size.y-13),Vector2(maxf(1.0,row.size.x-side-30),5))
 		var share:=float(army_live_by_role[role])/maxf(1.0,army_total_by_role[role])
 		draw_rect(track,Color("#100d17"))
 		draw_rect(Rect2(track.position,Vector2(track.size.x*clampf(share,0.0,1.0),5)),Color("#91c9c2"))
 		draw_rect(track,Color(STROKE,0.5),false,1.0)
-	_draw_army_center("언데드 기본 체력·공격 50% · 최소 1",Vector2(box.get_center().x,box.end.y-18),17,MUTED)
+	_draw_army_center("언데드 기본 체력·공격 50% · 최소 1",Vector2(box.get_center().x,box.end.y-18),17,MUTED,box.size.x-48.0)
 
-func _draw_army_center(label: String, origin: Vector2, size: int, ink: Color) -> void:
-	draw_string(_font, origin - Vector2(220.0, 0), label, HORIZONTAL_ALIGNMENT_CENTER, 440.0, size, ink)
+func _draw_army_center(label: String, origin: Vector2, size: int, ink: Color, available: float) -> void:
+	draw_string(_font,origin-Vector2(available*0.5,0),label,HORIZONTAL_ALIGNMENT_CENTER,available,size,ink)
 
 func _draw_army_portrait(frame: Rect2, role: int, tint := Color.WHITE) -> void:
 	var cell := Rect2(Vector2.ZERO, SkeletonPose.CELL)
@@ -632,7 +660,7 @@ func _draw_header(panel: Rect2, cursor: Vector2) -> void:
 	UpgradeArt.plate(self, header, Color("#1a1423"), Color("#806b51"), 3.0)
 	UpgradeArt.halo(self, Vector2(64.0, 49.0), 60.0, Color("#7547f295"))
 	UpgradeArt.header_icon(self, Vector2(64.0, 50.0))
-	draw_string(_font, Vector2(110.0, 64.0), "업그레이드", HORIZONTAL_ALIGNMENT_LEFT, -1, 43, PAPER)
+	draw_string(_font, Vector2(110.0, 64.0), "상태 및 강화", HORIZONTAL_ALIGNMENT_LEFT, -1, 39, PAPER)
 	draw_line(Vector2(0.0, HEADER_HEIGHT), Vector2(panel.end.x, HEADER_HEIGHT), Color("#a58a64"), 1.7, true)
 	for tab in TABS.size():
 		var frame := _tab_rect(panel, tab)
@@ -1010,11 +1038,21 @@ func _draw_tooltip(node: Dictionary, panel: Rect2) -> void:
 		hint = _arcane_rate_text(rank) + "회/초"
 		if rank > arcane_rank:
 			hint = "%s → %s" % [_arcane_rate_text(arcane_rank), hint]
-	var width := maxf(240.0, _font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 44.0)
-	var frame := _node_rect(node, panel)
-	var tree := _tree_rect(panel)
-	var origin := Vector2(frame.position.x - width - 24.0, minf(frame.position.y + 4.0, tree.end.y - 94.0))
-	var box := Rect2(origin, Vector2(width, 82.0))
-	UpgradeArt.plate(self, box, Color("#241b30"), Color(_node_ink(node), 0.87), 9.0, true)
-	draw_string(_font, box.position + Vector2(18, 33), node.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, PAPER)
-	draw_string(_font, box.position + Vector2(18, 61), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#dae6f5"))
+	var width := clampf(_font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x+44.0,240.0,460.0)
+	var paragraph:=TextParagraph.new()
+	paragraph.width=width-36.0
+	paragraph.add_string(hint,_font,20)
+	var height:=maxf(82.0,paragraph.get_size().y+59.0)
+	var box:=tooltip_rect(_node_rect(node,panel),panel,width,height)
+	UpgradeArt.plate(self,box,Color("#241b30"),Color(_node_ink(node),0.87),9.0,true)
+	draw_string(_font,box.position+Vector2(18,33),node.name,HORIZONTAL_ALIGNMENT_LEFT,width-36,23,PAPER)
+	paragraph.draw(get_canvas_item(),box.position+Vector2(18,44),Color("#dae6f5"))
+
+func tooltip_rect(frame: Rect2,panel: Rect2,width: float,height: float) -> Rect2:
+	var tree:=_tree_rect(panel)
+	var x:=frame.position.x-width-24.0
+	if x<tree.position.x+12.0:
+		x=frame.end.x+24.0
+	x=clampf(x,tree.position.x+12.0,maxf(tree.position.x+12.0,tree.end.x-width-12.0))
+	var y:=clampf(frame.position.y+4.0,tree.position.y+12.0,maxf(tree.position.y+12.0,tree.end.y-height-12.0))
+	return Rect2(Vector2(x,y),Vector2(width,height))

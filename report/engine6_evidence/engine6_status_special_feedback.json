@@ -1,0 +1,338 @@
+{
+  "captures": [
+    {
+      "name": "army_1920x1080",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "weapons_1920x1080",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "army_1280x720",
+      "size": [
+        1280,
+        720
+      ]
+    },
+    {
+      "name": "weapons_1280x720",
+      "size": [
+        1280,
+        720
+      ]
+    },
+    {
+      "name": "army_960x540",
+      "size": [
+        960,
+        540
+      ]
+    },
+    {
+      "name": "weapons_960x540",
+      "size": [
+        960,
+        540
+      ]
+    },
+    {
+      "name": "army_1024x768",
+      "size": [
+        1024,
+        768
+      ]
+    },
+    {
+      "name": "weapons_1024x768",
+      "size": [
+        1024,
+        768
+      ]
+    },
+    {
+      "name": "hall_action_2",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "hall_detail_2",
+      "size": [
+        629,
+        296
+      ]
+    },
+    {
+      "name": "hall_normal",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "hall_action_4",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "hall_action_1",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "hall_detail_1",
+      "size": [
+        230,
+        229
+      ]
+    },
+    {
+      "name": "hall_action_3",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "hall_action_5",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "boss_action_2",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "boss_detail_2",
+      "size": [
+        431,
+        435
+      ]
+    },
+    {
+      "name": "boss_normal",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "boss_action_4",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "boss_action_5",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "boss_action_1",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "boss_detail_1",
+      "size": [
+        230,
+        230
+      ]
+    },
+    {
+      "name": "boss_action_3",
+      "size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "sentry_windup",
+      "size": [
+        440,
+        310
+      ]
+    },
+    {
+      "name": "sentry_dash",
+      "size": [
+        440,
+        310
+      ]
+    }
+  ],
+  "checks": 184,
+  "failures": 0,
+  "retention": [
+    {
+      "display_frames": 20,
+      "forced_draws": 10,
+      "idle_draws": 0,
+      "requested_size": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "display_frames": 20,
+      "forced_draws": 10,
+      "idle_draws": 0,
+      "requested_size": [
+        1280,
+        720
+      ]
+    },
+    {
+      "display_frames": 20,
+      "forced_draws": 10,
+      "idle_draws": 0,
+      "requested_size": [
+        960,
+        540
+      ]
+    },
+    {
+      "display_frames": 20,
+      "forced_draws": 10,
+      "idle_draws": 0,
+      "requested_size": [
+        1024,
+        768
+      ]
+    }
+  ],
+  "sentry": {
+    "dash": 7,
+    "player_hp": 16.0,
+    "windup": 6
+  },
+  "traces": [
+    {
+      "end_hp": 20.0,
+      "end_units": 35,
+      "legacy_ai_ticks": 0,
+      "map": "hall",
+      "native": true,
+      "requested_shots": 8,
+      "special_actions": [
+        2,
+        4,
+        1,
+        3,
+        5
+      ],
+      "start_hp": 20.0,
+      "start_units": 77,
+      "ticks": 360
+    },
+    {
+      "end_hp": 20.0,
+      "end_units": 30,
+      "legacy_ai_ticks": 0,
+      "map": "boss",
+      "native": true,
+      "requested_shots": 0,
+      "special_actions": [
+        2,
+        4,
+        5,
+        1,
+        3
+      ],
+      "start_hp": 20.0,
+      "start_units": 77,
+      "ticks": 360
+    }
+  ],
+  "reference": "4889d72",
+  "regression_checks": {
+    "engine6_lifecycle_test": 33,
+    "engine6_campaign_test": 515,
+    "engine6_default_route_test": 42,
+    "engine6_special_encounters_test": 21,
+    "engine6_special_visual_test": 16,
+    "engine6_visual_feedback_test": 104,
+    "engine6_common_hud_test": 74,
+    "engine6_health_feedback_test": 16,
+    "engine6_hud_cache_test": 114,
+    "boss_projectile_contact_test": 123
+  },
+  "background_checks": 37,
+  "isolated_boss_checks": 96,
+  "headless_status_checks": 66,
+  "headless_lord_layer_checks": 26,
+  "additional_suites_passed": [
+    "combat_audio_feedback_test",
+    "damage_numbers_test",
+    "engine6_active_combat_stress",
+    "lord_mage_animation_test",
+    "lord_awakening_presentation_test",
+    "lord_mage_test",
+    "lord_mage_blades_test",
+    "lord_mage_shield_test",
+    "background_obstacles_test",
+    "engine6_lord_layer_profile",
+    "engine6_status_profile"
+  ],
+  "headless_trace": [
+    {
+      "end_hp": 20.0,
+      "end_units": 35,
+      "legacy_ai_ticks": 0,
+      "map": "hall",
+      "native": true,
+      "requested_shots": 8,
+      "special_actions": [
+        2,
+        4,
+        1,
+        3,
+        5
+      ],
+      "start_hp": 20.0,
+      "start_units": 77,
+      "ticks": 360
+    },
+    {
+      "end_hp": 20.0,
+      "end_units": 30,
+      "legacy_ai_ticks": 0,
+      "map": "boss",
+      "native": true,
+      "requested_shots": 0,
+      "special_actions": [
+        2,
+        4,
+        5,
+        1,
+        3
+      ],
+      "start_hp": 20.0,
+      "start_units": 77,
+      "ticks": 360
+    }
+  ],
+  "sentry_visual_review": "First displayed body was offset from the warning on the old screenshot. After disabling redundant engine interpolation on the native sprite RID, first displayed body aligns with the warning start. Same authored fixture/timing. Not pixel-exact whole-game parity."
+}

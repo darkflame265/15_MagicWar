@@ -5,6 +5,7 @@ const PLAYER_HIT_INTERVAL := 0.10
 const AMBIENT_INTERVAL := 0.25
 const BARRIER_INTERVAL := 0.20
 const PERSONAL_SHIELD_INTERVAL := 0.15
+const WEAPON_INTERVAL := 0.08
 var _last_cue := {}
 var _critical_hp := false
 var _vitality := AudioStreamPlayer.new()
@@ -89,11 +90,20 @@ func iron_will() -> void:
 	if DisplayServer.get_name() != "headless" and not _iron_will.playing:
 		_iron_will.play()
 
-func weapon(slot: BattleWeapons.Weapon) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	_weapon.stream = _laser if slot == BattleWeapons.Weapon.LASER else _flame
+func weapon(slot: BattleWeapons.Weapon) -> bool:
+	if DisplayServer.get_name()=="headless":
+		return false
+	var stream:=_laser if slot==BattleWeapons.Weapon.LASER else _flame
+	# Reassigning the same WAV restarts its envelope and clips rapid attacks.
+	# Let the current cue finish. Switching weapon may replace it once.
+	if _weapon.playing and _weapon.stream==stream:
+		return false
+	if not claim_cue(&"weapon",Time.get_ticks_usec()*0.000001,WEAPON_INTERVAL):
+		return false
+	if _weapon.stream!=stream:
+		_weapon.stream=stream
 	_weapon.play()
+	return true
 
 func guard() -> void:
 	if DisplayServer.get_name() != "headless" and not _guard.playing:
