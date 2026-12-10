@@ -189,7 +189,7 @@ class Core {
  std::vector<GuardGroup> guard_groups;
  std::vector<int> guard_group,guard_rank,escort_group;
  std::vector<float> escort_depth;
- std::vector<Vec> shield_goals;
+ std::vector<Vec> shield_goals,shield_threats;
  void plan_guards();
  void execute_guard(int i);
  bool escort_post(int i,Vec& post){
@@ -1002,7 +1002,7 @@ public:
    melee_actions.assign(u.size(),{});melee_posts.clear();melee_posts.reserve(u.size());melee_plans=melee_reuses=melee_intercepts=melee_lunges=0;
    ward_walls.assign(u.size()+1,{});ward_casts.assign(u.size(),-1);mages.clear();ward_heads.clear();ward_anchors.clear();ward_blocks=ward_breaks=next_bullet_serial=0;active_wards=0;
    // Ward code retained only for later cleanup; no campaign casters registered.
-   guard_groups.clear();guard_group.assign(u.size(),-1);guard_rank.assign(u.size(),0);escort_group.assign(u.size(),-1);escort_depth.assign(u.size(),100.f);shield_goals.assign(u.size(),{});
+   guard_groups.clear();guard_group.assign(u.size(),-1);guard_rank.assign(u.size(),0);escort_group.assign(u.size(),-1);escort_depth.assign(u.size(),100.f);shield_goals.assign(u.size(),{});shield_threats.assign(u.size(),{});
    for(int i:teams[1])if(u.role[i]==Sentry){auto& a=sentry_actions[i];a.post=u.home[i];a.guard_squad=units[i].guard_squad;a.offset=units[i].guard_offset;sentries.push_back(i);}
   }
   centralized=director||campaign;director_updates=director_cells=director_commands=director_us=0;
@@ -1347,7 +1347,26 @@ inline void Core::execute_melee(int i,int j){
 }
 inline void Core::plan_guards(){
  std::array<int,2> front{};
- for(int i=0;i<int(u.size());++i)if(alive(i)&&u.role[i]==Shield&&!ranged_actions[i].pursuit)++front[u.team[i]];
+ std::array<int,2> shields{};
+ for(int i=0;i<int(u.size());++i)if(alive(i)&&u.role[i]==Shield){
+  shield_threats[i]={};
+  ++shields[u.team[i]];
+  if(!ranged_actions[i].pursuit)++front[u.team[i]];
+ }
+ // Evaluate the same projected contacts as the campaign, visiting only
+ // units in the projectile's swept corridor through the existing grid.
+ for(const auto& bullet:bullets){
+  if(shields[1-bullet.team]==0)continue;
+  Vec travel=bullet.velocity*std::min(.6f,bullet.life);
+  nearby(bullet.position,bullet.position+travel,25.f,[&](int k){
+   if(u.role[k]!=Shield||u.team[k]==bullet.team||!alive(k))return;
+   Vec offset=bullet.position-u.position[k];
+   float distance=offset.length_squared();
+   if(distance>100.f*100.f&&distance<=600.f*600.f&&
+      ProjectileContact::circle(bullet.position,travel,u.position[k],25.f)<INF)
+    shield_threats[k]=shield_threats[k]+offset.normalized();
+  });
+ }
  for(int i=0;i<int(u.size());++i)if(alive(i)&&u.role[i]==Shield){
   int j=ranged_actions[i].pursuit?-1:orders[i].target;bool target=alive(j),player=!target&&u.team[i]==1&&player_hp>0;
   Vec origin=u.position[i];shield_goals[i]=origin;
@@ -1364,14 +1383,17 @@ inline void Core::plan_guards(){
    if(k==i||!alive(k)||u.team[k]!=u.team[i])return;
    Vec d=u.position[k]-origin;float distance=d.length_squared();
    if((u.role[k]==Archer||u.role[k]==Mage||u.role[k]==Cleric)&&d.dot(forward)<=0.f&&distance<nearest){nearest=distance;protected_unit=k;}
-   if(u.role[k]==Shield&&distance<neighbor_gap){neighbor_gap=distance;neighbor=k;}
+   if(u.role[k]==Shield){
+    float previous_gap=(u.previous[k]-origin).length_squared();
+    if(previous_gap<neighbor_gap){neighbor_gap=previous_gap;neighbor=k;}
+   }
   });
   float spacing=front[1-u.team[i]]>0?155.f:290.f;
   float advance=std::clamp(gap-spacing,0.f,105.f);
   if(protected_unit>=0&&gap<spacing)advance=std::max(gap-spacing,std::min(0.f,(u.position[protected_unit]-origin).dot(forward)+70.f));
   Vec goal=origin+forward*advance;
   if(neighbor>=0&&std::abs(advance)<70.f){
-   Vec side=forward.orthogonal();Vec d=u.position[neighbor]-origin;
+   Vec side=forward.orthogonal();Vec d=u.previous[neighbor]-origin;
    // Align locally without imposing a fixed group or slot on any guard.
    float lateral=d.dot(side);float sign=lateral>0?-1.f:lateral<0?1.f:(u.id[i]<u.id[neighbor]?-1.f:1.f);
    goal=goal+side*std::clamp((lateral+sign*49.f)*.65f,-28.f,28.f);
@@ -1383,7 +1405,8 @@ inline void Core::execute_guard(int i){
  const auto& o=orders[i];Vec goal=shield_goals[i];
  const bool pursuing=ranged_actions[i].pursuit;
  int j=pursuing?-1:o.target;
- if(alive(j))u.facing[i]=(u.position[j]-u.position[i]).normalized();
+ if(shield_threats[i].length_squared()>=1.5f)u.facing[i]=shield_threats[i].normalized();
+ else if(alive(j))u.facing[i]=(u.position[j]-u.position[i]).normalized();
  else if(u.team[i]==1&&player_hp>0)u.facing[i]=(player_position-u.position[i]).normalized();
  if(o.route&&line_blocked(u.position[i],goal,u.radius[i]))goal=o.waypoint;
  move(i,goal,pursuing?238.f:145.f);

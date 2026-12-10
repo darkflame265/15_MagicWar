@@ -268,6 +268,28 @@ func test_campaign_wards_disabled() -> void:
 	check(h.campaign_unit(1)[4]==90.0,"laser hits without obsolete ward")
 	h.shutdown()
 
+func test_guard_projectile_facing_matches_campaign() -> void:
+	var h := IndependentBattleHost.new()
+	var center := Vector2(500, 400)
+	var source := center + Vector2(0, -220)
+	var sim := BulletSimulation.new()
+	var meta := PackedFloat64Array([1, ROLE.SHIELD, 0, 0, 0, 100, 17, 100, 1, 1])
+	check(h.setup(PackedInt64Array([1]), PackedVector2Array([center]), PackedVector2Array([Vector2.LEFT]),
+		meta, Rect2(0, 0, 1000, 800), false, false, true, true), "guard projectile facing fixture")
+	h.campaign_player_init(center + Vector2(-200, 0), 100, 14)
+	sim.spawn(source, Vector2.DOWN * 710.0, 0, 3.0, 1.6, 0)
+	h.campaign_player_shot(source, Vector2.DOWN, 3.0)
+	tick_host(h, 1)
+	check(sim.incoming_direction(center, 1).length_squared() < 1.5 and h.campaign_unit(1)[3] == Vector2.LEFT,
+		"one projectile keeps guard facing its combat target")
+	sim.spawn(source, Vector2.DOWN * 710.0, 0, 3.0, 1.6, 0)
+	h.campaign_player_shot(source, Vector2.DOWN, 3.0)
+	tick_host(h, 6)
+	var expected := sim.incoming_direction(center, 1).normalized()
+	var actual: Vector2 = h.campaign_unit(1)[3]
+	check(expected == Vector2.UP and actual.dot(expected) > 0.999, "guard faces projected hostile fire like the campaign")
+	h.shutdown()
+
 func test_independent_guards() -> void:
 	var h:=IndependentBattleHost.new()
 	var ids:=PackedInt64Array([1,2,3,4])
@@ -594,6 +616,7 @@ func run() -> void:
 	test_rank_and_dash()
 	test_sentry_side_gate()
 	test_campaign_wards_disabled()
+	test_guard_projectile_facing_matches_campaign()
 	test_independent_guards()
 	test_native_melee_posts()
 	test_native_melee_actions()
