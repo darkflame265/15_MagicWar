@@ -123,7 +123,6 @@ class Soldier extends CombatTarget:
 	var personal_move_bounds := Rect2()
 	var personal_fallback := Vector2.INF
 	var personal_fallback_until := -INF
-	var guard_threat_facing := Vector2.ZERO
 	var squad_index := -1
 	var cleric_heal_at := -10.0
 	var heal_ready := 0.0
@@ -1766,7 +1765,7 @@ func _plan_cover(squad: Squad, bullets: BulletField) -> void:
 	_pair(squad)
 	squad.danger = _incoming(squad)
 	var projectile_threat := Vector2.ZERO
-	if squad.danger == Vector2.ZERO and (squad.role == Role.SHIELD or squad.role == Role.MAGE):
+	if squad.danger == Vector2.ZERO and squad.role == Role.MAGE:
 		var incoming := bullets.incoming_direction(squad.center, squad.team)
 		if incoming.length_squared() >= 1.5:
 			squad.incoming_axis = -incoming.normalized()

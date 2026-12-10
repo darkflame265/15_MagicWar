@@ -479,9 +479,6 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		unit.personal_goal = _plan_position(battle, unit, target, obstruction)
 		if plan_started!=0:
 			battle.performance.record("detail_individual_plan_position",plan_started)
-		if unit.field_role == BattalionBattle.Role.SHIELD:
-			var incoming := bullets.incoming_direction(unit.position, unit.team)
-			unit.guard_threat_facing = incoming.normalized() if incoming.length_squared() >= 1.5 else Vector2.ZERO
 	if unit.steering_group == battle._tick % BattalionBattle.STEERING_GROUPS:
 		battle._update_steering(unit)
 	var goal := unit.personal_goal if unit.personal_goal != Vector2.INF else unit.position
@@ -503,9 +500,7 @@ func advance(battle: BattalionBattle, order: BattalionBattle.Squad, unit: Battal
 		elif unit.heal_patient != null:
 			goal = battle.clerics.channel_goal(battle, order, unit, goal, false) if unit.heal_at >= 0.0 else unit.heal_position
 	elif unit.field_role == BattalionBattle.Role.SHIELD:
-		if unit.guard_threat_facing != Vector2.ZERO:
-			unit.guard_facing = unit.guard_threat_facing
-		elif target != null:
+		if target != null:
 			unit.guard_facing = unit.position.direction_to(target.position)
 	elif escaping:
 		goal = unit.close_goal
@@ -624,9 +619,7 @@ func advance_directed(battle: BattalionBattle, order: BattalionBattle.Squad, uni
 		if unit.grave_target!=null or unit.heal_patient!=null:
 			speed=ClericAi.HEAL_FOLLOW_SPEED
 	elif unit.field_role==BattalionBattle.Role.SHIELD:
-		if unit.guard_threat_facing!=Vector2.ZERO:
-			unit.guard_facing=unit.guard_threat_facing
-		elif target!=null:
+		if target!=null:
 			unit.guard_facing=unit.position.direction_to(target.position)
 	elif ranged and battle.clock<unit.close_escape_until:
 		goal=unit.close_goal
@@ -858,21 +851,8 @@ func _guard_post(battle: BattalionBattle, unit: BattalionBattle.Soldier, forward
 func _guard_post_ai_impl(battle: BattalionBattle, unit: BattalionBattle.Soldier, forward: Vector2, gap: float) -> Vector2:
 	if unit.pursuit_assigned:
 		return unit.position + forward * clampf(gap - 200.0, -100.0, 105.0)
-	var protected_unit: BattalionBattle.Soldier
-	var nearest := SUPPORT_REACH ** 2
-	var candidates: Array = target_grid.within(unit.team,unit.position,SUPPORT_REACH) if use_target_grid and _targets[unit.team].size() >= 24 else (_guard_targets[unit.team] if use_role_index else _targets[unit.team])
-	for ally in candidates:
-		if not ally is BattalionBattle.Soldier or not (_ranged(ally) or ally.field_role == BattalionBattle.Role.CLERIC):
-			continue
-		var offset: Vector2 = ally.position - unit.position
-		if offset.dot(forward) <= 0.0 and offset.length_squared() < nearest:
-			protected_unit = ally
-			nearest = offset.length_squared()
 	var spacing := 155.0 if _frontline[1 - unit.team] > 0 else 290.0
 	var advance := clampf(gap - spacing, 0.0, 105.0)
-	if protected_unit != null and gap < spacing:
-		# Keep the guard between the threat and its ally when their gap gives room.
-		advance = maxf(gap - spacing, minf(0.0, (protected_unit.position - unit.position).dot(forward) + 70.0))
 	var post := unit.position + forward * advance
 	# The neighbor result cannot influence a guard moving 70px or more.
 	var neighbor := Vector2.INF if use_group_movement and absf(advance)>=70.0 else _neighbor_goal(battle, unit, forward)

@@ -78,6 +78,12 @@
 - Do not restore artificial attack target distribution quotas/load penalties, retired campaign mage ward planner/collision, fixed guard groups or forced volleys. Keep player RMB shield and ordinary shield soldiers distinct.
 - For simplification of active behavior, compare matched fixtures, crowd quality and performance before adopting it. Exclusive melee approach leases currently reduce severe overlap relative to the tested no-lease variant; keep them until a better measured alternative exists. Earlier restoration reports are historical evidence, not instructions to restore complexity.
 
+## Current campaign rollout priorities (user decision)
+
+- Shields maintain the frontline, face combat targets and use ordinary spacing/terrain. No projectile prediction, reactive projectile-facing or precision rear-ally protection repositioning. Preserve directional shield collision and defense.
+- F5 defaults to Engine 6 in supported mass battles (gate, courtyard, hall); explicitly label specialist legacy encounters until they are migrated. --legacy-campaign remains a rollback/debug option. Do not falsely label all maps native.
+- Prefer grouped implementation and verification across remaining priorities within the user-requested maximum 30 minute task budget. Move directly to the next coherent task if validation and time allow, without requesting repeated approval. Prioritize actual campaign coverage and playable results over exact AI trajectories. Preserve working specialist behavior; no unchecked forced conversion. Keep final legacy code cleanup after verification.
+
 ## Retired passive support aura (user decision supersedes earlier reports)
 
 - Player-centered passive shield, healing and power auras are retired, not postponed. Remove acquisition, equipment, runtime effect, visual and save state from both engines. Never restore or migrate them, even from old reports or tests.

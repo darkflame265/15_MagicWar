@@ -1,0 +1,159 @@
+{
+  "baseline": "ece0f45",
+  "passive": [
+    {
+      "source": "battle_1000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T18-00-15_2883508.json",
+      "units": 1000,
+      "legacy_ai_ticks": 0,
+      "metrics": {
+        "battle_ai_total": {
+          "max_ms": 2.023,
+          "mean_ms": 0.750813953488372,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.626,
+          "p95_ms": 1.292,
+          "p99_ms": 1.577,
+          "samples": 301,
+          "total_ms": 225.995
+        },
+        "physics_total": {
+          "max_ms": 2.129,
+          "mean_ms": 0.830843853820598,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.701,
+          "p95_ms": 1.386,
+          "p99_ms": 1.66,
+          "samples": 301,
+          "total_ms": 250.084
+        },
+        "frame_interval": {
+          "avg_fps": 120.004800192008,
+          "max_ms": 10.655,
+          "mean_ms": 8.333,
+          "over_16_67_ms": 0,
+          "over_8_33_ms": 300,
+          "p50_ms": 7.862,
+          "p95_ms": 9.706,
+          "p99_equivalent_fps": 100.361300682457,
+          "p99_ms": 9.964,
+          "samples": 600,
+          "total_ms": 4999.8
+        },
+        "engine6_present": {
+          "max_ms": 0.642,
+          "mean_ms": 0.186276206322795,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.171,
+          "p95_ms": 0.288,
+          "p99_ms": 0.472,
+          "samples": 601,
+          "total_ms": 111.952
+        },
+        "process_cpu": {
+          "max_ms": 0.691,
+          "mean_ms": 0.22740765391015,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.211,
+          "p95_ms": 0.358,
+          "p99_ms": 0.522,
+          "samples": 601,
+          "total_ms": 136.672
+        }
+      }
+    },
+    {
+      "source": "battle_2000_campaign_courtyard_engine6_uncapped_headless_2026-12-10T18-00-25_2997524.json",
+      "units": 2000,
+      "legacy_ai_ticks": 0,
+      "metrics": {
+        "battle_ai_total": {
+          "max_ms": 5.343,
+          "mean_ms": 1.48653333333333,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.221,
+          "p95_ms": 2.893,
+          "p99_ms": 3.411,
+          "samples": 300,
+          "total_ms": 445.96
+        },
+        "physics_total": {
+          "max_ms": 5.474,
+          "mean_ms": 1.5597,
+          "over_8_33_ms": 0,
+          "p50_ms": 1.287,
+          "p95_ms": 2.962,
+          "p99_ms": 3.468,
+          "samples": 300,
+          "total_ms": 467.91
+        },
+        "frame_interval": {
+          "avg_fps": 120.001944031493,
+          "max_ms": 15.264,
+          "mean_ms": 8.33319833333333,
+          "over_16_67_ms": 0,
+          "over_8_33_ms": 300,
+          "p50_ms": 7.536,
+          "p95_ms": 11.247,
+          "p99_equivalent_fps": 86.5501125151463,
+          "p99_ms": 11.554,
+          "samples": 600,
+          "total_ms": 4999.919
+        },
+        "engine6_present": {
+          "max_ms": 0.924,
+          "mean_ms": 0.348755407653909,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.33,
+          "p95_ms": 0.518,
+          "p99_ms": 0.695,
+          "samples": 601,
+          "total_ms": 209.602
+        },
+        "process_cpu": {
+          "max_ms": 1.022,
+          "mean_ms": 0.392973377703827,
+          "over_8_33_ms": 0,
+          "p50_ms": 0.373,
+          "p95_ms": 0.58,
+          "p99_ms": 0.758,
+          "samples": 601,
+          "total_ms": 236.177
+        }
+      }
+    }
+  ],
+  "active": [
+    {
+      "graves": 40,
+      "legacy_ai_ticks": 0,
+      "min_allies": 460,
+      "peak_bullets": 332,
+      "physics_max_ms": 2.033,
+      "physics_mean_ms": 0.707913888888889,
+      "physics_p99_ms": 1.52,
+      "present_max_ms": 0.592,
+      "present_mean_ms": 0.148341666666667,
+      "q_requested": 1,
+      "raised": true,
+      "shots_requested": 40,
+      "ticks": 360,
+      "units": 1000
+    },
+    {
+      "graves": 40,
+      "legacy_ai_ticks": 0,
+      "min_allies": 960,
+      "peak_bullets": 581,
+      "physics_max_ms": 4.742,
+      "physics_mean_ms": 1.54342777777778,
+      "physics_p99_ms": 3.78,
+      "present_max_ms": 1.117,
+      "present_mean_ms": 0.31855,
+      "q_requested": 1,
+      "raised": true,
+      "shots_requested": 40,
+      "ticks": 360,
+      "units": 2000
+    }
+  ]
+}

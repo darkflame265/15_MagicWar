@@ -158,6 +158,7 @@ var _director_execution_selected := true
 var _director_resident_selected := false
 var _director_melee_selected := false
 var _engine6_selected := false
+var _engine6_pending_q := Vector2.INF
 var _engine6: Node2D
 var _engine6_failed := false
 var _engine6_last_stats: Dictionary={}
@@ -338,8 +339,10 @@ func _ready() -> void:
 			_war_run_token = Time.get_datetime_string_from_system().replace(":","-")+"_"+str(Time.get_ticks_usec())
 		_start_combat_profile(profile_count,"--uncapped" in args,"--baseline-ai" in args,false,profile_mode,"--replenish" in args)
 		return
-	# Normal F5 startup plays the prologue; explicit debug modes retain their fixtures.
+	# F5 chooses Engine 6 for supported mass battles. Specialized civilian
+	# and boss encounters retain their existing combat paths.
 	if start_campaign:
+		_engine6_selected = "--legacy-campaign" not in args
 		_reset_forest()
 		if _development_maps != null:
 			_open_development_maps()
@@ -2563,6 +2566,10 @@ func _physics_process(delta: float) -> void:
 		_combat_profile.record("engine5_core_submit",core_started)
 		_combat_profile.record("physics_total",core_started)
 		return
+	# A valid attack in the safe entry zone should begin combat, as before.
+	if _engine6_wants_map() and _entry_preparing() and _attack_requested():
+		if weapons.selected==BattleWeapons.Weapon.VOLLEY or (barriers.clock>=fire_at and barriers.mana[0]>=BattleWeapons.COSTS[weapons.selected]):
+			_begin_entry_combat()
 	if _engine6_wants_map() and (_combat_active() or is_instance_valid(_engine6)):
 		_advance_engine6_campaign(delta)
 		return
@@ -2840,6 +2847,7 @@ func _engine6_wants_map() -> bool:
 	return _engine6_selected and not _engine6_failed and _village_active and village is LordGate and field_boss==null and battle!=null and not _active_map().cleared
 
 func _stop_engine6() -> void:
+	_engine6_pending_q=Vector2.INF
 	if is_instance_valid(_engine6):
 		_engine6_last_stats=_engine6.statistics()
 		_engine6.shutdown()
@@ -2868,8 +2876,23 @@ func _start_engine6() -> bool:
 	return true
 
 func _engine6_lightning_input(pressed: bool,cursor: Vector2) -> void:
-	if not is_instance_valid(_engine6) or not _can_use_abilities() or barriers.clock<spells.ready[1]:
+	if not _can_use_abilities() or barriers.clock<spells.ready[1]:
 		lightning_aiming=false
+		return
+	if not is_instance_valid(_engine6):
+		if lightning_field_enabled:
+			if pressed:
+				lightning_aiming=true
+				return
+			if not lightning_aiming:
+				return
+			lightning_aiming=false
+			if not BattleSpells.valid_field_target(bodies[0],cursor,_wall_bounds()):
+				return
+		elif not pressed or cursor.distance_squared_to(bodies[0])<1.0:
+			return
+		_engine6_pending_q=cursor
+		_begin_entry_combat()
 		return
 	if lightning_field_enabled:
 		if pressed:
@@ -2970,6 +2993,12 @@ func _advance_engine6_campaign(delta: float) -> void:
 			if _campaign_profile:
 				get_tree().quit(3)
 			return
+	if _engine6_pending_q.is_finite():
+		var target := _engine6_pending_q
+		_engine6_pending_q=Vector2.INF
+		if lightning_field_enabled:
+			lightning_aiming=true
+		_engine6_lightning_input(not lightning_field_enabled,target)
 	if _live_profile_requested:
 		_begin_live_profile()
 	var support_shield := player_support.shield if player_support.shielded(barriers.clock) else 0.0
@@ -4894,7 +4923,16 @@ func _draw_campaign_hud() -> void:
 	if _practice:
 		stage_text += "   PRACTICE"
 	if _engine6_selected:
-		stage_text += "  |  Engine 6.0 실험" if _engine6_wants_map() else ("  |  Engine 6.0 전투 종료" if _village_active and village is LordGate and _active_map().cleared else "  |  기존 엔진 (미이식)")
+		if is_instance_valid(_engine6):
+			stage_text += "  |  Engine 6.0"
+		elif _engine6_wants_map():
+			stage_text += "  |  Engine 6.0 (entry)"
+		elif _village_active and village is LordGate and _active_map().cleared:
+			stage_text += "  |  Engine 6.0 (cleared)"
+		elif _engine6_failed:
+			stage_text += "  |  Legacy (import failed)"
+		else:
+			stage_text += "  |  Legacy (special encounter)"
 	_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN), stage_text, Color("#d6e2f6"))
 
 	if not (_village_active and village is LORD_DUEL):

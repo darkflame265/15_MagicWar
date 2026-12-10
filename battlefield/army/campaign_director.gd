@@ -51,7 +51,6 @@ var _terrain_empty := false
 var orders: Dictionary = {}
 var updates := 0
 var commands := 0
-var _incoming: Dictionary = {}
 var _hazard_cells: Dictionary = {}
 var _hazard_tick := -1
 var _next := -INF
@@ -59,7 +58,6 @@ var _native_ok := ClassDB.class_has_method("BulletSimulation","campaign_director
 
 func clear() -> void:
 	orders.clear()
-	_incoming.clear()
 	_hazard_cells.clear()
 	_hazard_tick=-1
 	_next=-INF
@@ -91,7 +89,6 @@ func prepare(battle: BattalionBattle, bullets: BulletField) -> void:
 	_next = battle.clock+0.1
 	_resident_next_event=battle.clock+0.05
 	orders.clear()
-	_incoming.clear()
 	if not _native_ok:
 		return
 	var bodies: Array[CombatTarget] = []
@@ -147,12 +144,6 @@ func prepare(battle: BattalionBattle, bullets: BulletField) -> void:
 			reach=actor.skeleton._contact_reach(actor,target)
 		orders[actor][4]=_make_goal(battle,actor,target,reach)
 		commands+=1
-		if actor.field_role==BattalionBattle.Role.SHIELD:
-			var key:=Vector3i(floori(actor.position.x/96.0),floori(actor.position.y/96.0),actor.team)
-			if not _incoming.has(key):
-				var incoming:=bullets.incoming_direction(actor.position,actor.team)
-				_incoming[key]=incoming.normalized() if incoming.length_squared()>=1.5 else Vector2.ZERO
-			actor.guard_threat_facing=_incoming[key]
 	if execution_enabled and flow_enabled:
 		_prepare_flow(battle)
 

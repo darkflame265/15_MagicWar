@@ -218,7 +218,7 @@ class Core {
  bool priest_landing(int k,Vec& landing);
  void execute_support(int i);
  void execute_ranged(int i);
- std::vector<Vec> shield_goals,shield_threats;
+ std::vector<Vec> shield_goals;
  std::vector<int> pursuit_escorts;
  std::vector<int> player_raise_queue;
  size_t player_raise_next=0;
@@ -735,7 +735,7 @@ class Core {
      if(next.patient>=0)claimed[next.patient]=i+1;
     }
    }
-   if(campaign&&u.role[i]==Cleric&&hunts_player(i)&&next.patient<0){
+   if(campaign&&u.role[i]==Cleric&&(next.patient<0||clock<u.ready[i])){
     int escort=-1;float distance=INF;
     for(int other:teams[team])if(alive(other)&&(u.role[other]<=Mage||u.role[other]==Knight)){
      float gap=(u.position[i]-u.position[other]).length_squared();
@@ -1418,7 +1418,7 @@ public:
     ranged_actions[i].review=float(uint64_t(u.id[i])%6)*DT;
    }
    melee_actions.assign(u.size(),{});melee_posts.clear();melee_posts.reserve(u.size());melee_plans=melee_reuses=melee_intercepts=melee_lunges=0;
-shield_goals.assign(u.size(),{});shield_threats.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
+shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    for(int i:teams[1])if(u.role[i]==Sentry){auto& a=sentry_actions[i];a.post=u.home[i];a.guard_squad=units[i].guard_squad;a.offset=units[i].guard_offset;sentries.push_back(i);}
   }
   centralized=director||campaign;director_updates=director_cells=director_commands=director_us=0;
@@ -1652,15 +1652,14 @@ inline void Core::execute_support(int i){
  };
  if(clock<u.ready[i]||!patient_valid(i,k)){
   if(k>=0)clear_support(i);
-  if(hunts_player(i)){
-   int escort=pursuit_escorts[i];
-   Vec goal=u.position[i];
-   if(alive(escort)){
-    Vec post=u.position[escort]+(u.position[escort]-player_position).normalized()*135.f;
-    if((post-goal).length_squared()>=28.f*28.f)goal=post;
-   }
-   travel(goal,145.f);
-  }else travel(alive(j)?u.position[j]-(u.position[j]-u.position[i]).normalized()*580.f:u.home[i],145.f);
+  int escort=pursuit_escorts[i];
+  Vec goal=u.position[i];
+  if(alive(escort)&&(hunts_player(i)||alive(j))){
+   const Vec threat=hunts_player(i)?player_position:u.position[j];
+   Vec post=u.position[escort]+(u.position[escort]-threat).normalized()*135.f;
+   if((post-goal).length_squared()>=28.f*28.f)goal=post;
+  }
+  travel(goal,145.f);
   return;
  }
  const bool raising=u.undead[i];
@@ -1839,26 +1838,7 @@ inline void Core::execute_melee(int i,int j){
 }
 inline void Core::plan_guards(){
  std::array<int,2> front{};
- std::array<int,2> shields{};
- for(int i=0;i<int(u.size());++i)if(alive(i)&&u.role[i]==Shield){
-  shield_threats[i]={};
-  ++shields[u.team[i]];
-  if(!ranged_actions[i].pursuit)++front[u.team[i]];
- }
- // Evaluate the same projected contacts as the campaign, visiting only
- // units in the projectile's swept corridor through the existing grid.
- for(const auto& bullet:bullets){
-  if(shields[1-bullet.team]==0)continue;
-  Vec travel=bullet.velocity*std::min(.6f,bullet.life);
-  nearby(bullet.position,bullet.position+travel,25.f,[&](int k){
-   if(u.role[k]!=Shield||u.team[k]==bullet.team||!alive(k))return;
-   Vec offset=bullet.position-u.position[k];
-   float distance=offset.length_squared();
-   if(distance>100.f*100.f&&distance<=600.f*600.f&&
-      ProjectileContact::circle(bullet.position,travel,u.position[k],25.f)<INF)
-    shield_threats[k]=shield_threats[k]+offset.normalized();
-  });
- }
+ for(int i=0;i<int(u.size());++i)if(alive(i)&&u.role[i]==Shield&&!ranged_actions[i].pursuit)++front[u.team[i]];
  for(int i=0;i<int(u.size());++i)if(alive(i)&&u.role[i]==Shield){
   int j=hunts_player(i)?-1:orders[i].target;bool target=alive(j),player=!target&&u.team[i]==1&&player_hp>0;
   Vec origin=u.position[i];shield_goals[i]=origin;
@@ -1870,11 +1850,9 @@ inline void Core::plan_guards(){
    shield_goals[i]=origin+forward*std::clamp(gap-200.f,-100.f,105.f);
    continue;
   }
-  int protected_unit=-1,neighbor=-1;float nearest=230.f*230.f,neighbor_gap=135.f*135.f;
-  nearby(origin,origin,230.f,[&](int k){
+  int neighbor=-1;float neighbor_gap=135.f*135.f;
+  nearby(origin,origin,135.f,[&](int k){
    if(k==i||!alive(k)||u.team[k]!=u.team[i])return;
-   Vec d=u.position[k]-origin;float distance=d.length_squared();
-   if((u.role[k]==Archer||u.role[k]==Mage||u.role[k]==Cleric)&&d.dot(forward)<=0.f&&distance<nearest){nearest=distance;protected_unit=k;}
    if(u.role[k]==Shield){
     float previous_gap=(u.previous[k]-origin).length_squared();
     if(previous_gap<neighbor_gap){neighbor_gap=previous_gap;neighbor=k;}
@@ -1882,7 +1860,6 @@ inline void Core::plan_guards(){
   });
   float spacing=front[1-u.team[i]]>0?155.f:290.f;
   float advance=std::clamp(gap-spacing,0.f,105.f);
-  if(protected_unit>=0&&gap<spacing)advance=std::max(gap-spacing,std::min(0.f,(u.position[protected_unit]-origin).dot(forward)+70.f));
   Vec goal=origin+forward*advance;
   if(neighbor>=0&&std::abs(advance)<70.f){
    Vec side=forward.orthogonal();Vec d=u.previous[neighbor]-origin;
@@ -1897,8 +1874,7 @@ inline void Core::execute_guard(int i){
  const auto& o=orders[i];Vec goal=shield_goals[i];
  const bool pursuing=ranged_actions[i].pursuit;
  int j=hunts_player(i)?-1:o.target;
- if(shield_threats[i].length_squared()>=1.5f)u.facing[i]=shield_threats[i].normalized();
- else if(alive(j))u.facing[i]=(u.position[j]-u.position[i]).normalized();
+ if(alive(j))u.facing[i]=(u.position[j]-u.position[i]).normalized();
  else if(u.team[i]==1&&player_hp>0)u.facing[i]=(player_position-u.position[i]).normalized();
  if(detours.empty()&&o.route&&line_blocked(u.position[i],goal,u.radius[i]))goal=o.waypoint;
  move(i,goal,(pursuing||hunts_player(i))?238.f:145.f);

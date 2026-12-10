@@ -1053,7 +1053,7 @@ func test_campaign_wards_disabled() -> void:
 	check(h.campaign_unit(1)[4]==90.0,"laser hits without obsolete ward")
 	h.shutdown()
 
-func test_guard_projectile_facing_matches_campaign() -> void:
+func test_guard_keeps_frontline_facing() -> void:
 	var h := IndependentBattleHost.new()
 	var center := Vector2(500, 400)
 	var source := center + Vector2(0, -220)
@@ -1072,7 +1072,7 @@ func test_guard_projectile_facing_matches_campaign() -> void:
 	tick_host(h, 6)
 	var expected := sim.incoming_direction(center, 1).normalized()
 	var actual: Vector2 = h.campaign_unit(1)[3]
-	check(expected == Vector2.UP and actual.dot(expected) > 0.999, "guard faces projected hostile fire like the campaign")
+	check(expected == Vector2.UP and actual.dot(Vector2.LEFT) > 0.999, "guard ignores projected side shots and faces frontline threat")
 	h.shutdown()
 
 func test_independent_guards() -> void:
@@ -1498,7 +1498,7 @@ func run() -> void:
 	test_rank_and_dash()
 	test_sentry_side_gate()
 	test_campaign_wards_disabled()
-	test_guard_projectile_facing_matches_campaign()
+	test_guard_keeps_frontline_facing()
 	test_independent_guards()
 	test_native_melee_posts()
 	test_native_melee_actions()
