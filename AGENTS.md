@@ -92,14 +92,19 @@
 ## Performance regression tracking
 
 - Record and reproduce material FPS regressions before blindly optimizing AI. Keep report/ENGINE6_PERFORMANCE_TRACKER.md and measured evidence up to date. Compare same map, roster, viewport, cap/VSync, renderer, combat/input and build; distinguish historical user FPS from measured A/B.
-- Keep render-frame timings distinct from 60 Hz physics; normalize phase total time by display frames for ranking, and do not add nested CPU/GPU scopes. Preserve actual gameplay and visual quality. Normal native LordGate HUD retains draw commands between ~60 Hz updates, with immediate skill-hover/viewport invalidation; keep world/units/damage effects full-rate and specialist/debug/inspection/shop paths unchanged.
+- Keep render-frame timings distinct from 60 Hz physics; normalize phase total time by display frames for ranking, and do not add nested CPU/GPU scopes. Preserve actual gameplay and visual quality. Common HUD retains information/skill draw commands between ~60 Hz updates on every map and simulation mode, with immediate semantic state/hover/viewport invalidation. Keep camera/cursor-dependent precision markers, threats, inspection tooltip, world/units/damage effects full-rate in separate layers. Do not use map-name exceptions for optimization; only the specific UI element may need a different cadence.
 - Group remaining visual/audio/UI work and verify measurable regressions as features are restored. Do not restore retired content or remove rollback paths before validation. Use at most one rendered benchmark process per task when feasible; the hall harness alternates full-rate and retained HUD in one window.
 
 ## Combat HUD design and performance policy
 
 - Use a dark violet / aged brass / pale text palette with true HP, blue mana and spell-specific accents. Never misrepresent actual HP. Keep normal, warning and critical states readable without color alone. Slow warning pulse only, no uncontrolled flash/shake; optional new effects must justify value and measured cost.
-- Keep static backdrop, live resources and skill slots separately retained. Resource HP changes/active effects must not trigger whole-slot regeneration; normal native gate/courtyard/hall HUD remains ~60 Hz with semantic hover invalidation. Existing world, precision markers and projectile rendering stay full rate. Preserve current ability inputs, stats, cooldowns and active content; no retired items/relics/aura.
+- Keep static backdrop, live resources and skill slots separately retained. Resource HP changes/active effects must not trigger whole-slot regeneration; common HUD remains ~60 Hz on all maps, retained skill bases redraw on dim/variant/size changes, FPS readout sampled at 4 Hz. Existing world, precision markers and projectile rendering stay full rate. Preserve current ability inputs, stats, cooldowns and active content; no retired items/relics/aura.
 - Continue next with TAB status/upgrade layout, boss visual verification, actual attack/grave/rise feedback and audio; then full scenario stability and rendered stress. Record performance against same-session cached HUD control; active effect performance and small-resolution/manual play remain unverified.
+
+## Common HUD and boss performance policy
+
+- Preserve full-rate precision hit circles, camera/cursor overlays, boss pattern visuals and interpolation. Warning meshes fed by identical discrete combat tick data should not be re-uploaded every rendered frame; keep same authored timings and geometry. Never drop warnings for FPS.
+- Common optimization applies to all current and future maps. Only element-level cadence differs. Use report/ENGINE6_COMMON_HUD_BOSS_PROFILE.md for the measured boss checkpoint and limits. Do not attribute varying attack workloads to identical-workload benchmarks. Further work prioritizes render-server/world/boss drawing, then measured specialist bridge costs, plus remaining active visual/audio/UI and stability. TAB uses responsive logical layout, no new progression or retired content.
 
 ## Quiet execution policy
 

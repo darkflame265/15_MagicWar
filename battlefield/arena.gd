@@ -70,6 +70,11 @@ var _blink_camera_offset := Vector2.ZERO
 var _blink_camera_elapsed := BLINK_CAMERA_TIME
 var hud := Node2D.new()
 var skill_hud := Node2D.new()
+var _hud_margins := Node2D.new()
+var _hud_motion := Node2D.new()
+var _hud_icon_base:=Node2D.new()
+var _hud_icon_signature:=-1
+var _hud_icon_size:=Vector2.ZERO
 var _resource_hud := Node2D.new()
 var _hud_backdrop := Node2D.new()
 var _health_feedback := preload("res://ui/skill_bar/health_feedback.gd").new()
@@ -252,9 +257,15 @@ func _ready() -> void:
 	hud_layer.name = "HudLayer"
 	hud_layer.layer = 2
 	add_child(hud_layer)
+	_hud_margins.name="ArenaMargins"
+	hud_layer.add_child(_hud_margins)
+	_hud_margins.draw.connect(_draw_lord_arena_margins)
 	hud.name = "Hud"
 	hud_layer.add_child(hud)
 	hud.draw.connect(_draw_hud)
+	_hud_motion.name="CombatMotionOverlay"
+	hud_layer.add_child(_hud_motion)
+	_hud_motion.draw.connect(_draw_hud_motion)
 	_hud_backdrop.name="CombatHudBackdrop"
 	_hud_backdrop.scale=Vector2.ONE*BattleSkillBar.HUD_SCALE
 	hud_layer.add_child(_hud_backdrop)
@@ -263,6 +274,11 @@ func _ready() -> void:
 	_resource_hud.scale=Vector2.ONE*BattleSkillBar.HUD_SCALE
 	hud_layer.add_child(_resource_hud)
 	_resource_hud.draw.connect(_draw_resource_hud)
+	_hud_icon_base.visible=false
+	_hud_icon_base.name="RetainedSkillIcons"
+	_hud_icon_base.scale=Vector2.ONE*BattleSkillBar.HUD_SCALE
+	hud_layer.add_child(_hud_icon_base)
+	_hud_icon_base.draw.connect(_draw_hud_icon_base)
 	skill_hud.name = "SkillHud"
 	skill_hud.scale = Vector2.ONE * BattleSkillBar.HUD_SCALE
 	hud_layer.add_child(skill_hud)
@@ -2409,12 +2425,27 @@ func _advance_camera_zoom(delta: float) -> void:
 	var blend := ease(_zoom_elapsed / CAMERA_ZOOM_TIME, 0.5)
 	camera.zoom = Vector2.ONE * lerpf(_zoom_origin, _zoom_target, blend)
 
-# HUD text/meters depend on 60 Hz game state, not display interpolation.
-# Keep full-rate drawing for cursor-driven overlays and specialist encounters.
+# Common retained HUD, independent of map and simulation engine.
+# Only camera/cursor-dependent overlays follow the rendered frame.
 var _perf_force_full_hud := false
 var _hud_redraw_at := 0
 var _hud_last_hover := -2
 var _hud_last_size := Vector2.ZERO
+var _hud_last_weapon := -1
+var _hud_last_available := false
+var _hud_last_shield := false
+var _hud_last_field := false
+var _hud_last_inspection := false
+var _hud_last_shop := false
+var _hud_last_debug := false
+var _hud_last_map: BattleStage
+var _hud_last_motion := false
+var _hud_last_margin := Rect2()
+var _hud_metrics_at := 0
+var _hud_fps := 0
+var _hud_bullets := 0
+var _hud_info_draws := 0
+var _hud_motion_draws := 0
 
 func _queue_combat_hud(delta: float) -> void:
 	_update_resource_hud(delta)
@@ -2422,15 +2453,44 @@ func _queue_combat_hud(delta: float) -> void:
 	var cursor := get_viewport().get_mouse_position()
 	var size := get_viewport_rect().size
 	var hover := BattleSkillBar.hovered_slot(size / BattleSkillBar.HUD_SCALE,cursor / BattleSkillBar.HUD_SCALE)
-	var cached := is_instance_valid(_engine6) and _village_active and village is LordGate and not _bullet_hell_mode() and not _inspection_visible and not shop_open and not show_battle_debug and not _perf_force_full_hud
-	# Moving across the battlefield must not force expensive tooltip regeneration.
-	# Entering/leaving a skill slot still redraws immediately.
-	if not cached or now>=_hud_redraw_at or hover!=_hud_last_hover or size!=_hud_last_size:
+	var map := _entry_map()
+	var available := _can_use_abilities()
+	var changed := hover!=_hud_last_hover or size!=_hud_last_size or weapons.selected!=_hud_last_weapon or available!=_hud_last_available or player_shield.active!=_hud_last_shield or lightning_field_enabled!=_hud_last_field or map!=_hud_last_map or _inspection_visible!=_hud_last_inspection or shop_open!=_hud_last_shop or show_battle_debug!=_hud_last_debug
+	if _perf_force_full_hud or now>=_hud_redraw_at or changed:
 		_hud_redraw_at=now+16667
 		_hud_last_hover=hover
 		_hud_last_size=size
+		_hud_last_weapon=weapons.selected
+		_hud_last_available=available
+		_hud_last_shield=player_shield.active
+		_hud_last_field=lightning_field_enabled
+		_hud_last_map=map
+		_hud_last_inspection=_inspection_visible
+		_hud_last_shop=shop_open
+		_hud_last_debug=show_battle_debug
+		_update_hud_icons(size,available)
 		hud.queue_redraw()
 		skill_hud.queue_redraw()
+	# Metrics do not require display-rate sampling.
+	if now>=_hud_metrics_at:
+		_hud_metrics_at=now+250000
+		_hud_fps=Engine.get_frames_per_second()
+		_hud_bullets=_engine6.bullet_count if is_instance_valid(_engine6) and not _engine6_duel_map() else (bullets.count if bullets!=null else 0)
+	var motion:=battle!=null and not stress and tactics==null and not _war_test and not _courtyard_core_play and (_bullet_hell_mode() or (not forest_start and not _village_active) or _inspected_target!=null)
+	if motion or _hud_last_motion:
+		_hud_motion.queue_redraw()
+	_hud_last_motion=motion
+	# Margins are opaque and must remain behind all HUD labels. Retain until
+	# projected arena bounds or viewport changes (including camera zoom).
+	var margin:=Rect2()
+	if _village_active and village is LORD_DUEL and battle!=null:
+		margin=(get_canvas_transform()*battle.field).intersection(get_viewport_rect())
+	if margin!=_hud_last_margin or size!=_hud_margin_size:
+		_hud_last_margin=margin
+		_hud_margin_size=size
+		_hud_margins.queue_redraw()
+
+var _hud_margin_size:=Vector2.ZERO
 
 func _process(delta: float) -> void:
 	var profile_started := _combat_profile.stamp()
@@ -2482,7 +2542,9 @@ func _process(delta: float) -> void:
 		var frame_fraction := _render_fraction()
 		_engine2_layer.prepare(frame_fraction,old_player.lerp(bodies[0],frame_fraction))
 	queue_redraw()
+	var lord_started:=_combat_profile.stamp()
 	_refresh_lord_visual(delta)
+	_combat_profile.record("lord_visual_sync",lord_started)
 	_queue_combat_hud(delta)
 	_damage_visual.queue_redraw()
 	_combat_profile.record("process_cpu",profile_started)
@@ -3251,8 +3313,10 @@ func _advance_engine6_duel_ai() -> bool:
 	battle.melee_impacts.clear()
 	battle.melee_blocks.clear()
 	battle.cover.begin_shot_queries(battle.clock)
+	var submit_started:=_combat_profile.stamp()
 	if not _engine6.submit_duel(battle,field_boss,bodies[0],player_hp,_player_projectile_radius()):
 		return false
+	_combat_profile.record("duel_submit",submit_started)
 	if _engine6_duel_raise_requested:
 		_engine6_duel_raise_requested=false
 		_engine6_raise()
@@ -3260,8 +3324,10 @@ func _advance_engine6_duel_ai() -> bool:
 		return false
 	battle.clock=_engine6.current_clock
 	battle.counts=_engine6.counts
+	var mirror_started:=_combat_profile.stamp()
 	if not _engine6.apply_duel_events(battle,field_boss,bullets,spells,barriers.clock):
 		return false
+	_combat_profile.record("duel_mirror_events",mirror_started)
 	# All shots are submitted to the existing boss-aware projectile solver.
 	# No native common projectile advances in the duel.
 	return _engine6.bullet_count==0
@@ -3315,6 +3381,7 @@ func _advance_battle(delta: float) -> void:
 		player_target.hp=player_hp
 		battle.boss_target=live_boss
 		battle._rebuild_grid()
+	var boss_started:=_combat_profile.stamp()
 	if live_boss != null:
 		if live_boss is LORD_DUEL.LordMage:
 			live_boss.legion = battle
@@ -3326,6 +3393,7 @@ func _advance_battle(delta: float) -> void:
 			fire_line = spells.point
 		live_boss.advance(delta, bodies[0], front, fire_line, barriers, bullets, battle.collision_positions,
 			battle.rally_count > 0, boss_taunted, battle.cover, battle.field)
+	_combat_profile.record("boss_logic",boss_started)
 	_replenish_war_units()
 	var ai_started := _combat_profile.stamp()
 	if is_instance_valid(_engine6) and _engine6_duel_map():
@@ -3936,11 +4004,19 @@ func _draw_damage_visual_impl() -> void:
 		damage_numbers.draw(_damage_visual, _font, _view_bounds(), CombatEffects.now())
 
 func _draw_lord_visual() -> void:
+	var started:=_combat_profile.stamp()
 	if field_boss is LORD_DUEL.LordMage:
 		var point := field_boss.previous.lerp(field_boss.position, _render_fraction())
 		field_boss.draw_lord(_lord_visual, point, barriers.clock)
 		var hover := get_global_mouse_position().distance_to(point + field_boss.BODY_OFFSET) <= field_boss.attack_radius() + 4.0
 		field_boss.draw_attack_marker(_lord_visual, point, show_battle_debug or hover or (_arcane_lock_target == field_boss and barriers.clock < _arcane_lock_until))
+	_combat_profile.record("lord_draw_cpu",started)
+
+var _perf_force_warning_sync:=false
+var _warning_clock:=-INF
+var _warning_owner:=0
+var _warning_phase:=0
+var _warning_syncs:=0
 
 func _refresh_lord_visual(delta := 0.0) -> void:
 	if _lord_visual == null:
@@ -3961,14 +4037,27 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 	_lord_visual.visible = field_boss is LORD_DUEL.LordMage
 	if _lord_visual.visible:
 		_lord_visual.queue_redraw()
-		_convergence_warning.sync(field_boss.get_instance_id(),field_boss.convergence_queue,barriers.clock,field_boss.phase==2)
-		_blade_warning.sync(field_boss.blades.queue,field_boss.blades.releases,barriers.clock,field_boss.phase==2)
+		# The warning mesh transforms and progress use discrete combat time.
+		# Between physics ticks the original arguments are identical. Keep
+		# drawing the same meshes and update only when those data can change.
+		var owner:=field_boss.get_instance_id()
+		if _perf_force_warning_sync or owner!=_warning_owner or barriers.clock!=_warning_clock or field_boss.phase!=_warning_phase:
+			var warning_started:=_combat_profile.stamp()
+			_warning_owner=owner
+			_warning_clock=barriers.clock
+			_warning_phase=field_boss.phase
+			_convergence_warning.sync(owner,field_boss.convergence_queue,barriers.clock,field_boss.phase==2)
+			_blade_warning.sync(field_boss.blades.queue,field_boss.blades.releases,barriers.clock,field_boss.phase==2)
+			_warning_syncs+=1
+			_combat_profile.record("lord_warning_sync",warning_started)
 		var point := field_boss.previous.lerp(field_boss.position,_render_fraction())
 		if player_hp>0.0:
 			_lord_presentation.sync(field_boss,point,barriers.clock,delta)
 		else:
 			_lord_presentation.clear()
-	else:
+	elif _warning_owner!=0:
+		_warning_owner=0
+		_warning_clock=-INF
 		_convergence_warning.clear()
 		_blade_warning.clear()
 		_lord_presentation.clear()
@@ -4981,9 +5070,27 @@ func _draw_lord_arena_margins() -> void:
 		Rect2(Vector2(inner.end.x,inner.position.y),Vector2(view.end.x-inner.end.x,inner.size.y))
 	]:
 		if margin.has_area():
-			hud.draw_rect(margin,ink)
+			_hud_margins.draw_rect(margin,ink)
+
+func _draw_hud_motion() -> void:
+	var started:=_combat_profile.stamp()
+	_hud_motion_draws+=1
+	if battle!=null and not stress and tactics==null and not _war_test and not _courtyard_core_play:
+		if _bullet_hell_mode():
+			var point := get_global_transform_with_canvas() * old_player.lerp(bodies[0], _render_fraction())
+			var radius := BattleStage.BULLET_HELL_HIT_RADIUS * get_canvas_transform().get_scale().x
+			_hud_motion.draw_circle(point, radius + 2.5, Color("#24121b"), true, -1.0, true)
+			_hud_motion.draw_circle(point, radius + 1.2, Color("#ff4568"), true, -1.0, true)
+			_hud_motion.draw_circle(point, radius, Color.WHITE, true, -1.0, true)
+			if _precision_flight():
+				_hud_motion.draw_arc(point, radius + 6.0, 0.0, TAU, 24, Color("#ffa2b6"), 1.0, true)
+		_draw_threats()
+		if _inspected_target!=null:
+			_draw_health_tooltip(get_viewport().get_mouse_position(),_inspected_target)
+	_combat_profile.record("hud_motion_draw_cpu",started)
 
 func _draw_hud() -> void:
+	_hud_info_draws+=1
 	var started := _combat_profile.stamp()
 	_draw_hud_impl()
 	_combat_profile.record("hud_draw_cpu",started)
@@ -5004,7 +5111,6 @@ func _draw_hud_impl() -> void:
 	if _war_test:
 		_draw_war_test_hud()
 		return
-	_draw_lord_arena_margins()
 	if tactics != null:
 		_draw_tactical_hud()
 		return
@@ -5099,6 +5205,26 @@ func _draw_resource_hud() -> void:
 	_battle_skill_bar.draw_live_resources(_resource_hud,_font,get_viewport_rect().size/BattleSkillBar.HUD_SCALE,_health_feedback,barriers.mana[0],player_shield.active,maxf(0.0,dash.ready_at-barriers.clock))
 	_combat_profile.record("resource_hud_draw_cpu",started)
 
+func _update_hud_icons(size: Vector2,available: bool) -> void:
+	var retain:=_combat_skill_hud_visible() and not _perf_force_full_hud and not _perf_legacy_hud
+	var was_visible:=_hud_icon_base.visible
+	_hud_icon_base.visible=retain
+	if not retain:
+		return
+	var signature:=_battle_skill_bar.base_signature(weapons,spells,barriers,available,lightning_field_enabled,_resurrection_available())
+	if signature!=_hud_icon_signature or size!=_hud_icon_size or not was_visible:
+		_hud_icon_signature=signature
+		_hud_icon_size=size
+		_hud_icon_base.queue_redraw()
+
+func _draw_hud_icon_base() -> void:
+	if not _hud_icon_base.visible or not _combat_skill_hud_visible():
+		return
+	var started:=_combat_profile.stamp()
+	_battle_skill_bar.modern=true
+	_battle_skill_bar.draw_retained_bases(_hud_icon_base,get_viewport_rect().size/BattleSkillBar.HUD_SCALE,_hud_icon_signature)
+	_combat_profile.record("skill_icon_draw_cpu",started)
+
 func _draw_skill_hud_impl() -> void:
 	_battle_skill_bar.modern=not _perf_legacy_hud
 	if battle == null or stress or tactics != null:
@@ -5107,11 +5233,10 @@ func _draw_skill_hud_impl() -> void:
 	var cursor := get_viewport().get_mouse_position() / BattleSkillBar.HUD_SCALE
 	var dash_seconds := maxf(0.0, dash.ready_at - barriers.clock)
 	_battle_skill_bar.draw(skill_hud, _font, size, cursor, weapons, spells, barriers, player_shield, _can_use_abilities(),
-		Vector2(player_hp, player_target.max_hp), dash_seconds, lightning_field_enabled, _resurrection_available())
+		Vector2(player_hp, player_target.max_hp), dash_seconds, lightning_field_enabled, _resurrection_available(), _hud_icon_base.visible and not _perf_force_full_hud and not _perf_legacy_hud)
 
 func _draw_campaign_hud() -> void:
 	var size := get_viewport_rect().size
-	var cursor := get_viewport().get_mouse_position()
 	var stage_text := "숲길" if forest_start else "%d / 2   %s" % [stage + 1, BattleStage.TITLES[stage]]
 	if _village_active:
 		stage_text = village.map_title
@@ -5145,7 +5270,7 @@ func _draw_campaign_hud() -> void:
 			ally_label, BattalionBattle.ALLY_COLOR)
 	var metrics_visible: bool = bool(GameSettings.values.get("show_fps",false)) or show_battle_debug
 	if metrics_visible:
-		var metrics := "%d FPS  /  %d BULLETS" % [Engine.get_frames_per_second(),_engine6.bullet_count if is_instance_valid(_engine6) and not _engine6_duel_map() else bullets.count]
+		var metrics := "%d FPS  /  %d BULLETS" % [_hud_fps,_hud_bullets]
 		_draw_hud_tag(Vector2(size.x - HUD_MARGIN - _hud_label_width(metrics), HUD_MARGIN + (0.0 if _village_active and village is LORD_DUEL else 42.0)), metrics, Color("#c0cde0"))
 	if show_battle_debug and (forest_start or _village_active):
 		var terrain_label := "오브젝트 충돌"
@@ -5170,20 +5295,10 @@ func _draw_campaign_hud() -> void:
 				_draw_hud_tag(Vector2(size.x-HUD_MARGIN-_hud_label_width(reward_label),HUD_MARGIN+soul_y+42.0),reward_label,Color("#ddc6ff"))
 
 	if _bullet_hell_mode():
-		var point := get_global_transform_with_canvas() * old_player.lerp(bodies[0], _render_fraction())
-		var radius := BattleStage.BULLET_HELL_HIT_RADIUS * get_canvas_transform().get_scale().x
-		hud.draw_circle(point, radius + 2.5, Color("#24121b"), true, -1.0, true)
-		hud.draw_circle(point, radius + 1.2, Color("#ff4568"), true, -1.0, true)
-		hud.draw_circle(point, radius, Color.WHITE, true, -1.0, true)
-		if _precision_flight():
-			hud.draw_arc(point, radius + 6.0, 0.0, TAU, 24, Color("#ffa2b6"), 1.0, true)
 		_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN + 42.0), "CTRL: FOCUS  /  SHIFT: DASH", Color("#f5d1de"))
 	_draw_campaign_notice(size)
-	_draw_threats()
 	if _inspection_visible:
 		_draw_inspection_banner(size)
-	if _inspected_target != null:
-		_draw_health_tooltip(cursor, _inspected_target)
 	if shop_open:
 		BattleGrowthView.draw(hud, _font, size, weapons.growth, unlocks, true)
 
@@ -5254,6 +5369,11 @@ func _campaign_notice() -> String:
 		return "VANGUARD IN %ds" % maxi(0, ceili(field_boss.arrives_at - barriers.clock))
 	return ""
 
+# A narrow viewport puts the centered boss panel below the left/right
+# status tags, leaving precision information and text readable.
+static func boss_hud_offset(width: float) -> float:
+	return 84.0 if width<1200.0 else (42.0 if width<1600.0 else 0.0)
+
 func _draw_campaign_notice(size: Vector2) -> void:
 	var label := _campaign_notice()
 	if not label.is_empty():
@@ -5264,13 +5384,15 @@ func _draw_campaign_notice(size: Vector2) -> void:
 		_draw_hud_tag(Vector2((size.x - _hud_label_width(label)) * 0.5, HUD_MARGIN), label, Color("#ffce84"), opacity)
 	elif field_boss != null and field_boss.active and field_boss.hp > 0.0:
 		var width := minf(size.x * 0.48, 720.0) if field_boss is LORD_DUEL.LordMage else minf(size.x * 0.25, 440.0)
-		var origin := Vector2((size.x - width) * 0.5, HUD_MARGIN)
+		var origin := Vector2((size.x - width) * 0.5, HUD_MARGIN+(boss_hud_offset(size.x) if field_boss is LORD_DUEL.LordMage else 0.0))
 		var panel := Rect2(origin, Vector2(width, 47.0))
 		var track := Rect2(origin + Vector2(12.0, 29.0), Vector2(width - 24.0, 12.0 if not _perf_legacy_hud else 6.0))
 		var awakened: bool = field_boss is LORD_DUEL.LordMage and field_boss.phase==2
 		hud.draw_rect(panel, Color("#280d1d",0.90) if awakened else Color("#17131f", 0.90))
 		hud.draw_rect(panel,Color("#e85975",0.82) if awakened else Color(BattleSkillBar.FRAME_INK,0.7),false,1.5)
-		hud.draw_string(_font, origin + Vector2(0.0, 24.0), (("%s  /  %s  /  %.0f / %.0f" % ["AWAKENED LORD MAGE ? II" if awakened else "LORD MAGE ? I", LORD_DUEL.LordMage.NAMES[field_boss.spell], field_boss.hp, field_boss.max_hp]) if field_boss is LORD_DUEL.LordMage else "VANGUARD"), HORIZONTAL_ALIGNMENT_CENTER, width, 19, Color("#ffafb9") if awakened else Color("#ffe4b2"))
+		var title_text: String="%s  /  %s  /  %.0f / %.0f" % ["AWAKENED LORD MAGE II" if awakened else "LORD MAGE I",LORD_DUEL.LordMage.NAMES[field_boss.spell],field_boss.hp,field_boss.max_hp] if field_boss is LORD_DUEL.LordMage else "VANGUARD"
+		var title_size:=mini(19,maxi(10,floori(19.0*(width-16.0)/maxf(1.0,_font.get_string_size(title_text,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x))))
+		hud.draw_string(_font,origin+Vector2(0,24),title_text,HORIZONTAL_ALIGNMENT_CENTER,width,title_size,Color("#ffafb9") if awakened else Color("#ffe4b2"))
 		hud.draw_rect(track, Color("#39334a"))
 		hud.draw_rect(Rect2(track.position, Vector2(track.size.x * clampf(field_boss.hp / field_boss.max_hp, 0.0, 1.0), track.size.y)),
 			Color("#e73660") if awakened else BattalionBattle.ENEMY_COLOR)
@@ -5282,13 +5404,17 @@ func _draw_campaign_notice(size: Vector2) -> void:
 			var status: String = field_boss.defense_label()
 			if status.is_empty():
 				status = "CASTING" if field_boss.aiming else ("ATTACK" if field_boss.wave > 0 or barriers.clock < field_boss.beam_until else "RECOVERY")
+			var status_width:=minf(width,_font.get_string_size(status,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+28.0)
+			var status_box:=Rect2(origin+Vector2((width-status_width)*0.5,48.0),Vector2(status_width,21.0))
+			hud.draw_rect(status_box,Color("#17131f",0.9))
+			hud.draw_rect(status_box,Color(ink,0.45),false,1.0)
 			hud.draw_string(_font,origin+Vector2(0,65),status,HORIZONTAL_ALIGNMENT_CENTER,width,15,ink)
 			if field_boss.aiming:
 				hud.draw_rect(Rect2(origin+Vector2(12,70),Vector2((width-24)*field_boss.cast_progress(barriers.clock),3)),ink)
 			var age: float = barriers.clock-field_boss.awaken_at
 			if age>=1.3 and age<2.8:
 				var opacity := smoothstep(1.3,1.45,age)*(1.0-smoothstep(2.5,2.8,age))
-				var title := "??? ?? ??  ?  PHASE II"
+				var title := "영주 각성  |  PHASE II"
 				var banner := Rect2(origin+Vector2(0,79),Vector2(width,37.0))
 				hud.draw_rect(banner,Color("#260d20",opacity*0.78))
 				hud.draw_line(banner.position,banner.position+Vector2(width,0),Color("#ff657d",opacity*0.9),2.0)
@@ -5367,7 +5493,8 @@ func _update_inspection(cursor: Vector2, fraction: float, focused: bool) -> void
 func _inspection_banner_rect(size: Vector2) -> Rect2:
 	var width := maxf(1.0,minf(570.0,size.x-HUD_MARGIN*2.0))
 	# Reserve the full boss status and awakening-banner area above this.
-	return Rect2(Vector2((size.x-width)*0.5,HUD_MARGIN+124.0),Vector2(width,52.0))
+	var offset:=boss_hud_offset(size.x) if field_boss is LORD_DUEL.LordMage and field_boss.active and field_boss.hp>0.0 else 0.0
+	return Rect2(Vector2((size.x-width)*0.5,HUD_MARGIN+124.0+offset),Vector2(width,52.0))
 
 func _inspection_hint() -> String:
 	return "유닛·보스에 마우스를 올려 정보를 확인하세요 · [Alt] 해제" if _inspection_mode == "toggle" else "유닛·보스에 마우스를 올려 정보를 확인하세요 · Alt를 떼면 해제"
@@ -5405,7 +5532,7 @@ func _draw_health_tooltip(cursor: Vector2, target: CombatTarget) -> void:
 	var top := _inspection_banner_rect(viewport).end.y+8.0
 	var bottom := BattleSkillBar.screen_rect(viewport).position.y-8.0
 	var safe := Rect2(Vector2(6.0,top),Vector2(maxf(0.0,viewport.x-12.0),maxf(0.0,bottom-top)))
-	InspectionView.draw(hud,_font,cursor,safe,info,ink)
+	InspectionView.draw(_hud_motion,_font,cursor,safe,info,ink)
 
 func _draw_tactical_hud() -> void:
 	var size := get_viewport_rect().size
@@ -5478,7 +5605,7 @@ func _draw_threats() -> void:
 		if not screen.has_point(link_screen):
 			var label := link_screen.clamp(safe.position + Vector2(65, 0), safe.end - Vector2(65, 0))
 			var title := ("출구 선택" if _route_choice < 0 else "보스") if _gate_campaign else "Map B"
-			hud.draw_string(_font, label + Vector2(-60, -18), title, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, PassageView.OPEN_INK)
+			_hud_motion.draw_string(_font, label + Vector2(-60, -18), title, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, PassageView.OPEN_INK)
 	if _active_map().cleared:
 		return
 	var objective := field_boss.position if field_boss != null and field_boss.hp > 0.0 else battle.nearest_threat(bodies[0])
@@ -5494,7 +5621,7 @@ func _draw_threat_arrow(point: Vector2, screen: Rect2, safe: Rect2, color: Color
 	var edge := point.clamp(safe.position, safe.end)
 	var axis := edge.direction_to(point)
 	var across := axis.orthogonal()
-	hud.draw_colored_polygon(PackedVector2Array([edge + axis * 12, edge - axis * 8 + across * 9, edge - axis * 8 - across * 9]), color)
+	_hud_motion.draw_colored_polygon(PackedVector2Array([edge + axis * 12, edge - axis * 8 + across * 9, edge - axis * 8 - across * 9]), color)
 
 func _draw_meter(origin: Vector2, label: String, value: float, maximum: float, color: Color) -> void:
 	var amount := str(ceili(value)) if label == "MANA" or label == "FOCUS" else CombatHealthView.format_amount(value)

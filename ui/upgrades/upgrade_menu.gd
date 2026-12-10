@@ -28,10 +28,11 @@ const ROOTS_BY_TAB := [
 const HEADER_HEIGHT := 100.0
 const FOOTER_HEIGHT := 52.0
 const DETAIL_HEIGHT := 218.0
-const PAPER := Color("#edf3ff")
-const MUTED := Color("#9dacc5")
-const STROKE := Color("#43516a")
+const PAPER := BattleSkillBar.TEXT_INK
+const MUTED := Color("#b7aabc")
+const STROKE := BattleSkillBar.FRAME_INK
 const GOLD := Color("#edc58b")
+const MIN_LAYOUT:=Vector2(1920,1080)
 const UPGRADE_POINTS := 0
 const UPDATE_STEP := 1.0 / 30.0
 const NODES := {
@@ -96,7 +97,9 @@ var _burst_name := ""
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	get_viewport().size_changed.connect(_fit_layout)
+	_fit_layout()
 	var korean := SystemFont.new()
 	korean.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo"])
 	_font = korean
@@ -127,6 +130,7 @@ func _on_visibility_changed() -> void:
 	if not visible:
 		_preview_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
+	_fit_layout()
 	_elapsed = 0.0
 	_draw_debt = 0.0
 	_last_tick = Time.get_ticks_usec()
@@ -207,9 +211,9 @@ func _input(event: InputEvent) -> void:
 			return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			_select_at(event.position)
+			_select_at(get_global_transform_with_canvas().affine_inverse()*event.position)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_cancel_at(event.position)
+			_cancel_at(get_global_transform_with_canvas().affine_inverse()*event.position)
 		_sync_preview()
 	if event is InputEventMouse:
 		queue_redraw()
@@ -348,8 +352,19 @@ func _arcane_rank_for(node: Dictionary) -> int:
 		return 1
 	return int(node.get("row", 0)) if _has_arcane_preview(node) else 0
 
+static func layout_scale(viewport_size: Vector2) -> float:
+	return maxf(0.1,minf(1.0,minf(viewport_size.x/MIN_LAYOUT.x,viewport_size.y/MIN_LAYOUT.y)))
+
+func _fit_layout() -> void:
+	var viewport_size:=get_viewport_rect().size
+	var factor:=layout_scale(viewport_size)
+	scale=Vector2.ONE*factor
+	position=Vector2.ZERO
+	size=viewport_size/factor
+	queue_redraw()
+
 func _panel_rect() -> Rect2:
-	return get_viewport_rect()
+	return Rect2(Vector2.ZERO,size)
 
 func _tab_rect(panel: Rect2, tab: int) -> Rect2:
 	var width := clampf((panel.size.x-700.0)/5.0-10.0, 105.0, 200.0)
@@ -466,7 +481,7 @@ func _army_roster_rect(panel: Rect2) -> Rect2:
 	return Rect2(Vector2(panel.end.x - width - 26.0, top), Vector2(width, bottom - top))
 
 func _draw_army_formation(box: Rect2) -> void:
-	UpgradeArt.plate(self, box, Color("#151b30"), Color("#645187"), 16.0, true)
+	UpgradeArt.plate(self, box, Color("#1b1726"), Color("#806b51"), 16.0, true)
 	draw_string(_font, box.position + Vector2(24, 46), "출전 진형", HORIZONTAL_ALIGNMENT_LEFT, -1, 29, PAPER)
 	var inner := box.grow(-30.0)
 	inner.position.y += 48.0
@@ -504,7 +519,7 @@ func _draw_army_formation(box: Rect2) -> void:
 	_draw_army_center("출전 %d기 · 자동 진형 (병과별 최대 24기 미리보기)" % total, Vector2(box.get_center().x,box.end.y-18.0), 20, MUTED)
 
 func _draw_army_roster(box: Rect2) -> void:
-	UpgradeArt.plate(self,box,Color("#151b30"),Color("#645187"),16.0,true)
+	UpgradeArt.plate(self,box,Color("#1b1726"),Color("#806b51"),16.0,true)
 	draw_string(_font,box.position+Vector2(24,42),"군단 현황",HORIZONTAL_ALIGNMENT_LEFT,-1,29,PAPER)
 	draw_string(_font,box.position+Vector2(24,70),army_location,HORIZONTAL_ALIGNMENT_LEFT,-1,18,MUTED)
 	var total := 0
@@ -516,7 +531,7 @@ func _draw_army_roster(box: Rect2) -> void:
 	var height := minf(93.0,(box.size.y-260.0)/ArmyFormation.SIZES.size())
 	for role in ArmyFormation.SIZES.size():
 		var row := Rect2(box.position+Vector2(16,135+role*height),Vector2(box.size.x-32,height-6))
-		UpgradeArt.plate(self,row,Color("#202640"),STROKE,9.0)
+		UpgradeArt.plate(self,row,Color("#292132"),STROKE,9.0)
 		var side := minf(48.0,row.size.y-8)
 		_draw_army_portrait(Rect2(row.position+Vector2(8,4),Vector2.ONE*side),role)
 		draw_string(_font,row.position+Vector2(side+18,25),ArmyFormation.ROLE_NAMES[role],HORIZONTAL_ALIGNMENT_LEFT,-1,20,PAPER)
@@ -526,6 +541,11 @@ func _draw_army_roster(box: Rect2) -> void:
 		var base_attack := BattalionBattle.unit_base_power(attacks[role],0,true)
 		var stats := "기본 HP %d · 공격 %d" % [int(base_hp),int(base_attack)] if role != ArmyFormation.SHIELD else "기본 HP %d · 방어" % int(base_hp)
 		draw_string(_font,row.position+Vector2(side+18,48),stats,HORIZONTAL_ALIGNMENT_RIGHT,row.size.x-side-30.0,16,GOLD)
+		var track:=Rect2(row.position+Vector2(side+18,row.size.y-13),Vector2(maxf(1.0,row.size.x-side-30),5))
+		var share:=float(army_live_by_role[role])/maxf(1.0,army_total_by_role[role])
+		draw_rect(track,Color("#100d17"))
+		draw_rect(Rect2(track.position,Vector2(track.size.x*clampf(share,0.0,1.0),5)),Color("#91c9c2"))
+		draw_rect(track,Color(STROKE,0.5),false,1.0)
 	_draw_army_center("언데드 기본 체력·공격 50% · 최소 1",Vector2(box.get_center().x,box.end.y-18),17,MUTED)
 
 func _draw_army_center(label: String, origin: Vector2, size: int, ink: Color) -> void:
@@ -609,16 +629,16 @@ func _draw_link_path(line: PackedVector2Array, node: Dictionary) -> void:
 
 func _draw_header(panel: Rect2, cursor: Vector2) -> void:
 	var header := Rect2(0.0, -10.0, panel.size.x, HEADER_HEIGHT + 10.0)
-	UpgradeArt.plate(self, header, Color("#111629"), Color("#453963"), 3.0)
+	UpgradeArt.plate(self, header, Color("#1a1423"), Color("#806b51"), 3.0)
 	UpgradeArt.halo(self, Vector2(64.0, 49.0), 60.0, Color("#7547f295"))
 	UpgradeArt.header_icon(self, Vector2(64.0, 50.0))
 	draw_string(_font, Vector2(110.0, 64.0), "업그레이드", HORIZONTAL_ALIGNMENT_LEFT, -1, 43, PAPER)
-	draw_line(Vector2(0.0, HEADER_HEIGHT), Vector2(panel.end.x, HEADER_HEIGHT), Color("#624e97"), 1.7, true)
+	draw_line(Vector2(0.0, HEADER_HEIGHT), Vector2(panel.end.x, HEADER_HEIGHT), Color("#a58a64"), 1.7, true)
 	for tab in TABS.size():
 		var frame := _tab_rect(panel, tab)
 		var current := tab == active_tab
-		var edge := Color("#ac97ff") if current else Color("#414365")
-		var fill := Color("#30245d") if current else (Color("#1b2240") if frame.has_point(cursor) else Color("#111728"))
+		var edge := Color("#ac97ff") if current else Color("#695842")
+		var fill := Color("#392849") if current else (Color("#292033") if frame.has_point(cursor) else Color("#181320"))
 		UpgradeArt.plate(self, frame, fill, edge, 14.0, current)
 		var text_ink := PAPER if current else MUTED
 		var label_width := _font.get_string_size(TABS[tab], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
@@ -640,7 +660,7 @@ func _draw_points(panel: Rect2) -> void:
 	if width < 100.0:
 		return
 	var box := Rect2(Vector2(panel.end.x-width-24.0,20.0),Vector2(width,64.0))
-	UpgradeArt.plate(self,box,Color("#17172e"),Color("#554280"),10.0)
+	UpgradeArt.plate(self,box,Color("#211a2b"),Color("#806b51"),10.0)
 	if souls != null:
 		UpgradeArt.points_crystal(self,box.position+Vector2(24.0,32.0))
 		var y := 41.0 if overview else 27.0
@@ -656,8 +676,8 @@ func _draw_points(panel: Rect2) -> void:
 
 func _draw_sidebar_backdrop(panel: Rect2, bottom: float) -> void:
 	var width := _sidebar_width(panel)
-	draw_rect(Rect2(0.0, HEADER_HEIGHT, width, bottom - HEADER_HEIGHT), Color("#090e1cde"))
-	draw_line(Vector2(width, HEADER_HEIGHT), Vector2(width, bottom - 8.0), Color("#4b386a"), 1.2, true)
+	draw_rect(Rect2(0.0, HEADER_HEIGHT, width, bottom - HEADER_HEIGHT), Color("#110e1ade"))
+	draw_line(Vector2(width, HEADER_HEIGHT), Vector2(width, bottom - 8.0), Color("#806b51"), 1.2, true)
 
 func _draw_sidebar(panel: Rect2, cursor: Vector2, focused: Dictionary) -> void:
 	_draw_sidebar_backdrop(panel, _detail_rect(panel).position.y)
@@ -668,8 +688,8 @@ func _draw_sidebar(panel: Rect2, cursor: Vector2, focused: Dictionary) -> void:
 		var frame := _sidebar_rect(panel, row)
 		var current := _root_id(focused) == id
 		var ink := _node_ink(node)
-		var edge := ink if current else (Color("#8580ad") if frame.has_point(cursor) else Color("#3e4165"))
-		UpgradeArt.plate(self, frame, Color("#272044") if current else Color("#12192c"), edge, 14.0, current)
+		var edge := ink if current else (Color("#8580ad") if frame.has_point(cursor) else Color("#695842"))
+		UpgradeArt.plate(self, frame, Color("#382844") if current else Color("#1b1726"), edge, 14.0, current)
 		if current:
 			UpgradeArt.corners(self, frame, Color(ink, 0.48), 12.0)
 		_draw_item_icon(node, Rect2(frame.position + Vector2(14.0, 9.0), Vector2(63, 63)), ink)
@@ -766,7 +786,7 @@ func _draw_detail(node: Dictionary, box: Rect2) -> void:
 	var ink := _node_ink(node)
 	var final_rank := rank == ArcaneVolley.CONSTELLATION
 	var accent := GOLD if final_rank else ink
-	UpgradeArt.plate(self, box, Color("#151c34"), Color("#79669b"), 15.0)
+	UpgradeArt.plate(self, box, Color("#211929"), Color("#a58a64"), 15.0)
 	UpgradeArt.corners(self, box, Color("#9f83cd88"), 19.0)
 	var preview_width := clampf(box.size.x * 0.21, 235.0, 410.0)
 	var preview := Rect2(box.position + Vector2(24, 19), Vector2(preview_width, box.size.y - 38.0))
@@ -964,8 +984,8 @@ func _detail_values(node: Dictionary) -> Array:
 
 func _draw_footer(panel: Rect2) -> void:
 	var y := panel.end.y - FOOTER_HEIGHT
-	draw_rect(Rect2(0.0, y, panel.size.x, FOOTER_HEIGHT), Color("#090e1c"))
-	draw_line(Vector2(0.0, y), Vector2(panel.end.x, y), Color("#4c3b6e"), 1.5, true)
+	draw_rect(Rect2(0.0, y, panel.size.x, FOOTER_HEIGHT), Color("#120e19"))
+	draw_line(Vector2(0.0, y), Vector2(panel.end.x, y), Color("#806b51"), 1.5, true)
 	if active_tab not in [Tab.ARMY]:
 		var player_root_only := active_tab == Tab.PLAYER and _root_id(NODES[selected[active_tab]]) != &"utility"
 		var controls := "좌클릭  선택" if player_root_only else "좌클릭  선택 · 적용     우클릭  취소"
@@ -995,6 +1015,6 @@ func _draw_tooltip(node: Dictionary, panel: Rect2) -> void:
 	var tree := _tree_rect(panel)
 	var origin := Vector2(frame.position.x - width - 24.0, minf(frame.position.y + 4.0, tree.end.y - 94.0))
 	var box := Rect2(origin, Vector2(width, 82.0))
-	UpgradeArt.plate(self, box, Color("#161e34"), Color(_node_ink(node), 0.87), 9.0, true)
+	UpgradeArt.plate(self, box, Color("#241b30"), Color(_node_ink(node), 0.87), 9.0, true)
 	draw_string(_font, box.position + Vector2(18, 33), node.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, PAPER)
 	draw_string(_font, box.position + Vector2(18, 61), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#dae6f5"))

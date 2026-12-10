@@ -63,3 +63,7 @@ For future records capture commit/build, map, roster, initial/min units, camera,
 ## Combat HUD redesign checkpoint
 
 See ENGINE6_COMBAT_HUD_REDESIGN.md and engine6_evidence/engine6_hud_redesign_ab.json. Same-process cached old vs modern A/B: 842.84 -> 803.62 FPS, 1.18647 -> 1.24436 ms; 77 durable hall units, 13 peak bullets, no player fire. One modern sample 789.65 FPS and max 8.885ms. Idle resource layer retained, active effects not separately timed. New HUD has independent resource updates and a static backdrop; no AI change. Continue actual active-input/UI validation before further effects.
+
+## Common HUD and Lord duel checkpoint
+
+See ENGINE6_COMMON_HUD_BOSS_PROFILE.md and engine6_evidence/engine6_boss_hud_ab.json. User-reported 200-400 FPS duel vs 600-700 hall/courtyard. Same-process diagnostic full-rate to common HUD + tick warning sync: phase 1 325.99 -> 496.39 FPS, phase 2 347.65 -> 507.72 FPS. Actual attack counts/HP differ, not exact equal-workload or historical checkout comparison. Skill draw normalized cost ~0.51 -> 0.025ms/frame, precision overlay stays full rate. Final boss label and narrow panel refinements headless only; no hall repeat. Remaining major measured scopes render-server CPU/GPU, world and boss draw; specialist submit/mirror included within AI. All 7 maps common retention; 905 assertions pass.

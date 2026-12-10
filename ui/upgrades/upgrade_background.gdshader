@@ -33,7 +33,7 @@ void fragment() {
 	float dust = smoothstep(0.984, 1.0, dust_seed) * (1.0 - smoothstep(0.01, 0.16, length(fract(dust_grid) - 0.5)));
 	float radial = max(0.0, 1.0 - length((p - vec2(0.61, 0.53)) * vec2(1.27, 1.13)));
 	float vignette = clamp(1.0 - length((p - 0.5) * vec2(0.9, 0.82)) * 0.32, 0.0, 1.0);
-	vec3 background = (vec3(0.015, 0.021, 0.052) + vec3(0.071, 0.050, 0.172) * radial * radial) * vignette;
+	vec3 background = (vec3(0.035, 0.024, 0.052) + vec3(0.078, 0.040, 0.125) * radial * radial) * vignette;
 	vec3 color = background + wisps * vec3(0.40, 0.19, 0.76) + stars * vec3(0.36, 0.40, 0.71) + dust * vec3(0.48, 0.40, 0.79);
 	COLOR = vec4(color, 1.0);
 }

@@ -54,7 +54,7 @@ static func hovered_slot(size: Vector2, cursor: Vector2) -> int:
 	var index := floori(offset.x / (SLOT + GAP))
 	return index if offset.x - index * (SLOT + GAP) < SLOT else -1
 
-func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapons: BattleWeapons, spells: BattleSpells, barriers: BarrierSystem, shield: PlayerShield, playing: bool, health: Vector2, dash_seconds: float, field_lightning := false, resurrection_available := false) -> void:
+func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapons: BattleWeapons, spells: BattleSpells, barriers: BarrierSystem, shield: PlayerShield, playing: bool, health: Vector2, dash_seconds: float, field_lightning := false, resurrection_available := false, retained_base := false) -> void:
 	var row := Vector2((size.x - WIDTH) * 0.5, size.y - 112.0)
 	var mana := barriers.mana[0]
 	if not modern:
@@ -79,26 +79,21 @@ func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapon
 			_ready_until[i]=barriers.clock+0.25
 		_cooldown_seen[i]=remaining
 		var ready_flash:=clampf((_ready_until[i]-barriers.clock)/0.25,0.0,1.0) if modern and remaining<=0.0 and available else 0.0
-		_draw_slot(canvas, font, frame, i, remaining, duration, available, warn, pointer_over or selected or (i == WALL and shield.active), field_lightning and i == LIGHTNING_SLOT, selected, ready_flash)
+		_draw_slot(canvas, font, frame, i, remaining, duration, available, warn, pointer_over or selected or (i == WALL and shield.active), field_lightning and i == LIGHTNING_SLOT, selected, ready_flash,retained_base)
 	if hovered >= 0:
 		_draw_tooltip(canvas, font, size, row + Vector2(hovered * (SLOT + GAP) + SLOT * 0.5, -10.0), hovered, weapons, field_lightning)
 
-func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remaining: float, duration: float, available: bool, shortage: bool, hovered: bool, field_lightning: bool, selected: bool, ready_flash: float) -> void:
+func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remaining: float, duration: float, available: bool, shortage: bool, hovered: bool, field_lightning: bool, selected: bool, ready_flash: float, retained_base: bool) -> void:
 	var border: Color = COLORS[index] if hovered else (FRAME_INK if modern else BRASS)
 	if shortage:
 		border = ALERT
 	elif remaining > 0.0 or not available:
 		border = border.darkened(0.28)
 	var outer := _bevel(frame, 9.0)
-	canvas.draw_colored_polygon(_bevel(Rect2(frame.position + Vector2(0, 4), frame.size), 10.0).slice(0, -1), Color("#080a11d9"))
-	canvas.draw_colored_polygon(outer.slice(0, -1), Color("#201a2a") if modern else Color("#18151b"))
+	if not retained_base:
+		_draw_slot_base(canvas,frame,index,available and remaining<=0.0,field_lightning)
 	canvas.draw_polyline(outer, border, 2.5, true)
 	var inner := frame.grow(-5.0)
-	var dim := 1.0 if available and remaining <= 0.0 else 0.58
-	if field_lightning:
-		LightningFx.draw_emblem(canvas, inner.get_center(), inner.size.x * 0.32, dim)
-	else:
-		draw_icon(canvas, inner, index, dim)
 	canvas.draw_rect(inner, Color(border, 0.63), false, 1.0)
 	if modern and selected:
 		canvas.draw_line(frame.position+Vector2(12,2),frame.position+Vector2(SLOT-12,2),border,3.0)
@@ -116,6 +111,39 @@ func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remain
 	canvas.draw_colored_polygon(key_plate.slice(0, -1), Color("#0d1019"))
 	canvas.draw_polyline(key_plate, border, 1.4, true)
 	canvas.draw_string(font, key.position + Vector2(0, 17), key_label, HORIZONTAL_ALIGNMENT_CENTER, key_width, 15, Color("#f4ead4"))
+
+# Only the icon's availability/cooldown state affects its dimming, not
+# the timer value. One compact signature controls the retained base layer.
+func base_signature(weapons: BattleWeapons,spells: BattleSpells,barriers: BarrierSystem,playing: bool,field_lightning: bool,resurrection_available: bool) -> int:
+	var signature:=128 if field_lightning else 0
+	for i in KEY_LABELS.size():
+		var bright:=resurrection_available if i==RESURRECTION_SLOT else playing
+		if i==WALL:
+			bright=playing and barriers.mana[0]>0.0
+		elif i<WALL:
+			bright=playing and i==weapons.selected and barriers.mana[0]>=BattleWeapons.COSTS[i]
+		else:
+			bright=bright and spells.ready[i-WALL]<=barriers.clock
+		if bright:
+			signature|=1<<i
+	return signature
+
+func draw_retained_bases(canvas: CanvasItem,size: Vector2,signature: int) -> void:
+	var row:=Vector2((size.x-WIDTH)*0.5,size.y-112.0)
+	for i in KEY_LABELS.size():
+		var frame:=Rect2(row+Vector2(i*(SLOT+GAP),0),Vector2.ONE*SLOT)
+		_draw_slot_base(canvas,frame,i,(signature&(1<<i))!=0,(signature&128)!=0 and i==LIGHTNING_SLOT)
+
+func _draw_slot_base(canvas: CanvasItem,frame: Rect2,index: int,bright: bool,field_lightning: bool) -> void:
+	var outer:=_bevel(frame,9.0)
+	canvas.draw_colored_polygon(_bevel(Rect2(frame.position+Vector2(0,4),frame.size),10.0).slice(0,-1),Color("#080a11d9"))
+	canvas.draw_colored_polygon(outer.slice(0,-1),Color("#201a2a") if modern else Color("#18151b"))
+	var inner:=frame.grow(-5.0)
+	var dim:=1.0 if bright else 0.58
+	if field_lightning:
+		LightningFx.draw_emblem(canvas,inner.get_center(),inner.size.x*0.32,dim)
+	else:
+		draw_icon(canvas,inner,index,dim)
 
 static func draw_icon(canvas: CanvasItem, frame: Rect2, index: int, dim := 1.0) -> void:
 	if index == RESURRECTION_SLOT:
