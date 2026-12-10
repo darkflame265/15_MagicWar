@@ -39,6 +39,11 @@ var _local_material: ShaderMaterial
 var _lord_phase_two := false
 var _capacity := 512
 
+static func projectile_atlas() -> Texture2D:
+	if _bullet_atlas == null:
+		_bullet_atlas = _make_bullet_atlas()
+	return _bullet_atlas
+
 func _ready() -> void:
 	var instance := MultiMeshInstance2D.new()
 	instance.name = "BulletInstances"
@@ -52,12 +57,12 @@ func _ready() -> void:
 	_mesh.custom_aabb = AABB(Vector3(-300, -300, -1), Vector3(3700, 2500, 2))
 	_mesh.instance_count = _capacity
 	_mesh.visible_instance_count = 0
-	if _bullet_atlas == null:
-		_bullet_atlas = _make_bullet_atlas()
+	var atlas := projectile_atlas()
+	if _bullet_material == null:
 		_bullet_material = ShaderMaterial.new()
 		_bullet_material.shader = BULLET_SHADER
 		_bullet_material.set_shader_parameter("blade_texture", load("res://art/units/bosses/effects/blade_flight.webp"))
-	instance.texture = _bullet_atlas
+	instance.texture = atlas
 	_local_material = _bullet_material.duplicate() as ShaderMaterial
 	instance.material = _local_material
 	instance.multimesh = _mesh

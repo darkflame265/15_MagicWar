@@ -30,19 +30,19 @@ struct Vec {
  Vec limit(float m)const{float l=length();return l>m?*this*(m/l):*this;}
 };
 enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, Sentry=5, Skeleton=6, Giant=7 };
-enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7 };
+enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8 };
 enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13 };
 struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f; };
-struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;};
+struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;bool guided=false;Vec view_min{},view_max{};};
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;};
-struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0; };
+struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{}; };
 struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 struct Snapshot {
  uint64_t tick=0,hash=0;float clock=0;int allies=0,enemies=0;
  std::vector<Pose> units;std::vector<Bullet> bullets;std::vector<Event> events;
- std::array<uint64_t,8> event_counts{};uint64_t checks=0;
+ std::array<uint64_t,9> event_counts{};uint64_t checks=0;
  uint64_t detour_requests=0,detour_found=0,detour_us=0;
  bool centralized=false;
  uint64_t director_updates=0,director_cells=0,director_commands=0,director_us=0;
@@ -350,7 +350,7 @@ class Core {
  float clock=0;bool replenish=false;
  std::vector<Bullet> bullets;
  std::vector<Event> events;
- std::array<uint64_t,8> event_counts{};
+ std::array<uint64_t,9> event_counts{};
  std::array<std::vector<int>,2> teams;
  bool alive(int i)const{return i>=0&&size_t(i)<u.size()&&u.hp[i]>0&&u.active[i];}
  void event(EventKind kind,int64_t source,int i,float value,Vec point){
@@ -925,10 +925,74 @@ class Core {
    }
   }else{u.fire[i]=-INF;move(i,u.position[i]+aim*std::min(105.f,gap-690*.66f),145,separation(i));}
  }
+ struct ShellEcho {Vec point;float due;int direct;};
+ std::vector<ShellEcho> shell_echoes;
+
+ int arcane_target(Vec point,Vec view_min,Vec view_max,Vec origin,float reach,bool from_player){
+  int best=-1;float best_edge=INF,best_center=INF;
+  nearby(origin,origin,reach,[&](int k){
+   if(!alive(k)||u.team[k]!=1)return;
+   const Vec p=u.position[k];
+   if(p.x<view_min.x||p.x>=view_max.x||p.y<view_min.y||p.y>=view_max.y)return;
+   if((p-origin).length_squared()>reach*reach)return;
+   if(from_player&&(p-player_position).length_squared()>1000.f*1000.f)return;
+   const float center=(p-point).length_squared(),edge=std::max(0.f,std::sqrt(center)-u.radius[k]);
+   const bool tie=std::abs(edge-best_edge)<=.00001f*std::max(1.f,edge);
+   if((tie&&(center<best_center||(center==best_center&&k<best)))||(!tie&&edge<best_edge)){
+    best=k;best_edge=edge;best_center=center;
+   }
+  });
+  return best;
+ }
+
+ void shell_splash(Vec point,int direct,int rank,bool echo){
+  constexpr float radius[]={0.f,44.f,58.f,72.f,84.f};
+  const float reach=radius[rank];
+  std::array<int,2> used={-1,-1};
+  for(int slot=0;slot<(rank==1?1:2);++slot){
+   int best=-1;float distance=reach*reach;
+   nearby(point,point,reach,[&](int k){
+    if(k==direct||k==used[0]||!alive(k)||u.team[k]!=1)return;
+    const float gap=(u.position[k]-point).length_squared();
+    if(gap<=distance&&(gap<distance||k>best)&&!line_blocked(point,u.position[k],0.f)){
+     best=k;distance=gap;
+    }
+   });
+   if(best<0)break;
+   used[slot]=best;
+   damage(best,1.f,(u.position[best]-point).normalized(),0);
+  }
+  ++event_counts[ShellFlash];
+  events.push_back({tick_,ShellFlash,0,0,float(echo?-rank:rank),point});
+ }
+
+ void shell_impact(const Bullet& b,Vec point,int direct){
+  if(b.shell_rank==0)return;
+  shell_splash(point,direct,b.shell_rank,false);
+  if(b.shell_rank==4)shell_echoes.push_back({point,clock+.18f,direct});
+ }
+
  void step_bullets(){
+  for(size_t i=shell_echoes.size();i>0;--i){
+   const auto echo=shell_echoes[i-1];
+   if(clock<echo.due)continue;
+   shell_splash(echo.point,echo.direct,4,true);
+   shell_echoes.erase(shell_echoes.begin()+i-1);
+  }
   size_t out=0;
   for(auto b:bullets){
-   b.previous=b.position;Vec travel=b.velocity*DT;float best=INF;int hit=-1;bool ward=false;
+   if(b.target>=0&&!alive(b.target)){
+    b.target=b.retarget?arcane_target(b.position,b.view_min,b.view_max,b.position,b.velocity.length()*b.life,true):-1;
+    b.retarget=false;
+   }
+   if(b.target>=0){
+    const Vec off=u.position[b.target]-b.position;
+    const float angle=std::atan2(b.velocity.orthogonal().dot(off),b.velocity.dot(off));
+    const float limit=8.73f*std::min(DT,b.life);
+    const float turn=std::clamp(angle,-limit,limit);
+    b.velocity=b.velocity*std::cos(turn)+b.velocity.orthogonal()*std::sin(turn);
+   }
+   b.previous=b.position;Vec travel=b.velocity*(b.shell_rank>0||b.target>=0?std::min(DT,b.life):DT);float best=INF;int hit=-1;bool ward=false;
    auto candidate=[&](int j){
     if(!alive(j)||u.team[j]==b.team)return;
     ++checks;if(campaign)++projectile_candidates;
@@ -953,7 +1017,7 @@ class Core {
    float wall=INF;
    if(terrain_combat){
     wall=terrain_contact(b.position,travel,ProjectileContact::bullet_radius,nullptr,false);
-    if(wall<=1.f&&wall<=std::min({best,player_hit,shield_hit,screen.first})){++terrain_projectile_blocks;continue;}
+    if(wall<=1.f&&wall<=std::min({best,player_hit,shield_hit,screen.first})){++terrain_projectile_blocks;shell_impact(b,b.position+travel*wall,-1);continue;}
    }
    if(shield_hit<=1.f&&shield_hit<=std::min({best,player_hit,screen.first})){
     float cost=std::clamp(b.damage,1.f,3.f);
@@ -961,9 +1025,9 @@ class Core {
     shield_mana=0;
     if(wall<=1.f&&wall<=std::min({best,player_hit,screen.first})){++terrain_projectile_blocks;continue;}
    }
-   if(screen.second>=0&&screen.first<=std::min(best,player_hit)){absorb_ward(screen.second,b.damage);continue;}
+   if(screen.second>=0&&screen.first<=std::min(best,player_hit)){absorb_ward(screen.second,b.damage);shell_impact(b,b.position+travel*screen.first,-1);continue;}
    if(player_hit<=1.f&&player_hit<best){hurt_player(b.damage,b.source,player_position);continue;}
-   if(hit>=0){if(!ward){damage(hit,b.damage,b.velocity.normalized(),b.source);if(campaign&&b.role==8)stun_unit(hit,1.4f);}continue;}
+   if(hit>=0){if(!ward){damage(hit,b.damage,b.velocity.normalized(),b.source);if(campaign&&b.role==8)stun_unit(hit,1.4f);}shell_impact(b,b.position+travel*best,hit);continue;}
    b.position=b.position+travel;b.life-=DT;
    if(b.life>0&&b.position.x>=low.x-120&&b.position.x<=high.x+120&&b.position.y>=low.y-120&&b.position.y<=high.y+120)bullets[out++]=b;
   }bullets.resize(out);
@@ -992,7 +1056,7 @@ public:
  bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill,bool director=false,bool campaign_mode=false){
   terrain.clear();
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
-  player_raise_queue.clear();player_raise_next=0;
+  player_raise_queue.clear();player_raise_next=0;shell_echoes.clear();
   player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_immune_until=-INF;player_protected=false;
   campaign=campaign_mode;projectile_margin=90.f;projectile_candidates=0;shield_radius=shield_mana=0;traces.clear();
   detours.clear();detour_requests=detour_found=detour_us=0;
@@ -1166,7 +1230,8 @@ public:
    const auto& w=ward_walls[k];if(w.pending||w.hp>0){mix(k);mix(w.caster);mv(w.outward);mf(w.hp);mf(w.deploy);mf(w.expires);mix(w.pending);}
   }}
   for(int i:sentries){const auto& a=sentry_actions[i];mix(a.state);mix(a.guard_squad);mv(a.offset);mv(a.post);mv(a.end);mf(a.until);mf(a.ready);mf(a.fire);mix(a.hit);}
-  for(const auto&b:bullets){mix(b.source);mix(b.team);mix(b.role);mv(b.previous);mv(b.position);mv(b.velocity);mf(b.damage);mf(b.life);if(campaign)mix(b.serial);}
+  for(const auto&b:bullets){mix(b.source);mix(b.team);mix(b.role);mv(b.previous);mv(b.position);mv(b.velocity);mf(b.damage);mf(b.life);if(campaign){mix(b.serial);mix(b.shell_rank);mix(b.target);mix(b.retarget);mv(b.view_min);mv(b.view_max);}}
+  for(const auto& echo:shell_echoes){mv(echo.point);mf(echo.due);mix(echo.direct);}
   for(const auto&e:events){mix(e.tick);mix(e.kind);mix(e.source);mix(e.target);mf(e.value);mv(e.point);}
   for(auto n:event_counts)mix(n);s.hash=hash;
  }
@@ -1690,7 +1755,21 @@ inline void Core::execute_ranged(int i){
  u.fire[i]=-INF;
 }
 inline void Core::player_weapon(const Command& c){
- Vec axis=c.direction.normalized();if(axis.length_squared()==0)return;
+ Vec axis=c.direction.normalized();
+ if(c.id==5||c.id==6){
+  const Vec cursor=c.direction;
+  axis=(cursor-c.origin).normalized();
+  int target=c.guided?arcane_target(cursor,c.view_min,c.view_max,player_position,1000.f,false):-1;
+  if(target>=0)axis=(u.position[target]-c.origin).normalized();
+  if(axis.length_squared()==0)axis={1,0};
+  float life=c.life;
+  if(target>=0&&c.id==5)life=std::min((u.position[target]-c.origin).length(),(high-low).length())/c.speed+.55f;
+  Bullet b{c.origin,c.origin,axis*c.speed,c.amount,life,0,Archer,0};
+  b.shell_rank=c.id==6?int(c.width):0;
+  b.target=target;b.retarget=target>=0;b.view_min=c.view_min;b.view_max=c.view_max;
+  bullets.push_back(b);return;
+ }
+ if(axis.length_squared()==0)return;
  if(c.id==1||c.id==3){bullets.push_back({c.origin,c.origin,axis*c.speed,c.amount,c.life,0,c.id==3?8:Archer,0});return;}
  const float reach=c.speed,width=c.width;Vec end=c.origin+axis*reach;
  if(c.id==0||c.id==4){

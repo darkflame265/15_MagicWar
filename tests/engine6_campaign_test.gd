@@ -152,6 +152,39 @@ func test_native_weapon_terrain_and_twin() -> void:
 		"single laser and flame stop at solid terrain")
 	h.shutdown()
 
+func test_native_arcane_shell() -> void:
+	var h := IndependentBattleHost.new()
+	var ids := PackedInt64Array([1,2,3,4])
+	var points := PackedVector2Array([Vector2(710,300),Vector2(717,350),Vector2(724,250),Vector2(725,397)])
+	var faces := PackedVector2Array([Vector2.LEFT,Vector2.LEFT,Vector2.LEFT,Vector2.LEFT])
+	var meta := PackedFloat64Array()
+	for i in ids.size():
+		meta.append_array(PackedFloat64Array([1,ROLE.RANGED,i,0,0,100,14,100,1,1]))
+	var field := Rect2(0,0,1200,900)
+	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"shell fixture")
+	h.campaign_player_init(Vector2(80,300),30,14)
+	check(h.campaign_arcane_projectile(4,Vector2(650,300),Vector2(950,300),2,760,1,false,field),"rank four shell command")
+	tick_host(h,5)
+	check(h.campaign_unit(1)[4] == 98 and h.campaign_unit(2)[4] == 99 and h.campaign_unit(3)[4] == 99
+		and h.campaign_unit(4)[4] == 100,"shell direct damage and two closest splash contacts")
+	tick_host(h,13)
+	check(h.campaign_unit(1)[4] == 98 and h.campaign_unit(2)[4] == 98 and h.campaign_unit(3)[4] == 98,
+		"delayed echo excludes the direct target")
+	h.shutdown()
+
+func test_native_arcane_lock() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,900)
+	var points := PackedVector2Array([Vector2(710,300),Vector2(710,390)])
+	var meta := PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1])
+	check(h.setup(PackedInt64Array([1,2]),points,PackedVector2Array([Vector2.LEFT,Vector2.LEFT]),
+		meta,field,false,false,true,true),"guided fixture")
+	h.campaign_player_init(Vector2(80,300),30,14)
+	check(h.campaign_arcane_projectile(0,Vector2(640,300),points[1],2,1280,1,true,field),"guided bolt command")
+	tick_host(h,10)
+	check(h.campaign_unit(1)[4]==100 and h.campaign_unit(2)[4]==98,"guided bolt selects the cursor target")
+	h.shutdown()
+
 func test_native_skills() -> void:
 	var h:=IndependentBattleHost.new()
 	var ids:=PackedInt64Array([1,2])
@@ -653,6 +686,8 @@ func run() -> void:
 	test_knight()
 	test_player_weapons()
 	test_native_weapon_terrain_and_twin()
+	test_native_arcane_shell()
+	test_native_arcane_lock()
 	test_native_skills()
 	test_support_parity()
 	test_iron_will()
@@ -697,6 +732,15 @@ func run() -> void:
 	arena._advance_arcane_attack(false,arena.bodies[0]+Vector2.RIGHT*400)
 	check(arena.weapons.volley.pending.is_empty(),"constellation cancels queued launches on release")
 	arena.weapons.volley.rank = 0
+	arena.weapons.volley.shell_rank = ArcaneShell.FINAL
+	var cast_origin: Vector2 = arena.bodies[0]
+	var before_shells: int = arena._engine6.bullet_count
+	arena._emit_arcane_portals(PackedVector2Array([cast_origin+Vector2.DOWN*64]),cast_origin+Vector2.DOWN*400)
+	arena._physics_process(1.0/60.0)
+	arena._engine6.present(1.0)
+	check(arena._engine6.bullet_count>before_shells and arena.bullets.count==0,
+		"active map launches and presents a shell through the native owner")
+	arena.weapons.volley.shell_rank = 0
 	var map=arena._active_map()
 	var old_balance: int=arena._souls.balance
 	check(arena._loot_carriers.carriers.size()==1,"forced loot carrier retained")

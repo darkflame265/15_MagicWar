@@ -1,0 +1,11 @@
+﻿# Engine 6 arcane shell and guided bolt
+
+Baseline 1ed8232. Default _emit_arcane_portals dispatches bolt, beam or shell by upgrade. ArcaneShell and BattleWeapons define rank damage, splash radii, target caps, a delayed final-rank echo and flight speed. ArcaneTargeting chooses visible targets within acquisition range by distance to their hurtbox, with a center-distance tie break. The projectile turns at a capped rate and can acquire a replacement when its first target becomes invalid. The previous Engine 6 dispatch used an unguided bolt for every portal.
+
+Engine 6 now launches rank-specific shells and guided bolts/shells through the native host. Direct hits, terrain contacts, splash target selection and echoes resolve against the live native roster. One replacement attempt uses remaining travel and the view bounds supplied at cast time. The existing ArcaneShell flash renderer receives discrete native impact events. Native shell flight uses the original projectile atlas and rank dimensions.
+
+The Windows release DLL was rebuilt. The headless and OpenGL Compatibility campaign suites passed 220 checks, including shell direct damage, capped splash, echo exclusion, guided selection and launching/presenting an actual shell on the native map. AI role optimization (49) and boss projectile contact (123) passed. Graphical mode execution is verified; there was no side-by-side visual approval.
+
+Remaining weapon boundaries include Arcane Beam variants, ricochet, slow sigil and focus, retarget view/expiry parity, and the pre-echo warning animation. The veteran/civilian combat split is still active: Engine 6 rejects Traveler imports because current forest/village execution owns work, perception and escape separately. Boss stages also retain their original path; the native roster does not own boss state/patterns. Do not change the F5 default before these and role- and presentation-level parity are verified.
+
+Five-second headless courtyard regression with durable rosters and no scripted player fire: the preceding a1dce31 means were 0.962 ms (1000) and 2.029 ms (2000); current means were 0.945 ms and 2.019 ms, with P99 2.086 ms and 5.414 ms. Both runs had zero duplicate legacy AI ticks and no sampled AI tick above 8.33 ms. This does not measure shell-heavy combat or rendered FPS.

@@ -22,7 +22,7 @@ class IndependentBattleHost : public godot::RefCounted {
  std::shared_ptr<const IndependentBattle::Snapshot> displayed;
  struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;};
  std::unordered_map<int64_t,Sprite> sprites;
- RID textures[11],parent,overlay;
+ RID textures[11],projectile_atlas,parent,overlay;
  bool campaign=false;
  uint64_t frames=0,draw_updates=0,transform_updates=0,events_drained=0;
  bool configured=false;
@@ -49,6 +49,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_player_body","point","radius","protected"),&IndependentBattleHost::campaign_player_body);
   ClassDB::bind_method(D_METHOD("campaign_player_shot","point","direction","damage"),&IndependentBattleHost::campaign_player_shot);
   ClassDB::bind_method(D_METHOD("campaign_player_weapon","type","point","direction","damage","speed_or_reach","life_or_count","width"),&IndependentBattleHost::campaign_player_weapon);
+  ClassDB::bind_method(D_METHOD("campaign_arcane_projectile","rank","origin","cursor","damage","speed","life","guided","view"),&IndependentBattleHost::campaign_arcane_projectile);
   ClassDB::bind_method(D_METHOD("campaign_player_shield","radius","mana"),&IndependentBattleHost::campaign_player_shield);
   ClassDB::bind_method(D_METHOD("campaign_blink","point"),&IndependentBattleHost::campaign_blink);
   ClassDB::bind_method(D_METHOD("campaign_occupants"),&IndependentBattleHost::campaign_occupants);
@@ -80,7 +81,9 @@ public:
   return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);
  }
  bool configure_render(RID root,const godot::Array&atlases){
-  free_render();auto*rs=godot::RenderingServer::get_singleton();if(!rs||!root.is_valid()||atlases.size()!=(campaign?11:9))return false;
+  free_render();auto*rs=godot::RenderingServer::get_singleton();const int troop_count=campaign?11:9;
+  if(!rs||!root.is_valid()||(atlases.size()!=troop_count&&(!campaign||atlases.size()!=troop_count+1)))return false;
+  projectile_atlas=atlases.size()>troop_count?RID(atlases[troop_count]):RID();
   for(int i=0;i<(campaign?11:9);++i){RID r=atlases[i];if(!r.is_valid())return false;textures[i]=r;}
   parent=root;overlay=rs->canvas_item_create();rs->canvas_item_set_parent(overlay,parent);rs->canvas_item_set_draw_index(overlay,100000);configured=true;return true;
  }
@@ -177,7 +180,20 @@ public:
    else color.a=.35f+.5f*w.hp/19.2f;
    for(int n=1;n<9;++n)rs->canvas_item_add_line(overlay,vec(w.points[n-1]),vec(w.points[n]),color,w.pending?2:5,true);
   }
-  for(const auto&b:s.bullets){V point=vec(b.previous).lerp(vec(b.position),fraction);rs->canvas_item_add_line(overlay,point-vec(b.velocity).normalized()*12,point,campaign&&b.role==8?Color(.8,.95,1):campaign&&b.source==0&&b.team==0?Color(.4,.9,1):b.role==2?Color(.8,.5,1):Color(1,.8,.4),campaign&&b.role==8?5:campaign&&b.source==0&&b.team==0?3:b.role==2?4:2,true);}
+  for(const auto& b:s.bullets){
+   const V point=vec(b.previous).lerp(vec(b.position),fraction);
+   const V axis=vec(b.velocity).normalized();
+   if(b.shell_rank>0&&projectile_atlas.is_valid()){
+    const float rank=float(b.shell_rank-1);
+    const V size=V(3.f+.44f*rank,1.72f+.39f*rank)*10.5f;
+    const godot::Rect2 region(V(1.f+64.f*float(b.shell_rank+1),1),V(62,62));
+    rs->canvas_item_add_set_transform(overlay,godot::Transform2D(axis.angle(),point));
+    rs->canvas_item_add_texture_rect_region(overlay,godot::Rect2(-size*.5f,size),projectile_atlas,region);
+    rs->canvas_item_add_set_transform(overlay,godot::Transform2D());
+    continue;
+   }
+   rs->canvas_item_add_line(overlay,point-axis*12,point,campaign&&b.role==8?Color(.8,.95,1):campaign&&b.source==0&&b.team==0?Color(.4,.9,1):b.role==2?Color(.8,.5,1):Color(1,.8,.4),campaign&&b.role==8?5:campaign&&b.source==0&&b.team==0?3:b.role==2?4:2,true);
+  }
  }
  void campaign_sync(){if(campaign)displayed=runner.read();}
  godot::Array campaign_events(){
@@ -236,6 +252,14 @@ public:
  bool campaign_player_weapon(int type,V p,V direction,double damage,double speed,double life,double width){
   if(!campaign||type<0||type>4||!p.is_finite()||!direction.is_finite()||direction==V()||!std::isfinite(damage)||damage<=0||!std::isfinite(speed)||speed<=0||speed>3000||!std::isfinite(life)||life<=0||life>30||!std::isfinite(width)||width<0||width>100||commands.size()>=20000)return false;
   commands.push_back({IndependentBattle::PlayerWeapon,type,float(damage),pure(direction.normalized()),pure(p),float(speed),float(life),float(width)});return true;
+ }
+ bool campaign_arcane_projectile(int rank,V origin,V cursor,double damage,double speed,double life,bool guided,godot::Rect2 view){
+  if(!campaign||rank<0||rank>4||!origin.is_finite()||!cursor.is_finite()||!view.is_finite()||
+     !std::isfinite(damage)||damage<=0||!std::isfinite(speed)||speed<=0||speed>3000||
+     !std::isfinite(life)||life<=0||life>30||commands.size()>=20000)return false;
+  IndependentBattle::Command command{IndependentBattle::PlayerWeapon,rank==0?5:6,float(damage),pure(cursor),pure(origin),float(speed),float(life),float(rank)};
+  command.guided=guided;command.view_min=pure(view.position);command.view_max=pure(view.get_end());
+  commands.push_back(command);return true;
  }
  bool campaign_player_shield(double radius,double mana){
   if(!campaign||!std::isfinite(radius)||radius<0||radius>256||!std::isfinite(mana)||mana<0||commands.size()>=20000)return false;

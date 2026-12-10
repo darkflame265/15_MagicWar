@@ -3274,6 +3274,9 @@ func _advance_engine6_campaign(delta: float) -> void:
 				unit.active=false
 				if source==0:
 					spells.resurrection_fx.add_global_landings(PackedVector2Array([point]),barriers.clock)
+		elif kind==8:
+			var style := int(event[3])
+			weapons.shell.flash(point,absi(style),barriers.clock,style<0)
 		elif kind==1 and id==0:
 			_show_player_hit(player_target.get_instance_id(),point,BODY_RADIUS,event[3])
 			counter_feedback.hurt()
@@ -3768,12 +3771,17 @@ func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 		var resolved := _safe_arcane_origin(portals[i])
 		portals[i] = resolved if resolved.is_finite() else bodies[0]
 	if is_instance_valid(_engine6):
-		var speed := weapons.volley_speed()
-		var damage := (BattleWeapons.VOLLEY_BOLT_DAMAGE + player_support.attack_bonus(barriers.clock))*ItemEffects.weapon_damage(_items)
+		var rank := weapons.volley.shell_rank
+		var guided := weapons.volley.auto_tracking and weapons.volley.beam_rank == 0
+		var speed := ArcaneShell.SPEED if rank > 0 else weapons.volley_speed()
+		var base: float = ArcaneShell.DIRECT[rank] if rank > 0 else BattleWeapons.VOLLEY_BOLT_DAMAGE
+		var damage := (base + player_support.attack_bonus(barriers.clock))*ItemEffects.weapon_damage(_items)
+		var lifetime := BattleWeapons.volley_lifetime(battle.field,speed,guided)
+		var visible := _view_bounds()
 		var accepted := false
 		for origin in portals:
 			var direction := ArcaneVolley.axis(origin,target)
-			if _engine6.weapon(BattleWeapons.Weapon.VOLLEY,origin,direction,damage,speed,BattleWeapons.volley_lifetime(battle.field,speed)):
+			if _engine6.host.campaign_arcane_projectile(rank,origin,target,damage,speed,lifetime,guided,visible):
 				accepted = true
 				if not origin.is_equal_approx(bodies[0]):
 					arcane_fx.fire(origin,direction,barriers.clock)

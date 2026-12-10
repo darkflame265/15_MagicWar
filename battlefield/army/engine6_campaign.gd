@@ -58,6 +58,7 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float) -> bo
 	var textures: Array[RID]=[]
 	for atlas: Texture2D in ATLASES:
 		textures.append(atlas.get_rid())
+	textures.append(BulletField.projectile_atlas().get_rid())
 	if not host.configure_render(get_canvas_item(),textures):
 		return false
 	if not host.campaign_player_init(point,hp,radius):
