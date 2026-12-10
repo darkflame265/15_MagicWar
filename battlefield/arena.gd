@@ -121,6 +121,8 @@ var boss_volley := 0
 var circles: Array[Vector3] = []
 var arcane_fx := ArcaneVolleyFx.new()
 var _arcane_lock_target: CombatTarget
+var _native_arcane_lock_id := 0
+var _native_arcane_lock_radius := 0.0
 var _arcane_lock_until := -INF
 var _arcane_charge_aim := Vector2.INF
 var stress := false
@@ -2035,6 +2037,7 @@ func _set_arcane_tracking(enabled: bool) -> void:
 func _set_arcane_ricochet(enabled: bool) -> void:
 	weapons.volley.ricochet = enabled
 	_arcane_lock_target = null
+	_native_arcane_lock_id=0
 	_arcane_charge_aim = Vector2.INF
 
 func _arsenal_input(event: InputEvent) -> bool:
@@ -3094,6 +3097,8 @@ func _stop_engine6() -> void:
 		_engine6.shutdown()
 		_engine6.queue_free()
 		_engine6=null
+		_native_arcane_lock_id=0
+		weapons.shell.clear_native_echoes()
 
 func _start_engine6() -> bool:
 	_engine6=preload("res://battlefield/army/engine6_campaign.gd").new()
@@ -3228,6 +3233,10 @@ func _advance_engine6_campaign(delta: float) -> void:
 		_advance_arcane_attack(aiming and aim.length_squared()>=0.001,bodies[0]+aim)
 	elif aiming and barriers.clock>=fire_at:
 		_engine6_fire_weapon(aim)
+	if not _engine6.host.campaign_set_view(_view_bounds()):
+		push_error("Engine 6 view state rejected")
+		set_physics_process(false)
+		return
 	if not _engine6.configure_shield(player_shield.radius if player_shield.active else 0.0,barriers.mana[0]):
 		push_error("Engine 6 shield state rejected")
 		set_physics_process(false)
@@ -3247,6 +3256,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		if barriers.mana[0]<=0.0:
 			player_shield.deplete(bodies[0])
 	weapons.beam.expire_native(barriers.clock)
+	weapons.shell.expire_native_echoes(barriers.clock)
 	var events: Array=_engine6.take_events()
 	var lightning_contacts := PackedVector2Array()
 	var shield_feedback := false
@@ -3303,9 +3313,11 @@ func _advance_engine6_campaign(delta: float) -> void:
 				weapons.chain_fx.depart(point,event[5],event[6],barriers.clock)
 		elif kind==11:
 			weapons.chain_fx.arrive(point,barriers.clock,id==1)
+		elif kind==16:
+			weapons.chain_fx.record_native_trail(point,event[5],barriers.clock)
 		elif kind==8:
 			var style := int(event[3])
-			weapons.shell.flash(point,absi(style),barriers.clock,style<0)
+			weapons.shell.present_native_flash(point,absi(style),barriers.clock,style<0)
 		elif kind==1 and id==0:
 			_show_player_hit(player_target.get_instance_id(),point,BODY_RADIUS,event[3])
 			counter_feedback.hurt()
@@ -3770,9 +3782,8 @@ func _advance_arcane_attack(requested: bool, target: Vector2) -> void:
 		var windup := ArcaneVolley.WINDUP if volley.beam_rank > 0 else 0.0
 		var was_reserved := volley.regular_at != INF
 		volley.reserve_regular(clock, fire_at, weapons.volley_radius(), rng, windup)
-		if not is_instance_valid(_engine6) and volley.auto_tracking and volley.beam_rank > 0 and not was_reserved and volley.regular_at != INF:
-			var locked := _pick_arcane_lock(target)
-			_arcane_charge_aim = locked.attack_center() if locked != null else Vector2.INF
+		if volley.auto_tracking and volley.beam_rank > 0 and not was_reserved and volley.regular_at != INF:
+			_update_arcane_charge_aim(target)
 	elif volley.beam_rank == 0:
 		volley.cancel_regular()
 	if clock + ArcaneVolley.TIME_EPSILON >= volley.regular_at:
@@ -3799,31 +3810,48 @@ func _safe_arcane_origin(desired: Vector2) -> Vector2:
 	_portal_cache[desired] = resolved
 	return resolved
 
+func _update_arcane_charge_aim(target: Vector2) -> void:
+	if is_instance_valid(_engine6):
+		var lock: Array = _engine6.host.campaign_arcane_lock(target,bodies[0],_view_bounds())
+		_arcane_charge_aim = lock[1] if not lock.is_empty() else Vector2.INF
+	else:
+		var locked := _pick_arcane_lock(target)
+		_arcane_charge_aim = locked.attack_center() if locked != null else Vector2.INF
+
 func _emit_arcane_portals(portals: PackedVector2Array, target: Vector2) -> void:
 	for i in portals.size():
 		var resolved := _safe_arcane_origin(portals[i])
 		portals[i] = resolved if resolved.is_finite() else bodies[0]
 	if is_instance_valid(_engine6):
+		var visible := _view_bounds()
+		var lock: Array = _engine6.host.campaign_arcane_lock(target,bodies[0],visible) if weapons.volley.auto_tracking else []
+		var locked := not lock.is_empty()
+		var lock_id: int = lock[0] if locked else 0
+		var locked_aim: Vector2 = lock[1] if locked else target
+		if weapons.volley.auto_tracking:
+			_native_arcane_lock_id=lock_id
+			_native_arcane_lock_radius=lock[2] if locked else 0.0
+			_arcane_lock_until=barriers.clock+0.18
+			_arcane_charge_aim=locked_aim if locked else Vector2.INF
 		var relay_power := BattleWeapons.CHAIN_DAMAGE*ItemEffects.weapon_damage(_items) if weapons.volley.ricochet else 0.0
 		if weapons.volley.projectile_type() == ArcaneVolley.Projectile.BEAM:
 			var beam_rank := weapons.volley.beam_rank
 			var power: float = ArcaneBeam.DAMAGE_PER_TICK[beam_rank] + player_support.attack_bonus(barriers.clock)
 			if _engine6.host.campaign_arcane_beam(beam_rank,portals,target,power,BattleWeapons.volley_map_reach(battle.field),
-					weapons.volley.auto_tracking,_view_bounds(),weapons.volley.slow_sigil,relay_power):
+					locked,visible,weapons.volley.slow_sigil,relay_power,lock_id):
 				weapons.growth.record_shot(BattleWeapons.Weapon.VOLLEY)
 				player_pose.cast(target-bodies[0],barriers.clock)
 			return
 		var rank := weapons.volley.shell_rank
-		var guided := weapons.volley.auto_tracking and weapons.volley.beam_rank == 0
+		var guided := locked
 		var speed := ArcaneShell.SPEED if rank > 0 else weapons.volley_speed()
 		var base: float = ArcaneShell.DIRECT[rank] if rank > 0 else BattleWeapons.VOLLEY_BOLT_DAMAGE
 		var damage := (base + player_support.attack_bonus(barriers.clock))*ItemEffects.weapon_damage(_items)
 		var lifetime := BattleWeapons.volley_lifetime(battle.field,speed,guided)
-		var visible := _view_bounds()
 		var accepted := false
 		for origin in portals:
-			var direction := ArcaneVolley.axis(origin,target)
-			if _engine6.host.campaign_arcane_projectile(rank,origin,target,damage,speed,lifetime,guided,visible,weapons.volley.slow_sigil,relay_power if rank==0 else (BattleWeapons.CHAIN_DAMAGE if weapons.volley.ricochet else 0.0)):
+			var direction := ArcaneVolley.axis(origin,locked_aim)
+			if _engine6.host.campaign_arcane_projectile(rank,origin,target,damage,speed,lifetime,guided,visible,weapons.volley.slow_sigil,relay_power if rank==0 else (BattleWeapons.CHAIN_DAMAGE if weapons.volley.ricochet else 0.0),lock_id):
 				accepted = true
 				if not origin.is_equal_approx(bodies[0]):
 					arcane_fx.fire(origin,direction,barriers.clock)
@@ -3926,9 +3954,8 @@ func _advance_constellation(target: Vector2) -> void:
 	var was_empty := volley.pending.is_empty()
 	volley.fill_constellation(clock, rng, fire_at)
 	var forward := ArcaneVolley.axis(bodies[0], target)
-	if not is_instance_valid(_engine6) and was_empty and volley.auto_tracking and volley.beam_rank > 0:
-		var locked := _pick_arcane_lock(target)
-		_arcane_charge_aim = locked.attack_center() if locked != null else Vector2.INF
+	if was_empty and volley.auto_tracking and volley.beam_rank > 0:
+		_update_arcane_charge_aim(target)
 	while not volley.pending.is_empty() and volley.pending[0].fire_at <= clock:
 		var portal: ArcaneVolley.Portal = volley.pending.pop_front()
 		var position := bodies[0] + ArcaneVolley.world_offset(forward, portal.offset)
@@ -4331,7 +4358,12 @@ func _draw() -> void:
 		var beam_time := barriers.clock + (_render_fraction() / Engine.physics_ticks_per_second if not get_tree().paused else 0.0)
 		weapons.beam.draw(self, beam_time, arcane_fx.draw_active_beam_portal.bind(arcane_view))
 		arcane_fx.draw(self, barriers.clock, arcane_view, bodies[0], get_global_mouse_position(), weapons.volley, Vector2.ONE, _arcane_charge_aim, _safe_arcane_origin)
-		if weapons.selected == BattleWeapons.Weapon.VOLLEY and _arcane_lock_target != null and _arcane_lock_target.can_be_targeted_by(0):
+		if is_instance_valid(_engine6) and weapons.selected == BattleWeapons.Weapon.VOLLEY and _native_arcane_lock_id>0 and barriers.clock<_arcane_lock_until:
+			var pose: Array = _engine6.host.campaign_unit(_native_arcane_lock_id)
+			if not pose.is_empty() and pose[4]>0 and pose[5] and arcane_view.has_point(pose[1]):
+				var lock_fade := clampf((_arcane_lock_until - barriers.clock) / 0.10, 0.0, 1.0)
+				ArcaneVolleyFx.draw_tracking_mark(self,pose[1],_native_arcane_lock_radius+8.0,lock_fade)
+		elif not is_instance_valid(_engine6) and weapons.selected == BattleWeapons.Weapon.VOLLEY and _arcane_lock_target != null and _arcane_lock_target.can_be_targeted_by(0):
 			var lock_fade := clampf((_arcane_lock_until - barriers.clock) / 0.10, 0.0, 1.0)
 			if lock_fade > 0.0 and arcane_view.has_point(_arcane_lock_target.attack_center()):
 				ArcaneVolleyFx.draw_tracking_mark(self, _arcane_lock_target.attack_center(), _arcane_lock_target.attack_radius() + 8.0, lock_fade)

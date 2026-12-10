@@ -25,12 +25,14 @@ class Echo:
 	var direct_id: int
 
 var echoes: Array[Echo] = []
+var _native_echoes: Array[Echo] = []
 var _fx := PackedVector4Array()
 var _styles := PackedByteArray()
 var _cursor := 0
 
 func clear() -> void:
 	echoes.clear()
+	_native_echoes.clear()
 	_fx.clear()
 	_styles.clear()
 	_cursor = 0
@@ -57,6 +59,23 @@ func flash(point: Vector2, rank: int, clock: float, echo := false) -> void:
 		_styles[_cursor] = style
 		_cursor = (_cursor + 1) % FX_LIMIT
 
+# Presentation only: the native core schedules and applies the echo damage.
+func present_native_flash(point: Vector2, rank: int, clock: float, echo: bool) -> void:
+	flash(point,rank,clock,echo)
+	if rank==FINAL and not echo:
+		var signal_echo := Echo.new()
+		signal_echo.point=point
+		signal_echo.due=clock+ECHO_DELAY
+		_native_echoes.append(signal_echo)
+
+func expire_native_echoes(clock: float) -> void:
+	for i in range(_native_echoes.size()-1,-1,-1):
+		if clock>=_native_echoes[i].due:
+			_native_echoes.remove_at(i)
+
+func clear_native_echoes() -> void:
+	_native_echoes.clear()
+
 func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
 	for i in _fx.size():
 		var burst := _fx[i]
@@ -66,7 +85,11 @@ func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
 		var age := (clock - burst.w) / (ECHO_LIFE if echo else float(FX_LIVES[rank]))
 		if age >= 0.0 and age < 1.0 and view.has_point(point):
 			_draw_blast(canvas, point, burst.z, rank, age, echo)
-	for signal_echo in echoes:
+	_draw_echo_signals(canvas,clock,view,echoes)
+	_draw_echo_signals(canvas,clock,view,_native_echoes)
+
+func _draw_echo_signals(canvas: CanvasItem, clock: float, view: Rect2, signals: Array[Echo]) -> void:
+	for signal_echo in signals:
 		var remaining := (signal_echo.due - clock) / ECHO_DELAY
 		if remaining > 0.0 and remaining <= 1.0 and view.has_point(signal_echo.point):
 			var radius := lerpf(5.0, 15.0, remaining)

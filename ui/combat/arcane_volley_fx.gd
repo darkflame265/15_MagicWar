@@ -188,6 +188,9 @@ class ChainFx:
 	func arrive(point: Vector2, clock: float, beam := false) -> void:
 		_arrivals.append(Vector4(point.x, point.y, float(beam), 0.0), clock)
 
+	func record_native_trail(from: Vector2, to: Vector2, clock: float) -> void:
+		_trails.append(Vector4(from.x,from.y,to.x,to.y),clock)
+
 	func record_bolts(field: BulletField, clock: float) -> void:
 		for segment in field.chain_trails:
 			_trails.append(segment, clock)

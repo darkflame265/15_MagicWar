@@ -220,10 +220,15 @@ func test_native_arcane_relay(beam: bool, shell_rank := 0) -> void:
 		"relay excludes the source and cannot choose a target behind a wall")
 	var launches := 0
 	var arrivals := 0
+	var trails := 0
 	for event in h.campaign_events():
 		launches += int(event[0]==10)
 		arrivals += int(event[0]==11)
+		if event[0]==16:
+			trails += 1
+			check(event[4].distance_squared_to(event[5])>0.01,"relay trail reports a real flight segment")
 	check(launches==1 and arrivals==1,"relay impact does not trigger another chain")
+	check((trails>0)==(not beam and shell_rank==0),"only relay bolts produce legacy trail segments")
 	h.shutdown()
 
 func test_native_arcane_beam_pulses() -> void:
@@ -261,6 +266,114 @@ func test_native_arcane_lock() -> void:
 	tick_host(h,10)
 	check(h.campaign_unit(1)[4]==100 and h.campaign_unit(2)[4]==98,"guided bolt selects the cursor target")
 	h.shutdown()
+
+func test_native_arcane_live_view() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,800)
+	var ids := PackedInt64Array([1,2,3])
+	var points := PackedVector2Array([Vector2(600,300),Vector2(600,360),Vector2(600,240)])
+	var faces := PackedVector2Array([Vector2.LEFT,Vector2.LEFT,Vector2.LEFT])
+	var meta := PackedFloat64Array()
+	for i in ids.size():
+		meta.append_array(PackedFloat64Array([1,ROLE.RANGED,i,0,0,100,14,100,1,1]))
+	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"current-view retarget fixture")
+	h.campaign_player_init(Vector2(100,300),30,14)
+	h.campaign_lightning_field(points[0])
+	tick_host(h,1)
+	var old_view := Rect2(0,0,1000,330)
+	var new_view := Rect2(0,280,1000,300)
+	var lock: Array = h.campaign_arcane_lock(points[0],Vector2(100,300),old_view)
+	check(not lock.is_empty() and lock[0]==1 and lock[1]==points[0] and lock[2]==14,"native lock matches visible target and radius")
+	check(h.campaign_arcane_projectile(0,Vector2(350,300),points[0],2,1280,1,true,old_view,false,0,1),"guided cast accepts shared lock ID")
+	tick_host(h,2)
+	h.queue_command(1,1,1000,Vector2.RIGHT)
+	check(h.campaign_set_view(new_view),"camera movement updates native retarget window")
+	tick_host(h,25)
+	check(h.campaign_unit(2)[4]==98 and h.campaign_unit(3)[4]==100,"lost target reacquires newly visible target, not stale viewport")
+	h.shutdown()
+
+func test_native_arcane_guidance_budget() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1400,800)
+	var points := PackedVector2Array([Vector2(170,300),Vector2(1090,300)])
+	var meta := PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1])
+	check(h.setup(PackedInt64Array([1,2]),points,PackedVector2Array([Vector2.LEFT,Vector2.LEFT]),meta,field,false,false,true,true),"guided lifetime fixture")
+	h.campaign_player_init(Vector2(100,300),30,14)
+	h.campaign_lightning_field(points[0])
+	h.campaign_lightning_field(points[1])
+	tick_host(h,1)
+	h.campaign_arcane_projectile(0,Vector2(100,300),points[0],2,1280,2,true,field)
+	tick_host(h,1)
+	h.queue_command(1,1,1000,Vector2.RIGHT)
+	tick_host(h,50)
+	check(h.campaign_unit(2)[4]==98,"primary guided bolt retains map-sized remaining travel after loss of a close target")
+	h.shutdown()
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(136,300)]),PackedVector2Array([Vector2.LEFT]),
+		PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1]),field,false,false,true,true),"final partial tick fixture")
+	h.campaign_player_init(Vector2(80,300),30,14)
+	h.campaign_lightning_field(Vector2(136,300))
+	h.campaign_arcane_projectile(0,Vector2(100,300),Vector2(300,300),2,1280,0.01,false,field)
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==100 and h.frame_info().bullets==0,"unguided projectile cannot hit beyond its final fractional lifetime")
+	h.shutdown()
+
+func test_native_arcane_lock_reference() -> void:
+	var h := IndependentBattleHost.new()
+	var points := PackedVector2Array([Vector2(520,300),Vector2(530,300),Vector2(1250,300)])
+	var ids := PackedInt64Array([1,2,3])
+	var faces := PackedVector2Array([Vector2.LEFT,Vector2.LEFT,Vector2.LEFT])
+	var meta := PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1,1,ROLE.GIANT_SKELETON,1,0,0,100,26,100,1,1,1,ROLE.RANGED,2,0,0,100,14,100,1,1])
+	var field := Rect2(0,0,1500,800)
+	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"lock reference fixture")
+	h.campaign_sync()
+	var candidates: Array[CombatTarget] = []
+	for i in 2:
+		var target := CombatTarget.new()
+		target.team=1
+		target.hp=100
+		target.max_hp=100
+		target.position=points[i]
+		target.hit_radius=14.0 if i==0 else 26.0
+		candidates.append(target)
+	var cursor := Vector2(500,300)
+	var expected := ArcaneTargeting.pick(cursor,candidates)
+	var chosen: Array = h.campaign_arcane_lock(cursor,Vector2(100,300),field)
+	check(expected==candidates[1] and not chosen.is_empty() and chosen[0]==2,"native acquisition uses current radius-edge preference")
+	var restricted: Array = h.campaign_arcane_lock(Vector2(1250,300),Vector2(100,300),Rect2(1100,0,400,800))
+	check(restricted.is_empty(),"acquisition still enforces current 1000px player range")
+	h.shutdown()
+
+func test_native_guarded_beam_relay() -> void:
+	var h := IndependentBattleHost.new()
+	var field := Rect2(0,0,1200,800)
+	var points := PackedVector2Array([Vector2(700,300),Vector2(755,390)])
+	var meta := PackedFloat64Array([1,ROLE.SHIELD,0,0,0,100,17,100,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1])
+	check(h.setup(PackedInt64Array([1,2]),points,PackedVector2Array([Vector2.LEFT,Vector2.LEFT]),meta,field,false,false,true,true),"guarded beam relay fixture")
+	h.campaign_player_init(Vector2(80,300),30,14)
+	h.campaign_lightning_field(points[0])
+	h.campaign_arcane_beam(1,PackedVector2Array([Vector2(620,300)]),Vector2(950,300),2,1000,false,field,false,2)
+	tick_host(h,26)
+	check(h.campaign_unit(1)[4]==99 and h.campaign_unit(2)[4]==98,"front guard reduces damage but does not suppress valid beam relay")
+	var relay := 0
+	for event in h.campaign_events():
+		if event[0]==10:
+			relay+=1
+	check(relay==1,"guarded original ray chains exactly once")
+	h.shutdown()
+
+func test_native_shell_echo_preview() -> void:
+	var shell := ArcaneShell.new()
+	shell.present_native_flash(Vector2(300,300),ArcaneShell.FINAL,1.0,false)
+	check(shell._native_echoes.size()==1 and shell.echoes.is_empty(),"native final shell schedules visual-only echo warning")
+	check(is_equal_approx(shell._native_echoes[0].due,1.0+ArcaneShell.ECHO_DELAY),"echo warning uses current .18 second delay")
+	shell.expire_native_echoes(1.1)
+	check(shell._native_echoes.size()==1,"warning stays until echo")
+	shell.expire_native_echoes(1.19)
+	shell.present_native_flash(Vector2(300,300),ArcaneShell.FINAL,1.19,true)
+	check(shell._native_echoes.is_empty() and shell.echoes.is_empty(),"echo effect does not reschedule native or legacy damage")
+	shell.present_native_flash(Vector2(300,300),ArcaneShell.FINAL,2.0,false)
+	shell.clear()
+	check(shell._native_echoes.is_empty(),"map reset clears native echo warning")
 
 func test_native_skills() -> void:
 	var h:=IndependentBattleHost.new()
@@ -890,6 +1003,11 @@ func run() -> void:
 	test_native_weapon_terrain_and_twin()
 	test_native_arcane_shell()
 	test_native_arcane_lock()
+	test_native_arcane_live_view()
+	test_native_arcane_guidance_budget()
+	test_native_arcane_lock_reference()
+	test_native_guarded_beam_relay()
+	test_native_shell_echo_preview()
 	test_native_arcane_beam_pulses()
 	test_native_arcane_relay(false)
 	test_native_arcane_relay(true)
