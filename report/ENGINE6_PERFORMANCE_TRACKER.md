@@ -106,3 +106,8 @@ See ENGINE6_DBD_A_PERSISTENCE_PARITY.md and engine6_evidence/engine6_dbd_a_persi
 ## DBD A handoff and terminal checkpoint
 
 See ENGINE6_DBD_A_HANDOFF_TERMINAL.md and engine6_evidence/engine6_dbd_a_handoff_terminal.json. Native defeat cancels held effects, duel E guarded, forward forest objects released after survivor transfer. Handoff/retry and one-time boss soul award verified, 31 new checks; 10 serial light suites (352 individual assertions plus exit suite), live configs unchanged. No GUI, benchmark, memory-size sampling, native build or large stress. A planned work finished at this scope; remaining B manual/visual/audio/focus/latency/5000/legacy cleanup deferred.
+
+
+## B rendered validation and spatial optimization checkpoint
+
+See ENGINE6_B_RENDERED_VALIDATION.md and engine6_evidence/engine6_b_validation.json. Seven normal-HP maps with scripted clears and boss fixtures, 76/76 rendered; 28 headless suites (1506 counted assertions plus aggregate suites); 8/8 C++ parity. Compact 5000 native mean -7.9%, director tick -9.8%; actual separate active 5000 samples 252.3 -> 271.3 FPS, P99 13.256 -> 12.255 ms, max worsened 15.082 -> 18.303 ms. Retired unreferenced knight dodge only removed. Memory point samples recorded. Manual natural campaign/audio/focus and long tail/density validation remain before legacy removal.

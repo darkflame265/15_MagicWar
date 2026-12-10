@@ -95,6 +95,7 @@ class Core {
  static constexpr float crowd_cell=64.f;
  int crowd_columns=0,crowd_rows=0;
  std::vector<int> crowd_heads,crowd_next;
+ std::vector<int> crowd_shield_heads,crowd_shield_next;
  std::vector<Vec> crowd_positions;
  struct FiringPost { Vec point{};float retry_at=0.f;bool valid=false; };
  std::vector<FiringPost> firing_posts;
@@ -475,14 +476,25 @@ class Core {
  }
  int crowd_x(float x)const{return std::clamp(int((x-low.x)/crowd_cell),0,crowd_columns-1);}
  int crowd_y(float y)const{return std::clamp(int((y-low.y)/crowd_cell),0,crowd_rows-1);}
+ void insert_crowd(int i,Vec p){
+  crowd_positions[i]=p;
+  const int cell=crowd_y(p.y)*crowd_columns+crowd_x(p.x);
+  crowd_next[i]=crowd_heads[cell];crowd_heads[cell]=i;
+  // Identical insertion and traversal order, restricted to shield units.
+  if(campaign&&u.role[i]==Shield){
+   crowd_shield_next[i]=crowd_shield_heads[cell];crowd_shield_heads[cell]=i;
+  }
+ }
  void rebuild_crowd(){
   std::fill(crowd_heads.begin(),crowd_heads.end(),-1);
+  if(campaign){
+   crowd_shield_heads.resize(crowd_heads.size());
+   crowd_shield_next.resize(u.size());
+   std::fill(crowd_shield_heads.begin(),crowd_shield_heads.end(),-1);
+  }
   for(int i=0;i<int(u.size());++i){
    if(!alive(i)&&!(campaign&&u.hp[i]>0&&u.rise[i]>clock))continue;
-   const Vec p=u.position[i];
-   crowd_positions[i]=p;
-   const int cell=crowd_y(p.y)*crowd_columns+crowd_x(p.x);
-   crowd_next[i]=crowd_heads[cell];crowd_heads[cell]=i;
+   insert_crowd(i,u.position[i]);
   }
  }
  Vec crowd_push(int i)const{
@@ -1353,17 +1365,30 @@ class Core {
     at_relay_limit=range<travel.length();
     if(at_relay_limit)travel=axis*range;
    }
+   // The grid returns all units in the coarse swept cells. Reject only
+   // candidates outside a conservative envelope before the exact contact
+   // kernels. A shield is at most 13+17+5.5 world units from its owner;
+   // keep extra clearance for floating-point and non-cardinal facings.
+   const Vec end=b.position+travel;
+   const Vec sweep_lo{std::min(b.position.x,end.x),std::min(b.position.y,end.y)};
+   const Vec sweep_hi{std::max(b.position.x,end.x),std::max(b.position.y,end.y)};
    auto candidate=[&](int j){
     if(j==b.relay_source||!alive(j)||u.team[j]==b.team)return;
     ++checks;if(campaign)++projectile_candidates;
     bool blocked=!campaign&&u.role[j]==Mage&&clock<u.ward[j];
     const float radius=blocked?85.f:u.radius[j]+ProjectileContact::bullet_radius;
+    if(campaign&&(u.role[j]!=Shield||u.facing[j].length_squared()<=1.0001f)){
+     const float envelope=std::max(radius,u.role[j]==Shield?40.f:0.f)+1.f;
+     const Vec p=u.position[j];
+     if(p.x<sweep_lo.x-envelope||p.x>sweep_hi.x+envelope||
+        p.y<sweep_lo.y-envelope||p.y>sweep_hi.y+envelope)return;
+    }
     float t=ProjectileContact::circle(b.position,travel,u.position[j],radius);
     if(u.role[j]==Shield)t=std::min(t,ProjectileContact::shield(b.position,b.position+travel,u.position[j],u.facing[j]));
     if(t<best||(campaign&&std::isfinite(t)&&t==best&&j<hit)){best=t;hit=j;ward=blocked;}
    };
    if(campaign){
-    Vec end=b.position+travel;float m=projectile_margin;
+    float m=projectile_margin;
     int x0=crowd_x(std::min(b.position.x,end.x)-m),x1=crowd_x(std::max(b.position.x,end.x)+m);
     int y0=crowd_y(std::min(b.position.y,end.y)-m),y1=crowd_y(std::max(b.position.y,end.y)+m);
     for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)for(int j=crowd_heads[y*crowd_columns+x];j>=0;j=crowd_next[j])candidate(j);
@@ -1607,8 +1632,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
      if(!grave_valid(i)||!priest_landing(i,landing))continue;
      u.position[i]=u.previous[i]=landing;
      restore(i,true);++player_raise_success;
-     int cell=crowd_y(landing.y)*crowd_columns+crowd_x(landing.x);
-     crowd_positions[i]=landing;crowd_next[i]=crowd_heads[cell];crowd_heads[cell]=i;
+     insert_crowd(i,landing);
     }
     if(player_raise_next==player_raise_queue.size()){
      ++event_counts[RaiseComplete];events.push_back({tick_,RaiseComplete,0,0,float(player_raise_success),player_position});
@@ -1809,8 +1833,7 @@ inline void Core::execute_support(int i){
    if(priest_landing(k,landing)){
     u.position[k]=u.previous[k]=landing;restore(k,true,u.id[i]);u.ready[i]=clock+6.f;
     // Newly rising body is reserved immediately for the next priest.
-    int cell=crowd_y(landing.y)*crowd_columns+crowd_x(landing.x);
-    crowd_positions[k]=landing;crowd_next[k]=crowd_heads[cell];crowd_heads[cell]=k;
+    insert_crowd(k,landing);
     clear_support(i);
    }else clear_support(i,true);
   }
@@ -1983,13 +2006,16 @@ inline void Core::plan_guards(){
    continue;
   }
   int neighbor=-1;float neighbor_gap=135.f*135.f;
-  nearby(origin,origin,135.f,[&](int k){
-   if(k==i||!alive(k)||u.team[k]!=u.team[i])return;
-   if(u.role[k]==Shield){
+  // Same cell rectangle and reverse-insertion tie order as nearby().
+  // The filtered grid avoids visiting unrelated archers/mages/infantry.
+  const int x0=crowd_x(origin.x-135.f),x1=crowd_x(origin.x+135.f);
+  const int y0=crowd_y(origin.y-135.f),y1=crowd_y(origin.y+135.f);
+  for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)
+   for(int k=crowd_shield_heads[y*crowd_columns+x];k>=0;k=crowd_shield_next[k]){
+    if(k==i||!alive(k)||u.team[k]!=u.team[i])continue;
     float previous_gap=(u.previous[k]-origin).length_squared();
     if(previous_gap<neighbor_gap){neighbor_gap=previous_gap;neighbor=k;}
    }
-  });
   float spacing=front[1-u.team[i]]>0?155.f:290.f;
   float advance=std::clamp(gap-spacing,0.f,105.f);
   Vec goal=origin+forward*advance;
