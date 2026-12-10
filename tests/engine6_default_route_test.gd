@@ -17,7 +17,32 @@ func ticks(a,n: int) -> void:
 	for i in n:
 		a._physics_process(1.0/60.0)
 
+# Exercise the actual exit dispatcher, not just the destination constructor.
+# Teleport only to place the fixture on the marked zone; no pathing claim.
+func walk_exit(a,label: String) -> bool:
+	var zones: Array[Rect2]=a._stage_exit_regions()
+	check(zones.size()==1,label+" exactly one forward exit")
+	if zones.size()!=1:
+		return false
+	var previous_id: int=a._entry_map().get_instance_id()
+	var center: Vector2=zones[0].get_center()
+	a.bodies[0]=center
+	check(not a._advance_stage_exit(0.15) and a._entry_map().get_instance_id()==previous_id,label+" short dwell does not leave")
+	a.bodies[0]=zones[0].position-Vector2.ONE*40.0
+	check(not a._advance_stage_exit(0.15) and a._exit_zone.active_index==-1,label+" leaving zone resets dwell")
+	a.bodies[0]=center
+	check(not a._advance_stage_exit(0.15),label+" re-entry starts new dwell")
+	a._open_pause_menu()
+	check(not a._advance_stage_exit(1.0) and a._exit_zone.active_index==-1,label+" pause blocks transition")
+	a._close_pause_menu()
+	check(not a._advance_stage_exit(0.15),label+" resume starts new dwell")
+	var changed: bool=a._advance_stage_exit(0.11)
+	check(changed and a._entry_map().get_instance_id()!=previous_id,label+" sustained dwell advances once")
+	check(a._exit_zone.active_index==-1 and a._stage_exit_regions().is_empty(),label+" destination starts with exit closed")
+	return changed
+
 func clear_special(a,label: String) -> bool:
+	check(a._stage_exit_regions().is_empty(),label+" uncleared exit blocked")
 	a._begin_entry_combat()
 	for i in 720:
 		if is_instance_valid(a._engine6) or a._engine6_failed:
@@ -44,6 +69,7 @@ func clear_special(a,label: String) -> bool:
 	return cleared
 
 func clear_native(a,label: String) -> bool:
+	check(a._stage_exit_regions().is_empty(),label+" uncleared exit blocked")
 	if label=="gate":
 		a._engine6_lightning_input(true,a.bodies[0]+Vector2.RIGHT*300)
 		check(a._entry_map().combat_started,"Q begins native entry combat")
@@ -86,24 +112,22 @@ func run() -> void:
 	a.unlocks.saves_enabled=false
 	check(a.forest_start and a._engine6_selected,"F5 starts forest and selects Engine 6")
 	if clear_special(a,"forest"):
-		a._enter_village_entrance()
+		walk_exit(a,"forest")
 		check(a.village is VillageEntrance,"real forest to entrance")
 		if clear_special(a,"entrance"):
-			a._leave_village()
+			walk_exit(a,"entrance")
 			check(a.village is VillageA and not a.village is VillageEntrance,"real entrance to village")
 			if clear_special(a,"village"):
-				a._leave_village()
+				walk_exit(a,"village")
 				check(a.village is LordGate and not a.village.inside,"real village to gate")
 				if clear_native(a,"gate"):
-					var gate: LordGate=a.village
-					a.bodies[0]=Vector2(gate.door_hinges[1].x+40,(gate.door_hinges[0].y+gate.door_hinges[1].y)*0.5)
-					a._leave_village()
+					walk_exit(a,"gate")
 					check(a.village is LordGate and a.village.inside and not a.village.hall,"real gate to courtyard")
 					if clear_native(a,"courtyard"):
-						a._leave_village()
+						walk_exit(a,"courtyard")
 						check(a.village is LordGate and a.village.hall,"real courtyard to hall")
 						if clear_native(a,"hall"):
-							a._leave_village()
+							walk_exit(a,"hall")
 							check(a.field_boss!=null and a._engine6_wants_map(),"real hall to native boss adapter")
 							for i in 720:
 								if is_instance_valid(a._engine6) or a._engine6_failed:

@@ -215,6 +215,9 @@ func _has_arcane_preview(node: Dictionary) -> bool:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if event is InputEventKey and event.physical_keycode==KEY_TAB and event.alt_pressed:
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE or event.physical_keycode == KEY_TAB:
 			get_viewport().set_input_as_handled()

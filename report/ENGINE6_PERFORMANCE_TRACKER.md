@@ -91,3 +91,8 @@ See ENGINE6_LORD_RETAINED_PRESENTATION.md and engine6_evidence/engine6_lord_reta
 ## Status UI and specialist feedback checkpoint
 
 See ENGINE6_STATUS_SPECIAL_FEEDBACK.md and engine6_evidence/engine6_status_special_feedback.json. Actual UI at four window sizes, paused army idle redraw count 0 vs forced 10/20 frames, living-only preview and exact casualties; contrast warning edges, corrected first-frame native sprite double interpolation, non-restarting weapon cues. Final 1058/1058 core, 184/184 rendered and additional headless checks passed; actual normal-HP six-second hall/duel traces, no legacy ticks. No comparable FPS benchmark or manual audio/full-campaign approval yet. Legacy cleanup still last.
+
+
+## DBD concurrent gameplay checkpoint
+
+See ENGINE6_DBD_CAMPAIGN_INPUT.md. Shared R, Alt+Tab and F9 modifier handling; real exit dispatcher coverage 96/96; isolated profile checks and related light tests 317/317 plus exit unit suite. Opt-in below-normal hidden runner defaults build jobs to 1; no C++ build, GUI, benchmark or large stress this turn. Known pre-fix settings rewrite and FPS restoration documented. Full real play, visual/audio, matched latency and 5000-scale measurements deferred. Keep legacy fallback until parity.

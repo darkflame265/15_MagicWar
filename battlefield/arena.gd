@@ -1205,6 +1205,11 @@ func _input(event: InputEvent) -> void:
 		return
 	if _campaign_profile:
 		return
+	# OS window switching must never toggle the in-game status panel.
+	if event is InputEventKey and event.physical_keycode==KEY_TAB and event.alt_pressed:
+		_clear_inspection_input()
+		get_viewport().set_input_as_handled()
+		return
 	if upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible):
 		return
 	if _development_maps != null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F10:
@@ -1250,12 +1255,10 @@ func _input(event: InputEvent) -> void:
 					weapons.selected = (int(event.physical_keycode)-KEY_1) as BattleWeapons.Weapon
 					weapons.volley.cancel_pending()
 				KEY_R:
-					if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
-						_start_development_map(_development_location)
-					elif _can_restart_current_map():
-						_restart_current_map()
+					_restart_from_keyboard()
+					get_viewport().set_input_as_handled()
 				KEY_F9:
-					GameSettings.toggle_fps()
+					_handle_f9(event)
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT:
 			if not event.pressed:
 				player_shield.release()
@@ -1316,14 +1319,8 @@ func _input(event: InputEvent) -> void:
 					_try_player_dash(_move_direction(), get_global_mouse_position())
 					get_viewport().set_input_as_handled()
 			KEY_R:
-				if _village_active and village is LORD_DUEL:
-					_restart_lord_duel()
-				elif _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
-					_start_development_map(_development_location)
-				elif forest != null:
-					_reset_forest()
-				else:
-					_reset(stress, battle != null, encounter != null, tactics != null, BattleStage.Stage.MAP_A, battle != null and not stress)
+				_restart_from_keyboard()
+				get_viewport().set_input_as_handled()
 			KEY_E:
 				if tactics != null and _combat_active():
 					var cursor := get_global_mouse_position()
@@ -1336,11 +1333,7 @@ func _input(event: InputEvent) -> void:
 			KEY_F6: _reset(false, false, false, true)
 			KEY_F7: _reset(false, true, false, false, BattleStage.Stage.MAP_B)
 			KEY_F9:
-				if event.ctrl_pressed and battle != null and not stress:
-					show_battle_debug = not show_battle_debug
-				elif not event.ctrl_pressed and not event.shift_pressed:
-					GameSettings.toggle_fps()
-				get_viewport().set_input_as_handled()
+				_handle_f9(event)
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and encounter != null and _playing():
 		var aim: Vector2 = get_canvas_transform().affine_inverse() * event.position
 		if encounter.fire_counter(aim, barriers.clock, bullets, player_support.attack_bonus(barriers.clock)):
@@ -1792,6 +1785,25 @@ func _open_pause_menu() -> void:
 func _close_pause_menu() -> void:
 	pause_menu.hide()
 	_resume_combat()
+
+func _handle_f9(event: InputEventKey) -> void:
+	if event.ctrl_pressed and battle!=null and not stress:
+		show_battle_debug=not show_battle_debug
+	elif not event.ctrl_pressed and not event.shift_pressed:
+		GameSettings.toggle_fps()
+	get_viewport().set_input_as_handled()
+
+# R is a fresh run in the ordinary campaign, a map reset for development
+# maps, and a practice retry for the Lord duel. Both owners share this path.
+func _restart_from_keyboard() -> void:
+	if _village_active and village is LORD_DUEL:
+		_restart_lord_duel()
+	elif _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
+		_start_development_map(_development_location)
+	elif forest != null:
+		_reset_forest()
+	else:
+		_reset(stress,battle!=null,encounter!=null,tactics!=null,BattleStage.Stage.MAP_A,battle!=null and not stress)
 
 func _restart_from_pause() -> void:
 	if _village_active and village is LORD_DUEL:

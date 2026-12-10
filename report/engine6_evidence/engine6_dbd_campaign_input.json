@@ -1,0 +1,29 @@
+{
+  "reference": "d0c88eb",
+  "mode": "DBD concurrent gameplay, headless only",
+  "baseline_input_checks": 22,
+  "baseline_input_failures": 7,
+  "additional_baseline_failure": "Ctrl+F9 native branch",
+  "final_checks": {
+    "input_profile": 25,
+    "default_route": 96,
+    "dash_direction": 67,
+    "common_hud": 74,
+    "special_encounters": 21,
+    "unit_inspection": 34
+  },
+  "stage_exit_unit_suite": "pass",
+  "windows_probe": {
+    "priority_class": 16384,
+    "console_handle": 0
+  },
+  "deferred": [
+    "rendered validation",
+    "normal full user playthrough",
+    "FPS/CPU/GPU/frame latency",
+    "large scale stress",
+    "subjective audio and animation",
+    "legacy engine removal"
+  ],
+  "native_rebuild_required": false
+}
