@@ -2,6 +2,7 @@ extends Node2D
 
 const ARENA := Rect2(48, 130, 1824, 902)
 const LegacyProfileCatalog = preload("res://battlefield/diagnostics/legacy_profile_catalog.gd")
+const LegacyWarOptions = preload("res://battlefield/diagnostics/legacy_war_options.gd")
 const BODY_RADIUS := CombatTarget.DEFAULT_HIT_RADIUS
 const DUEL_OPPONENT_HP := 52.0
 const FLIGHT_SPEED := 380.0
@@ -601,79 +602,34 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 	var bounds := Rect2(0,0,1920+extra_columns*240,1080)
 	battle.setup_gate_room(bounds,barriers,spells)
 	battle.pursuit_enabled = true
-	var all := _war_mode == "optimized"
-	var next_gen := _war_mode == "next_gen"
-	var native_army := next_gen or _war_mode in ["army","parallel","army_only"]
-	battle.individual.use_native_army = native_army
-	battle.wards.native_workers = 4 if next_gen or _war_mode in ["parallel","ward_batch_parallel"] else (2 if _war_mode == "ward_batch_2" else (6 if _war_mode == "ward_batch_6" else 1))
-	battle.wards.use_batch_plan = _war_mode in ["ward_batch","ward_batch_parallel","ward_batch_2","ward_batch_6","next_gen"]
-	battle.individual.use_target_grid = all or _war_mode == "target"
-	battle.individual.use_native_scores = all or _war_mode == "target"
-	battle.rear_safety.use_native_pressure = all or _war_mode == "rear"
-	battle.use_native_steering = all or _war_mode == "movement" or (native_army and _war_mode != "army_only")
-	battle.individual.use_role_index = all or _war_mode == "target"
-	battle.wards.use_native_contacts = all or _war_mode in ["ward","recommended","army","parallel","next_gen"]
-	battle.wards.stagger_safe_plans = false
-	battle.wards.use_trajectory_cache = _war_mode in ["ward","recommended","army","parallel","next_gen"]
-	battle.wards.use_native_victims = _war_mode in ["recommended","army","parallel","next_gen","ward_victims_only"]
-	battle.wards.use_native_score = _war_mode in ["recommended","army","parallel","next_gen","ward_score_only"]
-	var core_diagnostic := _war_mode in ["director_serial","director_thread","engine5_playable","engine5_core_serial","engine5_core_thread","engine5_core_no_troops"]
-	var bridge_profile := _war_mode == "engine5_bridge_profile"
-	var engine4 := _war_mode.begins_with("engine4_") or bridge_profile
-	var engine3 := _war_mode.begins_with("engine3_") or engine4
-	var engine2 := _war_mode.begins_with("engine2_") or engine3
-	var proven := engine3 or _war_mode in ["engine2_proven","engine2_proven_motion","engine2_open_nav","engine2_world","engine2_world_4","engine2_world_shadow","engine2_motion","engine2_motion_shadow","engine2_canvas","engine2_canvas_native","engine2_full","engine2_full_4","engine2_full_motion"]
-	var grouped := proven or _war_mode in ["ward_grouped","ward_grouped_2","ward_grouped_4","ward_grouped_6","ward_combined","ward_combined_4","focused_all"]
-	if grouped:
-		battle.wards.use_native_victims = true
-		battle.wards.use_grouped_victims = true
-		battle.wards.native_workers = 2 if _war_mode == "ward_grouped_2" else (6 if _war_mode == "ward_grouped_6" else (4 if _war_mode in ["ward_grouped_4","ward_combined_4"] else 1))
-		battle.wards.use_batch_plan = proven or _war_mode in ["ward_combined","ward_combined_4"]
-	# Keep the known-good ward mode serial at 200 units. Test independent
-	# native world workers without changing ward worker count.
-	battle.native_world.enabled = engine4 or _war_mode in ["engine2_world","engine2_world_4","engine2_world_shadow","engine2_full","engine2_full_4","engine2_full_motion","engine3_async_shadow","engine3_async","engine3_full","engine3_full_batch","engine3_full_async","engine3_no_troops"]
-	battle.native_world.workers = 4 if _war_mode in ["engine2_world_4","engine2_full_4"] else 1
-	battle.native_world.shadow = _war_mode in ["engine2_world_shadow","engine3_async_shadow"]
-	battle.native_world.async_planning = _war_mode in ["engine3_async_shadow","engine3_async","engine3_full_async"]
-	battle.native_world.motion_enabled = _war_mode in ["engine2_motion","engine2_motion_shadow","engine2_full_motion","engine3_motion_shadow","engine3_motion","engine3_full","engine3_full_batch","engine3_full_async","engine3_no_troops"]
-	battle.native_world.persistent_motion = engine3 and battle.native_world.motion_enabled
-	battle.native_world.motion_shadow = _war_mode in ["engine2_motion_shadow","engine3_motion_shadow"]
-	battle.native_skeletons.enabled = engine4
-	battle.native_skeletons.shadow = _war_mode in ["engine4_shadow","engine4_planned_shadow"]
-	battle.native_skeletons.resident_brains = engine4 and _war_mode != "engine4_state"
-	battle.native_skeletons.native_planned = bridge_profile or _war_mode in ["engine4_planned","engine4_planned_shadow","engine4_direct_shadow","engine4_full","engine4_thread","engine4_no_troops"]
-	battle.native_skeletons.threaded = _war_mode == "engine4_thread"
-	battle.native_skeletons.measure_bridge = bridge_profile
-	battle.cover.use_empty_navigation = engine3 or _war_mode in ["engine2_open_nav","engine2_world","engine2_world_4","engine2_world_shadow","engine2_motion","engine2_motion_shadow","engine2_full","engine2_full_4","engine2_full_motion"]
-	_engine2_frame_only = _war_mode == "engine2_frame_only"
-	_engine2_no_troops = core_diagnostic or _war_mode in ["engine2_no_troops","engine3_no_troops","engine4_no_troops"]
-	_engine2_frozen = _war_mode in ["engine2_frozen","engine3_frozen_legacy","engine3_frozen_native"]
-	_engine2_freeze_clock = 10.0 if engine3 and _engine2_frozen else 2.0
-	_engine3_freeze_started = false
-	if _war_mode in ["engine2_canvas","engine2_canvas_native","engine2_full","engine2_full_4","engine2_full_motion"]:
-		_engine2_layer = preload("res://ui/combat/retained_battle_layer.gd").new()
-		_engine2_layer.use_native_pose = _war_mode != "engine2_canvas"
+	var plan := LegacyWarOptions.before_renderer(battle,_war_mode)
+	var core_diagnostic := plan.core_diagnostic
+	var bridge_profile := plan.bridge_profile
+	var engine4 := plan.engine4
+	var engine3 := plan.engine3
+	var engine2 := plan.engine2
+	_engine2_frame_only = plan.engine2_frame_only
+	_engine2_no_troops = plan.engine2_no_troops
+	_engine2_frozen = plan.engine2_frozen
+	_engine2_freeze_clock = plan.engine2_freeze_clock
+	_engine3_freeze_started = plan.engine3_freeze_started
+	if plan.renderer != null:
+		if plan.renderer.kind == "retained":
+			_engine2_layer = preload("res://ui/combat/retained_battle_layer.gd").new()
+			_engine2_layer.use_native_pose = plan.renderer.use_native_pose
+		else:
+			_engine2_layer = preload("res://ui/combat/unified_troop_layer.gd").new()
+			_engine2_layer.snapshot_enabled = plan.renderer.snapshot_enabled
+			_engine2_layer.pose_shadow = plan.renderer.pose_shadow
+			_engine2_layer.native_batch = plan.renderer.native_batch
+			_engine2_layer.direct_skeleton_source = plan.renderer.direct_skeleton_source
 		_engine2_layer.attach(self)
-	elif bridge_profile or _war_mode in ["engine3_slots","engine3_snapshot","engine3_pose_shadow","engine3_batch","engine3_full","engine3_full_batch","engine3_full_async","engine3_frozen_native","engine4_direct_shadow","engine4_full","engine4_thread"]:
-		_engine2_layer = preload("res://ui/combat/unified_troop_layer.gd").new()
-		_engine2_layer.snapshot_enabled = _war_mode not in ["engine3_slots","engine3_pose_shadow"]
-		_engine2_layer.pose_shadow = _war_mode in ["engine3_pose_shadow","engine4_direct_shadow"]
-		_engine2_layer.native_batch = _war_mode in ["engine3_batch","engine3_full_batch"]
-		_engine2_layer.direct_skeleton_source = engine4
-		_engine2_layer.attach(self)
-	battle.individual.use_squad_melee = _war_mode in ["skeleton_batch","skeleton_combined","focused_all"]
-	battle.individual.use_native_approach = _war_mode in ["approach_batch","skeleton_combined","focused_all"]
-	battle.individual.use_squad_motion = _war_mode in ["skeleton_motion","skeleton_combined","focused_all","engine2_proven_motion"]
-	battle.individual.use_local_query_reuse = proven or _war_mode in ["local_queries","focused_all"]
-	battle.cover.use_native_screened = battle.individual.use_local_query_reuse
-	use_retained_troop_packets = _war_mode in ["retained_pose","retained_mesh","focused_all"]
-	use_retained_troop_mesh = _war_mode == "retained_mesh"
-	battle.expanded_legion_movement = all or _war_mode == "movement"
-	battle.distribute_plans = all
-	battle.cover.use_shot_cache = all
-	use_ordered_troop_triangles = _war_mode in ["ordered","ordered_atlas","next_gen"]
-	_troop_bodies.prepare_shared_atlas(_war_mode == "ordered_atlas")
-	use_batched_troop_bodies = all or _war_mode in ["mesh","shader"] or use_ordered_troop_triangles
+	LegacyWarOptions.after_renderer(battle,_war_mode,plan)
+	use_retained_troop_packets = plan.use_retained_troop_packets
+	use_retained_troop_mesh = plan.use_retained_troop_mesh
+	use_ordered_troop_triangles = plan.use_ordered_troop_triangles
+	_troop_bodies.prepare_shared_atlas(plan.shared_atlas)
+	use_batched_troop_bodies = plan.use_batched_troop_bodies
 	map = _map_from_current()
 	maps[stage] = map
 	map.cleared = false
@@ -752,7 +708,7 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 	_combat_profile.initial_metadata["engine3"] = engine3
 	_combat_profile.initial_metadata["async_planning"] = battle.native_world.async_planning
 	_combat_profile.initial_metadata["persistent_motion"] = battle.native_world.persistent_motion
-	_combat_profile.initial_metadata["unified_renderer"] = bridge_profile or _war_mode in ["engine3_slots","engine3_snapshot","engine3_pose_shadow","engine3_batch","engine3_full","engine3_full_batch","engine3_full_async","engine3_frozen_native","engine4_direct_shadow","engine4_full","engine4_thread"]
+	_combat_profile.initial_metadata["unified_renderer"] = plan.renderer != null and plan.renderer.kind == "unified"
 	_combat_profile.initial_metadata["suite_kind"] = _war_suite_kind
 	_combat_profile.initial_metadata["suite_step"] = _war_suite_offset + _war_suite_total - _war_auto.size()
 	_combat_profile.initial_metadata["suite_total"] = _war_suite_offset + _war_suite_total

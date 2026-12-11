@@ -220,3 +220,7 @@ See ENGINE6_GAMEPLAY_VILLAGE_PREPARATION.md. Common exact ordered candidate batc
 
 ## Concurrent gameplay dependency checkpoint
 See ENGINE6_GAMEPLAY_DEPENDENCY_CLEANUP.md. Legacy catalog 124/124 and project-context forest fixture 182/182; graph 469 resources, no static export conflicts. No rendered measurement, export or compile; gameplay mode remains active.
+
+
+## Concurrent gameplay legacy options extraction
+See ENGINE6_GAMEPLAY_LEGACY_OPTIONS.md. Diagnostic option selection moved into standalone Plan module with original before/after renderer attachment phases; 103 modes, 52 fields, 5460/5460 golden checks; project-context load 182/182. No rendered/route measurements. Gameplay mode remains active.

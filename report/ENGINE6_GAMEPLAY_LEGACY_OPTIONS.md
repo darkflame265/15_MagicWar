@@ -1,0 +1,11 @@
+# Engine 6 legacy war configuration extraction
+Base 6a60ef4, 2026-12-11. Concurrent gameplay mode remains active until explicit user release. No GUI, FPS/VRAM measurements, export, native compile, stress suite or large route run.
+
+## Applied
+- Extract diagnostic mode selection and battle option assignments from _start_combat_profile into battlefield/diagnostics/legacy_war_options.gd. Plan is a per-invocation RefCounted object. before_renderer applies the original AI, ward, native world/skeleton flags and chooses a data-only renderer descriptor. Arena retains ownership, creates the same retained/unified renderer and attaches it in the original location. after_renderer applies remaining battle flags and determines packet, mesh and atlas options. The report unified_renderer flag uses the same descriptor rather than duplicating the mode list.
+- Arena remains responsible for map setup, unit spawning, diagnostics lifetime, benchmark timings and report output. Normal Engine 6 campaign configuration is untouched. No removal of legacy modes, AI, gameplay behavior or rendering assets. Main arena script has 44 fewer lines; total source grows because explicit plan and tests are added. This is maintainability, not a measured FPS improvement.
+- Golden reference captured by running the original assignment block in headless Godot on fresh empty gate-room battle per mode, replacing only renderer creation/attachment and atlas creation with data-only selections. Fixture covers 103 mode names (including suite, stage and unknown names), 52 fields per mode, size and completeness. It checks configuration parity, not actual rendering or physics behavior. 5460/5460 passed; project-context forest fixture 182/182 passed. The latter loads the scene and script without executing all arena modes.
+- No actual rendering/attachment across all modes or full route; verify representative legacy modes and Engine 6 route in normal mode. Existing unrelated local edits preserved.
+
+## Next
+Separate diagnostic report metadata and lifecycle incrementally, avoiding cyclic dependencies. Continue explicit content registration and shared system cleanup; keep all pending shield, forest and village candidates disabled until rendered parity and matched performance acceptance. No new FPS numbers, 800 FPS target remains unmet.
