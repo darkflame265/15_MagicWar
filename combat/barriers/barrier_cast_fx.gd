@@ -13,6 +13,24 @@ const BASE_CELL_RADIUS := 9.5
 
 static var _hexagon := PackedVector2Array()
 static var _hex_edge := PackedVector2Array()
+# Experimental: keep a single local coordinate system for an entire ripple.
+# Default stays off until the matched rendered probe accepts it.
+static var use_shared_impact_transform := false
+static var _impact_hexagons: Array[PackedVector2Array] = []
+static var _impact_edges: Array[PackedVector2Array] = []
+
+static func _cache_impact_geometry() -> void:
+	if not _impact_hexagons.is_empty():
+		return
+	_cache_hexagons()
+	for offset: Vector2 in SHIELD_RIPPLE_CELLS:
+		var polygon:=PackedVector2Array()
+		for corner in _hexagon:
+			polygon.append(corner+offset)
+		var edge:=polygon.duplicate()
+		edge.append(polygon[0])
+		_impact_hexagons.append(polygon)
+		_impact_edges.append(edge)
 
 static func _cache_hexagons() -> void:
 	if not _hexagon.is_empty():
@@ -26,15 +44,21 @@ static func draw_impact_cells(canvas: CanvasItem, contact: Vector2, outward: Vec
 	_cache_hexagons()
 	var angle := outward.angle()
 	var origin := contact - outward * 12.0
+	if use_shared_impact_transform:
+		_cache_impact_geometry()
+		canvas.draw_set_transform(origin, angle)
 	for index in SHIELD_RIPPLE_CELLS.size():
 		var delay := 0.0 if index == 0 else 0.10 + (index - 1) * 0.04
 		if age < delay:
 			continue
 		var fade := (1.0 - age) / (1.0 - delay)
 		var tint := ink.lerp(Color.WHITE, fade * 0.82) if index == 0 else ink
-		canvas.draw_set_transform(origin + SHIELD_RIPPLE_CELLS[index].rotated(angle), angle)
-		canvas.draw_colored_polygon(_hexagon, Color(tint, fade * (0.52 if index == 0 else 0.26)))
-		canvas.draw_polyline(_hex_edge, Color(tint, fade * (1.0 if index == 0 else 0.86)), 1.7, true)
+		if not use_shared_impact_transform:
+			canvas.draw_set_transform(origin + SHIELD_RIPPLE_CELLS[index].rotated(angle), angle)
+		var polygon:=_impact_hexagons[index] if use_shared_impact_transform else _hexagon
+		var edge:=_impact_edges[index] if use_shared_impact_transform else _hex_edge
+		canvas.draw_colored_polygon(polygon, Color(tint, fade * (0.52 if index == 0 else 0.26)))
+		canvas.draw_polyline(edge, Color(tint, fade * (1.0 if index == 0 else 0.86)), 1.7, true)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 # Interior absorption is centered on the removed projectile, not the shield rim.
@@ -43,8 +67,9 @@ static func draw_purge_cell(canvas: CanvasItem, point: Vector2, angle: float, ag
 	var fade := 1.0 - clampf(age, 0.0, 1.0)
 	var scale := lerpf(0.70, 1.35, smoothstep(0.0, 0.75, age))
 	canvas.draw_set_transform(point, angle, Vector2.ONE * scale)
-	canvas.draw_colored_polygon(_hexagon, Color(ink.lerp(Color.WHITE, fade * 0.7), fade * 0.48))
-	canvas.draw_polyline(_hex_edge, Color(ink.lerp(Color.WHITE, fade * 0.7), fade), 1.8, true)
+	var tint:=ink.lerp(Color.WHITE, fade * 0.7)
+	canvas.draw_colored_polygon(_hexagon, Color(tint, fade * 0.48))
+	canvas.draw_polyline(_hex_edge, Color(tint, fade), 1.8, true)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 static func draw_ward(canvas: CanvasItem, wall: BarrierSystem.Wall, clock: float, ink: Color) -> void:

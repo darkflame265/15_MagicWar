@@ -208,3 +208,7 @@ See ENGINE6_GAMEPLAY_MODE_CHECKPOINT.md. Extended stage ownership to entrance an
 
 ## Concurrent gameplay render preparation
 See ENGINE6_GAMEPLAY_RENDER_PREPARATION.md. Shared forest traveler draw helper, optional one-pass stable depth buckets (disabled by default), exact dispatch test 182/182, forest rendered A/B and extended 480-tick boss overlay matched fixture prepared and parse-checked. No rendered runs, no new FPS or memory measurement, no native build. Gameplay mode remains active.
+
+
+## Concurrent gameplay shared shield checkpoint
+See ENGINE6_GAMEPLAY_SHIELD_PREPARATION.md. Shared shield tint/angle reuse active, optional cached ripple-local geometry and one transform per ripple (disabled until rendered acceptance). 6243 geometry checks plus 13 shield area checks pass; matched probe parse-only. No new FPS or GPU measurements; gameplay mode remains active.

@@ -106,14 +106,16 @@ func draw_base(canvas: CanvasItem, center: Vector2, fade: float) -> void:
 func draw_effects(canvas: CanvasItem, center: Vector2, now: float) -> void:
 	if active:
 		_draw_raise(canvas, center, now - _raised_at)
+	var impact_ink:=ink.lerp(Color.WHITE,0.4) if enhanced else ink
 	for ripple in _ripples:
 		var age := (now - ripple.z) / RIPPLE_LIFE
 		if age >= 1.0:
 			continue
 		var normal := Vector2(ripple.x, ripple.y)
-		BarrierCastFx.draw_impact_cells(canvas, center + normal * radius, normal, age, ink.lerp(Color.WHITE,0.4) if enhanced else ink)
+		BarrierCastFx.draw_impact_cells(canvas, center + normal * radius, normal, age, impact_ink)
 		if enhanced:
-			canvas.draw_arc(center, radius, normal.angle()-0.12,normal.angle()+0.12,8,Color(Color.WHITE,(1.0-age)*0.8),4.0,true)
+			var angle:=normal.angle()
+			canvas.draw_arc(center, radius, angle-0.12,angle+0.12,8,Color(Color.WHITE,(1.0-age)*0.8),4.0,true)
 	for effect in _purges:
 		var age := (now - effect.w) / PURGE_LIFE
 		if age >= 0.0 and age < 1.0:
@@ -126,13 +128,14 @@ func _draw_raise(canvas: CanvasItem, center: Vector2, elapsed: float) -> void:
 	if elapsed >= RAISE_TIME:
 		return
 	var progress := elapsed / RAISE_TIME
+	var tint:=Color(ink.lerp(Color.WHITE, 0.7), (1.0 - progress) * 0.9)
 	for index in 4:
 		var outward := Vector2.from_angle(PI / 4.0 + index * PI / 2.0 + progress * 0.24)
 		var point := center + outward * radius
 		var cross := outward.orthogonal() * 3.5
 		var tip := outward * 5.0
 		var diamond := PackedVector2Array([point - tip, point + cross, point + tip, point - cross])
-		canvas.draw_colored_polygon(diamond, Color(ink.lerp(Color.WHITE, 0.7), (1.0 - progress) * 0.9))
+		canvas.draw_colored_polygon(diamond, tint)
 
 func _draw_shatter(canvas: CanvasItem, age: float) -> void:
 	var point := _shatter_center + _shatter_direction * (radius - 8.0)
