@@ -753,6 +753,7 @@ func _civilian_record(label: String, started: int) -> void:
 	if started!=0:_civilian_profile.record(label,started)
 
 func advance(player: Vector2, delta: float) -> float:
+	last_escape_work=0
 	var battle := area.battle
 	_civilian_profile=battle.cover.route_profile
 	var phase_started:=_civilian_stamp()
@@ -771,6 +772,7 @@ func advance(player: Vector2, delta: float) -> float:
 	_civilian_record("civilian_alerts",phase_started)
 	var damage := 0.0
 	var escape_budget_usec := 1400
+	var escape_work: FormationCover.RouteWorkBudget=FormationCover.RouteWorkBudget.new(escape_operation_limit) if use_escape_operation_budget else null
 	for person in civilians:
 		var unit := person.body
 		if unit.hp <= 0.0 or not unit.active:
@@ -795,17 +797,18 @@ func advance(player: Vector2, delta: float) -> float:
 			if battle.clock < person.notice_at + 0.35 + fposmod(person.offset, 0.45):
 				continue
 			if is_evacuating_job(person.job) or person.job in [Job.MERCHANT, Job.PORTER]:
-				if escape_budget_usec <= 0:
+				if (escape_work!=null and escape_work.remaining==0) or (escape_work==null and escape_budget_usec<=0):
 					continue
-				var started := Time.get_ticks_usec()
-				var deadline := started + escape_budget_usec
+				var started := Time.get_ticks_usec() if escape_work==null or _civilian_profile!=null else 0
+				var deadline := started+escape_budget_usec if escape_work==null else -1
 				if is_evacuating_job(person.job):
-					if _choose_shelter(person, threat, deadline):
+					if _choose_shelter(person,threat,deadline,escape_work):
 						person.state = State.EVACUATE
-				elif _choose_retreat(person, threat, deadline):
+				elif _choose_retreat(person,threat,deadline,escape_work):
 					person.retreat_until = battle.clock + 3.0
 					person.state = State.RETREAT
-				escape_budget_usec -= Time.get_ticks_usec() - started
+				if escape_work==null:escape_budget_usec-=Time.get_ticks_usec()-started
+				else:last_escape_work=escape_work.spent
 				_civilian_record("civilian_escape_plan",started if _civilian_profile!=null else 0)
 				if person.state == State.STARTLED:
 					continue
@@ -957,11 +960,18 @@ func _shelter_point(index: int) -> Vector2:
 	var center: Vector2 = shelter_centers[floori(index / 2.0)]
 	return center + Vector2(-28.0 if index % 2 == 0 else 28.0, 0)
 
-func _choose_shelter(person: Civilian, threat: Vector2, deadline: int) -> bool:
-	if Time.get_ticks_usec() >= deadline:
+# Diagnostic candidate; keep existing production deadline until active
+# behavior and consolidated performance validation are accepted.
+var use_escape_operation_budget:=false
+var escape_operation_limit:=512
+var last_escape_work:=0
+
+func _choose_shelter(person: Civilian, threat: Vector2, deadline: int, budget: FormationCover.RouteWorkBudget=null) -> bool:
+	if (budget!=null and budget.remaining==0) or (budget==null and Time.get_ticks_usec()>=deadline):
 		return false
 	var cover := area.battle.cover
 	if person.shelter_candidates.is_empty():
+		if budget!=null and not budget.take():return false
 		var priorities: Array[Vector2] = []
 		for slot in shelter_owners.size():
 			if shelter_owners[slot] < 0:
@@ -976,17 +986,20 @@ func _choose_shelter(person: Civilian, threat: Vector2, deadline: int) -> bool:
 		var slot := person.shelter_candidates[person.shelter_cursor]
 		if shelter_owners[slot] < 0:
 			if person.shelter_search == null:
+				if budget!=null and not budget.take():return false
 				person.shelter_search = cover.begin_route(person.body.position, PackedVector2Array([_shelter_point(slot)]),
 					person.body.movement_clearance, safe_field)
-			if not cover.advance_route(person.shelter_search, deadline):
+			if not cover.advance_route(person.shelter_search,deadline,budget):
 				return false
 			if not person.shelter_search.result.is_empty():
 				_store_escape_route(person.body, person.shelter_search.result)
 				chosen = slot
 				break
+		# Skipping an occupied slot also consumes a scheduling token.
+		if shelter_owners[slot]>=0 and budget!=null and not budget.take():return false
 		person.shelter_search = null
 		person.shelter_cursor += 1
-		if Time.get_ticks_usec() >= deadline:
+		if (budget!=null and budget.remaining==0) or (budget==null and Time.get_ticks_usec()>=deadline):
 			return false
 	person.shelter_search = null
 	person.shelter_candidates.clear()
@@ -1002,10 +1015,11 @@ func _choose_shelter(person: Civilian, threat: Vector2, deadline: int) -> bool:
 		person.goal = _shelter_point(chosen)
 	return true
 
-func _choose_retreat(person: Civilian, threat: Vector2, deadline: int) -> bool:
+func _choose_retreat(person: Civilian, threat: Vector2, deadline: int, budget: FormationCover.RouteWorkBudget=null) -> bool:
 	var unit := person.body
 	var cover := area.battle.cover
 	if person.retreat_candidates.is_empty():
+		if budget!=null and not budget.take():return false
 		var away := threat.direction_to(unit.position)
 		if away == Vector2.ZERO:
 			away = Vector2.RIGHT.rotated(person.offset)
@@ -1018,13 +1032,14 @@ func _choose_retreat(person: Civilian, threat: Vector2, deadline: int) -> bool:
 			person.retreat_candidates.append(Vector3(point.x, point.y, score))
 		person.retreat_candidates.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.z > b.z)
 	while not person.retreat_candidates.is_empty():
-		if Time.get_ticks_usec() >= deadline:
+		if (budget!=null and budget.remaining==0) or (budget==null and Time.get_ticks_usec()>=deadline):
 			return false
 		var candidate := person.retreat_candidates[0]
 		var point := Vector2(candidate.x, candidate.y)
 		if person.retreat_search == null:
+			if budget!=null and not budget.take():return false
 			person.retreat_search = cover.begin_route(unit.position, PackedVector2Array([point]), unit.movement_clearance, safe_field)
-		if not cover.advance_route(person.retreat_search, deadline):
+		if not cover.advance_route(person.retreat_search,deadline,budget):
 			return false
 		if not person.retreat_search.result.is_empty():
 			_store_escape_route(unit, person.retreat_search.result)

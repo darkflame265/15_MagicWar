@@ -18,6 +18,20 @@ class RouteGraph:
 	var has_terrain_snapshot := false
 	var corridors: Dictionary[Vector4i, PackedVector2Array] = {}
 
+# Shared work allowance for an incremental caller. These are logical
+# selection/link/administrative slots, not equal-cost CPU instructions.
+class RouteWorkBudget:
+	var remaining: int
+	var spent:=0
+	func _init(limit: int) -> void:
+		remaining=maxi(0,limit)
+	func take(amount: int=1) -> bool:
+		assert(amount>=0)
+		if amount>remaining:return false
+		remaining-=amount
+		spent+=amount
+		return true
+
 class RouteQuery:
 	var origin: Vector2
 	var destinations: PackedVector2Array
@@ -33,6 +47,9 @@ class RouteQuery:
 	var heuristic := PackedFloat32Array()
 	var current := -1
 	var next_link := 1
+	var selection_cursor:=0
+	var selection_best:=INF
+	var selection_index:=-1
 	var result := PackedVector2Array()
 	var done := false
 
@@ -124,6 +141,10 @@ var _shot_cache_walls := PackedVector2Array()
 var _route_tick := -INF
 var _route_requests := 0
 var _route_time_left := 0
+# Optional deterministic movement scheduler; shared by all incremental callers.
+var use_route_operation_budget:=false
+var route_operation_limit:=512
+var _route_work: RouteWorkBudget
 var _route_graphs := {}
 var _graph_wall_points := PackedVector2Array()
 var _flank_graph: RouteGraph
@@ -478,6 +499,7 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 		_route_tick = clock
 		_route_requests = 0
 		_route_time_left = 1250
+		_route_work=RouteWorkBudget.new(route_operation_limit) if use_route_operation_budget else null
 	if travel.search != null and (travel.search.area != area or travel.search.clearance != clearance
 			or start.distance_squared_to(travel.search.origin) > 26.0 ** 2
 			or destination.distance_squared_to(travel.path_goal) > 44.0 ** 2):
@@ -493,15 +515,17 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 				travel.path_goal = destination
 				travel.plan_at = clock + 0.38
 				return travel.record_step(shared[0], RouteState.DETOUR)
-		if _route_requests >= 2 or (incremental and _route_time_left <= 0):
+		var budget: RouteWorkBudget=_route_work if incremental and use_route_operation_budget else null
+		if _route_requests >= 2 or (incremental and ((budget!=null and budget.remaining==0) or (budget==null and _route_time_left<=0))):
 			return travel.record_step(origin, RouteState.WAITING) if travel.path.is_empty() else travel.record_step(travel.path[0], RouteState.DETOUR)
 		_route_requests += 1
-		var started := Time.get_ticks_usec()
+		var started := Time.get_ticks_usec() if budget==null else 0
 		if travel.search == null:
+			if budget!=null:budget.take()
 			travel.path_goal = destination
 			travel.search = begin_route(start, PackedVector2Array([destination]), clearance, area, travel.avoid_point(clock))
-		var ready := advance_route(travel.search, started + _route_time_left if incremental else -1)
-		_route_time_left -= Time.get_ticks_usec() - started
+		var ready := advance_route(travel.search,started+_route_time_left if incremental and budget==null else -1,budget)
+		if budget==null:_route_time_left-=Time.get_ticks_usec()-started
 		if ready:
 			var query := travel.search
 			var path := query.result
@@ -632,6 +656,9 @@ func _initialize_route(query: RouteQuery) -> void:
 
 func _initialize_route_impl(query: RouteQuery) -> void:
 	if operation_ledger!=null:operation_ledger.add("route.initializations")
+	query.selection_cursor=0
+	query.selection_best=INF
+	query.selection_index=-1
 	query.nodes = PackedVector2Array([query.origin])
 	for point in query.destinations:
 		if _valid_route_point(point, query.area, query.clearance, query.avoid):
@@ -675,19 +702,21 @@ func _initialize_route_impl(query: RouteQuery) -> void:
 				query.visited[index] = 1
 	query.costs[0] = 0.0
 
-func advance_route(query: RouteQuery, deadline_usec := -1) -> bool:
+func advance_route(query: RouteQuery, deadline_usec := -1, budget: RouteWorkBudget=null) -> bool:
+	assert(budget==null or deadline_usec<0)
 	var started: int=route_profile.stamp() if route_profile!=null else 0
-	var result:=_advance_route_impl(query,deadline_usec)
+	var result:=_advance_route_impl(query,deadline_usec,budget)
 	if started!=0:
 		route_profile.record("specialist_route_advance",started)
 	return result
 
-func _advance_route_impl(query: RouteQuery, deadline_usec: int) -> bool:
+func _advance_route_impl(query: RouteQuery, deadline_usec: int, budget: RouteWorkBudget=null) -> bool:
 	if query.done:
 		return true
+	if budget!=null and budget.remaining==0:return false
 	if use_precise_route_deadline and deadline_usec >= 0 and Time.get_ticks_usec() >= deadline_usec:
 		return false
-	if deadline_usec >= 0 and query.graph != _route_graph(query.clearance, query.area):
+	if (deadline_usec >= 0 or budget!=null or query.selection_cursor>0) and query.graph != _route_graph(query.clearance, query.area):
 		# A gate or footprint can change while an incremental query is paused.
 		_initialize_route(query)
 		if query.done:
@@ -698,15 +727,35 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int) -> bool:
 		if deadline_usec >= 0 and checked % 12 == 0 and Time.get_ticks_usec() >= deadline_usec:
 			return false
 		if query.current < 0:
-			var best := INF
-			if operation_ledger!=null:operation_ledger.add("route.selection_slots",count)
-			for index in count:
-				if query.visited[index] != 0:
-					continue
-				var priority := query.costs[index] + query.heuristic[index]
-				if priority < best:
-					best = priority
-					query.current = index
+			if budget==null and query.selection_cursor==0:
+				var best := INF
+				if operation_ledger!=null:operation_ledger.add("route.selection_slots",count)
+				for index in count:
+					if query.visited[index] != 0:
+						continue
+					var priority := query.costs[index] + query.heuristic[index]
+					if priority < best:
+						best = priority
+						query.current = index
+			else:
+				# Resume a partial minimum scan, retaining the original strict
+				# comparison and index order (including equal-priority ties).
+				var end:=count if budget==null else mini(count,query.selection_cursor+budget.remaining)
+				var slots:=end-query.selection_cursor
+				if budget!=null:budget.take(slots)
+				if operation_ledger!=null:operation_ledger.add("route.selection_slots",slots)
+				for index in range(query.selection_cursor,end):
+					if query.visited[index]!=0:continue
+					var priority:=query.costs[index]+query.heuristic[index]
+					if priority<query.selection_best:
+						query.selection_best=priority
+						query.selection_index=index
+				query.selection_cursor=end
+				if end<count:return false
+				query.current=query.selection_index
+				query.selection_cursor=0
+				query.selection_best=INF
+				query.selection_index=-1
 			if query.current < 0 or (query.current > 0 and query.current < query.goal_count):
 				var node := query.current
 				while node > 0:
@@ -721,6 +770,7 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int) -> bool:
 		while query.next_link < count:
 			if deadline_usec >= 0 and checked % 12 == 0 and Time.get_ticks_usec() >= deadline_usec:
 				return false
+			if budget!=null and not budget.take():return false
 			checked += 1
 			if operation_ledger!=null:operation_ledger.add("route.link_slots")
 			var next := query.next_link

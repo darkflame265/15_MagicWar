@@ -239,3 +239,7 @@ Fixed-trace and atlas checkpoint: see ENGINE6_FIXED_TRACE_AND_ATLAS.md. Independ
 
 ## Operation-first checkpoint
 See ENGINE6_OPERATION_PROFILER.md. User chose counts over game detection or routine FPS. Optional GDScript ledger and existing native stats; 5 scenario/variant rows, exact two-process baseline gate passes, 9 Python tests and existing 10009 functional checks pass. Forest existing bucket 1680 -> 240 point evaluations; warm blocked routes clear_travel 70 -> 65 (warmup excluded). No new FPS or rendered validation; next deterministic budget route and per-map/command counters.
+
+
+## Deterministic route work checkpoint
+See ENGINE6_ROUTE_OPERATION_BUDGET.md. Shared optional escape/movement allowances, exact resumed paths and counters; 1054/1054 route/standalone checks, native civilian 22/22 twice across processes, existing operation baseline unchanged, default route 96/96 and village AI 18 passes. Candidate flags off in production; no FPS claim or full determinism proof. Next headless command counts and whole-map operation baseline.
