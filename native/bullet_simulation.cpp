@@ -16,6 +16,7 @@
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/geometry2d.hpp>
+#include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/array.hpp>
@@ -291,6 +292,7 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("trace_shield_impact_meshes","ripples","center","radius","now","life","ink","enhanced","hexagon","edge","offsets"), &ShieldImpactRender::trace_mesh);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impact_meshes","canvas","item","ripples","center","radius","now","life","ink","enhanced","hexagon","edge","offsets","fill","rim"), &ShieldImpactRender::submit_mesh);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impacts", "canvas", "item", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::submit);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_resolve_batch","points","bounds","depths","visible","descriptors","player"), &BulletSimulation::scenery_resolve_batch);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidate_batch", "points", "bounds", "depths", "visible"), &BulletSimulation::scenery_candidate_batch);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("prepare_footprint_edges","closed"), &BulletSimulation::prepare_footprint_edges);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("clear_prepared_footprint_sweep","from","to","radius","sweep","keys","bounds","polygons","closed","prepared"), &BulletSimulation::clear_prepared_footprint_sweep);
@@ -419,6 +421,52 @@ public:
 			PackedVector2Array local;
 			if (visible[i]) local = scenery_candidates(points, Rect2(bounds[i]), depths[i]);
 			result[i] = local;
+		}
+		return result;
+	}
+
+	// Static, axis-aligned default-sample descriptors only. Dynamic sprites
+	// still receive the original ordered broad-phase candidates.
+	static bool scenery_descriptor_hit(Vector2 point,double depth,Rect2 bounds,const Ref<Image> &image,Rect2i source){
+		if(point.y>=depth || image.is_null())return false;
+		const Vector2 offsets[]={{0,-12},{0,-22},{-9,-8},{9,-8}};
+		for(const auto &offset:offsets){
+			const Vector2 sample=point+offset;
+			if(!bounds.has_point(sample))continue;
+			const Vector2 uv=(sample-bounds.position)/bounds.size;
+			const Vector2i pixel=source.position+Vector2i(uv*Vector2(source.size));
+			if(double(image->get_pixelv(pixel).a)>0.55)return true;
+		}
+		return false;
+	}
+	static Array scenery_resolve_batch(const PackedVector2Array &points,const Array &bounds,
+			const PackedFloat64Array &depths,const PackedByteArray &visible,const Array &descriptors,Vector2 player){
+		Array result;
+		const int64_t count=bounds.size();
+		if(depths.size()!=count || visible.size()!=count || descriptors.size()!=count)return result;
+		result.resize(count);
+		for(int64_t i=0;i<count;++i){
+			const Array d=descriptors[i];
+			const Rect2 candidates=bounds[i];
+			const double depth=depths[i];
+			if(d.size()!=3){
+				result[i]=visible[i]?scenery_candidates(points,candidates,depth):PackedVector2Array();
+				continue;
+			}
+			bool occluded=false,force=false;
+			if(visible[i]){
+				const Rect2 box=d[0];
+				const Ref<Image> image=d[1];
+				const Rect2i source=d[2];
+				for(int64_t j=0;j<points.size();++j){
+					const Vector2 point=points[j];
+					if(point.y<depth && candidates.has_point(point) && scenery_descriptor_hit(point,depth,box,image,source)){
+						occluded=true;break;
+					}
+				}
+				force=candidates.has_point(player) && scenery_descriptor_hit(player,depth,box,image,source);
+			}
+			result[i]=Vector2i(occluded,force);
 		}
 		return result;
 	}

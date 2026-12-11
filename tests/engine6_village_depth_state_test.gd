@@ -137,6 +137,9 @@ func run() -> void:
 		# Cover depth boundary equality, off-screen culling, movement, death,
 		# and fade states with many different actor/player positions.
 		a._village_depth.reuse_exact_candidate_batch=cache_probe
+		a._village_depth.reuse_actor_layout="--actor-layout" in OS.get_cmdline_user_args()
+		a._village_depth.use_native_static_occlusion="--native-static-occlusion" in OS.get_cmdline_user_args()
+		a._village_depth.reuse_compact_pose_key="--compact-pose" in OS.get_cmdline_user_args()
 		var field: Rect2=v.map_field
 		for step in 40:
 			var player:=field.position+Vector2(rng.randf(),rng.randf())*field.size
@@ -155,6 +158,8 @@ func run() -> void:
 			var view:=field.grow(200) if step%2==0 else Rect2(player-Vector2(300,250),Vector2(600,500))
 			verify_depth(v,.5,player,view,points)
 			if step%5==0:verify_depth(v,.5,player,view,points)
+		if a._village_depth.reuse_actor_layout:
+			check(a._village_depth.actor_layout_reuses>0 and a._village_depth.actor_layout_rebuilds>0,"both layout paths exercised")
 		if cache_probe:
 			check(a._village_depth._candidate_batch_cache.hits>0,"repeated exact input exercised cache")
 		a._village_depth.reuse_exact_candidate_batch=false

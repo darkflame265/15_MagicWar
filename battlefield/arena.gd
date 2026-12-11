@@ -4150,6 +4150,7 @@ func _draw_native_world_props(after: bool) -> void:
 	if after:gate.draw_gate(canvas,_font,_native_world_point,show_battle_debug)
 
 var _perf_force_inline_village := false
+var _perf_village_fade_delta_override:=-1.0 # Fixed replay only.
 var _perf_shared_scenery_queries := true
 func _sync_village_depth(delta: float) -> void:
 	var eligible: bool=not get_tree().paused and not _perf_force_inline_village and _village_active and village!=null and _engine6_civilian_map() and is_instance_valid(_engine6) and village.area.combat_started and not is_instance_valid(_engine2_layer)
@@ -4166,7 +4167,7 @@ func _sync_village_depth(delta: float) -> void:
 		if unit.hp>0.0 and unit.active:
 			points.append(unit.previous.lerp(unit.position,f))
 	# Original fades use get_process_delta_time; keep identical semantics.
-	_village_depth.prepare(f,player,_view_bounds().grow(30.0),get_process_delta_time(),points)
+	_village_depth.prepare(f,player,_view_bounds().grow(30.0),get_process_delta_time() if _perf_village_fade_delta_override<0.0 else _perf_village_fade_delta_override,points)
 
 var _retained_ground := Node2D.new()
 var _retained_ground_map: VillageA

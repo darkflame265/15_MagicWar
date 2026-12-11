@@ -287,3 +287,7 @@ See ENGINE6_POST_OPERATION_REVIEW.md. Initial active mean 757.09 FPS, final 770.
 
 ## Retained shield mesh checkpoint
 See ENGINE6_SHIELD_MESH_OPTIMIZATION.md. Accepted shared fill/rim: matched FPS +42.7..48.6% phase1/+28.8..29.9% phase2, shield CPU -71.8..72.3%/-59%, draw calls lower, pixels exact. 721 command checks, final27 pixel checks. Ordinary mean759.24,4/8 >=800; boss workload mismatch, gate/yard repeat recovered, village timing open. Next village NPC/prop rendering.
+
+
+## Village preparation review
+See ENGINE6_VILLAGE_PREPARE_REVIEW.md. Three candidates verified visually/functionally but not accepted for production. Native static occlusion targeted scope faster, overall FPS inconsistent and entrance P99 regressions >10% twice. Layout and compact pose no reliable improvement. Final mean 782.23,4/8 >=800; exact route/render gates pass. Next retained native actor packet traversal and larger rendering costs, not more tiny key variants.

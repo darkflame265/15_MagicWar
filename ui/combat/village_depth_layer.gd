@@ -16,6 +16,16 @@ var resident_atlas=preload("res://ui/combat/resident_render_atlas.gd").new()
 var resident_atlas_ready:=false
 var resident_atlas_attempted:=false
 var reuse_actor_prepare:=true
+var reuse_actor_layout:=false
+var reuse_compact_pose_key:=false
+var _actor_nodes: Array[Node2D]=[]
+var _actor_slices:=PackedInt32Array()
+var _actor_layout_valid:=false
+var _actor_player_slice:=-1
+var actor_layout_rebuilds:=0
+var actor_layout_reuses:=0
+var use_native_static_occlusion:=false
+var _native_descriptors: Array=[]
 var _actor_orders:=PackedInt32Array()
 var _actor_occupied:=PackedByteArray()
 
@@ -162,6 +172,11 @@ func clear_stage() -> void:
 	_prop_shown.clear()
 	_prop_slice.clear()
 	_slice_occupied.clear()
+	_actor_nodes.clear()
+	_actor_slices.clear()
+	_actor_layout_valid=false
+	_actor_player_slice=-1
+	_native_descriptors.clear()
 	_actor_orders.clear()
 	_actor_occupied.clear()
 	_runs_dirty=true
@@ -202,7 +217,8 @@ func setup(owner: VillageA) -> void:
 		_prop_slice.append(groups.size()-1)
 		bounds.append(VillageA.prop_rect(item))
 		static_props.append(village.prop_is_static(item))
-		_occlusion_descriptors.append(village.static_occlusion_descriptor(item))
+		var descriptor: Variant=village.static_occlusion_descriptor(item)
+		_occlusion_descriptors.append(descriptor)
 		_candidate_bounds.append(bounds[i].grow(24.0))
 		_prop_depths.append(depth)
 		_cached_candidates.append(PackedVector2Array())
@@ -248,6 +264,7 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 	if reuse_actor_prepare:
 		_prepare_actors(f,player)
 	else:
+		_actor_layout_valid=false
 		var slices:=village.people_draw_slices(f,depths)
 		var player_slice:=depths.bsearch(player.y+ForestPath.FOOT_OFFSET,false)
 		for person in actors:
@@ -311,7 +328,13 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 		else:
 			_batch_view_valid=false
 			_batch_visible.fill(1)
-		if reuse_exact_candidate_batch:
+		if use_native_static_occlusion and reuse_prop_descriptors and not reuse_exact_candidate_batch:
+			if _native_descriptors.size()!=_occlusion_descriptors.size():
+				_native_descriptors.clear()
+				for descriptor in _occlusion_descriptors:
+					_native_descriptors.append([descriptor.bounds,descriptor.image,descriptor.source] if descriptor!=null else [])
+			batch=BulletSimulation.scenery_resolve_batch(occluders,_candidate_bounds,_prop_depths,_batch_visible,_native_descriptors,player)
+		elif reuse_exact_candidate_batch:
 			batch=_candidate_batch_cache.query(occluders,_batch_visible)
 		else:
 			batch=BulletSimulation.scenery_candidate_batch(occluders,_candidate_bounds,_prop_depths,_batch_visible)
@@ -348,7 +371,12 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 		var descriptor: Variant=_occlusion_descriptors[i] if reuse_prop_descriptors else null
 		var value: float
 		var direct: bool=reuse_empty_candidates and candidates is PackedVector2Array
-		if descriptor!=null or (direct and candidates.is_empty()):
+		if candidates is Vector2i:
+			var target:=minf(OCCLUSION.OCCLUDED_ALPHA if candidates.x!=0 else OCCLUSION.NORMAL_ALPHA,village.prop_contact_alpha(item,player))
+			var key: Vector2=item[0]
+			value=OCCLUSION.fade(float(village.prop_alpha.get(key,OCCLUSION.NORMAL_ALPHA)),target,delta)
+			village.prop_alpha[key]=value
+		elif descriptor!=null or (direct and candidates.is_empty()):
 			var occlusion_target:=OCCLUSION.NORMAL_ALPHA
 			if not direct:
 				occlusion_target=OCCLUSION.descriptor_target_alpha(descriptor,candidates)
@@ -382,7 +410,7 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 				prop.queue_redraw()
 				dynamic_prop_keys[i]=key
 		# Static source and exact player position imply identical forced outline.
-		var force: bool=force_outline[i] if reuse_outline_packet and descriptor!=null and _outline_points[i]==player else candidate_bounds.has_point(player) and (OCCLUSION.descriptor_occludes(descriptor,player) if descriptor!=null else village.prop_occludes(item,player))
+		var force: bool=candidates.y!=0 if candidates is Vector2i else force_outline[i] if reuse_outline_packet and descriptor!=null and _outline_points[i]==player else candidate_bounds.has_point(player) and (OCCLUSION.descriptor_occludes(descriptor,player) if descriptor!=null else village.prop_occludes(item,player))
 		force_outline[i]=force
 		var outline_bounds: Rect2=_outline_bounds[i] if reuse_prop_descriptors else (village.render_footprint(item)[1] as Rect2).grow(91.0)
 		var show_outline: bool=debug or force or outline_bounds.has_point(player)
@@ -420,6 +448,10 @@ func prepare_resident_atlas(owner: VillageA=null) -> bool:
 	return resident_atlas_ready
 
 func _prepare_actors(f: float,player: Vector2) -> void:
+	if reuse_actor_layout:
+		_prepare_actors_layout(f,player)
+		return
+	_actor_layout_valid=false
 	_actor_orders.fill(0)
 	_actor_occupied.fill(0)
 	var player_slice:=depths.bsearch(player.y+ForestPath.FOOT_OFFSET,false)
@@ -448,8 +480,13 @@ func _prepare_actors(f: float,player: Vector2) -> void:
 		# Body art uses direction thresholds, not the exact unit vector,
 		# except attack lean which depends on the committed melee facing.
 		var direction:=int(u.attack_direction.x<0.0)+2*int(u.attack_direction.y< -0.24)
-		var key: Array=[person.job,person.appearance_variant,person.state,direction,u.hit_radius,moving,
-			moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0,now-u.hit_at<0.12]
+		var key: Array
+		if reuse_compact_pose_key and not dynamic:
+			var flags:=direction+4*int(moving)+8*int(moving and sin(clock*11.0+person.offset)<0.0)+16*int(moving and sin(clock*10.0+person.offset)<0.0)+32*int(now-u.hit_at<0.12)
+			key=[Vector4i(person.job,person.appearance_variant,person.state,flags),u.hit_radius]
+		else:
+			key=[person.job,person.appearance_variant,person.state,direction,u.hit_radius,moving,
+				moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0,now-u.hit_at<0.12]
 		if dynamic:
 			key.append_array([clock,person.notice_at,person.melee.facing,pose,person.melee.started_at,person.melee.strike_at,person.melee.hit_at,person.melee.recover_until,person.melee.windup,person.melee.recovery])
 		if not village.area.combat_started or not keys.has(person) or keys[person]!=key:
@@ -462,6 +499,76 @@ func _prepare_actors(f: float,player: Vector2) -> void:
 	var player_group:=groups[player_slice]
 	if player_node.get_parent()!=player_group:player_node.reparent(player_group,false)
 	if player_node.get_index()!=_actor_orders[player_slice]:player_group.move_child(player_node,_actor_orders[player_slice])
+
+func _prepare_actor_pose(person: VillageA.Civilian,node: Node2D,clock: float,now: float) -> void:
+	var u:=person.body
+	var moving:=u.velocity.length_squared()>144.0
+	var pose:=person.melee.pose(clock)
+	var dynamic:=not village.area.combat_started or pose>=0 or (person.state!=VillageA.State.WORK and clock-person.notice_at<0.55)
+	# Body art uses direction thresholds, not the exact unit vector,
+	# except attack lean which depends on the committed melee facing.
+	var direction:=int(u.attack_direction.x<0.0)+2*int(u.attack_direction.y< -0.24)
+	var key: Array=[person.job,person.appearance_variant,person.state,direction,u.hit_radius,moving,
+		moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0,now-u.hit_at<0.12]
+	if dynamic:
+		key.append_array([clock,person.notice_at,person.melee.facing,pose,person.melee.started_at,person.melee.strike_at,person.melee.hit_at,person.melee.recover_until,person.melee.windup,person.melee.recovery])
+	if not village.area.combat_started or not keys.has(person) or keys[person]!=key:
+		node.queue_redraw()
+		keys[person]=key
+
+# Stable slice membership is enough to retain child ordering; position and
+# visual pose still update independently each render frame.
+func _prepare_actors_layout(f: float,player: Vector2) -> void:
+	if _actor_nodes.is_empty():
+		for person in village.civilians:
+			_actor_nodes.append(actors[person])
+			_actor_slices.append(-1)
+		_actor_layout_valid=false
+	var player_slice:=depths.bsearch(player.y+ForestPath.FOOT_OFFSET,false)
+	var dirty:=not _actor_layout_valid or _actor_player_slice!=player_slice
+	var clock:=village.area.battle.clock
+	var now:=CombatEffects.now()
+	for i in village.civilians.size():
+		var person:=village.civilians[i]
+		var u:=person.body
+		var node:=_actor_nodes[i]
+		var index: int=-1
+		if u.hp>0.0:
+			var point:=u.previous.lerp(u.position,f)
+			index=depths.bsearch(point.y+ForestPath.FOOT_OFFSET,false)
+			if node.position!=point:node.position=point
+			if not node.visible:node.show()
+			_prepare_actor_pose(person,node,clock,now)
+		elif node.visible:node.hide()
+		if _actor_slices[i]!=index:
+			_actor_slices[i]=index
+			dirty=true
+	if not dirty:
+		actor_layout_reuses+=1
+		return
+	actor_layout_rebuilds+=1
+	_actor_layout_valid=true
+	_actor_player_slice=player_slice
+	_actor_orders.fill(0)
+	_actor_occupied.fill(0)
+	_actor_occupied[player_slice]=1
+	for i in _actor_nodes.size():
+		var index:=_actor_slices[i]
+		if index<0:continue
+		var node:=_actor_nodes[i]
+		var group:=groups[index]
+		var order:=_actor_orders[index]
+		_actor_orders[index]+=1
+		_actor_occupied[index]=1
+		if node.get_parent()!=group:node.reparent(group,false)
+		if node.get_index()!=order:group.move_child(node,order)
+	for i in _actor_occupied.size():
+		if _slice_occupied[i]!=_actor_occupied[i]:
+			_slice_occupied[i]=_actor_occupied[i]
+			_runs_dirty=true
+	var group:=groups[player_slice]
+	if player_node.get_parent()!=group:player_node.reparent(group,false)
+	if player_node.get_index()!=_actor_orders[player_slice]:group.move_child(player_node,_actor_orders[player_slice])
 
 
 func _prepare_ground_details() -> void:
