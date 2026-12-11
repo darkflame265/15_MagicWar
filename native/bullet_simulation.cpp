@@ -14,6 +14,7 @@
 #include "projectile_contact_kernel.hpp"
 
 #include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/classes/geometry2d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/array.hpp>
@@ -212,6 +213,7 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_score", "rays", "times", "data", "victims", "health", "points", "deploy", "now", "velocity", "radius", "hp", "window", "lane", "outer"), &BulletSimulation::ward_score);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_contacts", "rays", "times", "points", "deploy", "expires", "now", "velocity", "radius"), &BulletSimulation::ward_contacts);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("polyline_contact", "from", "to", "points", "radius"), &BulletSimulation::polyline_contact);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("clear_footprint_sweep", "from", "to", "radius", "sweep", "keys", "bounds", "polygons", "closed"), &BulletSimulation::clear_footprint_sweep);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("screen_contact", "from", "to", "a", "b", "radius"), &BulletSimulation::screen_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("body_contact", "from", "to", "center", "radius"), &BulletSimulation::body_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("shield_contact", "from", "to", "center", "facing"), &BulletSimulation::shield_contact);
@@ -309,6 +311,25 @@ public:
 		for (int i = 1; i < points.size(); ++i)
 			first = std::min(first, screen_contact(from, to, points[i-1], points[i], radius));
 		return first;
+	}
+
+	// Preserve the GDScript broad phase, Godot endpoint containment and
+	// original segment contact kernel. Only cross the script boundary once.
+	static bool clear_footprint_sweep(Vector2 from, Vector2 to, float radius, Rect2 sweep,
+			const PackedInt32Array &keys, const Array &bounds, const Array &polygons, const Array &closed) {
+		for (int k = 0; k < keys.size(); ++k) {
+			const int i = keys[k];
+			if (i < 0 || i >= bounds.size() || i >= polygons.size() || i >= closed.size()) return false;
+			const Rect2 box = bounds[i];
+			if (!sweep.intersects(box)) continue;
+			const PackedVector2Array polygon = polygons[i];
+			if ((box.has_point(from) && Geometry2D::get_singleton()->is_point_in_polygon(from, polygon)) ||
+				(box.has_point(to) && Geometry2D::get_singleton()->is_point_in_polygon(to, polygon))) return false;
+			const PackedVector2Array points = closed[i];
+			for (int j = 1; j < points.size(); ++j)
+				if (screen_contact(from, to, points[j-1], points[j], radius) < infinity) return false;
+		}
+		return true;
 	}
 
 	static PackedFloat64Array ward_contacts(const PackedVector4Array &rays, const PackedFloat64Array &times,

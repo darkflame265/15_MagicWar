@@ -1,0 +1,2192 @@
+{
+  "reference": "09389b8",
+  "initial_rendered": {
+    "audio": [
+      {
+        "duration": 0.16,
+        "index": 0,
+        "peak": 23602,
+        "rms": 0.191212738287195,
+        "volume_db": -13.0
+      },
+      {
+        "duration": 0.190022675736961,
+        "index": 1,
+        "peak": 23157,
+        "rms": 0.148649706320732,
+        "volume_db": -13.0
+      },
+      {
+        "duration": 0.0550113378684807,
+        "index": 2,
+        "peak": 22097,
+        "rms": 0.145385367963638,
+        "volume_db": -23.0
+      },
+      {
+        "duration": 0.130022675736961,
+        "index": 3,
+        "peak": 22990,
+        "rms": 0.135020379273543,
+        "volume_db": -15.0
+      },
+      {
+        "duration": 0.0849886621315193,
+        "index": 4,
+        "peak": 23053,
+        "rms": 0.181542412842645,
+        "volume_db": -24.0
+      },
+      {
+        "duration": 0.0849886621315193,
+        "index": 5,
+        "peak": 23053,
+        "rms": 0.181542412842645,
+        "volume_db": -24.0
+      },
+      {
+        "duration": 0.0550113378684807,
+        "index": 6,
+        "peak": 22097,
+        "rms": 0.145385367963638,
+        "volume_db": -29.0
+      },
+      {
+        "duration": 0.42,
+        "index": 7,
+        "peak": 24216,
+        "rms": 0.194735512252619,
+        "volume_db": -16.0
+      },
+      {
+        "duration": 0.4,
+        "index": 8,
+        "peak": 24324,
+        "rms": 0.198357757962244,
+        "volume_db": -23.0
+      }
+    ],
+    "captures": [
+      "natural_forest",
+      "route_forest",
+      "clear_forest",
+      "route_entrance",
+      "clear_entrance",
+      "route_village",
+      "clear_village",
+      "route_gate",
+      "clear_gate",
+      "route_courtyard",
+      "clear_courtyard",
+      "route_hall",
+      "clear_hall",
+      "route_boss",
+      "boss_awakening",
+      "boss_phase2",
+      "boss_victory",
+      "status"
+    ],
+    "checks": 113,
+    "controlled": [
+      {
+        "end_hp": 20.0,
+        "ending_units": 0,
+        "forced_clear": true,
+        "forced_kill_count": 0,
+        "map": "forest",
+        "normal_ticks": 73,
+        "start_hp": 20.0,
+        "starting_units": 5,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 10,
+        "forced_clear": true,
+        "forced_kill_count": 7,
+        "map": "entrance",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 13,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 39,
+        "forced_clear": true,
+        "forced_kill_count": 27,
+        "map": "village",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 41,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 50,
+        "forced_clear": true,
+        "forced_kill_count": 9,
+        "map": "gate",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 50,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 56,
+        "forced_clear": true,
+        "forced_kill_count": 12,
+        "map": "courtyard",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 62,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 77,
+        "forced_clear": true,
+        "forced_kill_count": 15,
+        "map": "hall",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 77,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 57,
+        "forced_clear": false,
+        "map": "boss",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 77,
+        "weapon_requests": 0
+      }
+    ],
+    "failed": false,
+    "memory": [
+      {
+        "buffer_bytes": 21652912,
+        "label": "boot",
+        "nodes": 306,
+        "objects": 3314,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 222585998,
+        "static_peak_bytes": 243574660,
+        "texture_bytes": 445400131,
+        "ticks_msec": 4496,
+        "video_bytes": 467053043
+      },
+      {
+        "buffer_bytes": 25930404,
+        "label": "route_forest",
+        "nodes": 306,
+        "objects": 3361,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 240265816,
+        "static_peak_bytes": 249745540,
+        "texture_bytes": 446492395,
+        "ticks_msec": 7844,
+        "video_bytes": 472422799
+      },
+      {
+        "buffer_bytes": 25911340,
+        "label": "route_entrance",
+        "nodes": 373,
+        "objects": 3499,
+        "pid": 2956,
+        "resources": 250,
+        "static_bytes": 315129792,
+        "static_peak_bytes": 348795101,
+        "texture_bytes": 441514779,
+        "ticks_msec": 10415,
+        "video_bytes": 467426119
+      },
+      {
+        "buffer_bytes": 25974492,
+        "label": "route_village",
+        "nodes": 426,
+        "objects": 3882,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 306304301,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 442738117,
+        "ticks_msec": 13093,
+        "video_bytes": 468712609
+      },
+      {
+        "buffer_bytes": 25894020,
+        "label": "route_gate",
+        "nodes": 307,
+        "objects": 3763,
+        "pid": 2956,
+        "resources": 250,
+        "static_bytes": 275743220,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 441689541,
+        "ticks_msec": 15568,
+        "video_bytes": 467583561
+      },
+      {
+        "buffer_bytes": 25919468,
+        "label": "route_courtyard",
+        "nodes": 307,
+        "objects": 3831,
+        "pid": 2956,
+        "resources": 252,
+        "static_bytes": 247361704,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 455910309,
+        "ticks_msec": 17984,
+        "video_bytes": 481829777
+      },
+      {
+        "buffer_bytes": 25921700,
+        "label": "route_hall",
+        "nodes": 307,
+        "objects": 3888,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 243231352,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 448455764,
+        "ticks_msec": 20456,
+        "video_bytes": 474377464
+      },
+      {
+        "buffer_bytes": 26175244,
+        "label": "route_boss",
+        "nodes": 309,
+        "objects": 4137,
+        "pid": 2956,
+        "resources": 268,
+        "static_bytes": 243966055,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 554245389,
+        "ticks_msec": 23355,
+        "video_bytes": 580420633
+      },
+      {
+        "buffer_bytes": 26256096,
+        "label": "after_route_reset",
+        "nodes": 308,
+        "objects": 3469,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 227691259,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 26940,
+        "video_bytes": 476085067
+      },
+      {
+        "buffer_bytes": 27179504,
+        "label": "cycle_0_5000",
+        "nodes": 311,
+        "objects": 21718,
+        "pid": 2956,
+        "resources": 253,
+        "static_bytes": 307874513,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 463918667,
+        "ticks_msec": 28539,
+        "video_bytes": 491098171
+      },
+      {
+        "buffer_bytes": 26263316,
+        "label": "cycle_0_reset",
+        "nodes": 308,
+        "objects": 3486,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228098296,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 28675,
+        "video_bytes": 476092287
+      },
+      {
+        "buffer_bytes": 27179504,
+        "label": "cycle_1_5000",
+        "nodes": 311,
+        "objects": 21724,
+        "pid": 2956,
+        "resources": 253,
+        "static_bytes": 307856554,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 463918667,
+        "ticks_msec": 29593,
+        "video_bytes": 491098171
+      },
+      {
+        "buffer_bytes": 26263316,
+        "label": "cycle_1_reset",
+        "nodes": 308,
+        "objects": 3486,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228102148,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 29740,
+        "video_bytes": 476092287
+      },
+      {
+        "buffer_bytes": 27179504,
+        "label": "cycle_2_5000",
+        "nodes": 311,
+        "objects": 21724,
+        "pid": 2956,
+        "resources": 253,
+        "static_bytes": 307860470,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 463918667,
+        "ticks_msec": 30852,
+        "video_bytes": 491098171
+      },
+      {
+        "buffer_bytes": 26263316,
+        "label": "cycle_2_reset",
+        "nodes": 308,
+        "objects": 3486,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228106088,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 30991,
+        "video_bytes": 476092287
+      },
+      {
+        "buffer_bytes": 26233788,
+        "label": "repeat_0_2",
+        "nodes": 375,
+        "objects": 3568,
+        "pid": 2956,
+        "resources": 250,
+        "static_bytes": 302605699,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 444807663,
+        "ticks_msec": 31146,
+        "video_bytes": 471041451
+      },
+      {
+        "buffer_bytes": 26263316,
+        "label": "repeat_0_2_reset",
+        "nodes": 308,
+        "objects": 3487,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228113536,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 31217,
+        "video_bytes": 476092287
+      },
+      {
+        "buffer_bytes": 26279292,
+        "label": "repeat_0_3",
+        "nodes": 428,
+        "objects": 3894,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 293460258,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 445856239,
+        "ticks_msec": 31362,
+        "video_bytes": 472135531
+      },
+      {
+        "buffer_bytes": 26263316,
+        "label": "repeat_0_3_reset",
+        "nodes": 308,
+        "objects": 3487,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228115706,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 31440,
+        "video_bytes": 476092287
+      },
+      {
+        "buffer_bytes": 26246668,
+        "label": "repeat_0_6",
+        "nodes": 309,
+        "objects": 3684,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 229100961,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 451093290,
+        "ticks_msec": 31560,
+        "video_bytes": 477339958
+      },
+      {
+        "buffer_bytes": 26263316,
+        "label": "repeat_0_6_reset",
+        "nodes": 308,
+        "objects": 3487,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228121164,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 31626,
+        "video_bytes": 476092287
+      },
+      {
+        "buffer_bytes": 26359180,
+        "label": "repeat_0_7",
+        "nodes": 309,
+        "objects": 3875,
+        "pid": 2956,
+        "resources": 268,
+        "static_bytes": 229425549,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 556954207,
+        "ticks_msec": 32242,
+        "video_bytes": 583313387
+      },
+      {
+        "buffer_bytes": 26362340,
+        "label": "repeat_0_7_reset",
+        "nodes": 308,
+        "objects": 3489,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228195493,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 32323,
+        "video_bytes": 476191311
+      },
+      {
+        "buffer_bytes": 26332812,
+        "label": "repeat_1_2",
+        "nodes": 375,
+        "objects": 3568,
+        "pid": 2956,
+        "resources": 250,
+        "static_bytes": 302641471,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 444807663,
+        "ticks_msec": 32465,
+        "video_bytes": 471140475
+      },
+      {
+        "buffer_bytes": 26362340,
+        "label": "repeat_1_2_reset",
+        "nodes": 308,
+        "objects": 3487,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228149196,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 32536,
+        "video_bytes": 476191311
+      },
+      {
+        "buffer_bytes": 26378316,
+        "label": "repeat_1_3",
+        "nodes": 428,
+        "objects": 3894,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 293496824,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 445856239,
+        "ticks_msec": 32677,
+        "video_bytes": 472234555
+      },
+      {
+        "buffer_bytes": 26362340,
+        "label": "repeat_1_3_reset",
+        "nodes": 308,
+        "objects": 3487,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228152368,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 32766,
+        "video_bytes": 476191311
+      },
+      {
+        "buffer_bytes": 26345692,
+        "label": "repeat_1_6",
+        "nodes": 309,
+        "objects": 3684,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 229135313,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 451093290,
+        "ticks_msec": 32897,
+        "video_bytes": 477438982
+      },
+      {
+        "buffer_bytes": 26362340,
+        "label": "repeat_1_6_reset",
+        "nodes": 308,
+        "objects": 3487,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228155780,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 32973,
+        "video_bytes": 476191311
+      },
+      {
+        "buffer_bytes": 26362492,
+        "label": "repeat_1_7",
+        "nodes": 309,
+        "objects": 3875,
+        "pid": 2956,
+        "resources": 268,
+        "static_bytes": 229439413,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 556954207,
+        "ticks_msec": 33571,
+        "video_bytes": 583316699
+      },
+      {
+        "buffer_bytes": 26365652,
+        "label": "repeat_1_7_reset",
+        "nodes": 308,
+        "objects": 3487,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228184925,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 33636,
+        "video_bytes": 476194623
+      },
+      {
+        "buffer_bytes": 26365652,
+        "label": "final_reset",
+        "nodes": 308,
+        "objects": 3478,
+        "pid": 2956,
+        "resources": 251,
+        "static_bytes": 228178169,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 449828971,
+        "ticks_msec": 33714,
+        "video_bytes": 476194623
+      },
+      {
+        "buffer_bytes": 25582360,
+        "label": "arena_free",
+        "nodes": 2,
+        "objects": 1957,
+        "pid": 2956,
+        "resources": 242,
+        "static_bytes": 156607607,
+        "static_peak_bytes": 378402111,
+        "texture_bytes": 417678723,
+        "ticks_msec": 33877,
+        "video_bytes": 443261083
+      }
+    ],
+    "natural": [
+      {
+        "allies": 0,
+        "boss_hp": -1.0,
+        "clear": false,
+        "end_hp": 20.0,
+        "ending_enemies": 1,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "forest",
+        "min_hp": 20.0,
+        "shots": 246,
+        "starting_enemies": 5,
+        "ticks": 5400
+      }
+    ],
+    "normal_completed": false,
+    "release": [
+      {
+        "label": "cycle_0_reset",
+        "retained": []
+      },
+      {
+        "label": "cycle_1_reset",
+        "retained": []
+      },
+      {
+        "label": "cycle_2_reset",
+        "retained": []
+      },
+      {
+        "label": "repeat_0_2",
+        "retained": []
+      },
+      {
+        "label": "repeat_0_3",
+        "retained": []
+      },
+      {
+        "label": "repeat_0_6",
+        "retained": []
+      },
+      {
+        "label": "repeat_0_7",
+        "retained": []
+      },
+      {
+        "label": "repeat_1_2",
+        "retained": []
+      },
+      {
+        "label": "repeat_1_3",
+        "retained": []
+      },
+      {
+        "label": "repeat_1_6",
+        "retained": []
+      },
+      {
+        "label": "repeat_1_7",
+        "retained": []
+      }
+    ]
+  },
+  "exploratory_early_raise": {
+    "checks": 28,
+    "completed": false,
+    "failed": false,
+    "rows": [
+      {
+        "allies": 5,
+        "boss_hp": -1.0,
+        "clear": true,
+        "damage_trace": [],
+        "end_hp": 20.0,
+        "ending_enemies": 0,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "forest",
+        "min_hp": 20.0,
+        "player": "(589.6718, 438.139)",
+        "shots": 14,
+        "starting_enemies": 5,
+        "target": "(881.9996, 307.0002)",
+        "ticks": 298
+      },
+      {
+        "allies": 13,
+        "boss_hp": -1.0,
+        "clear": true,
+        "damage_trace": [
+          {
+            "damage": 1.0,
+            "hp": 19.0,
+            "point": "(624.4199, 438.5839)",
+            "tick": 640
+          }
+        ],
+        "end_hp": 19.0,
+        "ending_enemies": 0,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "entrance",
+        "min_hp": 19.0,
+        "player": "(743.992, 418.4821)",
+        "shots": 111,
+        "starting_enemies": 8,
+        "target": "(1121.8, 604.6749)",
+        "ticks": 2441
+      },
+      {
+        "allies": 41,
+        "boss_hp": -1.0,
+        "clear": true,
+        "damage_trace": [],
+        "end_hp": 19.0,
+        "ending_enemies": 0,
+        "entry_hp": 19.0,
+        "injected_damage": false,
+        "map": "village",
+        "min_hp": 19.0,
+        "player": "(1333.848, 618.6456)",
+        "shots": 68,
+        "starting_enemies": 28,
+        "target": "(1552.428, 399.4791)",
+        "ticks": 1490
+      },
+      {
+        "allies": 50,
+        "boss_hp": -1.0,
+        "clear": true,
+        "damage_trace": [
+          {
+            "damage": 1.0,
+            "hp": 18.0,
+            "point": "(1028.223, 558.9924)",
+            "tick": 716
+          },
+          {
+            "damage": 1.0,
+            "hp": 17.0,
+            "point": "(1028.223, 558.9924)",
+            "tick": 818
+          },
+          {
+            "damage": 1.0,
+            "hp": 16.0,
+            "point": "(1028.223, 558.9924)",
+            "tick": 919
+          },
+          {
+            "damage": 1.0,
+            "hp": 15.0,
+            "point": "(1028.223, 558.9924)",
+            "tick": 1020
+          },
+          {
+            "damage": 1.0,
+            "hp": 14.0,
+            "point": "(1028.223, 558.9924)",
+            "tick": 1121
+          },
+          {
+            "damage": 1.0,
+            "hp": 13.0,
+            "point": "(1280.616, 345.6166)",
+            "tick": 1230
+          }
+        ],
+        "end_hp": 13.0,
+        "ending_enemies": 0,
+        "entry_hp": 19.0,
+        "injected_damage": false,
+        "map": "gate",
+        "min_hp": 13.0,
+        "player": "(592.4379, 689.4957)",
+        "shots": 79,
+        "starting_enemies": 9,
+        "target": "(970.5654, 787.8362)",
+        "ticks": 1733
+      },
+      {
+        "allies": 62,
+        "boss_hp": -1.0,
+        "clear": true,
+        "damage_trace": [
+          {
+            "damage": 1.0,
+            "hp": 12.0,
+            "point": "(507.9901, 362.3258)",
+            "tick": 55
+          },
+          {
+            "damage": 1.0,
+            "hp": 11.0,
+            "point": "(693.3728, 385.4876)",
+            "tick": 459
+          }
+        ],
+        "end_hp": 11.0,
+        "ending_enemies": 0,
+        "entry_hp": 13.0,
+        "injected_damage": false,
+        "map": "courtyard",
+        "min_hp": 11.0,
+        "player": "(818.842, 359.0629)",
+        "shots": 45,
+        "starting_enemies": 12,
+        "target": "(1156.487, 441.2204)",
+        "ticks": 981
+      },
+      {
+        "allies": 22,
+        "boss_hp": -1.0,
+        "clear": false,
+        "damage_trace": [
+          {
+            "damage": 7.0,
+            "hp": 4.0,
+            "point": "(686.4647, 501.5415)",
+            "tick": 186
+          },
+          {
+            "damage": 4.0,
+            "hp": 0.0,
+            "point": "(686.4647, 501.5415)",
+            "tick": 239
+          }
+        ],
+        "end_hp": 0.0,
+        "ending_enemies": 15,
+        "entry_hp": 11.0,
+        "injected_damage": false,
+        "map": "hall",
+        "min_hp": 0.0,
+        "player": "(686.4647, 501.5415)",
+        "shots": 11,
+        "starting_enemies": 15,
+        "target": "(785.1487, 528.6376)",
+        "ticks": 240
+      }
+    ],
+    "standalone_boss": [
+      {
+        "allies": 15,
+        "boss_hp": 338.0,
+        "clear": false,
+        "damage_trace": [
+          {
+            "damage": 1.0,
+            "hp": 19.0,
+            "point": "(1205.13, 775.6162)",
+            "tick": 72
+          },
+          {
+            "damage": 2.0,
+            "hp": 17.0,
+            "point": "(1674.339, 522.8486)",
+            "tick": 534
+          },
+          {
+            "damage": 1.0,
+            "hp": 16.0,
+            "point": "(2024.48, 731.8498)",
+            "tick": 859
+          },
+          {
+            "damage": 1.0,
+            "hp": 15.0,
+            "point": "(2024.48, 731.8498)",
+            "tick": 899
+          },
+          {
+            "damage": 1.0,
+            "hp": 14.0,
+            "point": "(2024.48, 731.8498)",
+            "tick": 939
+          },
+          {
+            "damage": 3.0,
+            "hp": 11.0,
+            "point": "(2024.48, 731.8498)",
+            "tick": 1052
+          },
+          {
+            "damage": 3.0,
+            "hp": 8.0,
+            "point": "(2024.48, 731.8498)",
+            "tick": 1119
+          },
+          {
+            "damage": 3.0,
+            "hp": 5.0,
+            "point": "(2011.936, 727.85)",
+            "tick": 1186
+          },
+          {
+            "damage": 1.0,
+            "hp": 4.0,
+            "point": "(1981.659, 716.9045)",
+            "tick": 1361
+          },
+          {
+            "damage": 1.0,
+            "hp": 3.0,
+            "point": "(1981.659, 716.9045)",
+            "tick": 1429
+          },
+          {
+            "damage": 1.0,
+            "hp": 2.0,
+            "point": "(1981.659, 716.9045)",
+            "tick": 1497
+          },
+          {
+            "damage": 1.0,
+            "hp": 1.0,
+            "point": "(1911.057, 702.9568)",
+            "tick": 1623
+          },
+          {
+            "damage": 1.0,
+            "hp": 0.0,
+            "point": "(1722.187, 755.2776)",
+            "tick": 1977
+          }
+        ],
+        "end_hp": 0.0,
+        "ending_enemies": 0,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "boss",
+        "min_hp": 0.0,
+        "player": "(1722.187, 755.2776)",
+        "shots": 90,
+        "starting_enemies": 0,
+        "target": "(1910.6, 594.577)",
+        "ticks": 1978
+      }
+    ]
+  },
+  "strict_native_headless": {
+    "checks": 10,
+    "completed": false,
+    "failed": false,
+    "rows": [
+      {
+        "allies": 5,
+        "boss_hp": -1.0,
+        "clear": true,
+        "damage_trace": [],
+        "end_hp": 20.0,
+        "ending_enemies": 0,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "forest",
+        "min_hp": 20.0,
+        "player": "(589.6718, 438.139)",
+        "shots": 14,
+        "starting_enemies": 5,
+        "target": "(881.9996, 307.0002)",
+        "ticks": 298
+      },
+      {
+        "allies": 0,
+        "boss_hp": -1.0,
+        "clear": false,
+        "damage_trace": [
+          {
+            "damage": 1.0,
+            "hp": 19.0,
+            "point": "(616.2861, 444.4684)",
+            "tick": 529
+          },
+          {
+            "damage": 1.0,
+            "hp": 18.0,
+            "point": "(616.2861, 444.4684)",
+            "tick": 631
+          }
+        ],
+        "end_hp": 18.0,
+        "ending_enemies": 1,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "entrance",
+        "min_hp": 18.0,
+        "player": "(681.3036, 437.182)",
+        "shots": 246,
+        "starting_enemies": 8,
+        "target": "(1121.8, 604.6749)",
+        "ticks": 5400
+      }
+    ],
+    "standalone_boss": [
+      {
+        "allies": 1,
+        "boss_hp": 408.0,
+        "clear": false,
+        "damage_trace": [
+          {
+            "damage": 1.0,
+            "hp": 19.0,
+            "point": "(1205.13, 775.6162)",
+            "tick": 72
+          },
+          {
+            "damage": 4.0,
+            "hp": 15.0,
+            "point": "(1206.355, 770.1974)",
+            "tick": 129
+          },
+          {
+            "damage": 1.0,
+            "hp": 14.0,
+            "point": "(1722.114, 509.3477)",
+            "tick": 473
+          },
+          {
+            "damage": 1.0,
+            "hp": 13.0,
+            "point": "(1755.266, 516.3945)",
+            "tick": 527
+          },
+          {
+            "damage": 1.0,
+            "hp": 12.0,
+            "point": "(2065.2, 701.6493)",
+            "tick": 792
+          },
+          {
+            "damage": 1.0,
+            "hp": 11.0,
+            "point": "(2065.2, 701.6493)",
+            "tick": 875
+          },
+          {
+            "damage": 1.0,
+            "hp": 10.0,
+            "point": "(2065.2, 701.6493)",
+            "tick": 1057
+          },
+          {
+            "damage": 1.0,
+            "hp": 9.0,
+            "point": "(2065.2, 701.6493)",
+            "tick": 1117
+          },
+          {
+            "damage": 1.0,
+            "hp": 8.0,
+            "point": "(2065.2, 701.6493)",
+            "tick": 1195
+          },
+          {
+            "damage": 1.0,
+            "hp": 7.0,
+            "point": "(2065.2, 701.6493)",
+            "tick": 1235
+          },
+          {
+            "damage": 1.0,
+            "hp": 6.0,
+            "point": "(2065.2, 701.6493)",
+            "tick": 1275
+          },
+          {
+            "damage": 2.0,
+            "hp": 4.0,
+            "point": "(2037.067, 705.4488)",
+            "tick": 1469
+          },
+          {
+            "damage": 2.0,
+            "hp": 2.0,
+            "point": "(2037.067, 705.4488)",
+            "tick": 1586
+          },
+          {
+            "damage": 2.0,
+            "hp": 0.0,
+            "point": "(2037.067, 705.4488)",
+            "tick": 1625
+          }
+        ],
+        "end_hp": 0.0,
+        "ending_enemies": 0,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "boss",
+        "min_hp": 0.0,
+        "player": "(2037.067, 705.4488)",
+        "shots": 74,
+        "starting_enemies": 0,
+        "target": "(1702.356, 750.6509)",
+        "ticks": 1626
+      }
+    ]
+  },
+  "strict_script_control": {
+    "checks": 10,
+    "completed": false,
+    "failed": false,
+    "rows": [
+      {
+        "allies": 5,
+        "boss_hp": -1.0,
+        "clear": true,
+        "damage_trace": [],
+        "early_combat_raise": false,
+        "end_hp": 20.0,
+        "ending_enemies": 0,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "forest",
+        "min_hp": 20.0,
+        "native_sweep": false,
+        "player": "(589.6718, 438.139)",
+        "shots": 14,
+        "starting_enemies": 5,
+        "target": "(881.9996, 307.0002)",
+        "ticks": 298
+      },
+      {
+        "allies": 0,
+        "boss_hp": -1.0,
+        "clear": false,
+        "damage_trace": [
+          {
+            "damage": 1.0,
+            "hp": 19.0,
+            "point": "(616.2861, 444.4684)",
+            "tick": 529
+          },
+          {
+            "damage": 1.0,
+            "hp": 18.0,
+            "point": "(616.2861, 444.4684)",
+            "tick": 631
+          }
+        ],
+        "early_combat_raise": false,
+        "end_hp": 18.0,
+        "ending_enemies": 1,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "entrance",
+        "min_hp": 18.0,
+        "native_sweep": false,
+        "player": "(681.3036, 437.182)",
+        "shots": 246,
+        "starting_enemies": 8,
+        "target": "(1121.8, 604.6749)",
+        "ticks": 5400
+      }
+    ],
+    "standalone_boss": [
+      {
+        "allies": 13,
+        "boss_hp": 305.0,
+        "clear": false,
+        "damage_trace": [
+          {
+            "damage": 1.0,
+            "hp": 19.0,
+            "point": "(1205.13, 775.6162)",
+            "tick": 72
+          },
+          {
+            "damage": 2.0,
+            "hp": 17.0,
+            "point": "(1797.204, 518.6286)",
+            "tick": 574
+          },
+          {
+            "damage": 3.0,
+            "hp": 14.0,
+            "point": "(2045.779, 633.0892)",
+            "tick": 784
+          },
+          {
+            "damage": 3.0,
+            "hp": 11.0,
+            "point": "(2045.779, 633.0892)",
+            "tick": 850
+          },
+          {
+            "damage": 3.0,
+            "hp": 8.0,
+            "point": "(2015.629, 674.4981)",
+            "tick": 917
+          },
+          {
+            "damage": 1.0,
+            "hp": 7.0,
+            "point": "(1339.643, 905.8063)",
+            "tick": 1208
+          },
+          {
+            "damage": 1.0,
+            "hp": 6.0,
+            "point": "(1222.114, 907.8301)",
+            "tick": 1261
+          },
+          {
+            "damage": 1.0,
+            "hp": 5.0,
+            "point": "(1124.024, 918.1846)",
+            "tick": 1345
+          },
+          {
+            "damage": 1.0,
+            "hp": 4.0,
+            "point": "(1089.808, 902.4622)",
+            "tick": 1416
+          },
+          {
+            "damage": 1.0,
+            "hp": 3.0,
+            "point": "(1005.903, 802.2523)",
+            "tick": 1630
+          },
+          {
+            "damage": 1.0,
+            "hp": 2.0,
+            "point": "(1005.903, 802.2523)",
+            "tick": 1734
+          },
+          {
+            "damage": 2.0,
+            "hp": 0.0,
+            "point": "(1005.903, 802.2523)",
+            "tick": 1766
+          }
+        ],
+        "early_combat_raise": false,
+        "end_hp": 0.0,
+        "ending_enemies": 0,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "boss",
+        "min_hp": 0.0,
+        "native_sweep": false,
+        "player": "(1005.903, 802.2523)",
+        "shots": 81,
+        "starting_enemies": 0,
+        "target": "(897.4896, 515.1757)",
+        "ticks": 1767
+      }
+    ]
+  },
+  "final_rendered": {
+    "audio": [
+      {
+        "duration": 0.16,
+        "index": 0,
+        "peak": 23602,
+        "rms": 0.191212738287195,
+        "volume_db": -13.0
+      },
+      {
+        "duration": 0.190022675736961,
+        "index": 1,
+        "peak": 23157,
+        "rms": 0.148649706320732,
+        "volume_db": -13.0
+      },
+      {
+        "duration": 0.0550113378684807,
+        "index": 2,
+        "peak": 22097,
+        "rms": 0.145385367963638,
+        "volume_db": -23.0
+      },
+      {
+        "duration": 0.130022675736961,
+        "index": 3,
+        "peak": 22990,
+        "rms": 0.135020379273543,
+        "volume_db": -15.0
+      },
+      {
+        "duration": 0.0849886621315193,
+        "index": 4,
+        "peak": 23053,
+        "rms": 0.181542412842645,
+        "volume_db": -24.0
+      },
+      {
+        "duration": 0.0849886621315193,
+        "index": 5,
+        "peak": 23053,
+        "rms": 0.181542412842645,
+        "volume_db": -24.0
+      },
+      {
+        "duration": 0.0550113378684807,
+        "index": 6,
+        "peak": 22097,
+        "rms": 0.145385367963638,
+        "volume_db": -29.0
+      },
+      {
+        "duration": 0.42,
+        "index": 7,
+        "peak": 24216,
+        "rms": 0.194735512252619,
+        "volume_db": -16.0
+      },
+      {
+        "duration": 0.4,
+        "index": 8,
+        "peak": 24324,
+        "rms": 0.198357757962244,
+        "volume_db": -23.0
+      }
+    ],
+    "captures": [
+      "natural_forest",
+      "natural_entrance",
+      "route_forest",
+      "clear_forest",
+      "route_entrance",
+      "clear_entrance",
+      "route_village",
+      "clear_village",
+      "route_gate",
+      "clear_gate",
+      "route_courtyard",
+      "clear_courtyard",
+      "route_hall",
+      "clear_hall",
+      "route_boss",
+      "boss_awakening",
+      "boss_phase2",
+      "boss_victory",
+      "status"
+    ],
+    "checks": 118,
+    "controlled": [
+      {
+        "end_hp": 20.0,
+        "ending_units": 0,
+        "forced_clear": true,
+        "forced_kill_count": 0,
+        "map": "forest",
+        "normal_ticks": 73,
+        "start_hp": 20.0,
+        "starting_units": 5,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 10,
+        "forced_clear": true,
+        "forced_kill_count": 7,
+        "map": "entrance",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 13,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 39,
+        "forced_clear": true,
+        "forced_kill_count": 27,
+        "map": "village",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 41,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 50,
+        "forced_clear": true,
+        "forced_kill_count": 9,
+        "map": "gate",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 50,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 56,
+        "forced_clear": true,
+        "forced_kill_count": 12,
+        "map": "courtyard",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 62,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 77,
+        "forced_clear": true,
+        "forced_kill_count": 15,
+        "map": "hall",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 77,
+        "weapon_requests": 3
+      },
+      {
+        "end_hp": 20.0,
+        "ending_units": 57,
+        "forced_clear": false,
+        "map": "boss",
+        "normal_ticks": 90,
+        "start_hp": 20.0,
+        "starting_units": 77,
+        "weapon_requests": 0
+      }
+    ],
+    "failed": false,
+    "memory": [
+      {
+        "buffer_bytes": 34434064,
+        "label": "boot",
+        "nodes": 306,
+        "objects": 3314,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 222624444,
+        "static_peak_bytes": 243612146,
+        "texture_bytes": 445400131,
+        "ticks_msec": 4955,
+        "video_bytes": 479834195
+      },
+      {
+        "buffer_bytes": 34452708,
+        "label": "route_forest",
+        "nodes": 306,
+        "objects": 3393,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 240853040,
+        "static_peak_bytes": 348538449,
+        "texture_bytes": 446798231,
+        "ticks_msec": 9335,
+        "video_bytes": 481250939
+      },
+      {
+        "buffer_bytes": 34432108,
+        "label": "route_entrance",
+        "nodes": 373,
+        "objects": 3511,
+        "pid": 11572,
+        "resources": 250,
+        "static_bytes": 315454336,
+        "static_peak_bytes": 348538449,
+        "texture_bytes": 441776923,
+        "ticks_msec": 11442,
+        "video_bytes": 476209031
+      },
+      {
+        "buffer_bytes": 34495260,
+        "label": "route_village",
+        "nodes": 426,
+        "objects": 3887,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 306616941,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 443000261,
+        "ticks_msec": 13534,
+        "video_bytes": 477495521
+      },
+      {
+        "buffer_bytes": 34436612,
+        "label": "route_gate",
+        "nodes": 307,
+        "objects": 3767,
+        "pid": 11572,
+        "resources": 250,
+        "static_bytes": 276054106,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 441951685,
+        "ticks_msec": 15735,
+        "video_bytes": 476388297
+      },
+      {
+        "buffer_bytes": 34439212,
+        "label": "route_courtyard",
+        "nodes": 307,
+        "objects": 3834,
+        "pid": 11572,
+        "resources": 252,
+        "static_bytes": 247668738,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 456172453,
+        "ticks_msec": 17875,
+        "video_bytes": 490611665
+      },
+      {
+        "buffer_bytes": 34441444,
+        "label": "route_hall",
+        "nodes": 307,
+        "objects": 3891,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 243538254,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 448717908,
+        "ticks_msec": 20038,
+        "video_bytes": 483159352
+      },
+      {
+        "buffer_bytes": 34710924,
+        "label": "route_boss",
+        "nodes": 309,
+        "objects": 4140,
+        "pid": 11572,
+        "resources": 268,
+        "static_bytes": 244549911,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 554507533,
+        "ticks_msec": 22655,
+        "video_bytes": 589218457
+      },
+      {
+        "buffer_bytes": 34768928,
+        "label": "after_route_reset",
+        "nodes": 308,
+        "objects": 3472,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228255493,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 25827,
+        "video_bytes": 484860043
+      },
+      {
+        "buffer_bytes": 35692336,
+        "label": "cycle_0_5000",
+        "nodes": 311,
+        "objects": 21721,
+        "pid": 11572,
+        "resources": 253,
+        "static_bytes": 308439021,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 464180811,
+        "ticks_msec": 27296,
+        "video_bytes": 499873147
+      },
+      {
+        "buffer_bytes": 34776148,
+        "label": "cycle_0_reset",
+        "nodes": 308,
+        "objects": 3489,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228661782,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 27430,
+        "video_bytes": 484867263
+      },
+      {
+        "buffer_bytes": 35692336,
+        "label": "cycle_1_5000",
+        "nodes": 311,
+        "objects": 21727,
+        "pid": 11572,
+        "resources": 253,
+        "static_bytes": 308420096,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 464180811,
+        "ticks_msec": 28241,
+        "video_bytes": 499873147
+      },
+      {
+        "buffer_bytes": 34776148,
+        "label": "cycle_1_reset",
+        "nodes": 308,
+        "objects": 3489,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228665634,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 28367,
+        "video_bytes": 484867263
+      },
+      {
+        "buffer_bytes": 35692336,
+        "label": "cycle_2_5000",
+        "nodes": 311,
+        "objects": 21727,
+        "pid": 11572,
+        "resources": 253,
+        "static_bytes": 308424012,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 464180811,
+        "ticks_msec": 29151,
+        "video_bytes": 499873147
+      },
+      {
+        "buffer_bytes": 34776148,
+        "label": "cycle_2_reset",
+        "nodes": 308,
+        "objects": 3489,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228669574,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 29273,
+        "video_bytes": 484867263
+      },
+      {
+        "buffer_bytes": 34746620,
+        "label": "repeat_0_2",
+        "nodes": 375,
+        "objects": 3571,
+        "pid": 11572,
+        "resources": 250,
+        "static_bytes": 303169741,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 445069807,
+        "ticks_msec": 29403,
+        "video_bytes": 479816427
+      },
+      {
+        "buffer_bytes": 34776148,
+        "label": "repeat_0_2_reset",
+        "nodes": 308,
+        "objects": 3490,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228677578,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 29460,
+        "video_bytes": 484867263
+      },
+      {
+        "buffer_bytes": 34792124,
+        "label": "repeat_0_3",
+        "nodes": 428,
+        "objects": 3897,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 294025968,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 446118383,
+        "ticks_msec": 29579,
+        "video_bytes": 480910507
+      },
+      {
+        "buffer_bytes": 34776148,
+        "label": "repeat_0_3_reset",
+        "nodes": 308,
+        "objects": 3490,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228681416,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 29638,
+        "video_bytes": 484867263
+      },
+      {
+        "buffer_bytes": 34759500,
+        "label": "repeat_0_6",
+        "nodes": 309,
+        "objects": 3687,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 229664401,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 451355434,
+        "ticks_msec": 29739,
+        "video_bytes": 486114934
+      },
+      {
+        "buffer_bytes": 34776148,
+        "label": "repeat_0_6_reset",
+        "nodes": 308,
+        "objects": 3490,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228684604,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 29793,
+        "video_bytes": 484867263
+      },
+      {
+        "buffer_bytes": 34868700,
+        "label": "repeat_0_7",
+        "nodes": 309,
+        "objects": 3878,
+        "pid": 11572,
+        "resources": 268,
+        "static_bytes": 229987835,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 557216351,
+        "ticks_msec": 30347,
+        "video_bytes": 592085051
+      },
+      {
+        "buffer_bytes": 34871860,
+        "label": "repeat_0_7_reset",
+        "nodes": 308,
+        "objects": 3492,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228757779,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 30402,
+        "video_bytes": 484962975
+      },
+      {
+        "buffer_bytes": 34842332,
+        "label": "repeat_1_2",
+        "nodes": 375,
+        "objects": 3571,
+        "pid": 11572,
+        "resources": 250,
+        "static_bytes": 303203757,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 445069807,
+        "ticks_msec": 30531,
+        "video_bytes": 479912139
+      },
+      {
+        "buffer_bytes": 34871860,
+        "label": "repeat_1_2_reset",
+        "nodes": 308,
+        "objects": 3490,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228711482,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 30588,
+        "video_bytes": 484962975
+      },
+      {
+        "buffer_bytes": 34887836,
+        "label": "repeat_1_3",
+        "nodes": 428,
+        "objects": 3897,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 294059110,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 446118383,
+        "ticks_msec": 30704,
+        "video_bytes": 481006219
+      },
+      {
+        "buffer_bytes": 34871860,
+        "label": "repeat_1_3_reset",
+        "nodes": 308,
+        "objects": 3490,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228714654,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 30760,
+        "video_bytes": 484962975
+      },
+      {
+        "buffer_bytes": 34855212,
+        "label": "repeat_1_6",
+        "nodes": 309,
+        "objects": 3687,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 229697599,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 451355434,
+        "ticks_msec": 30866,
+        "video_bytes": 486210646
+      },
+      {
+        "buffer_bytes": 34871860,
+        "label": "repeat_1_6_reset",
+        "nodes": 308,
+        "objects": 3490,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228718066,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 30927,
+        "video_bytes": 484962975
+      },
+      {
+        "buffer_bytes": 34869804,
+        "label": "repeat_1_7",
+        "nodes": 309,
+        "objects": 3878,
+        "pid": 11572,
+        "resources": 268,
+        "static_bytes": 230000947,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 557216351,
+        "ticks_msec": 31471,
+        "video_bytes": 592086155
+      },
+      {
+        "buffer_bytes": 34872964,
+        "label": "repeat_1_7_reset",
+        "nodes": 308,
+        "objects": 3490,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228746459,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 31533,
+        "video_bytes": 484964079
+      },
+      {
+        "buffer_bytes": 34872964,
+        "label": "final_reset",
+        "nodes": 308,
+        "objects": 3480,
+        "pid": 11572,
+        "resources": 251,
+        "static_bytes": 228737731,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 450091115,
+        "ticks_msec": 31606,
+        "video_bytes": 484964079
+      },
+      {
+        "buffer_bytes": 34103128,
+        "label": "arena_free",
+        "nodes": 2,
+        "objects": 1961,
+        "pid": 11572,
+        "resources": 242,
+        "static_bytes": 156919041,
+        "static_peak_bytes": 378712589,
+        "texture_bytes": 417940867,
+        "ticks_msec": 31766,
+        "video_bytes": 452043995
+      }
+    ],
+    "natural": [
+      {
+        "allies": 5,
+        "boss_hp": -1.0,
+        "clear": true,
+        "damage_trace": [],
+        "early_combat_raise": false,
+        "end_hp": 20.0,
+        "ending_enemies": 0,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "forest",
+        "min_hp": 20.0,
+        "native_sweep": true,
+        "player": "(589.6718, 438.139)",
+        "shots": 14,
+        "starting_enemies": 5,
+        "target": "(881.9996, 307.0002)",
+        "ticks": 298
+      },
+      {
+        "allies": 0,
+        "boss_hp": -1.0,
+        "clear": false,
+        "damage_trace": [
+          {
+            "damage": 1.0,
+            "hp": 19.0,
+            "point": "(616.2861, 444.4684)",
+            "tick": 529
+          },
+          {
+            "damage": 1.0,
+            "hp": 18.0,
+            "point": "(616.2861, 444.4684)",
+            "tick": 631
+          }
+        ],
+        "early_combat_raise": false,
+        "end_hp": 18.0,
+        "ending_enemies": 1,
+        "entry_hp": 20.0,
+        "injected_damage": false,
+        "map": "entrance",
+        "min_hp": 18.0,
+        "native_sweep": true,
+        "player": "(677.1875, 437.513)",
+        "shots": 246,
+        "starting_enemies": 8,
+        "target": "(1121.8, 604.6749)",
+        "ticks": 5400
+      }
+    ],
+    "normal_completed": false,
+    "release": [
+      {
+        "label": "cycle_0_reset",
+        "retained": []
+      },
+      {
+        "label": "cycle_1_reset",
+        "retained": []
+      },
+      {
+        "label": "cycle_2_reset",
+        "retained": []
+      },
+      {
+        "label": "repeat_0_2",
+        "retained": []
+      },
+      {
+        "label": "repeat_0_3",
+        "retained": []
+      },
+      {
+        "label": "repeat_0_6",
+        "retained": []
+      },
+      {
+        "label": "repeat_0_7",
+        "retained": []
+      },
+      {
+        "label": "repeat_1_2",
+        "retained": []
+      },
+      {
+        "label": "repeat_1_3",
+        "retained": []
+      },
+      {
+        "label": "repeat_1_6",
+        "retained": []
+      },
+      {
+        "label": "repeat_1_7",
+        "retained": []
+      }
+    ]
+  },
+  "sweep": [
+    "FOOTPRINT_SWEEP location=2 count=12178 control_us=23955/23905 native_us=21621/21707",
+    "FOOTPRINT_SWEEP location=3 count=12360 control_us=27913/27660 native_us=23156/26136",
+    "FOOTPRINT_ROUTE control_a total_us=121095 calls=101 max_us=1468",
+    "FOOTPRINT_ROUTE native_a total_us=107474 calls=95 max_us=1731",
+    "FOOTPRINT_ROUTE native_b total_us=107149 calls=97 max_us=1412",
+    "FOOTPRINT_ROUTE control_b total_us=120374 calls=101 max_us=1433",
+    "FOOTPRINT_SWEEP location=6 count=12038 control_us=9500/13140 native_us=9096/10982",
+    "FOOTPRINT_SWEEP_TEST checks=36857 failures=0"
+  ],
+  "light": {
+    "passed": true,
+    "live_profile_hashes_unchanged": true,
+    "live_profile_metadata_unchanged": true,
+    "separate_test_dirs": true,
+    "suites": [
+      {
+        "suite": "engine6_persistence_arsenal_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 25,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_124612_034135\\engine6_persistence_arsenal_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot__7ep8iz3\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "game_settings_test",
+        "passed": true,
+        "exit": 0,
+        "checks": null,
+        "pass_lines": 25,
+        "log": "performance_reports\\light_checks\\20261211_124612_034135\\game_settings_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_nll0d181\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_campaign_input_profile_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 25,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_124612_034135\\engine6_campaign_input_profile_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_4_h1qo0t\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_default_route_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 96,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_124612_034135\\engine6_default_route_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_ostzkx6l\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_handoff_terminal_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 31,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_124612_034135\\engine6_handoff_terminal_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_j_8583eo\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_special_encounters_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 21,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_124612_034135\\engine6_special_encounters_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_574vbxp7\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "unit_inspection_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 34,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_124612_034135\\unit_inspection_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_o1fnd9zz\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "player_dash_direction_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 67,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_124612_034135\\player_dash_direction_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_8l7f02yx\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "stage_exit_zone_test",
+        "passed": true,
+        "exit": 0,
+        "checks": null,
+        "pass_lines": 1,
+        "log": "performance_reports\\light_checks\\20261211_124612_034135\\stage_exit_zone_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_ittq7wel\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "development_map_menu_test",
+        "passed": true,
+        "exit": 0,
+        "checks": null,
+        "pass_lines": 28,
+        "log": "performance_reports\\light_checks\\20261211_124612_034135\\development_map_menu_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_ww5oe8m4\\Godot\\app_userdata\\15_MagicWar"
+      }
+    ]
+  },
+  "regression": [
+    {
+      "suite": "engine6_campaign_test",
+      "passed": true,
+      "markers": [
+        "ENGINE6_CAMPAIGN checks=515 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_lifecycle_test",
+      "passed": true,
+      "markers": [
+        "ENGINE6_LIFECYCLE checks=33 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_special_visual_test",
+      "passed": true,
+      "markers": [
+        "ENGINE6_SPECIAL_VISUAL checks=16 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_visual_feedback_test",
+      "passed": true,
+      "markers": [
+        "ENGINE6_VISUAL_FEEDBACK checks=104 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_common_hud_test",
+      "passed": true,
+      "markers": [
+        "COMMON_HUD_TEST checks=74 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_health_feedback_test",
+      "passed": true,
+      "markers": [
+        "HEALTH_FEEDBACK_TEST checks=16 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_hud_cache_test",
+      "passed": true,
+      "markers": [
+        "HUD_CACHE_TEST checks=114 failures=0"
+      ]
+    },
+    {
+      "suite": "combat_audio_feedback_test",
+      "passed": true,
+      "markers": [
+        "COMBAT AUDIO COOLDOWNS PASS"
+      ]
+    },
+    {
+      "suite": "civilian_life_test",
+      "passed": true,
+      "markers": [
+        "CIVILIAN LIFE FAILURES: 0"
+      ]
+    },
+    {
+      "suite": "civilian_melee_test",
+      "passed": true,
+      "markers": [
+        "CIVILIAN MELEE FAILURES: 0"
+      ]
+    },
+    {
+      "suite": "engine6_status_profile",
+      "passed": true,
+      "markers": [
+        "NORMAL_TRACE {\"end_hp\":20.0,\"end_units\":35,\"legacy_ai_ticks\":0,\"map\":\"hall\",\"native\":true,\"requested_shots\":8,\"special_actions\":[2,4,1,3,5],\"start_hp\":20.0,\"start_units\":77,\"ticks\":360}",
+        "NORMAL_TRACE {\"end_hp\":16.0,\"end_units\":57,\"legacy_ai_ticks\":0,\"map\":\"boss\",\"native\":true,\"requested_shots\":0,\"special_actions\":[2,4,1,3,5],\"start_hp\":20.0,\"start_units\":77,\"ticks\":360}",
+        "STATUS_PROFILE checks=66 failures=0 captures=0"
+      ]
+    },
+    {
+      "suite": "engine6_route_deadline_test",
+      "passed": true,
+      "markers": [
+        "ROUTE_DEADLINE checks=131 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_active_combat_stress",
+      "passed": true,
+      "markers": [
+        "ACTIVE_STRESS {\"graves\":40,\"legacy_ai_ticks\":0,\"min_allies\":460,\"peak_bullets\":332,\"physics_max_ms\":1.424,\"physics_mean_ms\":0.493883333333333,\"physics_p99_ms\":1.116,\"present_max_ms\":0.744,\"present_mean_ms\":0.168597222222222,\"q_requested\":1,\"raised\":true,\"shots_requested\":40,\"ticks\":360,\"units\":1000}",
+        "ACTIVE_STRESS {\"graves\":40,\"legacy_ai_ticks\":0,\"min_allies\":960,\"peak_bullets\":581,\"physics_max_ms\":4.143,\"physics_mean_ms\":1.00809444444444,\"physics_p99_ms\":2.279,\"present_max_ms\":1.217,\"present_mean_ms\":0.356205555555555,\"q_requested\":1,\"raised\":true,\"shots_requested\":40,\"ticks\":360,\"units\":2000}",
+        "ENGINE6_ACTIVE_STRESS failed=false"
+      ]
+    },
+    {
+      "suite": "engine6_village_depth_state_test",
+      "passed": true,
+      "markers": [
+        "VILLAGE_DEPTH_STATE checks=5937 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_village_recruitment_default",
+      "passed": true,
+      "markers": [
+        "ENGINE6_VILLAGE_RECRUITMENT checks=81 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_village_render_partition_test",
+      "passed": true,
+      "markers": [
+        "VILLAGE_RENDER_PARTITION checks=783 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_deployment_density_test",
+      "passed": true,
+      "markers": [
+        "DEPLOYMENT_DENSITY checks=1126 failures=0"
+      ]
+    }
+  ],
+  "initial_recruitment_wrong_args": "failed with dev-maps and engine5-playtest; default invocation 81/81",
+  "limitations": [
+    "Exploratory 5/7 bot bypassed early E restriction; not legal full playthrough.",
+    "Strict bot uses gameplay methods and scripted exit relocation, not human input.",
+    "Both native and script sweep stop entrance with one enemy.",
+    "Boss practice defeats, no natural victory.",
+    "Short 1080p cap120 memory counters are not long-run or OS working-set proof.",
+    "Audio functionality not subjective quality; no physical focus/IME or uncapped FPS certification."
+  ]
+}

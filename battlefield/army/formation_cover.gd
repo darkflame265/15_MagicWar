@@ -112,6 +112,7 @@ var use_native_screened := false
 var use_empty_navigation := false
 var use_group_open_navigation := false
 var campaign_fast_geometry := false
+var use_native_footprint_sweep := true
 var _navigation_scope := false
 var _navigation_wall_count := -1
 var _navigation_walls: Array[BarrierSystem.Wall] = []
@@ -572,19 +573,23 @@ func clear_travel(from: Vector2, to: Vector2, clearance: float, graph: RouteGrap
 	if use_shared_navigation and _footprint_order.size() >= FOOTPRINT_GRID_MIN_SIZE \
 			and sweep.size.x <= BattleBoundsGrid.CELL_SIZE and sweep.size.y <= BattleBoundsGrid.CELL_SIZE:
 		keys = _footprint_sweeps.overlapping(sweep.position, sweep.end)
-	for i in keys:
-		if not sweep.intersects(_solid_bounds[i]):
-			continue
-		var polygon := solid_footprints[i]
-		if (_solid_bounds[i].has_point(from) and Geometry2D.is_point_in_polygon(from, polygon)) or (_solid_bounds[i].has_point(to) and Geometry2D.is_point_in_polygon(to, polygon)):
+	if campaign_fast_geometry and use_native_footprint_sweep and _closed_footprints.size() == solid_footprints.size():
+		if not BulletSimulation.clear_footprint_sweep(from,to,clearance,sweep,keys,_solid_bounds,solid_footprints,_closed_footprints):
 			return false
-		if campaign_fast_geometry and _closed_footprints.size() == solid_footprints.size():
-			if BulletSimulation.polyline_contact(from,to,_closed_footprints[i],clearance) < INF:
+	else:
+		for i in keys:
+			if not sweep.intersects(_solid_bounds[i]):
+				continue
+			var polygon := solid_footprints[i]
+			if (_solid_bounds[i].has_point(from) and Geometry2D.is_point_in_polygon(from, polygon)) or (_solid_bounds[i].has_point(to) and Geometry2D.is_point_in_polygon(to, polygon)):
 				return false
-		else:
-			for edge in polygon.size():
-				if BulletSimulation.screen_contact(from, to, polygon[edge], polygon[(edge + 1) % polygon.size()], clearance) < INF:
+			if campaign_fast_geometry and _closed_footprints.size() == solid_footprints.size():
+				if BulletSimulation.polyline_contact(from,to,_closed_footprints[i],clearance) < INF:
 					return false
+			else:
+				for edge in polygon.size():
+					if BulletSimulation.screen_contact(from, to, polygon[edge], polygon[(edge + 1) % polygon.size()], clearance) < INF:
+						return false
 	if graph != null and graph.has_terrain_snapshot:
 		var edges := graph.terrain_edges
 		for index in range(0, edges.size(), 2):
