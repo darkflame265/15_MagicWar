@@ -85,6 +85,7 @@ func visit(spec: Array) -> void:
 	a.combat_fx._rng.seed=SEED
 	a.battle.cover.use_extended_sweep_grid=not "--legacy-sweep-grid" in OS.get_cmdline_user_args()
 	a.battle.cover.reuse_navigation_wall_list=not "--legacy-navigation-scope" in OS.get_cmdline_user_args()
+	a.battle.cover.use_prepared_footprint_edges=not "--legacy-footprint-edges" in OS.get_cmdline_user_args()
 	a.bullets._simulation.set_wall_filtering(not "--legacy-wall-scan" in OS.get_cmdline_user_args())
 	a.bullets._simulation.set_touched_grid(not "--legacy-grid-clear" in OS.get_cmdline_user_args())
 	a.bullets._simulation.set_sparse_grid(not "--legacy-grid-traversal" in OS.get_cmdline_user_args())

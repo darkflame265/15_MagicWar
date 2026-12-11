@@ -4,8 +4,10 @@ import json
 from run_engine6_operations import ROOT, run_fixture
 from run_engine6_native_operations import BASELINE as NATIVE_BASELINE, SCENARIOS, compare as compare_native, validate as validate_native
 
-BASELINE=ROOT/"report/engine6_evidence/engine6_route_detail_baseline.json"
-METRICS={"detail."+k for k in ("grid_queries extended_queries grid_cells grid_entries native_sweeps footprint_bounds_tests footprint_bounds_passes polygon_tests segment_tests graph_requests graph_wall_visits graph_invalidations graph_hits graph_builds scope_wall_visits scope_snapshot_checks scope_snapshot_items scope_rebuilds point_bounds_tests point_pushes standalone_segment_tests".split())}
+PREVIOUS_BASELINE=ROOT/"report/engine6_evidence/engine6_route_detail_baseline.json"
+BASELINE=ROOT/"report/engine6_evidence/engine6_prepared_edges_baseline.json"
+PREPARED_METRICS={"detail."+k for k in "prepared_edge_uses edge_length_calculations exact_sweep_repeats exact_sweep_unique exact_sweep_resets".split()}
+METRICS={"detail."+k for k in ("grid_queries extended_queries grid_cells grid_entries native_sweeps footprint_bounds_tests footprint_bounds_passes polygon_tests segment_tests graph_requests graph_wall_visits graph_invalidations graph_hits graph_builds scope_wall_visits scope_snapshot_checks scope_snapshot_items scope_rebuilds point_bounds_tests point_pushes standalone_segment_tests".split())}|PREPARED_METRICS
 CHANGEABLE={"detail."+k for k in ("grid_queries extended_queries grid_cells grid_entries footprint_bounds_tests scope_wall_visits scope_snapshot_checks scope_snapshot_items scope_rebuilds".split())}
 
 
@@ -27,6 +29,10 @@ def validate(data):
             raise ValueError("sweep accounting")
         if c["detail.point_pushes"]>c["detail.point_bounds_tests"]:
             raise ValueError("point accounting")
+        if c["detail.prepared_edge_uses"]+c["detail.edge_length_calculations"]!=c["detail.segment_tests"]:
+            raise ValueError("edge preparation accounting")
+        if c["detail.exact_sweep_repeats"]+c["detail.exact_sweep_unique"]!=c["detail.native_sweeps"]:
+            raise ValueError("sweep repetition accounting")
         rows[label]=row
     if set(rows)!=set(SCENARIOS):raise ValueError("missing route rows")
     if rows["village"]["counts"]["detail.native_sweeps"]<=0:raise ValueError("missing village coverage")
@@ -66,6 +72,37 @@ def compare_policy(before,after):
             issues.append("missing village improvement")
         changes.append({"label":label,"before":c,"after":d})
     return issues,changes
+
+
+def compare_prepared(before,after):
+    """Allow only the edge length calculation / prepared use substitution."""
+    a,b=validate(before),validate(after)
+    issues=compare_native(before,after)
+    changes=[]
+    for label in SCENARIOS:
+        x,y=a[label],b[label]
+        c,d=x["counts"],y["counts"]
+        if x["footprints"]!=y["footprints"] or any(c[k]!=d[k] for k in METRICS-{"detail.prepared_edge_uses","detail.edge_length_calculations"}):
+            issues.append(f"{label}: unrelated route detail changed")
+        if c["detail.prepared_edge_uses"] or d["detail.edge_length_calculations"] or d["detail.prepared_edge_uses"]!=c["detail.edge_length_calculations"]:
+            issues.append(f"{label}: incomplete prepared edge coverage")
+        changes.append({"label":label,"legacy_length_calculations":c["detail.edge_length_calculations"],"prepared_edge_uses":d["detail.prepared_edge_uses"],"exact_sweep_repeats":d["detail.exact_sweep_repeats"],"native_sweeps":d["detail.native_sweeps"]})
+    return issues,changes
+
+
+def compare_previous(reference,candidate):
+    """Preserve the prior schema and compare its fields without inventing counters."""
+    validate(candidate)
+    issues=compare_native(reference,candidate)
+    old={r["label"]:r for r in reference["route_detail_rows"]}
+    new=validate(candidate)
+    if set(old)!=set(SCENARIOS):raise ValueError("missing historical scenarios")
+    for label in SCENARIOS:
+        c,d=old[label]["counts"],new[label]["counts"]
+        if set(c)!=METRICS-PREPARED_METRICS:raise ValueError("invalid historical counter schema")
+        if old[label]["footprints"]!=new[label]["footprints"] or any(c[k]!=d[k] for k in c):
+            issues.append(f"{label}: historical route counters changed")
+    return issues
 
 
 def main():

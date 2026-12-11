@@ -1,7 +1,7 @@
 import copy
 import json
 import unittest
-from run_engine6_route_details import BASELINE, compare, validate
+from run_engine6_route_details import BASELINE, PREVIOUS_BASELINE, compare, compare_prepared, compare_previous, validate
 
 
 class RouteDetailGate(unittest.TestCase):
@@ -33,6 +33,28 @@ class RouteDetailGate(unittest.TestCase):
     def test_invalid_counter(self):
         b=copy.deepcopy(self.base)
         b["route_detail_rows"][2]["counts"]["detail.grid_cells"]=-1
+        with self.assertRaises(ValueError):validate(b)
+
+    def test_previous_baseline(self):
+        old=json.loads(PREVIOUS_BASELINE.read_text(encoding="utf-8"))
+        self.assertFalse(compare_previous(old,self.base))
+    def test_prepared_migration(self):
+        old=copy.deepcopy(self.base)
+        for row in old["route_detail_rows"]:
+            c=row["counts"]
+            c["detail.edge_length_calculations"]=c["detail.prepared_edge_uses"]
+            c["detail.prepared_edge_uses"]=0
+        self.assertFalse(compare_prepared(old,self.base)[0])
+        b=copy.deepcopy(self.base)
+        b["route_detail_rows"][2]["counts"]["detail.grid_cells"]+=1
+        self.assertTrue(compare_prepared(old,b)[0])
+    def test_edge_accounting(self):
+        b=copy.deepcopy(self.base)
+        b["route_detail_rows"][2]["counts"]["detail.prepared_edge_uses"]-=1
+        with self.assertRaises(ValueError):validate(b)
+    def test_repeat_accounting(self):
+        b=copy.deepcopy(self.base)
+        b["route_detail_rows"][2]["counts"]["detail.exact_sweep_repeats"]+=1
         with self.assertRaises(ValueError):validate(b)
 
 if __name__=="__main__":unittest.main()

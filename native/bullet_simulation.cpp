@@ -290,6 +290,9 @@ protected:
 		ClassDB::bind_method(D_METHOD("operation_statistics"), &BulletSimulation::operation_statistics);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impacts", "canvas", "item", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::submit);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidate_batch", "points", "bounds", "depths", "visible"), &BulletSimulation::scenery_candidate_batch);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("prepare_footprint_edges","closed"), &BulletSimulation::prepare_footprint_edges);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("clear_prepared_footprint_sweep","from","to","radius","sweep","keys","bounds","polygons","closed","prepared"), &BulletSimulation::clear_prepared_footprint_sweep);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("profile_prepared_footprint_sweep","from","to","radius","sweep","keys","bounds","polygons","closed","prepared"), &BulletSimulation::profile_prepared_footprint_sweep);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("profile_footprint_sweep", "from", "to", "radius", "sweep", "keys", "bounds", "polygons", "closed"), &BulletSimulation::profile_footprint_sweep);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("clear_footprint_sweep", "from", "to", "radius", "sweep", "keys", "bounds", "polygons", "closed"), &BulletSimulation::clear_footprint_sweep);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("screen_contact", "from", "to", "a", "b", "radius"), &BulletSimulation::screen_contact);
@@ -418,9 +421,9 @@ public:
 		return result;
 	}
 
-	template<bool Count>
+	template<bool Count,bool Prepared=false>
 	static bool footprint_sweep_impl(Vector2 from, Vector2 to, float radius, Rect2 sweep,
-			const PackedInt32Array &keys, const Array &bounds, const Array &polygons, const Array &closed, int64_t *counts) {
+			const PackedInt32Array &keys, const Array &bounds, const Array &polygons, const Array &closed, int64_t *counts, const Array *prepared=nullptr) {
 		for (int k = 0; k < keys.size(); ++k) {
 			if constexpr(Count)++counts[0];
 			const int i = keys[k];
@@ -438,9 +441,24 @@ public:
 				if(Geometry2D::get_singleton()->is_point_in_polygon(to,polygon))return false;
 			}
 			const PackedVector2Array points = closed[i];
+			PackedVector4Array edges;
+			if constexpr(Prepared){
+				if(i>=prepared->size())return false;
+				edges=(*prepared)[i];
+				if(edges.size()!=points.size()-1)return false;
+			}
 			for (int j = 1; j < points.size(); ++j){
 				if constexpr(Count)++counts[3];
-				if (screen_contact(from, to, points[j-1], points[j], radius) < infinity) return false;
+				if constexpr(Prepared){
+					const Vector4 edge=edges[j-1];
+					const float length=edge.z;
+					const Vector2 axis(edge.x,edge.y);
+					if constexpr(Count)++counts[4];
+					const float contact=length<=0.0001f
+						? circle_contact(from,to-from,points[j-1],radius)
+						: wall_contact(from,to-from,{points[j-1],points[j],axis,axis.orthogonal(),length},radius);
+					if(contact<infinity)return false;
+				}else if(screen_contact(from,to,points[j-1],points[j],radius)<infinity)return false;
 			}
 		}
 		return true;
@@ -453,6 +471,32 @@ public:
 			const PackedInt32Array &keys, const Array &bounds, const Array &polygons, const Array &closed) {
 		int64_t counts[4]{};
 		const bool clear=footprint_sweep_impl<true>(from,to,radius,sweep,keys,bounds,polygons,closed,counts);
+		PackedInt64Array result;
+		result.append(clear?1:0);
+		for(auto count:counts)result.append(count);
+		return result;
+	}
+	// Closed footprint data are immutable after registration by FormationCover.
+	// Store the exact float length and axis from screen_contact; degenerate
+	// edges still use the original circle kernel. No approximate filtering.
+	static PackedVector4Array prepare_footprint_edges(const PackedVector2Array &closed){
+		PackedVector4Array result;
+		for(int j=1;j<closed.size();++j){
+			const Vector2 a=closed[j-1],b=closed[j];
+			const float length=a.distance_to(b);
+			const Vector2 axis=length<=0.0001f?Vector2():(b-a)/length;
+			result.append(Vector4(axis.x,axis.y,length,0));
+		}
+		return result;
+	}
+	static bool clear_prepared_footprint_sweep(Vector2 from,Vector2 to,float radius,Rect2 sweep,
+			const PackedInt32Array &keys,const Array &bounds,const Array &polygons,const Array &closed,const Array &prepared){
+		return footprint_sweep_impl<false,true>(from,to,radius,sweep,keys,bounds,polygons,closed,nullptr,&prepared);
+	}
+	static PackedInt64Array profile_prepared_footprint_sweep(Vector2 from,Vector2 to,float radius,Rect2 sweep,
+			const PackedInt32Array &keys,const Array &bounds,const Array &polygons,const Array &closed,const Array &prepared){
+		int64_t counts[5]{};
+		const bool clear=footprint_sweep_impl<true,true>(from,to,radius,sweep,keys,bounds,polygons,closed,counts,&prepared);
 		PackedInt64Array result;
 		result.append(clear?1:0);
 		for(auto count:counts)result.append(count);

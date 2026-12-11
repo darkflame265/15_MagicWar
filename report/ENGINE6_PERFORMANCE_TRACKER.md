@@ -271,3 +271,7 @@ See ENGINE6_SPARSE_GRID_OPTIMIZATION.md. Default enabled; boss1/2 cell visits 72
 
 ## Route detail checkpoint
 See ENGINE6_ROUTE_DETAIL_OPTIMIZATION.md. Village bounds visits 69051 -> 19354, grid bookkeeping separately recorded; scope rebuilds 240 -> 0 with exact array membership comparison. Default conservative extended sweep and scope reuse; deterministic budget remains off. 1244 checks, exact detail/map/native gate. Next remaining narrowphase/static link work and budget fairness. No FPS measured.
+
+
+## Prepared footprint edges checkpoint
+See ENGINE6_PREPARED_EDGES_OPTIMIZATION.md. Default on; 36384 runtime edge length calculations replaced with cached geometry in 240-tick fixtures. Exact repeat rate <=4.38%, no additional result cache. 4531 new checks, old counters/state exact, canonical detail gate passes. Next deterministic NPC scheduling fairness and active movement coverage. No FPS measured.
