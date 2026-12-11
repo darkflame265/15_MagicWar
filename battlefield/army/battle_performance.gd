@@ -280,4 +280,14 @@ func report() -> bool:
 	else:
 		push_error("Performance report open failed: "+path)
 	enabled = false
+	# Keep failed reports in memory so they can be retried. Once the complete
+	# trace is atomically published, release its per-frame dictionaries and
+	# timing arrays instead of retaining them during resumed gameplay.
+	if saved:
+		frame_rows.clear()
+		samples.clear()
+		ai_tick_samples.clear()
+		ai_tick_totals.clear()
+		phase_totals.clear()
+		last_frame_phases.clear()
 	return saved
