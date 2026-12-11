@@ -79,6 +79,16 @@ var _occlusion_descriptors: Array=[]
 var _candidate_bounds: Array[Rect2]=[]
 var _outline_bounds: Array[Rect2]=[]
 var _outline_polygons: Array[PackedVector2Array]=[]
+var reuse_candidate_batch:=true
+var reuse_empty_candidates:=true
+var _cached_candidates: Array[PackedVector2Array]=[]
+var _cached_targets:=PackedFloat64Array()
+var _cached_target_valid:=PackedByteArray()
+var reuse_outline_packet:=true
+var _prop_depths:=PackedFloat64Array()
+var _batch_visible:=PackedByteArray()
+var _outline_points: Array[Vector2]=[]
+var _outline_modes:=PackedInt32Array()
 var actors: Dictionary={}
 var entries: Dictionary={}
 var keys: Dictionary={}
@@ -121,6 +131,13 @@ func clear_stage() -> void:
 	_candidate_bounds.clear()
 	_outline_bounds.clear()
 	_outline_polygons.clear()
+	_prop_depths.clear()
+	_cached_candidates.clear()
+	_cached_targets.clear()
+	_cached_target_valid.clear()
+	_batch_visible.clear()
+	_outline_points.clear()
+	_outline_modes.clear()
 	actors.clear()
 	entries.clear()
 	keys.clear()
@@ -167,6 +184,13 @@ func setup(owner: VillageA) -> void:
 		static_props.append(village.prop_is_static(item))
 		_occlusion_descriptors.append(village.static_occlusion_descriptor(item))
 		_candidate_bounds.append(bounds[i].grow(24.0))
+		_prop_depths.append(depth)
+		_cached_candidates.append(PackedVector2Array())
+		_cached_targets.append(1.0)
+		_cached_target_valid.append(0)
+		_batch_visible.append(1)
+		_outline_points.append(Vector2.INF)
+		_outline_modes.append(-1)
 		var geometry:=village.render_footprint(item)
 		_outline_bounds.append((geometry[1] as Rect2).grow(91.0))
 		_outline_polygons.append(geometry[0])
@@ -253,7 +277,13 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 	_prepare_player()
 	arena._combat_profile.record("village_depth_actor_prepare",started)
 	started=arena._combat_profile.stamp()
-	var scenery_points: Variant=OCCLUSION.frame_points(occluders,arena._perf_shared_scenery_queries)
+	# For ordinary village rosters, one exact native scan per owner.
+	# Keep the existing spatial grid path for dense scenes.
+	var batch: Array=[]
+	if reuse_candidate_batch and arena._perf_shared_scenery_queries and occluders.size()<96:
+		batch=BulletSimulation.scenery_candidate_batch(occluders,_candidate_bounds,_prop_depths,_batch_visible)
+	var scenery_points: Variant=OCCLUSION.frame_points(occluders,arena._perf_shared_scenery_queries) if batch.is_empty() else null
+	var debug: bool=arena.show_battle_debug
 	for i in props.size():
 		var item: Array=village.scenery[i]
 		var prop:=props[i]
@@ -266,11 +296,15 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 			prop.hide()
 			outline.hide()
 			village.prop_alpha.erase(item[0])
+			_outline_points[i]=Vector2.INF
+			_outline_modes[i]=-1
 			continue
 		# Same conservative head/body broad phase as SceneryOcclusion.
 		var candidate_bounds:=_candidate_bounds[i] if reuse_prop_descriptors else bounds[i].grow(24.0)
 		var candidates: Variant=scenery_points
-		if not (scenery_points is OCCLUSION.FramePoints):
+		if not batch.is_empty():
+			candidates=batch[i]
+		elif not (scenery_points is OCCLUSION.FramePoints):
 			var local:=PackedVector2Array()
 			for point in occluders:
 				if point.y<item[0].y and candidate_bounds.has_point(point):
@@ -278,8 +312,22 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 			candidates=local
 		var descriptor: Variant=_occlusion_descriptors[i] if reuse_prop_descriptors else null
 		var value: float
-		if descriptor!=null:
-			var target:=minf(OCCLUSION.descriptor_target_alpha(descriptor,candidates),village.prop_contact_alpha(item,player))
+		var direct: bool=reuse_empty_candidates and candidates is PackedVector2Array
+		if descriptor!=null or (direct and candidates.is_empty()):
+			var occlusion_target:=OCCLUSION.NORMAL_ALPHA
+			if not direct:
+				occlusion_target=OCCLUSION.descriptor_target_alpha(descriptor,candidates)
+			elif not candidates.is_empty():
+				# Static image source: identical ordered candidate points give
+				# identical alpha tests. Dynamic image frames never reuse them.
+				if _cached_target_valid[i]!=0 and _cached_candidates[i]==candidates:
+					occlusion_target=_cached_targets[i]
+				else:
+					occlusion_target=OCCLUSION.descriptor_target_alpha(descriptor,candidates)
+					_cached_candidates[i]=candidates
+					_cached_targets[i]=occlusion_target
+					_cached_target_valid[i]=1
+			var target:=minf(occlusion_target,village.prop_contact_alpha(item,player))
 			var key: Vector2=item[0]
 			value=OCCLUSION.fade(float(village.prop_alpha.get(key,OCCLUSION.NORMAL_ALPHA)),target,delta)
 			village.prop_alpha[key]=value
@@ -298,15 +346,19 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 			if not dynamic_prop_keys.has(i) or dynamic_prop_keys[i]!=key:
 				prop.queue_redraw()
 				dynamic_prop_keys[i]=key
-		var force: bool=candidate_bounds.has_point(player) and (OCCLUSION.descriptor_occludes(descriptor,player) if descriptor!=null else village.prop_occludes(item,player))
+		# Static source and exact player position imply identical forced outline.
+		var force: bool=force_outline[i] if reuse_outline_packet and descriptor!=null and _outline_points[i]==player else candidate_bounds.has_point(player) and (OCCLUSION.descriptor_occludes(descriptor,player) if descriptor!=null else village.prop_occludes(item,player))
 		force_outline[i]=force
 		var outline_bounds: Rect2=_outline_bounds[i] if reuse_prop_descriptors else (village.render_footprint(item)[1] as Rect2).grow(91.0)
-		var show_outline: bool=arena.show_battle_debug or force or outline_bounds.has_point(player)
+		var show_outline: bool=debug or force or outline_bounds.has_point(player)
 		if outline.visible!=show_outline:
 			_runs_dirty=true
 			outline.visible=show_outline
-		if show_outline:
+		var mode:=int(debug)*2+int(force)
+		if show_outline and (not reuse_outline_packet or _outline_points[i]!=player or _outline_modes[i]!=mode):
 			outline.queue_redraw()
+		_outline_points[i]=player
+		_outline_modes[i]=mode
 	_sync_static_runs()
 	arena._combat_profile.record("village_depth_prop_prepare",started)
 

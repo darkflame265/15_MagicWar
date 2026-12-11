@@ -62,6 +62,18 @@ func verify_descriptors(v: VillageA) -> void:
 				check(v.OCCLUSION.descriptor_occludes(d,point)==v.prop_occludes(item,point),"exact descriptor samples")
 		all_points.append_array(points)
 		check(v.OCCLUSION.descriptor_target_alpha(d,points)==v.desired_prop_alpha(item,points),"exact direct descriptor target")
+	var boxes: Array[Rect2]=[]
+	var depth_values:=PackedFloat64Array()
+	var enabled:=PackedByteArray()
+	for i in v.scenery.size():
+		boxes.append(VillageA.prop_rect(v.scenery[i]).grow(24.0))
+		depth_values.append(v.scenery[i][0].y)
+		enabled.append(i%2)
+	var batch:=BulletSimulation.scenery_candidate_batch(all_points,boxes,depth_values,enabled)
+	check(batch.size()==boxes.size(),"batch shape")
+	for i in boxes.size():
+		var expected:=BulletSimulation.scenery_candidates(all_points,boxes[i],depth_values[i]) if enabled[i]!=0 else PackedVector2Array()
+		check(batch[i]==expected,"exact native batch slot")
 	var indexed: Variant=v.OCCLUSION.frame_points(all_points)
 	for i in v.scenery.size():
 		var d: Variant=a._village_depth._occlusion_descriptors[i]
@@ -139,6 +151,7 @@ func run() -> void:
 				points.append(p.body.previous.lerp(p.body.position,.5))
 			var view:=field.grow(200) if step%2==0 else Rect2(player-Vector2(300,250),Vector2(600,500))
 			verify_depth(v,.5,player,view,points)
+			if step%5==0:verify_depth(v,.5,player,view,points)
 		a._stop_engine6()
 		a._process(0.0)
 		check(a._village_depth.village==null and not a._village_depth.visible and a._village_depth.get_child_count()==0,"release on native handoff")

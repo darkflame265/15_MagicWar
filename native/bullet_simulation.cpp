@@ -214,6 +214,7 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_contacts", "rays", "times", "points", "deploy", "expires", "now", "velocity", "radius"), &BulletSimulation::ward_contacts);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("polyline_contact", "from", "to", "points", "radius"), &BulletSimulation::polyline_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidates", "points", "bounds", "depth"), &BulletSimulation::scenery_candidates);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidate_batch", "points", "bounds", "depths", "visible"), &BulletSimulation::scenery_candidate_batch);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("clear_footprint_sweep", "from", "to", "radius", "sweep", "keys", "bounds", "polygons", "closed"), &BulletSimulation::clear_footprint_sweep);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("screen_contact", "from", "to", "a", "b", "radius"), &BulletSimulation::screen_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("body_contact", "from", "to", "center", "radius"), &BulletSimulation::body_contact);
@@ -321,6 +322,22 @@ public:
 		for (int64_t i = 0; i < points.size(); ++i) {
 			const Vector2 point = points[i];
 			if (point.y < depth && bounds.has_point(point)) result.append(point);
+		}
+		return result;
+	}
+
+	// One native broad-phase call for a retained scenery owner. Preserve
+	// exact input order, strict depth and Rect2 endpoint semantics.
+	static Array scenery_candidate_batch(const PackedVector2Array &points,
+			const Array &bounds, const PackedFloat64Array &depths, const PackedByteArray &visible) {
+		Array result;
+		const int64_t count = bounds.size();
+		if (depths.size() != count || visible.size() != count) return result;
+		result.resize(count);
+		for (int64_t i=0; i<count; ++i) {
+			PackedVector2Array local;
+			if (visible[i]) local = scenery_candidates(points, Rect2(bounds[i]), depths[i]);
+			result[i] = local;
 		}
 		return result;
 	}

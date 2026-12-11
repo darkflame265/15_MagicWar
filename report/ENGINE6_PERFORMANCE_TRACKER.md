@@ -160,3 +160,8 @@ See ENGINE6_PROP_RENDER_OPTIMIZATION.md and engine6_evidence/engine6_prop_render
 ## Village player and ground packet checkpoint
 
 See ENGINE6_VILLAGE_PACKET_OPTIMIZATION.md and engine6_evidence/engine6_village_packets.json. Frozen Village615.49->694.93, active controls554.51->combined570.76 FPS, best598.26. Player draw .0982->.0127ms/display frame; entrance738.44->824.95. Exact phase ground prototype pixel identical but settle slower; default disabled. 8077 depth, 62+108 rendered, 77 phase, 81 recruitment, 503 campaign, 104 visual and life/workstation suites pass. No AI change, no new export. Active600 remains unmet.
+
+
+## Village candidate batch and target checkpoint
+
+See ENGINE6_CANDIDATE_BATCH_OPTIMIZATION.md and engine6_evidence/engine6_candidate_batch.json. Native broad-phase batch, exact target reuse and outline packet caching: final controls603.41->618.22 FPS, prop prep .162825->.128369 ms (-21.2%), entrance819.63->826.27. Default 12s Village samples600.81/604.65 (mean602.73), all seven maps/8 phase scenarios passed, 15614 assertions. Windows build engine6_batch_20261211; DLL hash and isolated startup smoke verified. No human play/visual/audio acceptance or full boss victory. Further AI, signature and prep/settle work deferred; preserve default quality.
