@@ -243,3 +243,7 @@ See ENGINE6_OPERATION_PROFILER.md. User chose counts over game detection or rout
 
 ## Deterministic route work checkpoint
 See ENGINE6_ROUTE_OPERATION_BUDGET.md. Shared optional escape/movement allowances, exact resumed paths and counters; 1054/1054 route/standalone checks, native civilian 22/22 twice across processes, existing operation baseline unchanged, default route 96/96 and village AI 18 passes. Candidate flags off in production; no FPS claim or full determinism proof. Next headless command counts and whole-map operation baseline.
+
+
+## Headless command profiler checkpoint
+See ENGINE6_RENDER_COMMAND_PROFILER.md. Script reference impact command sink and shared packet redraw request counters, 13 rows, 3329 checks per run, exact baseline/repeat gate. Dense transforms 72 -> 24 but unchanged primitives; shared transform stays disabled, native enabled and not instrumented. No GPU draws/FPS measured. Next whole-map deterministic operation baselines and deeper native/script counters.

@@ -1,0 +1,259 @@
+{
+  "checks": 3329,
+  "failures": 0,
+  "max_world_error": 0.000272957520792261,
+  "rows": [
+    {
+      "counts": {
+        "render.aa_arcs": 12,
+        "render.aa_polylines": 60,
+        "render.arc_samples": 96,
+        "render.arcs": 12,
+        "render.polygon_points": 360,
+        "render.polygons": 60,
+        "render.polyline_points": 420,
+        "render.polyline_segments": 360,
+        "render.polylines": 60,
+        "render.transform_resets": 12,
+        "render.transforms": 72
+      },
+      "input_sha256": "61f621fcfcfe69b059fd2a54879ad9d6ad3eedbd24a968ed2ab946b8f279458e",
+      "output_sha256": "6ca54e5cf3c200e7a1a08c59f481948b6f744c894c0eea245f17b1cac6745291",
+      "primitive_sha256": "2b7558621a4df04df9015c2270cac2be28b34e4c0b37b888ee9e686aa973bfdf",
+      "scenario": "dense_enhanced",
+      "variant": "separate"
+    },
+    {
+      "counts": {
+        "render.aa_arcs": 12,
+        "render.aa_polylines": 60,
+        "render.arc_samples": 96,
+        "render.arcs": 12,
+        "render.polygon_points": 360,
+        "render.polygons": 60,
+        "render.polyline_points": 420,
+        "render.polyline_segments": 360,
+        "render.polylines": 60,
+        "render.transform_resets": 12,
+        "render.transforms": 24
+      },
+      "input_sha256": "61f621fcfcfe69b059fd2a54879ad9d6ad3eedbd24a968ed2ab946b8f279458e",
+      "output_sha256": "f9a610481b25891757365301d140fb2a32acac315b4aa453f3db2196d1185140",
+      "primitive_sha256": "0f6f51a50afb55d68f9a7586e438c00b95f7a85b382c4326dfb1ca60084316d6",
+      "scenario": "dense_enhanced",
+      "variant": "shared"
+    },
+    {
+      "counts": {
+        "render.aa_arcs": 0,
+        "render.aa_polylines": 60,
+        "render.arc_samples": 0,
+        "render.arcs": 0,
+        "render.polygon_points": 360,
+        "render.polygons": 60,
+        "render.polyline_points": 420,
+        "render.polyline_segments": 360,
+        "render.polylines": 60,
+        "render.transform_resets": 12,
+        "render.transforms": 72
+      },
+      "input_sha256": "195f88b0f5641e03603dc357ce8d1e8126e418a668b03b6960fa64e59f40127d",
+      "output_sha256": "058475cb9c34d6129e1d4eb90ee0cdb7c6e52a55c4b81a3a5cfb19b963266773",
+      "primitive_sha256": "77164ee29eb7f95ba7a4dfb0082f1171c85353d3a546ac921ec9b560156133f8",
+      "scenario": "dense_normal",
+      "variant": "separate"
+    },
+    {
+      "counts": {
+        "render.aa_arcs": 0,
+        "render.aa_polylines": 60,
+        "render.arc_samples": 0,
+        "render.arcs": 0,
+        "render.polygon_points": 360,
+        "render.polygons": 60,
+        "render.polyline_points": 420,
+        "render.polyline_segments": 360,
+        "render.polylines": 60,
+        "render.transform_resets": 12,
+        "render.transforms": 24
+      },
+      "input_sha256": "195f88b0f5641e03603dc357ce8d1e8126e418a668b03b6960fa64e59f40127d",
+      "output_sha256": "b264affdb4200cec3ebc3091cb3009e63cf6fc5488a2e11c9bc5546382bf1783",
+      "primitive_sha256": "7bbebcb2d639f325cbfbfb15fb07551ccc5c3c3462efab0e4692373731136f5e",
+      "scenario": "dense_normal",
+      "variant": "shared"
+    },
+    {
+      "counts": {
+        "render.aa_arcs": 11,
+        "render.aa_polylines": 35,
+        "render.arc_samples": 88,
+        "render.arcs": 11,
+        "render.polygon_points": 210,
+        "render.polygons": 35,
+        "render.polyline_points": 245,
+        "render.polyline_segments": 210,
+        "render.polylines": 35,
+        "render.transform_resets": 11,
+        "render.transforms": 46
+      },
+      "input_sha256": "c8c218159ffaf252a6acc7b13cdd041208e7bbfc59210770e9e53f88af733e12",
+      "output_sha256": "3c9a233101d2e93db5a90e722f41a1107bc91b38bb6c32d4a863d8d7afdd13b0",
+      "primitive_sha256": "529bf24d3f1e0fe61857d0f6db09ebdcce1fc1ba9621d8a80721c4408703a5ec",
+      "scenario": "mixed_age",
+      "variant": "separate"
+    },
+    {
+      "counts": {
+        "render.aa_arcs": 11,
+        "render.aa_polylines": 35,
+        "render.arc_samples": 88,
+        "render.arcs": 11,
+        "render.polygon_points": 210,
+        "render.polygons": 35,
+        "render.polyline_points": 245,
+        "render.polyline_segments": 210,
+        "render.polylines": 35,
+        "render.transform_resets": 11,
+        "render.transforms": 22
+      },
+      "input_sha256": "c8c218159ffaf252a6acc7b13cdd041208e7bbfc59210770e9e53f88af733e12",
+      "output_sha256": "566d32d2ad8c89ba3a39dc3705a249ba574f4002de11f4345f7fb76fb1dfc6b1",
+      "primitive_sha256": "8b0343d3cbc1fdc0e8d1b1983741e64780e5e7b352b69cbaa5d3803ecb25ba1c",
+      "scenario": "mixed_age",
+      "variant": "shared"
+    },
+    {
+      "counts": {
+        "render.aa_arcs": 0,
+        "render.aa_polylines": 3,
+        "render.arc_samples": 0,
+        "render.arcs": 0,
+        "render.polygon_points": 18,
+        "render.polygons": 3,
+        "render.polyline_points": 21,
+        "render.polyline_segments": 18,
+        "render.polylines": 3,
+        "render.transform_resets": 3,
+        "render.transforms": 6
+      },
+      "input_sha256": "51c5fee6e9bb3a781e3cf7aad0efc3b25f7b0a6ed4bf010c60fbbf75d829d890",
+      "output_sha256": "5c9cf5ca96c7204658eff0eb8db01ae6d796da15c12bdb00b7c2cfad7eeed5bf",
+      "primitive_sha256": "327a8c03a57675b85ce89b293a38cd96d8090abd2d668de43d6d1a472cfc4770",
+      "scenario": "early",
+      "variant": "separate"
+    },
+    {
+      "counts": {
+        "render.aa_arcs": 0,
+        "render.aa_polylines": 3,
+        "render.arc_samples": 0,
+        "render.arcs": 0,
+        "render.polygon_points": 18,
+        "render.polygons": 3,
+        "render.polyline_points": 21,
+        "render.polyline_segments": 18,
+        "render.polylines": 3,
+        "render.transform_resets": 3,
+        "render.transforms": 6
+      },
+      "input_sha256": "51c5fee6e9bb3a781e3cf7aad0efc3b25f7b0a6ed4bf010c60fbbf75d829d890",
+      "output_sha256": "5c9cf5ca96c7204658eff0eb8db01ae6d796da15c12bdb00b7c2cfad7eeed5bf",
+      "primitive_sha256": "327a8c03a57675b85ce89b293a38cd96d8090abd2d668de43d6d1a472cfc4770",
+      "scenario": "early",
+      "variant": "shared"
+    },
+    {
+      "counts": {
+        "render.aa_arcs": 0,
+        "render.aa_polylines": 0,
+        "render.arc_samples": 0,
+        "render.arcs": 0,
+        "render.polygon_points": 0,
+        "render.polygons": 0,
+        "render.polyline_points": 0,
+        "render.polyline_segments": 0,
+        "render.polylines": 0,
+        "render.transform_resets": 0,
+        "render.transforms": 0
+      },
+      "input_sha256": "0bf831245d5d169d3cf813e60477a0baed15d89efd96f46da043e4d4a5631de4",
+      "output_sha256": "3c88bf13b58cba9ca7fe10c55db47931f52b52975cf1e9eaa0c9b0ec29c7c6be",
+      "primitive_sha256": "3c88bf13b58cba9ca7fe10c55db47931f52b52975cf1e9eaa0c9b0ec29c7c6be",
+      "scenario": "expired",
+      "variant": "separate"
+    },
+    {
+      "counts": {
+        "render.aa_arcs": 0,
+        "render.aa_polylines": 0,
+        "render.arc_samples": 0,
+        "render.arcs": 0,
+        "render.polygon_points": 0,
+        "render.polygons": 0,
+        "render.polyline_points": 0,
+        "render.polyline_segments": 0,
+        "render.polylines": 0,
+        "render.transform_resets": 0,
+        "render.transforms": 0
+      },
+      "input_sha256": "0bf831245d5d169d3cf813e60477a0baed15d89efd96f46da043e4d4a5631de4",
+      "output_sha256": "3c88bf13b58cba9ca7fe10c55db47931f52b52975cf1e9eaa0c9b0ec29c7c6be",
+      "primitive_sha256": "3c88bf13b58cba9ca7fe10c55db47931f52b52975cf1e9eaa0c9b0ec29c7c6be",
+      "scenario": "expired",
+      "variant": "shared"
+    },
+    {
+      "counts": {
+        "render.aa_arcs": 0,
+        "render.aa_polylines": 0,
+        "render.arc_samples": 0,
+        "render.arcs": 0,
+        "render.polygon_points": 0,
+        "render.polygons": 0,
+        "render.polyline_points": 0,
+        "render.polyline_segments": 0,
+        "render.polylines": 0,
+        "render.transform_resets": 0,
+        "render.transforms": 0
+      },
+      "input_sha256": "f2675673f489559b9f6e4dceb955c8594a16ea1ca5858f61d837e69c4156fac4",
+      "output_sha256": "3c88bf13b58cba9ca7fe10c55db47931f52b52975cf1e9eaa0c9b0ec29c7c6be",
+      "primitive_sha256": "3c88bf13b58cba9ca7fe10c55db47931f52b52975cf1e9eaa0c9b0ec29c7c6be",
+      "scenario": "empty",
+      "variant": "separate"
+    },
+    {
+      "counts": {
+        "render.aa_arcs": 0,
+        "render.aa_polylines": 0,
+        "render.arc_samples": 0,
+        "render.arcs": 0,
+        "render.polygon_points": 0,
+        "render.polygons": 0,
+        "render.polyline_points": 0,
+        "render.polyline_segments": 0,
+        "render.polylines": 0,
+        "render.transform_resets": 0,
+        "render.transforms": 0
+      },
+      "input_sha256": "f2675673f489559b9f6e4dceb955c8594a16ea1ca5858f61d837e69c4156fac4",
+      "output_sha256": "3c88bf13b58cba9ca7fe10c55db47931f52b52975cf1e9eaa0c9b0ec29c7c6be",
+      "primitive_sha256": "3c88bf13b58cba9ca7fe10c55db47931f52b52975cf1e9eaa0c9b0ec29c7c6be",
+      "scenario": "empty",
+      "variant": "shared"
+    },
+    {
+      "counts": {
+        "packet.base_redraw_requests": 10,
+        "packet.effect_redraw_requests": 18,
+        "packet.prepares": 60
+      },
+      "input_sha256": "0000746117c52f3f7ae60ce9efcfe1e8c90df84f3dbf0c1bddf2dddf23a7e356",
+      "output_sha256": "547f5d94345c44c75035baf639c86bb96cce947f4124b95b436ef21a29ed3900",
+      "scenario": "retained_packet",
+      "variant": "current"
+    }
+  ],
+  "schema": 1
+}

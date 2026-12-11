@@ -8,6 +8,8 @@ var key: Array=[]
 var effects_live:=false
 var base_draws:=0
 var effect_draws:=0
+# Optional diagnostic ledger; counts requests, not executed draw callbacks.
+var operation_ledger: RefCounted
 
 func setup() -> void:
 	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -28,6 +30,7 @@ func clear_packet() -> void:
 	queue_redraw()
 
 func prepare(owner: PlayerShield,p: Vector2,t: float) -> void:
+	if operation_ledger!=null:operation_ledger.add("packet.prepares")
 	var changed_owner:=shield!=owner or not visible
 	shield=owner
 	point=p
@@ -39,9 +42,13 @@ func prepare(owner: PlayerShield,p: Vector2,t: float) -> void:
 	base.position=p
 	if next_key!=key:
 		key=next_key
-		if fade>0.0:base.queue_redraw()
+		if fade>0.0:
+			if operation_ledger!=null:operation_ledger.add("packet.base_redraw_requests")
+			base.queue_redraw()
 	var live:=shield.has_visual_effects(now)
-	if changed_owner or live or effects_live:queue_redraw()
+	if changed_owner or live or effects_live:
+		if operation_ledger!=null:operation_ledger.add("packet.effect_redraw_requests")
+		queue_redraw()
 	effects_live=live
 
 func _draw_base() -> void:

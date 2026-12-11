@@ -44,7 +44,7 @@ static func _cache_hexagons() -> void:
 	_hex_edge = _hexagon.duplicate()
 	_hex_edge.append(_hexagon[0])
 
-static func draw_impact_cells(canvas: CanvasItem, contact: Vector2, outward: Vector2, age: float, ink: Color) -> void:
+static func draw_impact_cells(canvas, contact: Vector2, outward: Vector2, age: float, ink: Color) -> void:
 	_cache_hexagons()
 	var angle := outward.angle()
 	var origin := contact - outward * 12.0

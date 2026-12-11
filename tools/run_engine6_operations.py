@@ -71,10 +71,10 @@ def variant_comparison(data):
     return out
 
 
-def run_fixture(directory,index):
+def run_fixture(directory,index,script="engine6_operation_profile.gd",evidence="engine6_operation_profile.json",validator=validate):
     log=directory/f"run_{index}.log"
     cmd=[sys.executable,str(ROOT/"tools/run_quiet.py"),"--low-priority","--timeout","25","--log",str(log),
-         "godot","--","--script","res://tests/engine6_operation_profile.gd","--quit-after","600"]
+         "godot","--","--script",f"res://tests/{script}","--quit-after","600"]
     if subprocess.run(cmd,cwd=ROOT,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)).returncode:
         raise RuntimeError("operation fixture failed")
     lines=log.read_text(encoding="utf-8",errors="replace").splitlines()
@@ -86,8 +86,8 @@ def run_fixture(directory,index):
     path=Path(roots[0]).resolve()
     if not path.is_relative_to((ROOT/"performance_reports/test_user_data").resolve()):
         raise ValueError("unexpected evidence path")
-    data=json.loads((path/"engine6_operation_profile.json").read_text(encoding="utf-8"))
-    validate(data)
+    data=json.loads((path/evidence).read_text(encoding="utf-8"))
+    validator(data)
     (directory/f"run_{index}.json").write_text(json.dumps(data,indent=2)+"\n",encoding="utf-8")
     return data
 
