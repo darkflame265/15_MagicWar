@@ -12,6 +12,7 @@
 #include "campaign_resident_world.hpp"
 #include "campaign_melee_world.hpp"
 #include "projectile_contact_kernel.hpp"
+#include "shield_impact_render.hpp"
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/geometry2d.hpp>
@@ -214,6 +215,7 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_contacts", "rays", "times", "points", "deploy", "expires", "now", "velocity", "radius"), &BulletSimulation::ward_contacts);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("polyline_contact", "from", "to", "points", "radius"), &BulletSimulation::polyline_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidates", "points", "bounds", "depth"), &BulletSimulation::scenery_candidates);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impacts", "canvas", "item", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::submit);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidate_batch", "points", "bounds", "depths", "visible"), &BulletSimulation::scenery_candidate_batch);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("clear_footprint_sweep", "from", "to", "radius", "sweep", "keys", "bounds", "polygons", "closed"), &BulletSimulation::clear_footprint_sweep);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("screen_contact", "from", "to", "a", "b", "radius"), &BulletSimulation::screen_contact);

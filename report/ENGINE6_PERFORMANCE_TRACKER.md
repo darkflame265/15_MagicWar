@@ -228,3 +228,7 @@ See ENGINE6_GAMEPLAY_LEGACY_OPTIONS.md. Diagnostic option selection moved into s
 
 ## Post-game validation checkpoint
 Post-game normal mode: see ENGINE6_POST_GAME_VALIDATION.md. Forest stable buckets accepted; shield transform and village exact cache rejected for default. Six shared prop resources unpinned; 31-path lifecycle passes. Latest normal all-map average 705.77 FPS, target 1/8, gate not passed; focused gate/yard/hall repeat all >800. Route and package smoke pass. Preserve both evidence sets.
+
+
+## Native shield command checkpoint
+See ENGINE6_NATIVE_SHIELD_COMMANDS.md. Ordered native shield ripple submission accepted and enabled (4/4 mean gains, 16 exact pixel comparisons), rebuilt DLL. Active all-map 82/82 functional, mean 727.94 FPS and target 3/8; gate 13 issues. Negative-control village/entrance flag switch negligible without impacts; long-session variability remains unresolved. No new package.

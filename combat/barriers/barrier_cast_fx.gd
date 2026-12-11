@@ -16,6 +16,10 @@ static var _hex_edge := PackedVector2Array()
 # Experimental: keep a single local coordinate system for an entire ripple.
 # Default stays off until the matched rendered probe accepts it.
 static var use_shared_impact_transform := false
+# Ordered native submission accepted by two rendered A/B runs.
+# Keep script reference for regression comparisons; visual formula changes
+# must be mirrored in native/shield_impact_render.hpp and pixel-tested.
+static var use_native_impact_commands := true
 static var _impact_hexagons: Array[PackedVector2Array] = []
 static var _impact_edges: Array[PackedVector2Array] = []
 

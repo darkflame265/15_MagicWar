@@ -1,6 +1,7 @@
 extends "res://tests/engine6_duel_buffer_profile.gd"
 var results: Array=[]
 var candidate_cache_probe:=false
+var native_shield_probe:=false
 
 func summarize(values: PackedFloat64Array) -> Dictionary:
 	values.sort()
@@ -17,6 +18,7 @@ func paired(location: int,phase: int,label: String) -> void:
 	var sample_props:=0
 	var cache_hits:=0
 	var cache_misses:=0
+	var live_shield_ticks:=0
 	a._hud_metrics_at=Time.get_ticks_usec()+100000000
 	for tick in 180:
 		a._physics_process(DT)
@@ -25,13 +27,19 @@ func paired(location: int,phase: int,label: String) -> void:
 		var count: int=a.bullets.count
 		peak=maxi(peak,count)
 		CombatEffects.pause_clock()
+		if tick>=20 and native_shield_probe:
+			for ripple in a.player_shield._ripples:
+				if CombatEffects.now()-ripple.z<PlayerShield.RIPPLE_LIFE:
+					live_shield_ticks+=1
+					break
 		for k in 2:
 			var mode: int=(tick+k)%2
 			if phase==0:
-				a._village_depth.reuse_batch_visibility=true if candidate_cache_probe else mode==1
+				a._village_depth.reuse_batch_visibility=true if candidate_cache_probe or native_shield_probe else mode==1
 				a._village_depth.reuse_exact_candidate_batch=candidate_cache_probe and mode==1
 			else:
 				a._perf_native_body_batch_override=mode
+			if native_shield_probe:BarrierCastFx.use_native_impact_commands=mode==1
 			for f in 6:
 				a._perf_render_fraction_override=float(maxi(0,f-2))/4.0
 				var hits_before: int=a._village_depth._candidate_batch_cache.hits if candidate_cache_probe else 0
@@ -52,10 +60,11 @@ func paired(location: int,phase: int,label: String) -> void:
 		CombatEffects.resume_clock()
 	check(same,"paired simulation parity "+label)
 	for mode in 2:
-		var row: Dictionary={"label":label,"optimized":mode==1,"frame":summarize(frames[mode]),"same_state":same,"peak_bullets":peak,"skipped_prop_fraction":float(skipped_props)/maxi(1,sample_props),"candidate_cache_probe":candidate_cache_probe,"cache_hits":cache_hits if mode==1 else 0,"cache_misses":cache_misses if mode==1 else 0}
+		var row: Dictionary={"label":label,"optimized":mode==1,"frame":summarize(frames[mode]),"same_state":same,"peak_bullets":peak,"skipped_prop_fraction":float(skipped_props)/maxi(1,sample_props),"candidate_cache_probe":candidate_cache_probe,"native_shield_probe":native_shield_probe,"live_shield_ticks":live_shield_ticks,"cache_hits":cache_hits if mode==1 else 0,"cache_misses":cache_misses if mode==1 else 0}
 		results.append(row)
 		print("STORAGE_PERF_PAIR ",JSON.stringify(row))
 	a._perf_native_body_batch_override=-1
+	BarrierCastFx.use_native_impact_commands=true
 	a._village_depth.reuse_batch_visibility=true
 	a._village_depth.reuse_exact_candidate_batch=false
 	a._perf_render_fraction_override=-1.0
@@ -65,6 +74,7 @@ func paired(location: int,phase: int,label: String) -> void:
 
 func run() -> void:
 	candidate_cache_probe="--exact-candidate-cache" in OS.get_cmdline_user_args()
+	native_shield_probe="--native-shield-negative-control" in OS.get_cmdline_user_args()
 	a=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
@@ -84,7 +94,10 @@ func run() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps=0
 	await drawn()
-	if candidate_cache_probe:
+	if native_shield_probe:
+		await paired(LOC.VILLAGE_ENTRANCE,0,"entrance_native_shield")
+		await paired(LOC.VILLAGE_A,0,"village_native_shield")
+	elif candidate_cache_probe:
 		await paired(LOC.VILLAGE_ENTRANCE,0,"entrance_exact_candidates")
 		await paired(LOC.VILLAGE_A,0,"village_exact_candidates")
 	else:
@@ -93,10 +106,10 @@ func run() -> void:
 		await paired(LOC.VILLAGE_A,0,"village_visible_candidates")
 	a.free()
 	await drawn()
-	var f:=FileAccess.open("user://engine6_exact_candidate_cache.json" if candidate_cache_probe else "user://engine6_storage_perf.json",FileAccess.WRITE)
+	var f:=FileAccess.open("user://engine6_native_shield_negative_control.json" if native_shield_probe else ("user://engine6_exact_candidate_cache.json" if candidate_cache_probe else "user://engine6_storage_perf.json"),FileAccess.WRITE)
 	if f!=null:
 		f.store_string(JSON.stringify({"rows":results,"checks":checks,"failed":failed},"  "))
 		f.close()
 	else:failed=true
 	print("STORAGE_PERF_TEST checks=",checks," failed=",failed)
-	quit(int(failed or results.size()!=(4 if candidate_cache_probe else 6)))
+	quit(int(failed or results.size()!=(4 if candidate_cache_probe or native_shield_probe else 6)))

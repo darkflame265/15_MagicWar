@@ -106,16 +106,20 @@ func draw_base(canvas: CanvasItem, center: Vector2, fade: float) -> void:
 func draw_effects(canvas: CanvasItem, center: Vector2, now: float) -> void:
 	if active:
 		_draw_raise(canvas, center, now - _raised_at)
-	var impact_ink:=ink.lerp(Color.WHITE,0.4) if enhanced else ink
-	for ripple in _ripples:
-		var age := (now - ripple.z) / RIPPLE_LIFE
-		if age >= 1.0:
-			continue
-		var normal := Vector2(ripple.x, ripple.y)
-		BarrierCastFx.draw_impact_cells(canvas, center + normal * radius, normal, age, impact_ink)
-		if enhanced:
-			var angle:=normal.angle()
-			canvas.draw_arc(center, radius, angle-0.12,angle+0.12,8,Color(Color.WHITE,(1.0-age)*0.8),4.0,true)
+	if BarrierCastFx.use_native_impact_commands and not _ripples.is_empty():
+		BarrierCastFx._cache_hexagons()
+		BulletSimulation.draw_shield_impacts(canvas,canvas.get_canvas_item(),_ripples,center,radius,now,RIPPLE_LIFE,ink,enhanced,BarrierCastFx._hexagon,BarrierCastFx._hex_edge,BarrierCastFx.SHIELD_RIPPLE_CELLS)
+	else:
+		var impact_ink:=ink.lerp(Color.WHITE,0.4) if enhanced else ink
+		for ripple in _ripples:
+			var age := (now - ripple.z) / RIPPLE_LIFE
+			if age >= 1.0:
+				continue
+			var normal := Vector2(ripple.x, ripple.y)
+			BarrierCastFx.draw_impact_cells(canvas, center + normal * radius, normal, age, impact_ink)
+			if enhanced:
+				var angle:=normal.angle()
+				canvas.draw_arc(center, radius, angle-0.12,angle+0.12,8,Color(Color.WHITE,(1.0-age)*0.8),4.0,true)
 	for effect in _purges:
 		var age := (now - effect.w) / PURGE_LIFE
 		if age >= 0.0 and age < 1.0:

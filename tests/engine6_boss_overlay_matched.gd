@@ -2,11 +2,13 @@ extends "res://tests/engine6_boss_overlay_profile.gd"
 var matched: Array=[]
 var phase_traces: Dictionary={}
 var impact_probe:=false
+var native_impact_probe:=false
 var impact_pixels: Array=[]
 
 func configure(enabled: bool) -> void:
-	super.configure(true if impact_probe else enabled)
+	super.configure(true if impact_probe or native_impact_probe else enabled)
 	BarrierCastFx.use_shared_impact_transform=impact_probe and enabled
+	BarrierCastFx.use_native_impact_commands=(native_impact_probe and enabled) or not (impact_probe or native_impact_probe)
 
 # Force dense impact effects at an identical frozen state. This complements
 # active traces where shields may have few or no impacts.
@@ -124,7 +126,7 @@ func compare_phase(phase: int) -> void:
 		var m:=stats_for(frames[mode])
 		var costs:=scope_rows[mode]
 		for k in costs:costs[k]/=m.samples
-		var row: Dictionary={"phase":phase,"cached":true if impact_probe else mode==1,"impact_transform":impact_probe and mode==1,"boss_impact_live_ticks":impact_live_ticks,"boss_impact_cell_total":impact_cell_total,"frame":m,"scopes":costs,"peak_bullets":peak,"start_hp":start_hp,"end_hp":a.field_boss.hp,"same_state":same,"render_cpu":stats_for(render_cpu[mode]),"render_gpu":stats_for(render_gpu[mode]),"draw_calls":stats_for(draw_calls[mode])}
+		var row: Dictionary={"phase":phase,"cached":true if impact_probe or native_impact_probe else mode==1,"native_impact_commands":(native_impact_probe and mode==1) or not (impact_probe or native_impact_probe),"impact_transform":impact_probe and mode==1,"boss_impact_live_ticks":impact_live_ticks,"boss_impact_cell_total":impact_cell_total,"frame":m,"scopes":costs,"peak_bullets":peak,"start_hp":start_hp,"end_hp":a.field_boss.hp,"same_state":same,"render_cpu":stats_for(render_cpu[mode]),"render_gpu":stats_for(render_gpu[mode]),"draw_calls":stats_for(draw_calls[mode])}
 		matched.append(row)
 		print("BOSS_MATCHED ",JSON.stringify(row))
 	a._stop_engine6()
@@ -132,6 +134,7 @@ func compare_phase(phase: int) -> void:
 
 func run() -> void:
 	impact_probe="--shield-impact-transform" in OS.get_cmdline_user_args()
+	native_impact_probe="--native-shield-impacts" in OS.get_cmdline_user_args()
 	a=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
@@ -153,20 +156,21 @@ func run() -> void:
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	await drawn()
 	for phase in [1,2]:
-		if impact_probe:await verify_impact_pair(phase)
+		if impact_probe or native_impact_probe:await verify_impact_pair(phase)
 		else:await verify_pair(phase)
 		await compare_phase(phase)
 	configure(true)
 	BarrierCastFx.use_shared_impact_transform=false
+	BarrierCastFx.use_native_impact_commands=true
 	a._reset_forest()
 	a._process(0.0)
 	check(not a._lord_marker.visible and not a._hud_hit_marker.visible,"transition clears")
 	a.free()
 	await drawn()
-	var f:=FileAccess.open("user://engine6_shield_impact_matched.json" if impact_probe else "user://engine6_boss_overlay_matched.json",FileAccess.WRITE)
+	var f:=FileAccess.open("user://engine6_native_shield_impacts.json" if native_impact_probe else ("user://engine6_shield_impact_matched.json" if impact_probe else "user://engine6_boss_overlay_matched.json"),FileAccess.WRITE)
 	if f!=null:
-		f.store_string(JSON.stringify({"matched":matched,"phase_traces":phase_traces,"impact_probe":impact_probe,"impact_pixels":impact_pixels,"checks":checks,"failed":failed},"  "))
+		f.store_string(JSON.stringify({"matched":matched,"phase_traces":phase_traces,"impact_probe":impact_probe,"native_impact_probe":native_impact_probe,"impact_pixels":impact_pixels,"checks":checks,"failed":failed},"  "))
 		f.close()
 	else:failed=true
 	print("BOSS_MATCHED_TEST checks=",checks," failed=",failed)
-	quit(int(failed or matched.size()!=4 or (impact_probe and impact_pixels.size()!=2)))
+	quit(int(failed or matched.size()!=4 or ((impact_probe or native_impact_probe) and impact_pixels.size()!=2)))
