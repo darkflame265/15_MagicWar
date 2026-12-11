@@ -4317,6 +4317,53 @@ var _lord_layer_clock := -INF
 var _lord_layer_phase := 0
 var _lord_layer_hp := -INF
 var _lord_layer_draws := 0
+var _perf_retain_lord_sigil:=true
+var _lord_sigil_spokes: Node2D
+var _lord_sigil_effects: Node2D
+var _lord_sigil_enabled:=false
+var _lord_sigil_key: Array=[]
+var _lord_sigil_effect_key: Array=[]
+var _lord_cue_key: Array=[]
+var _lord_sigil_draws:=0
+var _lord_sigil_effect_draws:=0
+var _lord_cue_draws:=0
+
+func _draw_lord_sigil_part(part: int) -> void:
+	if not _lord_sigil_enabled or not field_boss is LORD_DUEL.LordMage:return
+	var canvas:=_lord_sigil_spokes if part==1 else _lord_sigil_effects
+	var started:=_combat_profile.stamp()
+	field_boss.draw_retained_ring(canvas,barriers.clock,part)
+	if part==1:_lord_sigil_draws+=1
+	else:_lord_sigil_effect_draws+=1
+	_combat_profile.record("lord_layer_draw_cpu",started)
+
+func _sync_lord_sigil(layer: Node2D,enabled: bool,owner_changed: bool) -> bool:
+	var use_packet:=enabled and _perf_retain_lord_sigil
+	var changed:=use_packet!=_lord_sigil_enabled or owner_changed
+	if changed:
+		_lord_sigil_enabled=use_packet
+		_lord_sigil_key.clear()
+		_lord_sigil_effect_key.clear()
+	if not use_packet:
+		_lord_sigil_spokes.hide()
+		_lord_sigil_effects.hide()
+		return changed
+	var key: Array=field_boss.retained_ring_key(barriers.clock)
+	var phase_one: bool=field_boss.phase==1
+	_lord_sigil_spokes.visible=phase_one
+	if phase_one:
+		_lord_sigil_spokes.rotation=barriers.clock*0.55
+	if changed or key!=_lord_sigil_key:
+		_lord_sigil_key=key
+		layer.queue_redraw()
+		if phase_one:_lord_sigil_spokes.queue_redraw()
+	var effect_key: Array=field_boss.retained_ring_effect_key(barriers.clock)
+	_lord_sigil_effects.visible=not effect_key.is_empty()
+	if effect_key!=_lord_sigil_effect_key:
+		_lord_sigil_effect_key=effect_key
+		if _lord_sigil_effects.visible:_lord_sigil_effects.queue_redraw()
+	return changed
+
 var _perf_retain_lord_overlay:=true
 var _lord_shield_base: Node2D
 var _lord_marker: Node2D
@@ -4426,13 +4473,18 @@ func _draw_lord_tick_layer(index: int) -> void:
 	if not (field_boss is LORD_DUEL.LordMage) or _perf_force_full_lord_draw:
 		return
 	var started := _combat_profile.stamp()
-	field_boss.draw_lord_layer(_lord_tick_layers[index],Vector2.ZERO,barriers.clock,index)
+	if index==LORD_DUEL.LordMage.VisualLayer.RING and _lord_sigil_enabled:
+		field_boss.draw_retained_ring(_lord_tick_layers[index],barriers.clock,0)
+	else:
+		field_boss.draw_lord_layer(_lord_tick_layers[index],Vector2.ZERO,barriers.clock,index)
+	if index==LORD_DUEL.LordMage.VisualLayer.CUE:_lord_cue_draws+=1
 	_lord_layer_draws+=1
 	_combat_profile.record("lord_layer_draw_cpu",started)
 
 func _sync_lord_tick_layers(point: Vector2) -> void:
 	var owner := field_boss.get_instance_id()
-	var dirty: bool = owner!=_lord_layer_owner or barriers.clock!=_lord_layer_clock or field_boss.phase!=_lord_layer_phase or field_boss.hp!=_lord_layer_hp
+	var owner_changed:=owner!=_lord_layer_owner
+	var dirty: bool = owner_changed or barriers.clock!=_lord_layer_clock or field_boss.phase!=_lord_layer_phase or field_boss.hp!=_lord_layer_hp
 	_lord_layer_owner=owner
 	_lord_layer_clock=barriers.clock
 	_lord_layer_phase=field_boss.phase
@@ -4442,8 +4494,18 @@ func _sync_lord_tick_layers(point: Vector2) -> void:
 		var enabled: bool=not _perf_force_full_lord_draw and field_boss.visual_layer_active(index,barriers.clock)
 		var was_visible := layer.visible
 		layer.visible=enabled
+		if index==LORD_DUEL.LordMage.VisualLayer.RING:
+			var changed:=_sync_lord_sigil(layer,enabled,owner_changed)
+			if enabled and changed:layer.queue_redraw()
 		if enabled:
 			layer.position=point if field_boss.visual_layer_is_local(index) else Vector2.ZERO
+			if index==LORD_DUEL.LordMage.VisualLayer.RING and _lord_sigil_enabled:continue
+			if index==LORD_DUEL.LordMage.VisualLayer.CUE and _perf_retain_lord_sigil:
+				var key: Array=field_boss.retained_cue_key(barriers.clock)
+				if owner_changed or not was_visible or key!=_lord_cue_key:
+					_lord_cue_key=key
+					layer.queue_redraw()
+				continue
 			if dirty or not was_visible:
 				layer.queue_redraw()
 
@@ -4470,6 +4532,17 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 			layer.draw.connect(_draw_lord_tick_layer.bind(index))
 			layer.hide()
 			_lord_tick_layers.append(layer)
+		var ring_layer:=_lord_tick_layers[LORD_DUEL.LordMage.VisualLayer.RING]
+		_lord_sigil_spokes=Node2D.new()
+		_lord_sigil_spokes.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		ring_layer.add_child(_lord_sigil_spokes)
+		_lord_sigil_spokes.draw.connect(_draw_lord_sigil_part.bind(1))
+		_lord_sigil_spokes.hide()
+		_lord_sigil_effects=Node2D.new()
+		_lord_sigil_effects.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		ring_layer.add_child(_lord_sigil_effects)
+		_lord_sigil_effects.draw.connect(_draw_lord_sigil_part.bind(2))
+		_lord_sigil_effects.hide()
 		_lord_shield_base=Node2D.new()
 		_lord_shield_base.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 		_lord_shield_base.name="RetainedShieldBase"

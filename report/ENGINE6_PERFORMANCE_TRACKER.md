@@ -175,3 +175,8 @@ See ENGINE6_BOSS_OVERLAY_OPTIMIZATION.md and engine6_evidence/engine6_boss_overl
 ## Common world packet checkpoint
 
 See ENGINE6_COMMON_WORLD_PACKETS.md. Boss AB 601.28/646.37 FPS; final8s 659.02/614.09; gate862.26 courtyard862.76 hall901.01 village635.67 entrance858.07. Fixed gate opacity comparison max channel1. Forest unchanged. No new export.
+
+
+## Retained sigil and cross topology checkpoint
+
+See ENGINE6_SIGIL_OPTIMIZATION.md. Active phase1 619.38->637.58 FPS; phase2 660.58->647.42 (different workloads). Matched mean frame time -0.2%/-2.9%; 6 fixed image pairs pixel identical; 918 assertions pass. No new export. Next isolate beam and native duel data transfer; forest integration remains.

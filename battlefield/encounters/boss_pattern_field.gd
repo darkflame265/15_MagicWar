@@ -7,12 +7,36 @@ const PILLAR := preload("res://art/units/bosses/effects/judgment_pillar_ivory.we
 const BURST := preload("res://art/units/bosses/effects/judgment_burst_ivory.webp")
 var hazards: Array[Dictionary] = []
 var fired_hazards: Array[Dictionary] = []
+var reuse_cross_pairs:=true
+var _cross_dirty:=true
+var _cross_pairs: Array[Array]=[]
+var cross_rebuilds:=0
+
+# The first matching vertical in authored order wins, including the original
+# tolerance and degenerate line behavior. Rebuild only on topology changes.
+func cross_pairs() -> Array[Array]:
+	if not reuse_cross_pairs or _cross_dirty:
+		_cross_pairs.clear()
+		for horizontal in hazards:
+			if horizontal.shape!=Shape.LINE or absf(horizontal.a.y-horizontal.b.y)>0.01:continue
+			for vertical in hazards:
+				if vertical.shape!=Shape.LINE or absf(vertical.a.x-vertical.b.x)>0.01 or absf(vertical.start-horizontal.start)>0.001:continue
+				_cross_pairs.append([Vector2(vertical.a.x,horizontal.a.y),vertical])
+				break
+		_cross_dirty=false
+		cross_rebuilds+=1
+	return _cross_pairs
+
 func clear() -> void:
+	_cross_dirty=true
+	_cross_pairs.clear()
 	hazards.clear()
 	fired_hazards.clear()
 func add_circle(center: Vector2, radius: float, now: float, warning: float, damage: float, ink: Color) -> void:
+	_cross_dirty=true
 	hazards.append({"shape":Shape.CIRCLE,"a":center,"b":center,"radius":radius,"start":now,"fire":now+warning,"end":now+warning+0.22,"damage":damage,"ink":ink,"resolved":false})
 func add_line(a: Vector2,b: Vector2,radius: float,now: float,warning: float,damage: float,ink: Color) -> void:
+	_cross_dirty=true
 	hazards.append({"shape":Shape.LINE,"a":a,"b":b,"radius":radius,"start":now,"fire":now+warning,"end":now+warning+0.28,"damage":damage,"ink":ink,"resolved":false})
 func advance(now: float, player: Vector2, radius: float) -> float:
 	fired_hazards.clear()
@@ -27,6 +51,7 @@ func advance(now: float, player: Vector2, radius: float) -> float:
 	for i in range(hazards.size()-1,-1,-1):
 		if now >= hazards[i].end:
 			hazards.remove_at(i)
+			_cross_dirty=true
 	return damage
 func damage_at(point: Vector2, radius: float) -> float:
 	var amount := 0.0
@@ -86,18 +111,13 @@ func draw(canvas: CanvasItem, now: float, awakened := false) -> void:
 				canvas.draw_line(a+side,b+side,ink,1.5,true)
 				canvas.draw_line(a-side,b-side,ink,1.5,true)
 
-	# Each horizontal hazard locates its paired vertical hazard by start time.
-	for horizontal in hazards:
-		if horizontal.shape != Shape.LINE or absf(horizontal.a.y-horizontal.b.y)>0.01:
-			continue
-		for vertical in hazards:
-			if vertical.shape != Shape.LINE or absf(vertical.a.x-vertical.b.x)>0.01 or absf(vertical.start-horizontal.start)>0.001:
-				continue
-			var center := Vector2(vertical.a.x,horizontal.a.y)
-			var firing: bool = now>=vertical.fire
-			var fade := 1.0 if not firing else clampf(1.0-(now-float(vertical.fire))/0.5,0,1)
-			canvas.draw_texture_rect(WARNING,Rect2(center-Vector2(58,58),Vector2(116,116)),false,Color(1,1,1,0.72*fade))
-			if firing:
-				canvas.draw_texture_rect(PILLAR,Rect2(center-Vector2(47,112),Vector2(94,124)),false,Color(1,1,1,fade))
-				canvas.draw_texture_rect(BURST,Rect2(center-Vector2(68,60),Vector2(136,120)),false,Color(1,1,1,fade))
-			break
+	# Geometry pairing is invariant until hazards are added or expire.
+	for pair in cross_pairs():
+		var center: Vector2=pair[0]
+		var vertical: Dictionary=pair[1]
+		var firing: bool = now>=vertical.fire
+		var fade := 1.0 if not firing else clampf(1.0-(now-float(vertical.fire))/0.5,0,1)
+		canvas.draw_texture_rect(WARNING,Rect2(center-Vector2(58,58),Vector2(116,116)),false,Color(1,1,1,0.72*fade))
+		if firing:
+			canvas.draw_texture_rect(PILLAR,Rect2(center-Vector2(47,112),Vector2(94,124)),false,Color(1,1,1,fade))
+			canvas.draw_texture_rect(BURST,Rect2(center-Vector2(68,60),Vector2(136,120)),false,Color(1,1,1,fade))

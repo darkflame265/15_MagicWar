@@ -743,8 +743,14 @@ func visual_frame(now: float) -> int:
 	return 1 if aiming or wave > 0 or blades.busy() or not convergence_queue.is_empty() or now < beam_until or now - release_at < 0.18 else 0
 
 func _sigil(canvas: CanvasItem, point: Vector2, radius: float, angle: float, ink: Color) -> void:
+	_sigil_circles(canvas,point,radius,ink)
+	_sigil_spokes(canvas,point,radius,angle,ink)
+
+func _sigil_circles(canvas: CanvasItem,point: Vector2,radius: float,ink: Color) -> void:
 	canvas.draw_arc(point, radius, 0, TAU, 64, ink, 1.5, true)
 	canvas.draw_arc(point, radius * 0.82, 0, TAU, 48, Color(ink, ink.a * 0.6), 1.0, true)
+
+func _sigil_spokes(canvas: CanvasItem,point: Vector2,radius: float,angle: float,ink: Color) -> void:
 	for i in 6:
 		var axis := Vector2.RIGHT.rotated(angle + i * TAU / 6.0)
 		canvas.draw_line(point + axis * radius * 0.84, point + axis * radius, ink, 2.0, true)
@@ -773,6 +779,42 @@ func visual_layer_active(layer: int, now: float) -> bool:
 func draw_lord(canvas: CanvasItem, point: Vector2, now: float) -> void:
 	draw_lord_layer(canvas,point,now,-1)
 	draw_lord_shield(canvas,point,now)
+
+# Semantic signatures cover only exact dependencies of static cue/ring commands.
+func retained_cue_key(now: float) -> Array:
+	var casting:=visual_frame(now) in [1,2]
+	return [phase,spell,aim,arena_field,tuning.sanctuary[0],tuning.sanctuary[1],tuning.beam[1],casting,spell_color()]
+
+func retained_ring_key(now: float) -> Array:
+	var casting:=visual_frame(now) in [1,2]
+	var ink:=spell_color() if casting else (Color("#e46bb4") if phase==2 else Color("#ffd18a"))
+	return [phase,Color(ink,0.8 if casting else 0.30)]
+
+func retained_ring_effect_key(now: float) -> Array:
+	var release:=clampf(1.0-(now-release_at)/0.20,0.0,1.0)
+	var casting:=visual_frame(now) in [1,2]
+	if phase==1 and casting:return [now,phase,spell_color(),release]
+	if release>0.0:return [release,phase,casting,spell_color()]
+	return []
+
+func draw_retained_ring(canvas: CanvasItem,now: float,part: int) -> void:
+	var casting:=visual_frame(now) in [1,2]
+	var ink:=spell_color() if casting else (Color("#e46bb4") if phase==2 else Color("#ffd18a"))
+	var ring_ink:=Color(ink,0.8 if casting else 0.30)
+	if part==0:
+		canvas.draw_circle(Vector2.ZERO,49.0,Color("#241525",0.24),true,-1.0,true)
+		if phase==1:_sigil_circles(canvas,Vector2.ZERO,EMITTER_RADIUS,ring_ink)
+	elif part==1:
+		if phase==1:_sigil_spokes(canvas,Vector2.ZERO,EMITTER_RADIUS,0.0,ring_ink)
+	else:
+		var release:=clampf(1.0-(now-release_at)/0.20,0.0,1.0)
+		if casting and phase==1:
+			for i in 6:
+				var orb:=Vector2.RIGHT.rotated(now*0.55+i*TAU/6.0)*EMITTER_RADIUS
+				canvas.draw_circle(orb,6.0+release*3.0,Color(ink,0.36),true,-1.0,true)
+				canvas.draw_circle(orb,2.5,Color("#fff0cc"),true,-1.0,true)
+		if release>0.0:
+			canvas.draw_arc(Vector2.ZERO,EMITTER_RADIUS+(1.0-release)*28.0,0,TAU,48,Color(ink,release*0.65),2.0,true)
 
 func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int) -> void:
 	var fade := 1.0 if hp > 0.0 else 1.0 - clampf((now - defeated_at) / 1.2, 0.0, 1.0)

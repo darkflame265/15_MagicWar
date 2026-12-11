@@ -1,0 +1,657 @@
+{
+  "baseline": "97375eb",
+  "renderer": "RTX3060Ti GL compatibility 2560x1440 uncapped",
+  "active": [
+    {
+      "label": "boss1_control_a",
+      "fps": 586.9436838137965,
+      "p99_ms": 4.262,
+      "max_ms": 6.311,
+      "frames": 2934,
+      "ticks": 420,
+      "peak_bullets": 109,
+      "start_checksum": "6162193394931347837",
+      "end_checksum": "18350483146839889282",
+      "over16": 0,
+      "legacy_ticks": 0,
+      "normalized_ms": {
+        "battle_ai_total": 0.05752999318336742,
+        "body_collection": 0.008604294478527608,
+        "boss_logic": 0.013985344239945467,
+        "bullet_update": 0.012938650306748468,
+        "damage_draw_cpu": 0.012111792774369428,
+        "duel_mirror_events": 0.027813905930470346,
+        "duel_submit": 0.019711315610088615,
+        "engine6_present": 0.055826516700749486,
+        "hud_draw_cpu": 0.011165985003408317,
+        "lord_draw_cpu": 0.0269107021131561,
+        "lord_layer_draw_cpu": 0.033074642126789365,
+        "lord_shield_base_cpu": 0.0032280163599182005,
+        "lord_shield_cpu": 0.026252556237218817,
+        "lord_visual_sync": 0.044628493524199384,
+        "lord_warning_sync": 0.001277096114519424,
+        "native_world_background_draw": 0.01988036809815961,
+        "native_world_player_draw": 0.00770040899795501,
+        "native_world_prepare": 0.03144035446489438,
+        "physics_total": 0.12631697341513293,
+        "player_draw_cpu": 0.007118950238582141,
+        "process_cpu": 0.19389468302658555,
+        "render_server_cpu": 0.8611428081664247,
+        "render_server_gpu": 0.5583551465530504,
+        "resource_hud_draw_cpu": 0.005564758009543286,
+        "skill_hud_draw_cpu": 0.023537832310838447,
+        "weapons_total": 0.026283231083844578,
+        "world_draw_cpu": 0.09104669393319699
+      }
+    },
+    {
+      "label": "boss1_cached_a",
+      "fps": 631.9785123309757,
+      "p99_ms": 3.968,
+      "max_ms": 7.039,
+      "frames": 3163,
+      "ticks": 420,
+      "peak_bullets": 953,
+      "start_checksum": "6162193394931347837",
+      "end_checksum": "11821801634010445219",
+      "over16": 0,
+      "legacy_ticks": 0,
+      "normalized_ms": {
+        "battle_ai_total": 0.04654062598798609,
+        "body_collection": 0.007621245652861208,
+        "boss_logic": 0.012474233322794816,
+        "bullet_update": 0.021606386342080303,
+        "damage_draw_cpu": 0.008804615871008505,
+        "duel_mirror_events": 0.02407872273158394,
+        "duel_submit": 0.01361429023079355,
+        "engine6_present": 0.04837496048055612,
+        "hud_draw_cpu": 0.009548529876699336,
+        "lord_draw_cpu": 0.02176351564969965,
+        "lord_layer_draw_cpu": 0.01071735693961429,
+        "lord_shield_base_cpu": 0.001825165981662978,
+        "lord_shield_cpu": 0.021066392665191273,
+        "lord_visual_sync": 0.04654315523237496,
+        "lord_warning_sync": 0.0011059121087575055,
+        "native_world_background_draw": 0.017840657603540817,
+        "native_world_player_draw": 0.01510686057540313,
+        "native_world_prepare": 0.028370850458426113,
+        "physics_total": 0.11850395194435662,
+        "player_draw_cpu": 0.01415586468542526,
+        "process_cpu": 0.1794211191906418,
+        "render_server_cpu": 0.7788030356121625,
+        "render_server_gpu": 0.5112633572851912,
+        "resource_hud_draw_cpu": 0.004657919696490673,
+        "skill_hud_draw_cpu": 0.0207809042048688,
+        "weapons_total": 0.03422573506165033,
+        "world_draw_cpu": 0.09065254505216598
+      }
+    },
+    {
+      "label": "boss2_control_a",
+      "fps": 664.5089107328394,
+      "p99_ms": 3.223,
+      "max_ms": 5.269,
+      "frames": 3326,
+      "ticks": 420,
+      "peak_bullets": 680,
+      "start_checksum": "7487687771255586338",
+      "end_checksum": "953466534509590018",
+      "over16": 0,
+      "legacy_ticks": 0,
+      "normalized_ms": {
+        "battle_ai_total": 0.0422300060132291,
+        "body_collection": 0.00691040288634997,
+        "boss_logic": 0.012426037282020444,
+        "bullet_update": 0.015339747444377631,
+        "damage_draw_cpu": 0.006597113650030066,
+        "duel_mirror_events": 0.021917318099819574,
+        "duel_submit": 0.012554720384846662,
+        "engine6_present": 0.03103547805171437,
+        "hud_draw_cpu": 0.010002104630186411,
+        "lord_draw_cpu": 0.04247384245339748,
+        "lord_layer_draw_cpu": 0.009463319302465424,
+        "lord_shield_base_cpu": 0.005163259170174383,
+        "lord_shield_cpu": 0.04128232110643416,
+        "lord_visual_sync": 0.041146422128683406,
+        "lord_warning_sync": 0.0009855682501503308,
+        "native_world_background_draw": 0.017905892964521917,
+        "native_world_floor_draw": 0.000730006013229104,
+        "native_world_player_draw": 0.009108839446782951,
+        "native_world_prepare": 0.028286831028262807,
+        "physics_total": 0.10633553818400482,
+        "player_draw_cpu": 0.00849158147925436,
+        "process_cpu": 0.1541097414311476,
+        "render_server_cpu": 0.7380950085850121,
+        "render_server_gpu": 0.5255655442474835,
+        "resource_hud_draw_cpu": 0.004074263379434757,
+        "skill_hud_draw_cpu": 0.01980607336139507,
+        "weapons_total": 0.027626578472639805,
+        "world_draw_cpu": 0.09953427540589356
+      }
+    },
+    {
+      "label": "boss2_cached_a",
+      "fps": 626.685491211715,
+      "p99_ms": 4.067,
+      "max_ms": 9.207,
+      "frames": 3136,
+      "ticks": 420,
+      "peak_bullets": 117,
+      "start_checksum": "7487687771255586338",
+      "end_checksum": "13320872204059388129",
+      "over16": 0,
+      "legacy_ticks": 0,
+      "normalized_ms": {
+        "battle_ai_total": 0.04525191326530612,
+        "body_collection": 0.00749202806122449,
+        "boss_logic": 0.013303571428571428,
+        "bullet_update": 0.013295918367346938,
+        "damage_draw_cpu": 0.007128826530612213,
+        "duel_mirror_events": 0.023405293367346938,
+        "duel_submit": 0.013590242346938775,
+        "engine6_present": 0.03160873724489854,
+        "hud_draw_cpu": 0.009969706632653062,
+        "lord_draw_cpu": 0.08340561224489795,
+        "lord_layer_draw_cpu": 0.0035385841836734692,
+        "lord_shield_base_cpu": 0.005825892857142857,
+        "lord_shield_cpu": 0.0819655612244898,
+        "lord_visual_sync": 0.047189732142857786,
+        "lord_warning_sync": 0.0018491709183673436,
+        "native_world_background_draw": 0.017772959183673342,
+        "native_world_floor_draw": 0.0007991071428571427,
+        "native_world_player_draw": 0.01193112244897959,
+        "native_world_prepare": 0.02856664540816387,
+        "physics_total": 0.10861033163265306,
+        "player_draw_cpu": 0.011128826530612245,
+        "process_cpu": 0.16136830357142826,
+        "render_server_cpu": 0.7706954716609757,
+        "render_server_gpu": 0.5326329722278285,
+        "resource_hud_draw_cpu": 0.005836734693877551,
+        "skill_hud_draw_cpu": 0.020530293367346936,
+        "weapons_total": 0.025009566326530615,
+        "world_draw_cpu": 0.09006568877551022
+      }
+    },
+    {
+      "label": "boss2_cached_b",
+      "fps": 668.1617718755074,
+      "p99_ms": 3.296,
+      "max_ms": 4.956,
+      "frames": 3344,
+      "ticks": 420,
+      "peak_bullets": 1146,
+      "start_checksum": "7487687771255586338",
+      "end_checksum": "7455041883839859005",
+      "over16": 0,
+      "legacy_ticks": 0,
+      "normalized_ms": {
+        "battle_ai_total": 0.04134748803827751,
+        "body_collection": 0.006788576555023924,
+        "boss_logic": 0.011662081339712919,
+        "bullet_update": 0.015875598086124404,
+        "damage_draw_cpu": 0.010147727272727272,
+        "duel_mirror_events": 0.02149730861244016,
+        "duel_submit": 0.012263157894736842,
+        "engine6_present": 0.030595693779905203,
+        "hud_draw_cpu": 0.009375,
+        "lord_draw_cpu": 0.046216208133971294,
+        "lord_layer_draw_cpu": 0.00679037081339713,
+        "lord_shield_base_cpu": 0.0053394138755980865,
+        "lord_shield_cpu": 0.04511572966507177,
+        "lord_visual_sync": 0.04609240430622039,
+        "lord_warning_sync": 0.000985346889952153,
+        "native_world_background_draw": 0.017586423444976105,
+        "native_world_floor_draw": 0.0007114234449760766,
+        "native_world_player_draw": 0.01162141148325359,
+        "native_world_prepare": 0.027471590909091386,
+        "physics_total": 0.10305562200956937,
+        "player_draw_cpu": 0.010878887559808611,
+        "process_cpu": 0.15676255980861245,
+        "render_server_cpu": 0.7429733851380892,
+        "render_server_gpu": 0.5206943782910916,
+        "resource_hud_draw_cpu": 0.0050185406698564595,
+        "skill_hud_draw_cpu": 0.019536782296650717,
+        "weapons_total": 0.027249102870813426,
+        "world_draw_cpu": 0.08208283492822967
+      }
+    },
+    {
+      "label": "boss2_control_b",
+      "fps": 656.6565686146148,
+      "p99_ms": 3.801,
+      "max_ms": 5.128,
+      "frames": 3285,
+      "ticks": 420,
+      "peak_bullets": 81,
+      "start_checksum": "7487687771255586338",
+      "end_checksum": "15314987282705367202",
+      "over16": 0,
+      "legacy_ticks": 0,
+      "normalized_ms": {
+        "battle_ai_total": 0.0422523592085236,
+        "body_collection": 0.006892237442922374,
+        "boss_logic": 0.01305814307458143,
+        "bullet_update": 0.010133942161339421,
+        "damage_draw_cpu": 0.004034703196347032,
+        "duel_mirror_events": 0.021978995433789953,
+        "duel_submit": 0.012598782343987824,
+        "engine6_present": 0.03005205479452131,
+        "hud_draw_cpu": 0.009164383561643836,
+        "lord_draw_cpu": 0.08339512937595128,
+        "lord_layer_draw_cpu": 0.006592085235920852,
+        "lord_shield_base_cpu": 0.005750684931506849,
+        "lord_shield_cpu": 0.08195342465753425,
+        "lord_visual_sync": 0.041549467275494675,
+        "lord_warning_sync": 0.0029184170471841645,
+        "native_world_background_draw": 0.017639573820395767,
+        "native_world_floor_draw": 0.0007452054794520548,
+        "native_world_player_draw": 0.009177473363774733,
+        "native_world_prepare": 0.02792389649923948,
+        "physics_total": 0.09872328767123287,
+        "player_draw_cpu": 0.008536681887366818,
+        "process_cpu": 0.15225722983257078,
+        "render_server_cpu": 0.7541637743081856,
+        "render_server_gpu": 0.5234791479607884,
+        "resource_hud_draw_cpu": 0.003584779299847793,
+        "skill_hud_draw_cpu": 0.019435007610350077,
+        "weapons_total": 0.020772602739726056,
+        "world_draw_cpu": 0.08177625570776287
+      }
+    },
+    {
+      "label": "boss1_cached_b",
+      "fps": 643.1811604283258,
+      "p99_ms": 3.615,
+      "max_ms": 5.161,
+      "frames": 3218,
+      "ticks": 419,
+      "peak_bullets": 106,
+      "start_checksum": "6162193394931347837",
+      "end_checksum": "4976442184316725910",
+      "over16": 0,
+      "legacy_ticks": 0,
+      "normalized_ms": {
+        "battle_ai_total": 0.043457737725295216,
+        "body_collection": 0.007077377252952144,
+        "boss_logic": 0.012723430702299567,
+        "bullet_update": 0.010508079552517091,
+        "damage_draw_cpu": 0.006910192666252362,
+        "duel_mirror_events": 0.022239589807333714,
+        "duel_submit": 0.013217215661901803,
+        "engine6_present": 0.04955189558732101,
+        "hud_draw_cpu": 0.008871659415786203,
+        "lord_draw_cpu": 0.031075823492852702,
+        "lord_layer_draw_cpu": 0.018800807955251707,
+        "lord_shield_base_cpu": 0.003105966438781855,
+        "lord_shield_cpu": 0.030472653822249847,
+        "lord_visual_sync": 0.04751522684897483,
+        "lord_warning_sync": 0.0027290242386575512,
+        "native_world_background_draw": 0.01762989434431333,
+        "native_world_player_draw": 0.012318520820385363,
+        "native_world_prepare": 0.027523927905531913,
+        "physics_total": 0.10105655686761963,
+        "player_draw_cpu": 0.011507147296457458,
+        "process_cpu": 0.17894375388440056,
+        "render_server_cpu": 0.8067464260228154,
+        "render_server_gpu": 0.5096600369739559,
+        "resource_hud_draw_cpu": 0.004796146674953387,
+        "skill_hud_draw_cpu": 0.01967930391547545,
+        "weapons_total": 0.02114418893722806,
+        "world_draw_cpu": 0.08209384711000621
+      }
+    },
+    {
+      "label": "boss1_control_b",
+      "fps": 651.8158197558364,
+      "p99_ms": 3.841,
+      "max_ms": 5.913,
+      "frames": 3261,
+      "ticks": 420,
+      "peak_bullets": 713,
+      "start_checksum": "6162193394931347837",
+      "end_checksum": "2838062420656746214",
+      "over16": 0,
+      "legacy_ticks": 0,
+      "normalized_ms": {
+        "battle_ai_total": 0.042717877951548605,
+        "body_collection": 0.0069862005519779205,
+        "boss_logic": 0.011883777982214044,
+        "bullet_update": 0.013743943575590311,
+        "duel_mirror_events": 0.022026678932842655,
+        "duel_submit": 0.012766329346826127,
+        "engine6_present": 0.0490456915056728,
+        "hud_draw_cpu": 0.009339466421343146,
+        "lord_draw_cpu": 0.02994357559030972,
+        "lord_layer_draw_cpu": 0.026541551671266483,
+        "lord_shield_base_cpu": 0.0032989880404783807,
+        "lord_shield_cpu": 0.02933210671573137,
+        "lord_visual_sync": 0.03895860165593407,
+        "lord_warning_sync": 0.0010282122048451397,
+        "native_world_background_draw": 0.017880711438209046,
+        "native_world_player_draw": 0.006302361238883778,
+        "native_world_prepare": 0.02755688439129157,
+        "physics_total": 0.10292241643667586,
+        "player_draw_cpu": 0.005825206991720331,
+        "process_cpu": 0.17051732597362743,
+        "render_server_cpu": 0.7992474693200675,
+        "render_server_gpu": 0.5114704076222416,
+        "resource_hud_draw_cpu": 0.002850965961361546,
+        "skill_hud_draw_cpu": 0.01943054277828887,
+        "weapons_total": 0.024872738423796413,
+        "world_draw_cpu": 0.0844127568230604
+      }
+    }
+  ],
+  "counts": [
+    {
+      "counts": [
+        5,
+        124,
+        0,
+        421,
+        0
+      ],
+      "label": "boss1_control_a"
+    },
+    {
+      "counts": [
+        0,
+        0,
+        58,
+        1176
+      ],
+      "label": "boss1_control_a_sigil"
+    },
+    {
+      "counts": [
+        1,
+        91,
+        0,
+        421,
+        0
+      ],
+      "label": "boss1_cached_a"
+    },
+    {
+      "counts": [
+        4,
+        199,
+        2,
+        427
+      ],
+      "label": "boss1_cached_a_sigil"
+    },
+    {
+      "counts": [
+        1,
+        254,
+        0,
+        421,
+        0
+      ],
+      "label": "boss2_control_a"
+    },
+    {
+      "counts": [
+        0,
+        0,
+        98,
+        986
+      ],
+      "label": "boss2_control_a_sigil"
+    },
+    {
+      "counts": [
+        1,
+        279,
+        0,
+        421,
+        0
+      ],
+      "label": "boss2_cached_a"
+    },
+    {
+      "counts": [
+        0,
+        75,
+        0,
+        431
+      ],
+      "label": "boss2_cached_a_sigil"
+    },
+    {
+      "counts": [
+        1,
+        285,
+        0,
+        421,
+        0
+      ],
+      "label": "boss2_cached_b"
+    },
+    {
+      "counts": [
+        0,
+        26,
+        2,
+        516
+      ],
+      "label": "boss2_cached_b_sigil"
+    },
+    {
+      "counts": [
+        1,
+        286,
+        0,
+        421,
+        0
+      ],
+      "label": "boss2_control_b"
+    },
+    {
+      "counts": [
+        0,
+        0,
+        0,
+        850
+      ],
+      "label": "boss2_control_b_sigil"
+    },
+    {
+      "counts": [
+        1,
+        153,
+        0,
+        420,
+        0
+      ],
+      "label": "boss1_cached_b"
+    },
+    {
+      "counts": [
+        2,
+        409,
+        0,
+        422
+      ],
+      "label": "boss1_cached_b_sigil"
+    },
+    {
+      "counts": [
+        1,
+        163,
+        0,
+        421,
+        0
+      ],
+      "label": "boss1_control_b"
+    },
+    {
+      "counts": [
+        0,
+        0,
+        92,
+        934
+      ],
+      "label": "boss1_control_b_sigil"
+    }
+  ],
+  "matched": [
+    {
+      "cached": false,
+      "end_hp": 19990.0,
+      "frame": {
+        "max_ms": 5.336,
+        "mean_ms": 3.30422666666667,
+        "p99_ms": 5.065,
+        "samples": 300
+      },
+      "peak_bullets": 302,
+      "phase": 1,
+      "same_state": true,
+      "scopes": {
+        "hud_motion_draw_cpu": 0.0,
+        "lord_draw_cpu": 0.761493333333333,
+        "lord_layer_draw_cpu": 0.0,
+        "lord_marker_cpu": 0.0,
+        "lord_shield_base_cpu": 0.0,
+        "lord_visual_sync": 0.04083,
+        "player_draw_cpu": 0.0,
+        "world_draw_cpu": 0.178186666666667
+      },
+      "start_hp": 19998.0
+    },
+    {
+      "cached": true,
+      "end_hp": 19990.0,
+      "frame": {
+        "max_ms": 6.48,
+        "mean_ms": 3.29791,
+        "p99_ms": 5.353,
+        "samples": 300
+      },
+      "peak_bullets": 302,
+      "phase": 1,
+      "same_state": true,
+      "scopes": {
+        "hud_motion_draw_cpu": 0.0,
+        "lord_draw_cpu": 0.7521,
+        "lord_layer_draw_cpu": 0.0,
+        "lord_marker_cpu": 0.0,
+        "lord_shield_base_cpu": 0.0,
+        "lord_visual_sync": 0.0504633333333333,
+        "player_draw_cpu": 0.0,
+        "world_draw_cpu": 0.17674
+      },
+      "start_hp": 19998.0
+    },
+    {
+      "cached": false,
+      "end_hp": 9999.0,
+      "frame": {
+        "max_ms": 5.395,
+        "mean_ms": 2.49617666666667,
+        "p99_ms": 5.067,
+        "samples": 300
+      },
+      "peak_bullets": 419,
+      "phase": 2,
+      "same_state": true,
+      "scopes": {
+        "hud_motion_draw_cpu": 0.0,
+        "lord_draw_cpu": 0.528460000000001,
+        "lord_layer_draw_cpu": 0.0,
+        "lord_marker_cpu": 0.0,
+        "lord_shield_base_cpu": 0.0,
+        "lord_visual_sync": 0.0406133333333333,
+        "player_draw_cpu": 0.0,
+        "world_draw_cpu": 0.144126666666666
+      },
+      "start_hp": 10000.0
+    },
+    {
+      "cached": true,
+      "end_hp": 9999.0,
+      "frame": {
+        "max_ms": 5.061,
+        "mean_ms": 2.42499666666667,
+        "p99_ms": 4.682,
+        "samples": 300
+      },
+      "peak_bullets": 419,
+      "phase": 2,
+      "same_state": true,
+      "scopes": {
+        "hud_motion_draw_cpu": 0.0,
+        "lord_draw_cpu": 0.506353333333333,
+        "lord_layer_draw_cpu": 0.0,
+        "lord_marker_cpu": 0.0,
+        "lord_shield_base_cpu": 0.0,
+        "lord_visual_sync": 0.04788,
+        "player_draw_cpu": 0.0,
+        "world_draw_cpu": 0.142493333333333
+      },
+      "start_hp": 10000.0
+    }
+  ],
+  "pixels": {
+    "1_idle": {
+      "size": [
+        2560,
+        1440
+      ],
+      "different": 0,
+      "max_channel": 0
+    },
+    "1_cast": {
+      "size": [
+        2560,
+        1440
+      ],
+      "different": 0,
+      "max_channel": 0
+    },
+    "1_release": {
+      "size": [
+        2560,
+        1440
+      ],
+      "different": 0,
+      "max_channel": 0
+    },
+    "2_idle": {
+      "size": [
+        2560,
+        1440
+      ],
+      "different": 0,
+      "max_channel": 0
+    },
+    "2_cast": {
+      "size": [
+        2560,
+        1440
+      ],
+      "different": 0,
+      "max_channel": 0
+    },
+    "2_release": {
+      "size": [
+        2560,
+        1440
+      ],
+      "different": 0,
+      "max_channel": 0
+    }
+  },
+  "checks": {
+    "active": 85,
+    "matched": 5,
+    "layers": 26,
+    "projectiles": 123,
+    "special": 21,
+    "hud": 74,
+    "recruitment": 81,
+    "campaign": 503
+  }
+}
