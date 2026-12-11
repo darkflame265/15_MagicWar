@@ -30,13 +30,14 @@ var PROPS: Texture2D
 # Shared painted props: same art and ground masks as the entrance.
 const VILLAGE_HAYBALE := 8
 const VILLAGE_SHARED_PROPS := {
-	1: [preload("res://art/environment/village_entrance/roadside_stall.webp"), preload("res://art/environment/village_entrance/roadside_stall_collision.png"), 768],
-	6: [preload("res://art/environment/village_entrance/entrance_haystack.webp"), preload("res://art/environment/village_entrance/entrance_haystack_collision.png"), 384],
-	VILLAGE_HAYBALE: [preload("res://art/environment/village_entrance/entrance_haybale.webp"), preload("res://art/environment/village_entrance/entrance_haybale_collision.png"), 384],
+	1: ["res://art/environment/village_entrance/roadside_stall.webp", "res://art/environment/village_entrance/roadside_stall_collision.png", 768],
+	6: ["res://art/environment/village_entrance/entrance_haystack.webp", "res://art/environment/village_entrance/entrance_haystack_collision.png", 384],
+	VILLAGE_HAYBALE: ["res://art/environment/village_entrance/entrance_haybale.webp", "res://art/environment/village_entrance/entrance_haybale_collision.png", 384],
 }
 const VILLAGE_STRAW := preload("res://art/environment/village_entrance/straw_ground.webp")
 static var _shared_prop_shapes := {}
 var shared_prop_pixels := {}
+var shared_prop_textures: Dictionary[int,Texture2D] = {}
 const VILLAGE_STRAW_DECOR := [
 	Rect2(1310,913,49,21), Rect2(1619,965,45,19), Rect2(176,1012,44,19)
 ]
@@ -136,7 +137,7 @@ static func prop_footprint(item: Array) -> PackedVector2Array:
 		var index: int = item[1]
 		if not _shared_prop_shapes.has(index):
 			var asset: Array = VILLAGE_SHARED_PROPS[index]
-			_shared_prop_shapes[index] = mask_shapes(asset[1], asset[2], 1, 1)[0]
+			_shared_prop_shapes[index] = mask_shapes(load(asset[1]) as Texture2D, asset[2], 1, 1)[0]
 		var rect := prop_rect(item)
 		var points := PackedVector2Array()
 		for uv in _shared_prop_shapes[index]:
@@ -216,7 +217,7 @@ func prop_occludes(item: Array, point: Vector2) -> bool:
 
 func _shared_prop_image(index: int) -> Image:
 	if not shared_prop_pixels.has(index):
-		shared_prop_pixels[index] = VILLAGE_SHARED_PROPS[index][0].get_image()
+		shared_prop_pixels[index] = shared_prop_textures[index].get_image()
 	return shared_prop_pixels[index]
 
 func desired_prop_alpha(item: Array, actors: Variant) -> float:
@@ -361,7 +362,10 @@ var shelter_owners: Array[int] = [-1, -1, -1, -1, -1, -1]
 func prepare_village_art(full_village: bool) -> void:
 	BUILDINGS=load(BUILDINGS_PATH) as Texture2D
 	PROPS=load(PROPS_PATH) as Texture2D
+	shared_prop_textures.clear()
 	if full_village:
+		for index in VILLAGE_SHARED_PROPS:
+			shared_prop_textures[index]=load(VILLAGE_SHARED_PROPS[index][0]) as Texture2D
 		GROUND=load(GROUND_PATH) as Texture2D
 		EXTRA_BUILDINGS=load(EXTRA_BUILDINGS_PATH) as Texture2D
 	else:
@@ -1295,7 +1299,7 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 				draw_well(canvas,routine,opacity)
 				return
 	if not building and VILLAGE_SHARED_PROPS.has(index):
-		canvas.draw_texture_rect(VILLAGE_SHARED_PROPS[index][0],prop_rect(item),false,Color(1,1,1,opacity))
+		canvas.draw_texture_rect(shared_prop_textures[index],prop_rect(item),false,Color(1,1,1,opacity))
 		return
 	var source := Rect2(_prop_source(item))
 	var texture := (EXTRA_BUILDINGS if index >= EXTRA_BUILDING_START else BUILDINGS) if building else PROPS

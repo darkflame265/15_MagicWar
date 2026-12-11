@@ -114,7 +114,7 @@ func compare_forest_depth() -> void:
 		depth_pairs.append(row)
 		print("FOREST_DEPTH_MATCHED ",JSON.stringify(row))
 	a._perf_retain_forest_player=true
-	a._perf_bucket_forest_party=false
+	a._perf_bucket_forest_party=true
 	a._perf_render_fraction_override=-1.0
 	a._hud_metrics_at=0
 	a._stop_engine6()

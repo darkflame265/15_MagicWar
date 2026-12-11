@@ -3,6 +3,7 @@ const LOC:=DevelopmentMapMenu.Location
 var a
 var checks:=0
 var failures:=0
+var cache_probe:=false
 func _initialize() -> void:
 	run.call_deferred()
 func check(ok: bool,label: String) -> void:
@@ -81,6 +82,7 @@ func verify_descriptors(v: VillageA) -> void:
 		check(v.OCCLUSION.descriptor_target_alpha(d,indexed)==v.desired_prop_alpha(v.scenery[i],all_points),"exact indexed descriptor target")
 
 func run() -> void:
+	cache_probe="--exact-candidate-cache" in OS.get_cmdline_user_args()
 	a=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
@@ -134,6 +136,7 @@ func run() -> void:
 		# Render-only fixture: mutate mirrors without stepping native combat.
 		# Cover depth boundary equality, off-screen culling, movement, death,
 		# and fade states with many different actor/player positions.
+		a._village_depth.reuse_exact_candidate_batch=cache_probe
 		var field: Rect2=v.map_field
 		for step in 40:
 			var player:=field.position+Vector2(rng.randf(),rng.randf())*field.size
@@ -152,6 +155,9 @@ func run() -> void:
 			var view:=field.grow(200) if step%2==0 else Rect2(player-Vector2(300,250),Vector2(600,500))
 			verify_depth(v,.5,player,view,points)
 			if step%5==0:verify_depth(v,.5,player,view,points)
+		if cache_probe:
+			check(a._village_depth._candidate_batch_cache.hits>0,"repeated exact input exercised cache")
+		a._village_depth.reuse_exact_candidate_batch=false
 		a._stop_engine6()
 		a._process(0.0)
 		check(a._village_depth.village==null and not a._village_depth.visible and a._village_depth.get_child_count()==0,"release on native handoff")

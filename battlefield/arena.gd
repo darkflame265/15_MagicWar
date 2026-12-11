@@ -4016,8 +4016,8 @@ var _native_world_owner: VillageA
 var _native_world_forest_owner: ForestPath
 var _perf_retain_forest_world:=true
 var _perf_retain_forest_player:=true
-# Diagnostic switch: keep original scan available for matched visual/FPS validation.
-var _perf_bucket_forest_party:=false
+# Retained traveler-only depth path passed two matched rendered probes.
+var _perf_bucket_forest_party:=true
 var _forest_player_split_active:=false
 var _forest_split_props: Array[Sprite2D]=[]
 var _forest_split_depths: Array[float]=[]
@@ -5271,7 +5271,6 @@ func _draw_forest_actors(fraction: float, player: Vector2) -> void:
 	var depths: Array[float] = [FOREST.ROOT_DEPTHS[1], FOREST.TREE_DEPTH, FOREST.CART_DEPTH, FOREST.GRAVE_DEPTH, FOREST.ROOT_DEPTHS[2], FOREST.ROOT_DEPTHS[0]]
 	var indices := [4, 1, 0, 2, 5, 3]
 	var frame := _collect_troop_draw_slices(fraction, depths, player)
-	if _perf_bucket_forest_party:forest.prepare_party_slices(fraction,depths)
 	var scenery_points: Variant=OCCLUSION.frame_points(frame.occluders,_perf_shared_scenery_queries)
 	var back := -INF
 	for i in props.size():
@@ -5284,8 +5283,7 @@ func _draw_forest_actors(fraction: float, player: Vector2) -> void:
 	_draw_forest_slice(frame.slices[props.size()], fraction, player, back, INF, props.size())
 
 func _draw_forest_slice(troops: TroopDrawSlice, fraction: float, player: Vector2, back: float, front: float, layer: int) -> void:
-	if _perf_bucket_forest_party:forest.draw_party_slice(self,battle.clock,layer)
-	else:forest.draw_party(self, battle.clock, fraction, back, front)
+	forest.draw_party(self, battle.clock, fraction, back, front)
 	_draw_troop_slice(troops, fraction, player, layer)
 	if FOREST.in_depth_slice(player, back, front):
 		_draw_player(player)

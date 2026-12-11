@@ -34,3 +34,7 @@ See ENGINE6_GAMEPLAY_MODE_CHECKPOINT.md and engine6_evidence/engine6_asset_refer
 
 ## Gameplay-mode dependency cleanup
 See ENGINE6_GAMEPLAY_DEPENDENCY_CLEANUP.md. Runtime legacy catalog moved to battlefield/diagnostics, standalone benchmarks and bake script excluded from future export. New static dependency graph and export conflict preflight; actual PCK/route verification deferred. No source deletion.
+
+
+## Post-game validation checkpoint
+Post-game stage ownership: three shared village prop textures and three masks now map-owned/transient. 31-path rendered lifecycle 11 setups; boss 203.35 MiB cumulative texture monitor reduction vs pinned control; new PCK 119832236 bytes, 620 entries, zero excluded, 33 required paths present. See ENGINE6_POST_GAME_VALIDATION.md; no global leak-free claim or bulk cleanup.

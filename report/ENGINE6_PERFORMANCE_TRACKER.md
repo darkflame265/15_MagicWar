@@ -224,3 +224,7 @@ See ENGINE6_GAMEPLAY_DEPENDENCY_CLEANUP.md. Legacy catalog 124/124 and project-c
 
 ## Concurrent gameplay legacy options extraction
 See ENGINE6_GAMEPLAY_LEGACY_OPTIONS.md. Diagnostic option selection moved into standalone Plan module with original before/after renderer attachment phases; 103 modes, 52 fields, 5460/5460 golden checks; project-context load 182/182. No rendered/route measurements. Gameplay mode remains active.
+
+
+## Post-game validation checkpoint
+Post-game normal mode: see ENGINE6_POST_GAME_VALIDATION.md. Forest stable buckets accepted; shield transform and village exact cache rejected for default. Six shared prop resources unpinned; 31-path lifecycle passes. Latest normal all-map average 705.77 FPS, target 1/8, gate not passed; focused gate/yard/hall repeat all >800. Route and package smoke pass. Preserve both evidence sets.
