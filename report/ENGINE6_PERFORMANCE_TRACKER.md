@@ -204,3 +204,7 @@ See ENGINE6_RESOURCE_LIFECYCLE.md and engine6_evidence/engine6_resource_lifecycl
 
 ## Concurrent gameplay checkpoint
 See ENGINE6_GAMEPLAY_MODE_CHECKPOINT.md. Extended stage ownership to entrance and LordGate approach/courtyard/hall; 81 checks and direct background obstacles 26 passes via serial below-normal headless runner. No FPS/VRAM or export run; prior bottleneck ranking retained. Static asset inventory 169 assets, 16 unmatched candidates, no deletion. Gameplay mode persists until explicit user end.
+
+
+## Concurrent gameplay render preparation
+See ENGINE6_GAMEPLAY_RENDER_PREPARATION.md. Shared forest traveler draw helper, optional one-pass stable depth buckets (disabled by default), exact dispatch test 182/182, forest rendered A/B and extended 480-tick boss overlay matched fixture prepared and parse-checked. No rendered runs, no new FPS or memory measurement, no native build. Gameplay mode remains active.

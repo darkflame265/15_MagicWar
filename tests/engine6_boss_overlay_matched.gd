@@ -1,5 +1,6 @@
 extends "res://tests/engine6_boss_overlay_profile.gd"
 var matched: Array=[]
+var phase_traces: Dictionary={}
 func stats_for(values: PackedFloat64Array) -> Dictionary:
 	values.sort()
 	var total:=0.0
@@ -10,6 +11,10 @@ func compare_phase(phase: int) -> void:
 	if not check(setup_normal(LOC.LORD_DUEL,phase),"matched setup"):return
 	var frames: Array[PackedFloat64Array]=[PackedFloat64Array(),PackedFloat64Array()]
 	var scope_rows: Array[Dictionary]=[{},{}]
+	var render_cpu: Array[PackedFloat64Array]=[PackedFloat64Array(),PackedFloat64Array()]
+	var render_gpu: Array[PackedFloat64Array]=[PackedFloat64Array(),PackedFloat64Array()]
+	var draw_calls: Array[PackedFloat64Array]=[PackedFloat64Array(),PackedFloat64Array()]
+	var trace: Array=[]
 	var scopes: Array[String]=["lord_draw_cpu","lord_shield_base_cpu","lord_marker_cpu","lord_visual_sync","hud_motion_draw_cpu","world_draw_cpu","player_draw_cpu","lord_layer_draw_cpu"]
 	var peak:=0
 	var start_hp: float=a.field_boss.hp
@@ -18,13 +23,15 @@ func compare_phase(phase: int) -> void:
 	a._combat_profile.begin(120.0)
 	a._combat_profile.campaign_detail=true
 	a._combat_profile.start_usec=Time.get_ticks_usec()-2000000
-	for tick in 90:
+	for tick in 480:
 		a._physics_process(DT)
 		peak=maxi(peak,a.bullets.count)
 		var checksum: String=a._engine6.statistics().checksum
 		var hp: float=a.field_boss.hp
 		var count: int=a.bullets.count
 		var clock: float=a.barriers.clock
+		var player_hp: float=a.player_hp
+		trace.append([tick,checksum,hp,player_hp,count,clock])
 		CombatEffects.pause_clock()
 		for k in 2:
 			var mode: int=(tick+k)%2
@@ -37,24 +44,28 @@ func compare_phase(phase: int) -> void:
 				a._process(0.0)
 				await drawn()
 				var elapsed: float=(Time.get_ticks_usec()-started)/1000.0
-				if tick>=15 and f>=2:
+				if tick>=30 and f>=2:
 					frames[mode].append(elapsed)
+					render_cpu[mode].append(RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()))
+					render_gpu[mode].append(RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()))
+					draw_calls[mode].append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 					for i in scopes.size():
 						var values: PackedFloat64Array=a._combat_profile.samples.get(scopes[i],PackedFloat64Array())
 						var total:=0.0
 						for n in range(offsets[i],values.size()):total+=values[n]
 						scope_rows[mode][scopes[i]]=float(scope_rows[mode].get(scopes[i],0.0))+total
-		same=same and checksum==a._engine6.statistics().checksum and hp==a.field_boss.hp and clock==a.barriers.clock and count==a.bullets.count
+		same=same and checksum==a._engine6.statistics().checksum and hp==a.field_boss.hp and clock==a.barriers.clock and count==a.bullets.count and player_hp==a.player_hp
 		CombatEffects.resume_clock()
 	a._combat_profile.enabled=false
 	a._perf_render_fraction_override=-1.0
 	a._hud_metrics_at=0
 	check(same,"identical paired simulation state")
+	phase_traces[str(phase)]=trace
 	for mode in 2:
 		var m:=stats_for(frames[mode])
 		var costs:=scope_rows[mode]
 		for k in costs:costs[k]/=m.samples
-		var row: Dictionary={"phase":phase,"cached":mode==1,"frame":m,"scopes":costs,"peak_bullets":peak,"start_hp":start_hp,"end_hp":a.field_boss.hp,"same_state":same}
+		var row: Dictionary={"phase":phase,"cached":mode==1,"frame":m,"scopes":costs,"peak_bullets":peak,"start_hp":start_hp,"end_hp":a.field_boss.hp,"same_state":same,"render_cpu":stats_for(render_cpu[mode]),"render_gpu":stats_for(render_gpu[mode]),"draw_calls":stats_for(draw_calls[mode])}
 		matched.append(row)
 		print("BOSS_MATCHED ",JSON.stringify(row))
 	a._stop_engine6()
@@ -79,6 +90,7 @@ func run() -> void:
 	DisplayServer.window_set_size(Vector2i(2560,1440))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps=0
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	await drawn()
 	for phase in [1,2]:
 		await verify_pair(phase)
@@ -91,7 +103,7 @@ func run() -> void:
 	await drawn()
 	var f:=FileAccess.open("user://engine6_boss_overlay_matched.json",FileAccess.WRITE)
 	if f!=null:
-		f.store_string(JSON.stringify({"matched":matched,"checks":checks,"failed":failed},"  "))
+		f.store_string(JSON.stringify({"matched":matched,"phase_traces":phase_traces,"checks":checks,"failed":failed},"  "))
 		f.close()
 	else:failed=true
 	print("BOSS_MATCHED_TEST checks=",checks," failed=",failed)

@@ -268,59 +268,93 @@ func draw_arrival(canvas: CanvasItem, clock: float) -> void:
 		ResurrectionFx.draw_rise(canvas, WAKE_GRAVE, progress)
 		ResurrectionFx.draw_recovery(canvas, START + Vector2(0, 11), 20.0, progress * ResurrectionFx.RECOVERY_DURATION)
 
+# Stable depth buckets: a traveler is assigned once per displayed frame.
+# The original authoring order inside each half-open interval is retained.
+class PartySlice:
+	var members: Array[Traveler]=[]
+	var points:=PackedVector2Array()
+
+var _party_slices: Array[PartySlice]=[]
+
+func prepare_party_slices(fraction: float, depths: Array[float]) -> void:
+	while _party_slices.size()<depths.size()+1:
+		_party_slices.append(PartySlice.new())
+	_party_slices.resize(depths.size()+1)
+	for slice in _party_slices:
+		slice.members.clear()
+		slice.points.clear()
+	for traveler in travelers:
+		var point:=party_point(traveler,fraction)
+		# Match in_depth_slice exactly, including nonfinite coordinates.
+		if is_nan(point.y+FOOT_OFFSET) or point.y+FOOT_OFFSET==INF:continue
+		var slice:=_party_slices[depths.bsearch(point.y+FOOT_OFFSET,false)]
+		slice.members.append(traveler)
+		slice.points.append(point)
+
+static func party_point(traveler: Traveler,fraction: float) -> Vector2:
+	var unit:=traveler.body
+	return unit.previous.lerp(unit.position,fraction) if unit.hp>0.0 else unit.position
+
+func draw_party_slice(canvas: CanvasItem,clock: float,index: int) -> void:
+	var slice:=_party_slices[index]
+	for i in slice.members.size():
+		_draw_traveler(canvas,clock,slice.members[i],slice.points[i])
+
 func draw_party(canvas: CanvasItem, clock: float, fraction: float, back: float, front: float) -> void:
 	for traveler in travelers:
-		var unit := traveler.body
-		var point := unit.previous.lerp(unit.position, fraction) if unit.hp > 0.0 else unit.position
-		if not in_depth_slice(point, back, front):
-			continue
-		if unit.hp <= 0.0:
-			if not recruited:
-				SkeletonPose.draw_grave(canvas, unit.position, can_raise())
-			continue
-		var facing := unit.attack_direction
-		var noticed := clock >= traveler.notice_at
-		if noticed:
-			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
-		var flash := clampf(1.0 - (CombatEffects.now() - unit.hit_at) / 0.12, 0.0, 1.0)
-		if noticed and CivilianPose.draw_attack(canvas, traveler.melee, CivilianPose.FOREST_STYLE[traveler.trade], point, clock, Color.WHITE * (1.0 + flash * 0.42)):
-			var notice_age := clock - traveler.notice_at
-			if notice_age >= 0.0 and notice_age < NOTICE_DURATION:
-				_draw_notice(canvas, point, notice_age)
-			continue
-		var working := not noticed and (area == null or not area.combat_started) and unit.active and clock >= maxf(unit.stun_until,unit.blink_until)
-		if working:
-			_draw_work_contact(canvas, traveler, clock)
-		var row := 0
-		if unit.velocity.length_squared() > 12.0 ** 2:
-			row = 1 + int(sin(clock * 11.0 + traveler.work_offset) < 0.0)
-		var column := int(traveler.trade) * 2 + int(facing.y < -0.24)
-		var atlas := ATLAS
-		var cell := CELL
-		if working and traveler.trade in [Trade.PORTER, Trade.WOODCUTTER]:
-			atlas = WORK_ATLAS
-			cell = WORK_CELL
-			row = int(traveler.trade == Trade.WOODCUTTER)
-			var period := _work_period(traveler.trade)
-			var phase := fposmod(clock + traveler.work_offset, period) / period
-			if phase >= 0.32 and phase < WORK_IMPACT_PHASE:
-				column = 1
-			elif phase >= WORK_IMPACT_PHASE and phase < 0.72:
-				column = 2
-			else:
-				column = 3 if phase >= 0.72 and phase < 0.91 else 0
-		elif traveler.trade == Trade.WOODCUTTER:
-			atlas = WORK_ATLAS
-			cell = WORK_CELL
-			column = row
-			row = 2 + int(facing.y < -0.24)
-		var source := Rect2(Vector2(column, row) * cell, cell)
-		canvas.draw_set_transform(point, 0.0, Vector2(-1.0 if facing.x < 0.0 else 1.0, 1.0))
-		canvas.draw_texture_rect_region(atlas, BODIES, source, Color.WHITE * (1.0 + flash * 0.42))
-		canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+		var point:=party_point(traveler,fraction)
+		if in_depth_slice(point,back,front):
+			_draw_traveler(canvas,clock,traveler,point)
+
+func _draw_traveler(canvas: CanvasItem,clock: float,traveler: Traveler,point: Vector2) -> void:
+	var unit:=traveler.body
+	if unit.hp <= 0.0:
+		if not recruited:
+			SkeletonPose.draw_grave(canvas, unit.position, can_raise())
+		return
+	var facing := unit.attack_direction
+	var noticed := clock >= traveler.notice_at
+	if noticed:
+		TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
+	var flash := clampf(1.0 - (CombatEffects.now() - unit.hit_at) / 0.12, 0.0, 1.0)
+	if noticed and CivilianPose.draw_attack(canvas, traveler.melee, CivilianPose.FOREST_STYLE[traveler.trade], point, clock, Color.WHITE * (1.0 + flash * 0.42)):
 		var notice_age := clock - traveler.notice_at
 		if notice_age >= 0.0 and notice_age < NOTICE_DURATION:
 			_draw_notice(canvas, point, notice_age)
+		return
+	var working := not noticed and (area == null or not area.combat_started) and unit.active and clock >= maxf(unit.stun_until,unit.blink_until)
+	if working:
+		_draw_work_contact(canvas, traveler, clock)
+	var row := 0
+	if unit.velocity.length_squared() > 12.0 ** 2:
+		row = 1 + int(sin(clock * 11.0 + traveler.work_offset) < 0.0)
+	var column := int(traveler.trade) * 2 + int(facing.y < -0.24)
+	var atlas := ATLAS
+	var cell := CELL
+	if working and traveler.trade in [Trade.PORTER, Trade.WOODCUTTER]:
+		atlas = WORK_ATLAS
+		cell = WORK_CELL
+		row = int(traveler.trade == Trade.WOODCUTTER)
+		var period := _work_period(traveler.trade)
+		var phase := fposmod(clock + traveler.work_offset, period) / period
+		if phase >= 0.32 and phase < WORK_IMPACT_PHASE:
+			column = 1
+		elif phase >= WORK_IMPACT_PHASE and phase < 0.72:
+			column = 2
+		else:
+			column = 3 if phase >= 0.72 and phase < 0.91 else 0
+	elif traveler.trade == Trade.WOODCUTTER:
+		atlas = WORK_ATLAS
+		cell = WORK_CELL
+		column = row
+		row = 2 + int(facing.y < -0.24)
+	var source := Rect2(Vector2(column, row) * cell, cell)
+	canvas.draw_set_transform(point, 0.0, Vector2(-1.0 if facing.x < 0.0 else 1.0, 1.0))
+	canvas.draw_texture_rect_region(atlas, BODIES, source, Color.WHITE * (1.0 + flash * 0.42))
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+	var notice_age := clock - traveler.notice_at
+	if notice_age >= 0.0 and notice_age < NOTICE_DURATION:
+		_draw_notice(canvas, point, notice_age)
 
 static func in_depth_slice(point: Vector2, back: float, front: float) -> bool:
 	var foot := point.y + FOOT_OFFSET

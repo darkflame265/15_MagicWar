@@ -1,6 +1,11 @@
 extends "res://tests/engine6_duel_buffer_profile.gd"
 var depth_pairs: Array=[]
 var depth_pixels: Array=[]
+var bucket_probe:=false
+
+func configure_forest_mode(enabled: bool) -> void:
+	a._perf_retain_forest_player=true if bucket_probe else enabled
+	a._perf_bucket_forest_party=bucket_probe and enabled
 
 func verify_coverage() -> void:
 	var excluded: Array=[LOC.CAMPAIGN,LOC.WAR_TEST,LOC.WAR_TEST_BASELINE]
@@ -27,7 +32,7 @@ func verify_forest_depth() -> void:
 		a.bodies[0]=point
 		var images: Array=[]
 		for enabled in [false,true]:
-			a._perf_retain_forest_player=enabled
+			configure_forest_mode(enabled)
 			var depths: Array[float]=[ForestPath.ROOT_DEPTHS[1],ForestPath.TREE_DEPTH,ForestPath.CART_DEPTH,ForestPath.GRAVE_DEPTH,ForestPath.ROOT_DEPTHS[2],ForestPath.ROOT_DEPTHS[0]]
 			var props: Array[Sprite2D]=[a._forest_roots[1],a._chopping_tree,a._trade_cart,a._wake_grave,a._forest_roots[2],a._forest_roots[0]]
 			var indices: Array[int]=[4,1,0,2,5,3]
@@ -37,7 +42,7 @@ func verify_forest_depth() -> void:
 				var distance: float=FormationCover.footprint_distance(point,a.battle.cover.solid_footprints[indices[i]])
 				a._forest_prop_alpha[props[i]]=minf(target,lerpf(.4,1.0,smoothstep(19.0,58.0,distance)))
 			for i in 8:await settle_frame()
-			check(a._forest_player_split_active==enabled,"forest depth path ownership")
+			check(a._forest_player_split_active==(bucket_probe or enabled),"forest depth path ownership")
 			if enabled:
 				check(a._native_world_player.visible,"forest player packet visible")
 				var split: int=a._forest_split_index
@@ -62,6 +67,8 @@ func verify_forest_depth() -> void:
 		depth_pixels.append(row)
 		print("FOREST_DEPTH_PIXELS ",JSON.stringify(row))
 		check(max_channel<=1,"forest depth pixel parity")
+	a._perf_bucket_forest_party=false
+	a._perf_retain_forest_player=true
 	a.bodies[0]=original
 	a.old_player=original
 	a._perf_render_fraction_override=-1.0
@@ -89,7 +96,7 @@ func compare_forest_depth() -> void:
 		CombatEffects.pause_clock()
 		for k in 2:
 			var mode: int=(tick+k)%2
-			a._perf_retain_forest_player=mode==1
+			configure_forest_mode(mode==1)
 			for f in 6:
 				a._perf_render_fraction_override=float(maxi(0,f-2))/4.0
 				var start:=Time.get_ticks_usec()
@@ -98,15 +105,16 @@ func compare_forest_depth() -> void:
 				var ms: float=(Time.get_ticks_usec()-start)/1000.0
 				if tick>=20 and f>=2:
 					frames[mode].append(ms)
-					check(a._forest_player_split_active==(mode==1),"paired forest owner")
+					check(a._forest_player_split_active==(bucket_probe or mode==1),"paired forest owner")
 		same=same and checksum==a._engine6.statistics().checksum and clock==a.barriers.clock
 		CombatEffects.resume_clock()
 	check(same,"forest identical paired simulation")
 	for mode in 2:
-		var row: Dictionary={"retained":mode==1,"frame":summarize_frames(frames[mode]),"same_state":same}
+		var row: Dictionary={"retained":a._perf_retain_forest_player if bucket_probe else mode==1,"bucket_probe":bucket_probe,"bucketed":bucket_probe and mode==1,"frame":summarize_frames(frames[mode]),"same_state":same}
 		depth_pairs.append(row)
 		print("FOREST_DEPTH_MATCHED ",JSON.stringify(row))
 	a._perf_retain_forest_player=true
+	a._perf_bucket_forest_party=false
 	a._perf_render_fraction_override=-1.0
 	a._hud_metrics_at=0
 	a._stop_engine6()
@@ -130,6 +138,7 @@ func verify_vignette() -> void:
 	await drawn()
 
 func run() -> void:
+	bucket_probe="--forest-party-buckets" in OS.get_cmdline_user_args()
 	a=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
@@ -153,8 +162,8 @@ func run() -> void:
 	verify_coverage()
 	await verify_forest_depth()
 	if not failed:await compare_forest_depth()
-	await verify_vignette()
-	if not failed:
+	if not bucket_probe:await verify_vignette()
+	if not failed and not bucket_probe:
 		for spec in case_specs:
 			await run_sample(spec)
 			a._stop_engine6()
@@ -164,10 +173,10 @@ func run() -> void:
 	await drawn()
 	a.free()
 	await drawn()
-	var f:=FileAccess.open("user://engine6_depth_extension.json",FileAccess.WRITE)
+	var f:=FileAccess.open("user://engine6_forest_party_buckets.json" if bucket_probe else "user://engine6_depth_extension.json",FileAccess.WRITE)
 	if f!=null:
-		f.store_string(JSON.stringify({"renderer":"GL Compatibility RTX 3060 Ti" if RenderingServer.get_current_rendering_method()=="gl_compatibility" and RenderingServer.get_video_adapter_name().contains("RTX 3060 Ti") else RenderingServer.get_current_rendering_method()+" "+RenderingServer.get_video_adapter_name(),"cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode(),"rendered_failed":failed,"complete":tail_rows.size()==case_specs.size(),"rows":tail_rows,"pairs":depth_pairs,"pixels":depth_pixels,"checks":checks},"  "))
+		f.store_string(JSON.stringify({"renderer":"GL Compatibility RTX 3060 Ti" if RenderingServer.get_current_rendering_method()=="gl_compatibility" and RenderingServer.get_video_adapter_name().contains("RTX 3060 Ti") else RenderingServer.get_current_rendering_method()+" "+RenderingServer.get_video_adapter_name(),"cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode(),"rendered_failed":failed,"complete":(not failed and depth_pairs.size()==2 and depth_pixels.size()==5) if bucket_probe else tail_rows.size()==case_specs.size(),"bucket_probe":bucket_probe,"rows":tail_rows,"pairs":depth_pairs,"pixels":depth_pixels,"checks":checks},"  "))
 		f.close()
 	else:failed=true
 	print("DEPTH_EXTENSION_TEST rows=",tail_rows.size()," checks=",checks," failed=",failed)
-	quit(int(failed or tail_rows.size()!=case_specs.size()))
+	quit(int(failed or (depth_pairs.size()!=2 or depth_pixels.size()!=5 if bucket_probe else tail_rows.size()!=case_specs.size())))
