@@ -235,3 +235,7 @@ See ENGINE6_NATIVE_SHIELD_COMMANDS.md. Ordered native shield ripple submission a
 
 
 Fixed-trace and atlas checkpoint: see ENGINE6_FIXED_TRACE_AND_ATLAS.md. Independent boss RNG seeded for diagnostic only, NVML samples 0.25s, seven maps match four visits, village remains nonmatching. Final 14/16 pairs, no target certification. Resident atlas releases on noncivilian entry/reset; 64 MiB same-state monitor delta, 11/11 actual ownership checks. Continue deterministic route work and real render command retention.
+
+
+## Operation-first checkpoint
+See ENGINE6_OPERATION_PROFILER.md. User chose counts over game detection or routine FPS. Optional GDScript ledger and existing native stats; 5 scenario/variant rows, exact two-process baseline gate passes, 9 Python tests and existing 10009 functional checks pass. Forest existing bucket 1680 -> 240 point evaluations; warm blocked routes clear_travel 70 -> 65 (warmup excluded). No new FPS or rendered validation; next deterministic budget route and per-map/command counters.

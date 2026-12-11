@@ -105,6 +105,7 @@ var _footprint_points := BattleBoundsGrid.new()
 var _footprint_sweeps := BattleBoundsGrid.new()
 var _footprint_order := PackedInt32Array()
 var route_profile: RefCounted
+var operation_ledger: RefCounted
 var use_precise_route_deadline := true
 var shared_corridor_hits := 0
 var use_shot_cache := false
@@ -566,6 +567,7 @@ func guard_station(station: Vector2, facing: Vector2) -> Vector2:
 	return station
 
 func clear_travel(from: Vector2, to: Vector2, clearance: float, graph: RouteGraph = null) -> bool:
+	if operation_ledger!=null:operation_ledger.add("route.clear_travel_calls")
 	if use_empty_query_skip and graph == null and ruins.is_empty() and solid_footprints.is_empty():
 		return true
 	var sweep := Rect2(from, Vector2.ZERO).expand(to).grow(clearance + 0.1)
@@ -629,6 +631,7 @@ func _initialize_route(query: RouteQuery) -> void:
 		route_profile.record("specialist_route_initialize",started)
 
 func _initialize_route_impl(query: RouteQuery) -> void:
+	if operation_ledger!=null:operation_ledger.add("route.initializations")
 	query.nodes = PackedVector2Array([query.origin])
 	for point in query.destinations:
 		if _valid_route_point(point, query.area, query.clearance, query.avoid):
@@ -696,6 +699,7 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int) -> bool:
 			return false
 		if query.current < 0:
 			var best := INF
+			if operation_ledger!=null:operation_ledger.add("route.selection_slots",count)
 			for index in count:
 				if query.visited[index] != 0:
 					continue
@@ -711,12 +715,14 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int) -> bool:
 				query.result.reverse()
 				query.done = true
 				return true
+			if operation_ledger!=null:operation_ledger.add("route.expansions")
 			query.visited[query.current] = 1
 		var current := query.current
 		while query.next_link < count:
 			if deadline_usec >= 0 and checked % 12 == 0 and Time.get_ticks_usec() >= deadline_usec:
 				return false
 			checked += 1
+			if operation_ledger!=null:operation_ledger.add("route.link_slots")
 			var next := query.next_link
 			query.next_link += 1
 			if query.visited[next] != 0:
@@ -730,6 +736,7 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int) -> bool:
 			if use_precise_route_deadline and deadline_usec >= 0 and Time.get_ticks_usec() >= deadline_usec:
 				query.next_link -= 1
 				return false
+			if operation_ledger!=null:operation_ledger.add("route.visibility_requests")
 			var clear: bool
 			if current >= query.goal_count and next >= query.goal_count:
 				clear = static_route_link(query.graph, current - query.goal_count, next - query.goal_count, query.clearance)
@@ -816,7 +823,9 @@ func flank_route_graph(area: Rect2) -> RouteGraph:
 func static_route_link(graph: RouteGraph, from: int, to: int, clearance: float) -> bool:
 	var count := graph.points.size()
 	var index := from * count + to
+	if operation_ledger!=null:operation_ledger.add("route.static_link_requests")
 	if graph.links[index] == 0:
+		if operation_ledger!=null:operation_ledger.add("route.static_link_misses")
 		var state := 2 if clear_travel(graph.points[from], graph.points[to], clearance, graph) else 1
 		graph.links[index] = state
 		graph.links[to * count + from] = state

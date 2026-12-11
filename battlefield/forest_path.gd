@@ -57,6 +57,8 @@ class Traveler:
 
 var area: BattleStage
 var travelers: Array[Traveler] = []
+# Only explicitly attached in operation-count fixtures.
+var operation_ledger: RefCounted
 var alerted := false
 var recruited := false
 var tree_hit_at := -INF
@@ -277,6 +279,9 @@ class PartySlice:
 var _party_slices: Array[PartySlice]=[]
 
 func prepare_party_slices(fraction: float, depths: Array[float]) -> void:
+	if operation_ledger!=null:
+		operation_ledger.add("forest.point_evaluations",travelers.size())
+		operation_ledger.add("forest.slice_resets",depths.size()+1)
 	while _party_slices.size()<depths.size()+1:
 		_party_slices.append(PartySlice.new())
 	_party_slices.resize(depths.size()+1)
@@ -287,6 +292,7 @@ func prepare_party_slices(fraction: float, depths: Array[float]) -> void:
 		var point:=party_point(traveler,fraction)
 		# Match in_depth_slice exactly, including nonfinite coordinates.
 		if is_nan(point.y+FOOT_OFFSET) or point.y+FOOT_OFFSET==INF:continue
+		if operation_ledger!=null:operation_ledger.add("forest.binary_search_calls")
 		var slice:=_party_slices[depths.bsearch(point.y+FOOT_OFFSET,false)]
 		slice.members.append(traveler)
 		slice.points.append(point)
@@ -297,13 +303,18 @@ static func party_point(traveler: Traveler,fraction: float) -> Vector2:
 
 func draw_party_slice(canvas: CanvasItem,clock: float,index: int) -> void:
 	var slice:=_party_slices[index]
+	if operation_ledger!=null:operation_ledger.add("forest.traveler_dispatches",slice.members.size())
 	for i in slice.members.size():
 		_draw_traveler(canvas,clock,slice.members[i],slice.points[i])
 
 func draw_party(canvas: CanvasItem, clock: float, fraction: float, back: float, front: float) -> void:
+	if operation_ledger!=null:
+		operation_ledger.add("forest.point_evaluations",travelers.size())
+		operation_ledger.add("forest.depth_predicates",travelers.size())
 	for traveler in travelers:
 		var point:=party_point(traveler,fraction)
 		if in_depth_slice(point,back,front):
+			if operation_ledger!=null:operation_ledger.add("forest.traveler_dispatches")
 			_draw_traveler(canvas,clock,traveler,point)
 
 func _draw_traveler(canvas: CanvasItem,clock: float,traveler: Traveler,point: Vector2) -> void:

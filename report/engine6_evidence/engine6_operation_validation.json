@@ -1,0 +1,237 @@
+{
+  "schema": 1,
+  "repeat_equal": true,
+  "baseline_checked": true,
+  "issues": [],
+  "baseline_changes": [],
+  "variant_comparisons": [
+    {
+      "scenario": "forest_depth",
+      "before_variant": "scan",
+      "after_variant": "bucket",
+      "counts": {
+        "forest.binary_search_calls": {
+          "before": 0,
+          "after": 240
+        },
+        "forest.depth_predicates": {
+          "before": 1680,
+          "after": 0
+        },
+        "forest.point_evaluations": {
+          "before": 1680,
+          "after": 240
+        },
+        "forest.slice_resets": {
+          "before": 0,
+          "after": 336
+        },
+        "forest.traveler_dispatches": {
+          "before": 240,
+          "after": 240
+        }
+      }
+    },
+    {
+      "scenario": "blocked_routes",
+      "before_variant": "cold",
+      "after_variant": "warm",
+      "counts": {
+        "route.clear_travel_calls": {
+          "before": 70,
+          "after": 65
+        },
+        "route.expansions": {
+          "before": 25,
+          "after": 25
+        },
+        "route.initializations": {
+          "before": 8,
+          "after": 8
+        },
+        "route.link_slots": {
+          "before": 125,
+          "after": 125
+        },
+        "route.selection_slots": {
+          "before": 198,
+          "after": 198
+        },
+        "route.static_link_misses": {
+          "before": 5,
+          "after": 0
+        },
+        "route.static_link_requests": {
+          "before": 24,
+          "after": 24
+        },
+        "route.visibility_requests": {
+          "before": 81,
+          "after": 81
+        }
+      }
+    }
+  ],
+  "runs": [
+    {
+      "checks": 82,
+      "failures": 0,
+      "rows": [
+        {
+          "counts": {
+            "forest.binary_search_calls": 0,
+            "forest.depth_predicates": 1680,
+            "forest.point_evaluations": 1680,
+            "forest.slice_resets": 0,
+            "forest.traveler_dispatches": 240
+          },
+          "input_sha256": "2d6f65d058bb115c8360b65984e5b2e5b45a7c7a6ca27d7cc59965f554048e1a",
+          "output_sha256": "56194bf7cbdf1f5aead03506ee3b4b6d34803016b0afbede3d99aea6081f6190",
+          "scenario": "forest_depth",
+          "variant": "scan"
+        },
+        {
+          "counts": {
+            "forest.binary_search_calls": 240,
+            "forest.depth_predicates": 0,
+            "forest.point_evaluations": 240,
+            "forest.slice_resets": 336,
+            "forest.traveler_dispatches": 240
+          },
+          "input_sha256": "2d6f65d058bb115c8360b65984e5b2e5b45a7c7a6ca27d7cc59965f554048e1a",
+          "output_sha256": "56194bf7cbdf1f5aead03506ee3b4b6d34803016b0afbede3d99aea6081f6190",
+          "scenario": "forest_depth",
+          "variant": "bucket"
+        },
+        {
+          "counts": {
+            "route.clear_travel_calls": 70,
+            "route.expansions": 25,
+            "route.initializations": 8,
+            "route.link_slots": 125,
+            "route.selection_slots": 198,
+            "route.static_link_misses": 5,
+            "route.static_link_requests": 24,
+            "route.visibility_requests": 81
+          },
+          "input_sha256": "992f56c8a3115e771d072a0272768d940cd8677161ebb3f27fbb7c53ced8410c",
+          "output_sha256": "f738ea8f5b973ee39e9955328b00d1e7261d5d9ac1726963e1807b7754ceebbe",
+          "scenario": "blocked_routes",
+          "variant": "cold"
+        },
+        {
+          "counts": {
+            "route.clear_travel_calls": 65,
+            "route.expansions": 25,
+            "route.initializations": 8,
+            "route.link_slots": 125,
+            "route.selection_slots": 198,
+            "route.static_link_misses": 0,
+            "route.static_link_requests": 24,
+            "route.visibility_requests": 81
+          },
+          "input_sha256": "992f56c8a3115e771d072a0272768d940cd8677161ebb3f27fbb7c53ced8410c",
+          "output_sha256": "f738ea8f5b973ee39e9955328b00d1e7261d5d9ac1726963e1807b7754ceebbe",
+          "scenario": "blocked_routes",
+          "variant": "warm"
+        },
+        {
+          "counts": {
+            "native.buffer_reallocations": 0,
+            "native.candidate_checks": 1,
+            "native.completed": 60,
+            "native.director_cells": 2800,
+            "native.director_commands": 40,
+            "native.director_updates": 10,
+            "native.projectile_candidates": 1
+          },
+          "input_sha256": "700dede00be5d6c1b65736fb7170d800b6694593948a6ed8fe8eb4bfaa79cc24",
+          "output_sha256": "a474ba808556e3ed60407d29e846655ee11de3bdaa5c75f120f6a364977b4fc1",
+          "scenario": "native_mixed_roster",
+          "variant": "current"
+        }
+      ],
+      "schema": 1
+    },
+    {
+      "checks": 82,
+      "failures": 0,
+      "rows": [
+        {
+          "counts": {
+            "forest.binary_search_calls": 0,
+            "forest.depth_predicates": 1680,
+            "forest.point_evaluations": 1680,
+            "forest.slice_resets": 0,
+            "forest.traveler_dispatches": 240
+          },
+          "input_sha256": "2d6f65d058bb115c8360b65984e5b2e5b45a7c7a6ca27d7cc59965f554048e1a",
+          "output_sha256": "56194bf7cbdf1f5aead03506ee3b4b6d34803016b0afbede3d99aea6081f6190",
+          "scenario": "forest_depth",
+          "variant": "scan"
+        },
+        {
+          "counts": {
+            "forest.binary_search_calls": 240,
+            "forest.depth_predicates": 0,
+            "forest.point_evaluations": 240,
+            "forest.slice_resets": 336,
+            "forest.traveler_dispatches": 240
+          },
+          "input_sha256": "2d6f65d058bb115c8360b65984e5b2e5b45a7c7a6ca27d7cc59965f554048e1a",
+          "output_sha256": "56194bf7cbdf1f5aead03506ee3b4b6d34803016b0afbede3d99aea6081f6190",
+          "scenario": "forest_depth",
+          "variant": "bucket"
+        },
+        {
+          "counts": {
+            "route.clear_travel_calls": 70,
+            "route.expansions": 25,
+            "route.initializations": 8,
+            "route.link_slots": 125,
+            "route.selection_slots": 198,
+            "route.static_link_misses": 5,
+            "route.static_link_requests": 24,
+            "route.visibility_requests": 81
+          },
+          "input_sha256": "992f56c8a3115e771d072a0272768d940cd8677161ebb3f27fbb7c53ced8410c",
+          "output_sha256": "f738ea8f5b973ee39e9955328b00d1e7261d5d9ac1726963e1807b7754ceebbe",
+          "scenario": "blocked_routes",
+          "variant": "cold"
+        },
+        {
+          "counts": {
+            "route.clear_travel_calls": 65,
+            "route.expansions": 25,
+            "route.initializations": 8,
+            "route.link_slots": 125,
+            "route.selection_slots": 198,
+            "route.static_link_misses": 0,
+            "route.static_link_requests": 24,
+            "route.visibility_requests": 81
+          },
+          "input_sha256": "992f56c8a3115e771d072a0272768d940cd8677161ebb3f27fbb7c53ced8410c",
+          "output_sha256": "f738ea8f5b973ee39e9955328b00d1e7261d5d9ac1726963e1807b7754ceebbe",
+          "scenario": "blocked_routes",
+          "variant": "warm"
+        },
+        {
+          "counts": {
+            "native.buffer_reallocations": 0,
+            "native.candidate_checks": 1,
+            "native.completed": 60,
+            "native.director_cells": 2800,
+            "native.director_commands": 40,
+            "native.director_updates": 10,
+            "native.projectile_candidates": 1
+          },
+          "input_sha256": "700dede00be5d6c1b65736fb7170d800b6694593948a6ed8fe8eb4bfaa79cc24",
+          "output_sha256": "a474ba808556e3ed60407d29e846655ee11de3bdaa5c75f120f6a364977b4fc1",
+          "scenario": "native_mixed_roster",
+          "variant": "current"
+        }
+      ],
+      "schema": 1
+    }
+  ]
+}

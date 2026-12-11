@@ -158,3 +158,8 @@
 
 
 - Fixed workload diagnostic: python tools/run_engine6_fixed_trace.py --output performance_reports/quiet/<new-dir> --both-orders (normal mode only). Require complete per-tick trace matches, samples and telemetry before comparing visits. Do not substitute fixed render-cost FPS for active gate. Preserve authored gameplay RNG; seed independent boss streams only in fixtures. Resident render atlas is owned across adjacent civilian stages only; release on reset or noncivilian entry, rebuild only at stage setup. See ENGINE6_FIXED_TRACE_AND_ATLAS.md.
+
+
+## Operation-first development policy (user-approved)
+- Supersedes routine rendered FPS checks even in normal mode: default to fixed-input operation counts, exact output parity and short serial low-priority headless tests. Do not add game/process detection, CPU/GPU timing-based acceptance, background jobs or routine rendered tests. Actual resource competition cannot be eliminated; keep work bounded. Existing concurrent gameplay restrictions still apply when explicitly active.
+- Run python tools/run_engine6_operations.py --output performance_reports/quiet/<new-dir> for covered changes; compare two runs and canonical baseline. Counters are opt-in fixture-owned, default null; do not equate counts to FPS or sum unlike work units. Acknowledge added costs/cache preparation and require explicit reviewed baseline changes. Headless command counts are not GPU draw calls. Preserve visual/gameplay parity and shared systems. New rendered candidates remain pending until consolidated user-approved rendered verification; 800 FPS remains final target. See report/ENGINE6_OPERATION_PROFILER.md.
