@@ -2143,6 +2143,7 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 
 func _invalidate_stage_render_cache() -> void:
 	_village_depth.clear_stage()
+	_village_depth.clear_prop_atlas()
 	_retained_ground_map = null
 	_retained_ground.hide()
 	_retained_ground.queue_redraw()
@@ -2228,6 +2229,10 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	# active frame. No rendering resources are needed on headless runs.
 	if _engine6_selected and _village_active and village!=null and _engine6_civilian_map() and not village.civilians.is_empty() and DisplayServer.get_name()!="headless":
 		_village_depth.prepare_resident_atlas(village)
+		# The shared atlas is profitable on Village A; the entrance
+		# has fewer props and the rendered trial did not improve FPS.
+		if _village_depth.reuse_prop_atlas and not village is VillageEntrance:
+			_village_depth.prepare_prop_atlas(village)
 	old_player = inside_point
 	player_target.position = inside_point
 	player_velocity = Vector2.ZERO

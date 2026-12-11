@@ -46,6 +46,28 @@ func verify_depth(v: VillageA, f: float, player: Vector2, view: Rect2, points: P
 	for person in v.civilians:
 		if person.body.hp<=0.0:
 			check(not d.actors[person].visible,"dead actor hidden")
+func verify_descriptors(v: VillageA) -> void:
+	var all_points:=PackedVector2Array()
+	for i in v.scenery.size():
+		var item: Array=v.scenery[i]
+		var d: Variant=a._village_depth._occlusion_descriptors[i]
+		check((d!=null)==v.prop_is_static(item),"only static descriptors")
+		if d==null:continue
+		var rect:=VillageA.prop_rect(item).grow(24.0)
+		var points:=PackedVector2Array()
+		for y in range(7):
+			for x in range(7):
+				var point:=rect.position+rect.size*Vector2(x/6.0,y/6.0)
+				points.append(point)
+				check(v.OCCLUSION.descriptor_occludes(d,point)==v.prop_occludes(item,point),"exact descriptor samples")
+		all_points.append_array(points)
+		check(v.OCCLUSION.descriptor_target_alpha(d,points)==v.desired_prop_alpha(item,points),"exact direct descriptor target")
+	var indexed: Variant=v.OCCLUSION.frame_points(all_points)
+	for i in v.scenery.size():
+		var d: Variant=a._village_depth._occlusion_descriptors[i]
+		if d==null:continue
+		check(v.OCCLUSION.descriptor_target_alpha(d,indexed)==v.desired_prop_alpha(v.scenery[i],all_points),"exact indexed descriptor target")
+
 func run() -> void:
 	a=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(a)
@@ -91,6 +113,7 @@ func run() -> void:
 		a._process(0.0)
 		var v: VillageA=a.village
 		check(a._village_depth.village==v and a._village_depth.visible,"retained owner")
+		verify_descriptors(v)
 		a._pause_combat()
 		check(paused and a._village_depth.village==null and not a._village_depth.visible,"pause restores exact inline rendering")
 		a._resume_combat()

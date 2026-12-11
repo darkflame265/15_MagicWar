@@ -151,3 +151,7 @@ See ENGINE6_SHARED_SCENERY_RETIREMENT.md and engine6_evidence/engine6_shared_sce
 ## Village A resident rendering improvement
 
 See ENGINE6_RESIDENT_RENDER_OPTIMIZATION.md and engine6_evidence/engine6_resident_render.json. Active Village A control438.01->542.76 FPS (+23.9%) final repeated samples, frozen337->281 calls; actor prep0.131->0.084ms, renderer CPU1.030->0.762. Shared 48MiB original-body/raster-ring atlas, build60ms at entry; ring edges not pixel identical, cache-only exact. Final 95/95, 10 light +12 extra suites, normal-HP boss loss then repeat victory HP9. Clean release startup and200 combat pass; no DLL change. Props and preparation/settle next; 600FPS not yet achieved.
+
+## Village A scenery render checkpoint
+
+See ENGINE6_PROP_RENDER_OPTIMIZATION.md and engine6_evidence/engine6_prop_render_20261211.json. Descriptor prep .202->.161ms (-20.2%), active A/B mean 526.34->541.59 FPS. Static atlas Village active 540.81->564.93 FPS, frozen calls281->273, max RGB channel difference1. Atlas only default in Village A, entrance trial slower. Final default Village549.17 FPS, 8 samples/59 checks, 13552 headless checks and 72 A/B rendered checks pass. 600 FPS remains unmet; no new export. Remaining dynamic batching, preparation/settle and specialist/player/background profiling.

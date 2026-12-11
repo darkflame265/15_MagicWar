@@ -36,6 +36,37 @@ var outlines: Array[Node2D]=[]
 var depths: Array[float]=[]
 var bounds: Array[Rect2]=[]
 var static_props: Array[bool]=[]
+var reuse_prop_descriptors:=true
+var prop_atlas=preload("res://ui/combat/scenery_sprite_atlas.gd").new()
+var prop_atlas_owner_id:=0
+var prop_atlas_regions: Array[Rect2i]=[]
+var reuse_prop_atlas:=true:
+	set(value):
+		if reuse_prop_atlas==value:return
+		reuse_prop_atlas=value
+		for i in props.size():
+			if static_props[i] and props[i].visible:props[i].queue_redraw()
+
+func clear_prop_atlas() -> void:
+	prop_atlas=preload("res://ui/combat/scenery_sprite_atlas.gd").new()
+	prop_atlas_owner_id=0
+	prop_atlas_regions.clear()
+
+func prepare_prop_atlas(owner: VillageA) -> bool:
+	if prop_atlas_owner_id==owner.get_instance_id():return prop_atlas.texture!=null
+	clear_prop_atlas()
+	prop_atlas_owner_id=owner.get_instance_id()
+	var descriptors: Array=[]
+	for item in owner.scenery:
+		descriptors.append(owner.static_occlusion_descriptor(item))
+	if not prop_atlas.build(descriptors):return false
+	for d in descriptors:
+		prop_atlas_regions.append(prop_atlas.region_for(d))
+	return true
+var _occlusion_descriptors: Array=[]
+var _candidate_bounds: Array[Rect2]=[]
+var _outline_bounds: Array[Rect2]=[]
+var _outline_polygons: Array[PackedVector2Array]=[]
 var actors: Dictionary={}
 var entries: Dictionary={}
 var keys: Dictionary={}
@@ -65,6 +96,10 @@ func clear_stage() -> void:
 	depths.clear()
 	bounds.clear()
 	static_props.clear()
+	_occlusion_descriptors.clear()
+	_candidate_bounds.clear()
+	_outline_bounds.clear()
+	_outline_polygons.clear()
 	actors.clear()
 	entries.clear()
 	keys.clear()
@@ -105,6 +140,11 @@ func setup(owner: VillageA) -> void:
 		_prop_slice.append(groups.size()-1)
 		bounds.append(VillageA.prop_rect(item))
 		static_props.append(village.prop_is_static(item))
+		_occlusion_descriptors.append(village.static_occlusion_descriptor(item))
+		_candidate_bounds.append(bounds[i].grow(24.0))
+		var geometry:=village.render_footprint(item)
+		_outline_bounds.append((geometry[1] as Rect2).grow(91.0))
+		_outline_polygons.append(geometry[0])
 		opacity.append(1.0)
 		prop.draw.connect(_draw_prop.bind(i))
 		var outline:=_node(self)
@@ -198,7 +238,7 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 			village.prop_alpha.erase(item[0])
 			continue
 		# Same conservative head/body broad phase as SceneryOcclusion.
-		var candidate_bounds:=bounds[i].grow(24.0)
+		var candidate_bounds:=_candidate_bounds[i] if reuse_prop_descriptors else bounds[i].grow(24.0)
 		var candidates: Variant=scenery_points
 		if not (scenery_points is OCCLUSION.FramePoints):
 			var local:=PackedVector2Array()
@@ -206,7 +246,15 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 				if point.y<item[0].y and candidate_bounds.has_point(point):
 					local.append(point)
 			candidates=local
-		var value:=village.update_prop_alpha(item,candidates,delta,player)
+		var descriptor: Variant=_occlusion_descriptors[i] if reuse_prop_descriptors else null
+		var value: float
+		if descriptor!=null:
+			var target:=minf(OCCLUSION.descriptor_target_alpha(descriptor,candidates),village.prop_contact_alpha(item,player))
+			var key: Vector2=item[0]
+			value=OCCLUSION.fade(float(village.prop_alpha.get(key,OCCLUSION.NORMAL_ALPHA)),target,delta)
+			village.prop_alpha[key]=value
+		else:
+			value=village.update_prop_alpha(item,candidates,delta,player)
 		if opacity[i]!=value:
 			opacity[i]=value
 			if static_props[i]:_runs_dirty=true
@@ -220,10 +268,10 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 			if not dynamic_prop_keys.has(i) or dynamic_prop_keys[i]!=key:
 				prop.queue_redraw()
 				dynamic_prop_keys[i]=key
-		var geometry:=village.render_footprint(item)
-		var force:=candidate_bounds.has_point(player) and village.prop_occludes(item,player)
+		var force: bool=candidate_bounds.has_point(player) and (OCCLUSION.descriptor_occludes(descriptor,player) if descriptor!=null else village.prop_occludes(item,player))
 		force_outline[i]=force
-		var show_outline: bool=arena.show_battle_debug or force or (geometry[1] as Rect2).grow(91.0).has_point(player)
+		var outline_bounds: Rect2=_outline_bounds[i] if reuse_prop_descriptors else (village.render_footprint(item)[1] as Rect2).grow(91.0)
+		var show_outline: bool=arena.show_battle_debug or force or outline_bounds.has_point(player)
 		if outline.visible!=show_outline:
 			_runs_dirty=true
 			outline.visible=show_outline
@@ -345,7 +393,10 @@ func _draw_prop(i: int) -> void:
 	var started: int=arena._combat_profile.stamp()
 	if static_props[i]:
 		for j in range(i,_run_end[i]):
-			village.draw_prop(props[i],village.scenery[j],1.0)
+			if reuse_prop_atlas and prop_atlas_owner_id==village.get_instance_id() and j<prop_atlas_regions.size() and prop_atlas_regions[j].has_area():
+				props[i].draw_texture_rect_region(prop_atlas.texture,bounds[j],Rect2(prop_atlas_regions[j]))
+			else:
+				village.draw_prop(props[i],village.scenery[j],1.0)
 	else:
 		village.draw_prop(props[i],village.scenery[i],opacity[i])
 	var kind: String="static_prop" if static_props[i] else "dynamic_prop"
@@ -356,8 +407,8 @@ func _draw_outline(i: int) -> void:
 	if village==null:
 		return
 	var started: int=arena._combat_profile.stamp()
-	var geometry:=village.render_footprint(village.scenery[i])
-	arena.battle.cover.draw_footprint(outlines[i],geometry[0],player_point,arena.show_battle_debug,force_outline[i])
+	var polygon: PackedVector2Array=_outline_polygons[i] if reuse_prop_descriptors else village.render_footprint(village.scenery[i])[0]
+	arena.battle.cover.draw_footprint(outlines[i],polygon,player_point,arena.show_battle_debug,force_outline[i])
 	arena._combat_profile.record("village_depth_outline",started)
 
 func _draw_actor(person: VillageA.Civilian) -> void:

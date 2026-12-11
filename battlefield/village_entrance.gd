@@ -135,6 +135,27 @@ func scenery_footprint(item: Array) -> PackedVector2Array:
 		points.append(rect.position + uv * rect.size)
 	return points
 
+func static_occlusion_descriptor(item: Array) -> Variant:
+	var index: int=item[1]
+	var pixels: Image
+	var source: Rect2i
+	if ENTRANCE_REPLACEMENTS.has(index):
+		var cell: int=ENTRANCE_REPLACEMENTS[index][2]
+		pixels=replacement_pixels[index]
+		source=Rect2i(0,0,cell,cell)
+	elif index==STABLE_INDEX:
+		pixels=stable_pixels
+		source=STABLE_REGION
+	elif index==ROADSIDE_STALL_INDEX:
+		pixels=stall_pixels
+		source=ROADSIDE_STALL_REGION
+	elif index>=STRUCTURE_BASE:
+		pixels=structure_pixels
+		source=_structure_region(index)
+	else:
+		return super.static_occlusion_descriptor(item)
+	return OCCLUSION.SpriteDescriptor.new(item[0].y,prop_rect(item),pixels,source)
+
 func prop_occludes(item: Array, point: Vector2) -> bool:
 	var index: int = item[1]
 	if ENTRANCE_REPLACEMENTS.has(index):

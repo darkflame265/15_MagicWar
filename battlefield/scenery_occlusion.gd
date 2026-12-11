@@ -75,5 +75,28 @@ class FramePoints:
 					result.append_array(BulletSimulation.scenery_candidates(cells[key],bounds,depth))
 		return result
 
+# Shared immutable descriptor for axis-aligned authored sprites.
+class SpriteDescriptor:
+	var depth: float
+	var bounds: Rect2
+	var candidates: Rect2
+	var image: Image
+	var source: Rect2i
+	func _init(d: float,b: Rect2,pixels: Image,region: Rect2i) -> void:
+		depth=d
+		bounds=b
+		candidates=b.grow(24.0)
+		image=pixels
+		source=region
+static func descriptor_occludes(d: SpriteDescriptor,point: Vector2) -> bool:
+	return occludes(point,d.depth,d.bounds,d.image,d.source)
+
+static func descriptor_target_alpha(d: SpriteDescriptor,actors: Variant) -> float:
+	var points: PackedVector2Array=actors.query(d.candidates,d.depth) if actors is FramePoints else actors
+	for point in points:
+		if d.candidates.has_point(point) and descriptor_occludes(d,point):
+			return OCCLUDED_ALPHA
+	return NORMAL_ALPHA
+
 static func frame_points(points: PackedVector2Array,enabled:=true) -> Variant:
 	return FramePoints.new(points) if enabled and points.size()>=8 else points

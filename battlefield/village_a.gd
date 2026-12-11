@@ -181,6 +181,22 @@ func firewood_source(item: Array) -> Rect2i:
 	var col := station.firewood_surface if station != null and station.firewood_auto else (1 if station != null and station.log_split else 0)
 	return Rect2i(col*FIREWOOD_CELL,0,FIREWOOD_CELL,FIREWOOD_CELL)
 
+# Static sprite metadata is built once by retained presentation owners.
+func static_occlusion_descriptor(item: Array) -> Variant:
+	if not prop_is_static(item):return null
+	var pixels: Image
+	var source: Rect2i
+	if not item[3] and VILLAGE_SHARED_PROPS.has(item[1]):
+		pixels=_shared_prop_image(item[1])
+		source=Rect2i(Vector2i.ZERO,pixels.get_size())
+	elif not item[3] and item[1]==BENCH_INDEX:
+		pixels=bench_pixels
+		source=Rect2i(Vector2i.ZERO,pixels.get_size())
+	else:
+		pixels=_building_image(item) if item[3] else prop_pixels
+		source=_prop_source(item)
+	return OCCLUSION.SpriteDescriptor.new(item[0].y,prop_rect(item),pixels,source)
+
 func prop_occludes(item: Array, point: Vector2) -> bool:
 	if not item[3] and VILLAGE_SHARED_PROPS.has(item[1]):
 		var pixels := _shared_prop_image(item[1])
