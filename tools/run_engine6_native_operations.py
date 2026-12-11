@@ -6,9 +6,11 @@ from run_engine6_map_operations import BASELINE as MAP_BASELINE, SCENARIOS, comp
 from run_engine6_render_commands import RENDER_METRICS
 
 LEGACY_BASELINE=ROOT/"report/engine6_evidence/engine6_native_operation_baseline.json"
-BASELINE=ROOT/"report/engine6_evidence/engine6_native_wall_filter_baseline.json"
+WALL_BASELINE=ROOT/"report/engine6_evidence/engine6_native_wall_filter_baseline.json"
+BASELINE=ROOT/"report/engine6_evidence/engine6_native_touched_grid_baseline.json"
+GRID_METRICS={"grid_touch_checks","grid_touch_records"}
 FILTER_METRICS={"wall_filter_checks","wall_filter_entries","wall_filter_builds","wall_list_queries"}
-COLLISION=set("ticks bullet_visits grid_clears grid_inserts grid_cell_visits body_candidates body_bounds_passes body_tests directional_shield_tests wall_candidates wall_bounds_passes wall_segment_tests boss_shield_candidates boss_shield_circle_tests player_shield_candidates player_shield_circle_tests contacts_queued contact_sort_comparisons contact_resolutions removal_visits removed".split())|FILTER_METRICS
+COLLISION=set("ticks bullet_visits grid_clears grid_inserts grid_cell_visits body_candidates body_bounds_passes body_tests directional_shield_tests wall_candidates wall_bounds_passes wall_segment_tests boss_shield_candidates boss_shield_circle_tests player_shield_candidates player_shield_circle_tests contacts_queued contact_sort_comparisons contact_resolutions removal_visits removed".split())|FILTER_METRICS|GRID_METRICS
 
 
 def validate(data):
@@ -37,6 +39,8 @@ def validate(data):
             raise ValueError("inconsistent collision counters")
         if not c["wall_filter_entries"]<=c["wall_filter_checks"] or not c["wall_filter_builds"]<=c["wall_list_queries"]<=c["bullet_visits"]:
             raise ValueError("inconsistent wall filtering counters")
+        if not c["grid_touch_records"]<=c["grid_touch_checks"]<=c["grid_inserts"]:
+            raise ValueError("inconsistent touched grid counters")
         rows[label]=row
     if set(rows)!=set(SCENARIOS):
         raise ValueError("missing native scenarios")
@@ -76,6 +80,31 @@ def compare_filter(before,after):
         if SCENARIOS[label][1] and not (new["wall_list_queries"]>0 and new["wall_candidates"]+new["wall_filter_checks"]<old["wall_candidates"]):
             issues.append(f"{label}: missing actual filtering gain")
         changes.append({"label":label,"before":old["wall_candidates"],"after":new["wall_candidates"],"filter_checks":new["wall_filter_checks"],"entries":new["wall_filter_entries"],"builds":new["wall_filter_builds"],"queries":new["wall_list_queries"]})
+    return issues,changes
+
+
+def compare_grid(before,after):
+    """Only the reviewed grid clear/occupancy counters may differ."""
+    a,b=validate(before),validate(after)
+    issues,_=compare_maps(before,after,exact=True)
+    changes=[]
+    if before["probe_checks"]!=after["probe_checks"]:
+        issues.append("probe check count changed")
+    for label in SCENARIOS:
+        x,y=a[label],b[label]
+        if any(x[k]!=y[k] for k in ("render_counts","render_sha256")):
+            issues.append(f"{label}: native render changed")
+        old,new=x["collision"],y["collision"]
+        if any(old[k] for k in GRID_METRICS):
+            issues.append(f"{label}: reference is not full-clear")
+        for k in COLLISION-{"grid_clears"}-GRID_METRICS:
+            if old[k]!=new[k]:
+                issues.append(f"{label}: unrelated counter {k} changed")
+        if old["grid_clears"]<new["grid_clears"]+new["grid_touch_checks"]+new["grid_touch_records"]:
+            issues.append(f"{label}: grid clear plus bookkeeping count increased")
+        if SCENARIOS[label][1] and not (new["grid_touch_checks"]==new["grid_inserts"] and new["grid_touch_records"]>0 and new["grid_clears"]<old["grid_clears"]):
+            issues.append(f"{label}: missing touched-cell coverage")
+        changes.append({"label":label,"before":old["grid_clears"],"after":new["grid_clears"],"touch_checks":new["grid_touch_checks"],"touch_records":new["grid_touch_records"]})
     return issues,changes
 
 

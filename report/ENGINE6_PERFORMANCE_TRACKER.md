@@ -259,3 +259,7 @@ See ENGINE6_NATIVE_OPERATION_PROFILER.md. Shared native emitter/trace sink, 21 o
 
 ## Ordered wall eligibility checkpoint
 See ENGINE6_WALL_FILTER_OPTIMIZATION.md. Default enabled; boss1/2 candidate+classification visits 4621430 -> 136620, 6565185 -> 140580 (97.04/97.86% fewer). Additional list costs recorded. Exact old map/native non-wall/visual outputs, 238 new unit checks, native repeat gate zero issues and historical baseline preserved. Next touched-cell grid clears. No FPS measured.
+
+
+## Touched grid checkpoint
+See ENGINE6_TOUCHED_GRID_OPTIMIZATION.md. Default enabled; boss1/2 clears 1152000 -> 8120/9538, checks 18960 each, records 8111/9524. All other sampled state and counters match, 606 new unit checks, native canonical repeat gate zero issues. Next sparse ordered cell traversal. No FPS claim.

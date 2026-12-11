@@ -175,12 +175,15 @@ class BulletSimulation : public RefCounted {
 
 	bool count_operations=false;
 	bool use_wall_filtering=true;
+	bool use_touched_grid=true;
 	std::array<std::vector<int>,4> eligible_walls;
 	struct OperationCounts {
 		int64_t ticks=0;
 		int64_t bullet_visits=0;
 		int64_t grid_clears=0;
 		int64_t grid_inserts=0;
+		int64_t grid_touch_checks=0;
+		int64_t grid_touch_records=0;
 		int64_t grid_cell_visits=0;
 		int64_t body_candidates=0;
 		int64_t body_bounds_passes=0;
@@ -237,6 +240,10 @@ class BulletSimulation : public RefCounted {
 	}
 	float largest_player_hit = 0.0f;
 	std::array<std::vector<int>, columns * rows * 2> grid;
+	// Bounded list: each occupied cell appears exactly once. No allocation
+	// per tick; keep prior indices until the next actual grid rebuild.
+	std::array<int, columns * rows * 2> touched_cells;
+	size_t touched_count=0;
 	uint64_t next_serial = 0;
 	uint64_t stress_sequence = 0;
 
@@ -257,6 +264,7 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("polyline_contact", "from", "to", "points", "radius"), &BulletSimulation::polyline_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidates", "points", "bounds", "depth"), &BulletSimulation::scenery_candidates);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("trace_shield_impacts", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::trace);
+		ClassDB::bind_method(D_METHOD("set_touched_grid","enabled"), &BulletSimulation::set_touched_grid);
 		ClassDB::bind_method(D_METHOD("set_wall_filtering","enabled"), &BulletSimulation::set_wall_filtering);
 		ClassDB::bind_method(D_METHOD("set_operation_counting","enabled"), &BulletSimulation::set_operation_counting);
 		ClassDB::bind_method(D_METHOD("operation_statistics"), &BulletSimulation::operation_statistics);
@@ -726,6 +734,14 @@ public:
 	}
 
 	// Reset explicitly at measurement boundary; clear() retains profiling mode.
+	// Diagnostic switch only. A mode transition must discard the previous
+	// grid regardless of which bookkeeping policy built it.
+	void set_touched_grid(bool enabled){
+		if(use_touched_grid==enabled)return;
+		for(auto &cell:grid)cell.clear();
+		touched_count=0;
+		use_touched_grid=enabled;
+	}
 	void set_wall_filtering(bool enabled){use_wall_filtering=enabled;}
 	void set_operation_counting(bool enabled){count_operations=enabled;operation_counts={};}
 	Dictionary operation_statistics() const {
@@ -734,6 +750,8 @@ public:
 		d["bullet_visits"]=operation_counts.bullet_visits;
 		d["grid_clears"]=operation_counts.grid_clears;
 		d["grid_inserts"]=operation_counts.grid_inserts;
+		d["grid_touch_checks"]=operation_counts.grid_touch_checks;
+		d["grid_touch_records"]=operation_counts.grid_touch_records;
 		d["grid_cell_visits"]=operation_counts.grid_cell_visits;
 		d["body_candidates"]=operation_counts.body_candidates;
 		d["body_bounds_passes"]=operation_counts.body_bounds_passes;
@@ -837,15 +855,28 @@ public:
 			}
 		}
 		if (bodies.size() > 2 || mixed_teams) {
-			for (auto &cell : grid) {
-				if constexpr(Count)++operation_counts.grid_clears;
-				cell.clear();
+			if(use_touched_grid){
+				if constexpr(Count)operation_counts.grid_clears+=touched_count;
+				for(size_t i=0;i<touched_count;++i)grid[touched_cells[i]].clear();
+				touched_count=0;
+			}else{
+				if constexpr(Count)operation_counts.grid_clears+=grid.size();
+				for(auto &cell:grid)cell.clear();
 			}
 			for (int i = mixed_teams ? 0 : 1; i < bodies.size(); ++i) {
 				if constexpr(Count)++operation_counts.grid_inserts;
 				const Vector2 position = body_positions[i];
 				const int team = mixed_teams ? static_cast<int>(unit_data[i].x) : 1;
-				grid[team * columns * rows + cell_y(position.y) * columns + cell_x(position.x)].push_back(i);
+				const int index=team*columns*rows+cell_y(position.y)*columns+cell_x(position.x);
+				auto &cell=grid[index];
+				if(use_touched_grid){
+					if constexpr(Count)++operation_counts.grid_touch_checks;
+					if(cell.empty()){
+						touched_cells[touched_count++]=index;
+						if constexpr(Count)++operation_counts.grid_touch_records;
+					}
+				}
+				cell.push_back(i);
 			}
 		}
 		// Build only categories encountered in this tick. Retain vector capacity,

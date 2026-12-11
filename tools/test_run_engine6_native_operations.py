@@ -1,7 +1,7 @@
 import copy
 import json
 import unittest
-from run_engine6_native_operations import BASELINE, LEGACY_BASELINE, FILTER_METRICS, compare, compare_filter, validate
+from run_engine6_native_operations import BASELINE, LEGACY_BASELINE, WALL_BASELINE, FILTER_METRICS, GRID_METRICS, compare, compare_filter, compare_grid, validate
 
 
 class NativeOperationGate(unittest.TestCase):
@@ -58,14 +58,32 @@ class NativeOperationGate(unittest.TestCase):
 
     def test_filter_migration(self):
         old=json.loads(LEGACY_BASELINE.read_text(encoding="utf-8"))
-        for row in old["native_rows"]:row["collision"].update({k:0 for k in FILTER_METRICS})
-        self.assertFalse(compare_filter(old,self.base)[0])
-        b=copy.deepcopy(self.base)
+        for row in old["native_rows"]:row["collision"].update({k:0 for k in FILTER_METRICS|GRID_METRICS})
+        wall=json.loads(WALL_BASELINE.read_text(encoding="utf-8"))
+        for row in wall["native_rows"]:row["collision"].update({k:0 for k in GRID_METRICS})
+        self.assertFalse(compare_filter(old,wall)[0])
+        b=copy.deepcopy(wall)
         b["native_rows"][-1]["collision"]["grid_clears"]-=1
         self.assertTrue(compare_filter(old,b)[0])
-        b=copy.deepcopy(self.base)
+        b=copy.deepcopy(wall)
         b["native_rows"][-1]["collision"]["wall_filter_checks"]=10000000
         self.assertTrue(compare_filter(old,b)[0])
+
+    def test_grid_migration(self):
+        old=json.loads(WALL_BASELINE.read_text(encoding="utf-8"))
+        for row in old["native_rows"]:row["collision"].update({k:0 for k in GRID_METRICS})
+        self.assertFalse(compare_grid(old,self.base)[0])
+        b=copy.deepcopy(self.base)
+        b["native_rows"][-1]["collision"]["wall_candidates"]-=1
+        self.assertTrue(compare_grid(old,b)[0])
+        b=copy.deepcopy(self.base)
+        b["native_rows"][-1]["collision"]["grid_clears"]=1152000
+        self.assertTrue(compare_grid(old,b)[0])
+
+    def test_grid_counter_bounds(self):
+        b=copy.deepcopy(self.base)
+        b["native_rows"][-1]["collision"]["grid_touch_records"]=20000
+        with self.assertRaises(ValueError):validate(b)
 
 
 if __name__=="__main__":

@@ -82,6 +82,7 @@ func visit(spec: Array) -> void:
 	a.set_physics_process(false)
 	a.combat_fx._rng.seed=SEED
 	a.bullets._simulation.set_wall_filtering(not "--legacy-wall-scan" in OS.get_cmdline_user_args())
+	a.bullets._simulation.set_touched_grid(not "--legacy-grid-clear" in OS.get_cmdline_user_args())
 	var civilian: bool=label in ["entrance","village"]
 	if civilian:
 		a.village.use_escape_operation_budget=true
