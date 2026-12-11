@@ -24,7 +24,12 @@ var _motion_facing := PackedVector2Array()
 var _motion_goals := PackedVector2Array()
 var _motion_params := PackedVector4Array()
 var _motion_travel := PackedFloat64Array()
-var _world := BattleWorld.new()
+var _world_storage: BattleWorld
+var _world: BattleWorld:
+	get:
+		if _world_storage==null:
+			_world_storage=BattleWorld.new()
+		return _world_storage
 var _choices: Dictionary[BattalionBattle.Soldier, CombatTarget] = {}
 var _mode: Dictionary[BattalionBattle.Soldier,int] = {}
 var _requests := PackedVector2Array()

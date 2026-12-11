@@ -29,7 +29,14 @@ func _run() -> void:
 	var roles := [BattalionBattle.Role.SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC]
 	for team in 2:
 		for role: BattalionBattle.Role in roles:
-			battle._add_squad(team,role,Vector2(200+team*400,200),Vector2.ZERO,4,team==0)
+			# The authored cleric formation has three slots. Keep the
+			# four-body sprite coverage using two valid cleric squads.
+			if role==BattalionBattle.Role.CLERIC:
+				battle._add_squad(team,role,Vector2(200+team*400,200),Vector2.ZERO,3,team==0)
+				battle._add_squad(team,role,Vector2(200+team*400,300),Vector2.ZERO,1,team==0)
+			else:
+				battle._add_squad(team,role,Vector2(200+team*400,200),Vector2.ZERO,4,team==0)
+	_check(battle.counts==Vector2i(20,20),"complete five-role fixture")
 	var clock := 1.0
 	var now := 1.0
 	var fraction := 0.4

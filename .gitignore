@@ -1,7 +1,8 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
-/build/
+/build/*
+!/build/.gdignore
 /native/*.obj
 /native/*.exp
 /native/*.lib
@@ -23,4 +24,5 @@
 /.design/village_entrance_professions_source.png
 
 # Local combat profiling reports (machine-specific)
-/performance_reports/
+/performance_reports/*
+!/performance_reports/.gdignore

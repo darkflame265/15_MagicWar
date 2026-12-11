@@ -751,6 +751,22 @@ func advance_preparation(delta: float, player: Vector2, player_body: CombatTarge
 			order.center = _live_center(order)
 
 func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss = null, player_hp := CombatTarget.PLAYER_STARTING_HP, player_velocity := Vector2.ZERO, player_body: CombatTarget = null) -> void:
+	_advance_army_frame(delta, bullets, player, boss, player_hp, player_velocity, player_body, true)
+
+# Transitional campaign phases still need the shared per-role motion, support,
+# boss contact and resurrection semantics. They do not need the old experimental
+# combat engines. Do not silently discard an explicitly selected diagnostic.
+func can_advance_campaign_transition() -> bool:
+	return not _stress and not director.enabled and not director_melee.enabled \
+		and not native_world.enabled and not native_world.motion_enabled and not native_skeletons.enabled \
+		and not individual.use_native_army and not individual.use_squad_melee and not individual.use_squad_motion \
+		and not wards.enabled
+
+func advance_campaign_transition(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss, player_hp: float, player_velocity: Vector2, player_body: CombatTarget) -> void:
+	assert(can_advance_campaign_transition())
+	_advance_army_frame(delta, bullets, player, boss, player_hp, player_velocity, player_body, false)
+
+func _advance_army_frame(delta: float, bullets: BulletField, player: Vector2, boss: FieldBoss, player_hp: float, player_velocity: Vector2, player_body: CombatTarget, legacy_extensions: bool) -> void:
 	var share_roster := campaign_shared_roster and not _stress and not individual.use_native_army
 	var phase_started: int = performance.stamp() if performance != null else 0
 	var deep: bool = performance != null and performance.enabled and performance.deep_ai
@@ -812,23 +828,24 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			_rally_heading = Vector2.from_angle(lerp_angle(_rally_heading.angle(), heading.angle(), minf(1.0, 3.5 * delta)))
 	if performance != null:
 		performance.record("ai_rear_and_rally",phase_started)
-	if director.enabled:
+	if legacy_extensions and director.enabled:
 		var director_started: int = performance.stamp() if performance!=null else 0
 		director.prepare(self,bullets)
 		if performance!=null:
 			performance.record("ai_central_director",director_started)
-	if director.enabled and director.execution_enabled:
+	if legacy_extensions and director.enabled and director.execution_enabled:
 		var execution_started: int=performance.stamp() if performance!=null else 0
 		director.begin_execution(self)
 		if performance!=null:
 			performance.record("ai_director_spacing",execution_started)
-	if director_melee.enabled:
+	if legacy_extensions and director_melee.enabled:
 		var melee_started: int=performance.stamp() if performance!=null else 0
 		director_melee.advance(self,delta)
 		if performance!=null:
 			performance.record("ai_director_native_melee",melee_started)
 	var target_group := _tick % TARGET_GROUPS
-	native_skeletons.begin_tick()
+	if legacy_extensions:
+		native_skeletons.begin_tick()
 	var profile_roles: Array = Role.keys() if performance != null and performance.enabled and performance.detailed else []
 	var phase_team := -1
 	var group_team := -1
@@ -841,7 +858,7 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 		if individual.use_group_ai and not director.enabled and group_team!=order.team:
 			group_team=order.team
 			individual.begin_group_phase(group_team)
-		if native_world.enabled and not _stress and phase_team != order.team:
+		if legacy_extensions and native_world.enabled and not _stress and phase_team != order.team:
 			phase_team = order.team
 			var native_started: int = performance.stamp() if performance != null else 0
 			native_world.begin_block(self,index)
@@ -866,7 +883,7 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			continue
 		if order.sentry != null or _prologue or order.role == Role.TRAVELER:
 			continue
-		if _stress:
+		if legacy_extensions and _stress:
 			if index % TARGET_GROUPS == target_group:
 				_update_target(order)
 			_move_squad(order, delta, bullets, player, boss)
@@ -877,14 +894,14 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			and order.count >= LegionMotionBatch.MIN_SQUAD_SIZE and (expanded_legion_movement or not cover.solid_footprints.is_empty())
 		if _collect_legion_motion:
 			_legion_motion.begin(order)
-		if individual.use_squad_melee:
+		if legacy_extensions and individual.use_squad_melee:
 			individual.prepare_squad_melee(self,order)
-		var native_squad_motion := individual.use_squad_motion or (_campaign_native_open and not crowd_spacing and not _collect_legion_motion and order.soldiers.size()>=12 and (order.role==Role.SKELETON or order.role==Role.GIANT_SKELETON))
+		var native_squad_motion := (legacy_extensions and individual.use_squad_motion) or (_campaign_native_open and not crowd_spacing and not _collect_legion_motion and order.soldiers.size()>=12 and (order.role==Role.SKELETON or order.role==Role.GIANT_SKELETON))
 		if native_squad_motion:
 			individual.prepare_squad_motion(self,order)
-		if not native_skeletons.advance_squad(self,order,delta) and (not native_world.motion_enabled or not native_world.advance_squad(self,order,delta)):
+		if not legacy_extensions or (not native_skeletons.advance_squad(self,order,delta) and (not native_world.motion_enabled or not native_world.advance_squad(self,order,delta))):
 			for soldier in order.soldiers:
-				if soldier.deployment_pending or (director_melee.enabled and order.role==Role.SKELETON and director_melee.handled.has(soldier)):
+				if soldier.deployment_pending or (legacy_extensions and director_melee.enabled and order.role==Role.SKELETON and director_melee.handled.has(soldier)):
 					continue
 				if soldier.skeleton != null:
 					soldier.skeleton.advance(self, soldier, delta)
@@ -904,23 +921,24 @@ func advance(delta: float, bullets: BulletField, player: Vector2, boss: FieldBos
 			order.center = _live_center(order)
 		if not profile_roles.is_empty():
 			performance.record("ai_role_"+str(profile_roles[order.role]).to_lower(),squad_started)
-	if director.enabled and director.execution_enabled:
+	if legacy_extensions and director.enabled and director.execution_enabled:
 		var execution_started: int=performance.stamp() if performance!=null else 0
 		director.finish_execution(self,delta,bullets)
 		if performance!=null:
 			performance.record("ai_director_execution",execution_started)
 	if individual.use_group_ai and not director.enabled:
 		individual.begin_group_phase(-1)
-	native_skeletons.end_tick()
-	if native_world.enabled:
+	if legacy_extensions:
+		native_skeletons.end_tick()
+	if legacy_extensions and native_world.enabled:
 		native_world.end_tick()
-	if individual.use_squad_melee:
+	if legacy_extensions and individual.use_squad_melee:
 		individual.finish_squad_melee()
-	if individual.use_squad_motion:
+	if legacy_extensions and individual.use_squad_motion:
 		individual.finish_squad_motion()
 	if deep:
 		performance.set_ai_role("shared",0)
-	if not _stress and wards.enabled:
+	if legacy_extensions and not _stress and wards.enabled:
 		phase_started = performance.stamp() if performance != null else 0
 		if boss != null:
 			for warning in boss.projectile_warnings:
@@ -1285,44 +1303,6 @@ static func _face_victory_gathering(soldier: Soldier, heading: Vector2) -> void:
 		if soldier.field_role == Role.RANGED or soldier.field_role == Role.MAGE:
 			if soldier.velocity == Vector2.ZERO:
 				soldier.ranged_facing = heading
-
-func _update_broken_lines() -> void:
-	var shield_counts := Vector2i.ZERO
-	for squad in squads:
-		if squad.role == Role.SHIELD:
-			shield_counts[squad.team] += squad.count
-	for team in 2:
-		if shield_counts[team] == 0:
-			_broken_line[team] = counts[team] > 0
-		elif _broken_line[team]:
-			_broken_line[team] = not _shield_rejoins_line(team)
-	for squad in squads:
-		if squad.count == 0 or squad.role == Role.SHIELD or squad.role == Role.KNIGHT:
-			continue
-		if _broken_line[squad.team]:
-			if squad.fallback_point == Vector2.ZERO:
-				squad.fallback_point = _choose_fallback(squad)
-				squad.fallback_until = clock + FALLBACK_TIMEOUT
-				squad.waypoint = Vector2.ZERO
-				squad.escort = -1
-				if squad.state == State.AIM:
-					squad.warning_until = minf(squad.warning_until, clock)
-					if squad.volley_warning != null:
-						squad.volley_warning.cancelled = true
-				squad.state = State.FALL_BACK
-				squad.next_plan = clock
-		else:
-			squad.fallback_point = Vector2.ZERO
-			squad.fallback_until = 0.0
-
-func _shield_rejoins_line(team: int) -> bool:
-	for guard in squads:
-		if guard.team != team or guard.role != Role.SHIELD or guard.count == 0:
-			continue
-		for rear in squads:
-			if rear.team == team and rear.fallback_point != Vector2.ZERO and rear.count > 0 and guard.center.distance_squared_to(rear.center) <= LINE_REJOIN_REACH ** 2:
-				return true
-	return false
 
 func _choose_fallback(squad: Squad) -> Vector2:
 	var threat := squad.center + squad.facing * 500.0

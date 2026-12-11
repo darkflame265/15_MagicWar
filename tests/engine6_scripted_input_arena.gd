@@ -20,3 +20,11 @@ func _advance_script_army_tick(delta: float, live_boss: FieldBoss) -> void:
 	script_army_ticks+=1
 	if is_instance_valid(_engine6):script_ticks_with_native+=1
 	super._advance_script_army_tick(delta,live_boss)
+var transition_phase_ticks: Dictionary={}
+var entry_deployment_ticks:=0
+func _advance_campaign_transition(delta: float, live_boss: FieldBoss, phase: String) -> void:
+	transition_phase_ticks[phase]=int(transition_phase_ticks.get(phase,0))+1
+	super._advance_campaign_transition(delta,live_boss,phase)
+func _advance_native_entry_deployment(map: BattleStage,delta: float) -> void:
+	entry_deployment_ticks+=1
+	super._advance_native_entry_deployment(map,delta)

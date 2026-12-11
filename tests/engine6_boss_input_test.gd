@@ -91,6 +91,7 @@ func run() -> void:
 	for label in ["forest","entrance","village","gate","courtyard","hall","boss"]:
 		var entry_souls: int=a._souls.balance
 		var row:=await combat(label)
+		check(a.battle.native_world._world_storage==null and a.battle.native_skeletons._runtime_storage==null,"unused diagnostic runtimes not allocated "+label)
 		row["entry_souls"]=entry_souls
 		row["end_souls"]=a._souls.balance
 		diagnostics.append(row)
@@ -114,7 +115,10 @@ func run() -> void:
 		a._input(key(KEY_R))
 		check(a.player_hp==20 and a._entry_map().get_instance_id()!=old,"defeat restart")
 	check(a.script_ticks_with_native==0,"no legacy army tick with native owner")
-	var ownership: Dictionary={"shared_preparation_ticks":a.shared_preparation_ticks,"script_army_ticks":a.script_army_ticks,"script_ticks_with_native":a.script_ticks_with_native}
+	check(a.script_army_ticks==0,"normal campaign does not use legacy dispatcher")
+	check(a.transition_phase_ticks.get("duel_deployment",0)>0 and a.entry_deployment_ticks>0,"shared deployment phases exercised")
+	if win:check(a.transition_phase_ticks.get("duel_settle",0)>0,"shared victory settle exercised")
+	var ownership: Dictionary={"shared_preparation_ticks":a.shared_preparation_ticks,"script_army_ticks":a.script_army_ticks,"script_ticks_with_native":a.script_ticks_with_native,"transition_phase_ticks":a.transition_phase_ticks,"entry_deployment_ticks":a.entry_deployment_ticks}
 	if rendered:
 		check(captures.has("input_boss_phase_1") and captures.has("input_boss_phase_2"),"both actual phases captured")
 	a.free()
@@ -124,5 +128,6 @@ func run() -> void:
 		f.store_string(JSON.stringify({"maps":completed_maps,"rows":diagnostics,"win":win,"phase_trace":phase_trace,"dashes":dash_count,"shield_ticks":shield_ticks,"ownership":ownership,"captures":captures,"checks":checks,"failed":failed},"  "))
 		f.close()
 	else:failed=true
+	print("BOSS_INPUT_OWNERSHIP ",JSON.stringify(ownership))
 	print("BOSS_INPUT checks=",checks," failed=",failed," win=",win," maps=",completed_maps," dashes=",dash_count," phases=",phase_trace)
 	quit(int(failed))

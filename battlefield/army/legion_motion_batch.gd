@@ -2,7 +2,7 @@ extends RefCounted
 
 const MIN_SQUAD_SIZE := 12
 
-var _solver := LegionMovement.new()
+var _solver: LegionMovement
 var _squad: BattalionBattle.Squad
 var _orders: Dictionary[BattalionBattle.Soldier, Vector4] = {}
 var _positions := PackedVector2Array()
@@ -32,6 +32,8 @@ func finish(battle: BattalionBattle, delta: float) -> void:
 		_positions.append(unit.position)
 		_velocities.append(unit.velocity)
 		_requests.append(_orders.get(unit, Vector4.ZERO))
+	if _solver==null:
+		_solver=LegionMovement.new()
 	var integrated := _solver.solve(_positions, _velocities, _requests, delta)
 	for index in _participants.size():
 		if _requests[index].w <= 0.0:

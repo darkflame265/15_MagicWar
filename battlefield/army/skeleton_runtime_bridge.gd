@@ -11,7 +11,12 @@ var native_planned := false
 var resident_brains := false
 var _resident_revision: Dictionary[int,int] = {}
 var _resident_brain_id: Dictionary[int,int] = {}
-var runtime := SkeletonRuntime.new()
+var _runtime_storage: SkeletonRuntime
+var runtime: SkeletonRuntime:
+	get:
+		if _runtime_storage==null:
+			_runtime_storage=SkeletonRuntime.new()
+		return _runtime_storage
 var comparisons := 0
 var mismatches := 0
 var replans := 0

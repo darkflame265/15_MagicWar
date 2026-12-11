@@ -3120,6 +3120,11 @@ func _engine6_fire_weapon(aim: Vector2) -> void:
 		if slot!=BattleWeapons.Weapon.VOLLEY:
 			counter_feedback.weapon(weapons.selected)
 
+# The pre-import landing queue is shared campaign data, not a legacy AI tick.
+func _advance_native_entry_deployment(map: BattleStage, delta: float) -> void:
+	battle.clock+=delta
+	map.deployment.advance(battle,bodies[0],battle.clock)
+
 func _advance_engine6_campaign(delta: float) -> void:
 	var started:=_combat_profile.stamp()
 	var map:=_entry_map()
@@ -3139,8 +3144,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		# Preserve the normal staged entry/deployment positions, but do not
 		# execute the old battle loop during this pre-native combat phase.
 		if map.deployment.pending()>0:
-			battle.clock+=delta
-			map.deployment.advance(battle,bodies[0],battle.clock)
+			_advance_native_entry_deployment(map,delta)
 			dash.finish_tick()
 			_combat_profile.record("physics_total",started)
 			return
@@ -3410,10 +3414,25 @@ func _advance_shared_preparation(delta: float) -> void:
 	if not _engine6_wants_map():
 		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
 
-# Script army tick: rollback and non-native peaceful/victory/entry paths.
-# Not a deletion candidate until those owners are independently migrated.
+# Explicitly selected rollback or diagnostic army solver.
 func _advance_script_army_tick(delta: float, live_boss: FieldBoss) -> void:
 	battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
+
+# No native host owns these short transition phases. Keep the shared role
+# rules (notably active boss combat while deployment is still incomplete).
+func _campaign_transition_phase() -> String:
+	if not _engine6_selected or _engine6_failed or stress or _profile_fixture or is_instance_valid(_engine6):
+		return ""
+	if not battle.can_advance_campaign_transition():
+		return ""
+	if _engine6_civilian_map() and battle.counts.y==0:
+		return "civilian_follow"
+	if _engine6_duel_map():
+		return "duel_deployment" if field_boss.hp>0.0 else "duel_settle"
+	return ""
+
+func _advance_campaign_transition(delta: float, live_boss: FieldBoss, _phase: String) -> void:
+	battle.advance_campaign_transition(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
 
 func _advance_battle(delta: float) -> void:
 	if _engine6_wants_map() and not _engine6_duel_map() and not _entry_preparing():
@@ -3474,7 +3493,11 @@ func _advance_battle(delta: float) -> void:
 			set_physics_process(false)
 			return
 	else:
-		_advance_script_army_tick(delta, live_boss)
+		var transition := _campaign_transition_phase()
+		if transition.is_empty():
+			_advance_script_army_tick(delta, live_boss)
+		else:
+			_advance_campaign_transition(delta, live_boss, transition)
 	_combat_profile.record("battle_ai_total",ai_started)
 	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
 	if live_boss is LORD_DUEL.LordMage:
