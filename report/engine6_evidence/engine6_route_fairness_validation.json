@@ -1,0 +1,1581 @@
+{
+  "base": "e88e643",
+  "production_escape_budget": false,
+  "production_movement_budget": false,
+  "production_fair_queue": false,
+  "recommended_fixture_budget": 512,
+  "fairness_runs": [
+    {
+      "checks": 344,
+      "comparisons": [
+        [
+          {
+            "counts": {
+              "route.clear_travel_calls": 528,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": false,
+            "first": [
+              0,
+              5,
+              10,
+              15,
+              20,
+              25,
+              30,
+              36,
+              41,
+              46,
+              51,
+              56
+            ],
+            "limit": 8,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 8,
+            "queue_expired": 0,
+            "queue_services": 0,
+            "queue_waits": 0,
+            "ready": [
+              4,
+              9,
+              14,
+              19,
+              24,
+              29,
+              36,
+              41,
+              46,
+              51,
+              56,
+              61
+            ],
+            "service": [
+              5,
+              5,
+              5,
+              5,
+              5,
+              5,
+              7,
+              6,
+              6,
+              6,
+              6,
+              6
+            ],
+            "total": 491
+          },
+          {
+            "counts": {
+              "route.clear_travel_calls": 776,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": true,
+            "first": [
+              0,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "limit": 8,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 8,
+            "queue_expired": 0,
+            "queue_services": 62,
+            "queue_waits": 534,
+            "ready": [
+              37,
+              49,
+              50,
+              51,
+              52,
+              53,
+              61,
+              55,
+              56,
+              57,
+              58,
+              59
+            ],
+            "service": [
+              5,
+              5,
+              5,
+              5,
+              5,
+              5,
+              7,
+              5,
+              5,
+              5,
+              5,
+              5
+            ],
+            "total": 491
+          }
+        ],
+        [
+          {
+            "counts": {
+              "route.clear_travel_calls": 330,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": false,
+            "first": [
+              0,
+              2,
+              5,
+              7,
+              10,
+              12,
+              15,
+              18,
+              20,
+              23,
+              25,
+              28
+            ],
+            "limit": 16,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 16,
+            "queue_expired": 0,
+            "queue_services": 0,
+            "queue_waits": 0,
+            "ready": [
+              2,
+              4,
+              7,
+              9,
+              12,
+              14,
+              18,
+              20,
+              23,
+              25,
+              28,
+              30
+            ],
+            "service": [
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              4,
+              3,
+              4,
+              3,
+              4,
+              3
+            ],
+            "total": 491
+          },
+          {
+            "counts": {
+              "route.clear_travel_calls": 452,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": true,
+            "first": [
+              0,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "limit": 16,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 16,
+            "queue_expired": 0,
+            "queue_services": 37,
+            "queue_waits": 262,
+            "ready": [
+              13,
+              24,
+              25,
+              25,
+              26,
+              26,
+              31,
+              28,
+              28,
+              29,
+              29,
+              30
+            ],
+            "service": [
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              4,
+              3,
+              3,
+              3,
+              3,
+              3
+            ],
+            "total": 491
+          }
+        ],
+        [
+          {
+            "counts": {
+              "route.clear_travel_calls": 232,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": false,
+            "first": [
+              0,
+              1,
+              2,
+              3,
+              5,
+              6,
+              7,
+              9,
+              10,
+              11,
+              12,
+              14
+            ],
+            "limit": 32,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 32,
+            "queue_expired": 0,
+            "queue_services": 0,
+            "queue_waits": 0,
+            "ready": [
+              1,
+              2,
+              3,
+              4,
+              6,
+              7,
+              9,
+              10,
+              11,
+              12,
+              14,
+              15
+            ],
+            "service": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              3,
+              2,
+              2,
+              2,
+              3,
+              2
+            ],
+            "total": 491
+          },
+          {
+            "counts": {
+              "route.clear_travel_calls": 296,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": true,
+            "first": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11
+            ],
+            "limit": 32,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 32,
+            "queue_expired": 0,
+            "queue_services": 24,
+            "queue_waits": 131,
+            "ready": [
+              1,
+              12,
+              12,
+              13,
+              13,
+              14,
+              14,
+              15,
+              15,
+              16,
+              16,
+              17
+            ],
+            "service": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "total": 491
+          }
+        ],
+        [
+          {
+            "counts": {
+              "route.clear_travel_calls": 168,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": false,
+            "first": [
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              3,
+              3,
+              4,
+              4,
+              5,
+              5
+            ],
+            "limit": 512,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 91,
+            "queue_expired": 0,
+            "queue_services": 0,
+            "queue_waits": 0,
+            "ready": [
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              3,
+              3,
+              4,
+              4,
+              5,
+              5
+            ],
+            "service": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "total": 491
+          },
+          {
+            "counts": {
+              "route.clear_travel_calls": 168,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": true,
+            "first": [
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              3,
+              3,
+              4,
+              4,
+              5,
+              5
+            ],
+            "limit": 512,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 91,
+            "queue_expired": 0,
+            "queue_services": 12,
+            "queue_waits": 25,
+            "ready": [
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              3,
+              3,
+              4,
+              4,
+              5,
+              5
+            ],
+            "service": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "total": 491
+          }
+        ]
+      ],
+      "failures": 0,
+      "village": [
+        {
+          "arrived": 10,
+          "counts": {
+            "route.clear_travel_calls": 19694,
+            "route.expansions": 143,
+            "route.initializations": 30,
+            "route.link_slots": 25605,
+            "route.selection_slots": 28798,
+            "route.static_link_misses": 8327,
+            "route.static_link_requests": 16594,
+            "route.visibility_requests": 19745
+          },
+          "digest": "8809f6952c2b35135961d4facacc0c33b53ad5bf4407eab8dc4b3c95a0098f1f",
+          "last_planning_tick": 21,
+          "limit": 256,
+          "max_escape": 256,
+          "max_move": 256,
+          "pending": 0,
+          "resist": 17,
+          "slots": 11,
+          "ticks": 360,
+          "total_escape": 5693,
+          "total_move": 48756
+        },
+        {
+          "arrived": 11,
+          "counts": {
+            "route.clear_travel_calls": 20197,
+            "route.expansions": 160,
+            "route.initializations": 32,
+            "route.link_slots": 28487,
+            "route.selection_slots": 32056,
+            "route.static_link_misses": 8336,
+            "route.static_link_requests": 18479,
+            "route.visibility_requests": 22001
+          },
+          "digest": "4e44f4f0c0b20f07a60e835431ee8b67b30461512fafbded3e814cc49ad53cc3",
+          "last_planning_tick": 10,
+          "limit": 512,
+          "max_escape": 512,
+          "max_move": 512,
+          "pending": 0,
+          "resist": 17,
+          "slots": 11,
+          "ticks": 360,
+          "total_escape": 5693,
+          "total_move": 54898
+        },
+        {
+          "arrived": 11,
+          "counts": {
+            "route.clear_travel_calls": 20451,
+            "route.expansions": 166,
+            "route.initializations": 33,
+            "route.link_slots": 29745,
+            "route.selection_slots": 33504,
+            "route.static_link_misses": 8337,
+            "route.static_link_requests": 19336,
+            "route.visibility_requests": 23042
+          },
+          "digest": "c345a3875087cd6fd47301f3860e911fb4ee0b4770bd67a3b09dd3c80be6e28f",
+          "last_planning_tick": 4,
+          "limit": 1024,
+          "max_escape": 1024,
+          "max_move": 1024,
+          "pending": 0,
+          "resist": 17,
+          "slots": 11,
+          "ticks": 360,
+          "total_escape": 5693,
+          "total_move": 57605
+        }
+      ]
+    },
+    {
+      "checks": 344,
+      "comparisons": [
+        [
+          {
+            "counts": {
+              "route.clear_travel_calls": 528,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": false,
+            "first": [
+              0,
+              5,
+              10,
+              15,
+              20,
+              25,
+              30,
+              36,
+              41,
+              46,
+              51,
+              56
+            ],
+            "limit": 8,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 8,
+            "queue_expired": 0,
+            "queue_services": 0,
+            "queue_waits": 0,
+            "ready": [
+              4,
+              9,
+              14,
+              19,
+              24,
+              29,
+              36,
+              41,
+              46,
+              51,
+              56,
+              61
+            ],
+            "service": [
+              5,
+              5,
+              5,
+              5,
+              5,
+              5,
+              7,
+              6,
+              6,
+              6,
+              6,
+              6
+            ],
+            "total": 491
+          },
+          {
+            "counts": {
+              "route.clear_travel_calls": 776,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": true,
+            "first": [
+              0,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "limit": 8,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 8,
+            "queue_expired": 0,
+            "queue_services": 62,
+            "queue_waits": 534,
+            "ready": [
+              37,
+              49,
+              50,
+              51,
+              52,
+              53,
+              61,
+              55,
+              56,
+              57,
+              58,
+              59
+            ],
+            "service": [
+              5,
+              5,
+              5,
+              5,
+              5,
+              5,
+              7,
+              5,
+              5,
+              5,
+              5,
+              5
+            ],
+            "total": 491
+          }
+        ],
+        [
+          {
+            "counts": {
+              "route.clear_travel_calls": 330,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": false,
+            "first": [
+              0,
+              2,
+              5,
+              7,
+              10,
+              12,
+              15,
+              18,
+              20,
+              23,
+              25,
+              28
+            ],
+            "limit": 16,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 16,
+            "queue_expired": 0,
+            "queue_services": 0,
+            "queue_waits": 0,
+            "ready": [
+              2,
+              4,
+              7,
+              9,
+              12,
+              14,
+              18,
+              20,
+              23,
+              25,
+              28,
+              30
+            ],
+            "service": [
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              4,
+              3,
+              4,
+              3,
+              4,
+              3
+            ],
+            "total": 491
+          },
+          {
+            "counts": {
+              "route.clear_travel_calls": 452,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": true,
+            "first": [
+              0,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "limit": 16,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 16,
+            "queue_expired": 0,
+            "queue_services": 37,
+            "queue_waits": 262,
+            "ready": [
+              13,
+              24,
+              25,
+              25,
+              26,
+              26,
+              31,
+              28,
+              28,
+              29,
+              29,
+              30
+            ],
+            "service": [
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              4,
+              3,
+              3,
+              3,
+              3,
+              3
+            ],
+            "total": 491
+          }
+        ],
+        [
+          {
+            "counts": {
+              "route.clear_travel_calls": 232,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": false,
+            "first": [
+              0,
+              1,
+              2,
+              3,
+              5,
+              6,
+              7,
+              9,
+              10,
+              11,
+              12,
+              14
+            ],
+            "limit": 32,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 32,
+            "queue_expired": 0,
+            "queue_services": 0,
+            "queue_waits": 0,
+            "ready": [
+              1,
+              2,
+              3,
+              4,
+              6,
+              7,
+              9,
+              10,
+              11,
+              12,
+              14,
+              15
+            ],
+            "service": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              3,
+              2,
+              2,
+              2,
+              3,
+              2
+            ],
+            "total": 491
+          },
+          {
+            "counts": {
+              "route.clear_travel_calls": 296,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": true,
+            "first": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11
+            ],
+            "limit": 32,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 32,
+            "queue_expired": 0,
+            "queue_services": 24,
+            "queue_waits": 131,
+            "ready": [
+              1,
+              12,
+              12,
+              13,
+              13,
+              14,
+              14,
+              15,
+              15,
+              16,
+              16,
+              17
+            ],
+            "service": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "total": 491
+          }
+        ],
+        [
+          {
+            "counts": {
+              "route.clear_travel_calls": 168,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": false,
+            "first": [
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              3,
+              3,
+              4,
+              4,
+              5,
+              5
+            ],
+            "limit": 512,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 91,
+            "queue_expired": 0,
+            "queue_services": 0,
+            "queue_waits": 0,
+            "ready": [
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              3,
+              3,
+              4,
+              4,
+              5,
+              5
+            ],
+            "service": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "total": 491
+          },
+          {
+            "counts": {
+              "route.clear_travel_calls": 168,
+              "route.expansions": 37,
+              "route.initializations": 12,
+              "route.link_slots": 185,
+              "route.selection_slots": 294,
+              "route.static_link_misses": 5,
+              "route.static_link_requests": 36,
+              "route.visibility_requests": 121
+            },
+            "fair": true,
+            "first": [
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              3,
+              3,
+              4,
+              4,
+              5,
+              5
+            ],
+            "limit": 512,
+            "path_digest": "8775022f02c87abbe33bc703c0876c82fce2527049500b97b1d5228cb59257d4",
+            "peak": 91,
+            "queue_expired": 0,
+            "queue_services": 12,
+            "queue_waits": 25,
+            "ready": [
+              0,
+              0,
+              1,
+              1,
+              2,
+              2,
+              3,
+              3,
+              4,
+              4,
+              5,
+              5
+            ],
+            "service": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "total": 491
+          }
+        ]
+      ],
+      "failures": 0,
+      "village": [
+        {
+          "arrived": 10,
+          "counts": {
+            "route.clear_travel_calls": 19694,
+            "route.expansions": 143,
+            "route.initializations": 30,
+            "route.link_slots": 25605,
+            "route.selection_slots": 28798,
+            "route.static_link_misses": 8327,
+            "route.static_link_requests": 16594,
+            "route.visibility_requests": 19745
+          },
+          "digest": "8809f6952c2b35135961d4facacc0c33b53ad5bf4407eab8dc4b3c95a0098f1f",
+          "last_planning_tick": 21,
+          "limit": 256,
+          "max_escape": 256,
+          "max_move": 256,
+          "pending": 0,
+          "resist": 17,
+          "slots": 11,
+          "ticks": 360,
+          "total_escape": 5693,
+          "total_move": 48756
+        },
+        {
+          "arrived": 11,
+          "counts": {
+            "route.clear_travel_calls": 20197,
+            "route.expansions": 160,
+            "route.initializations": 32,
+            "route.link_slots": 28487,
+            "route.selection_slots": 32056,
+            "route.static_link_misses": 8336,
+            "route.static_link_requests": 18479,
+            "route.visibility_requests": 22001
+          },
+          "digest": "4e44f4f0c0b20f07a60e835431ee8b67b30461512fafbded3e814cc49ad53cc3",
+          "last_planning_tick": 10,
+          "limit": 512,
+          "max_escape": 512,
+          "max_move": 512,
+          "pending": 0,
+          "resist": 17,
+          "slots": 11,
+          "ticks": 360,
+          "total_escape": 5693,
+          "total_move": 54898
+        },
+        {
+          "arrived": 11,
+          "counts": {
+            "route.clear_travel_calls": 20451,
+            "route.expansions": 166,
+            "route.initializations": 33,
+            "route.link_slots": 29745,
+            "route.selection_slots": 33504,
+            "route.static_link_misses": 8337,
+            "route.static_link_requests": 19336,
+            "route.visibility_requests": 23042
+          },
+          "digest": "c345a3875087cd6fd47301f3860e911fb4ee0b4770bd67a3b09dd3c80be6e28f",
+          "last_planning_tick": 4,
+          "limit": 1024,
+          "max_escape": 1024,
+          "max_move": 1024,
+          "pending": 0,
+          "resist": 17,
+          "slots": 11,
+          "ticks": 360,
+          "total_escape": 5693,
+          "total_move": 57605
+        }
+      ]
+    }
+  ],
+  "native_movement_runs": [
+    {
+      "checks": 26,
+      "failures": 0,
+      "rows": [
+        [
+          {
+            "active_ticks": 17,
+            "assigned": [
+              [
+                0,
+                "(167.9023, 835.5527)",
+                "(460.7734, 835.5527)"
+              ],
+              [
+                1,
+                "(424.2305, 860.8002)",
+                "(680.1191, 860.8002)"
+              ],
+              [
+                2,
+                "(643.8906, 801.7657)",
+                "(896.457, 801.7657)"
+              ]
+            ],
+            "counts": {
+              "route.clear_travel_calls": 7520,
+              "route.expansions": 41,
+              "route.initializations": 19,
+              "route.link_slots": 7209,
+              "route.selection_slots": 8304,
+              "route.static_link_misses": 3824,
+              "route.static_link_requests": 3931,
+              "route.visibility_requests": 5019
+            },
+            "digest": "c39480a4008edbfc4f9679312e3a438349e61885d4637a2f0364dc784d9c2448",
+            "fair": false,
+            "first_path": [
+              4,
+              10,
+              16
+            ],
+            "path_seen": 3,
+            "peak": 512,
+            "progress": 3,
+            "services": 0,
+            "ticks": 180,
+            "total": 8488,
+            "waits": 0,
+            "warmup": 39
+          },
+          {
+            "active_ticks": 17,
+            "assigned": [
+              [
+                0,
+                "(167.9023, 835.5527)",
+                "(460.7734, 835.5527)"
+              ],
+              [
+                1,
+                "(424.2305, 860.8002)",
+                "(680.1191, 860.8002)"
+              ],
+              [
+                2,
+                "(643.8906, 801.7657)",
+                "(896.457, 801.7657)"
+              ]
+            ],
+            "counts": {
+              "route.clear_travel_calls": 7520,
+              "route.expansions": 41,
+              "route.initializations": 19,
+              "route.link_slots": 7209,
+              "route.selection_slots": 8304,
+              "route.static_link_misses": 3824,
+              "route.static_link_requests": 3931,
+              "route.visibility_requests": 5019
+            },
+            "digest": "c39480a4008edbfc4f9679312e3a438349e61885d4637a2f0364dc784d9c2448",
+            "fair": false,
+            "first_path": [
+              4,
+              10,
+              16
+            ],
+            "path_seen": 3,
+            "peak": 512,
+            "progress": 3,
+            "services": 0,
+            "ticks": 180,
+            "total": 8488,
+            "waits": 0,
+            "warmup": 39
+          }
+        ],
+        [
+          {
+            "active_ticks": 17,
+            "assigned": [
+              [
+                0,
+                "(167.9023, 835.5527)",
+                "(460.7734, 835.5527)"
+              ],
+              [
+                1,
+                "(424.2305, 860.8002)",
+                "(680.1191, 860.8002)"
+              ],
+              [
+                2,
+                "(643.8906, 801.7657)",
+                "(896.457, 801.7657)"
+              ]
+            ],
+            "counts": {
+              "route.clear_travel_calls": 7526,
+              "route.expansions": 41,
+              "route.initializations": 19,
+              "route.link_slots": 7209,
+              "route.selection_slots": 8304,
+              "route.static_link_misses": 3824,
+              "route.static_link_requests": 3931,
+              "route.visibility_requests": 5019
+            },
+            "digest": "22c531b613d987b700712b61743baeede6afc07446724576b1b4c584030e3e03",
+            "fair": true,
+            "first_path": [
+              10,
+              15,
+              16
+            ],
+            "path_seen": 3,
+            "peak": 512,
+            "progress": 3,
+            "services": 18,
+            "ticks": 180,
+            "total": 8488,
+            "waits": 17,
+            "warmup": 39
+          },
+          {
+            "active_ticks": 17,
+            "assigned": [
+              [
+                0,
+                "(167.9023, 835.5527)",
+                "(460.7734, 835.5527)"
+              ],
+              [
+                1,
+                "(424.2305, 860.8002)",
+                "(680.1191, 860.8002)"
+              ],
+              [
+                2,
+                "(643.8906, 801.7657)",
+                "(896.457, 801.7657)"
+              ]
+            ],
+            "counts": {
+              "route.clear_travel_calls": 7526,
+              "route.expansions": 41,
+              "route.initializations": 19,
+              "route.link_slots": 7209,
+              "route.selection_slots": 8304,
+              "route.static_link_misses": 3824,
+              "route.static_link_requests": 3931,
+              "route.visibility_requests": 5019
+            },
+            "digest": "22c531b613d987b700712b61743baeede6afc07446724576b1b4c584030e3e03",
+            "fair": true,
+            "first_path": [
+              10,
+              15,
+              16
+            ],
+            "path_seen": 3,
+            "peak": 512,
+            "progress": 3,
+            "services": 18,
+            "ticks": 180,
+            "total": 8488,
+            "waits": 17,
+            "warmup": 39
+          }
+        ]
+      ]
+    },
+    {
+      "checks": 26,
+      "failures": 0,
+      "rows": [
+        [
+          {
+            "active_ticks": 17,
+            "assigned": [
+              [
+                0,
+                "(167.9023, 835.5527)",
+                "(460.7734, 835.5527)"
+              ],
+              [
+                1,
+                "(424.2305, 860.8002)",
+                "(680.1191, 860.8002)"
+              ],
+              [
+                2,
+                "(643.8906, 801.7657)",
+                "(896.457, 801.7657)"
+              ]
+            ],
+            "counts": {
+              "route.clear_travel_calls": 7520,
+              "route.expansions": 41,
+              "route.initializations": 19,
+              "route.link_slots": 7209,
+              "route.selection_slots": 8304,
+              "route.static_link_misses": 3824,
+              "route.static_link_requests": 3931,
+              "route.visibility_requests": 5019
+            },
+            "digest": "c39480a4008edbfc4f9679312e3a438349e61885d4637a2f0364dc784d9c2448",
+            "fair": false,
+            "first_path": [
+              4,
+              10,
+              16
+            ],
+            "path_seen": 3,
+            "peak": 512,
+            "progress": 3,
+            "services": 0,
+            "ticks": 180,
+            "total": 8488,
+            "waits": 0,
+            "warmup": 39
+          },
+          {
+            "active_ticks": 17,
+            "assigned": [
+              [
+                0,
+                "(167.9023, 835.5527)",
+                "(460.7734, 835.5527)"
+              ],
+              [
+                1,
+                "(424.2305, 860.8002)",
+                "(680.1191, 860.8002)"
+              ],
+              [
+                2,
+                "(643.8906, 801.7657)",
+                "(896.457, 801.7657)"
+              ]
+            ],
+            "counts": {
+              "route.clear_travel_calls": 7520,
+              "route.expansions": 41,
+              "route.initializations": 19,
+              "route.link_slots": 7209,
+              "route.selection_slots": 8304,
+              "route.static_link_misses": 3824,
+              "route.static_link_requests": 3931,
+              "route.visibility_requests": 5019
+            },
+            "digest": "c39480a4008edbfc4f9679312e3a438349e61885d4637a2f0364dc784d9c2448",
+            "fair": false,
+            "first_path": [
+              4,
+              10,
+              16
+            ],
+            "path_seen": 3,
+            "peak": 512,
+            "progress": 3,
+            "services": 0,
+            "ticks": 180,
+            "total": 8488,
+            "waits": 0,
+            "warmup": 39
+          }
+        ],
+        [
+          {
+            "active_ticks": 17,
+            "assigned": [
+              [
+                0,
+                "(167.9023, 835.5527)",
+                "(460.7734, 835.5527)"
+              ],
+              [
+                1,
+                "(424.2305, 860.8002)",
+                "(680.1191, 860.8002)"
+              ],
+              [
+                2,
+                "(643.8906, 801.7657)",
+                "(896.457, 801.7657)"
+              ]
+            ],
+            "counts": {
+              "route.clear_travel_calls": 7526,
+              "route.expansions": 41,
+              "route.initializations": 19,
+              "route.link_slots": 7209,
+              "route.selection_slots": 8304,
+              "route.static_link_misses": 3824,
+              "route.static_link_requests": 3931,
+              "route.visibility_requests": 5019
+            },
+            "digest": "22c531b613d987b700712b61743baeede6afc07446724576b1b4c584030e3e03",
+            "fair": true,
+            "first_path": [
+              10,
+              15,
+              16
+            ],
+            "path_seen": 3,
+            "peak": 512,
+            "progress": 3,
+            "services": 18,
+            "ticks": 180,
+            "total": 8488,
+            "waits": 17,
+            "warmup": 39
+          },
+          {
+            "active_ticks": 17,
+            "assigned": [
+              [
+                0,
+                "(167.9023, 835.5527)",
+                "(460.7734, 835.5527)"
+              ],
+              [
+                1,
+                "(424.2305, 860.8002)",
+                "(680.1191, 860.8002)"
+              ],
+              [
+                2,
+                "(643.8906, 801.7657)",
+                "(896.457, 801.7657)"
+              ]
+            ],
+            "counts": {
+              "route.clear_travel_calls": 7526,
+              "route.expansions": 41,
+              "route.initializations": 19,
+              "route.link_slots": 7209,
+              "route.selection_slots": 8304,
+              "route.static_link_misses": 3824,
+              "route.static_link_requests": 3931,
+              "route.visibility_requests": 5019
+            },
+            "digest": "22c531b613d987b700712b61743baeede6afc07446724576b1b4c584030e3e03",
+            "fair": true,
+            "first_path": [
+              10,
+              15,
+              16
+            ],
+            "path_seen": 3,
+            "peak": 512,
+            "progress": 3,
+            "services": 18,
+            "ticks": 180,
+            "total": 8488,
+            "waits": 17,
+            "warmup": 39
+          }
+        ]
+      ]
+    }
+  ],
+  "regressions": {
+    "route_fairness_detail_gate": {
+      "checks": [
+        180,
+        180
+      ],
+      "issues": []
+    },
+    "route_fairness_operation_gate": {
+      "checks": [
+        82,
+        82
+      ],
+      "issues": []
+    }
+  },
+  "functional": {
+    "route_budget": 1054,
+    "civilian_trace": 22,
+    "legacy_village": 18,
+    "default_route": 96
+  }
+}

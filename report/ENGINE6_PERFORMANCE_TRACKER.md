@@ -275,3 +275,7 @@ See ENGINE6_ROUTE_DETAIL_OPTIMIZATION.md. Village bounds visits 69051 -> 19354, 
 
 ## Prepared footprint edges checkpoint
 See ENGINE6_PREPARED_EDGES_OPTIMIZATION.md. Default on; 36384 runtime edge length calculations replaced with cached geometry in 240-tick fixtures. Exact repeat rate <=4.38%, no additional result cache. 4531 new checks, old counters/state exact, canonical detail gate passes. Next deterministic NPC scheduling fairness and active movement coverage. No FPS measured.
+
+
+## Route scheduling calibration checkpoint
+See ENGINE6_ROUTE_FAIRNESS_CALIBRATION.md. 256/512/1024 slots compared, 512 fixture recommendation. Optional FIFO improves first-service fairness at low budgets but delays early completion and adds repeated checks. Actual native controlled movement 3/3 paths/progress, 8488 slots both policies, first path ticks 4/10/16 vs 10/15/16. 344 and 26 checks per process, exact independent repeats. All production flags remain off; existing gates unchanged. Next boss retained geometry/commands.

@@ -88,7 +88,7 @@ func invalidation() -> void:
 	check(budget.spent==7,"first query consumes shared allowance")
 	check(not cover.advance_route(b,-1,budget) and b.selection_cursor==0,"second query cannot exceed shared allowance")
 
-func village_case(limit: int,ticks: int=360) -> Dictionary:
+func village_case(limit: int,ticks: int=360,fair: bool=false) -> Dictionary:
 	seed(20261211)
 	var village:=VillageA.new()
 	var map:=BattleStage.new()
@@ -101,6 +101,7 @@ func village_case(limit: int,ticks: int=360) -> Dictionary:
 	village.escape_operation_limit=limit
 	battle.cover.use_route_operation_budget=true
 	battle.cover.route_operation_limit=limit
+	battle.cover.use_fair_route_queue=fair
 	battle.cover.use_shared_navigation=true
 	battle.cover.campaign_fast_geometry=true
 	var ledger:=Ledger.new()

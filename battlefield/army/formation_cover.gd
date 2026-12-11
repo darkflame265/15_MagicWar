@@ -158,6 +158,16 @@ var _route_time_left := 0
 # Optional deterministic movement scheduler; shared by all incremental callers.
 var use_route_operation_budget:=false
 var route_operation_limit:=512
+# Diagnostic candidate: FIFO admission rotates unfinished incremental
+# requests, rather than giving the first callers every tick's allowance.
+var use_fair_route_queue:=false
+var _fair_route_queue: Array[Travel]=[]
+var _fair_route_clock:=-INF
+var _fair_route_seen: Dictionary={}
+var _fair_route_served: Dictionary={}
+var fair_route_services:=0
+var fair_route_waits:=0
+var fair_route_expired:=0
 var _route_work: RouteWorkBudget
 var _route_graphs := {}
 var _graph_wall_points := PackedVector2Array()
@@ -492,7 +502,39 @@ func _shared_corridor(graph: RouteGraph, start: Vector2, destination: Vector2, c
 	shared_corridor_hits += 1
 	return path
 
+func _fair_route_begin_tick() -> void:
+	# A removed/dead/direct caller may stop requesting without notice.
+	# Drop requests not observed in the preceding routing tick.
+	for index in range(_fair_route_queue.size()-1,-1,-1):
+		if not _fair_route_seen.has(_fair_route_queue[index]):
+			_fair_route_queue.remove_at(index)
+			fair_route_expired+=1
+	_fair_route_seen.clear()
+	_fair_route_served.clear()
+
+func _fair_route_admit(travel: Travel) -> bool:
+	_fair_route_seen[travel]=true
+	if not _fair_route_queue.has(travel):_fair_route_queue.append(travel)
+	if _fair_route_queue[0]!=travel or _fair_route_served.has(travel):
+		fair_route_waits+=1
+		return false
+	return true
+
+func _fair_route_finish(travel: Travel, ready: bool) -> void:
+	_fair_route_served[travel]=true
+	fair_route_services+=1
+	_fair_route_queue.erase(travel)
+	if not ready:_fair_route_queue.append(travel)
+
+func _fair_route_cancel(travel: Travel) -> void:
+	_fair_route_queue.erase(travel)
+	_fair_route_seen.erase(travel)
+
 func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, clearance: float, area: Rect2, incremental := false) -> Vector2:
+	var fair:=incremental and use_route_operation_budget and use_fair_route_queue
+	if fair and _fair_route_clock!=clock:
+		_fair_route_begin_tick()
+		_fair_route_clock=clock
 	var destination := goal.clamp(area.position + Vector2.ONE, area.end - Vector2.ONE)
 	if (use_empty_navigation or use_group_open_navigation) and ruins.is_empty() and solid_footprints.is_empty() and area.has_point(destination):
 		travel.destination = destination
@@ -500,6 +542,7 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 		travel.path.clear()
 		travel.search = null
 		travel.progress_at = -INF
+		if fair:_fair_route_cancel(travel)
 		return travel.record_step(destination,RouteState.DIRECT)
 	destination = outside_ruins(destination, origin, clearance + 3.0)
 	var sweep_radius := clearance - 0.2
@@ -509,6 +552,7 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 		travel.path.clear()
 		travel.search = null
 		travel.progress_at = -INF
+		if fair:_fair_route_cancel(travel)
 		return travel.record_step(destination, RouteState.DIRECT)
 
 	# A unit can start inside the planning radius after being displaced.
@@ -517,6 +561,7 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 	if solid_footprints.is_empty() and travel.path.is_empty() and travel.search == null and not travel.avoid_point(clock).is_finite():
 		var shortcut := travel_step(travel, origin, destination, clock, 12.0)
 		if shortcut != origin and area.has_point(shortcut) and not travel.avoid_point(clock).is_finite() and clear_travel(start, shortcut, sweep_radius):
+			if fair:_fair_route_cancel(travel)
 			return travel.record_step(shortcut, RouteState.DETOUR)
 
 	while not travel.path.is_empty() and origin.distance_squared_to(travel.path[0]) < 9.0 ** 2:
@@ -548,8 +593,11 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 				travel.path = shared
 				travel.path_goal = destination
 				travel.plan_at = clock + 0.38
+				if fair:_fair_route_cancel(travel)
 				return travel.record_step(shared[0], RouteState.DETOUR)
 		var budget: RouteWorkBudget=_route_work if incremental and use_route_operation_budget else null
+		if fair and not _fair_route_admit(travel):
+			return travel.record_step(origin,RouteState.WAITING) if travel.path.is_empty() else travel.record_step(travel.path[0],RouteState.DETOUR)
 		if _route_requests >= 2 or (incremental and ((budget!=null and budget.remaining==0) or (budget==null and _route_time_left<=0))):
 			return travel.record_step(origin, RouteState.WAITING) if travel.path.is_empty() else travel.record_step(travel.path[0], RouteState.DETOUR)
 		_route_requests += 1
@@ -559,6 +607,7 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 			travel.path_goal = destination
 			travel.search = begin_route(start, PackedVector2Array([destination]), clearance, area, travel.avoid_point(clock))
 		var ready := advance_route(travel.search,started+_route_time_left if incremental and budget==null else -1,budget)
+		if fair:_fair_route_finish(travel,ready)
 		if budget==null:_route_time_left-=Time.get_ticks_usec()-started
 		if ready:
 			var query := travel.search
@@ -574,6 +623,7 @@ func routed_step(travel: Travel, origin: Vector2, goal: Vector2, clock: float, c
 					travel.path = path
 		elif travel.path.is_empty():
 			return travel.record_step(origin, RouteState.WAITING)
+	if fair and not needs_route:_fair_route_cancel(travel)
 	if travel.path.is_empty():
 		return travel.record_step(origin, RouteState.NO_ROUTE)
 	return travel.record_step(travel.path[0], RouteState.DETOUR)

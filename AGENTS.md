@@ -179,3 +179,5 @@
 - For route/footprint changes run python tools/run_engine6_route_details.py --output performance_reports/quiet/<new-dir>. Keep separate exact detail baseline and previous native baseline. Extended grid threshold is workload heuristic; preserve order, live wall endpoints and cache invalidation. See report/ENGINE6_ROUTE_DETAIL_OPTIMIZATION.md.
 
 - FormationCover defaults to prepared native footprint edges. Register immutable closed footprints only via add_footprint so lengths/axes remain aligned. Current route-detail gate baseline engine6_prepared_edges_baseline.json; exact repetition counters are diagnostic, not a result cache. See report/ENGINE6_PREPARED_EDGES_OPTIMIZATION.md.
+
+- Deterministic escape/movement budgets and fair movement FIFO remain diagnostic candidates (default false). Keep 512-slot fixture setting; fair admission did not improve native last completion and increased waits/checks. Read movement allowance on route-clock change, not post-native clock equality. See report/ENGINE6_ROUTE_FAIRNESS_CALIBRATION.md.
