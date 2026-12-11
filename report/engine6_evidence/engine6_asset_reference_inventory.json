@@ -1,0 +1,1856 @@
+{
+  "base": "abe9c1f",
+  "scope": "tracked art, runtime literal/UID and prefix evidence; not dynamic dependency proof",
+  "rows": [
+    {
+      "path": "art/audio/lord_mage/forbidden_power_layer.wav",
+      "bytes": 705644,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage_audio.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/audio/lord_mage/gather.wav",
+      "bytes": 44144,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage_audio.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/audio/lord_mage/royal_overture.wav",
+      "bytes": 705644,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage_audio.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/audio/lord_mage/seal_break.wav",
+      "bytes": 28708,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage_audio.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/audio/lord_mage/shockwave.wav",
+      "bytes": 44144,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage_audio.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/audio/lord_mage/transform.wav",
+      "bytes": 35324,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage_audio.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/audio/work/anvil.wav",
+      "bytes": 10628,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/arena.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/audio/work/cook.wav",
+      "bytes": 14156,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/arena.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/audio/work/hay.wav",
+      "bytes": 9304,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/arena.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/audio/work/soil.wav",
+      "bytes": 7982,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/arena.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/audio/work/wood.wav",
+      "bytes": 7982,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/arena.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/concepts/magicwar_battlefield_concept.png",
+      "bytes": 1927196,
+      "state": "authoring_or_test_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": [
+        "art/environment_style_guide.md",
+        "art/style_guide.md"
+      ]
+    },
+    {
+      "path": "art/environment/base_camp/recovery_altar.webp",
+      "bytes": 924268,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/camp_scenery.tscn"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/base_camp/village_ground.webp",
+      "bytes": 1517016,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/camp_scenery.tscn"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/audit_project_storage.py",
+        "tools/test_audit_project_storage.py"
+      ]
+    },
+    {
+      "path": "art/environment/base_camp/village_ruins.webp",
+      "bytes": 880420,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/camp_scenery.tscn"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/forest_path/chopping_tree.webp",
+      "bytes": 1179952,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/forest_scenery.tscn"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/forest_path/forest_floor.webp",
+      "bytes": 1515100,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/forest_path.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/forest_path/forest_ground.webp",
+      "bytes": 1681622,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/arena.gd",
+        "battlefield/forest_scenery.tscn"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/bake_village_entrance.py",
+        "art/environment_style_guide.md"
+      ]
+    },
+    {
+      "path": "art/environment/forest_path/forest_obstacles.webp",
+      "bytes": 792852,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/forest_path.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/forest_path/forest_props.webp",
+      "bytes": 911818,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/forest_scenery.tscn"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment_style_guide.md"
+      ]
+    },
+    {
+      "path": "art/environment/lord_duel/awakening_floor_fx.svg",
+      "bytes": 5354,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_duel_arena.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_duel/duel_background.webp",
+      "bytes": 1966040,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_duel_arena.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_duel/duel_landscape.webp",
+      "bytes": 1829954,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_duel_arena.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_duel/floor.webp",
+      "bytes": 1738022,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_duel_arena.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/extend_lord_backgrounds.py"
+      ]
+    },
+    {
+      "path": "art/environment/lord_duel/lower_structure.webp",
+      "bytes": 329704,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_duel_arena.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_duel/upper_structure.webp",
+      "bytes": 672948,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_duel_arena.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_gate/approach_ground.webp",
+      "bytes": 1892202,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_gate/approach_road.webp",
+      "bytes": 1849706,
+      "state": "authoring_or_test_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": [
+        "tools/extend_lord_backgrounds.py"
+      ]
+    },
+    {
+      "path": "art/environment/lord_gate/approach_road_wide.webp",
+      "bytes": 1970134,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_gate/connected_gatehouse.webp",
+      "bytes": 934626,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment_style_guide.md"
+      ]
+    },
+    {
+      "path": "art/environment/lord_gate/courtyard.webp",
+      "bytes": 1806320,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_gate/courtyard_floor.webp",
+      "bytes": 1934982,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_gate/courtyard_obstacles.webp",
+      "bytes": 1326434,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_gate/fitted_portcullis.webp",
+      "bytes": 1619726,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_gate/gatehouse.webp",
+      "bytes": 908988,
+      "state": "authoring_or_test_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": [
+        "art/environment_style_guide.md"
+      ]
+    },
+    {
+      "path": "art/environment/lord_gate/guard_footpath.webp",
+      "bytes": 900040,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment_style_guide.md"
+      ]
+    },
+    {
+      "path": "art/environment/lord_gate/guard_post.webp",
+      "bytes": 1628996,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_gate/guard_post_collision.png",
+      "bytes": 897,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_gate/guard_post_heraldry.webp",
+      "bytes": 1698324,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment_style_guide.md"
+      ]
+    },
+    {
+      "path": "art/environment/lord_gate/guard_supplies.webp",
+      "bytes": 568216,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_gate/low_wall.webp",
+      "bytes": 443700,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/collision_editor.py"
+      ]
+    },
+    {
+      "path": "art/environment/lord_gate/low_wall_collision.png",
+      "bytes": 3170,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/collision_editor.py"
+      ]
+    },
+    {
+      "path": "art/environment/lord_gate/oak_gate_leaf.webp",
+      "bytes": 1757588,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment_style_guide.md"
+      ]
+    },
+    {
+      "path": "art/environment/lord_gate/portcullis.webp",
+      "bytes": 255920,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_gate/training_courtyard.webp",
+      "bytes": 2278170,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_hall/hall_background.webp",
+      "bytes": 1913768,
+      "state": "authoring_or_test_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": [
+        "tools/extend_lord_backgrounds.py"
+      ]
+    },
+    {
+      "path": "art/environment/lord_hall/hall_background_wide.webp",
+      "bytes": 2039690,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_hall/hall_brazier.webp",
+      "bytes": 63408,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_hall/hall_corridor.webp",
+      "bytes": 1823172,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/lord_gate.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_hall/hall_floor.webp",
+      "bytes": 1373246,
+      "state": "authoring_or_test_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": [
+        "tools/extend_lord_backgrounds.py"
+      ]
+    },
+    {
+      "path": "art/environment/lord_hall/hall_floor_wide.webp",
+      "bytes": 1439522,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_hall/hall_low_wall.webp",
+      "bytes": 106190,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/lord_hall/hall_obstacles.webp",
+      "bytes": 1179256,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/passages/altar_gate_east.webp",
+      "bytes": 409952,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/passages/altar_road.webp",
+      "bytes": 209234,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/passages/altar_waystone.webp",
+      "bytes": 130730,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/passages/arrival_threshold.webp",
+      "bytes": 149072,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/passage_view.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/passages/boss_gate_east.webp",
+      "bytes": 757924,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/passage_view.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/passages/elite_gate_east.webp",
+      "bytes": 523734,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/passage_view.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/passages/forward_gate.webp",
+      "bytes": 329708,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/passage_view.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/passages/treasure_chest.webp",
+      "bytes": 293400,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/passage_view.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/passages/treasure_gate_east.webp",
+      "bytes": 281188,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/passage_view.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_a/basket.webp",
+      "bytes": 696,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/audit_unit_proportions.py"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/bench.webp",
+      "bytes": 376,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_a/bucket_empty.webp",
+      "bytes": 560,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_a/bucket_full.webp",
+      "bytes": 610,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_a/cooking_firewood.webp",
+      "bytes": 3002,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_a/cooking_hearth.webp",
+      "bytes": 50644,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/collision_editor.py"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/cooking_hearth_collision.png",
+      "bytes": 731,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/bake_farmcook.py",
+        "tools/COLLISION_MASKS.md",
+        "tools/collision_editor.py"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/cooking_hearth_front.webp",
+      "bytes": 49912,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_a/cooking_hearth_rear.webp",
+      "bytes": 47382,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_a/firewood_cargo.webp",
+      "bytes": 20558,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment/village_a/FIREWOOD_ART.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/firewood_station.webp",
+      "bytes": 48466,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment/village_a/FIREWOOD_ART.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/firewood_station_collision.png",
+      "bytes": 621,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment/village_a/FIREWOOD_ART.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/vegetable_basket.webp",
+      "bytes": 4490,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_a/vegetable_plot.webp",
+      "bytes": 8754,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_a/village_buildings.webp",
+      "bytes": 2564906,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment/village_entrance/STABLE_ART.md",
+        "art/environment/village_entrance/STRAW_ART.md",
+        "art/environment_style_guide.md",
+        "tools/COLLISION_MASKS.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/village_buildings_collision.png",
+      "bytes": 17987,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/COLLISION_MASKS.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/village_buildings_extra.webp",
+      "bytes": 2262524,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment/village_entrance/STABLE_ART.md",
+        "art/environment_style_guide.md",
+        "tools/COLLISION_MASKS.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/village_buildings_extra_collision.png",
+      "bytes": 16553,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/bake_village_buildings_extra.py",
+        "tools/COLLISION_MASKS.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/village_buildings_extra_source.png",
+      "bytes": 214868,
+      "state": "authoring_or_test_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": [
+        "art/bake_village_buildings_extra.py",
+        "tools/audit_project_storage.py"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/village_ground.webp",
+      "bytes": 10777554,
+      "state": "authoring_or_test_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": [
+        "tools/audit_project_storage.py",
+        "tools/test_audit_project_storage.py"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/village_ground_districts.webp",
+      "bytes": 1846314,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/bake_village_entrance.py",
+        "art/environment_style_guide.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/village_props.webp",
+      "bytes": 348446,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/bake_well_contact.py",
+        "art/bake_workstation_assets.py",
+        "art/environment/village_entrance/STRAW_ART.md",
+        "art/environment_style_guide.md",
+        "tools/COLLISION_MASKS.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/village_props_collision.png",
+      "bytes": 5950,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/COLLISION_MASKS.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_a/well_front.webp",
+      "bytes": 47474,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_a/well_rear.webp",
+      "bytes": 47278,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/entrance_haybale.webp",
+      "bytes": 137500,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd",
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/entrance_haybale_collision.png",
+      "bytes": 1415,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd",
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/entrance_haystack.webp",
+      "bytes": 95328,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd",
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/entrance_haystack_collision.png",
+      "bytes": 1205,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd",
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/entrance_stable.webp",
+      "bytes": 567688,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment/village_entrance/STRAW_ART.md",
+        "tools/COLLISION_MASKS.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_entrance/entrance_stable_collision.png",
+      "bytes": 4248,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/COLLISION_MASKS.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_entrance/entrance_structures.webp",
+      "bytes": 1273404,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment/village_entrance/STABLE_ART.md",
+        "art/environment_style_guide.md",
+        "tools/COLLISION_MASKS.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_entrance/entrance_structures_collision.png",
+      "bytes": 19282,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/COLLISION_MASKS.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_entrance/entrance_thatched_house.webp",
+      "bytes": 512936,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/entrance_thatched_house_collision.png",
+      "bytes": 4325,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/ground.webp",
+      "bytes": 3415618,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/bake_village_entrance.py",
+        "art/environment_style_guide.md",
+        "tools/audit_project_storage.py",
+        "tools/extend_lord_backgrounds.py",
+        "tools/test_audit_project_storage.py"
+      ]
+    },
+    {
+      "path": "art/environment/village_entrance/hay_work_bundle.webp",
+      "bytes": 26782,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/hay_work_pile.webp",
+      "bytes": 84836,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/iron_blank.webp",
+      "bytes": 270,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/palisade.webp",
+      "bytes": 27218,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/palisade_collision.png",
+      "bytes": 4756,
+      "state": "authoring_or_test_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": [
+        "art/bake_village_entrance.py"
+      ]
+    },
+    {
+      "path": "art/environment/village_entrance/roadside_stall.webp",
+      "bytes": 436996,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd",
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment_style_guide.md"
+      ]
+    },
+    {
+      "path": "art/environment/village_entrance/roadside_stall_collision.png",
+      "bytes": 3725,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd",
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/environment/village_entrance/straw_ground.webp",
+      "bytes": 816,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/village_a.gd",
+        "battlefield/village_entrance.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_awakening.webp",
+      "bytes": 779670,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage_animation.gd"
+      ],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_body_phase1.webp",
+      "bytes": 84440,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage_animation.gd"
+      ],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_body_phase2.webp",
+      "bytes": 85752,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage_animation.gd"
+      ],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_death.webp",
+      "bytes": 635070,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage_animation.gd"
+      ],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_grimoire.webp",
+      "bytes": 553922,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage_grimoire.gd"
+      ],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": [
+        "tools/prepare_lord_grimoire.py",
+        "tools/prepare_lord_grimoire_mask.py"
+      ]
+    },
+    {
+      "path": "art/units/bosses/animation/lord_grimoire_aura_aimed.webp",
+      "bytes": 1860206,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_grimoire_aura_beam.webp",
+      "bytes": 1846590,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_grimoire_aura_blades.webp",
+      "bytes": 1847038,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_grimoire_aura_convergence.webp",
+      "bytes": 2130702,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_grimoire_aura_cross.webp",
+      "bytes": 1984548,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_grimoire_aura_ring.webp",
+      "bytes": 1500274,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_grimoire_aura_sanctuary.webp",
+      "bytes": 1664604,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_grimoire_aura_walls.webp",
+      "bytes": 1670034,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_grimoire_page_mask.webp",
+      "bytes": 116612,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": [
+        "tools/prepare_lord_grimoire_mask.py"
+      ]
+    },
+    {
+      "path": "art/units/bosses/animation/lord_patterns_phase1.webp",
+      "bytes": 926854,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_patterns_phase2.webp",
+      "bytes": 923540,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/animation/lord_phase1.webp",
+      "bytes": 1485570,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": [
+        "tools/prepare_lord_phase1.py"
+      ]
+    },
+    {
+      "path": "art/units/bosses/animation/lord_phase2.webp",
+      "bytes": 1520636,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": [
+        "tools/prepare_lord_phase2.py"
+      ]
+    },
+    {
+      "path": "art/units/bosses/animation/lord_utility_phase1.webp",
+      "bytes": 1715372,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": [
+        "tools/prepare_lord_utility_phase1.py"
+      ]
+    },
+    {
+      "path": "art/units/bosses/animation/lord_utility_phase2.webp",
+      "bytes": 1612070,
+      "state": "dynamic_prefix_review",
+      "runtime": [],
+      "dynamic": [
+        "battlefield/encounters/lord_grimoire_library.gd"
+      ],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/effects/awakening_glow.svg",
+      "bytes": 424,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/effects/blade_flight.webp",
+      "bytes": 169334,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "combat/bullet_field.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/effects/blade_ready.webp",
+      "bytes": 277388,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/blade_warning.gd",
+        "battlefield/encounters/lord_mage.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/effects/blade_release.webp",
+      "bytes": 252768,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/blade_warning.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/effects/judgment_burst.webp",
+      "bytes": 243630,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/effects/judgment_burst_ivory.webp",
+      "bytes": 125254,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/boss_pattern_field.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/effects/judgment_pillar.webp",
+      "bytes": 255440,
+      "state": "no_static_evidence_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/effects/judgment_pillar_ivory.webp",
+      "bytes": 127198,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/boss_pattern_field.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/effects/judgment_warning.webp",
+      "bytes": 238862,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/effects/judgment_warning_ivory.webp",
+      "bytes": 124752,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/boss_pattern_field.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/bosses/lord_mage.webp",
+      "bytes": 309430,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/import_lord_mage.py"
+      ]
+    },
+    {
+      "path": "art/units/bosses/lord_mage_miniature.webp",
+      "bytes": 356080,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/import_lord_mage.py"
+      ]
+    },
+    {
+      "path": "art/units/bosses/lord_mage_phase2_miniature.webp",
+      "bytes": 318464,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/encounters/lord_mage.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/import_lord_mage.py",
+        "tests/lord_mage_test.gd"
+      ]
+    },
+    {
+      "path": "art/units/civilians/civilian_attack.webp",
+      "bytes": 271366,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/bake_entrance_civilians.py"
+      ]
+    },
+    {
+      "path": "art/units/civilians/civilian_variants.webp",
+      "bytes": 626206,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/civilians/entrance_professions.webp",
+      "bytes": 581856,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/bake_entrance_civilians.py",
+        "art/bake_profession_work.py"
+      ]
+    },
+    {
+      "path": "art/units/civilians/farmcook_units.webp",
+      "bytes": 192274,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/civilians/firewood_reload.webp",
+      "bytes": 40010,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/environment/village_a/FIREWOOD_ART.md"
+      ]
+    },
+    {
+      "path": "art/units/civilians/forest_work.webp",
+      "bytes": 187368,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/forest_path.gd",
+        "battlefield/village_a.gd",
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/bake_civilian_attack.py",
+        "art/bake_entrance_civilians.py",
+        "art/unit_proportion_guide.md",
+        "tools/audit_unit_proportions.py"
+      ]
+    },
+    {
+      "path": "art/units/civilians/merchant_gesture.webp",
+      "bytes": 43106,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/civilians/profession_work.webp",
+      "bytes": 198742,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/civilians/residents.webp",
+      "bytes": 285372,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/resident_rear_atlas.py",
+        "art/unit_proportion_guide.md",
+        "tools/audit_unit_proportions.py"
+      ]
+    },
+    {
+      "path": "art/units/civilians/shopper_basket.webp",
+      "bytes": 18324,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/audit_unit_proportions.py"
+      ]
+    },
+    {
+      "path": "art/units/civilians/source/farmcook_source.png",
+      "bytes": 143341,
+      "state": "authoring_or_test_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": [
+        "art/bake_farmcook.py"
+      ]
+    },
+    {
+      "path": "art/units/civilians/source/life_portraits.png",
+      "bytes": 99934,
+      "state": "authoring_or_test_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": [
+        "art/bake_village_life.py",
+        "art/bake_well_contact.py"
+      ]
+    },
+    {
+      "path": "art/units/civilians/source/life_rears.png",
+      "bytes": 1254885,
+      "state": "authoring_or_test_review",
+      "runtime": [],
+      "dynamic": [],
+      "other": [
+        "art/bake_village_life.py",
+        "art/resident_rear_atlas.py"
+      ]
+    },
+    {
+      "path": "art/units/civilians/stablehand_b_travel.webp",
+      "bytes": 70098,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/civilians/travelers.webp",
+      "bytes": 137498,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "battlefield/forest_path.gd",
+        "battlefield/village_a.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/bake_civilian_attack.py",
+        "art/bake_entrance_civilians.py",
+        "art/bake_village_life.py",
+        "art/unit_proportion_guide.md",
+        "tools/audit_unit_proportions.py"
+      ]
+    },
+    {
+      "path": "art/units/civilians/well_worker.webp",
+      "bytes": 25328,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/civilian_pose.gd"
+      ],
+      "dynamic": [],
+      "other": []
+    },
+    {
+      "path": "art/units/player/archmage_gold_atlas.webp",
+      "bytes": 373168,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/player_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/style_guide.md",
+        "tools/audit_unit_proportions.py"
+      ]
+    },
+    {
+      "path": "art/units/troops/giant_skeleton_atlas.webp",
+      "bytes": 5551722,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/giant_skeleton_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/audit_unit_proportions.py"
+      ]
+    },
+    {
+      "path": "art/units/troops/miniature_atlas.webp",
+      "bytes": 75608,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/troop_pose.gd",
+        "ui/combat/troop_render_atlas.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/style_guide.md",
+        "tools/build_troop_render_atlas.py"
+      ]
+    },
+    {
+      "path": "art/units/troops/royal_archer_atlas.webp",
+      "bytes": 227198,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/troop_pose.gd",
+        "ui/combat/troop_render_atlas.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/unit_proportion_guide.md",
+        "tools/audit_unit_proportions.py",
+        "tools/build_troop_render_atlas.py"
+      ]
+    },
+    {
+      "path": "art/units/troops/royal_cleric_atlas.webp",
+      "bytes": 256626,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/troop_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/audit_unit_proportions.py"
+      ]
+    },
+    {
+      "path": "art/units/troops/royal_knight_atlas.webp",
+      "bytes": 649418,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/knight_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/audit_unit_proportions.py"
+      ]
+    },
+    {
+      "path": "art/units/troops/royal_mage_atlas.webp",
+      "bytes": 242694,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/troop_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/audit_unit_proportions.py"
+      ]
+    },
+    {
+      "path": "art/units/troops/shared_render_atlas.webp",
+      "bytes": 1585018,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/troop_render_atlas.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/build_troop_render_atlas.py"
+      ]
+    },
+    {
+      "path": "art/units/troops/shield_infantry_atlas.webp",
+      "bytes": 249946,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/troop_pose.gd",
+        "ui/combat/troop_render_atlas.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/audit_unit_proportions.py",
+        "tools/build_troop_render_atlas.py"
+      ]
+    },
+    {
+      "path": "art/units/troops/skeleton_archer_atlas.webp",
+      "bytes": 250590,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/troop_pose.gd",
+        "ui/combat/troop_render_atlas.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/audit_unit_proportions.py",
+        "tools/build_troop_render_atlas.py"
+      ]
+    },
+    {
+      "path": "art/units/troops/skeleton_cleric_atlas.webp",
+      "bytes": 261108,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/troop_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/style_guide.md"
+      ]
+    },
+    {
+      "path": "art/units/troops/skeleton_infantry_atlas.webp",
+      "bytes": 343842,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/skeleton_pose.gd",
+        "ui/combat/troop_render_atlas.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/unit_proportion_guide.md",
+        "tools/audit_unit_proportions.py",
+        "tools/build_troop_render_atlas.py"
+      ]
+    },
+    {
+      "path": "art/units/troops/skeleton_mage_atlas.webp",
+      "bytes": 277430,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/troop_pose.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "art/style_guide.md"
+      ]
+    },
+    {
+      "path": "art/units/troops/skeleton_shield_atlas.webp",
+      "bytes": 190174,
+      "state": "runtime_literal_or_uid",
+      "runtime": [
+        "ui/combat/troop_pose.gd",
+        "ui/combat/troop_render_atlas.gd"
+      ],
+      "dynamic": [],
+      "other": [
+        "tools/audit_unit_proportions.py",
+        "tools/build_troop_render_atlas.py"
+      ]
+    }
+  ]
+}

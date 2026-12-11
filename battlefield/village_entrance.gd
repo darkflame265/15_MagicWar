@@ -4,21 +4,25 @@ extends VillageA
 const START := Vector2(170, 420)
 const GATE := Vector2(1180, 350)
 const ENTRANCE_FIELD := Rect2(0, 0, 1280, 720)
-const ENTRANCE_GROUND := preload("res://art/environment/village_entrance/ground.webp")
+const ENTRANCE_GROUND_PATH := "res://art/environment/village_entrance/ground.webp"
+var ENTRANCE_GROUND: Texture2D
 const STRAW_GROUND := preload("res://art/environment/village_entrance/straw_ground.webp")
-const STRUCTURES := preload("res://art/environment/village_entrance/entrance_structures.webp")
-const STRUCTURE_MASK := preload("res://art/environment/village_entrance/entrance_structures_collision.png")
-const ROADSIDE_STALL := preload("res://art/environment/village_entrance/roadside_stall.webp")
-const ROADSIDE_STALL_MASK := preload("res://art/environment/village_entrance/roadside_stall_collision.png")
-const STABLE_ART := preload("res://art/environment/village_entrance/entrance_stable.webp")
-const STABLE_MASK := preload("res://art/environment/village_entrance/entrance_stable_collision.png")
+const STRUCTURES_PATH := "res://art/environment/village_entrance/entrance_structures.webp"
+var STRUCTURES: Texture2D
+const STRUCTURE_MASK_PATH := "res://art/environment/village_entrance/entrance_structures_collision.png"
+const ROADSIDE_STALL_PATH := "res://art/environment/village_entrance/roadside_stall.webp"
+var ROADSIDE_STALL: Texture2D
+const ROADSIDE_STALL_MASK_PATH := "res://art/environment/village_entrance/roadside_stall_collision.png"
+const STABLE_ART_PATH := "res://art/environment/village_entrance/entrance_stable.webp"
+var STABLE_ART: Texture2D
+const STABLE_MASK_PATH := "res://art/environment/village_entrance/entrance_stable_collision.png"
 const THATCHED_HOUSE_INDEX := 26
 const HAYSTACK_INDEX := 27
 const HAYBALE_INDEX := 28
 const ENTRANCE_REPLACEMENTS := {
-	THATCHED_HOUSE_INDEX: [preload("res://art/environment/village_entrance/entrance_thatched_house.webp"), preload("res://art/environment/village_entrance/entrance_thatched_house_collision.png"), 768],
-	HAYSTACK_INDEX: [preload("res://art/environment/village_entrance/entrance_haystack.webp"), preload("res://art/environment/village_entrance/entrance_haystack_collision.png"), 384],
-	HAYBALE_INDEX: [preload("res://art/environment/village_entrance/entrance_haybale.webp"), preload("res://art/environment/village_entrance/entrance_haybale_collision.png"), 384],
+	THATCHED_HOUSE_INDEX: ["res://art/environment/village_entrance/entrance_thatched_house.webp", "res://art/environment/village_entrance/entrance_thatched_house_collision.png", 768],
+	HAYSTACK_INDEX: ["res://art/environment/village_entrance/entrance_haystack.webp", "res://art/environment/village_entrance/entrance_haystack_collision.png", 384],
+	HAYBALE_INDEX: ["res://art/environment/village_entrance/entrance_haybale.webp", "res://art/environment/village_entrance/entrance_haybale_collision.png", 384],
 }
 const STABLE_INDEX := 25
 const STABLE_FOOT := Vector2(760, 555)
@@ -49,9 +53,14 @@ var stable_pixels: Image
 var stable_shape: PackedVector2Array
 var replacement_shapes := {}
 var replacement_pixels := {}
+var replacement_textures: Dictionary[int, Texture2D] = {}
 
 func setup(map: BattleStage) -> void:
 	prepare_village_art(false)
+	ENTRANCE_GROUND=load(ENTRANCE_GROUND_PATH) as Texture2D
+	STRUCTURES=load(STRUCTURES_PATH) as Texture2D
+	ROADSIDE_STALL=load(ROADSIDE_STALL_PATH) as Texture2D
+	STABLE_ART=load(STABLE_ART_PATH) as Texture2D
 	area = map
 	map_field = ENTRANCE_FIELD
 	entry_point = START
@@ -67,15 +76,17 @@ func setup(map: BattleStage) -> void:
 	building_pixels = BUILDINGS.get_image()
 	prop_pixels = PROPS.get_image()
 	structure_pixels = STRUCTURES.get_image()
-	structure_shapes = mask_shapes(STRUCTURE_MASK, STRUCTURE_CELL, STRUCTURE_COLUMNS, STRUCTURE_COUNT)
+	structure_shapes = mask_shapes(load(STRUCTURE_MASK_PATH) as Texture2D, STRUCTURE_CELL, STRUCTURE_COLUMNS, STRUCTURE_COUNT)
 	stall_pixels = ROADSIDE_STALL.get_image()
-	stall_shape = mask_shapes(ROADSIDE_STALL_MASK, ROADSIDE_STALL_CELL, 1, 1)[0]
+	stall_shape = mask_shapes(load(ROADSIDE_STALL_MASK_PATH) as Texture2D, ROADSIDE_STALL_CELL, 1, 1)[0]
 	stable_pixels = STABLE_ART.get_image()
-	stable_shape = mask_shapes(STABLE_MASK, 768, 1, 1)[0]
+	stable_shape = mask_shapes(load(STABLE_MASK_PATH) as Texture2D, 768, 1, 1)[0]
 	for index in ENTRANCE_REPLACEMENTS:
 		var asset: Array = ENTRANCE_REPLACEMENTS[index]
-		replacement_pixels[index] = asset[0].get_image()
-		replacement_shapes[index] = mask_shapes(asset[1], asset[2], 1, 1)[0]
+		var texture := load(asset[0]) as Texture2D
+		replacement_textures[index] = texture
+		replacement_pixels[index] = texture.get_image()
+		replacement_shapes[index] = mask_shapes(load(asset[1]) as Texture2D, asset[2], 1, 1)[0]
 	_add_scenery([STABLE_FOOT, STABLE_INDEX, STABLE_SIZE, true])
 	# Let each doorstep open onto the existing road or yard.
 	_add_scenery([Vector2(810, 268), COTTAGE, Vector2(190, 174), true])
@@ -190,7 +201,7 @@ func prop_is_static(item: Array) -> bool:
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var index: int = item[1]
 	if ENTRANCE_REPLACEMENTS.has(index):
-		canvas.draw_texture_rect(ENTRANCE_REPLACEMENTS[index][0], prop_rect(item), false, Color(1,1,1,opacity))
+		canvas.draw_texture_rect(replacement_textures[index], prop_rect(item), false, Color(1,1,1,opacity))
 	elif index == STABLE_INDEX:
 		canvas.draw_texture_rect(STABLE_ART, prop_rect(item), false, Color(1, 1, 1, opacity))
 	elif index == ROADSIDE_STALL_INDEX:

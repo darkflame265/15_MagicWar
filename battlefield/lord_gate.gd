@@ -54,11 +54,16 @@ const WAVE_INTERVAL := 0.19
 const LANES_PER_PORTAL := 5
 const PORTAL_FADE_TIME := 0.28
 const DEPLOYMENT_FX := preload("res://ui/combat/legion_arrival_fx.gd")
-const APPROACH_GROUND := preload("res://art/environment/lord_gate/approach_road_wide.webp")
-const GATEHOUSE := preload("res://art/environment/lord_gate/connected_gatehouse.webp")
-const OAK_DOOR := preload("res://art/environment/lord_gate/oak_gate_leaf.webp")
-const WORN_GROUND := preload("res://art/environment/lord_gate/guard_footpath.webp")
-const COURTYARD := preload("res://art/environment/lord_gate/training_courtyard.webp")
+const APPROACH_GROUND_PATH := "res://art/environment/lord_gate/approach_road_wide.webp"
+var APPROACH_GROUND: Texture2D
+const GATEHOUSE_PATH := "res://art/environment/lord_gate/connected_gatehouse.webp"
+var GATEHOUSE: Texture2D
+const OAK_DOOR_PATH := "res://art/environment/lord_gate/oak_gate_leaf.webp"
+var OAK_DOOR: Texture2D
+const WORN_GROUND_PATH := "res://art/environment/lord_gate/guard_footpath.webp"
+var WORN_GROUND: Texture2D
+const COURTYARD_PATH := "res://art/environment/lord_gate/training_courtyard.webp"
+var COURTYARD: Texture2D
 const COURTYARD_COVER := [Vector2(529, 253), Vector2(684, 520)]
 # Ground contact of the painted perimeter and fixed fixtures, in world coordinates.
 const COURTYARD_FOUNDATIONS := [
@@ -73,14 +78,16 @@ const COURTYARD_FOUNDATIONS := [
 	[Vector2(269, 118), Vector2(398, 98), Vector2(440, 140), Vector2(316, 175), Vector2(274, 156)],
 	[Vector2(711, 104), Vector2(925, 104), Vector2(925, 133), Vector2(711, 133)],
 ]
-const LOW_WALL := preload("res://art/environment/lord_gate/low_wall.webp")
-const LOW_WALL_MASK := preload("res://art/environment/lord_gate/low_wall_collision.png")
-const GUARD_POST_MASK := preload("res://art/environment/lord_gate/guard_post_collision.png")
-const SCENERY_TEXTURES := [
-	LOW_WALL,
-	preload("res://art/environment/lord_gate/guard_post_heraldry.webp"),
-	preload("res://art/environment/lord_gate/guard_supplies.webp"),
+const LOW_WALL_PATH := "res://art/environment/lord_gate/low_wall.webp"
+var LOW_WALL: Texture2D
+const LOW_WALL_MASK_PATH := "res://art/environment/lord_gate/low_wall_collision.png"
+const GUARD_POST_MASK_PATH := "res://art/environment/lord_gate/guard_post_collision.png"
+const SCENERY_TEXTURE_PATHS := [
+	LOW_WALL_PATH,
+	"res://art/environment/lord_gate/guard_post_heraldry.webp",
+	"res://art/environment/lord_gate/guard_supplies.webp",
 ]
+var SCENERY_TEXTURES: Array[Texture2D] = []
 enum Prop { LOW_WALL, GUARD_POST, SUPPLIES, UPPER_WALL, LOWER_WALL }
 const LOW_WALL_CELL := 768
 const GUARD_POST_MASK_CELL := 256
@@ -142,7 +149,7 @@ class DoorLeaf:
 			profiles.append(profile)
 			panel_uvs.append(uvs)
 
-	func draw(canvas: CanvasItem, open_amount: float, tint: Color) -> void:
+	func draw(canvas: CanvasItem, open_amount: float, tint: Color, texture: Texture2D) -> void:
 		var swung := span.rotated(opening_angle * open_amount)
 		if absf(swung.x) < 0.2:
 			return
@@ -150,7 +157,7 @@ class DoorLeaf:
 			var points := PackedVector2Array()
 			for local in profiles[index]:
 				points.append(hinge + swung * local.x + Vector2.UP * local.y)
-			canvas.draw_polygon(points, PackedColorArray([tint]), panel_uvs[index], OAK_DOOR)
+			canvas.draw_polygon(points, PackedColorArray([tint]), panel_uvs[index], texture)
 
 class GateLayer:
 	var vertices := PackedVector2Array()
@@ -215,12 +222,19 @@ func setup(map: BattleStage) -> void:
 		exit_label = "영주성 알현실로 이동"
 		_setup_courtyard()
 		return
-	for texture: Texture2D in SCENERY_TEXTURES:
+	# Approach-only art stays with this stage, not courtyard or hall.
+	APPROACH_GROUND=load(APPROACH_GROUND_PATH) as Texture2D
+	GATEHOUSE=load(GATEHOUSE_PATH) as Texture2D
+	OAK_DOOR=load(OAK_DOOR_PATH) as Texture2D
+	WORN_GROUND=load(WORN_GROUND_PATH) as Texture2D
+	for path in SCENERY_TEXTURE_PATHS:
+		var texture:=load(path) as Texture2D
+		SCENERY_TEXTURES.append(texture)
 		scenery_pixels.append(texture.get_image())
 	_setup_gate_layers()
 	footprints = [
-		mask_shapes(LOW_WALL_MASK, LOW_WALL_CELL, 1, 1)[0],
-		mask_shapes(GUARD_POST_MASK, GUARD_POST_MASK_CELL, 1, 1)[0],
+		mask_shapes(load(LOW_WALL_MASK_PATH) as Texture2D, LOW_WALL_CELL, 1, 1)[0],
+		mask_shapes(load(GUARD_POST_MASK_PATH) as Texture2D, GUARD_POST_MASK_CELL, 1, 1)[0],
 		PackedVector2Array(),
 		_gate_world_points(UPPER_FOUNDATION),
 		_gate_world_points(LOWER_FOUNDATION),
@@ -256,16 +270,19 @@ func _setup_hall_scenery() -> void:
 
 func _setup_courtyard() -> void:
 	var battle := area.battle
+	LOW_WALL=load(LOW_WALL_PATH) as Texture2D
+	SCENERY_TEXTURES.append(LOW_WALL)
 	scenery_pixels.append(LOW_WALL.get_image())
-	footprints.append(mask_shapes(LOW_WALL_MASK, LOW_WALL_CELL, 1, 1)[0])
+	footprints.append(mask_shapes(load(LOW_WALL_MASK_PATH) as Texture2D, LOW_WALL_CELL, 1, 1)[0])
 	for foundation: Array in COURTYARD_FOUNDATIONS:
 		var polygon := PackedVector2Array(foundation)
 		battle.cover.add_footprint(polygon, true)
 		area.background_obstacles.register_footprint(polygon)
-	area.background_obstacles.load_atlas(
+	if not area.background_obstacles.load_atlas(
 		"res://art/environment/lord_gate/courtyard_floor.webp",
 		"res://art/environment/lord_gate/courtyard_obstacles.webp",
-		"res://art/environment/lord_gate/courtyard_obstacles.json", map_field, COURTYARD_FOUNDATIONS)
+		"res://art/environment/lord_gate/courtyard_obstacles.json", map_field, COURTYARD_FOUNDATIONS):
+		COURTYARD=load(COURTYARD_PATH) as Texture2D
 	for post: Vector2 in COURTYARD_COVER:
 		_add_scenery([post, Prop.LOW_WALL, Vector2(142, 43), false])
 	for group: Array in COURTYARD_FORMATION:
@@ -410,8 +427,8 @@ func draw_gate(canvas: CanvasItem, font: Font, player: Vector2, debug: bool) -> 
 		target = BackgroundReveal.contact_strength(player.distance_to(near))
 	_door_reveal = BackgroundReveal.advance_reveal(_door_reveal, target, canvas.get_process_delta_time())
 	var opacity := lerpf(1.0, BackgroundReveal.REVEALED_ALPHA, _door_reveal)
-	door_leaves[0].draw(canvas, progress, Color(Color("#e5d4ba"), opacity))
-	door_leaves[1].draw(canvas, progress, Color(Color("#c8b299"), opacity))
+	door_leaves[0].draw(canvas, progress, Color(Color("#e5d4ba"), opacity), OAK_DOOR)
+	door_leaves[1].draw(canvas, progress, Color(Color("#c8b299"), opacity), OAK_DOOR)
 	if closed_gate != null and _door_reveal > 0.001 and not debug:
 		canvas.draw_polyline(closed_gate.points, Color(0.16, 0.12, 0.16, _door_reveal * 0.48), 4.0, true)
 		canvas.draw_polyline(closed_gate.points, Color(0.87, 0.79, 0.68, _door_reveal * 0.8), 1.5, true)

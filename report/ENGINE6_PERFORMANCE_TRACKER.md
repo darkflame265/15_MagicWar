@@ -200,3 +200,7 @@ See ENGINE6_STORAGE_OPTIMIZATION_PLAN.md and engine6_evidence/engine6_storage_au
 
 ## Stage-owned resource checkpoint
 See ENGINE6_RESOURCE_LIFECYCLE.md and engine6_evidence/engine6_resource_lifecycle.json. Seven village assets no longer pinned in unrelated stages; measured boss texture memory 75.33 MiB lower, repeated release verified. Export 119842080 bytes, startup smoke pass with current DLL. Per-field boss uniform experiment rejected. Final active all-map 74 checks, boss1/2 616.16/647.56 FPS; six historical gate issues, 800 remains unmet.
+
+
+## Concurrent gameplay checkpoint
+See ENGINE6_GAMEPLAY_MODE_CHECKPOINT.md. Extended stage ownership to entrance and LordGate approach/courtyard/hall; 81 checks and direct background obstacles 26 passes via serial below-normal headless runner. No FPS/VRAM or export run; prior bottleneck ranking retained. Static asset inventory 169 assets, 16 unmatched candidates, no deletion. Gameplay mode persists until explicit user end.

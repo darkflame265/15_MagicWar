@@ -26,3 +26,7 @@ Village retained depth owner uses exact view-keyed visibility mask in existing n
 
 ## Stage-owned resource update
 See ENGINE6_RESOURCE_LIFECYCLE.md. P1 memory ownership first slice applied: four village art textures stage-owned, three collision masks released after geometry; 75.33 MiB boss texture delta. PCK exact source-only exclusions reduced to 114.29 MiB. Continue other stage atlases and transition latency, dependency inventory, verified legacy cleanup. Boss FPS priority unchanged.
+
+
+## Gameplay-mode resource ownership and dependency update
+See ENGINE6_GAMEPLAY_MODE_CHECKPOINT.md and engine6_evidence/engine6_asset_reference_inventory.json. Stage art ownership extended to entrance/approach/courtyard/hall; actual memory and rendered transition measurements deferred. Static asset reference inventory tool added. No original art removed; full PCK verification and dependency closure remain pending.
