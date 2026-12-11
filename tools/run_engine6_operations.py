@@ -71,10 +71,12 @@ def variant_comparison(data):
     return out
 
 
-def run_fixture(directory,index,script="engine6_operation_profile.gd",evidence="engine6_operation_profile.json",validator=validate):
+def run_fixture(directory,index,script="engine6_operation_profile.gd",evidence="engine6_operation_profile.json",validator=validate,user_args=()):
     log=directory/f"run_{index}.log"
     cmd=[sys.executable,str(ROOT/"tools/run_quiet.py"),"--low-priority","--timeout","25","--log",str(log),
-         "godot","--","--script",f"res://tests/{script}","--quit-after","600"]
+         "godot","--","--script",f"res://tests/{script}","--quit-after","1200"]
+    if user_args:
+        cmd.extend(["--",*user_args])
     if subprocess.run(cmd,cwd=ROOT,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)).returncode:
         raise RuntimeError("operation fixture failed")
     lines=log.read_text(encoding="utf-8",errors="replace").splitlines()

@@ -247,3 +247,7 @@ See ENGINE6_ROUTE_OPERATION_BUDGET.md. Shared optional escape/movement allowance
 
 ## Headless command profiler checkpoint
 See ENGINE6_RENDER_COMMAND_PROFILER.md. Script reference impact command sink and shared packet redraw request counters, 13 rows, 3329 checks per run, exact baseline/repeat gate. Dense transforms 72 -> 24 but unchanged primitives; shared transform stays disabled, native enabled and not instrumented. No GPU draws/FPS measured. Next whole-map deterministic operation baselines and deeper native/script counters.
+
+
+## Authored-map operation baseline checkpoint
+See ENGINE6_MAP_OPERATION_BASELINE.md. Eight scenarios, 40 counters, 240 native ticks after deployment/warmup; four independent forward/reverse runs each 180/180, exact row equality, canonical gate zero issues/changes. Previous operation and command gates unchanged. No production behavior or FPS claim. Next native/boss projectile and render-command counters, village total route-work reduction.
