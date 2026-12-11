@@ -8,11 +8,14 @@ const ENTRY := Vector2(170, 610)
 const EXIT_GATE := Vector2(1810, 510)
 const FOREST_GATE := Vector2(1130, 580)
 const REACH := 105.0
-const GROUND := preload("res://art/environment/village_a/village_ground_districts.webp")
+const GROUND_PATH := "res://art/environment/village_a/village_ground_districts.webp"
+var GROUND: Texture2D
 const BUILDING_CELL := 1024
-const BUILDINGS := preload("res://art/environment/village_a/village_buildings.webp")
-const EXTRA_BUILDINGS := preload("res://art/environment/village_a/village_buildings_extra.webp")
-const EXTRA_BUILDING_COLLISION := preload("res://art/environment/village_a/village_buildings_extra_collision.png")
+const BUILDINGS_PATH := "res://art/environment/village_a/village_buildings.webp"
+var BUILDINGS: Texture2D
+const EXTRA_BUILDINGS_PATH := "res://art/environment/village_a/village_buildings_extra.webp"
+var EXTRA_BUILDINGS: Texture2D
+const EXTRA_BUILDING_COLLISION_PATH := "res://art/environment/village_a/village_buildings_extra_collision.png"
 const EXTRA_BUILDING_START := 3
 const BENCH_FOOT := Vector2(770,882)
 const YARD_DECOR := [
@@ -22,7 +25,8 @@ const YARD_DECOR := [
 	[Vector2(1760,307),2,Vector2(22,17)],
 	[Vector2(1200,1020),1,Vector2(20,16)]
 ]
-const PROPS := preload("res://art/environment/village_a/village_props.webp")
+const PROPS_PATH := "res://art/environment/village_a/village_props.webp"
+var PROPS: Texture2D
 # Shared painted props: same art and ground masks as the entrance.
 const VILLAGE_HAYBALE := 8
 const VILLAGE_SHARED_PROPS := {
@@ -76,8 +80,8 @@ const DECOR := [
 	[Vector2(207, 1004), 6, Vector2(100, 75)],
 ]
 # Collision masks share the source atlas layout, but contain only ground contact.
-const BUILDING_COLLISION := preload("res://art/environment/village_a/village_buildings_collision.png")
-const PROP_COLLISION := preload("res://art/environment/village_a/village_props_collision.png")
+const BUILDING_COLLISION_PATH := "res://art/environment/village_a/village_buildings_collision.png"
+const PROP_COLLISION_PATH := "res://art/environment/village_a/village_props_collision.png"
 static var _building_shapes: Array[PackedVector2Array] = []
 static var _prop_shapes: Array[PackedVector2Array] = []
 static var _contact_shadow := _make_contact_shadow()
@@ -156,9 +160,9 @@ static func prop_footprint(item: Array) -> PackedVector2Array:
 		var b := rect.position + rect.size*Vector2(0.86,0.54)
 		return PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)])
 	if _building_shapes.is_empty():
-		_building_shapes = mask_shapes(BUILDING_COLLISION, BUILDING_CELL, 3, 3)
-		_building_shapes.append_array(mask_shapes(EXTRA_BUILDING_COLLISION,BUILDING_CELL,3,3))
-		_prop_shapes = mask_shapes(PROP_COLLISION, 256, 4, 8)
+		_building_shapes = mask_shapes(load(BUILDING_COLLISION_PATH) as Texture2D, BUILDING_CELL, 3, 3)
+		_building_shapes.append_array(mask_shapes(load(EXTRA_BUILDING_COLLISION_PATH) as Texture2D,BUILDING_CELL,3,3))
+		_prop_shapes = mask_shapes(load(PROP_COLLISION_PATH) as Texture2D, 256, 4, 8)
 	var shape: PackedVector2Array = _building_shapes[item[1]] if item[3] else _prop_shapes[item[1]]
 	var bounds := prop_rect(item)
 	var points := PackedVector2Array()
@@ -352,7 +356,20 @@ var _follow_narrow := false
 var _follow_at := -INF
 var shelter_owners: Array[int] = [-1, -1, -1, -1, -1, -1]
 
+# Map-owned textures; no permanent script-class preload of large village
+# backgrounds/atlases in unrelated stages. Geometry caches keep only polygons.
+func prepare_village_art(full_village: bool) -> void:
+	BUILDINGS=load(BUILDINGS_PATH) as Texture2D
+	PROPS=load(PROPS_PATH) as Texture2D
+	if full_village:
+		GROUND=load(GROUND_PATH) as Texture2D
+		EXTRA_BUILDINGS=load(EXTRA_BUILDINGS_PATH) as Texture2D
+	else:
+		GROUND=null
+		EXTRA_BUILDINGS=null
+
 func setup(map: BattleStage) -> void:
+	prepare_village_art(true)
 	area = map
 	var battle := map.battle
 	battle.setup_gate_room(map_field, map.barriers, map.spells)

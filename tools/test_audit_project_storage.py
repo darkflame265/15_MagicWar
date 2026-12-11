@@ -20,6 +20,23 @@ class StorageAudit(unittest.TestCase):
             make_pack(p,["project.binary","performance_reports/a.png.import",".godot/imported/a.png-"+"a"*32+".ctex"])
             self.assertEqual(len(pck_entries(p)),3)
             self.assertEqual(pack_summary(p)["excluded_entries"],2)
+    def test_exact_exclusion_does_not_match_same_basename(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t)
+            old="art/environment/village_a/village_ground.webp"
+            live="art/environment/base_camp/village_ground.webp"
+            old_blob=".godot/imported/village_ground.webp-"+"a"*32+".ctex"
+            live_blob=".godot/imported/village_ground.webp-"+"b"*32+".ctex"
+            meta=root/(old+".import")
+            meta.parent.mkdir(parents=True)
+            meta.write_text(f'path="res://{old_blob}"')
+            p=root/"test.pck"
+            make_pack(p,[old+".import",old_blob,live+".import",live_blob])
+            result=pack_summary(p,root)
+            self.assertEqual(result["excluded_entries"],2)
+            self.assertEqual(set(result["excluded_examples"]),{old+".import",old_blob})
+            make_pack(p,[live+".import",live_blob])
+            self.assertEqual(pack_summary(p,root)["excluded_entries"],0)
     def test_invalid_pck(self):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)/"test.pck"

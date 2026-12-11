@@ -196,3 +196,7 @@ See ENGINE6_DEPTH_EXTENSION.md and engine6_evidence/engine6_depth_extension.json
 
 ## Storage and runtime checkpoint
 See ENGINE6_STORAGE_OPTIMIZATION_PLAN.md and engine6_evidence/engine6_storage_audit.json. Project 8.274->2.706 GiB, reversible external archive 4.660 GiB, regenerable cache removal 1.035 GiB. Clean PCK 136829188->134426636 bytes, zero excluded entries. Village visibility-mask reuse paired 696.96->706.90 FPS, exact state 9324 checks; sampled view all props visible. Boss low-roster batching rejected (both slower). 800 target remains open, no final all-map run. Historical raw isolated reports now in archive.
+
+
+## Stage-owned resource checkpoint
+See ENGINE6_RESOURCE_LIFECYCLE.md and engine6_evidence/engine6_resource_lifecycle.json. Seven village assets no longer pinned in unrelated stages; measured boss texture memory 75.33 MiB lower, repeated release verified. Export 119842080 bytes, startup smoke pass with current DLL. Per-field boss uniform experiment rejected. Final active all-map 74 checks, boss1/2 616.16/647.56 FPS; six historical gate issues, 800 remains unmet.

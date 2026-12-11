@@ -51,6 +51,7 @@ var replacement_shapes := {}
 var replacement_pixels := {}
 
 func setup(map: BattleStage) -> void:
+	prepare_village_art(false)
 	area = map
 	map_field = ENTRANCE_FIELD
 	entry_point = START

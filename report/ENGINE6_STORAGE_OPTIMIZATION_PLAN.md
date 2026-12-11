@@ -22,3 +22,7 @@ Village retained depth owner uses exact view-keyed visibility mask in existing n
 7. P2 incremental refactoring: arena.gd 6332 lines, battalion_battle.gd 2757, village_a.gd 1491, native host 728, bullet simulation 1252. Split ownership into stage lifecycle, native adapter, render packets, HUD/input, effects; small PRs with parity checks. Retire legacy engine only after explicit functional/rendered/packaged coverage; retain specialists and fallbacks until equivalent. Code disk benefit small; maintenance/CPU benefits depend on actual execution.
 8. P2 generic map/role/object registry and new-content fixture; automated FPS + memory + PCK regression gate. No new story content until approved milestone; new test map separate from campaign.
 9. P3 full all-map normal and stress, packaged runtime startup/play, resource lifecycle and visual/audio regressions; approve story expansion. No claim 800 FPS, no destructive cleanup, no 100% dead-code proof.
+
+
+## Stage-owned resource update
+See ENGINE6_RESOURCE_LIFECYCLE.md. P1 memory ownership first slice applied: four village art textures stage-owned, three collision masks released after geometry; 75.33 MiB boss texture delta. PCK exact source-only exclusions reduced to 114.29 MiB. Continue other stage atlases and transition latency, dependency inventory, verified legacy cleanup. Boss FPS priority unchanged.

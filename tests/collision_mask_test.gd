@@ -13,12 +13,12 @@ func check(ok: bool, label: String) -> void:
 		printerr("FAIL ", label)
 
 func _run() -> void:
-	var houses := VillageA.mask_shapes(VillageA.BUILDING_COLLISION, VillageA.BUILDING_CELL, 3, 3)
-	var extra := VillageA.mask_shapes(VillageA.EXTRA_BUILDING_COLLISION, VillageA.BUILDING_CELL, 3, 3)
-	check(VillageA.BUILDINGS.get_size()==Vector2(3072,1024) and VillageA.EXTRA_BUILDINGS.get_size()==Vector2(3072,1024),"both building atlases use 1024px cells")
-	check(VillageA.BUILDING_COLLISION.get_size()==VillageA.BUILDINGS.get_size() and VillageA.EXTRA_BUILDING_COLLISION.get_size()==VillageA.EXTRA_BUILDINGS.get_size(),"building masks match actual art")
+	var houses := VillageA.mask_shapes((load(VillageA.BUILDING_COLLISION_PATH) as Texture2D), VillageA.BUILDING_CELL, 3, 3)
+	var extra := VillageA.mask_shapes((load(VillageA.EXTRA_BUILDING_COLLISION_PATH) as Texture2D), VillageA.BUILDING_CELL, 3, 3)
+	check((load(VillageA.BUILDINGS_PATH) as Texture2D).get_size()==Vector2(3072,1024) and (load(VillageA.EXTRA_BUILDINGS_PATH) as Texture2D).get_size()==Vector2(3072,1024),"both building atlases use 1024px cells")
+	check((load(VillageA.BUILDING_COLLISION_PATH) as Texture2D).get_size()==(load(VillageA.BUILDINGS_PATH) as Texture2D).get_size() and (load(VillageA.EXTRA_BUILDING_COLLISION_PATH) as Texture2D).get_size()==(load(VillageA.EXTRA_BUILDINGS_PATH) as Texture2D).get_size(),"building masks match actual art")
 	houses.append_array(extra)
-	var props := VillageA.mask_shapes(VillageA.PROP_COLLISION, 256, 4, 8)
+	var props := VillageA.mask_shapes((load(VillageA.PROP_COLLISION_PATH) as Texture2D), 256, 4, 8)
 	check(houses.size() == 6 and props.size() == 8, "fourteen source mask cells")
 	for i in houses.size() + props.size():
 		var polygon: PackedVector2Array = houses[i] if i < houses.size() else props[i - houses.size()]

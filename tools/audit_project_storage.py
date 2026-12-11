@@ -14,6 +14,9 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ONLY = ("art/concepts", "art/units/civilians/source")
+# Retained authoring/rollback assets, not the active district ground.
+EXCLUDED_FILES = ("art/environment/village_a/village_ground.webp",
+                  "art/environment/village_a/village_buildings_extra_source.png")
 EXCLUDED = ("performance_reports", "build", "report", "tests", ".design", *SOURCE_ONLY)
 ARCHIVE_DIRS = (
     "build/engine6_final_20261211",  # known contaminated PCK
@@ -66,10 +69,11 @@ def pck_entries(path):
 
 
 def excluded_path(name):
-    return any(name == p or name.startswith(p + "/") for p in EXCLUDED)
+    return (any(name == p or name.startswith(p + "/") for p in EXCLUDED)
+            or any(name in (p, p + ".import") for p in EXCLUDED_FILES))
 
 
-def pack_summary(path):
+def pack_summary(path, root=ROOT):
     rows = pck_entries(path)
     # Direct forbidden paths, plus imported files mapped from forbidden
     # .import entries, including stale diagnostics with hashed names.
@@ -78,12 +82,20 @@ def pack_summary(path):
     for row in excluded:
         name = row["name"]
         if name.endswith(".import"):
-            excluded_names.add(Path(name.removesuffix(".import")).name)
+            source = name.removesuffix(".import")
+            if source not in EXCLUDED_FILES:
+                excluded_names.add(Path(source).name)
     # PCK imports use basename + a 32-digit hash; for direct excluded
     # source paths, count any corresponding imported blobs too.
     imported = [row for row in rows if row["name"].startswith(".godot/imported/")
                 and re.sub(r"-[0-9a-f]{32}\.(ctex|sample|md5)$", "", Path(row["name"]).name) in excluded_names]
+    exact_imports = set()
+    for source in EXCLUDED_FILES:
+        meta = root / (source + ".import")
+        if meta.is_file():
+            exact_imports.update(re.findall(r'res://(\.godot/imported/[^"\s]+)', meta.read_text(encoding="utf-8-sig", errors="replace")))
     excluded += imported
+    excluded += [row for row in rows if row["name"] in exact_imports and row not in excluded]
     return {"path": str(path), "bytes": path.stat().st_size, "entries": len(rows),
             "excluded_entries": len(excluded), "excluded_bytes": sum(r["bytes"] for r in excluded),
             "excluded_examples": [r["name"] for r in excluded[:10]]}
