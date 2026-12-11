@@ -2224,6 +2224,10 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	bodies[0] = inside_point
 	if not stress:
 		map.prepare_entry(inside_point)
+	# Prepare the shared resident render cache at stage entry, never in an
+	# active frame. No rendering resources are needed on headless runs.
+	if _engine6_selected and _village_active and village!=null and _engine6_civilian_map() and not village.civilians.is_empty() and DisplayServer.get_name()!="headless":
+		_village_depth.prepare_resident_atlas(village)
 	old_player = inside_point
 	player_target.position = inside_point
 	player_velocity = Vector2.ZERO

@@ -4,6 +4,21 @@ extends Node2D
 var arena
 const OCCLUSION=preload("res://battlefield/scenery_occlusion.gd")
 var reuse_presentation_state:=true
+# Diagnostic modes: 0 original, 1 no rings, 2 rings only, 3 body atlas,
+# 4 ordered body+ring texture batching, measured in actual combat.
+var resident_render_mode:=4:
+	set(value):
+		if resident_render_mode==value:return
+		resident_render_mode=value
+		keys.clear()
+		for node in actors.values():node.queue_redraw()
+var resident_atlas=preload("res://ui/combat/resident_render_atlas.gd").new()
+var resident_atlas_ready:=false
+var resident_atlas_attempted:=false
+var reuse_actor_prepare:=true
+var _actor_orders:=PackedInt32Array()
+var _actor_occupied:=PackedByteArray()
+
 # A run may cross an empty depth group, never a visible actor or outline.
 # Static texture commands retain authored order and the original modulation.
 var reuse_static_runs:=true
@@ -60,6 +75,8 @@ func clear_stage() -> void:
 	_prop_shown.clear()
 	_prop_slice.clear()
 	_slice_occupied.clear()
+	_actor_orders.clear()
+	_actor_occupied.clear()
 	_runs_dirty=true
 
 func _node(parent: Node) -> Node2D:
@@ -97,6 +114,8 @@ func setup(owner: VillageA) -> void:
 	groups.append(_node(self))
 	_slice_occupied.resize(groups.size())
 	_slice_occupied.fill(0)
+	_actor_orders.resize(groups.size())
+	_actor_occupied.resize(groups.size())
 	player_node=_node(groups[0])
 	player_node.draw.connect(_draw_player)
 	for person in village.civilians:
@@ -112,53 +131,56 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 	player_point=player
 	var started: int=arena._combat_profile.stamp()
 	background.queue_redraw()
-	var slices:=village.people_draw_slices(f,depths)
-	var player_slice:=depths.bsearch(player.y+ForestPath.FOOT_OFFSET,false)
-	for person in actors:
-		if person.body.hp<=0.0:
-			actors[person].hide()
-	for i in slices.size():
-		var occupied:=int(not slices[i].is_empty() or i==player_slice)
-		if _slice_occupied[i]!=occupied:
-			_slice_occupied[i]=occupied
-			_runs_dirty=true
-		var group:=groups[i]
-		var order:=0
-		for entry in slices[i]:
-			var person: VillageA.Civilian=entry[0]
-			var point: Vector2=entry[1]
-			var node: Node2D=actors[person]
-			if node.get_parent()!=group:
-				node.reparent(group,false)
-			if node.get_index()!=order:
-				group.move_child(node,order)
-			order+=1
-			if not reuse_presentation_state or node.position!=point:node.position=point
-			if not reuse_presentation_state or not node.visible:node.show()
-			var u:=person.body
-			var clock:=village.area.battle.clock
-			var dynamic: bool=not village.area.combat_started or person.melee.pose(clock)>=0 or (person.state!=VillageA.State.WORK and clock-person.notice_at<0.55)
-			# Every active-combat non-melee/non-notice pose uses only these
-			# discrete animation choices, tint and the node's position.
-			var moving:=u.velocity.length_squared()>144.0
-			var key: Array=[person.job,person.appearance_variant,person.state,u.attack_direction,u.hit_radius,moving,
-				moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0,
-				CombatEffects.now()-u.hit_at<0.12]
-			if not reuse_presentation_state:entries[person]=[person,Vector2.ZERO]
-			# Active melee and notice draw in local coordinates as well;
-			# preparation has world-space sockets and is excluded by owner.
-			if dynamic or not keys.has(person) or keys[person]!=key:
-				node.queue_redraw()
-			if dynamic:
-				keys.erase(person)
-			else:
-				keys[person]=key
-		if i==player_slice:
-			if player_node.get_parent()!=group:
-				player_node.reparent(group,false)
-			if player_node.get_index()!=order:
-				group.move_child(player_node,order)
-			player_node.queue_redraw()
+	if reuse_actor_prepare:
+		_prepare_actors(f,player)
+	else:
+		var slices:=village.people_draw_slices(f,depths)
+		var player_slice:=depths.bsearch(player.y+ForestPath.FOOT_OFFSET,false)
+		for person in actors:
+			if person.body.hp<=0.0:
+				actors[person].hide()
+		for i in slices.size():
+			var occupied:=int(not slices[i].is_empty() or i==player_slice)
+			if _slice_occupied[i]!=occupied:
+				_slice_occupied[i]=occupied
+				_runs_dirty=true
+			var group:=groups[i]
+			var order:=0
+			for entry in slices[i]:
+				var person: VillageA.Civilian=entry[0]
+				var point: Vector2=entry[1]
+				var node: Node2D=actors[person]
+				if node.get_parent()!=group:
+					node.reparent(group,false)
+				if node.get_index()!=order:
+					group.move_child(node,order)
+				order+=1
+				if not reuse_presentation_state or node.position!=point:node.position=point
+				if not reuse_presentation_state or not node.visible:node.show()
+				var u:=person.body
+				var clock:=village.area.battle.clock
+				var dynamic: bool=not village.area.combat_started or person.melee.pose(clock)>=0 or (person.state!=VillageA.State.WORK and clock-person.notice_at<0.55)
+				# Every active-combat non-melee/non-notice pose uses only these
+				# discrete animation choices, tint and the node's position.
+				var moving:=u.velocity.length_squared()>144.0
+				var key: Array=[person.job,person.appearance_variant,person.state,u.attack_direction,u.hit_radius,moving,
+					moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0,
+					CombatEffects.now()-u.hit_at<0.12]
+				if not reuse_presentation_state:entries[person]=[person,Vector2.ZERO]
+				# Active melee and notice draw in local coordinates as well;
+				# preparation has world-space sockets and is excluded by owner.
+				if dynamic or not keys.has(person) or keys[person]!=key:
+					node.queue_redraw()
+				if dynamic:
+					keys.erase(person)
+				else:
+					keys[person]=key
+			if i==player_slice:
+				if player_node.get_parent()!=group:
+					player_node.reparent(group,false)
+				if player_node.get_index()!=order:
+					group.move_child(player_node,order)
+				player_node.queue_redraw()
 	arena._combat_profile.record("village_depth_actor_prepare",started)
 	started=arena._combat_profile.stamp()
 	var scenery_points: Variant=OCCLUSION.frame_points(occluders,arena._perf_shared_scenery_queries)
@@ -209,6 +231,64 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 			outline.queue_redraw()
 	_sync_static_runs()
 	arena._combat_profile.record("village_depth_prop_prepare",started)
+
+func prepare_resident_atlas(owner: VillageA=null) -> bool:
+	if resident_atlas_ready:return true
+	if resident_atlas_attempted:return false
+	if owner==null:owner=village
+	if owner==null:return false
+	resident_atlas_attempted=true
+	var sources: Array[Texture2D]=[VillageA.ATLAS,VillageA.WORK,CivilianPose.ATLAS,CivilianPose.RESIDENTS,CivilianPose.FARMCOOK,CivilianPose.ENTRANCE_ATLAS,CivilianPose.ENTRANCE_PROFESSIONS,CivilianPose.STABLEHAND_B_TRAVEL]
+	var radii: Array[float]=[BattalionBattle.INFANTRY_HIT_RADIUS,CombatTarget.DEFAULT_HIT_RADIUS]
+	for person in owner.civilians:
+		var radius: float=person.body.hit_radius
+		if not radii.has(radius):radii.append(radius)
+	resident_atlas_ready=resident_atlas.build(sources,radii)
+	return resident_atlas_ready
+
+func _prepare_actors(f: float,player: Vector2) -> void:
+	_actor_orders.fill(0)
+	_actor_occupied.fill(0)
+	var player_slice:=depths.bsearch(player.y+ForestPath.FOOT_OFFSET,false)
+	_actor_occupied[player_slice]=1
+	var clock:=village.area.battle.clock
+	var now:=CombatEffects.now()
+	for person in village.civilians:
+		var u:=person.body
+		var node: Node2D=actors[person]
+		if u.hp<=0.0:
+			if node.visible:node.hide()
+			continue
+		var point:=u.previous.lerp(u.position,f)
+		var index:=depths.bsearch(point.y+ForestPath.FOOT_OFFSET,false)
+		var group:=groups[index]
+		var order:=_actor_orders[index]
+		_actor_orders[index]+=1
+		_actor_occupied[index]=1
+		if node.get_parent()!=group:node.reparent(group,false)
+		if node.get_index()!=order:group.move_child(node,order)
+		if node.position!=point:node.position=point
+		if not node.visible:node.show()
+		var moving:=u.velocity.length_squared()>144.0
+		var dynamic:=not village.area.combat_started or person.melee.pose(clock)>=0 or (person.state!=VillageA.State.WORK and clock-person.notice_at<0.55)
+		# Body art uses direction thresholds, not the exact unit vector,
+		# except attack lean which depends on the committed melee facing.
+		var direction:=int(u.attack_direction.x<0.0)+2*int(u.attack_direction.y< -0.24)
+		var key: Array=[person.job,person.appearance_variant,person.state,direction,u.hit_radius,moving,
+			moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0,now-u.hit_at<0.12]
+		if dynamic:
+			key.append_array([clock,person.notice_at,person.melee.facing,person.melee.pose(clock),person.melee.started_at,person.melee.strike_at,person.melee.hit_at,person.melee.recover_until,person.melee.windup,person.melee.recovery])
+		if not village.area.combat_started or not keys.has(person) or keys[person]!=key:
+			node.queue_redraw()
+			keys[person]=key
+	for i in _actor_occupied.size():
+		if _slice_occupied[i]!=_actor_occupied[i]:
+			_slice_occupied[i]=_actor_occupied[i]
+			_runs_dirty=true
+	var player_group:=groups[player_slice]
+	if player_node.get_parent()!=player_group:player_node.reparent(player_group,false)
+	if player_node.get_index()!=_actor_orders[player_slice]:player_group.move_child(player_node,_actor_orders[player_slice])
+	player_node.queue_redraw()
 
 func _sync_static_runs() -> void:
 	if not _runs_dirty and _runs_active==reuse_static_runs:
@@ -284,7 +364,7 @@ func _draw_actor(person: VillageA.Civilian) -> void:
 	if village==null or not entries.has(person):
 		return
 	var started: int=arena._combat_profile.stamp()
-	village.draw_people_entries(actors[person],[entries[person]])
+	village.draw_people_entries(actors[person],[entries[person]],resident_render_mode,resident_atlas if resident_atlas_ready else null)
 	draw_counts.actor+=1
 	arena._combat_profile.record("village_depth_actor_draw",started)
 

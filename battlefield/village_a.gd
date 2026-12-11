@@ -1353,8 +1353,9 @@ func draw_people(canvas: CanvasItem, fraction: float, back: float, front: float)
 			entries.append([person,point])
 	draw_people_entries(canvas,entries)
 
-func draw_people_entries(canvas: CanvasItem, entries: Array) -> void:
+func draw_people_entries(canvas: CanvasItem, entries: Array, mode:=0, render_atlas=null) -> void:
 	var clock := area.battle.clock
+	var atlas_map: Dictionary=render_atlas.bodies if render_atlas!=null and mode in [3,4] else {}
 	for entry in entries:
 		var person: Civilian = entry[0]
 		var unit := person.body
@@ -1369,8 +1370,10 @@ func draw_people_entries(canvas: CanvasItem, entries: Array) -> void:
 			tint = Color("#d5c2b2")
 		if CombatEffects.now() - unit.hit_at < 0.12:
 			tint *= 1.25
-		if noticed:
-			TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
+		if noticed and mode!=1:
+			if mode!=4 or render_atlas==null or not render_atlas.draw_ring(canvas,point+Vector2(0,11),unit.hit_radius):
+				TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
+		if mode==2:continue
 		if person.job == Job.CARPENTER and person.station != null and person.station.kind == Workstation.Kind.CHOP_FIREWOOD and work_ready(person,point) and person.melee.pose(clock)<0:
 			var reload := person.station.firewood_reload_frame() if person.station.firewood_auto else -1
 			if reload >= 0:
@@ -1384,7 +1387,7 @@ func draw_people_entries(canvas: CanvasItem, entries: Array) -> void:
 			var frame := -1
 			if work_ready(person,point) and person.melee.pose(clock)<0:
 				frame = person.station.frame(clock)
-			CivilianPose.draw_farmcook(canvas,person.job==Job.COOK,point,facing,clock,person.offset,moving,person.state==State.SHELTER,tint,frame,person.melee)
+			CivilianPose.draw_farmcook(canvas,person.job==Job.COOK,point,facing,clock,person.offset,moving,person.state==State.SHELTER,tint,frame,person.melee,atlas_map)
 			if person.job == Job.FIELD_WORKER and frame >= 0:
 				person.station.draw_impact(canvas,clock)
 			if noticed and clock-person.notice_at<0.55:
@@ -1402,7 +1405,7 @@ func draw_people_entries(canvas: CanvasItem, entries: Array) -> void:
 			elif living and person.job == Job.SHOPPER:
 				CivilianPose.draw_shopper_basket(canvas,point,facing,tint)
 			else:
-				CivilianPose.draw_resident(canvas,int(person.job)-int(Job.ELDER),point,facing,clock,person.offset,moving,person.state == State.SHELTER,tint,life_pose)
+				CivilianPose.draw_resident(canvas,int(person.job)-int(Job.ELDER),point,facing,clock,person.offset,moving,person.state == State.SHELTER,tint,life_pose,atlas_map)
 			if noticed and clock-person.notice_at < 0.55:
 				ForestPath._draw_notice(canvas,point,clock-person.notice_at)
 			continue
@@ -1422,11 +1425,11 @@ func draw_people_entries(canvas: CanvasItem, entries: Array) -> void:
 					person.station.draw_impact(canvas,clock)
 			else:
 				CivilianPose.draw_entrance(canvas,person.melee,style,
-					point,facing,clock,person.offset,moving,false,person.state == State.SHELTER,tint,variant)
+					point,facing,clock,person.offset,moving,false,person.state == State.SHELTER,tint,variant,atlas_map)
 			if noticed and clock-person.notice_at < 0.55:
 				ForestPath._draw_notice(canvas,point,clock-person.notice_at)
 			continue
-		var attacking := noticed and CivilianPose.draw_attack(canvas, person.melee, CivilianPose.VILLAGE_STYLE[person.job], point, clock, tint)
+		var attacking := noticed and CivilianPose.draw_attack(canvas, person.melee, CivilianPose.VILLAGE_STYLE[person.job], point, clock, tint,atlas_map)
 		if not attacking:
 			var row := 1 + int(sin(clock * 11.0 + person.offset) < 0.0) if moving else 0
 			var kind := 0 if person.job in [Job.MERCHANT, Job.STABLEHAND] else (1 if person.job in [Job.FARMER, Job.PORTER, Job.CARPENTER, Job.STONEMASON] else 2)
@@ -1444,7 +1447,7 @@ func draw_people_entries(canvas: CanvasItem, entries: Array) -> void:
 				row = 2 + int(facing.y < -0.24)
 				column = (1 + int(sin(clock * 11.0 + person.offset) < 0.0) if moving else 0)
 			canvas.draw_set_transform(point, 0.0, Vector2(-1.0 if facing.x < 0.0 else 1.0, 0.83 if person.state == State.SHELTER else 1.0))
-			canvas.draw_texture_rect_region(atlas, Rect2(-24,-30,48,48), Rect2(Vector2(column,row)*cell,cell), tint)
+			canvas.draw_texture_rect_region(atlas_map.get(atlas,atlas), Rect2(-24,-30,48,48), Rect2(Vector2(column,row)*cell,cell), tint)
 			canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 		if noticed and clock - person.notice_at < 0.55:
 			ForestPath._draw_notice(canvas, point, clock - person.notice_at)

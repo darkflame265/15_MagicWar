@@ -147,3 +147,7 @@ See ENGINE6_FINAL_RELEASE.md and engine6_evidence/engine6_final_release.json. Sh
 ## Shared scenery and retired sentry checkpoint
 
 See ENGINE6_SHARED_SCENERY_RETIREMENT.md and engine6_evidence/engine6_shared_scenery.json. Role5 retired/rejected, entrance archers unchanged. Common exact occlusion 4692/4692; static nodes Village A30->18, entrance19->5, draws unchanged, frozen pixel identical. 94/94 rendered checks; active village382.13->381.31 FPS, process CPU0.500->0.474ms; no overall speedup claim. All nine optimized active fixtures no >16.67ms or legacy ticks. 10 light+27 additional runs pass, full scripted victory, clean export629 entries and 200 combat429 ticks. True render batching, remaining AI and prep/settle work pending.
+
+## Village A resident rendering improvement
+
+See ENGINE6_RESIDENT_RENDER_OPTIMIZATION.md and engine6_evidence/engine6_resident_render.json. Active Village A control438.01->542.76 FPS (+23.9%) final repeated samples, frozen337->281 calls; actor prep0.131->0.084ms, renderer CPU1.030->0.762. Shared 48MiB original-body/raster-ring atlas, build60ms at entry; ring edges not pixel identical, cache-only exact. Final 95/95, 10 light +12 extra suites, normal-HP boss loss then repeat victory HP9. Clean release startup and200 combat pass; no DLL change. Props and preparation/settle next; 600FPS not yet achieved.

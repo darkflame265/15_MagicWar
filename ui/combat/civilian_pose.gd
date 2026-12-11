@@ -51,7 +51,7 @@ static func draw_firewood_work(canvas: CanvasItem, point: Vector2, frame: int, t
 const VILLAGE_STYLE := [0, 3, 1, 2, 3, 4, 5, 1, 3, 5]
 const FOREST_STYLE := [3, 4, 5, 2]
 
-static func draw_attack(canvas: CanvasItem, melee: CivilianMelee, style: int, point: Vector2, clock: float, tint: Color) -> bool:
+static func draw_attack(canvas: CanvasItem, melee: CivilianMelee, style: int, point: Vector2, clock: float, tint: Color, atlas_map: Dictionary={}) -> bool:
 	var phase := melee.pose(clock)
 	if phase < 0:
 		return false
@@ -67,7 +67,7 @@ static func draw_attack(canvas: CanvasItem, melee: CivilianMelee, style: int, po
 	else:
 		lean = facing * 1.5 * clampf((melee.recover_until - clock) / maxf(melee.recovery, 0.001), 0.0, 1.0)
 	canvas.draw_set_transform(point + lean, 0.0, Vector2(-1.0 if facing.x < 0.0 else 1.0, 1.0))
-	canvas.draw_texture_rect_region(ATLAS, BODY, Rect2(Vector2(column, style) * CELL, CELL), tint)
+	canvas.draw_texture_rect_region(atlas_map.get(ATLAS,ATLAS), BODY, Rect2(Vector2(column, style) * CELL, CELL), tint)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 	return true
 
@@ -86,7 +86,7 @@ static func entrance_texture(style: int) -> Texture2D:
 # Both atlases retain the same 15 columns and 192px cell contract.
 static func draw_entrance(canvas: CanvasItem, melee: CivilianMelee, style: int,
 		point: Vector2, facing: Vector2, clock: float, offset: float, moving: bool,
-		working: bool, sheltering: bool, tint: Color, appearance_variant := 0) -> void:
+		working: bool, sheltering: bool, tint: Color, appearance_variant := 0, atlas_map: Dictionary={}) -> void:
 	var phase := melee.pose(clock)
 	var lean := Vector2.ZERO
 	var column := 0
@@ -106,9 +106,10 @@ static func draw_entrance(canvas: CanvasItem, melee: CivilianMelee, style: int,
 	canvas.draw_set_transform(point+lean,0.0,Vector2(-1.0 if facing.x < 0.0 else 1.0,0.83 if sheltering else 1.0))
 	var row := entrance_profession_row(style, appearance_variant)
 	if style == 2 and appearance_variant == 1 and column < 6:
-		canvas.draw_texture_rect_region(STABLEHAND_B_TRAVEL,BODY,Rect2(Vector2(column,0)*CELL,CELL),tint)
+		canvas.draw_texture_rect_region(atlas_map.get(STABLEHAND_B_TRAVEL,STABLEHAND_B_TRAVEL),BODY,Rect2(Vector2(column,0)*CELL,CELL),tint)
 	else:
-		canvas.draw_texture_rect_region(entrance_texture(style),BODY,Rect2(Vector2(column,style if row < 0 else row)*CELL,CELL),tint)
+		var atlas:=entrance_texture(style)
+		canvas.draw_texture_rect_region(atlas_map.get(atlas,atlas),BODY,Rect2(Vector2(column,style if row < 0 else row)*CELL,CELL),tint)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 static func profession_work_frame(style: int, clock: float, offset: float) -> int:
@@ -126,12 +127,12 @@ static func draw_profession_work(canvas: CanvasItem, style: int, variant: int,
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 static func draw_resident(canvas: CanvasItem, style: int, point: Vector2, facing: Vector2,
-		clock: float, offset: float, moving: bool, sheltering: bool, tint: Color, life_pose: int) -> void:
+		clock: float, offset: float, moving: bool, sheltering: bool, tint: Color, life_pose: int, atlas_map: Dictionary={}) -> void:
 	var column := life_pose
 	if column < 0:
 		column = int(facing.y < -0.24)*3 + (1+int(sin(clock*10.0+offset)<0.0) if moving else 0)
 	canvas.draw_set_transform(point,0.0,Vector2(-1.0 if facing.x < 0.0 else 1.0,0.83 if sheltering else 1.0))
-	canvas.draw_texture_rect_region(RESIDENTS,BODY,Rect2(Vector2(column,style)*CELL,CELL),tint)
+	canvas.draw_texture_rect_region(atlas_map.get(RESIDENTS,RESIDENTS),BODY,Rect2(Vector2(column,style)*CELL,CELL),tint)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -164,7 +165,7 @@ static func cook_socket(point: Vector2, frame: int, tip: bool) -> Vector2:
 
 static func draw_farmcook(canvas: CanvasItem, cook: bool, point: Vector2, facing: Vector2,
 		clock: float, offset: float, moving: bool, shelter: bool, tint: Color,
-		station_frame: int, melee: CivilianMelee) -> void:
+		station_frame: int, melee: CivilianMelee, atlas_map: Dictionary={}) -> void:
 	var col := 0
 	var phase := melee.pose(clock)
 	if station_frame >= 0:
@@ -176,5 +177,5 @@ static func draw_farmcook(canvas: CanvasItem, cook: bool, point: Vector2, facing
 	else:
 		col = 3*int(facing.y < -0.24)+(1+int(sin(clock*11.0+offset)<0.0) if moving else 0)
 	canvas.draw_set_transform(point,0.0,Vector2(-1.0 if facing.x < 0.0 else 1.0,0.83 if shelter else 1.0))
-	canvas.draw_texture_rect_region(FARMCOOK,WORK_BODY,Rect2(Vector2(col,int(cook))*WORK_CELL,WORK_CELL),tint)
+	canvas.draw_texture_rect_region(atlas_map.get(FARMCOOK,FARMCOOK),WORK_BODY,Rect2(Vector2(col,int(cook))*WORK_CELL,WORK_CELL),tint)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
