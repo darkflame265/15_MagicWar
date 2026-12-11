@@ -279,3 +279,7 @@ See ENGINE6_PREPARED_EDGES_OPTIMIZATION.md. Default on; 36384 runtime edge lengt
 
 ## Route scheduling calibration checkpoint
 See ENGINE6_ROUTE_FAIRNESS_CALIBRATION.md. 256/512/1024 slots compared, 512 fixture recommendation. Optional FIFO improves first-service fairness at low budgets but delays early completion and adds repeated checks. Actual native controlled movement 3/3 paths/progress, 8488 slots both policies, first path ticks 4/10/16 vs 10/15/16. 344 and 26 checks per process, exact independent repeats. All production flags remain off; existing gates unchanged. Next boss retained geometry/commands.
+
+
+## Post-operation real performance review
+See ENGINE6_POST_OPERATION_REVIEW.md. Initial active mean 757.09 FPS, final 770.84; workload mismatches limit historical comparisons. Matched replay exact sampled traces, shield pixels max0. Isolated native wall/touched/sparse all faster, scope reuse faster; extended grid and prepared edges slower, default off and lazy metadata only when requested. Corrected movement work entrance 1737/village 3070. Unified detail/map/native baseline, gates unchanged except reviewed counters. Final active 1385 checks, 4/8 >=800, no >16.67ms. Boss2 light workload not target certification. Next retained boss geometry.

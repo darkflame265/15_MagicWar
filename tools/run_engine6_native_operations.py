@@ -8,7 +8,8 @@ from run_engine6_render_commands import RENDER_METRICS
 LEGACY_BASELINE=ROOT/"report/engine6_evidence/engine6_native_operation_baseline.json"
 WALL_BASELINE=ROOT/"report/engine6_evidence/engine6_native_wall_filter_baseline.json"
 TOUCHED_BASELINE=ROOT/"report/engine6_evidence/engine6_native_touched_grid_baseline.json"
-BASELINE=ROOT/"report/engine6_evidence/engine6_native_sparse_grid_baseline.json"
+SPARSE_BASELINE=ROOT/"report/engine6_evidence/engine6_native_sparse_grid_baseline.json"
+BASELINE=ROOT/"report/engine6_evidence/engine6_post_operation_baseline.json"
 SPARSE_METRICS={"grid_mask_resets","grid_mask_writes","grid_row_queries"}
 GRID_METRICS={"grid_touch_checks","grid_touch_records"}
 FILTER_METRICS={"wall_filter_checks","wall_filter_entries","wall_filter_builds","wall_list_queries"}

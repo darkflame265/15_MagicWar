@@ -83,9 +83,11 @@ func visit(spec: Array) -> void:
 	a.set_process(false)
 	a.set_physics_process(false)
 	a.combat_fx._rng.seed=SEED
-	a.battle.cover.use_extended_sweep_grid=not "--legacy-sweep-grid" in OS.get_cmdline_user_args()
+	if "--candidate-terrain" in OS.get_cmdline_user_args():
+		a.battle.cover.use_extended_sweep_grid=not "--legacy-sweep-grid" in OS.get_cmdline_user_args()
 	a.battle.cover.reuse_navigation_wall_list=not "--legacy-navigation-scope" in OS.get_cmdline_user_args()
-	a.battle.cover.use_prepared_footprint_edges=not "--legacy-footprint-edges" in OS.get_cmdline_user_args()
+	if "--candidate-terrain" in OS.get_cmdline_user_args():
+		a.battle.cover.use_prepared_footprint_edges=not "--legacy-footprint-edges" in OS.get_cmdline_user_args()
 	a.bullets._simulation.set_wall_filtering(not "--legacy-wall-scan" in OS.get_cmdline_user_args())
 	a.bullets._simulation.set_touched_grid(not "--legacy-grid-clear" in OS.get_cmdline_user_args())
 	a.bullets._simulation.set_sparse_grid(not "--legacy-grid-traversal" in OS.get_cmdline_user_args())
@@ -148,6 +150,7 @@ func visit(spec: Array) -> void:
 	var peak_move:=0
 	var min_units: int=a.battle.counts.x+a.battle.counts.y
 	var processed:=0
+	var previous_route_clock: float=a.battle.cover._route_tick
 	for tick in TICKS:
 		if tick==90:a.player_shield.press(a.barriers.mana[0])
 		if tick==150:a.player_shield.release()
@@ -163,7 +166,8 @@ func visit(spec: Array) -> void:
 		min_units=mini(min_units,a.battle.counts.x+a.battle.counts.y)
 		if civilian:
 			var escape: int=a.village.last_escape_work
-			var move: int=a.battle.cover._route_work.spent if a.battle.cover._route_tick==a.battle.clock and a.battle.cover._route_work!=null else 0
+			var move: int=a.battle.cover._route_work.spent if a.battle.cover._route_tick!=previous_route_clock and a.battle.cover._route_work!=null else 0
+			previous_route_clock=a.battle.cover._route_tick
 			ledger.add("map.escape_work",escape)
 			ledger.add("map.movement_work",move)
 			peak_escape=maxi(peak_escape,escape)

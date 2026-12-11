@@ -1,7 +1,7 @@
 import copy
 import json
 import unittest
-from run_engine6_native_operations import BASELINE, LEGACY_BASELINE, WALL_BASELINE, TOUCHED_BASELINE, FILTER_METRICS, GRID_METRICS, SPARSE_METRICS, compare, compare_filter, compare_grid, compare_sparse, validate
+from run_engine6_native_operations import BASELINE, LEGACY_BASELINE, WALL_BASELINE, TOUCHED_BASELINE, SPARSE_BASELINE, FILTER_METRICS, GRID_METRICS, SPARSE_METRICS, compare, compare_filter, compare_grid, compare_sparse, validate
 
 
 class NativeOperationGate(unittest.TestCase):
@@ -90,11 +90,12 @@ class NativeOperationGate(unittest.TestCase):
     def test_sparse_migration(self):
         old=json.loads(TOUCHED_BASELINE.read_text(encoding="utf-8"))
         for row in old["native_rows"]:row["collision"].update({k:0 for k in SPARSE_METRICS})
-        self.assertFalse(compare_sparse(old,self.base)[0])
-        b=copy.deepcopy(self.base)
+        sparse=json.loads(SPARSE_BASELINE.read_text(encoding="utf-8"))
+        self.assertFalse(compare_sparse(old,sparse)[0])
+        b=copy.deepcopy(sparse)
         b["native_rows"][-1]["collision"]["body_candidates"]-=1
         self.assertTrue(compare_sparse(old,b)[0])
-        b=copy.deepcopy(self.base)
+        b=copy.deepcopy(sparse)
         b["native_rows"][-1]["collision"]["grid_row_queries"]=1032906
         self.assertTrue(compare_sparse(old,b)[0])
 

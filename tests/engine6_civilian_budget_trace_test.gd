@@ -55,10 +55,12 @@ func visit(location: int) -> Dictionary:
 	var total_escape:=0
 	var total_move:=0
 	var native_ticks:=0
+	var previous_route_clock: float=a.battle.cover._route_tick
 	for tick in 300:
 		CombatEffects._profile_clock_usec+=16667
 		a._physics_process(1.0/60.0)
-		var move_work: int=a.battle.cover._route_work.spent if a.battle.cover._route_tick==a.battle.clock and a.battle.cover._route_work!=null else 0
+		var move_work: int=a.battle.cover._route_work.spent if a.battle.cover._route_tick!=previous_route_clock and a.battle.cover._route_work!=null else 0
+		previous_route_clock=a.battle.cover._route_tick
 		peak_escape=maxi(peak_escape,a.village.last_escape_work)
 		peak_move=maxi(peak_move,move_work)
 		total_escape+=a.village.last_escape_work

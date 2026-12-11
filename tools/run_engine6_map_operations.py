@@ -3,7 +3,8 @@ import argparse
 import json
 from run_engine6_operations import ROOT, SHA, run_fixture
 
-BASELINE=ROOT/"report/engine6_evidence/engine6_map_operation_baseline.json"
+HISTORICAL_BASELINE=ROOT/"report/engine6_evidence/engine6_map_operation_baseline.json"
+BASELINE=ROOT/"report/engine6_evidence/engine6_post_operation_baseline.json"
 SCENARIOS={"forest":(1,0),"entrance":(2,0),"village":(3,0),"gate":(4,0),"courtyard":(5,0),"hall":(6,0),"boss1":(7,1),"boss2":(7,2)}
 METRICS={
     *("route."+k for k in ("initializations","selection_slots","expansions","link_slots","visibility_requests","static_link_requests","static_link_misses","clear_travel_calls")),
@@ -43,6 +44,9 @@ def validate(data):
         c=row["counts"]
         if set(c)!=METRICS or any(type(v) is not int or v<0 for v in c.values()):
             raise ValueError("invalid operation counters")
+        for field,peak in (("map.escape_work","peak_escape"),("map.movement_work","peak_move")):
+            if not row[peak]<=c[field]<=row[peak]*row["ticks"]:
+                raise ValueError("invalid route allowance accounting")
         if c["native.completed"]!=240 or c["map.shield_samples"]!=20:
             raise ValueError("incomplete measured workload")
         if phase>0 and (row["peak_bullets"]<=0 or c["map.bullet_samples"]<=0):

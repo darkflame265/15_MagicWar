@@ -5,7 +5,8 @@ from run_engine6_operations import ROOT, run_fixture
 from run_engine6_native_operations import BASELINE as NATIVE_BASELINE, SCENARIOS, compare as compare_native, validate as validate_native
 
 PREVIOUS_BASELINE=ROOT/"report/engine6_evidence/engine6_route_detail_baseline.json"
-BASELINE=ROOT/"report/engine6_evidence/engine6_prepared_edges_baseline.json"
+PREPARED_BASELINE=ROOT/"report/engine6_evidence/engine6_prepared_edges_baseline.json"
+BASELINE=ROOT/"report/engine6_evidence/engine6_post_operation_baseline.json"
 PREPARED_METRICS={"detail."+k for k in "prepared_edge_uses edge_length_calculations exact_sweep_repeats exact_sweep_unique exact_sweep_resets".split()}
 METRICS={"detail."+k for k in ("grid_queries extended_queries grid_cells grid_entries native_sweeps footprint_bounds_tests footprint_bounds_passes polygon_tests segment_tests graph_requests graph_wall_visits graph_invalidations graph_hits graph_builds scope_wall_visits scope_snapshot_checks scope_snapshot_items scope_rebuilds point_bounds_tests point_pushes standalone_segment_tests".split())}|PREPARED_METRICS
 CHANGEABLE={"detail."+k for k in ("grid_queries extended_queries grid_cells grid_entries footprint_bounds_tests scope_wall_visits scope_snapshot_checks scope_snapshot_items scope_rebuilds".split())}

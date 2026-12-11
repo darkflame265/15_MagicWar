@@ -19,6 +19,7 @@ func run() -> void:
 			var p:=Vector2(80+x*220,80+y*230)
 			# Include oblique segments and an intentionally repeated vertex.
 			cover.add_footprint(PackedVector2Array([p,p+Vector2(45,7),p+Vector2(61,60),p+Vector2(61,60),p+Vector2(-5,49)]))
+	check(not cover.use_prepared_footprint_edges and cover._prepared_footprint_edges.is_empty(),"production skips prepared metadata")
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=781234
 	var queries: Array=[]
@@ -70,6 +71,11 @@ func run() -> void:
 	check(cover._prepared_footprint_edges.size()==cover.solid_footprints.size(),"prepared count")
 	var total:=0
 	for edges in cover._prepared_footprint_edges:total+=edges.size()
+	cover.use_prepared_footprint_edges=false
+	check(cover._prepared_footprint_edges.is_empty(),"disable releases metadata")
+	cover.use_prepared_footprint_edges=true
+	check(cover._prepared_footprint_edges.size()==cover.solid_footprints.size(),"enable rebuilds all metadata")
+	check(not cover.clear_travel(p,q,0.0),"rebuilt metadata collision parity")
 	var file:=FileAccess.open("user://engine6_prepared_edges_test.json",FileAccess.WRITE)
 	if file==null:check(false,"evidence")
 	else:

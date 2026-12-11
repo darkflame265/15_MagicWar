@@ -128,7 +128,7 @@ const ROUTE_DETAIL_METRICS=["detail.grid_queries","detail.extended_queries","det
 	"detail.graph_requests","detail.graph_wall_visits","detail.graph_invalidations","detail.graph_hits","detail.graph_builds",
 	"detail.scope_wall_visits","detail.scope_snapshot_checks","detail.scope_snapshot_items","detail.scope_rebuilds","detail.point_bounds_tests","detail.point_pushes","detail.standalone_segment_tests","detail.prepared_edge_uses","detail.edge_length_calculations","detail.exact_sweep_repeats","detail.exact_sweep_unique","detail.exact_sweep_resets"]
 var route_detail_ledger: RefCounted
-var use_extended_sweep_grid:=true
+var use_extended_sweep_grid:=false # Candidate only: rendered-review timing rejected.
 const EXTENDED_SWEEP_MIN_FOOTPRINTS:=24
 var reuse_navigation_wall_list:=true
 var _navigation_source: Array[BarrierSystem.Wall]=[]
@@ -141,8 +141,16 @@ var use_empty_navigation := false
 var use_group_open_navigation := false
 var campaign_fast_geometry := false
 var use_native_footprint_sweep := true
-var use_prepared_footprint_edges:=true
 var _prepared_footprint_edges: Array[PackedVector4Array]=[]
+# Retain the diagnostic candidate, without its setup or storage cost in play.
+var use_prepared_footprint_edges:=false:
+	set(enabled):
+		if use_prepared_footprint_edges==enabled:return
+		use_prepared_footprint_edges=enabled
+		_prepared_footprint_edges.clear()
+		if enabled:
+			for closed in _closed_footprints:
+				_prepared_footprint_edges.append(BulletSimulation.prepare_footprint_edges(closed))
 # Only populated in diagnostic mode. Not a production result cache.
 var _detail_seen_sweeps: Dictionary={}
 var _navigation_scope := false
@@ -184,7 +192,7 @@ func add_footprint(polygon: PackedVector2Array, background := false) -> void:
 	var closed := polygon.duplicate()
 	closed.append(polygon[0])
 	_closed_footprints.append(closed)
-	_prepared_footprint_edges.append(BulletSimulation.prepare_footprint_edges(closed))
+	if use_prepared_footprint_edges:_prepared_footprint_edges.append(BulletSimulation.prepare_footprint_edges(closed))
 	_detail_seen_sweeps.clear()
 	_navigation_scope = false
 	_navigation_source_valid=false
