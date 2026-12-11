@@ -1,0 +1,394 @@
+{
+  "base": "9cdf3aa",
+  "active_runs": [
+    {
+      "label": "vertex_shader_and_forest_cache_trial",
+      "checks": 543,
+      "failed": false,
+      "rows": [
+        {
+          "label": "forest",
+          "frame": {
+            "max_ms": 4.149,
+            "mean_ms": 1.72720691144708,
+            "p99_ms": 3.011,
+            "samples": 2315,
+            "total_ms": 3998.484
+          },
+          "peak_bullets": 0,
+          "physics_ticks": 359,
+          "start_checksum": "10691044397098254026",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "entrance",
+          "frame": {
+            "max_ms": 6.542,
+            "mean_ms": 1.22897911547912,
+            "p99_ms": 2.555,
+            "samples": 3256,
+            "total_ms": 4001.55600000001
+          },
+          "peak_bullets": 2,
+          "physics_ticks": 360,
+          "start_checksum": "16324342643471433140",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "village",
+          "frame": {
+            "max_ms": 8.028,
+            "mean_ms": 1.70418885580604,
+            "p99_ms": 4.373,
+            "samples": 2351,
+            "total_ms": 4006.548
+          },
+          "peak_bullets": 2,
+          "physics_ticks": 360,
+          "start_checksum": "18164495501593195804",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "gate",
+          "frame": {
+            "max_ms": 3.333,
+            "mean_ms": 1.19097679262124,
+            "p99_ms": 2.121,
+            "samples": 3361,
+            "total_ms": 4002.87299999999
+          },
+          "peak_bullets": 9,
+          "physics_ticks": 360,
+          "start_checksum": "14057542857745699647",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "courtyard",
+          "frame": {
+            "max_ms": 3.018,
+            "mean_ms": 1.16599126383226,
+            "p99_ms": 2.22,
+            "samples": 3434,
+            "total_ms": 4004.014
+          },
+          "peak_bullets": 16,
+          "physics_ticks": 360,
+          "start_checksum": "16910918097345824911",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "hall",
+          "frame": {
+            "max_ms": 2.751,
+            "mean_ms": 1.0954317373461,
+            "p99_ms": 1.883,
+            "samples": 3655,
+            "total_ms": 4003.80299999999
+          },
+          "peak_bullets": 13,
+          "physics_ticks": 360,
+          "start_checksum": "1985662384698100819",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "boss1",
+          "frame": {
+            "max_ms": 6.151,
+            "mean_ms": 1.53124325874929,
+            "p99_ms": 3.659,
+            "samples": 5229,
+            "total_ms": 8006.87100000002
+          },
+          "peak_bullets": 537,
+          "physics_ticks": 600,
+          "start_checksum": "6162193394931347837",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "boss2",
+          "frame": {
+            "max_ms": 11.681,
+            "mean_ms": 1.60810000000001,
+            "p99_ms": 3.989,
+            "samples": 4980,
+            "total_ms": 8008.33800000003
+          },
+          "peak_bullets": 80,
+          "physics_ticks": 600,
+          "start_checksum": "7487687771255586338",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        }
+      ]
+    },
+    {
+      "label": "original_shader_forest_cache_trial",
+      "checks": 543,
+      "failed": false,
+      "rows": [
+        {
+          "label": "forest",
+          "frame": {
+            "max_ms": 4.921,
+            "mean_ms": 2.07195803108808,
+            "p99_ms": 3.874,
+            "samples": 1930,
+            "total_ms": 3998.879
+          },
+          "peak_bullets": 0,
+          "physics_ticks": 360,
+          "start_checksum": "10691044397098254026",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "entrance",
+          "frame": {
+            "max_ms": 4.627,
+            "mean_ms": 1.48666158989599,
+            "p99_ms": 3.238,
+            "samples": 2692,
+            "total_ms": 4002.093
+          },
+          "peak_bullets": 2,
+          "physics_ticks": 360,
+          "start_checksum": "16324342643471433140",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "village",
+          "frame": {
+            "max_ms": 6.193,
+            "mean_ms": 2.09829402515724,
+            "p99_ms": 4.849,
+            "samples": 1908,
+            "total_ms": 4003.545
+          },
+          "peak_bullets": 2,
+          "physics_ticks": 359,
+          "start_checksum": "18164495501593195804",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "gate",
+          "frame": {
+            "max_ms": 5.572,
+            "mean_ms": 1.56136792820913,
+            "p99_ms": 3.779,
+            "samples": 2563,
+            "total_ms": 4001.786
+          },
+          "peak_bullets": 9,
+          "physics_ticks": 360,
+          "start_checksum": "14057542857745699647",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "courtyard",
+          "frame": {
+            "max_ms": 3.751,
+            "mean_ms": 1.25819742219428,
+            "p99_ms": 2.54,
+            "samples": 3181,
+            "total_ms": 4002.326
+          },
+          "peak_bullets": 16,
+          "physics_ticks": 360,
+          "start_checksum": "16910918097345824911",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "hall",
+          "frame": {
+            "max_ms": 4.148,
+            "mean_ms": 1.17822601530312,
+            "p99_ms": 2.319,
+            "samples": 3398,
+            "total_ms": 4003.61199999999
+          },
+          "peak_bullets": 13,
+          "physics_ticks": 360,
+          "start_checksum": "1985662384698100819",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "boss1",
+          "frame": {
+            "max_ms": 6.444,
+            "mean_ms": 1.68915787252005,
+            "p99_ms": 4.124,
+            "samples": 4738,
+            "total_ms": 8003.23000000002
+          },
+          "peak_bullets": 839,
+          "physics_ticks": 599,
+          "start_checksum": "6162193394931347837",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        },
+        {
+          "label": "boss2",
+          "frame": {
+            "max_ms": 9.496,
+            "mean_ms": 1.76805586222124,
+            "p99_ms": 4.688,
+            "samples": 4529,
+            "total_ms": 8007.525
+          },
+          "peak_bullets": 1532,
+          "physics_ticks": 600,
+          "start_checksum": "7487687771255586338",
+          "native_legacy_ticks": 0,
+          "over16": 0
+        }
+      ]
+    }
+  ],
+  "matched": {
+    "checks": 4,
+    "failed": false,
+    "matched_rows": [
+      {
+        "frame": {
+          "fps": 763.20082527649,
+          "mean_ms": 1.31027111984283,
+          "p99_ms": 2.265,
+          "samples": 1527
+        },
+        "optimized": false,
+        "phase": 0
+      },
+      {
+        "frame": {
+          "fps": 780.941819834424,
+          "mean_ms": 1.28050512163892,
+          "p99_ms": 2.195,
+          "samples": 1562
+        },
+        "optimized": true,
+        "phase": 0
+      },
+      {
+        "frame": {
+          "fps": 778.777658978361,
+          "mean_ms": 1.28406354300385,
+          "p99_ms": 2.082,
+          "samples": 1558
+        },
+        "optimized": true,
+        "phase": 0
+      },
+      {
+        "frame": {
+          "fps": 777.744510928159,
+          "mean_ms": 1.28576928020566,
+          "p99_ms": 2.125,
+          "samples": 1556
+        },
+        "optimized": false,
+        "phase": 0
+      },
+      {
+        "frame": {
+          "fps": 566.075726243181,
+          "mean_ms": 1.76654810238305,
+          "p99_ms": 3.058,
+          "samples": 1133
+        },
+        "optimized": false,
+        "phase": 2
+      },
+      {
+        "frame": {
+          "fps": 526.199803012382,
+          "mean_ms": 1.9004188034188,
+          "p99_ms": 3.905,
+          "samples": 1053
+        },
+        "optimized": true,
+        "phase": 2
+      },
+      {
+        "frame": {
+          "fps": 538.573449827736,
+          "mean_ms": 1.85675695732839,
+          "p99_ms": 3.219,
+          "samples": 1078
+        },
+        "optimized": true,
+        "phase": 2
+      },
+      {
+        "frame": {
+          "fps": 500.254875111195,
+          "mean_ms": 1.99898101898102,
+          "p99_ms": 3.599,
+          "samples": 1001
+        },
+        "optimized": false,
+        "phase": 2
+      }
+    ]
+  },
+  "aura_pixels": [
+    {
+      "age": 0.5,
+      "changed_channels": 0,
+      "max_channel": 0
+    },
+    {
+      "age": 1.4,
+      "changed_channels": 0,
+      "max_channel": 0
+    },
+    {
+      "age": 3.7,
+      "changed_channels": 0,
+      "max_channel": 0
+    },
+    {
+      "age": 18.2,
+      "changed_channels": 0,
+      "max_channel": 0
+    }
+  ],
+  "gate_issues": [
+    "boss1: workload mismatch; review or rerun",
+    "boss1: mean_ms regression 20.8%",
+    "boss1: p99_ms regression 29.1%",
+    "boss2: workload mismatch; review or rerun",
+    "boss2: mean_ms regression 23.7%",
+    "boss2: p99_ms regression 48.3%",
+    "courtyard: mean_ms regression 12.3%",
+    "courtyard: p99_ms regression 33.5%",
+    "entrance: workload mismatch; review or rerun",
+    "entrance: mean_ms regression 26.7%",
+    "entrance: p99_ms regression 52.9%",
+    "forest: mean_ms regression 26.8%",
+    "forest: p99_ms regression 41.8%",
+    "gate: mean_ms regression 30.9%",
+    "gate: p99_ms regression 56.4%",
+    "hall: workload mismatch; review or rerun",
+    "village: mean_ms regression 37.9%",
+    "village: p99_ms regression 53.2%"
+  ],
+  "decision": {
+    "vertex_shader": "rejected; production restored",
+    "forest_cache": "diagnostic only, disabled by default",
+    "default_full_render_retest_after_disabling_cache": false
+  },
+  "final_headless_campaign_checks": 503,
+  "gate_unit_tests": 5
+}

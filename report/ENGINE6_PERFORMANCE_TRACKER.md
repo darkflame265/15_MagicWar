@@ -184,3 +184,7 @@ See ENGINE6_SIGIL_OPTIMIZATION.md. Active phase1 619.38->637.58 FPS; phase2 660.
 
 ## Beam / duel batch / projectile buffer / forest prefix checkpoint
 See ENGINE6_DUEL_BUFFER_OPTIMIZATION.md and engine6_evidence/engine6_duel_buffer.json. New DLL built; 2628 headless checks plus Lord Mage pattern suite, 59 rendered checks pass. 1440p uncapped forest612.07 entrance852.40 village657.07 gate838.52 courtyard892.29 hall822.10 boss1 715.02 boss2 699.68; no >16.67ms frames or sampled legacy AI ticks. Different traces, no controlled speedup claim. Initial 120 FPS capped run excluded. Forest shared shield/background active, depth-sensitive player packet still inline. 800 goal unmet; renderer CPU/GPU and phase2 shield/draw, then forest depth-safe actor packets next. No new export or manual visual/audio acceptance.
+
+
+## Content scalability and regression gate checkpoint
+See ENGINE6_SCALABILITY_GATE.md and engine6_evidence/engine6_scalable.json. AGENTS.md data-first registration and explicit performance acceptance rules; gate script and 5 tests. Two all-map trial runs 543 checks each, 4 fixed-state checks, 503 final campaign checks. Forest fixed 770.47->779.86 FPS but active benefit unverified; diagnostic disabled. Aura fixed 533.17->532.39, four pixel-identical pairs; production shader restored. Active measurements regress across unchanged maps, 18 gate issues, not a matched workload; investigate stable repeated active baseline. No final default rendered rerun or new export. 800 goal remains unmet.

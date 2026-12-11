@@ -4059,6 +4059,8 @@ var _native_world_shield:=ShieldPacket.new()
 var _native_world_owner: VillageA
 var _native_world_forest_owner: ForestPath
 var _perf_retain_forest_world:=true
+var _perf_reuse_forest_occlusion:=false # Diagnostic only until active A/B validates a gain.
+var _forest_occlusion_cache: Dictionary={}
 var _native_world_floor_key: Array=[]
 var _native_world_fraction:=0.0
 var _native_world_point:=Vector2.ZERO
@@ -4084,6 +4086,7 @@ func _setup_native_world_packets() -> void:
 func _clear_native_world_packets() -> void:
 	_native_world_owner=null
 	_native_world_forest_owner=null
+	_forest_occlusion_cache.clear()
 	_native_world_floor_key.clear()
 	_native_world_prefix.hide()
 	_native_world_player.clear_packet()
@@ -5274,12 +5277,34 @@ func _forest_prop_target_alpha(sprite: Sprite2D, actors: Variant, depth: float) 
 	var transform := sprite.transform
 	if sprite.flip_h:
 		transform = transform.scaled_local(Vector2(-1, 1))
-	return OCCLUSION.target_alpha(actors, depth, sprite.get_rect(), pixels,
-		Rect2i(Vector2i.ZERO, pixels.get_size()), transform.affine_inverse())
+	var bounds:=sprite.get_rect()
+	var inverse:=transform.affine_inverse()
+	var source:=Rect2i(Vector2i.ZERO,pixels.get_size())
+	if not _perf_reuse_forest_occlusion:
+		return OCCLUSION.target_alpha(actors,depth,bounds,pixels,source,inverse)
+	# Match the original broad phase including its inverse round trip.
+	var candidates: Rect2=(inverse.affine_inverse()*bounds).grow(24.0)
+	var points: PackedVector2Array=actors.query(candidates,depth) if actors is OCCLUSION.FramePoints else actors
+	var relevant:=PackedVector2Array()
+	for point in points:
+		if candidates.has_point(point) and point.y<depth:
+			relevant.append(point)
+	var key: Array=[sprite.texture,transform,bounds,depth,relevant]
+	var cached: Array=_forest_occlusion_cache.get(sprite,[])
+	if not cached.is_empty() and cached[0]==key:
+		return cached[1]
+	var target:=OCCLUSION.NORMAL_ALPHA
+	for point in relevant:
+		if OCCLUSION.occludes(point,depth,bounds,pixels,source,inverse):
+			target=OCCLUSION.OCCLUDED_ALPHA
+			break
+	_forest_occlusion_cache[sprite]=[key,target]
+	return target
 
 func _draw_forest_prop(sprite: Sprite2D, actors: Variant, depth: float, player := Vector2.INF, footprint := PackedVector2Array()) -> void:
 	if not _view_bounds().grow(30.0).intersects(sprite.transform * sprite.get_rect()):
 		_forest_prop_alpha.erase(sprite)
+		_forest_occlusion_cache.erase(sprite)
 		return
 	var target := _forest_prop_target_alpha(sprite, actors, depth)
 	if player.is_finite() and not footprint.is_empty():
