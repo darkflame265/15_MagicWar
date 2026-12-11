@@ -4057,6 +4057,8 @@ var _native_world_prop_points:=PackedVector2Array()
 var _native_world_player:=PlayerPacket.new()
 var _native_world_shield:=ShieldPacket.new()
 var _native_world_owner: VillageA
+var _native_world_forest_owner: ForestPath
+var _perf_retain_forest_world:=true
 var _native_world_floor_key: Array=[]
 var _native_world_fraction:=0.0
 var _native_world_point:=Vector2.ZERO
@@ -4081,6 +4083,7 @@ func _setup_native_world_packets() -> void:
 
 func _clear_native_world_packets() -> void:
 	_native_world_owner=null
+	_native_world_forest_owner=null
 	_native_world_floor_key.clear()
 	_native_world_prefix.hide()
 	_native_world_player.clear_packet()
@@ -4091,13 +4094,19 @@ func _sync_native_world_packets() -> void:
 	# only for owners whose scenery can be divided at the player's foot.
 	var duel: bool=_engine6_duel_map() and village.scenery.is_empty()
 	var gate: bool=_perf_retain_lord_gate_world and _village_active and village is LordGate and _retained_ground_map==village and _retained_ground.visible
-	var eligible: bool=_perf_retain_native_world and not get_tree().paused and not _perf_force_inline_village and is_instance_valid(_engine6) and (duel or gate) and not is_instance_valid(_engine2_layer) and tactics==null and encounter==null and village.civilians.is_empty()
+	# Forest keeps its original depth-sorted player/traveler/prop stream.
+	# Only the background + shield prefix can move without changing that order.
+	var forest_prefix: bool=_perf_retain_forest_world and forest_start and forest!=null
+	var eligible: bool=_perf_retain_native_world and not get_tree().paused and not _perf_force_inline_village and is_instance_valid(_engine6) and (forest_prefix or ((duel or gate) and village.civilians.is_empty())) and not is_instance_valid(_engine2_layer) and tactics==null and encounter==null
 	if not eligible:
-		if _native_world_owner!=null:_clear_native_world_packets()
+		if _native_world_owner!=null or _native_world_forest_owner!=null:_clear_native_world_packets()
 		return
 	var started:=_combat_profile.stamp()
-	if _native_world_owner!=village:
-		_native_world_owner=village
+	var next_owner: VillageA=null if forest_prefix else village
+	var next_forest: ForestPath=forest if forest_prefix else null
+	if _native_world_owner!=next_owner or _native_world_forest_owner!=next_forest:
+		_native_world_owner=next_owner
+		_native_world_forest_owner=next_forest
 		_native_world_floor_key.clear()
 	_native_world_prefix.show()
 	_native_world_fraction=_render_fraction()
@@ -4109,7 +4118,8 @@ func _sync_native_world_packets() -> void:
 			_native_world_floor_key=key
 			_native_world_floor.queue_redraw()
 	_native_world_background.queue_redraw()
-	_native_world_underlay.queue_redraw()
+	_native_world_underlay.visible=not forest_prefix
+	if not forest_prefix:_native_world_underlay.queue_redraw()
 	_native_world_before_props.visible=gate
 	_native_world_after_props.visible=gate
 	if gate:
@@ -4124,7 +4134,9 @@ func _sync_native_world_packets() -> void:
 		_native_world_before_props.queue_redraw()
 		_native_world_after_props.queue_redraw()
 	_native_world_shield.prepare(player_shield,_native_world_point,CombatEffects.now())
-	_native_world_player.prepare(_native_world_point,true)
+	if forest_prefix:
+		if _native_world_player.visible:_native_world_player.clear_packet()
+	else:_native_world_player.prepare(_native_world_point,true)
 	_combat_profile.record("native_world_prepare",started)
 
 func _draw_native_world_floor() -> void:
@@ -4135,9 +4147,9 @@ func _draw_native_world_floor() -> void:
 		_combat_profile.record("native_world_floor_draw",started)
 
 func _draw_native_world_background() -> void:
-	if _native_world_owner!=null:
+	if _native_world_owner!=null or _native_world_forest_owner!=null:
 		var started:=_combat_profile.stamp()
-		_draw_world_background(_native_world_background,_native_world_point,false,false)
+		_draw_world_background(_native_world_background,_native_world_point,_native_world_forest_owner!=null,false)
 		_combat_profile.record("native_world_background_draw",started)
 
 func _draw_native_world_underlay() -> void:
@@ -4780,8 +4792,9 @@ func _draw() -> void:
 		_troop_bodies.set_interpolation_fraction(fraction)
 	var player: Vector2 = _engine2_layer.player if split_draw else old_player.lerp(bodies[0], fraction)
 	var retained_village: bool=_village_depth.visible and _village_depth.village==village
-	var retained_native_world: bool=_native_world_prefix.visible and _native_world_owner==village
-	if not split_draw and not retained_village and not retained_native_world:
+	var retained_native_world: bool=_native_world_prefix.visible and _native_world_owner!=null and _native_world_owner==village
+	var retained_forest_background: bool=_native_world_prefix.visible and forest_start and _native_world_forest_owner!=null and _native_world_forest_owner==forest
+	if not split_draw and not retained_village and not retained_native_world and not retained_forest_background:
 		_draw_world_background(self,player)
 	var boss := old_boss.lerp(bodies[1], fraction)
 	if tactics != null:

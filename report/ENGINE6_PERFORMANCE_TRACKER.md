@@ -180,3 +180,7 @@ See ENGINE6_COMMON_WORLD_PACKETS.md. Boss AB 601.28/646.37 FPS; final8s 659.02/6
 ## Retained sigil and cross topology checkpoint
 
 See ENGINE6_SIGIL_OPTIMIZATION.md. Active phase1 619.38->637.58 FPS; phase2 660.58->647.42 (different workloads). Matched mean frame time -0.2%/-2.9%; 6 fixed image pairs pixel identical; 918 assertions pass. No new export. Next isolate beam and native duel data transfer; forest integration remains.
+
+
+## Beam / duel batch / projectile buffer / forest prefix checkpoint
+See ENGINE6_DUEL_BUFFER_OPTIMIZATION.md and engine6_evidence/engine6_duel_buffer.json. New DLL built; 2628 headless checks plus Lord Mage pattern suite, 59 rendered checks pass. 1440p uncapped forest612.07 entrance852.40 village657.07 gate838.52 courtyard892.29 hall822.10 boss1 715.02 boss2 699.68; no >16.67ms frames or sampled legacy AI ticks. Different traces, no controlled speedup claim. Initial 120 FPS capped run excluded. Forest shared shield/background active, depth-sensitive player packet still inline. 800 goal unmet; renderer CPU/GPU and phase2 shield/draw, then forest depth-safe actor packets next. No new export or manual visual/audio acceptance.

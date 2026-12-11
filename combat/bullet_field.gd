@@ -224,7 +224,10 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 		_simulation.replenish_stress(visible)
 	count = _simulation.get_count()
 	if count > _capacity:
-		_capacity = CAPACITY if count > 4096 else 4096
+		while _capacity < count:
+			_capacity = mini(CAPACITY, _capacity * 2)
+			if _capacity == CAPACITY:
+				break
 		_mesh.instance_count = _capacity
 	if count > 0:
 		var buffers := _simulation.render_buffers(_capacity)

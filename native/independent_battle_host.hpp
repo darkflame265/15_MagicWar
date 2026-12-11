@@ -150,6 +150,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_external_hit","source","target","damage","point","direction"),&IndependentBattleHost::campaign_external_hit);
   ClassDB::bind_method(D_METHOD("campaign_duel_state","id","point","velocity","facing","hp","active","status","support","iron"),&IndependentBattleHost::campaign_duel_state);
   ClassDB::bind_method(D_METHOD("campaign_duel_escape","id","goal"),&IndependentBattleHost::campaign_duel_escape);
+  ClassDB::bind_method(D_METHOD("campaign_duel_batch","rows"),&IndependentBattleHost::campaign_duel_batch);
   ClassDB::bind_method(D_METHOD("campaign_unit_stats","id","max_hp","power","attack_rate","rank"),&IndependentBattleHost::campaign_unit_stats,DEFVAL(-1));
   ClassDB::bind_method(D_METHOD("campaign_player_init","point","hp","radius"),&IndependentBattleHost::campaign_player_init);
   ClassDB::bind_method(D_METHOD("campaign_unit_support","id","shield","shield_remaining","power_remaining"),&IndependentBattleHost::campaign_unit_support);
@@ -600,6 +601,19 @@ public:
  bool campaign_duel_escape(int64_t id,V goal){
   if(!campaign||id<=0||!goal.is_finite()||commands.size()>=20000)return false;
   commands.push_back({IndependentBattle::DuelEscape,id,0,{},pure(goal)});return true;
+ }
+ // Preserve state/escape interleaving and roll back on a rejected row.
+ bool campaign_duel_batch(const godot::Array &rows){
+  if(!campaign||rows.size()>20000)return false;
+  const auto original=commands.size();
+  for(int64_t i=0;i<rows.size();++i){
+   const godot::Array row=rows[i];
+   if(row.size()!=9&&row.size()!=10){commands.resize(original);return false;}
+   const int64_t id=row[0];
+   if(!campaign_duel_state(id,row[1],row[2],row[3],row[4],row[5],row[6],row[7],row[8])||
+      (row.size()==10&&!campaign_duel_escape(id,row[9]))){commands.resize(original);return false;}
+  }
+  return true;
  }
  bool campaign_unit_stats(int64_t id,double max_hp,double power,double rate,int rank){
   if(!campaign||id<=0||!std::isfinite(max_hp)||!std::isfinite(power)||!std::isfinite(rate)||max_hp<=0||power<=0||rate<=0||commands.size()>=20000)return false;

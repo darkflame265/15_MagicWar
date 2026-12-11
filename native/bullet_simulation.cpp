@@ -1173,12 +1173,12 @@ public:
 		previous.resize(instance_capacity * stride);
 		float *out = current.ptrw();
 		float *old = previous.ptrw();
-		for (int i = 0; i < instance_capacity; ++i) {
-			const bool visible = i < get_count();
-			const bool friendly = !visible || bullets[i].team == 0;
-			const Vector2 point = visible ? bullets[i].position : Vector2();
-			const Vector2 before = visible ? bullets[i].previous : Vector2();
-			const int kind = visible ? bullets[i].kind : 0;
+		const int live = std::min(instance_capacity, get_count());
+		for (int i = 0; i < live; ++i) {
+			const bool friendly = bullets[i].team == 0;
+			const Vector2 point = bullets[i].position;
+			const Vector2 before = bullets[i].previous;
+			const int kind = bullets[i].kind;
 			const bool arcane = kind == arcane_bolt || kind == arcane_chain_source || kind == arcane_chain_bolt;
 			const float red = friendly && kind != 2 ? 0.28f : 1.0f;
 			const float blue = friendly ? 1.0f : 0.40f;
@@ -1201,6 +1201,15 @@ public:
 			std::copy_n(values, stride, old);
 			old[3] = before.x;
 			old[7] = before.y;
+			out += stride;
+			old += stride;
+		}
+		// Invisible rows keep the original neutral payload. Avoid executing
+		// the full projectile style and transform logic for unused capacity.
+		const float inactive[stride] = {1,0,0,0,0,1,0,0,0.28f,0.85f,1.0f,1.0f};
+		for (int i = live; i < instance_capacity; ++i) {
+			std::copy_n(inactive, stride, out);
+			std::copy_n(inactive, stride, old);
 			out += stride;
 			old += stride;
 		}

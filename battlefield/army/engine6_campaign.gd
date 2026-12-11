@@ -26,6 +26,7 @@ var _legacy_tick_at_import:=0
 var civilian_records: Array[BattalionBattle.Soldier]=[]
 var specialist_mirror_count:=0
 var specialist_intent_count:=0
+var use_duel_batch:=true
 var duel_boss_id:=0
 var duel_shots:=0
 var duel_melee_hits:=0
@@ -199,22 +200,38 @@ func submit_duel(battle: BattalionBattle,boss: FieldBoss,player: Vector2,hp: flo
 		return false
 	if not host.campaign_player_init(player,hp,radius):
 		return false
-	if not host.campaign_duel_state(duel_boss_id,boss.position,Vector2.ZERO,boss.aim,boss.hp,boss.active,Vector3.ZERO,Vector3.ZERO,Vector2.ZERO):
+	# Keep the old path available for diagnostic parity and older DLLs.
+	var batch: bool=use_duel_batch and host.has_method("campaign_duel_batch")
+	var rows: Array=[]
+	var boss_row: Array=[duel_boss_id,boss.position,Vector2.ZERO,boss.aim,boss.hp,boss.active,Vector3.ZERO,Vector3.ZERO,Vector2.ZERO]
+	if batch:
+		rows.append(boss_row)
+	elif not host.campaign_duel_state(duel_boss_id,boss.position,Vector2.ZERO,boss.aim,boss.hp,boss.active,Vector3.ZERO,Vector3.ZERO,Vector2.ZERO):
 		return false
+	var escape_count:=0
 	for unit in records:
 		var id: int=ids_by_unit[unit]
 		var status:=Vector3(maxf(0.0,maxf(unit.stun_until,unit.blink_until)-battle.clock),maxf(0.0,unit.slowed_until-battle.clock),float(is_finite(unit.last_damage_at)))
 		var support:=Vector3(unit.support.shield,maxf(0.0,unit.support.shield_until-battle.clock),maxf(0.0,unit.support.power_until-battle.clock))
 		var iron:=Vector2(float(unit.iron_will_used),maxf(0.0,unit.iron_will_until-battle.clock))
 		var facing:=unit.guard_facing if unit.field_role==BattalionBattle.Role.SHIELD else unit.attack_direction
-		if not host.campaign_duel_state(id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,iron):
+		var row: Array=[]
+		if batch:
+			row=[id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,iron]
+			rows.append(row)
+		elif not host.campaign_duel_state(id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,iron):
 			return false
 		if unit.team==0 and unit.hp>0.0 and unit.active and boss.hp>0.0:
 			var hazard: Vector2=boss.pattern_field.escape_goal(unit.position,unit.hit_radius,battle.clock)
 			if hazard.is_finite():
-				if not host.campaign_duel_escape(id,hazard):
+				if batch:
+					row.append(hazard)
+				elif not host.campaign_duel_escape(id,hazard):
 					return false
-				duel_escape_intents+=1
+				escape_count+=1
+	if batch and not bool(host.call("campaign_duel_batch",rows)):
+		return false
+	duel_escape_intents+=escape_count
 	return true
 
 func apply_duel_events(battle: BattalionBattle,boss: FieldBoss,bullets: BulletField,spells: BattleSpells,now: float) -> bool:
