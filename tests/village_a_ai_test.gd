@@ -133,7 +133,7 @@ func _test_common_navigation() -> void:
 	]))
 	var units: Array[BattalionBattle.Soldier] = []
 	for role: BattalionBattle.Role in [BattalionBattle.Role.SHIELD, BattalionBattle.Role.RANGED,
-			BattalionBattle.Role.MAGE, BattalionBattle.Role.CLERIC, BattalionBattle.Role.KNIGHT, BattalionBattle.Role.SENTRY]:
+			BattalionBattle.Role.MAGE, BattalionBattle.Role.CLERIC, BattalionBattle.Role.KNIGHT]:
 		fixture._add_squad(units.size() % 2, role, Vector2(245, 240 + units.size() * 24), Vector2.ZERO, 1)
 		units.append(fixture.squads[-1].soldiers[0])
 	var no_penetration := true

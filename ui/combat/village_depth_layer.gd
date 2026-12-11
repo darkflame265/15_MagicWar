@@ -2,6 +2,17 @@ extends Node2D
 # Native civilian presentation only. All items remain at the original z=0
 # depth order, behind the arena's live spell/feedback canvas and native z=1.
 var arena
+const OCCLUSION=preload("res://battlefield/scenery_occlusion.gd")
+var reuse_presentation_state:=true
+# A run may cross an empty depth group, never a visible actor or outline.
+# Static texture commands retain authored order and the original modulation.
+var reuse_static_runs:=true
+var _runs_active:=false
+var _runs_dirty:=true
+var _run_end:=PackedInt32Array()
+var _prop_shown:=PackedByteArray()
+var _prop_slice:=PackedInt32Array()
+var _slice_occupied:=PackedByteArray()
 var village: VillageA
 var background: Node2D
 var groups: Array[Node2D]=[]
@@ -45,6 +56,11 @@ func clear_stage() -> void:
 	opacity.clear()
 	force_outline.clear()
 	dynamic_prop_keys.clear()
+	_run_end.clear()
+	_prop_shown.clear()
+	_prop_slice.clear()
+	_slice_occupied.clear()
+	_runs_dirty=true
 
 func _node(parent: Node) -> Node2D:
 	var item:=Node2D.new()
@@ -67,6 +83,9 @@ func setup(owner: VillageA) -> void:
 		back=depth
 		var prop:=_node(self)
 		props.append(prop)
+		_run_end.append(i+1)
+		_prop_shown.append(0)
+		_prop_slice.append(groups.size()-1)
 		bounds.append(VillageA.prop_rect(item))
 		static_props.append(village.prop_is_static(item))
 		opacity.append(1.0)
@@ -76,12 +95,15 @@ func setup(owner: VillageA) -> void:
 		force_outline.append(false)
 		outline.draw.connect(_draw_outline.bind(i))
 	groups.append(_node(self))
+	_slice_occupied.resize(groups.size())
+	_slice_occupied.fill(0)
 	player_node=_node(groups[0])
 	player_node.draw.connect(_draw_player)
 	for person in village.civilians:
 		var node:=_node(groups[0])
 		node.hide()
 		actors[person]=node
+		entries[person]=[person,Vector2.ZERO]
 		node.draw.connect(_draw_actor.bind(person))
 	show()
 
@@ -96,6 +118,10 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 		if person.body.hp<=0.0:
 			actors[person].hide()
 	for i in slices.size():
+		var occupied:=int(not slices[i].is_empty() or i==player_slice)
+		if _slice_occupied[i]!=occupied:
+			_slice_occupied[i]=occupied
+			_runs_dirty=true
 		var group:=groups[i]
 		var order:=0
 		for entry in slices[i]:
@@ -107,8 +133,8 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 			if node.get_index()!=order:
 				group.move_child(node,order)
 			order+=1
-			node.position=point
-			node.show()
+			if not reuse_presentation_state or node.position!=point:node.position=point
+			if not reuse_presentation_state or not node.visible:node.show()
 			var u:=person.body
 			var clock:=village.area.battle.clock
 			var dynamic: bool=not village.area.combat_started or person.melee.pose(clock)>=0 or (person.state!=VillageA.State.WORK and clock-person.notice_at<0.55)
@@ -118,7 +144,7 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 			var key: Array=[person.job,person.appearance_variant,person.state,u.attack_direction,u.hit_radius,moving,
 				moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0,
 				CombatEffects.now()-u.hit_at<0.12]
-			entries[person]=[person,Vector2.ZERO]
+			if not reuse_presentation_state:entries[person]=[person,Vector2.ZERO]
 			# Active melee and notice draw in local coordinates as well;
 			# preparation has world-space sockets and is excluded by owner.
 			if dynamic or not keys.has(person) or keys[person]!=key:
@@ -135,26 +161,36 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 			player_node.queue_redraw()
 	arena._combat_profile.record("village_depth_actor_prepare",started)
 	started=arena._combat_profile.stamp()
+	var scenery_points: Variant=OCCLUSION.frame_points(occluders,arena._perf_shared_scenery_queries)
 	for i in props.size():
 		var item: Array=village.scenery[i]
 		var prop:=props[i]
 		var outline:=outlines[i]
-		if not view.intersects(bounds[i]):
+		var shown:=int(view.intersects(bounds[i]))
+		if _prop_shown[i]!=shown:
+			_prop_shown[i]=shown
+			_runs_dirty=true
+		if shown==0:
 			prop.hide()
 			outline.hide()
 			village.prop_alpha.erase(item[0])
 			continue
 		# Same conservative head/body broad phase as SceneryOcclusion.
 		var candidate_bounds:=bounds[i].grow(24.0)
-		var candidates:=PackedVector2Array()
-		for point in occluders:
-			if point.y<item[0].y and candidate_bounds.has_point(point):
-				candidates.append(point)
+		var candidates: Variant=scenery_points
+		if not (scenery_points is OCCLUSION.FramePoints):
+			var local:=PackedVector2Array()
+			for point in occluders:
+				if point.y<item[0].y and candidate_bounds.has_point(point):
+					local.append(point)
+			candidates=local
 		var value:=village.update_prop_alpha(item,candidates,delta,player)
-		opacity[i]=value
-		prop.show()
+		if opacity[i]!=value:
+			opacity[i]=value
+			if static_props[i]:_runs_dirty=true
+		if not static_props[i] and (not reuse_presentation_state or not prop.visible):prop.show()
 		if static_props[i]:
-			prop.self_modulate=Color(1,1,1,value)
+			pass # static owner and modulation are set by _sync_static_runs
 		elif not reuse_dynamic_props:
 			prop.queue_redraw()
 		else:
@@ -166,10 +202,50 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 		var force:=candidate_bounds.has_point(player) and village.prop_occludes(item,player)
 		force_outline[i]=force
 		var show_outline: bool=arena.show_battle_debug or force or (geometry[1] as Rect2).grow(91.0).has_point(player)
-		outline.visible=show_outline
+		if outline.visible!=show_outline:
+			_runs_dirty=true
+			outline.visible=show_outline
 		if show_outline:
 			outline.queue_redraw()
+	_sync_static_runs()
 	arena._combat_profile.record("village_depth_prop_prepare",started)
+
+func _sync_static_runs() -> void:
+	if not _runs_dirty and _runs_active==reuse_static_runs:
+		return
+	_runs_dirty=false
+	_runs_active=reuse_static_runs
+	var i:=0
+	while i<props.size():
+		if not static_props[i] or _prop_shown[i]==0:
+			i+=1
+			continue
+		var end:=i+1
+		if _runs_active:
+			while end<props.size() and static_props[end] and _prop_shown[end]!=0 and opacity[end]==opacity[i] and not outlines[end-1].visible:
+				if _prop_slice[end]!=_prop_slice[end-1] and _slice_occupied[_prop_slice[end]]!=0:
+					break
+				end+=1
+		var node:=props[i]
+		if _run_end[i]!=end:
+			_run_end[i]=end
+			node.queue_redraw()
+		var tint:=Color(1,1,1,opacity[i])
+		if node.self_modulate!=tint:node.self_modulate=tint
+		if not node.visible:node.show()
+		for j in range(i+1,end):
+			_run_end[j]=-1
+			props[j].hide()
+		i=end
+
+func prop_is_presented(i: int) -> bool:
+	if _prop_shown[i]==0:return false
+	if props[i].visible:return true
+	if not static_props[i] or _run_end[i]!=-1:return false
+	for j in range(i-1,-1,-1):
+		if _run_end[j]>i and props[j].visible:return true
+		if _run_end[j]!=-1:break
+	return false
 
 func _draw_background() -> void:
 	if village==null:
@@ -187,7 +263,11 @@ func _draw_prop(i: int) -> void:
 	if village==null:
 		return
 	var started: int=arena._combat_profile.stamp()
-	village.draw_prop(props[i],village.scenery[i],1.0 if static_props[i] else opacity[i])
+	if static_props[i]:
+		for j in range(i,_run_end[i]):
+			village.draw_prop(props[i],village.scenery[j],1.0)
+	else:
+		village.draw_prop(props[i],village.scenery[i],opacity[i])
 	var kind: String="static_prop" if static_props[i] else "dynamic_prop"
 	draw_counts[kind]+=1
 	arena._combat_profile.record("village_depth_prop_draw",started)

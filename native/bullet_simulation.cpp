@@ -213,6 +213,7 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_score", "rays", "times", "data", "victims", "health", "points", "deploy", "now", "velocity", "radius", "hp", "window", "lane", "outer"), &BulletSimulation::ward_score);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_contacts", "rays", "times", "points", "deploy", "expires", "now", "velocity", "radius"), &BulletSimulation::ward_contacts);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("polyline_contact", "from", "to", "points", "radius"), &BulletSimulation::polyline_contact);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidates", "points", "bounds", "depth"), &BulletSimulation::scenery_candidates);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("clear_footprint_sweep", "from", "to", "radius", "sweep", "keys", "bounds", "polygons", "closed"), &BulletSimulation::clear_footprint_sweep);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("screen_contact", "from", "to", "a", "b", "radius"), &BulletSimulation::screen_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("body_contact", "from", "to", "center", "radius"), &BulletSimulation::body_contact);
@@ -315,6 +316,15 @@ public:
 
 	// Preserve the GDScript broad phase, Godot endpoint containment and
 	// original segment contact kernel. Only cross the script boundary once.
+	static PackedVector2Array scenery_candidates(const PackedVector2Array &points, Rect2 bounds, double depth) {
+		PackedVector2Array result;
+		for (int64_t i = 0; i < points.size(); ++i) {
+			const Vector2 point = points[i];
+			if (point.y < depth && bounds.has_point(point)) result.append(point);
+		}
+		return result;
+	}
+
 	static bool clear_footprint_sweep(Vector2 from, Vector2 to, float radius, Rect2 sweep,
 			const PackedInt32Array &keys, const Array &bounds, const Array &polygons, const Array &closed) {
 		for (int k = 0; k < keys.size(); ++k) {

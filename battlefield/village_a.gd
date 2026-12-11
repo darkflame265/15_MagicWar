@@ -199,7 +199,7 @@ func _shared_prop_image(index: int) -> Image:
 		shared_prop_pixels[index] = VILLAGE_SHARED_PROPS[index][0].get_image()
 	return shared_prop_pixels[index]
 
-func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
+func desired_prop_alpha(item: Array, actors: Variant) -> float:
 	if not item[3] and VILLAGE_SHARED_PROPS.has(item[1]):
 		var pixels := _shared_prop_image(item[1])
 		return OCCLUSION.target_alpha(actors,item[0].y,prop_rect(item),pixels,Rect2i(Vector2i.ZERO,pixels.get_size()))
@@ -217,7 +217,7 @@ func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
 func prop_contact_alpha(_item: Array, _player: Vector2) -> float:
 	return 1.0
 
-func update_prop_alpha(item: Array, actors: PackedVector2Array, delta: float, player := Vector2.INF) -> float:
+func update_prop_alpha(item: Array, actors: Variant, delta: float, player := Vector2.INF) -> float:
 	var key: Vector2 = item[0]
 	var target := minf(desired_prop_alpha(item, actors), prop_contact_alpha(item, player))
 	var alpha := OCCLUSION.fade(float(prop_alpha.get(key, OCCLUSION.NORMAL_ALPHA)), target, delta)
@@ -522,6 +522,17 @@ func scenery_footprint(item: Array) -> PackedVector2Array:
 # Scenery is authored at map setup. Key by the full item (including any
 # custom firewood polygon), not only its position, to retain distinct layers.
 var _render_footprints: Dictionary = {}
+var _render_depths: Array[float]=[]
+var _render_depth_count:=-1
+func render_depths() -> Array[float]:
+	if _render_depth_count!=scenery.size():
+		_render_depth_count=scenery.size()
+		_render_depths.clear()
+		for item in scenery:
+			var depth: float=item[0].y
+			if _render_depths.is_empty() or depth>_render_depths.back():_render_depths.append(depth)
+	return _render_depths
+
 func render_footprint(item: Array) -> Array:
 	if not _render_footprints.has(item):
 		var polygon := scenery_footprint(item)
@@ -698,8 +709,16 @@ func _living_allies() -> Array[BattalionBattle.Soldier]:
 				allies.append(unit)
 	return allies
 
+var _civilian_profile
+func _civilian_stamp() -> int:
+	return _civilian_profile.stamp() if _civilian_profile!=null else 0
+func _civilian_record(label: String, started: int) -> void:
+	if started!=0:_civilian_profile.record(label,started)
+
 func advance(player: Vector2, delta: float) -> float:
 	var battle := area.battle
+	_civilian_profile=battle.cover.route_profile
+	var phase_started:=_civilian_stamp()
 	var allies := _living_allies()
 	if area.combat_started and not _combat_work_stopped:
 		end_preparation()
@@ -707,8 +726,12 @@ func advance(player: Vector2, delta: float) -> float:
 		if not battle.native_civilian_hit.is_valid():
 			_follow_party(allies, player, delta)
 		if raised:
+			_civilian_profile=null
 			return 0.0
+	_civilian_record("civilian_setup",phase_started)
+	phase_started=_civilian_stamp()
 	_update_alerts(player, allies)
+	_civilian_record("civilian_alerts",phase_started)
 	var damage := 0.0
 	var escape_budget_usec := 1400
 	for person in civilians:
@@ -722,9 +745,13 @@ func advance(player: Vector2, delta: float) -> float:
 			person.melee.cancel()
 			continue
 		if person.state == State.WORK:
+			phase_started=_civilian_stamp()
 			_advance_idle(person,delta)
+			_civilian_record("civilian_idle",phase_started)
 			continue
+		phase_started=_civilian_stamp()
 		var threat := _nearest_threat(unit.position, player, allies)
+		_civilian_record("civilian_nearest_threat",phase_started)
 		if person.state == State.STARTLED:
 			unit.velocity = Vector2.ZERO
 			unit.attack_direction = unit.position.direction_to(threat)
@@ -742,6 +769,7 @@ func advance(player: Vector2, delta: float) -> float:
 					person.retreat_until = battle.clock + 3.0
 					person.state = State.RETREAT
 				escape_budget_usec -= Time.get_ticks_usec() - started
+				_civilian_record("civilian_escape_plan",started if _civilian_profile!=null else 0)
 				if person.state == State.STARTLED:
 					continue
 			else:
@@ -766,8 +794,13 @@ func advance(player: Vector2, delta: float) -> float:
 			if unit.position.distance_to(person.goal) > 16.0:
 				_move_person(person, person.goal, 65.0, delta)
 			continue
+		phase_started=_civilian_stamp()
 		damage += _resist(person, player, allies, delta)
+		_civilian_record("civilian_resist",phase_started)
+	phase_started=_civilian_stamp()
 	_separate_civilians(delta)
+	_civilian_record("civilian_separate",phase_started)
+	_civilian_profile=null
 	return damage
 
 func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delta: float) -> void:
@@ -1005,6 +1038,7 @@ func _resist(person: Civilian, player: Vector2, allies: Array[BattalionBattle.So
 func _move_person(person: Civilian, goal: Vector2, speed: float, delta: float) -> void:
 	var unit := person.body
 	var battle := area.battle
+	var started:=_civilian_stamp()
 	var separation := Vector2.ZERO
 	for other in civilians:
 		if other == person or other.body.hp <= 0.0:
@@ -1016,9 +1050,14 @@ func _move_person(person: Civilian, goal: Vector2, speed: float, delta: float) -
 		var gap := offset.length()
 		if gap < SPACING and gap > 0.01:
 			separation += offset / gap * (SPACING - gap) * 3.0
+	_civilian_record("civilian_move_neighbors",started)
+	started=_civilian_stamp()
 	var walkable := battle.field.grow(-maxf(24.0, unit.movement_clearance))
 	var waypoint := battle.cover.routed_step(unit.travel, unit.position, goal, battle.clock, unit.movement_clearance, walkable, true)
+	_civilian_record("civilian_move_route",started)
+	started=_civilian_stamp()
 	battle._steer_toward(unit, waypoint, speed, delta, separation.limit_length(85.0))
+	_civilian_record("civilian_move_steer",started)
 	if unit.position.distance_squared_to(unit.previous) > 0.03:
 		unit.attack_direction = unit.previous.direction_to(unit.position)
 

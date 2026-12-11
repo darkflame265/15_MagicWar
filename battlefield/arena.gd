@@ -438,7 +438,6 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	# registered emitters and bookkeeping before creating the fixed role mix.
 	roster.squads.clear()
 	roster.knights.clear()
-	roster.sentries.clear()
 	roster.rear_safety = RearSafety.new()
 	roster.counts = Vector2i.ZERO
 	roster.allied_deployed = 0
@@ -4000,6 +3999,7 @@ func _stress_volley() -> void:
 
 var _village_depth = preload("res://ui/combat/village_depth_layer.gd").new()
 var _perf_force_inline_village := false
+var _perf_shared_scenery_queries := true
 func _sync_village_depth(delta: float) -> void:
 	var eligible: bool=not get_tree().paused and not _perf_force_inline_village and _village_active and village!=null and _engine6_civilian_map() and is_instance_valid(_engine6) and village.area.combat_started and not is_instance_valid(_engine2_layer)
 	if not eligible:
@@ -4808,10 +4808,11 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	var view := _view_bounds().grow(30.0)
 	var lord_gate := village as LordGate
 	var depths: Array[float] = []
-	for item in village.scenery:
-		var depth: float = item[0].y
-		if depths.is_empty() or depth > depths.back():
-			depths.append(depth)
+	if _perf_shared_scenery_queries:depths=village.render_depths()
+	if not _perf_shared_scenery_queries:
+		for item in village.scenery:
+			var depth: float = item[0].y
+			if depths.is_empty() or depth > depths.back():depths.append(depth)
 	var frame: TroopDrawFrame
 	var occluders := PackedVector2Array()
 	if native_army_visuals:
@@ -4825,6 +4826,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	else:
 		frame = _collect_troop_draw_slices(fraction, depths, player)
 		occluders = frame.occluders
+	var scenery_points: Variant=OCCLUSION.frame_points(occluders,_perf_shared_scenery_queries)
 	var people_started := _combat_profile.stamp()
 	var people_slices: Array[Array] = village.people_draw_slices(fraction,depths)
 	_combat_profile.record("village_people_partition",people_started)
@@ -4837,7 +4839,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 			slice_index += 1
 		var bounds := lord_gate.scenery_bounds(item) if lord_gate != null else VillageA.prop_rect(item)
 		if view.intersects(bounds):
-			var opacity := village.update_prop_alpha(item, occluders, get_process_delta_time(), player)
+			var opacity := village.update_prop_alpha(item, scenery_points, get_process_delta_time(), player)
 			village.draw_prop(self, item, opacity)
 			var geometry: Array = village.render_footprint(item)
 			var force := village.prop_occludes(item, player)
@@ -4870,12 +4872,13 @@ func _draw_forest_actors(fraction: float, player: Vector2) -> void:
 	var depths: Array[float] = [FOREST.ROOT_DEPTHS[1], FOREST.TREE_DEPTH, FOREST.CART_DEPTH, FOREST.GRAVE_DEPTH, FOREST.ROOT_DEPTHS[2], FOREST.ROOT_DEPTHS[0]]
 	var indices := [4, 1, 0, 2, 5, 3]
 	var frame := _collect_troop_draw_slices(fraction, depths, player)
+	var scenery_points: Variant=OCCLUSION.frame_points(frame.occluders,_perf_shared_scenery_queries)
 	var back := -INF
 	for i in props.size():
 		var depth := depths[i]
 		_draw_forest_slice(frame.slices[i], fraction, player, back, depth, i)
 		var footprint := battle.cover.solid_footprints[indices[i]]
-		_draw_forest_prop(props[i], frame.occluders, depth, player, footprint)
+		_draw_forest_prop(props[i], scenery_points, depth, player, footprint)
 		battle.cover.draw_footprint(self, footprint, player, show_battle_debug, float(_forest_prop_alpha.get(props[i], 1.0)) < 0.95)
 		back = depth
 	_draw_forest_slice(frame.slices[props.size()], fraction, player, back, INF, props.size())
@@ -4897,7 +4900,7 @@ func _forest_prop_image(sprite: Sprite2D) -> Image:
 		_forest_prop_pixels[sprite.texture] = pixels
 	return _forest_prop_pixels[sprite.texture]
 
-func _forest_prop_target_alpha(sprite: Sprite2D, actors: PackedVector2Array, depth: float) -> float:
+func _forest_prop_target_alpha(sprite: Sprite2D, actors: Variant, depth: float) -> float:
 	var pixels := _forest_prop_image(sprite)
 	var transform := sprite.transform
 	if sprite.flip_h:
@@ -4905,7 +4908,7 @@ func _forest_prop_target_alpha(sprite: Sprite2D, actors: PackedVector2Array, dep
 	return OCCLUSION.target_alpha(actors, depth, sprite.get_rect(), pixels,
 		Rect2i(Vector2i.ZERO, pixels.get_size()), transform.affine_inverse())
 
-func _draw_forest_prop(sprite: Sprite2D, actors: PackedVector2Array, depth: float, player := Vector2.INF, footprint := PackedVector2Array()) -> void:
+func _draw_forest_prop(sprite: Sprite2D, actors: Variant, depth: float, player := Vector2.INF, footprint := PackedVector2Array()) -> void:
 	if not _view_bounds().grow(30.0).intersects(sprite.transform * sprite.get_rect()):
 		_forest_prop_alpha.erase(sprite)
 		return
@@ -5084,7 +5087,7 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 		var plain := use_batched_troop_bodies and batch_rings and _troop_bodies.eligible(soldier,battle.clock,now) \
 			and not protected \
 			and soldier.victory_healed_at <= battle.clock-ResurrectionFx.RECOVERY_DURATION \
-			and squad.role in [BattalionBattle.Role.SKELETON,BattalionBattle.Role.GIANT_SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC,BattalionBattle.Role.KNIGHT,BattalionBattle.Role.SENTRY]
+			and squad.role in [BattalionBattle.Role.SKELETON,BattalionBattle.Role.GIANT_SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC,BattalionBattle.Role.KNIGHT]
 		if use_ordered_troop_triangles:
 			plain = plain and squad.role in [BattalionBattle.Role.SKELETON,BattalionBattle.Role.GIANT_SKELETON,BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED]
 		if not plain and use_batched_troop_bodies:

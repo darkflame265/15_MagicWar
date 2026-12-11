@@ -33,7 +33,7 @@ struct Vec {
  Vec normalized()const{float l=length();return l>0?*this*(1/l):Vec{};}
  Vec limit(float m)const{float l=length();return l>m?*this*(m/l):*this;}
 };
-enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, Sentry=5, Skeleton=6, Giant=7, Traveler=8, BossProxy=9 };
+enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, RetiredSlot5=5, Skeleton=6, Giant=7, Traveler=8, BossProxy=9 };
 enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8, BeamSample=9, RelayLaunch=10, RelayArrival=11, RaiseComplete=12, LightningContact=13, LightningImpact=14, ShieldContact=15, RelayTrail=16, PlayerSupportContact=17, DuelBossHit=18, DuelShot=19, IronWill=20 };
 enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13, ArcaneBeamCast=14, ClearArcaneBeams=15, PlayerView=16, PlayerSupport=17, TroopSupport=18, ExternalPose=19, ExternalHit=20, DuelState=21, DuelEscape=22 };
 struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f; };
@@ -190,7 +190,7 @@ class Core {
  std::vector<uint8_t> duel_escaping;
  float player_dash_time=0.f,player_support_shield=0.f;
  struct PlayerHit {float amount=0;int64_t source=0;Vec point{},axis{};};
- PlayerHit player_bullet_hit{},player_charge_hit{},player_sentry_hit{};
+ PlayerHit player_bullet_hit{},player_charge_hit{};
  std::vector<TroopSupportState> troop_support;
  struct UnitDamageBatch {float total=0,owned=0,sigil=0;int64_t source=0;Vec direction{};bool guarded=false,lightning=false;};
  std::vector<UnitDamageBatch> damage_batches;
@@ -220,19 +220,11 @@ class Core {
    if(a.dash_left>0.f)a.dash_ready=std::max(a.dash_ready,clock+.8f);
    a.mode=0;a.dash_left=0;a.hits.clear();a.player_hit=false;u.swing[i]=-INF;
   }
-  if(u.role[i]==Sentry&&u.team[i]==1){
-   const auto state=sentry_actions[i].state;
-   if(state==Pursue||state==Aim||state==Dash)sentry_return(i);
-  }
+
  }
  float projectile_margin=90.f;
  uint64_t projectile_candidates=0;
  Store u;
- enum SentryState { Hold, Pursue, Aim, Dash, Return };
- struct SentryAction { SentryState state=Hold;int guard_squad=-1;Vec offset{},post{},end{};float until=0,ready=0,fire=0;bool hit=false; };
- std::vector<SentryAction> sentry_actions;
- std::vector<int> sentries;
- int chosen_sentry=-1;
  struct KnightAction {int mode=0;float thrust_ready=0,until=0,dash_ready=0,dash_left=0,iron_until=-INF;Vec axis{},origin{};std::vector<int> hits;bool player_hit=false,iron_used=false;};
  std::vector<KnightAction> knights;
  struct RangedAction {float review=0,safe_after=0;Vec retreat{},hazard{};bool escaping=false,pursuit=false,imminent=false;};
@@ -252,7 +244,7 @@ class Core {
  std::vector<MeleeAction> melee_actions;
  std::unordered_map<uint64_t,int> melee_posts;
  uint64_t melee_plans=0,melee_reuses=0,melee_intercepts=0,melee_lunges=0;
- bool melee_role(int i)const{return u.role[i]==Skeleton||u.role[i]==Giant||u.role[i]==Sentry;}
+ bool melee_role(int i)const{return u.role[i]==Skeleton||u.role[i]==Giant;}
  bool melee_valid(int i,int k)const{return k==-2?u.team[i]==1&&player_hp>0:alive(k)&&u.team[i]!=u.team[k];}
  Vec melee_point(int k)const{return k==-2?player_position:u.position[k];}
  Vec melee_motion(int k)const{return k==-2?player_motion:u.velocity[k];}
@@ -360,37 +352,6 @@ class Core {
    for(int k=crowd_heads[y*crowd_columns+x];k>=0;k=crowd_next[k])if(f(k))return true;
   return false;
  }
- void update_sentry_posts(){
-  if(sentries.empty())return;
-  // Aggregate each protected squad once per director update.
-  std::unordered_map<int,std::pair<Vec,int>> centers;
-  for(int i:sentries)if(sentry_actions[i].guard_squad>=0)centers.try_emplace(sentry_actions[i].guard_squad);
-  if(centers.empty())return;
-  for(int i:teams[1])if(alive(i)){
-   auto it=centers.find(u.squad[i]);
-   if(it!=centers.end()){it->second.first=it->second.first+u.position[i];++it->second.second;}
-  }
-  for(int i:sentries){
-   auto& a=sentry_actions[i];auto it=centers.find(a.guard_squad);
-   if(it!=centers.end()&&it->second.second>0)a.post=it->second.first/float(it->second.second)+a.offset;
-  }
- }
- void select_sentry(){
-  chosen_sentry=-1;float nearest=255.f*255.f;
-  for(int i:sentries)if(alive(i)&&clock>=u.stun[i]){
-   const auto& a=sentry_actions[i];
-   if(a.state==Pursue||a.state==Aim||a.state==Dash){chosen_sentry=i;return;}
-   const float distance=(player_position-a.post).length_squared();
-   if(player_hp>0&&player_position.x>=a.post.x-90.f&&a.state==Hold&&clock>=a.ready&&distance<=nearest){
-    if(chosen_sentry<0||distance<nearest){chosen_sentry=i;nearest=distance;}
-   }
-  }
- }
- void sentry_return(int i){
-  auto& a=sentry_actions[i];a.state=Return;a.ready=clock+1.25f;
-  u.swing[i]=-INF;u.velocity[i]={};
- }
- void execute_sentry(int i);
  // Director: one multi-source distance/target field per team and purpose.
  // The fields are shared by every role; commands are replaced in one pass.
  static constexpr float director_cell=96.f;
@@ -421,7 +382,7 @@ class Core {
   if(tactical_motion)firing_posts[i]={};
   u.swing[i]=u.strike[i]=u.fire[i]=u.flash[i]=u.heal[i]=u.ward[i]=-INF;
   u.target[i]=u.patient[i]=-1;u.ready[i]=clock;u.plan[i]=clock;u.velocity[i]={};
-  if(campaign&&u.role[i]==Sentry){auto& a=sentry_actions[i];a.state=Return;a.ready=clock+1.25f;a.hit=false;}
+
   if(campaign&&(u.role[i]==Archer||u.role[i]==Mage)){
    bool pursuit=ranged_actions[i].pursuit;ranged_actions[i]={};ranged_actions[i].pursuit=pursuit;ranged_actions[i].review=clock+float(uint64_t(u.id[i])%6)*DT;
   }
@@ -500,22 +461,19 @@ class Core {
   }
   damaged_units.clear();
  }
- void hurt_player(float amount,int64_t source,Vec point,Vec axis={},bool charge=false,bool additive=false){
+ void hurt_player(float amount,int64_t source,Vec point,Vec axis={},bool charge=false){
   if(player_hp<=0.f||amount<=0.f||!std::isfinite(amount))return;
   if(campaign){
-   auto& hit=additive?player_sentry_hit:charge?player_charge_hit:player_bullet_hit;
-   if(additive)hit={hit.amount+amount,source,point,axis};
-   else if(amount>hit.amount)hit={amount,source,point,axis};
+   auto& hit=charge?player_charge_hit:player_bullet_hit;
+   if(amount>hit.amount)hit={amount,source,point,axis};
    return;
   }
   player_hp-=std::min(player_hp,std::round(amount));
  }
  void resolve_player_damage(){
   if(!campaign||player_hp<=0.f||player_protected||player_dash_time>0.f||clock<player_immune_until)return;
-  // Legacy advances sentries before ordinary melee: their sum then competes
-  // with the largest melee contact and largest projectile, independent of roster order.
-  const auto& charge=player_charge_hit.amount>player_sentry_hit.amount?player_charge_hit:player_sentry_hit;
-  const auto& hit=charge.amount>player_bullet_hit.amount?charge:player_bullet_hit;
+  // Largest melee contact and projectile compete, independent of roster order.
+  const auto& hit=player_charge_hit.amount>player_bullet_hit.amount?player_charge_hit:player_bullet_hit;
   if(hit.amount<=0.f)return;
   float remaining=hit.amount;
   if(player_support_shield>0.f){
@@ -645,7 +603,7 @@ class Core {
   if(melee_approach){
    const int k=melee_actions[i].target;
    if(melee_valid(i,k)){
-    float hand=u.role[i]==Giant?22.f:u.role[i]==Sentry?45.f:8.f;
+    float hand=u.role[i]==Giant?22.f:8.f;
     float reach=u.radius[i]+melee_radius(k)+hand;
     float gap=(melee_point(k)-u.position[i]).length_squared();
     float weight=gap>(reach+110)*(reach+110)?1.f:gap>(reach+60)*(reach+60)?.7f:.3f;
@@ -1000,7 +958,6 @@ class Core {
    if(o.route&&!terrain.empty()&&terrain_contact(u.position[i],goal-u.position[i],u.radius[i],nullptr,false)<=1.f)goal=o.waypoint;
    move(i,goal,speed);
   };
-  if(campaign&&u.role[i]==Sentry&&u.team[i]==1){execute_sentry(i);return;}
   if(campaign&&u.role[i]==Knight){check_iron(i);execute_knight(i,j);return;}
   if(campaign&&u.role[i]==Shield){execute_guard(i);return;}
   if(campaign&&u.role[i]==Cleric){execute_support(i);return;}
@@ -1609,13 +1566,13 @@ public:
   terrain.clear();terrain_x_ranges.clear();terrain_y_ranges.clear();terrain_columns=terrain_rows=0;terrain_words=0;landing_footprints.clear();
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
   player_raise_queue.clear();player_raise_next=0;player_raise_reserved.clear();player_raise_success=0;shell_echoes.clear();arcane_rays.clear();arcane_cast_hits.clear();arcane_ray_serial=0;relay_requests.clear();relay_random=0x8ae27f431c5d9bULL;
-  player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_view_valid=false;player_view_min=player_view_max={};player_immune_until=-INF;player_protected=false;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};player_sentry_hit={};
+  player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_view_valid=false;player_view_min=player_view_max={};player_immune_until=-INF;player_protected=false;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};
   campaign=campaign_mode;projectile_margin=90.f;projectile_candidates=0;shield_radius=shield_mana=0;traces.clear();
   detours.clear();detour_requests=detour_found=detour_us=0;
   if(units.empty()||!std::isfinite(lo.x)||!std::isfinite(lo.y)||!std::isfinite(hi.x)||!std::isfinite(hi.y)||hi.x-lo.x<=48||hi.y-lo.y<=48)return false;
   Store next;
   for(const auto&v:units){
-   if(v.id<=0||next.index.count(v.id)||v.team<0||v.team>1||!(v.role==0||v.role==1||v.role==2||v.role==3||v.role==6||(campaign&&(v.role==4||v.role==5||v.role==7||v.role==Traveler||v.role==BossProxy)))||!std::isfinite(v.hp)||v.hp<=0||!std::isfinite(v.radius)||v.radius<=0||!std::isfinite(v.position.x)||!std::isfinite(v.position.y))return false;
+   if(v.id<=0||next.index.count(v.id)||v.team<0||v.team>1||!(v.role==0||v.role==1||v.role==2||v.role==3||v.role==6||(campaign&&(v.role==4||v.role==7||v.role==Traveler||v.role==BossProxy)))||!std::isfinite(v.hp)||v.hp<=0||!std::isfinite(v.radius)||v.radius<=0||!std::isfinite(v.position.x)||!std::isfinite(v.position.y))return false;
    if(!std::isfinite(v.current_hp)||v.current_hp>v.hp||!std::isfinite(v.attack_scale)||v.attack_scale<=0.f||v.rank<0||!std::isfinite(v.attack_rate)||v.attack_rate<=0.f)return false;
    projectile_margin=std::max(projectile_margin,v.radius+ProjectileContact::bullet_radius+4.f);
    next.add(v);
@@ -1624,9 +1581,8 @@ public:
   duel_escape.assign(external_duel?u.size():0,{});duel_escaping.assign(external_duel?u.size():0,0);
   troop_support.assign(campaign?u.size():0,{});damage_batches.assign(campaign?u.size():0,{});damaged_units.clear();damaged_units.reserve(campaign?u.size():0);if(campaign)player_raise_reserved.assign(u.size(),0);arcane_ready.assign(u.size(),-INF);arcane_slow_until.assign(u.size(),-INF);low=lo;high=hi;replenish=refill;tick_=0;clock=0;checks=0;bullets.clear();events.clear();event_counts={};teams={};
   for(int i=0;i<int(u.size());++i)teams[u.team[i]].push_back(i);
-  sentries.clear();sentry_actions.clear();chosen_sentry=-1;
   if(campaign){
-   sentry_actions.resize(u.size());knights.assign(u.size(),{});support_actions.assign(u.size(),{});player_motion={};
+   knights.assign(u.size(),{});support_actions.assign(u.size(),{});player_motion={};
    ranged_actions.assign(u.size(),{});
    pursuit_enabled=false;pursuit_last_total=-1;volley_cycles=volley_shots=pursuit_shots=rear_retreats=0;
    for(int i=0;i<int(u.size());++i)if(u.role[i]==Archer||u.role[i]==Mage){
@@ -1634,7 +1590,6 @@ public:
    }
    melee_actions.assign(u.size(),{});melee_posts.clear();melee_posts.reserve(u.size());melee_plans=melee_reuses=melee_intercepts=melee_lunges=0;
 shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
-   for(int i:teams[1])if(u.role[i]==Sentry){auto& a=sentry_actions[i];a.post=u.home[i];a.guard_squad=units[i].guard_squad;a.offset=units[i].guard_offset;sentries.push_back(i);}
   }
   centralized=director||campaign;director_updates=director_cells=director_commands=director_us=0;
   if(campaign)set_terrain({},true,true,true);
@@ -1643,17 +1598,16 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
  }
  void step(const std::vector<Command>&commands={}){
   ++tick_;clock=float(tick_)/60.f;events.clear();
-  if(external_duel)std::fill(duel_escaping.begin(),duel_escaping.end(),0);player_previous=player_position;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};player_sentry_hit={};
+  if(external_duel)std::fill(duel_escaping.begin(),duel_escaping.end(),0);player_previous=player_position;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};
   for(const auto&c:commands){
    if(c.kind==PlayerView&&campaign){player_view_min=c.view_min;player_view_max=c.view_max;player_view_valid=true;continue;}
    if(c.kind==PursuitEnabled&&campaign){pursuit_enabled=c.amount>0;pursuit_last_total=-1;continue;}
    if(c.kind==PlayerInit&&campaign){player_position=player_previous=c.origin;player_hp=c.amount;player_radius=c.direction.x;player_protected=c.direction.y>0;continue;}
    if(c.kind==PlayerBlink&&campaign){
     player_position=player_previous=c.origin;
-    for(int i:sentries)if(sentry_actions[i].state==Pursue||sentry_actions[i].state==Aim)sentry_return(i);
     // Current individual mobile fire recomputes its ray every tick.
-    // Blink cancels sentry pursuit/aim, not unrelated committed melee,
-    // knight thrust or individual ranged windups. Do not resurrect group aim.
+    // Blink preserves unrelated committed melee, knight thrust and
+    // individual ranged windups. Do not resurrect group aim.
     continue;
    }
    if(c.kind==PlayerRaise&&campaign){
@@ -1795,8 +1749,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    if((tick_-1)%6==0)sync_pursuit();
   }
   if(centralized){
-   if(tick_==1||(tick_-1)%6==0){plan_director();if(campaign){update_sentry_posts();plan_guards();}}
-   if(campaign&&!sentries.empty())select_sentry();
+   if(tick_==1||(tick_-1)%6==0){plan_director();if(campaign){plan_guards();}}
    for(int i=0;i<int(u.size());++i)execute_order(i);
   }else for(int i=0;i<int(u.size());++i)step_unit(i);
   if(campaign)rebuild_crowd();
@@ -1858,11 +1811,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
      }else if(a.dash_left>0||u.velocity[i].length_squared()>700.f*700.f){
       p.special_action=5;p.special_axis=u.velocity[i].normalized();
      }
-    }else if(u.role[i]==Sentry){
-     const auto& a=sentry_actions[i];auto& p=s.units.back();
-     p.special_action=a.state==Aim?6:a.state==Dash?7:0;
-     p.special_end=a.end;p.special_origin=u.position[i];p.special_axis=u.facing[i];
-     if(a.state==Aim)p.special_progress=std::clamp(1.f-(a.fire-clock)/.32f,0.f,1.f);
+
     }
     const auto& status=troop_support[i];
     mf(status.shield);mf(status.shield_until);mf(status.power_until);
@@ -1895,7 +1844,6 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
   if(campaign){for(size_t i=0;i<arcane_ready.size();++i){mf(arcane_ready[i]);mf(arcane_slow_until[i]);}
    for(const auto& ray:arcane_rays){mix(ray.serial);mix(ray.group);mv(ray.origin);mv(ray.axis);mf(ray.range);mf(ray.next);mix(ray.pulse);mix(ray.relay_source);mix(ray.chained);mf(ray.relay_power);}
    mix(relay_random);mix(player_raise_success);mix(player_raise_next);for(int i:player_raise_queue){mix(i);mix(player_raise_reserved[i]);}mix(pursuit_enabled);mix(pursuit_last_total);mix(volley_cycles);mix(volley_shots);mix(pursuit_shots);mix(rear_retreats);mix(melee_plans);mix(melee_reuses);mix(melee_intercepts);mix(melee_lunges);}
-  for(int i:sentries){const auto& a=sentry_actions[i];mix(a.state);mix(a.guard_squad);mv(a.offset);mv(a.post);mv(a.end);mf(a.until);mf(a.ready);mf(a.fire);mix(a.hit);}
   for(const auto&b:bullets){mix(b.source);mix(b.team);mix(b.role);mv(b.previous);mv(b.position);mv(b.velocity);mf(b.damage);mf(b.life);if(campaign){mix(b.serial);mix(b.shell_rank);mix(b.target);mix(b.retarget);mix(b.sigil);mf(b.relay_power);mix(b.relay_source);mv(b.relay_origin);mv(b.view_min);mv(b.view_max);}}
   for(const auto& echo:shell_echoes){mv(echo.point);mf(echo.due);mix(echo.direct);}
   for(const auto&e:events){mix(e.tick);mix(e.kind);mix(e.source);mix(e.target);mf(e.value);mv(e.point);if(campaign&&e.kind==Damage)mf(e.length);}
@@ -2049,12 +1997,12 @@ inline void Core::plan_melee(int i,int k,float hand,float reach,Vec axis,float f
  a.goal={std::clamp(direct.x,low.x+24,high.x-24),std::clamp(direct.y,low.y+24,high.y-24)};
 }
 inline void Core::execute_melee(int i,int j){
- auto& a=melee_actions[i];const bool giant=u.role[i]==Giant,sentry=u.role[i]==Sentry;
+ auto& a=melee_actions[i];const bool giant=u.role[i]==Giant;
  if(a.reserved&&!melee_valid(i,a.target))release_melee_post(i);
- const float hand=giant?22.f:sentry?45.f:8.f,speed=giant?132.f:sentry?220.f:150.f;
- const float windup=giant?.43f:sentry?.40f:.23f,recovery=giant?.32f:sentry?.20f:.18f;
- const float interval=giant?1.85f:sentry?1.6f:1.25f,dot=giant?.56f:sentry?0.f:.72f,lunge=giant?.19f:.16f;
- const float power=attack_power(i,giant?4.f:sentry?7.f:2.f);
+ const float hand=giant?22.f:8.f,speed=giant?132.f:150.f;
+ const float windup=giant?.43f:.23f,recovery=giant?.32f:.18f;
+ const float interval=giant?1.85f:1.25f,dot=giant?.56f:.72f,lunge=giant?.19f:.16f;
+ const float power=attack_power(i,giant?4.f:2.f);
  auto strike=[&](int k){
   if(!melee_valid(i,k))return;
   Vec point=melee_point(k),d=point-u.position[i];float r=u.radius[i]+melee_radius(k)+hand;
@@ -2074,7 +2022,7 @@ inline void Core::execute_melee(int i,int j){
    }
    a.lunging=false;u.velocity[i]={};return;
   }
-  if(giant||sentry){
+  if(giant){
    nearby(u.position[i],u.position[i],u.radius[i]+hand+projectile_margin,[&](int k){strike(k);});
    if(u.team[i]==1&&player_hp>0)strike(-2);
   }else strike(k);
@@ -2487,40 +2435,5 @@ inline void Core::execute_knight(int i,int j){
  }
  if(a.dash_left>0){a.dash_left=0;a.dash_ready=clock+.8f;}
  move(i,goal,220.f);
-}
-inline void Core::execute_sentry(int i){
- auto& a=sentry_actions[i];
- if(a.state==Hold&&chosen_sentry==i){a.state=Pursue;a.until=clock+2.f;}
- if((a.state==Pursue||a.state==Aim)&&(player_hp<=0||clock>=a.until||(player_position-a.post).length_squared()>310.f*310.f||(u.position[i]-a.post).length_squared()>310.f*310.f))sentry_return(i);
- if(a.state==Pursue&&(player_position-u.position[i]).length_squared()<=168.f*168.f&&!line_blocked(u.position[i],player_position,0.f)){
-  Vec prediction;
-  bool predicted=intercept(u.position[i],player_position,player_motion,520.f,.32f,150.f/520.f,prediction);
-  Vec axis=predicted?(prediction-u.position[i]).normalized():Vec{};
-  if(axis.length_squared()>0&&!line_blocked(u.position[i],prediction,0.f)){
-   a.end=a.post+(u.position[i]+axis*150.f-a.post).limit(310.f);
-   a.end={std::clamp(a.end.x,low.x+24,high.x-24),std::clamp(a.end.y,low.y+24,high.y-24)};
-   a.state=Aim;a.fire=clock+.32f;u.swing[i]=a.fire;u.facing[i]=axis;u.velocity[i]={};
-  }
- }
- if(a.state==Aim){
-  if(clock<a.fire)return;
-  a.state=Dash;a.hit=false;u.swing[i]=-INF;
- }
- if(a.state==Dash){
-  Vec start=u.position[i],step=(a.end-start).limit(520.f*DT);
-  if(terrain_contact(start,step,u.radius[i])<=1.f){sentry_return(i);return;}
-  u.position[i]=start+step;u.velocity[i]=step/DT;
-  float len=step.length_squared();
-  Vec closest=start+step*(len>0?std::clamp((player_position-start).dot(step)/len,0.f,1.f):0.f);
-  if(!a.hit&&player_hp>0&&(closest-player_position).length_squared()<=28.f*28.f&&!line_blocked(closest,player_position,0.f)){
-   a.hit=true;hurt_player(4.f*u.attack_scale[i],u.id[i],player_position,u.facing[i],true,true);
-  }
-  if((a.end-u.position[i]).length_squared()<.01f)sentry_return(i);
-  return;
- }
- Vec goal=a.state==Pursue?a.post+(player_position+player_motion*.25f-a.post).limit(298.f):a.post;
- move(i,goal,a.state==Pursue?300.f:218.f);
- if(u.velocity[i].length_squared()>28.f*28.f)u.facing[i]=u.velocity[i].normalized();
- if(a.state==Return&&(u.position[i]-a.post).length_squared()<18.f*18.f)a.state=Hold;
 }
 }

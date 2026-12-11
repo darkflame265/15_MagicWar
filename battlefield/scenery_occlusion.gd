@@ -25,15 +25,55 @@ static func occludes(point: Vector2, depth: float, bounds: Rect2, image: Image, 
 			return true
 	return false
 
-static func target_alpha(actors: PackedVector2Array, depth: float, bounds: Rect2, image: Image, source: Rect2i,
+static func target_alpha(actors: Variant, depth: float, bounds: Rect2, image: Image, source: Rect2i,
 		world_to_local := Transform2D.IDENTITY, samples: Array = SAMPLE_OFFSETS,
 		layer := PackedVector2Array()) -> float:
 	# World-space broad phase includes the head/body sample offsets.
 	var candidates := (world_to_local.affine_inverse() * bounds).grow(24.0)
-	for point in actors:
+	var points: PackedVector2Array = actors.query(candidates,depth) if actors is FramePoints else actors
+	for point in points:
 		if candidates.has_point(point) and occludes(point, depth, bounds, image, source, world_to_local, samples, layer):
 			return OCCLUDED_ALPHA
 	return NORMAL_ALPHA
 
 static func fade(current: float, target: float, delta: float) -> float:
 	return move_toward(current, target, delta * FADE_SPEED)
+
+# Common frame-local candidate index used by any scenery owner. No simulation
+# state is cached across frames. A small roster uses the exact native scan;
+# large rosters use cells, with a bounded fallback for oversized query boxes.
+class FramePoints:
+	const CELL := 128.0
+	const GRID_THRESHOLD := 96
+	var points: PackedVector2Array
+	var cells: Dictionary={}
+	func _init(source: PackedVector2Array) -> void:
+		points=source
+		if source.size()<GRID_THRESHOLD:
+			return
+		for p in source:
+			if not p.is_finite():
+				continue
+			var key:=Vector2i(floori(p.x/CELL),floori(p.y/CELL))
+			if not cells.has(key):
+				cells[key]=PackedVector2Array()
+			var bucket: PackedVector2Array=cells[key]
+			bucket.append(p)
+			cells[key]=bucket
+	func query(bounds: Rect2,depth: float) -> PackedVector2Array:
+		if cells.is_empty() or not bounds.position.is_finite() or not bounds.end.is_finite():
+			return BulletSimulation.scenery_candidates(points,bounds,depth)
+		var lo:=Vector2i(floori(bounds.position.x/CELL),floori(bounds.position.y/CELL))
+		var hi:=Vector2i(floori(bounds.end.x/CELL),floori(bounds.end.y/CELL))
+		if float(hi.x-lo.x+1)*float(hi.y-lo.y+1)>float(cells.size())*2.0:
+			return BulletSimulation.scenery_candidates(points,bounds,depth)
+		var result:=PackedVector2Array()
+		for y in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var key:=Vector2i(x,y)
+				if cells.has(key):
+					result.append_array(BulletSimulation.scenery_candidates(cells[key],bounds,depth))
+		return result
+
+static func frame_points(points: PackedVector2Array,enabled:=true) -> Variant:
+	return FramePoints.new(points) if enabled and points.size()>=8 else points

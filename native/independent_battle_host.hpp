@@ -349,7 +349,7 @@ public:
    Transform2D t(f.rotation,V(f.mirror,1),0,f.point);Color color(f.brightness,f.brightness,f.brightness);
    V blade_axis;
    int knight_row=-1,knight_column=0;
-   if(campaign&&(u.role==4||u.role==5||u.role==7)){
+   if(campaign&&(u.role==4||u.role==7)){
     constexpr double pi=3.14159265358979323846;
     int sector=(int(std::round(d.front.angle()*4/pi))%8+8)%8;
     double flip=sector>=3&&sector<=5?-1.:1.;
@@ -372,7 +372,7 @@ public:
        blade_axis=axis.rotated(u.special_progress*2*pi);front=blade_axis;row=2;
       }else if(u.special_action==2||u.special_action==4||u.special_action==5){
        blade_axis=axis;front=axis;row=u.special_action==2?2:3;
-      }else if(u.special_action==6||u.special_action==7){row=u.special_action==6?2:3;}
+      }
      }
      sector=(int(std::round(front.angle()*4/pi))%8+8)%8;flip=sector>=3&&sector<=5?-1.:1.;
      f.mirror=flip;
@@ -421,7 +421,7 @@ public:
     if(!slot->initialized||slot->pose!=t){rs->canvas_item_set_transform(slot->rid,t);slot->pose=t;++transform_updates;}slot->initialized=true;
    }
    V point=render_point;
-   if(campaign&&phase==1&&(u.role==IndependentBattle::Knight||u.role==IndependentBattle::Sentry)){
+   if(campaign&&phase==1&&u.role==IndependentBattle::Knight){
     // Draw the existing knight sword from the painted glove socket. Telegraphs
     // use the actual native action phase, not a second attack simulation.
     const Color team_color=u.team==0?Color(.44,.86,.66):Color(1,.45,.48);
@@ -471,18 +471,7 @@ public:
       }
      }
     }
-    if(u.special_action==6){
-     V end=vec(u.special_end),axis=point.direction_to(end);
-     float length=point.distance_to(end);
-     for(float d=0;d<length;d+=24.f){
-      V a=point+axis*d,b=point+axis*std::min(d+12.f,length);
-      line(a,b,Color(.07,.05,.08,.70),5.f);
-      line(a,b,Color(1,.69,.42,.90),3.f);
-     }
-     PackedVector2Array ring;for(int n=0;n<=20;++n)ring.append(end+V(28,0).rotated(n*6.2831853f/20));
-     poly(ring,Color(.07,.05,.08,.68),4.5f);
-     poly(ring,Color(1,.69,.42,.82),2.5f);
-    }else if(u.special_action==4||u.special_action==5||u.special_action==7){
+    if(u.special_action==4||u.special_action==5){
      V axis=vec(u.special_axis),side=axis.orthogonal();
      for(int n=-1;n<=1;++n)line(point-axis*15+side*(n*11),point-axis*45+side*(n*11),Color(1,.84,.59,.48),1.5f);
     }

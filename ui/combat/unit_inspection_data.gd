@@ -5,8 +5,8 @@ const MageShield = preload("res://battlefield/encounters/lord_mage_shield.gd")
 const Thrust = preload("res://battlefield/army/roles/knight_thrust.gd")
 const PursuitDash = preload("res://battlefield/army/roles/knight_dash.gd")
 const LORD_SKILLS := ["조준 사격","진홍의 수렴탄","원형 탄막","심판의 빔","진홍의 성역","마법 검","십자 심판","교차 탄막"]
-const HUMAN_NAMES := ["왕국 방패병","왕국 궁수","왕국 마법사","왕국 사제","왕국 기사","왕국 후방 경비병","약골 스켈레톤","자이언트 스켈레톤","민간인"]
-const UNDEAD_NAMES := ["스켈레톤 방패병","스켈레톤 궁수","스켈레톤 마법사","묘지기 사제","스켈레톤 기사","스켈레톤 경비병","약골 스켈레톤","자이언트 스켈레톤","민간인"]
+const HUMAN_NAMES := ["왕국 방패병","왕국 궁수","왕국 마법사","왕국 사제","왕국 기사","","약골 스켈레톤","자이언트 스켈레톤","민간인"]
+const UNDEAD_NAMES := ["스켈레톤 방패병","스켈레톤 궁수","스켈레톤 마법사","묘지기 사제","스켈레톤 기사","","약골 스켈레톤","자이언트 스켈레톤","민간인"]
 const TRADE_NAMES := ["상인","짐꾼","길잡이","나무꾼"]
 const JOB_NAMES := ["농부","주민","대장장이","목수","상인","짐꾼","문지기","석공","마구간지기","목동","노인","노파","장보는 주민","물지게꾼","밭일꾼","요리사"]
 
@@ -78,9 +78,6 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 				skills.append(skill("찌르기",cooldown(Thrust.COOLDOWN)))
 				skills.append(skill("추격 대시",cooldown(PursuitDash.COOLDOWN)))
 				skills.append(skill("불굴의 의지","1회 발동"))
-			BattalionBattle.Role.SENTRY:
-				attacks.append(BattleSentry.DAMAGE)
-				skills.append(skill("추격 돌진",cooldown(BattleSentry.COOLDOWN)))
 			BattalionBattle.Role.TRAVELER:
 				# Only inspect the civilian roster for a civilian hover, not for soldiers.
 				if forest != null and forest.area != null and forest.area.battle == battle:

@@ -170,7 +170,7 @@ static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squa
 	var powered := soldier.support.attack_bonus(clock) > 0.0
 	var power_color: Color = SupportStatus.COLORS[SupportStatus.Skill.POWER]
 	var facing := squad.facing
-	if soldier.pursuit_heading != Vector2.ZERO and squad.role != BattalionBattle.Role.KNIGHT and squad.role != BattalionBattle.Role.SENTRY:
+	if soldier.pursuit_heading != Vector2.ZERO and squad.role != BattalionBattle.Role.KNIGHT:
 		facing = soldier.pursuit_heading
 	var glance := 0.0
 	if squad.state == BattalionBattle.State.WATCH:
@@ -283,10 +283,6 @@ static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squa
 			if body_batch != null:
 				body_batch.flush(canvas)
 			squad.knight.draw(canvas, point, facing, ink, clock, soldier, hit,body_batch)
-		BattalionBattle.Role.SENTRY:
-			if body_batch != null:
-				body_batch.flush(canvas)
-			squad.sentry.draw(canvas, point, facing, ink, body_batch != null)
 
 
 static func draw_undead_rise(canvas: CanvasItem, role: int, point: Vector2, facing: Vector2, progress: float, draw_fx := true) -> void:

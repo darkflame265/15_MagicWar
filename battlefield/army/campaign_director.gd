@@ -101,8 +101,7 @@ func prepare(battle: BattalionBattle, bullets: BulletField) -> void:
 			var flags := 0
 			if unit.active and unit.hp>0.0:
 				flags=1
-				if unit.field_role!=BattalionBattle.Role.SENTRY:
-					flags|=2
+				flags|=2
 				if unit.hp<unit.max_hp and not battle.clerics.reservations.has(unit) and battle.clock>=unit.blink_until:
 					flags|=4
 				if unit.heal_patient!=null or unit.grave_target!=null:

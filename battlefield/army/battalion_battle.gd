@@ -42,14 +42,13 @@ const VICTORY_GATHER_SPEED := 220.0
 const VICTORY_GATHER_ACCEL := 720.0
 const VICTORY_GATHER_GAP := 10.0
 const VICTORY_GATHER_ARRIVAL := 3.0
-enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, SENTRY, SKELETON, GIANT_SKELETON, TRAVELER }
+enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, RETIRED_SLOT_5, SKELETON, GIANT_SKELETON, TRAVELER }
 const RECRUITED_ROLES := {
 	Role.SHIELD: Role.SHIELD,
 	Role.RANGED: Role.RANGED,
 	Role.MAGE: Role.MAGE,
 	Role.CLERIC: Role.CLERIC,
 	Role.KNIGHT: Role.KNIGHT,
-	Role.SENTRY: Role.KNIGHT,
 	Role.SKELETON: Role.SKELETON,
 	Role.GIANT_SKELETON: Role.GIANT_SKELETON,
 	Role.TRAVELER: Role.SKELETON,
@@ -91,7 +90,7 @@ class Soldier extends CombatTarget:
 				match field_role:
 					Role.TRAVELER: value = 1
 					Role.SHIELD, Role.MAGE, Role.CLERIC: value = 3
-					Role.KNIGHT, Role.SENTRY, Role.GIANT_SKELETON: value = 5
+					Role.KNIGHT, Role.GIANT_SKELETON: value = 5
 				soul_defeated.call(value, Vector2i(squad_index,formation_index))
 		# The threshold-crossing hit is normal; the protection begins immediately afterward.
 		check_iron_will(now)
@@ -215,7 +214,6 @@ class Squad:
 	var count := 0
 	var soldiers: Array[Soldier] = []
 	var knight: BattleKnight
-	var sentry: BattleSentry
 	var shelter := Vector2.ZERO
 	var target_index := -1
 	var waypoint := Vector2.ZERO
@@ -248,7 +246,6 @@ class SurvivorSquad:
 var soul_defeated: Callable
 var squads: Array[Squad] = []
 var knights: Array[Squad] = []
-var sentries: Array[Squad] = []
 var counts := Vector2i.ZERO
 var allied_deployed := 0
 var army_participation := 0
@@ -379,7 +376,6 @@ func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpel
 		for squad in squads:
 			_pair(squad)
 		return
-	var enemy_mages: Squad
 	for team in 2:
 		if team == 0 and not _local_allies:
 			continue
@@ -401,21 +397,15 @@ func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpel
 			_add_squad(team, Role.RANGED, Vector2(origin - direction * 90, LOWER_FORMATION_Y), Vector2.ZERO, line_size)
 			_add_squad(team, Role.RANGED, Vector2(origin - direction * 165, UPPER_FORMATION_Y), Vector2.ZERO, 2 if team == 0 else 3)
 			_add_squad(team, Role.MAGE, Vector2(origin - direction * 165, LOWER_FORMATION_Y), Vector2.ZERO, 2 if team == 0 else 4)
-			if team == 1:
-				enemy_mages = squads[-1]
-			var reserve_size := 3 if team == 0 else (10 if _map_b else 8)
+			var reserve_size := 3 if team == 0 else 10
 			_add_squad(team, Role.RANGED, Vector2(origin - direction * 218, LOWER_FORMATION_Y), Vector2.ZERO, reserve_size)
 	if not stress:
 		if _local_allies:
 			_add_squad(0, Role.CLERIC, Vector2(1000, UPPER_FORMATION_Y), Vector2.ZERO, 3)
 		_add_squad(1, Role.CLERIC, Vector2(2200, UPPER_FORMATION_Y), Vector2.ZERO, 3)
-		var enemy_clerics := squads[-1]
 		if _local_allies:
 			_add_squad(0, Role.KNIGHT, Vector2(1150, 720), Vector2.ZERO, 1)
 		_add_squad(1, Role.KNIGHT, Vector2(1960, 1480) if _map_b else Vector2(2050, 1280), Vector2.ZERO, 1)
-		if not _map_b:
-			_add_sentry(enemy_clerics, Vector2(108, -64))
-			_add_sentry(enemy_mages, Vector2(110, 74))
 		for squad in squads:
 			_pair(squad)
 			for soldier in squad.soldiers:
@@ -428,7 +418,7 @@ static func role_health(role: Role, rank := 0) -> float:
 		return GiantSkeleton.MAX_HEALTH + rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.GIANT])
 	if role == Role.TRAVELER:
 		return 6.0
-	var base: float = [14.4, 8.6, 7.6, 7.6, BattleKnight.MAX_HP, BattleSentry.MAX_HP, SkeletonInfantry.MAX_HP][role]
+	var base: float = [14.4, 8.6, 7.6, 7.6, BattleKnight.MAX_HP, 0.0, SkeletonInfantry.MAX_HP][role]
 	return base + rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.SHIELD]) if role == Role.SHIELD else base
 
 # Apply the conversion penalty from the original role stats, never from
@@ -445,6 +435,9 @@ static func unit_base_power(power: float, team: int, undead: bool) -> float:
 	return power
 
 func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size: int = 10, undead := false) -> void:
+	# Preserve numeric role IDs; the retired slot cannot create a unit.
+	if role == Role.RETIRED_SLOT_5:
+		return
 	var squad := Squad.new()
 	squad.team = team
 	squad.role = role
@@ -676,16 +669,6 @@ func apply_army_ranks(ranks: PackedInt32Array) -> void:
 				soldier.max_hp = unit_max_health(squad.role,soldier.team,soldier.undead,soldier.army_rank)
 				soldier.hp = soldier.max_hp * health_ratio
 
-func _add_sentry(protected_squad: Squad, offset: Vector2) -> void:
-	_add_squad(1, Role.SENTRY, protected_squad.center + offset, Vector2.ZERO, 1)
-	var squad := squads[-1]
-	squad.sentry = BattleSentry.new()
-	squad.sentry.protects = protected_squad
-	squad.sentry.offset = offset
-	squad.sentry.update_post()
-	sentries.append(squad)
-	rear_safety.register(squad.sentry.emit_close_pressure.bind(squad.soldiers[0]))
-
 func preparation_slot(player: Vector2, index: int) -> Vector2:
 	var columns := 3 if counts.x <= 6 else 5
 	var rows := maxi(1, ceili(float(counts.x) / columns))
@@ -815,11 +798,6 @@ func _advance_army_frame(delta: float, bullets: BulletField, player: Vector2, bo
 		phase_started = performance.stamp()
 	if not _stress:
 		_refresh_rear_pressure()
-	if not sentries.is_empty():
-		_advance_sentries(delta, player, player_hp > 0.0)
-		if individual.use_target_grid or individual.use_native_army:
-			for sentry in sentries:
-				individual.sync_moved(sentry.soldiers[0])
 	if rally_count > 0:
 		rally_point = player
 		var threat := boss.position if boss != null and boss.active else nearest_threat(player)
@@ -881,7 +859,7 @@ func _advance_army_frame(delta: float, bullets: BulletField, player: Vector2, bo
 			if performance != null:
 				performance.record("ai_role_knight",squad_started)
 			continue
-		if order.sentry != null or _prologue or order.role == Role.TRAVELER:
+		if _prologue or order.role == Role.TRAVELER:
 			continue
 		if legacy_extensions and _stress:
 			if index % TARGET_GROUPS == target_group:
@@ -1032,36 +1010,7 @@ func _update_rear_lure() -> void:
 			nearest = distance
 
 func _can_lure_squad(squad: Squad) -> bool:
-	if squad.sentry != null:
-		return squad.sentry.post.distance_squared_to(spells.point) <= BattleSentry.NOTICE ** 2
 	return (squad.role == Role.RANGED or squad.role == Role.MAGE) and spells.taunts(squad.center)
-
-func _advance_sentries(delta: float, player: Vector2, player_alive: bool) -> void:
-	var chosen: Squad
-	var nearest := INF
-	for squad in sentries:
-		squad.sentry.update_post()
-		var unit := squad.soldiers[0]
-		if unit.hp > 0.0 and squad.sentry.engaged():
-			chosen = squad
-			break
-	if chosen == null:
-		for squad in sentries:
-			var guard := squad.sentry
-			var lure := _sentry_lured(squad)
-			var target := spells.point if lure else player
-			var distance := guard.post.distance_squared_to(target)
-			if (lure or (player_alive and target.x >= guard.post.x - 90.0)) and distance < nearest and guard.can_engage(squad.soldiers[0], target, clock):
-				chosen = squad
-				nearest = distance
-	for squad in sentries:
-		if squad.soldiers[0].hp > 0.0:
-			squad.sentry.advance(self, squad, delta, player, squad == chosen, _sentry_lured(squad), _player_velocity)
-
-func _sentry_lured(order: Squad) -> bool:
-	if individual.active:
-		return spells != null and spells.hp > 0.0 and order.sentry.post.distance_squared_to(spells.point) <= BattleSentry.NOTICE ** 2
-	return _rear_lure == order
 
 func _update_reinforcements() -> void:
 	if _opening:
@@ -1254,7 +1203,7 @@ static func _victory_rank(role: Role) -> int:
 			return 0
 		Role.SHIELD, Role.KNIGHT:
 			return 1
-		Role.SKELETON, Role.SENTRY:
+		Role.SKELETON:
 			return 2
 	return 3
 
@@ -1575,7 +1524,7 @@ func apply_damage(hits: PackedFloat32Array, absorbed: float, player: Vector2,
 				_shield_squads += 1
 
 func _pair(squad: Squad) -> void:
-	if squad.role in [Role.SHIELD, Role.KNIGHT, Role.SENTRY, Role.SKELETON, Role.GIANT_SKELETON]:
+	if squad.role in [Role.SHIELD, Role.KNIGHT, Role.SKELETON, Role.GIANT_SKELETON]:
 		return
 	if _broken_line[squad.team]:
 		squad.escort = -1
@@ -1873,7 +1822,7 @@ func _update_target(squad: Squad) -> void:
 		if other.team == squad.team or other.count == 0:
 			continue
 		var score := squad.center.distance_squared_to(other.center)
-		if other.role == Role.KNIGHT or other.role == Role.SENTRY:
+		if other.role == Role.KNIGHT:
 			if score < nearest_skirmisher:
 				nearest_skirmisher = score
 				skirmisher = index
@@ -2050,8 +1999,6 @@ func invalidate_player_aim() -> void:
 	rear_response.cancel()
 	pursuit.cancel_aim()
 	for squad in squads:
-		if squad.sentry != null:
-			squad.sentry.invalidate_player_aim(clock)
 		if squad.player_aim != null:
 			_cancel_player_volley(squad)
 			squad.state = State.ADVANCE

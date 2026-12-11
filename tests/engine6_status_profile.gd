@@ -7,7 +7,6 @@ var failures:=0
 var captures: Array=[]
 var traces: Array=[]
 var retention: Array=[]
-var sentry: Dictionary={}
 var gui:=false
 
 func _initialize() -> void:
@@ -108,7 +107,7 @@ func normal_trace(location: int,label: String) -> void:
 			if gui:
 				await drawn()
 		for unit in a._engine6.records:
-			if unit.field_role not in [BattalionBattle.Role.KNIGHT,BattalionBattle.Role.SENTRY]:
+			if unit.field_role not in [BattalionBattle.Role.KNIGHT]:
 				continue
 			var pose: Array=a._engine6.host.campaign_special_visual(a._engine6.ids_by_unit[unit])
 			if not pose.is_empty() and int(pose[0])>0 and not observed.has(int(pose[0])):
@@ -245,44 +244,6 @@ func audio_checks() -> void:
 	fx.stop()
 	check(not fx._weapon.playing and fx._last_cue.is_empty(),"audio stops on reset")
 
-# Isolated actual native sentry fixture with authored damage and timing.
-# Separate from the real campaign traces; no new production art or rules.
-func sentry_fixture() -> void:
-	var h:=IndependentBattleHost.new()
-	var canvas:=Node2D.new()
-	root.add_child(canvas)
-	var atlases: Array[RID]=[]
-	for atlas: Texture2D in preload("res://battlefield/army/engine6_campaign.gd").ATLASES:
-		atlases.append(atlas.get_rid())
-	atlases.append(BulletField.projectile_atlas().get_rid())
-	var bounds:=Rect2(0,0,900,700)
-	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(250,300)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,BattalionBattle.Role.SENTRY,0,0,0,19,14,19,1,1,-1,0,0]),bounds,false,false,true,true),"sentry fixture")
-	check(h.configure_render(canvas.get_canvas_item(),atlases),"sentry native sprite and warning renderer")
-	h.campaign_player_init(Vector2(350,300),20,14)
-	for i in 15:
-		h.request_tick()
-		h.campaign_sync()
-	var pose:=h.campaign_special_visual(1)
-	check(pose[0]==6 and pose[3].x>350,"sentry true windup")
-	var checksum: String=h.statistics().checksum
-	h.present(.5,true,Rect2(0,0,900,700))
-	check(h.statistics().special_visuals==1 and h.statistics().checksum==checksum,"sentry render preserves state")
-	await capture("sentry_windup",Rect2(Vector2(130,150),Vector2(440,310)))
-	for i in 10:
-		h.request_tick()
-		h.campaign_sync()
-	check(h.campaign_special_visual(1)[0]==7,"sentry true dash")
-	h.present(.5,true,Rect2(0,0,900,700))
-	await capture("sentry_dash",Rect2(Vector2(130,150),Vector2(440,310)))
-	for i in 14:
-		h.request_tick()
-		h.campaign_sync()
-	check(h.frame_info().player_hp==16,"sentry authored damage unchanged")
-	sentry={"windup":6,"dash":7,"player_hp":h.frame_info().player_hp}
-	h.shutdown()
-	canvas.free()
-	await drawn()
-
 func run() -> void:
 	gui=DisplayServer.get_name()!="headless"
 	a=load("res://battlefield/arena.tscn").instantiate()
@@ -306,10 +267,9 @@ func run() -> void:
 		await normal_trace(LOC.LORD_DUEL,"boss")
 	a.free()
 	await drawn()
-	await sentry_fixture()
 	var f:=FileAccess.open("user://engine6_status_profile%s.json"%("_gui" if gui else "_headless"),FileAccess.WRITE)
 	if f!=null:
-		f.store_string(JSON.stringify({"checks":checks,"failures":failures,"captures":captures,"traces":traces,"retention":retention,"sentry":sentry},"  "))
+		f.store_string(JSON.stringify({"checks":checks,"failures":failures,"captures":captures,"traces":traces,"retention":retention},"  "))
 		f.close()
 	else:
 		failures+=1

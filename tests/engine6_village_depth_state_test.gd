@@ -29,7 +29,7 @@ func verify_depth(v: VillageA, f: float, player: Vector2, view: Rect2, points: P
 	for i in v.scenery.size():
 		var item: Array=v.scenery[i]
 		var shown:=view.intersects(VillageA.prop_rect(item))
-		check(d.props[i].visible==shown,"prop culling")
+		check(d.prop_is_presented(i)==shown,"prop culling")
 		if shown:
 			check(d.opacity[i]==float(expected[item[0]]),"prop opacity")
 			check(d.force_outline[i]==v.prop_occludes(item,player),"exact forced outline")

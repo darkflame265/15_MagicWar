@@ -67,7 +67,7 @@ func begin_block(battle: BattalionBattle, start: int) -> void:
 		var order := battle.squads[index]
 		if order.team != team:
 			break
-		if order.count <= 0 or order.role in [BattalionBattle.Role.KNIGHT,BattalionBattle.Role.SENTRY,BattalionBattle.Role.GIANT_SKELETON,BattalionBattle.Role.TRAVELER]:
+		if order.count <= 0 or order.role in [BattalionBattle.Role.KNIGHT,BattalionBattle.Role.GIANT_SKELETON,BattalionBattle.Role.TRAVELER]:
 			continue
 		for unit in order.soldiers:
 			if not unit.active or unit.hp <= 0.0 or unit.deployment_pending or battle.clock < maxf(unit.stun_until,unit.blink_until):

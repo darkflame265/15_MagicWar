@@ -454,7 +454,7 @@ func prop_contact_alpha(item: Array, player: Vector2) -> float:
 	var outline := footprints[item[1]]
 	return lerpf(1.0, BackgroundReveal.REVEALED_ALPHA, BackgroundReveal.contact_strength(FormationCover.footprint_distance(player, outline)))
 
-func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
+func desired_prop_alpha(item: Array, actors: Variant) -> float:
 	if not hall and item[1] >= Prop.UPPER_WALL:
 		var layer := gate_layers[item[1] - Prop.UPPER_WALL]
 		return OCCLUSION.target_alpha(actors, item[0].y, gatehouse_rect, gate_pixels,

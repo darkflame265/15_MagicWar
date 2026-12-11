@@ -54,12 +54,7 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 			ids.append(id)
 			points.append(unit.position)
 			facings.append(unit.attack_direction if unit.field_role==BattalionBattle.Role.TRAVELER else (unit.skeleton.facing if unit.skeleton!=null else squad.facing))
-			var guard_squad: int = -1
-			var guard_offset := Vector2.ZERO
-			if squad.sentry != null and squad.sentry.protects != null:
-				guard_squad = battle.squads.find(squad.sentry.protects)
-				guard_offset = squad.sentry.offset
-			meta.append_array(PackedFloat64Array([unit.team,unit.field_role,unit.squad_index,unit.formation_index,int(unit.undead),unit.max_hp,unit.hit_radius,unit.hp,int(unit.active),1.0,guard_squad,guard_offset.x,guard_offset.y,unit.army_rank,1.0,squad.escort,squad.rear_depth]))
+			meta.append_array(PackedFloat64Array([unit.team,unit.field_role,unit.squad_index,unit.formation_index,int(unit.undead),unit.max_hp,unit.hit_radius,unit.hp,int(unit.active),1.0,-1,0,0,unit.army_rank,1.0,squad.escort,squad.rear_depth]))
 	if boss!=null:
 		duel_boss_id=records.size()+1
 		ids.append(duel_boss_id)

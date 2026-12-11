@@ -28,7 +28,7 @@ func run() -> void:
 	var enemy_expected := [Vector2.ZERO,Vector2.ONE,Vector2(2,2),Vector2.ZERO,Vector2(7,10),Vector2(4,4),Vector2(2,2),Vector2(4,4),Vector2.ZERO]
 	var ally_expected := [Vector2.ZERO,Vector2.ONE,Vector2.ONE,Vector2.ZERO,Vector2(3,5),Vector2(4,4),Vector2.ONE,Vector2(2,2),Vector2.ZERO]
 	for team in [0,1]:
-		for kind in range(9):
+		for kind in [0,1,2,3,4,6,7,8]:
 			battle._add_squad(team,kind,Vector2(300,300),Vector2.ZERO,1,team==0 and kind!=role.TRAVELER)
 			var soldier := battle.squads[-1].soldiers[0]
 			var info := Data.describe(soldier,battle)
@@ -48,8 +48,6 @@ func run() -> void:
 				check(has_skill(info,"휩쓸기","1.85초"),"giant actual cadence")
 			elif kind==role.SHIELD:
 				check(has_skill(info,"정면 방어","상시"),"passive shield")
-			elif kind==role.SENTRY:
-				check(has_skill(info,"추격 돌진","1.25초"),"sentry cooldown")
 			elif kind==role.SKELETON or kind==role.RANGED:
 				check(info.skills.is_empty(),"basic attack is not a special skill")
 			# Buffs/items/rank reflect the real outgoing damage path.

@@ -148,7 +148,7 @@ func prop_occludes(item: Array, point: Vector2) -> bool:
 		return OCCLUSION.occludes(point, item[0].y, prop_rect(item), structure_pixels, _structure_region(index))
 	return super.prop_occludes(item, point)
 
-func desired_prop_alpha(item: Array, actors: PackedVector2Array) -> float:
+func desired_prop_alpha(item: Array, actors: Variant) -> float:
 	var index: int = item[1]
 	if ENTRANCE_REPLACEMENTS.has(index):
 		var cell: int = ENTRANCE_REPLACEMENTS[index][2]

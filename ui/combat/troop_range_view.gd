@@ -21,8 +21,6 @@ static func label(role: int, undead := false, wards_enabled := false) -> String:
 			return "Whirl %d" % BattleKnight.WHIRL_RANGE
 		BattalionBattle.Role.SHIELD:
 			return "Directional guard"
-		BattalionBattle.Role.SENTRY:
-			return "Lunge %d  /  Patrol %d" % [BattleSentry.DASH_REACH, BattleSentry.LEASH]
 	return ""
 
 static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier, center: Vector2, wards_enabled := false) -> void:
@@ -35,9 +33,6 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 			_draw_support(canvas, center, GravePriest.CAST_RANGE if soldier.undead else ClericAi.HEAL_RANGE)
 		BattalionBattle.Role.KNIGHT:
 			_draw_attack(canvas, center, BattleKnight.WHIRL_RANGE)
-		BattalionBattle.Role.SENTRY:
-			_draw_attack(canvas, center, BattleSentry.DASH_REACH)
-			_draw_support(canvas, squad.sentry.post, BattleSentry.LEASH)
 		BattalionBattle.Role.SHIELD:
 			var forward := soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else squad.facing
 			_draw_guard(canvas, center, forward)

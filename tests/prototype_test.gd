@@ -125,7 +125,6 @@ func _run() -> void:
 	_test_victory_center_gathering(arena)
 	_test_player_response(field)
 	_test_boss_response_readability()
-	_test_rear_sentries()
 	_test_predictive_fire(field)
 	_test_battle_knights(arena)
 	_test_troop_health_hover(arena)
@@ -1708,20 +1707,6 @@ func _test_rear_close_pressure(arena: Node2D, field: BulletField) -> void:
 	var far := golem + Vector2.RIGHT * 135.0
 	_check(battle.rear_safety.threat(battle, 1, near, near) != Vector2.INF and battle.rear_safety.threat(battle, 1, far, far) == Vector2.INF
 		and battle.rear_safety.threat(battle, 0, near, near) == Vector2.INF, "a pursuing golem threatens enemies within strike reach plus a buffer")
-
-	battle.clock = 0.4
-	var sentry := battle.sentries[0]
-	var guard := sentry.soldiers[0]
-	guard.position = Vector2(2100, 450)
-	var dash_target := guard.position + Vector2.LEFT * 130.0
-	var off_lane := dash_target + Vector2.UP * 80.0
-	sentry.sentry._dash_end = dash_target
-	sentry.sentry.state = BattleSentry.State.PURSUE
-	_check(battle.rear_safety.threat(battle, 0, dash_target, dash_target) == Vector2.INF, "ordinary sentry pursuit does not threaten bystanders")
-	battle.clock = 0.5
-	sentry.sentry.state = BattleSentry.State.AIM
-	_check(battle.rear_safety.threat(battle, 0, dash_target, dash_target) != Vector2.INF
-		and battle.rear_safety.threat(battle, 0, off_lane, off_lane) == Vector2.INF, "sentry telegraph endangers only positions along the dash corridor")
 
 	battle.pursuit_enabled = true
 	battle.pursuit.sync(battle, player)
@@ -4141,35 +4126,6 @@ func _test_boss_response_readability() -> void:
 	battle.clock = 0.12
 	battle.rear_response.plan(battle, player, boss)
 	_check(battle.rear_response._pending.size() > 6, "Map B uses full individual pressure outside the charge window")
-
-func _test_rear_sentries() -> void:
-	var battle := BattalionBattle.new()
-	battle.setup(false, BarrierSystem.new(), BattleSpells.new())
-	_check(battle.sentries.size() == 2 and battle.counts.y == 61, "two rear guards replace two archers without changing army size")
-	var squad := battle.sentries[0]
-	var guard := squad.sentry
-	var unit := squad.soldiers[0]
-	var player := guard.post + Vector2(128, 0)
-	battle.clock = 0.1
-	battle._advance_sentries(0.01, player, true)
-	_check(guard.state == BattleSentry.State.AIM and not battle.sentries[1].sentry.engaged(), "one guard telegraphs a lunge while the other stays at its post")
-	var fixed_tip := guard._dash_end
-	for tick in 50:
-		battle.clock += 0.02
-		battle._advance_sentries(0.02, player + Vector2(0, -66), true)
-		if guard.state == BattleSentry.State.RETURN:
-			break
-	_check(guard._dash_end == fixed_tip and battle.charge_damage == 0.0, "sidestepping a locked lunge avoids damage")
-	for tick in 105:
-		battle.clock += 0.02
-		battle._advance_sentries(0.02, Vector2(3080, 300), true)
-	_check(guard.state == BattleSentry.State.HOLD and unit.position.distance_to(guard.post) < 18.0, "rear guard breaks pursuit and returns to its post")
-	for tick in 55:
-		battle.clock += 0.02
-		battle._advance_sentries(0.02, player, true)
-		if battle.charge_damage > 0.0:
-			break
-	_check(battle.charge_damage == BattleSentry.DAMAGE, "a player holding position takes one hit from the lunge")
 
 func _test_predictive_fire(field: BulletField) -> void:
 	var barriers := BarrierSystem.new()
