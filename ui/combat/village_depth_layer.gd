@@ -31,16 +31,18 @@ var _slice_occupied:=PackedByteArray()
 var village: VillageA
 var background: Node2D
 var ground_details: Node2D
+var reuse_shield_packet:=true
+var shield_packet: Node2D
+var grave_packet: Node2D
+var _grave_key: Array=[]
+var _shield_retained:=false
+var grave_draws:=0
 var reuse_ground_details:=true
 var _ground_detail_key: Array=[]
 var _ground_detail_valid:=false
 var reuse_player_packet:=true
-var _player_key: Array=[]
-var _player_inputs: Array=[]
-var player_ring: Node2D
 var player_draws:=0
 var ground_detail_draws:=0
-var _player_retained:=false
 var _ground_retained:=false
 var groups: Array[Node2D]=[]
 var props: Array[Node2D]=[]
@@ -113,12 +115,12 @@ func clear_stage() -> void:
 	village=null
 	background=null
 	ground_details=null
-	player_ring=null
+	shield_packet=null
+	grave_packet=null
+	_grave_key.clear()
+	_shield_retained=false
 	_ground_detail_key.clear()
 	_ground_detail_valid=false
-	_player_key.clear()
-	_player_inputs.clear()
-	_player_retained=false
 	_ground_retained=false
 	player_node=null
 	groups.clear()
@@ -167,6 +169,12 @@ func setup(owner: VillageA) -> void:
 	ground_details.show_behind_parent=true
 	ground_details.draw.connect(_draw_ground_details)
 	ground_details.hide()
+	shield_packet=preload("res://ui/combat/shield_render_packet.gd").new()
+	background.add_child(shield_packet)
+	shield_packet.setup()
+	grave_packet=_node(background)
+	grave_packet.draw.connect(_draw_graves)
+	grave_packet.hide()
 	var back: float=-INF
 	for i in village.scenery.size():
 		var item: Array=village.scenery[i]
@@ -205,12 +213,10 @@ func setup(owner: VillageA) -> void:
 	_slice_occupied.fill(0)
 	_actor_orders.resize(groups.size())
 	_actor_occupied.resize(groups.size())
-	player_node=_node(groups[0])
-	player_node.draw.connect(_draw_player)
-	player_ring=_node(player_node)
-	player_ring.show_behind_parent=true
-	player_ring.draw.connect(_draw_player_ring)
-	player_ring.hide()
+	player_node=preload("res://ui/combat/player_render_packet.gd").new()
+	groups[0].add_child(player_node)
+	player_node.setup(arena,"village_depth_player")
+	player_node.rendered.connect(func():player_draws+=1)
 	for person in village.civilians:
 		var node:=_node(groups[0])
 		node.hide()
@@ -225,6 +231,7 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 	var started: int=arena._combat_profile.stamp()
 	background.queue_redraw()
 	_prepare_ground_details()
+	_prepare_shield_and_graves()
 	if reuse_actor_prepare:
 		_prepare_actors(f,player)
 	else:
@@ -433,22 +440,32 @@ func _prepare_ground_details() -> void:
 		_ground_detail_key=key
 		ground_details.queue_redraw()
 
-func _prepare_player() -> void:
-	if reuse_player_packet!=_player_retained:
-		_player_retained=reuse_player_packet
-		player_ring.visible=_player_retained
-		_player_key.clear()
-	if not _player_retained:
-		player_node.position=Vector2.ZERO
-		player_node.queue_redraw()
+func _prepare_shield_and_graves() -> void:
+	if not reuse_shield_packet:
+		if _shield_retained:
+			shield_packet.clear_packet()
+			grave_packet.hide()
+			_grave_key.clear()
+		_shield_retained=false
 		return
-	if player_node.position!=player_point:player_node.position=player_point
-	var inputs: Array=arena._player_render_inputs()
-	var key: Array=arena._player_render_key(inputs)
-	if key!=_player_key:
-		_player_key=key
-		_player_inputs=inputs
-		player_node.queue_redraw()
+	_shield_retained=true
+	shield_packet.prepare(arena.player_shield,player_point,CombatEffects.now())
+	var key: Array=[village.can_raise()]
+	if not village.raised:
+		for unit in village.bodies_to_raise:
+			if unit.hp<=0.0:key.append(unit.position)
+	grave_packet.visible=key.size()>1
+	if key!=_grave_key:
+		_grave_key=key
+		grave_packet.queue_redraw()
+
+func _draw_graves() -> void:
+	if village!=null and _shield_retained:
+		village.draw_graves(grave_packet)
+		grave_draws+=1
+
+func _prepare_player() -> void:
+	player_node.prepare(player_point,reuse_player_packet)
 
 func _sync_static_runs() -> void:
 	if not _runs_dirty and _runs_active==reuse_static_runs:
@@ -495,8 +512,8 @@ func _draw_background() -> void:
 		if not _ground_retained:village.draw_ground_details(background)
 	else:
 		village.draw_ground(background)
-	arena._draw_world_background(background,player_point,false)
-	village.draw_graves(background)
+	arena._draw_world_background(background,player_point,false,not _shield_retained)
+	if not _shield_retained:village.draw_graves(background)
 	arena._combat_profile.record("village_depth_background",started)
 
 func _draw_ground_details() -> void:
@@ -537,14 +554,3 @@ func _draw_actor(person: VillageA.Civilian) -> void:
 	village.draw_people_entries(actors[person],[entries[person]],resident_render_mode,resident_atlas if resident_atlas_ready else null)
 	draw_counts.actor+=1
 	arena._combat_profile.record("village_depth_actor_draw",started)
-
-func _draw_player_ring() -> void:
-	if village!=null and _player_retained:
-		arena._draw_player_ring(player_ring,Vector2.ZERO)
-
-func _draw_player() -> void:
-	if village!=null:
-		var started: int=arena._combat_profile.stamp()
-		arena._draw_player(Vector2.ZERO if _player_retained else player_point,player_node,not _player_retained,_player_inputs if _player_retained else [])
-		player_draws+=1
-		arena._combat_profile.record("village_depth_player",started)

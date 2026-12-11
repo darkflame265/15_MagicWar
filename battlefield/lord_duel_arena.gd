@@ -136,6 +136,14 @@ func advance(_player: Vector2, _delta: float) -> float:
 func has_static_ground_prefix() -> bool:
 	return false
 
+# Exact rendered floor inputs. No fixed refresh rate; animated alpha follows the combat clock.
+func ground_render_key(canvas: CanvasItem) -> Array:
+	var strength:=0.0
+	var mage:=area.boss as LordMage
+	if mage!=null and mage.hp>0.0:
+		strength=mage.AwakenFX.phase_strength(mage.phase,mage.awakening,area.barriers.clock-mage.awaken_at)
+	return [canvas.get_global_transform_with_canvas().affine_inverse()*canvas.get_viewport_rect(),strength,strength*(0.32+0.08*sin(area.barriers.clock*1.8)) if strength>0.0 else 0.0]
+
 func draw_ground(canvas: CanvasItem) -> void:
 	canvas.draw_rect(canvas.get_global_transform_with_canvas().affine_inverse() * canvas.get_viewport_rect(), Color("#15141a"))
 	var strength := 0.0

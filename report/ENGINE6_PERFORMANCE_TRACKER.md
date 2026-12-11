@@ -170,3 +170,8 @@ See ENGINE6_CANDIDATE_BATCH_OPTIMIZATION.md and engine6_evidence/engine6_candida
 ## Boss overlay checkpoint
 
 See ENGINE6_BOSS_OVERLAY_OPTIMIZATION.md and engine6_evidence/engine6_boss_overlay.json. Active phase1 514.42->580.17 FPS; phase2 522.27->562.16, differing workloads. Final matched trace mean frame time -6.1%/-6.4%, 9662 assertions pass. Shield base, marker, precision HUD and awakening uniform retention. Shared player shield integration and world player packet remain next; 650 FPS goal not met; no new export.
+
+
+## Common world packet checkpoint
+
+See ENGINE6_COMMON_WORLD_PACKETS.md. Boss AB 601.28/646.37 FPS; final8s 659.02/614.09; gate862.26 courtyard862.76 hall901.01 village635.67 entrance858.07. Fixed gate opacity comparison max channel1. Forest unchanged. No new export.

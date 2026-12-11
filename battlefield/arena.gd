@@ -254,6 +254,7 @@ func _ready() -> void:
 	_village_depth.show_behind_parent=true
 	_village_depth.hide()
 	add_child(_village_depth)
+	_setup_native_world_packets()
 	_troop_rings.prepare()
 	combat_fx.prepare_batched_sparks()
 	ResurrectionFx.prepare_batches()
@@ -1820,6 +1821,7 @@ func _pause_combat() -> void:
 	# Inline presentation preserves the original paused fraction (1.0)
 	# and redraws correctly on viewport/menu changes without _process.
 	_sync_village_depth(0.0)
+	_clear_native_world_packets()
 	_clear_peaceful_ground_details()
 	queue_redraw()
 	_refresh_lord_visual()
@@ -2160,6 +2162,7 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 func _invalidate_stage_render_cache() -> void:
 	_village_depth.clear_stage()
 	_village_depth.clear_prop_atlas()
+	_clear_native_world_packets()
 	_retained_ground_map = null
 	_clear_peaceful_ground_details()
 	_retained_ground.hide()
@@ -2598,6 +2601,7 @@ func _process(delta: float) -> void:
 		var frame_fraction := _render_fraction()
 		_engine2_layer.prepare(frame_fraction,old_player.lerp(bodies[0],frame_fraction))
 	_sync_village_depth(delta)
+	_sync_native_world_packets()
 	queue_redraw()
 	var lord_started:=_combat_profile.stamp()
 	_refresh_lord_visual(delta)
@@ -4037,6 +4041,119 @@ func _stress_volley() -> void:
 	boss_fire_at = barriers.clock + 1.25
 
 var _village_depth = preload("res://ui/combat/village_depth_layer.gd").new()
+const PlayerPacket=preload("res://ui/combat/player_render_packet.gd")
+const ShieldPacket=preload("res://ui/combat/shield_render_packet.gd")
+var _perf_retain_native_world:=true
+var _perf_retain_lord_gate_world:=true
+var _native_world_prefix:=Node2D.new()
+var _native_world_floor:=Node2D.new()
+var _native_world_background:=Node2D.new()
+var _native_world_underlay:=Node2D.new()
+var _native_world_before_props:=Node2D.new()
+var _native_world_after_props:=Node2D.new()
+var _native_world_prop_split:=0
+var _native_world_prop_view:=Rect2()
+var _native_world_prop_points:=PackedVector2Array()
+var _native_world_player:=PlayerPacket.new()
+var _native_world_shield:=ShieldPacket.new()
+var _native_world_owner: VillageA
+var _native_world_floor_key: Array=[]
+var _native_world_fraction:=0.0
+var _native_world_point:=Vector2.ZERO
+var _native_world_floor_draws:=0
+
+func _setup_native_world_packets() -> void:
+	_native_world_prefix.name="NativeWorldPrefix"
+	_native_world_prefix.show_behind_parent=true
+	_native_world_prefix.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_native_world_prefix)
+	for node in [_native_world_floor,_native_world_background,_native_world_shield,_native_world_underlay,_native_world_before_props,_native_world_player,_native_world_after_props]:
+		node.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		_native_world_prefix.add_child(node)
+	_native_world_floor.draw.connect(_draw_native_world_floor)
+	_native_world_background.draw.connect(_draw_native_world_background)
+	_native_world_underlay.draw.connect(_draw_native_world_underlay)
+	_native_world_before_props.draw.connect(_draw_native_world_props.bind(false))
+	_native_world_after_props.draw.connect(_draw_native_world_props.bind(true))
+	_native_world_shield.setup()
+	_native_world_player.setup(self,"native_world_player_draw")
+	_clear_native_world_packets()
+
+func _clear_native_world_packets() -> void:
+	_native_world_owner=null
+	_native_world_floor_key.clear()
+	_native_world_prefix.hide()
+	_native_world_player.clear_packet()
+	_native_world_shield.clear_packet()
+
+func _sync_native_world_packets() -> void:
+	# The native roster draws separately at z=1. Reuse the world prefix
+	# only for owners whose scenery can be divided at the player's foot.
+	var duel: bool=_engine6_duel_map() and village.scenery.is_empty()
+	var gate: bool=_perf_retain_lord_gate_world and _village_active and village is LordGate and _retained_ground_map==village and _retained_ground.visible
+	var eligible: bool=_perf_retain_native_world and not get_tree().paused and not _perf_force_inline_village and is_instance_valid(_engine6) and (duel or gate) and not is_instance_valid(_engine2_layer) and tactics==null and encounter==null and village.civilians.is_empty()
+	if not eligible:
+		if _native_world_owner!=null:_clear_native_world_packets()
+		return
+	var started:=_combat_profile.stamp()
+	if _native_world_owner!=village:
+		_native_world_owner=village
+		_native_world_floor_key.clear()
+	_native_world_prefix.show()
+	_native_world_fraction=_render_fraction()
+	_native_world_point=old_player.lerp(bodies[0],_native_world_fraction)
+	_native_world_floor.visible=duel
+	if duel:
+		var key: Array=village.ground_render_key(_native_world_floor)
+		if key!=_native_world_floor_key:
+			_native_world_floor_key=key
+			_native_world_floor.queue_redraw()
+	_native_world_background.queue_redraw()
+	_native_world_underlay.queue_redraw()
+	_native_world_before_props.visible=gate
+	_native_world_after_props.visible=gate
+	if gate:
+		_native_world_prop_view=_view_bounds().grow(30.0)
+		_native_world_prop_points=PackedVector2Array([_native_world_point])
+		# Match in_depth_slice: props at the player's exact foot depth draw first.
+		var foot:=_native_world_point.y+FOREST.FOOT_OFFSET
+		_native_world_prop_split=0
+		for item in village.scenery:
+			if float(item[0].y)>foot:break
+			_native_world_prop_split+=1
+		_native_world_before_props.queue_redraw()
+		_native_world_after_props.queue_redraw()
+	_native_world_shield.prepare(player_shield,_native_world_point,CombatEffects.now())
+	_native_world_player.prepare(_native_world_point,true)
+	_combat_profile.record("native_world_prepare",started)
+
+func _draw_native_world_floor() -> void:
+	if _native_world_owner!=null:
+		var started:=_combat_profile.stamp()
+		_native_world_owner.draw_ground(_native_world_floor)
+		_native_world_floor_draws+=1
+		_combat_profile.record("native_world_floor_draw",started)
+
+func _draw_native_world_background() -> void:
+	if _native_world_owner!=null:
+		var started:=_combat_profile.stamp()
+		_draw_world_background(_native_world_background,_native_world_point,false,false)
+		_combat_profile.record("native_world_background_draw",started)
+
+func _draw_native_world_underlay() -> void:
+	if _native_world_owner!=null:
+		_draw_battle_underlay(_native_world_underlay,_native_world_fraction)
+
+func _draw_native_world_props(after: bool) -> void:
+	var gate:=_native_world_owner as LordGate
+	if gate==null:return
+	var canvas:=_native_world_after_props if after else _native_world_before_props
+	var first:=_native_world_prop_split if after else 0
+	var last:=gate.scenery.size() if after else _native_world_prop_split
+	for i in range(first,last):
+		_draw_inline_scenery_item(canvas,gate.scenery[i],_native_world_prop_view,gate,_native_world_prop_points,_native_world_point)
+	if after:gate.draw_gate(canvas,_font,_native_world_point,show_battle_debug)
+
 var _perf_force_inline_village := false
 var _perf_shared_scenery_queries := true
 func _sync_village_depth(delta: float) -> void:
@@ -4590,7 +4707,8 @@ func _draw() -> void:
 		_troop_bodies.set_interpolation_fraction(fraction)
 	var player: Vector2 = _engine2_layer.player if split_draw else old_player.lerp(bodies[0], fraction)
 	var retained_village: bool=_village_depth.visible and _village_depth.village==village
-	if not split_draw and not retained_village:
+	var retained_native_world: bool=_native_world_prefix.visible and _native_world_owner==village
+	if not split_draw and not retained_village and not retained_native_world:
 		_draw_world_background(self,player)
 	var boss := old_boss.lerp(bodies[1], fraction)
 	if tactics != null:
@@ -4599,7 +4717,7 @@ func _draw() -> void:
 		_draw_encounter()
 	elif battle != null:
 		var soldier := _inspected_target as BattalionBattle.Soldier
-		if not split_draw and not retained_village:
+		if not split_draw and not retained_village and not retained_native_world:
 			_draw_battle_underlay(self,fraction)
 			if forest_start:
 				_draw_forest_actors(fraction, player)
@@ -4676,7 +4794,7 @@ func _draw() -> void:
 	_combat_profile.record("world_draw_cpu",draw_started)
 
 
-func _draw_world_background(canvas: CanvasItem, player: Vector2, draw_floor := true) -> void:
+func _draw_world_background(canvas: CanvasItem, player: Vector2, draw_floor := true, draw_shield:=true) -> void:
 	if draw_floor:
 		_draw_field(canvas)
 	_draw_stage_exit_zones(canvas)
@@ -4687,7 +4805,7 @@ func _draw_world_background(canvas: CanvasItem, player: Vector2, draw_floor := t
 	for wall in barriers.walls:
 		if wall.terrain and not forest_start and not _village_active:
 			_draw_wall(wall,canvas)
-	player_shield.draw(canvas,player,CombatEffects.now())
+	if draw_shield:player_shield.draw(canvas,player,CombatEffects.now())
 
 func _draw_battle_underlay(canvas: CanvasItem, fraction: float) -> void:
 	if is_instance_valid(_engine6) and not _engine6_duel_map():
@@ -4998,22 +5116,26 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 		if front > back:
 			_draw_village_slice(null if native_army_visuals else frame.slices[slice_index], people_slices[slice_index], fraction, player, back, front, slice_index)
 			slice_index += 1
-		var bounds := lord_gate.scenery_bounds(item) if lord_gate != null else VillageA.prop_rect(item)
-		if view.intersects(bounds):
-			var opacity := village.update_prop_alpha(item, scenery_points, get_process_delta_time(), player)
-			village.draw_prop(self, item, opacity)
-			var geometry: Array = village.render_footprint(item)
-			var force := village.prop_occludes(item, player)
-			# Only skip a footprint whose maximum outline distance is
-			# certainly exceeded. Forced/debug outlines still draw exactly.
-			if show_battle_debug or force or (geometry[1] as Rect2).grow(91.0).has_point(player):
-				battle.cover.draw_footprint(self, geometry[0], player, show_battle_debug, force)
-		else:
-			village.prop_alpha.erase(item[0])
+		_draw_inline_scenery_item(self,item,view,lord_gate,scenery_points,player)
 		back = front
 	_draw_village_slice(null if native_army_visuals else frame.slices[slice_index], people_slices[slice_index], fraction, player, back, INF, slice_index)
 	if lord_gate != null:
 		lord_gate.draw_gate(self, _font, player, show_battle_debug)
+
+# Shared exact per-item draw path, used by inline and depth-split owners.
+func _draw_inline_scenery_item(canvas: CanvasItem,item: Array,view: Rect2,lord_gate: LordGate,scenery_points: Variant,player: Vector2) -> void:
+	var bounds := lord_gate.scenery_bounds(item) if lord_gate != null else VillageA.prop_rect(item)
+	if view.intersects(bounds):
+		var opacity := village.update_prop_alpha(item, scenery_points, get_process_delta_time(), player)
+		village.draw_prop(canvas, item, opacity)
+		var geometry: Array = village.render_footprint(item)
+		var force := village.prop_occludes(item, player)
+		# Only skip a footprint whose maximum outline distance is
+		# certainly exceeded. Forced/debug outlines still draw exactly.
+		if show_battle_debug or force or (geometry[1] as Rect2).grow(91.0).has_point(player):
+			battle.cover.draw_footprint(canvas, geometry[0], player, show_battle_debug, force)
+	else:
+		village.prop_alpha.erase(item[0])
 
 func _draw_village_slice(troops: TroopDrawSlice, people: Array, fraction: float, player: Vector2, back: float, front: float, layer: int) -> void:
 	var people_started := _combat_profile.stamp()
