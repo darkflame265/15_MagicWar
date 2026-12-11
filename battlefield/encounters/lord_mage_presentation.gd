@@ -13,6 +13,9 @@ var _ember_field := Rect2()
 var _vignette: ColorRect
 var _audio: Sound
 var _owner_id := 0
+var reuse_uniforms:=true
+var _uniform_key: Array=[]
+var uniform_updates:=0
 
 func _ready() -> void:
 	var image := Image.create_empty(1,1,false,Image.FORMAT_RGBA8)
@@ -92,30 +95,35 @@ func sync(boss: Mage, point: Vector2, now: float, delta: float) -> void:
 	_aura.visible = strength>0.0
 	_vignette.visible = strength>0.0
 	_embers.visible = strength>0.0 and boss.arena_field.has_area()
-	if _embers.visible:
-		_place_embers(boss.arena_field)
-		var ember_material := _embers.material as ShaderMaterial
-		ember_material.set_shader_parameter("clock",now)
-		ember_material.set_shader_parameter("strength",strength)
 	_ground.position = point
 	_aura.position = point-Vector2(0,65)
 	var cast: float = boss.cast_progress(now) if boss.aiming else (0.8 if boss.wave>0 else 0.0)
-	for sprite in [_ground,_aura]:
-		if sprite.visible:
-			var mat := sprite.material as ShaderMaterial
-			mat.set_shader_parameter("clock",now)
-			mat.set_shader_parameter("age",age)
-			mat.set_shader_parameter("power",strength)
-			mat.set_shader_parameter("casting",cast)
-	if _vignette.visible:
-		var screen_material := _vignette.material as ShaderMaterial
-		screen_material.set_shader_parameter("strength",strength)
-		screen_material.set_shader_parameter("pulse",FX.flash_strength(age))
+	var key: Array=[now,age,strength,cast,boss.arena_field]
+	if not reuse_uniforms or key!=_uniform_key:
+		_uniform_key=key
+		uniform_updates+=1
+		if _embers.visible:
+			_place_embers(boss.arena_field)
+			var ember_material := _embers.material as ShaderMaterial
+			ember_material.set_shader_parameter("clock",now)
+			ember_material.set_shader_parameter("strength",strength)
+		for sprite in [_ground,_aura]:
+			if sprite.visible:
+				var mat := sprite.material as ShaderMaterial
+				mat.set_shader_parameter("clock",now)
+				mat.set_shader_parameter("age",age)
+				mat.set_shader_parameter("power",strength)
+				mat.set_shader_parameter("casting",cast)
+		if _vignette.visible:
+			var screen_material := _vignette.material as ShaderMaterial
+			screen_material.set_shader_parameter("strength",strength)
+			screen_material.set_shader_parameter("pulse",FX.flash_strength(age))
 	_audio.sync(owner,boss.phase,boss.awakening,age,delta)
 
 func clear() -> void:
 	var was_active := _owner_id!=0
 	_owner_id = 0
+	_uniform_key.clear()
 	if _ground != null and (was_active or _ground.visible or _vignette.visible):
 		_ground.hide()
 		_aura.hide()

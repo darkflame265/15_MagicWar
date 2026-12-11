@@ -74,6 +74,11 @@ var hud := Node2D.new()
 var skill_hud := Node2D.new()
 var _hud_margins := Node2D.new()
 var _hud_motion := Node2D.new()
+var _hud_hit_marker:=Node2D.new()
+var _perf_retain_hit_marker:=true
+var _hud_hit_key: Array=[]
+var _hud_hit_draws:=0
+var _hud_motion_commands_live:=false
 var _hud_icon_base:=Node2D.new()
 var _hud_icon_signature:=-1
 var _hud_icon_size:=Vector2.ZERO
@@ -277,6 +282,12 @@ func _ready() -> void:
 	_hud_motion.name="CombatMotionOverlay"
 	hud_layer.add_child(_hud_motion)
 	_hud_motion.draw.connect(_draw_hud_motion)
+	_hud_hit_marker.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_hud_hit_marker.name="RetainedPrecisionMarker"
+	_hud_hit_marker.show_behind_parent=true
+	_hud_motion.add_child(_hud_hit_marker)
+	_hud_hit_marker.draw.connect(_draw_retained_hit_marker)
+	_hud_hit_marker.hide()
 	_hud_backdrop.name="CombatHudBackdrop"
 	_hud_backdrop.scale=Vector2.ONE*BattleSkillBar.HUD_SCALE
 	hud_layer.add_child(_hud_backdrop)
@@ -2504,8 +2515,21 @@ func _queue_combat_hud(delta: float) -> void:
 		_hud_fps=Engine.get_frames_per_second()
 		_hud_bullets=_engine6.bullet_count if is_instance_valid(_engine6) and not _engine6_duel_map() else (bullets.count if bullets!=null else 0)
 	var motion:=battle!=null and not stress and tactics==null and not _war_test and not _courtyard_core_play and (_bullet_hell_mode() or (not forest_start and not _village_active) or _inspected_target!=null)
-	if motion or _hud_last_motion:
+	var retained_hit:=motion and _bullet_hell_mode() and _perf_retain_hit_marker
+	_hud_hit_marker.visible=retained_hit
+	if retained_hit:
+		var point:=get_global_transform_with_canvas()*old_player.lerp(bodies[0],_render_fraction())
+		var key: Array=[BattleStage.BULLET_HELL_HIT_RADIUS*get_canvas_transform().get_scale().x,_precision_flight()]
+		_hud_hit_marker.position=point
+		if key!=_hud_hit_key:
+			_hud_hit_key=key
+			_hud_hit_marker.queue_redraw()
+	else:
+		_hud_hit_key.clear()
+	var commands_live:=motion and (not retained_hit or (not forest_start and not _village_active) or _inspected_target!=null)
+	if commands_live or _hud_motion_commands_live:
 		_hud_motion.queue_redraw()
+	_hud_motion_commands_live=commands_live
 	_hud_last_motion=motion
 	# Margins are opaque and must remain behind all HUD labels. Retain until
 	# projected arena bounds or viewport changes (including camera zoom).
@@ -4176,6 +4200,68 @@ var _lord_layer_clock := -INF
 var _lord_layer_phase := 0
 var _lord_layer_hp := -INF
 var _lord_layer_draws := 0
+var _perf_retain_lord_overlay:=true
+var _lord_shield_base: Node2D
+var _lord_marker: Node2D
+var _lord_shield_key: Array=[]
+var _lord_marker_key: Array=[]
+var _lord_effects_live:=false
+var _lord_overlay_retained:=false
+var _lord_overlay_point:=Vector2.ZERO
+var _lord_overlay_now:=0.0
+var _lord_shield_draws:=0
+var _lord_marker_draws:=0
+
+func _draw_lord_shield_base() -> void:
+	if _lord_overlay_retained and field_boss is LORD_DUEL.LordMage and not _lord_shield_key.is_empty():
+		var shield: PlayerShield=field_boss.personal_shield.shield
+		var started:=_combat_profile.stamp()
+		shield.draw_base(_lord_shield_base,Vector2.ZERO,float(_lord_shield_key[4]))
+		_lord_shield_draws+=1
+		_combat_profile.record("lord_shield_base_cpu",started)
+
+func _draw_lord_marker() -> void:
+	if _lord_overlay_retained and field_boss is LORD_DUEL.LordMage and not _lord_marker_key.is_empty():
+		var started:=_combat_profile.stamp()
+		field_boss.draw_attack_marker(_lord_marker,Vector2.ZERO,bool(_lord_marker_key[2]))
+		_lord_marker_draws+=1
+		_combat_profile.record("lord_marker_cpu",started)
+
+func _sync_lord_overlay(point: Vector2) -> void:
+	var owner: int=field_boss.get_instance_id()
+	var enabled:=_perf_retain_lord_overlay and not _perf_force_full_lord_draw
+	if enabled!=_lord_overlay_retained:
+		_lord_overlay_retained=enabled
+		_lord_shield_key.clear()
+		_lord_marker_key.clear()
+		_lord_visual.queue_redraw()
+	if not enabled:
+		_lord_shield_base.hide()
+		_lord_marker.hide()
+		_lord_visual.queue_redraw()
+		return
+	var now:=CombatEffects.now()
+	var alive_visual: bool=field_boss.hp>0.0 or barriers.clock-field_boss.defeated_at<1.2
+	var shield: PlayerShield=field_boss.personal_shield.shield
+	var fade:=shield.base_fade(now) if alive_visual else 0.0
+	var key: Array=[owner,shield.radius,shield.ink,shield.enhanced,fade]
+	_lord_shield_base.visible=fade>0.0
+	_lord_shield_base.position=point+field_boss.BODY_OFFSET
+	if key!=_lord_shield_key:
+		_lord_shield_key=key
+		_lord_shield_base.queue_redraw()
+	var detailed: bool=show_battle_debug or get_global_mouse_position().distance_to(point+field_boss.BODY_OFFSET)<=field_boss.attack_radius()+4.0 or (_arcane_lock_target==field_boss and barriers.clock<_arcane_lock_until)
+	var marker_key: Array=[owner,field_boss.hp>0.0,detailed]
+	_lord_marker.visible=field_boss.hp>0.0
+	_lord_marker.position=point
+	if marker_key!=_lord_marker_key:
+		_lord_marker_key=marker_key
+		_lord_marker.queue_redraw()
+	var live:=alive_visual and shield.has_visual_effects(now)
+	_lord_overlay_point=point
+	_lord_overlay_now=now
+	if live or _lord_effects_live:_lord_visual.queue_redraw()
+	_lord_effects_live=live
 var _perf_force_full_lord_draw := false
 const ConvergenceWarning = preload("res://battlefield/encounters/convergence_warning.gd")
 var _convergence_warning: ConvergenceWarning
@@ -4200,12 +4286,21 @@ func _draw_lord_visual() -> void:
 	var started:=_combat_profile.stamp()
 	if field_boss is LORD_DUEL.LordMage:
 		var point := field_boss.previous.lerp(field_boss.position, _render_fraction())
-		if _perf_force_full_lord_draw:
-			field_boss.draw_lord(_lord_visual, point, barriers.clock)
+		var shield_started:=_combat_profile.stamp()
+		if _lord_overlay_retained and not _perf_force_full_lord_draw:
+			if _lord_effects_live:
+				field_boss.personal_shield.shield.draw_effects(_lord_visual,_lord_overlay_point+field_boss.BODY_OFFSET,_lord_overlay_now)
 		else:
-			field_boss.draw_lord_shield(_lord_visual, point, barriers.clock)
-		var hover := get_global_mouse_position().distance_to(point + field_boss.BODY_OFFSET) <= field_boss.attack_radius() + 4.0
-		field_boss.draw_attack_marker(_lord_visual, point, show_battle_debug or hover or (_arcane_lock_target == field_boss and barriers.clock < _arcane_lock_until))
+			if _perf_force_full_lord_draw:
+				field_boss.draw_lord(_lord_visual, point, barriers.clock)
+			else:
+				field_boss.draw_lord_shield(_lord_visual, point, barriers.clock)
+		_combat_profile.record("lord_shield_cpu",shield_started)
+		if not _lord_overlay_retained or _perf_force_full_lord_draw:
+			var marker_started:=_combat_profile.stamp()
+			var hover := get_global_mouse_position().distance_to(point + field_boss.BODY_OFFSET) <= field_boss.attack_radius() + 4.0
+			field_boss.draw_attack_marker(_lord_visual, point, show_battle_debug or hover or (_arcane_lock_target == field_boss and barriers.clock < _arcane_lock_until))
+			_combat_profile.record("lord_marker_cpu",marker_started)
 	_combat_profile.record("lord_draw_cpu",started)
 
 # World-locked effects keep world coordinates. Actor-local commands use the
@@ -4258,6 +4353,19 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 			layer.draw.connect(_draw_lord_tick_layer.bind(index))
 			layer.hide()
 			_lord_tick_layers.append(layer)
+		_lord_shield_base=Node2D.new()
+		_lord_shield_base.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		_lord_shield_base.name="RetainedShieldBase"
+		_lord_shield_base.show_behind_parent=true
+		_lord_visual.add_child(_lord_shield_base)
+		_lord_shield_base.draw.connect(_draw_lord_shield_base)
+		_lord_shield_base.hide()
+		_lord_marker=Node2D.new()
+		_lord_marker.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		_lord_marker.name="RetainedAttackMarker"
+		_lord_visual.add_child(_lord_marker)
+		_lord_marker.draw.connect(_draw_lord_marker)
+		_lord_marker.hide()
 		_convergence_warning = ConvergenceWarning.new()
 		_convergence_warning.name = "ConvergenceWarnings"
 		_lord_visual.add_child(_convergence_warning)
@@ -4269,7 +4377,6 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 		_lord_visual.add_child(_lord_presentation)
 	_lord_visual.visible = field_boss is LORD_DUEL.LordMage
 	if _lord_visual.visible:
-		_lord_visual.queue_redraw()
 		# The warning mesh transforms and progress use discrete combat time.
 		# Between physics ticks the original arguments are identical. Keep
 		# drawing the same meshes and update only when those data can change.
@@ -4285,11 +4392,19 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 			_combat_profile.record("lord_warning_sync",warning_started)
 		var point := field_boss.previous.lerp(field_boss.position,_render_fraction())
 		_sync_lord_tick_layers(point)
+		_sync_lord_overlay(point)
 		if player_hp>0.0:
 			_lord_presentation.sync(field_boss,point,barriers.clock,delta)
 		else:
 			_lord_presentation.clear()
 	elif _warning_owner!=0:
+		_lord_overlay_retained=false
+		_lord_effects_live=false
+		_lord_shield_key.clear()
+		_lord_marker_key.clear()
+		_lord_shield_base.hide()
+		_lord_marker.hide()
+		_lord_visual.queue_redraw()
 		_lord_layer_owner=0
 		_warning_owner=0
 		_warning_clock=-INF
@@ -5305,6 +5420,7 @@ func _player_render_key(inputs: Array) -> Array:
 	return key
 
 func _draw_player(center: Vector2, canvas: CanvasItem=null, include_ring:=true,inputs: Array=[]) -> void:
+	var started:=_combat_profile.stamp()
 	if canvas==null:canvas=self
 	if include_ring:_draw_player_ring(canvas,center)
 	if inputs.is_empty():inputs=_player_render_inputs()
@@ -5317,6 +5433,7 @@ func _draw_player(center: Vector2, canvas: CanvasItem=null, include_ring:=true,i
 		var tip := center + direction * 35.0
 		var side := direction.orthogonal() * 7.0
 		canvas.draw_polyline(PackedVector2Array([tip - direction * 7.0 - side, tip, tip - direction * 7.0 + side]), Color(ENEMY_COLOR, hit_fade), 3.0, true)
+	_combat_profile.record("player_draw_cpu",started)
 
 # Mask only the unused viewport margins of the fixed lord arena.
 # World simulation and projectile spawn distances remain resolution independent.
@@ -5338,18 +5455,26 @@ func _draw_lord_arena_margins() -> void:
 		if margin.has_area():
 			_hud_margins.draw_rect(margin,ink)
 
+func _draw_hit_marker(canvas: CanvasItem,point: Vector2,radius: float,precision: bool) -> void:
+	canvas.draw_circle(point, radius + 2.5, Color("#24121b"), true, -1.0, true)
+	canvas.draw_circle(point, radius + 1.2, Color("#ff4568"), true, -1.0, true)
+	canvas.draw_circle(point, radius, Color.WHITE, true, -1.0, true)
+	if precision:
+		canvas.draw_arc(point, radius + 6.0, 0.0, TAU, 24, Color("#ffa2b6"), 1.0, true)
+
+func _draw_retained_hit_marker() -> void:
+	if not _hud_hit_key.is_empty():
+		_draw_hit_marker(_hud_hit_marker,Vector2.ZERO,_hud_hit_key[0],_hud_hit_key[1])
+		_hud_hit_draws+=1
+
 func _draw_hud_motion() -> void:
 	var started:=_combat_profile.stamp()
 	_hud_motion_draws+=1
 	if battle!=null and not stress and tactics==null and not _war_test and not _courtyard_core_play:
-		if _bullet_hell_mode():
+		if _bullet_hell_mode() and not _perf_retain_hit_marker:
 			var point := get_global_transform_with_canvas() * old_player.lerp(bodies[0], _render_fraction())
 			var radius := BattleStage.BULLET_HELL_HIT_RADIUS * get_canvas_transform().get_scale().x
-			_hud_motion.draw_circle(point, radius + 2.5, Color("#24121b"), true, -1.0, true)
-			_hud_motion.draw_circle(point, radius + 1.2, Color("#ff4568"), true, -1.0, true)
-			_hud_motion.draw_circle(point, radius, Color.WHITE, true, -1.0, true)
-			if _precision_flight():
-				_hud_motion.draw_arc(point, radius + 6.0, 0.0, TAU, 24, Color("#ffa2b6"), 1.0, true)
+			_draw_hit_marker(_hud_motion,point,radius,_precision_flight())
 		_draw_threats()
 		if _inspected_target!=null:
 			_draw_health_tooltip(get_viewport().get_mouse_position(),_inspected_target)

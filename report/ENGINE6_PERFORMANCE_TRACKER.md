@@ -165,3 +165,8 @@ See ENGINE6_VILLAGE_PACKET_OPTIMIZATION.md and engine6_evidence/engine6_village_
 ## Village candidate batch and target checkpoint
 
 See ENGINE6_CANDIDATE_BATCH_OPTIMIZATION.md and engine6_evidence/engine6_candidate_batch.json. Native broad-phase batch, exact target reuse and outline packet caching: final controls603.41->618.22 FPS, prop prep .162825->.128369 ms (-21.2%), entrance819.63->826.27. Default 12s Village samples600.81/604.65 (mean602.73), all seven maps/8 phase scenarios passed, 15614 assertions. Windows build engine6_batch_20261211; DLL hash and isolated startup smoke verified. No human play/visual/audio acceptance or full boss victory. Further AI, signature and prep/settle work deferred; preserve default quality.
+
+
+## Boss overlay checkpoint
+
+See ENGINE6_BOSS_OVERLAY_OPTIMIZATION.md and engine6_evidence/engine6_boss_overlay.json. Active phase1 514.42->580.17 FPS; phase2 522.27->562.16, differing workloads. Final matched trace mean frame time -6.1%/-6.4%, 9662 assertions pass. Shield base, marker, precision HUD and awakening uniform retention. Shared player shield integration and world player packet remain next; 650 FPS goal not met; no new export.

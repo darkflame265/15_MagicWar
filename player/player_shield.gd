@@ -81,14 +81,29 @@ func record_purge(point: Vector2, outward: Vector2, now: float) -> void:
 func protects(center: Vector2, point: Vector2) -> bool:
 	return active and center.distance_squared_to(point) <= radius ** 2
 
+func base_fade(now: float) -> float:
+	return 1.0 if active else maxf(0.0, 1.0 - (now - _released_at) / RELEASE_TIME)
+
+func has_visual_effects(now: float) -> bool:
+	if active and now-_raised_at<RAISE_TIME:return true
+	for ripple in _ripples:
+		if now-ripple.z<RIPPLE_LIFE:return true
+	for effect in _purges:
+		if now>=effect.w and now-effect.w<PURGE_LIFE:return true
+	return now-_shattered_at<SHATTER_TIME
+
 func draw(canvas: CanvasItem, center: Vector2, now: float) -> void:
-	var fade := 1.0 if active else maxf(0.0, 1.0 - (now - _released_at) / RELEASE_TIME)
+	draw_base(canvas,center,base_fade(now))
+	draw_effects(canvas,center,now)
+
+func draw_base(canvas: CanvasItem, center: Vector2, fade: float) -> void:
 	if fade > 0.0:
 		canvas.draw_circle(center, radius, Color(ink, (0.065 if enhanced else 0.045) * fade), true, -1.0, true)
 		canvas.draw_arc(center, radius, 0.0, TAU, 64, Color(ink, (0.35 if enhanced else 0.15) * fade), 12.0 if enhanced else 7.0, true)
 		canvas.draw_arc(center, radius, 0.0, TAU, 64, Color(ink, (1.0 if enhanced else 0.84) * fade), 3.5 if enhanced else 2.2, true)
 		if enhanced:
 			canvas.draw_arc(center, radius, 0.0, TAU, 64, Color(ink.lerp(Color.WHITE,0.85),fade),1.1,true)
+func draw_effects(canvas: CanvasItem, center: Vector2, now: float) -> void:
 	if active:
 		_draw_raise(canvas, center, now - _raised_at)
 	for ripple in _ripples:
