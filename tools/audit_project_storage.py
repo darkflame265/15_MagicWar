@@ -16,8 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ONLY = ("art/concepts", "art/units/civilians/source")
 # Retained authoring/rollback assets, not the active district ground.
 EXCLUDED_FILES = ("art/environment/village_a/village_ground.webp",
-                  "art/environment/village_a/village_buildings_extra_source.png")
-EXCLUDED = ("performance_reports", "build", "report", "tests", ".design", *SOURCE_ONLY)
+                  "art/environment/village_a/village_buildings_extra_source.png",
+                  "art/units/troops/bake_miniature_atlas.gd")
+EXCLUDED = ("performance_reports", "build", "report", "tests", ".design", "tools/benchmarks", *SOURCE_ONLY)
 ARCHIVE_DIRS = (
     "build/engine6_final_20261211",  # known contaminated PCK
     "build/engine6_batch_20261211",
@@ -70,7 +71,9 @@ def pck_entries(path):
 
 def excluded_path(name):
     return (any(name == p or name.startswith(p + "/") for p in EXCLUDED)
-            or any(name in (p, p + ".import") for p in EXCLUDED_FILES))
+            or any(name in (p, p + ".import", p + ".uid", p + ".remap")
+                   or (p.endswith(".gd") and name == p[:-3] + ".gdc")
+                   for p in EXCLUDED_FILES))
 
 
 def pack_summary(path, root=ROOT):

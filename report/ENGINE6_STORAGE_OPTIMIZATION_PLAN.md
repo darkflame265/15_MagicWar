@@ -30,3 +30,7 @@ See ENGINE6_RESOURCE_LIFECYCLE.md. P1 memory ownership first slice applied: four
 
 ## Gameplay-mode resource ownership and dependency update
 See ENGINE6_GAMEPLAY_MODE_CHECKPOINT.md and engine6_evidence/engine6_asset_reference_inventory.json. Stage art ownership extended to entrance/approach/courtyard/hall; actual memory and rendered transition measurements deferred. Static asset reference inventory tool added. No original art removed; full PCK verification and dependency closure remain pending.
+
+
+## Gameplay-mode dependency cleanup
+See ENGINE6_GAMEPLAY_DEPENDENCY_CLEANUP.md. Runtime legacy catalog moved to battlefield/diagnostics, standalone benchmarks and bake script excluded from future export. New static dependency graph and export conflict preflight; actual PCK/route verification deferred. No source deletion.

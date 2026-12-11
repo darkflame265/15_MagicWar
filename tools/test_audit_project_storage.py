@@ -37,6 +37,18 @@ class StorageAudit(unittest.TestCase):
             self.assertEqual(set(result["excluded_examples"]),{old+".import",old_blob})
             make_pack(p,[live+".import",live_blob])
             self.assertEqual(pack_summary(p,root)["excluded_entries"],0)
+    def test_developer_resource_exclusion(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"test.pck"
+            keep="battlefield/diagnostics/legacy_profile_catalog.gdc"
+            denied=["tools/benchmarks/legion_render_benchmark.gdc",
+                    "tools/benchmarks/legion_sprite_atlas.gdshader",
+                    "art/units/troops/bake_miniature_atlas.gdc",
+                    "art/units/troops/bake_miniature_atlas.gd.remap"]
+            make_pack(p,[keep,*denied])
+            result=pack_summary(p)
+            self.assertEqual(result["excluded_entries"],4)
+            self.assertEqual(set(result["excluded_examples"]),set(denied))
     def test_invalid_pck(self):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)/"test.pck"

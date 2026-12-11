@@ -1,7 +1,7 @@
 extends Node2D
 
 const ARENA := Rect2(48, 130, 1824, 902)
-const LegacyProfileCatalog = preload("res://tools/benchmarks/legacy_profile_catalog.gd")
+const LegacyProfileCatalog = preload("res://battlefield/diagnostics/legacy_profile_catalog.gd")
 const BODY_RADIUS := CombatTarget.DEFAULT_HIT_RADIUS
 const DUEL_OPPONENT_HP := 52.0
 const FLIGHT_SPEED := 380.0

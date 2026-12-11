@@ -6,6 +6,8 @@ import subprocess
 import sys
 
 from check_engine6_performance import check, load
+from audit_resource_dependencies import inventory, export_conflicts
+from audit_runtime_assets import tracked
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,6 +45,12 @@ def main():
         base = load(ROOT / opt.baseline)
         log = ROOT / (opt.existing_log or opt.log)
         if not opt.existing_log:
+            conflicts = export_conflicts(inventory(ROOT, tracked(ROOT)),
+                (ROOT / "export_presets.cfg").read_text(encoding="utf-8-sig"))
+            if conflicts:
+                for path in conflicts:
+                    print("FAIL export excludes project dependency:", path)
+                return 1
             command = [sys.executable, str(ROOT / "tools/run_quiet.py"),
                        "--allow-gui", "--timeout", str(opt.timeout),
                        "--log", str(log), "godot", "--",

@@ -216,3 +216,7 @@ See ENGINE6_GAMEPLAY_SHIELD_PREPARATION.md. Shared shield tint/angle reuse activ
 
 ## Concurrent gameplay village preparation
 See ENGINE6_GAMEPLAY_VILLAGE_PREPARATION.md. Common exact ordered candidate batch cache (disabled until acceptance); retained NPC draw entry wrapper and melee pose reuse active. Corrected packed-array aliasing; final 284/284 direct checks pass, matched probe parse-only. No new performance or memory numbers. Gameplay mode remains active.
+
+
+## Concurrent gameplay dependency checkpoint
+See ENGINE6_GAMEPLAY_DEPENDENCY_CLEANUP.md. Legacy catalog 124/124 and project-context forest fixture 182/182; graph 469 resources, no static export conflicts. No rendered measurement, export or compile; gameplay mode remains active.

@@ -43,7 +43,7 @@ var _optimization_toggle: Button
 var _menu_scroll: ScrollContainer
 var _menu_content: VBoxContainer
 const WAR_COUNTS := [100,200,300,500,1000,2000]
-const WAR_MODES = preload("res://tools/benchmarks/legacy_profile_catalog.gd").WAR_MODES
+const WAR_MODES = preload("res://battlefield/diagnostics/legacy_profile_catalog.gd").WAR_MODES
 
 
 func _ready() -> void:
