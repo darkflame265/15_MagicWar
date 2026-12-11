@@ -1156,6 +1156,35 @@ func prop_is_static(item: Array) -> bool:
 		return item[1]!=2
 	return item[1] not in [0,2,FIREWOOD_INDEX,COOK_HEARTH_INDEX]
 
+func prop_dynamic_key(item: Array, opacity: float) -> Array:
+	var clock := area.battle.clock
+	var index: int = item[1]
+	var foot: Vector2 = item[0]
+	var key: Array = [opacity]
+	if item[3]:
+		return [opacity,clock]
+	if index==FIREWOOD_INDEX:
+		var station: Workstation=firewood_sites.get(foot)
+		key.append(firewood_source(item))
+		if station!=null:
+			key.append_array([station.effect_age(clock),station.contact_point])
+	elif index==COOK_HEARTH_INDEX:
+		# Simmer/fire/steam use the exact simulation clock.
+		key.append(clock)
+		for person in civilians:
+			if person.job==Job.COOK and person.station!=null and person.station.position==foot:
+				var station:=person.station
+				key.append_array([station.active,station.contact_point,person.home,station.frame(clock) if station.active and work_ready(person,person.body.position) else 0])
+	elif index==0:
+		for routine in daily_life:
+			if routine.kind==CivilianLife.Kind.WELL and routine.well_rect==prop_rect(item):
+				key.append_array([routine.pulley_point(),routine.bucket_rope_end(),routine.bucket_point(),routine.bucket_visible(),routine.bucket_full])
+	elif index==2:
+		for station in workstations:
+			if station.kind==Workstation.Kind.ANVIL and station.position==foot:
+				key.append_array([station.effect_age(clock),station.contact_point])
+	return key
+
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var foot: Vector2 = item[0]
 	var size: Vector2 = item[2]
@@ -1294,16 +1323,6 @@ func draw_people_entries(canvas: CanvasItem, entries: Array) -> void:
 		var noticed := person.state != State.WORK
 		var moving := unit.velocity.length_squared() > 144.0
 		var facing := unit.attack_direction
-		var row := 1 + int(sin(clock * 11.0 + person.offset) < 0.0) if moving else 0
-		var kind := 0 if person.job in [Job.MERCHANT, Job.STABLEHAND] else (1 if person.job in [Job.FARMER, Job.PORTER, Job.CARPENTER, Job.STONEMASON] else 2)
-		var column := kind * 2 + int(facing.y < -0.24)
-		var atlas := ATLAS
-		var cell := CELL
-		if not area.combat_started and not noticed and legacy_work_pose(person.job):
-			atlas = WORK
-			cell = WORK_CELL
-			row = 4 if person.job == Job.MERCHANT else (1 if person.job in [Job.SMITH, Job.CARPENTER, Job.STONEMASON] else 0)
-			column = mini(2 if row == 4 else 3, int(fposmod(clock + person.offset, 2.0) * 2.0))
 		var tint := Color.WHITE
 		if person.job == Job.FARMER:
 			tint = Color("#d3debb")
@@ -1370,6 +1389,16 @@ func draw_people_entries(canvas: CanvasItem, entries: Array) -> void:
 			continue
 		var attacking := noticed and CivilianPose.draw_attack(canvas, person.melee, CivilianPose.VILLAGE_STYLE[person.job], point, clock, tint)
 		if not attacking:
+			var row := 1 + int(sin(clock * 11.0 + person.offset) < 0.0) if moving else 0
+			var kind := 0 if person.job in [Job.MERCHANT, Job.STABLEHAND] else (1 if person.job in [Job.FARMER, Job.PORTER, Job.CARPENTER, Job.STONEMASON] else 2)
+			var column := kind * 2 + int(facing.y < -0.24)
+			var atlas := ATLAS
+			var cell := CELL
+			if not area.combat_started and not noticed and legacy_work_pose(person.job):
+				atlas = WORK
+				cell = WORK_CELL
+				row = 4 if person.job == Job.MERCHANT else (1 if person.job in [Job.SMITH, Job.CARPENTER, Job.STONEMASON] else 0)
+				column = mini(2 if row == 4 else 3, int(fposmod(clock + person.offset, 2.0) * 2.0))
 			if person.job in [Job.SMITH,Job.CARPENTER] or (noticed and person.job == Job.STONEMASON):
 				atlas = WORK
 				cell = WORK_CELL

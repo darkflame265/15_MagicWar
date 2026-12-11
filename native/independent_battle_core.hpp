@@ -1909,17 +1909,21 @@ inline bool Core::priest_landing(int k,Vec& landing){
  const Vec origin={std::clamp(corpse.x,low.x+r+4,high.x-r-4),std::clamp(corpse.y,low.y+r+4,high.y-r-4)};
  auto free=[&](Vec p){
   if(p.x<low.x+r+3||p.y<low.y+r+3||p.x>=high.x-r-3||p.y>=high.y-r-3)return false;
-  if(inside_landing_footprint(p))return false;
-  // Edges are already imported for the current map; exact tangency is legal.
-  const float clearance=std::max(18.f,r);
-  for(const auto& edge:terrain){
-   const Vec near=edge.a+edge.axis*std::clamp((p-edge.a).dot(edge.axis),0.f,edge.length);
-   if((p-near).length_squared()<clearance*clearance)return false;
-  }
   if(player_hp>0&&(p-player_position).length_squared()<std::pow(r+player_radius,2))return false;
-  return !nearby_any(p,p,r+projectile_margin+4,[&](int j){
+  // Dense casts reject occupied positions before static geometry. Same
+  // predicates, no expanded resurrection range or weakened clearance.
+  if(nearby_any(p,p,r+projectile_margin+4,[&](int j){
    return j!=k&&u.hp[j]>0&&(u.position[j]-p).length_squared()<std::pow(r+u.radius[j],2);
+  }))return false;
+  if(inside_landing_footprint(p))return false;
+  const float clearance=std::max(18.f,r);
+  bool blocked=false;
+  visit_terrain(p,Vec{},clearance,[&](const TerrainEdge& edge){
+   const Vec near=edge.a+edge.axis*std::clamp((p-edge.a).dot(edge.axis),0.f,edge.length);
+   blocked=(p-near).length_squared()<clearance*clearance;
+   return blocked;
   });
+  return !blocked;
  };
  if(free(origin)){landing=origin;return true;}
  for(int ring=1;ring<=4;++ring)for(int n=0;n<16;++n){

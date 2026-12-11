@@ -12,6 +12,14 @@ var started := INF
 var finished := INF
 var entry := Vector2.ZERO
 var forward := Vector2.RIGHT
+# Incremental extra samples inside the existing landing disks only.
+const ALTERNATE_CHECKS_PER_TICK := 96
+const ALTERNATE_RADIAL_STEP := 8.0
+const ALTERNATE_ANGLES := 32
+var _alternate_cursor := 0
+var _alternate_budget_remaining := ALTERNATE_CHECKS_PER_TICK
+var alternate_landings := 0
+var use_alternate_landing := true
 
 func stage(battle: BattalionBattle, point: Vector2, configured: PackedVector2Array) -> void:
 	if staged:
@@ -94,22 +102,40 @@ func advance(battle: BattalionBattle, player: Vector2, clock: float) -> void:
 		if body != null and body.active and body.hp > 0.0:
 			occupied.append(Vector3(body.position.x, body.position.y, body.hit_radius))
 	var grid := BattleSpells.LandingGrid.new(occupied)
+	_alternate_budget_remaining = ALTERNATE_CHECKS_PER_TICK
 	while index < due:
 		var unit := queue[index]
 		var lane := floori(float(index) / portals.size()) % LANES
 		var landing := Vector2.INF
+		var centers := PackedVector2Array()
 		for attempt in portals.size():
 			var portal := portals[(index + attempt) % portals.size()]
 			var offset := forward * (26.0 + 12.0 * (lane % 2)) + forward.orthogonal() * ((lane - 2) * 37.0)
 			for depth: float in [0.0, 100.0, 200.0]:
 				var desired := battle._within_field(portal + offset + forward * depth)
+				centers.append(desired)
 				landing = BattleSpells.nearby_landing_grid(desired, grid, battle.field, battle.cover, maxf(unit.hit_radius, unit.movement_clearance))
 				if landing.is_finite():
 					break
 			if landing.is_finite():
 				break
 		if not landing.is_finite():
-			return
+			if not use_alternate_landing:
+				return
+			# A blocked lane must not strand the entire queue while other
+			# already-authored lanes at the same portals remain available.
+			for shift in range(1,LANES):
+				var other_lane := (lane+shift)%LANES
+				var other_offset := forward*(26.0+12.0*(other_lane%2))+forward.orthogonal()*((other_lane-2)*37.0)
+				for attempt in portals.size():
+					var portal := portals[(index+attempt)%portals.size()]
+					for depth: float in [0.0,100.0,200.0]:
+						centers.append(battle._within_field(portal+other_offset+forward*depth))
+			landing = _alternate_landing(centers, grid, battle.field, battle.cover, maxf(unit.hit_radius,unit.movement_clearance))
+			if not landing.is_finite():
+				return
+			alternate_landings += 1
+		_alternate_cursor = 0
 		unit.position = landing
 		unit.previous = landing
 		unit.velocity = Vector2.ZERO
@@ -122,6 +148,34 @@ func advance(battle: BattalionBattle, player: Vector2, clock: float) -> void:
 		queue.clear()
 		index = 0
 		finished = clock
+
+# Only deployment uses the additional samples. Blink, E and priest
+# resurrection keep their exact original range and search order.
+func _alternate_landing(centers: PackedVector2Array, grid: BattleSpells.LandingGrid, bounds: Rect2, cover: FormationCover, radius: float) -> Vector2:
+	var playable := bounds.grow(-(radius+3.0))
+	if centers.is_empty() or playable.size.x<=2.0 or playable.size.y<=2.0:
+		return Vector2.INF
+	var rings := int(BattleSpells.BLINK_LANDING_RINGS*BattleSpells.BLINK_LANDING_STEP/ALTERNATE_RADIAL_STEP)
+	var per_center := 1+rings*ALTERNATE_ANGLES
+	var total := centers.size()*per_center
+	for attempt in mini(_alternate_budget_remaining,total):
+		_alternate_budget_remaining -= 1
+		var sample := _alternate_cursor % total
+		_alternate_cursor = (sample+1)%total
+		var center := centers[sample%centers.size()]
+		if not bounds.has_point(center):
+			continue
+		center=center.clamp(playable.position+Vector2.ONE,playable.end-Vector2.ONE)
+		# Interleave centers so each authored lane is considered early.
+		var offset_index := sample/centers.size()-1
+		var point := center
+		if offset_index>=0:
+			var ring := offset_index/ALTERNATE_ANGLES+1
+			var angle := (float(offset_index%ALTERNATE_ANGLES)+0.5)*TAU/ALTERNATE_ANGLES
+			point += Vector2.from_angle(angle)*(ring*ALTERNATE_RADIAL_STEP)
+		if BattleSpells._grid_landing_free(point,grid,playable,cover,radius):
+			return point
+	return Vector2.INF
 
 func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
 	if started == INF:

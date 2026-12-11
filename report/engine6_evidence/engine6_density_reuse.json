@@ -1,0 +1,5551 @@
+{
+  "reference_commit": "a3dc3de",
+  "date": "2026-12-11",
+  "prototype_render": {
+    "checks": 34,
+    "density": {
+      "disk_area": 4124911.15416358,
+      "field_area": 921600.0,
+      "height": 720.0,
+      "ratio": 4.47581505443097,
+      "units": 5000,
+      "width": 1280.0
+    },
+    "failed": false,
+    "reuse": [
+      {
+        "checksum": "9892324709499309683",
+        "draws": {
+          "actor": 8648,
+          "dynamic_prop": 17296,
+          "static_prop": 0
+        },
+        "enabled": false,
+        "kind": "props",
+        "label": "props_control_a",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 0.057,
+            "mean_ms": 0.0162758384668035,
+            "p99_ms": 0.03,
+            "samples": 1461,
+            "total_ms": 23.7789999999999
+          },
+          "frame_interval": {
+            "max_ms": 5.903,
+            "mean_ms": 2.73944726027398,
+            "p99_ms": 4.453,
+            "samples": 1460,
+            "total_ms": 3999.59300000001
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.164,
+            "mean_ms": 0.096072072072072,
+            "p99_ms": 0.156,
+            "samples": 222,
+            "total_ms": 21.328
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.016,
+            "mean_ms": 0.00449349760438055,
+            "p99_ms": 0.009,
+            "samples": 1461,
+            "total_ms": 6.56499999999998
+          },
+          "process_cpu": {
+            "max_ms": 1.23,
+            "mean_ms": 0.576943189596166,
+            "p99_ms": 0.96,
+            "samples": 1461,
+            "total_ms": 842.913999999999
+          },
+          "render_server_cpu": {
+            "max_ms": 2.58500003814697,
+            "mean_ms": 1.07319644013959,
+            "p99_ms": 1.72300004959106,
+            "samples": 1461,
+            "total_ms": 1567.93999904394
+          },
+          "render_server_gpu": {
+            "max_ms": 1.93799996376038,
+            "mean_ms": 0.64248391659516,
+            "p99_ms": 1.56299996376038,
+            "samples": 1461,
+            "total_ms": 938.669002145529
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.456,
+            "mean_ms": 0.250824324324325,
+            "p99_ms": 0.423,
+            "samples": 222,
+            "total_ms": 55.683
+          },
+          "village_depth_actor_draw": {
+            "max_ms": 0.182,
+            "mean_ms": 0.0413090753424656,
+            "p99_ms": 0.088,
+            "samples": 5840,
+            "total_ms": 241.244999999999
+          },
+          "village_depth_actor_prepare": {
+            "max_ms": 0.403,
+            "mean_ms": 0.167020533880904,
+            "p99_ms": 0.284,
+            "samples": 1461,
+            "total_ms": 244.017
+          },
+          "village_depth_background": {
+            "max_ms": 0.246,
+            "mean_ms": 0.0761760273972601,
+            "p99_ms": 0.159,
+            "samples": 1460,
+            "total_ms": 111.217
+          },
+          "village_depth_player": {
+            "max_ms": 0.283,
+            "mean_ms": 0.104587671232876,
+            "p99_ms": 0.166,
+            "samples": 1460,
+            "total_ms": 152.697999999999
+          },
+          "village_depth_prop_draw": {
+            "max_ms": 0.244,
+            "mean_ms": 0.0161579623287675,
+            "p99_ms": 0.083,
+            "samples": 11680,
+            "total_ms": 188.725000000005
+          },
+          "village_depth_prop_prepare": {
+            "max_ms": 0.607,
+            "mean_ms": 0.271417522245038,
+            "p99_ms": 0.449,
+            "samples": 1461,
+            "total_ms": 396.541
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.446,
+            "mean_ms": 0.128943835616438,
+            "p99_ms": 0.223,
+            "samples": 1460,
+            "total_ms": 188.258
+          }
+        }
+      },
+      {
+        "checksum": "9892324709499309683",
+        "draws": {
+          "actor": 8888,
+          "dynamic_prop": 0,
+          "static_prop": 0
+        },
+        "enabled": true,
+        "kind": "props",
+        "label": "props_cached",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 0.09,
+            "mean_ms": 0.0184485396383866,
+            "p99_ms": 0.039,
+            "samples": 1438,
+            "total_ms": 26.5289999999999
+          },
+          "frame_interval": {
+            "max_ms": 5.119,
+            "mean_ms": 2.78449895615867,
+            "p99_ms": 4.683,
+            "samples": 1437,
+            "total_ms": 4001.325
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.211,
+            "mean_ms": 0.107291479820628,
+            "p99_ms": 0.181,
+            "samples": 223,
+            "total_ms": 23.926
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.02,
+            "mean_ms": 0.00509388038942975,
+            "p99_ms": 0.011,
+            "samples": 1438,
+            "total_ms": 7.32499999999999
+          },
+          "process_cpu": {
+            "max_ms": 1.564,
+            "mean_ms": 0.635212100139082,
+            "p99_ms": 1.141,
+            "samples": 1438,
+            "total_ms": 913.435
+          },
+          "render_server_cpu": {
+            "max_ms": 2.07599997520447,
+            "mean_ms": 1.12995897107065,
+            "p99_ms": 1.83000004291534,
+            "samples": 1438,
+            "total_ms": 1624.88100039959
+          },
+          "render_server_gpu": {
+            "max_ms": 1.94400000572205,
+            "mean_ms": 0.670171070704042,
+            "p99_ms": 1.57599997520447,
+            "samples": 1438,
+            "total_ms": 963.705999672413
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.69,
+            "mean_ms": 0.277345291479821,
+            "p99_ms": 0.455,
+            "samples": 223,
+            "total_ms": 61.848
+          },
+          "village_depth_actor_draw": {
+            "max_ms": 0.168,
+            "mean_ms": 0.044968858733473,
+            "p99_ms": 0.099,
+            "samples": 5748,
+            "total_ms": 258.481000000003
+          },
+          "village_depth_actor_prepare": {
+            "max_ms": 0.541,
+            "mean_ms": 0.183440890125175,
+            "p99_ms": 0.32,
+            "samples": 1438,
+            "total_ms": 263.788000000001
+          },
+          "village_depth_background": {
+            "max_ms": 0.229,
+            "mean_ms": 0.0880020876826723,
+            "p99_ms": 0.172,
+            "samples": 1437,
+            "total_ms": 126.459
+          },
+          "village_depth_player": {
+            "max_ms": 0.286,
+            "mean_ms": 0.112260264439804,
+            "p99_ms": 0.185,
+            "samples": 1437,
+            "total_ms": 161.317999999999
+          },
+          "village_depth_prop_prepare": {
+            "max_ms": 0.861,
+            "mean_ms": 0.293744784422809,
+            "p99_ms": 0.496,
+            "samples": 1438,
+            "total_ms": 422.405
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.533,
+            "mean_ms": 0.144193458594294,
+            "p99_ms": 0.318,
+            "samples": 1437,
+            "total_ms": 207.206
+          }
+        }
+      },
+      {
+        "checksum": "9892324709499309683",
+        "draws": {
+          "actor": 9784,
+          "dynamic_prop": 19568,
+          "static_prop": 0
+        },
+        "enabled": false,
+        "kind": "props",
+        "label": "props_control_b",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 0.042,
+            "mean_ms": 0.0124010695187165,
+            "p99_ms": 0.026,
+            "samples": 1683,
+            "total_ms": 20.8709999999998
+          },
+          "frame_interval": {
+            "max_ms": 4.566,
+            "mean_ms": 2.37755436720142,
+            "p99_ms": 3.771,
+            "samples": 1683,
+            "total_ms": 4001.42399999999
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.161,
+            "mean_ms": 0.0893318385650224,
+            "p99_ms": 0.148,
+            "samples": 223,
+            "total_ms": 19.921
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.021,
+            "mean_ms": 0.00358966745843226,
+            "p99_ms": 0.008,
+            "samples": 1684,
+            "total_ms": 6.04499999999992
+          },
+          "process_cpu": {
+            "max_ms": 1.321,
+            "mean_ms": 0.499828282828284,
+            "p99_ms": 0.821,
+            "samples": 1683,
+            "total_ms": 841.211000000001
+          },
+          "render_server_cpu": {
+            "max_ms": 1.79999995231628,
+            "mean_ms": 0.957701306126463,
+            "p99_ms": 1.5110000371933,
+            "samples": 1684,
+            "total_ms": 1612.76899951696
+          },
+          "render_server_gpu": {
+            "max_ms": 1.79299998283386,
+            "mean_ms": 0.569939430511054,
+            "p99_ms": 1.34099996089935,
+            "samples": 1684,
+            "total_ms": 959.778000980616
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.514,
+            "mean_ms": 0.237372197309417,
+            "p99_ms": 0.388,
+            "samples": 223,
+            "total_ms": 52.934
+          },
+          "village_depth_actor_draw": {
+            "max_ms": 0.201,
+            "mean_ms": 0.0367592097445035,
+            "p99_ms": 0.072,
+            "samples": 6732,
+            "total_ms": 247.462999999998
+          },
+          "village_depth_actor_prepare": {
+            "max_ms": 0.455,
+            "mean_ms": 0.144775534441805,
+            "p99_ms": 0.248,
+            "samples": 1684,
+            "total_ms": 243.802
+          },
+          "village_depth_background": {
+            "max_ms": 0.196,
+            "mean_ms": 0.0611170528817581,
+            "p99_ms": 0.122,
+            "samples": 1683,
+            "total_ms": 102.859999999999
+          },
+          "village_depth_player": {
+            "max_ms": 0.369,
+            "mean_ms": 0.0945721925133688,
+            "p99_ms": 0.175,
+            "samples": 1683,
+            "total_ms": 159.165
+          },
+          "village_depth_prop_draw": {
+            "max_ms": 0.321,
+            "mean_ms": 0.0147615864527632,
+            "p99_ms": 0.074,
+            "samples": 13464,
+            "total_ms": 198.750000000004
+          },
+          "village_depth_prop_prepare": {
+            "max_ms": 0.727,
+            "mean_ms": 0.241676959619953,
+            "p99_ms": 0.4,
+            "samples": 1684,
+            "total_ms": 406.984000000001
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.298,
+            "mean_ms": 0.0984991087344028,
+            "p99_ms": 0.191,
+            "samples": 1683,
+            "total_ms": 165.774
+          }
+        }
+      },
+      {
+        "checksum": "13523253219169343014",
+        "draws": {
+          "actor": 0,
+          "dynamic_prop": 0,
+          "static_prop": 0
+        },
+        "enabled": false,
+        "kind": "indices",
+        "label": "indices_control_a",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 1.982,
+            "mean_ms": 1.14114079074252,
+            "p99_ms": 1.76,
+            "samples": 1037,
+            "total_ms": 1183.363
+          },
+          "frame_interval": {
+            "max_ms": 7.173,
+            "mean_ms": 3.86148938223938,
+            "p99_ms": 6.255,
+            "samples": 1036,
+            "total_ms": 4000.503
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.227,
+            "mean_ms": 0.118794392523364,
+            "p99_ms": 0.197,
+            "samples": 214,
+            "total_ms": 25.422
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.037,
+            "mean_ms": 0.00830665380906461,
+            "p99_ms": 0.018,
+            "samples": 1037,
+            "total_ms": 8.614
+          },
+          "process_cpu": {
+            "max_ms": 2.283,
+            "mean_ms": 1.28402796528447,
+            "p99_ms": 2.024,
+            "samples": 1037,
+            "total_ms": 1331.537
+          },
+          "render_server_cpu": {
+            "max_ms": 3.28800010681152,
+            "mean_ms": 1.58760752282469,
+            "p99_ms": 2.62800002098084,
+            "samples": 1037,
+            "total_ms": 1646.3490011692
+          },
+          "render_server_gpu": {
+            "max_ms": 2.08100008964539,
+            "mean_ms": 1.31614368263068,
+            "p99_ms": 1.96800005435944,
+            "samples": 1037,
+            "total_ms": 1364.84099888802
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.532,
+            "mean_ms": 0.293285046728972,
+            "p99_ms": 0.489,
+            "samples": 214,
+            "total_ms": 62.763
+          },
+          "village_ground_cpu": {
+            "max_ms": 0.023,
+            "mean_ms": 0.00251254826254823,
+            "p99_ms": 0.006,
+            "samples": 1036,
+            "total_ms": 2.60299999999997
+          },
+          "village_people_draw_cpu": {
+            "max_ms": 0.017,
+            "mean_ms": 0.00188963963963958,
+            "p99_ms": 0.005,
+            "samples": 3108,
+            "total_ms": 5.87299999999981
+          },
+          "village_people_partition": {
+            "max_ms": 0.037,
+            "mean_ms": 0.00505212355212349,
+            "p99_ms": 0.011,
+            "samples": 1036,
+            "total_ms": 5.23399999999994
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.922,
+            "mean_ms": 0.43921138996139,
+            "p99_ms": 0.799,
+            "samples": 1036,
+            "total_ms": 455.023
+          }
+        }
+      },
+      {
+        "checksum": "13523253219169343014",
+        "draws": {
+          "actor": 0,
+          "dynamic_prop": 0,
+          "static_prop": 0
+        },
+        "enabled": true,
+        "kind": "indices",
+        "label": "indices_cached",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 1.781,
+            "mean_ms": 0.979230591852422,
+            "p99_ms": 1.486,
+            "samples": 1301,
+            "total_ms": 1273.979
+          },
+          "frame_interval": {
+            "max_ms": 5.962,
+            "mean_ms": 3.07823461538462,
+            "p99_ms": 5.175,
+            "samples": 1300,
+            "total_ms": 4001.705
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.319,
+            "mean_ms": 0.103529680365297,
+            "p99_ms": 0.159,
+            "samples": 219,
+            "total_ms": 22.673
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.018,
+            "mean_ms": 0.00542890084550341,
+            "p99_ms": 0.013,
+            "samples": 1301,
+            "total_ms": 7.06299999999993
+          },
+          "process_cpu": {
+            "max_ms": 1.903,
+            "mean_ms": 1.06491006917756,
+            "p99_ms": 1.705,
+            "samples": 1301,
+            "total_ms": 1385.448
+          },
+          "render_server_cpu": {
+            "max_ms": 2.62299990653992,
+            "mean_ms": 1.31822444227088,
+            "p99_ms": 2.32800006866455,
+            "samples": 1301,
+            "total_ms": 1715.00999939442
+          },
+          "render_server_gpu": {
+            "max_ms": 2.23600006103516,
+            "mean_ms": 1.29012297924256,
+            "p99_ms": 2.18300008773804,
+            "samples": 1301,
+            "total_ms": 1678.44999599457
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.457,
+            "mean_ms": 0.244356164383562,
+            "p99_ms": 0.382,
+            "samples": 219,
+            "total_ms": 53.514
+          },
+          "village_ground_cpu": {
+            "max_ms": 0.016,
+            "mean_ms": 0.00176,
+            "p99_ms": 0.004,
+            "samples": 1300,
+            "total_ms": 2.288
+          },
+          "village_people_draw_cpu": {
+            "max_ms": 0.015,
+            "mean_ms": 0.00152102564102554,
+            "p99_ms": 0.004,
+            "samples": 3900,
+            "total_ms": 5.93199999999961
+          },
+          "village_people_partition": {
+            "max_ms": 0.021,
+            "mean_ms": 0.00374461538461535,
+            "p99_ms": 0.009,
+            "samples": 1300,
+            "total_ms": 4.86799999999996
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.853,
+            "mean_ms": 0.331098461538461,
+            "p99_ms": 0.594,
+            "samples": 1300,
+            "total_ms": 430.428
+          }
+        }
+      },
+      {
+        "checksum": "13523253219169343014",
+        "draws": {
+          "actor": 0,
+          "dynamic_prop": 0,
+          "static_prop": 0
+        },
+        "enabled": false,
+        "kind": "indices",
+        "label": "indices_control_b",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 1.862,
+            "mean_ms": 0.942459927797835,
+            "p99_ms": 1.359,
+            "samples": 1385,
+            "total_ms": 1305.307
+          },
+          "frame_interval": {
+            "max_ms": 5.939,
+            "mean_ms": 2.89133526011561,
+            "p99_ms": 4.565,
+            "samples": 1384,
+            "total_ms": 4001.608
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.309,
+            "mean_ms": 0.101800904977376,
+            "p99_ms": 0.217,
+            "samples": 221,
+            "total_ms": 22.498
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.022,
+            "mean_ms": 0.00477184115523465,
+            "p99_ms": 0.011,
+            "samples": 1385,
+            "total_ms": 6.609
+          },
+          "process_cpu": {
+            "max_ms": 2.13,
+            "mean_ms": 1.01866137184116,
+            "p99_ms": 1.505,
+            "samples": 1385,
+            "total_ms": 1410.846
+          },
+          "render_server_cpu": {
+            "max_ms": 2.48200011253357,
+            "mean_ms": 1.24034512654108,
+            "p99_ms": 2.1489999294281,
+            "samples": 1385,
+            "total_ms": 1717.8780002594
+          },
+          "render_server_gpu": {
+            "max_ms": 2.26999998092651,
+            "mean_ms": 1.28710108491918,
+            "p99_ms": 2.11500000953674,
+            "samples": 1385,
+            "total_ms": 1782.63500261307
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.615,
+            "mean_ms": 0.235873303167421,
+            "p99_ms": 0.463,
+            "samples": 221,
+            "total_ms": 52.128
+          },
+          "village_ground_cpu": {
+            "max_ms": 0.01,
+            "mean_ms": 0.0015650289017341,
+            "p99_ms": 0.004,
+            "samples": 1384,
+            "total_ms": 2.166
+          },
+          "village_people_draw_cpu": {
+            "max_ms": 0.015,
+            "mean_ms": 0.00143617533718679,
+            "p99_ms": 0.004,
+            "samples": 4152,
+            "total_ms": 5.96299999999955
+          },
+          "village_people_partition": {
+            "max_ms": 0.02,
+            "mean_ms": 0.00343208092485548,
+            "p99_ms": 0.009,
+            "samples": 1384,
+            "total_ms": 4.74999999999999
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.835,
+            "mean_ms": 0.303763005780346,
+            "p99_ms": 0.573,
+            "samples": 1384,
+            "total_ms": 420.407999999999
+          }
+        }
+      }
+    ],
+    "rows": [
+      {
+        "bins": {
+          "0": {
+            "max_ms": 8.529,
+            "over16": 0,
+            "samples": 1280,
+            "total_ms": 2998.97
+          },
+          "10": {
+            "max_ms": 5.442,
+            "over16": 0,
+            "samples": 1637,
+            "total_ms": 4005.40899999999
+          },
+          "5": {
+            "max_ms": 5.391,
+            "over16": 0,
+            "samples": 2111,
+            "total_ms": 4999.93499999999
+          }
+        },
+        "boss_end_hp": 0.0,
+        "boss_start_hp": 0.0,
+        "end_hp": 9987.0,
+        "end_units": 41,
+        "label": "village",
+        "metrics": {
+          "battle_ai_total": {
+            "max_ms": 6.285,
+            "mean_ms": 1.06487378640777,
+            "p99_ms": 2.333,
+            "samples": 721,
+            "total_ms": 767.774000000001
+          },
+          "damage_draw_cpu": {
+            "max_ms": 0.916,
+            "mean_ms": 0.0263643437077135,
+            "p99_ms": 0.049,
+            "samples": 2956,
+            "total_ms": 77.9330000000011
+          },
+          "engine6_native_step": {
+            "max_ms": 0.104,
+            "mean_ms": 0.0433994452149792,
+            "p99_ms": 0.083,
+            "samples": 721,
+            "total_ms": 31.291
+          },
+          "engine6_present": {
+            "max_ms": 0.114,
+            "mean_ms": 0.0118007159904536,
+            "p99_ms": 0.026,
+            "samples": 5028,
+            "total_ms": 59.3340000000006
+          },
+          "engine6_specialist_decision": {
+            "max_ms": 5.96,
+            "mean_ms": 0.788748959778086,
+            "p99_ms": 2.054,
+            "samples": 721,
+            "total_ms": 568.688
+          },
+          "engine6_specialist_mirror": {
+            "max_ms": 0.266,
+            "mean_ms": 0.111502080443828,
+            "p99_ms": 0.173,
+            "samples": 721,
+            "total_ms": 80.393
+          },
+          "engine6_specialist_prepare": {
+            "max_ms": 0.244,
+            "mean_ms": 0.0827864077669904,
+            "p99_ms": 0.131,
+            "samples": 721,
+            "total_ms": 59.6890000000001
+          },
+          "engine6_specialist_submit": {
+            "max_ms": 0.029,
+            "mean_ms": 0.0145852981969487,
+            "p99_ms": 0.025,
+            "samples": 721,
+            "total_ms": 10.516
+          },
+          "frame_interval": {
+            "max_ms": 8.529,
+            "mean_ms": 2.38749284009547,
+            "p99_ms": 4.42,
+            "samples": 5028,
+            "total_ms": 12004.314
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.232,
+            "mean_ms": 0.0846755555555555,
+            "p99_ms": 0.137,
+            "samples": 675,
+            "total_ms": 57.156
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.04,
+            "mean_ms": 0.00322330483197456,
+            "p99_ms": 0.008,
+            "samples": 5029,
+            "total_ms": 16.2100000000001
+          },
+          "physics_total": {
+            "max_ms": 6.388,
+            "mean_ms": 1.17598196948682,
+            "p99_ms": 2.459,
+            "samples": 721,
+            "total_ms": 847.883
+          },
+          "process_cpu": {
+            "max_ms": 1.175,
+            "mean_ms": 0.46006245027844,
+            "p99_ms": 0.728,
+            "samples": 5028,
+            "total_ms": 2313.19399999999
+          },
+          "render_server_cpu": {
+            "max_ms": 2.15300011634827,
+            "mean_ms": 1.06473215385089,
+            "p99_ms": 1.6710000038147,
+            "samples": 5029,
+            "total_ms": 5354.53800171614
+          },
+          "render_server_gpu": {
+            "max_ms": 2.06900000572205,
+            "mean_ms": 0.629982700746608,
+            "p99_ms": 1.08500003814697,
+            "samples": 5029,
+            "total_ms": 3168.18300205469
+          },
+          "resource_hud_draw_cpu": {
+            "max_ms": 0.45,
+            "mean_ms": 0.0808789571694601,
+            "p99_ms": 0.172,
+            "samples": 537,
+            "total_ms": 43.4320000000001
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.651,
+            "mean_ms": 0.222967407407407,
+            "p99_ms": 0.351,
+            "samples": 675,
+            "total_ms": 150.503
+          },
+          "specialist_route_advance": {
+            "max_ms": 5.301,
+            "mean_ms": 1.02336666666667,
+            "p99_ms": 5.301,
+            "samples": 30,
+            "total_ms": 30.701
+          },
+          "specialist_route_graph_build": {
+            "max_ms": 0.624,
+            "mean_ms": 0.624,
+            "p99_ms": 0.624,
+            "samples": 1,
+            "total_ms": 0.624
+          },
+          "specialist_route_initialize": {
+            "max_ms": 0.056,
+            "mean_ms": 0.0323846153846154,
+            "p99_ms": 0.056,
+            "samples": 13,
+            "total_ms": 0.421
+          },
+          "village_depth_actor_draw": {
+            "max_ms": 0.177,
+            "mean_ms": 0.0348312713310574,
+            "p99_ms": 0.071,
+            "samples": 9376,
+            "total_ms": 326.577999999994
+          },
+          "village_depth_actor_prepare": {
+            "max_ms": 0.457,
+            "mean_ms": 0.139411495624501,
+            "p99_ms": 0.227,
+            "samples": 5028,
+            "total_ms": 700.960999999993
+          },
+          "village_depth_background": {
+            "max_ms": 0.36,
+            "mean_ms": 0.0677965393794758,
+            "p99_ms": 0.166,
+            "samples": 5028,
+            "total_ms": 340.881000000004
+          },
+          "village_depth_player": {
+            "max_ms": 0.311,
+            "mean_ms": 0.0940409705648385,
+            "p99_ms": 0.153,
+            "samples": 5028,
+            "total_ms": 472.838000000008
+          },
+          "village_depth_prop_draw": {
+            "max_ms": 0.106,
+            "mean_ms": 0.0412134411947729,
+            "p99_ms": 0.08,
+            "samples": 1607,
+            "total_ms": 66.23
+          },
+          "village_depth_prop_prepare": {
+            "max_ms": 0.623,
+            "mean_ms": 0.219124303898172,
+            "p99_ms": 0.352,
+            "samples": 5028,
+            "total_ms": 1101.75700000001
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.348,
+            "mean_ms": 0.0982179793158312,
+            "p99_ms": 0.183,
+            "samples": 5028,
+            "total_ms": 493.839999999999
+          }
+        },
+        "min_units": 41,
+        "native": {
+          "accepted": 901,
+          "backpressure": 0,
+          "batch_sprites": 0,
+          "body_batches": 0,
+          "buffer_reallocations": 0,
+          "campaign": true,
+          "candidate_checks": 247,
+          "centralized": true,
+          "checksum": "11945250183254891454",
+          "civilian_count": 28,
+          "civilian_intents": 26,
+          "command_updates": 848,
+          "completed": 901,
+          "compute_max_us": 58,
+          "compute_us": 11562,
+          "culled_bodies": 0,
+          "detour_found": 0,
+          "detour_requests": 0,
+          "detour_us": 0,
+          "director_cells": 157813,
+          "director_commands": 6191,
+          "director_updates": 151,
+          "director_us": 4400,
+          "duel_adapter": false,
+          "duel_escape_intents": 0,
+          "duel_finalized": false,
+          "duel_melee_hits": 0,
+          "duel_shots": 0,
+          "event_counts": [
+            0,
+            179,
+            0,
+            0,
+            0,
+            18,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "events_drained": 197,
+          "exports": 0,
+          "imports": 1,
+          "legacy_ai_ticks": 0,
+          "max_backlog": 1,
+          "presented_bodies": 13,
+          "projectile_candidates": 247,
+          "publish_us": 2972,
+          "render_frames": 5873,
+          "ring_instances": 13,
+          "ring_uploads": 346,
+          "roster_size": 41,
+          "script_deaths": 0,
+          "script_events": 197,
+          "script_steps": 901,
+          "snapshot_tick": 901,
+          "special_visuals": 0,
+          "specialist_mirrors": 901,
+          "terrain_melee_blocks": 0,
+          "terrain_projectile_blocks": 0,
+          "terrain_segments": 180,
+          "transforms": 4462
+        },
+        "over16": 0,
+        "over33": 0,
+        "over8": 1,
+        "peak_bullets": 2,
+        "phase_ticks": {},
+        "physics_ticks": 840,
+        "requested_s": 12.0,
+        "sample_s": 12.004314,
+        "shots": 19,
+        "start_checksum": "9892324709499309683",
+        "start_hp": 10000.0,
+        "start_units": 41,
+        "top": [
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 405,
+            "elapsed_s": 4.109253,
+            "enemies": 28,
+            "frame_ms": 8.529,
+            "phases_ms": {
+              "battle_ai_total": 6.285,
+              "damage_draw_cpu": 0.025,
+              "engine6_native_step": 0.073,
+              "engine6_present": 0.014,
+              "engine6_specialist_decision": 5.96,
+              "engine6_specialist_mirror": 0.111,
+              "engine6_specialist_prepare": 0.077,
+              "engine6_specialist_submit": 0.015,
+              "lord_visual_sync": 0.004,
+              "physics_total": 6.388,
+              "process_cpu": 0.471,
+              "specialist_route_advance": 5.301,
+              "specialist_route_initialize": 0.042,
+              "village_depth_actor_draw": 0.058,
+              "village_depth_actor_prepare": 0.134,
+              "village_depth_background": 0.119,
+              "village_depth_player": 0.092,
+              "village_depth_prop_prepare": 0.219,
+              "world_draw_cpu": 0.1
+            },
+            "render_cpu_ms": 1.36800003051758,
+            "render_gpu_ms": 0.535000026226044,
+            "simulation_s": 5.75000012715658,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 428,
+            "elapsed_s": 11.089117,
+            "enemies": 28,
+            "frame_ms": 5.442,
+            "phases_ms": {
+              "battle_ai_total": 1.89,
+              "damage_draw_cpu": 0.046,
+              "engine6_native_step": 0.044,
+              "engine6_present": 0.019,
+              "engine6_specialist_decision": 1.524,
+              "engine6_specialist_mirror": 0.155,
+              "engine6_specialist_prepare": 0.122,
+              "engine6_specialist_submit": 0.02,
+              "lord_visual_sync": 0.004,
+              "physics_total": 2.084,
+              "process_cpu": 0.546,
+              "village_depth_actor_draw": 0.118,
+              "village_depth_actor_prepare": 0.156,
+              "village_depth_background": 0.106,
+              "village_depth_player": 0.145,
+              "village_depth_prop_prepare": 0.249,
+              "world_draw_cpu": 0.181
+            },
+            "render_cpu_ms": 1.10599994659424,
+            "render_gpu_ms": 0.648000001907349,
+            "simulation_s": 12.7333337148031,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 421,
+            "elapsed_s": 7.589096,
+            "enemies": 28,
+            "frame_ms": 5.391,
+            "phases_ms": {
+              "battle_ai_total": 2.799,
+              "engine6_native_step": 0.051,
+              "engine6_present": 0.018,
+              "engine6_specialist_decision": 2.358,
+              "engine6_specialist_mirror": 0.17,
+              "engine6_specialist_prepare": 0.17,
+              "engine6_specialist_submit": 0.022,
+              "lord_visual_sync": 0.006,
+              "physics_total": 2.912,
+              "process_cpu": 0.666,
+              "specialist_route_advance": 1.25,
+              "village_depth_actor_prepare": 0.206,
+              "village_depth_background": 0.057,
+              "village_depth_player": 0.103,
+              "village_depth_prop_prepare": 0.306,
+              "world_draw_cpu": 0.094
+            },
+            "render_cpu_ms": 1.12999999523163,
+            "render_gpu_ms": 0.616999983787537,
+            "simulation_s": 9.23333371480306,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 431,
+            "elapsed_s": 5.089475,
+            "enemies": 28,
+            "frame_ms": 5.332,
+            "phases_ms": {
+              "battle_ai_total": 1.215,
+              "engine6_native_step": 0.04,
+              "engine6_present": 0.014,
+              "engine6_specialist_decision": 0.918,
+              "engine6_specialist_mirror": 0.123,
+              "engine6_specialist_prepare": 0.087,
+              "engine6_specialist_submit": 0.016,
+              "hud_draw_cpu": 0.107,
+              "lord_visual_sync": 0.003,
+              "physics_total": 1.355,
+              "process_cpu": 0.549,
+              "resource_hud_draw_cpu": 0.096,
+              "skill_hud_draw_cpu": 0.329,
+              "village_depth_actor_draw": 0.222,
+              "village_depth_actor_prepare": 0.166,
+              "village_depth_background": 0.075,
+              "village_depth_player": 0.122,
+              "village_depth_prop_prepare": 0.267,
+              "world_draw_cpu": 0.139
+            },
+            "render_cpu_ms": 1.23300004005432,
+            "render_gpu_ms": 0.634999990463257,
+            "simulation_s": 6.7333332379659,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 426,
+            "elapsed_s": 5.340784,
+            "enemies": 28,
+            "frame_ms": 5.291,
+            "phases_ms": {
+              "battle_ai_total": 1.549,
+              "engine6_native_step": 0.05,
+              "engine6_present": 0.015,
+              "engine6_specialist_decision": 1.175,
+              "engine6_specialist_mirror": 0.167,
+              "engine6_specialist_prepare": 0.113,
+              "engine6_specialist_submit": 0.02,
+              "hud_draw_cpu": 0.1,
+              "lord_visual_sync": 0.005,
+              "physics_total": 1.683,
+              "process_cpu": 0.644,
+              "resource_hud_draw_cpu": 0.094,
+              "skill_hud_draw_cpu": 0.292,
+              "specialist_route_advance": 0.002,
+              "specialist_route_initialize": 0.029,
+              "village_depth_actor_draw": 0.145,
+              "village_depth_actor_prepare": 0.209,
+              "village_depth_background": 0.075,
+              "village_depth_player": 0.117,
+              "village_depth_prop_prepare": 0.321,
+              "world_draw_cpu": 0.108
+            },
+            "render_cpu_ms": 1.05900001525879,
+            "render_gpu_ms": 0.579999983310699,
+            "simulation_s": 6.9833332379659,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 404,
+            "elapsed_s": 4.22152,
+            "enemies": 28,
+            "frame_ms": 5.288,
+            "phases_ms": {
+              "battle_ai_total": 1.124,
+              "damage_draw_cpu": 0.036,
+              "engine6_native_step": 0.04,
+              "engine6_present": 0.015,
+              "engine6_specialist_decision": 0.786,
+              "engine6_specialist_mirror": 0.105,
+              "engine6_specialist_prepare": 0.154,
+              "engine6_specialist_submit": 0.015,
+              "hud_draw_cpu": 0.11,
+              "lord_visual_sync": 0.004,
+              "physics_total": 1.302,
+              "process_cpu": 0.483,
+              "resource_hud_draw_cpu": 0.118,
+              "skill_hud_draw_cpu": 0.347,
+              "village_depth_actor_draw": 0.076,
+              "village_depth_actor_prepare": 0.138,
+              "village_depth_background": 0.135,
+              "village_depth_player": 0.14,
+              "village_depth_prop_prepare": 0.231,
+              "world_draw_cpu": 0.167
+            },
+            "render_cpu_ms": 1.25999999046326,
+            "render_gpu_ms": 0.556999981403351,
+            "simulation_s": 5.86666644414266,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 431,
+            "elapsed_s": 5.023984,
+            "enemies": 28,
+            "frame_ms": 5.167,
+            "phases_ms": {
+              "battle_ai_total": 2.459,
+              "engine6_native_step": 0.041,
+              "engine6_present": 0.015,
+              "engine6_specialist_decision": 2.138,
+              "engine6_specialist_mirror": 0.125,
+              "engine6_specialist_prepare": 0.102,
+              "engine6_specialist_submit": 0.029,
+              "lord_visual_sync": 0.005,
+              "physics_total": 2.591,
+              "process_cpu": 0.514,
+              "specialist_route_advance": 1.273,
+              "village_depth_actor_draw": 0.179,
+              "village_depth_actor_prepare": 0.166,
+              "village_depth_background": 0.093,
+              "village_depth_player": 0.11,
+              "village_depth_prop_prepare": 0.232,
+              "world_draw_cpu": 0.167
+            },
+            "render_cpu_ms": 1.01800000667572,
+            "render_gpu_ms": 0.578000009059906,
+            "simulation_s": 6.66666663487752,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 423,
+            "elapsed_s": 12.554074,
+            "enemies": 28,
+            "frame_ms": 5.141,
+            "phases_ms": {
+              "battle_ai_total": 1.289,
+              "damage_draw_cpu": 0.027,
+              "engine6_native_step": 0.056,
+              "engine6_present": 0.02,
+              "engine6_specialist_decision": 0.934,
+              "engine6_specialist_mirror": 0.124,
+              "engine6_specialist_prepare": 0.135,
+              "engine6_specialist_submit": 0.016,
+              "hud_draw_cpu": 0.087,
+              "lord_visual_sync": 0.005,
+              "physics_total": 1.464,
+              "process_cpu": 0.572,
+              "resource_hud_draw_cpu": 0.085,
+              "skill_hud_draw_cpu": 0.309,
+              "village_depth_actor_draw": 0.077,
+              "village_depth_actor_prepare": 0.181,
+              "village_depth_background": 0.066,
+              "village_depth_player": 0.083,
+              "village_depth_prop_prepare": 0.25,
+              "world_draw_cpu": 0.105
+            },
+            "render_cpu_ms": 1.06200003623962,
+            "render_gpu_ms": 0.640999972820282,
+            "simulation_s": 14.1999999364217,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 428,
+            "elapsed_s": 8.720637,
+            "enemies": 28,
+            "frame_ms": 5.138,
+            "phases_ms": {
+              "battle_ai_total": 0.976,
+              "damage_draw_cpu": 0.026,
+              "engine6_native_step": 0.047,
+              "engine6_present": 0.017,
+              "engine6_specialist_decision": 0.662,
+              "engine6_specialist_mirror": 0.116,
+              "engine6_specialist_prepare": 0.106,
+              "engine6_specialist_submit": 0.02,
+              "hud_draw_cpu": 0.115,
+              "lord_visual_sync": 0.004,
+              "physics_total": 1.136,
+              "process_cpu": 0.49,
+              "skill_hud_draw_cpu": 0.351,
+              "village_depth_actor_draw": 0.086,
+              "village_depth_actor_prepare": 0.148,
+              "village_depth_background": 0.061,
+              "village_depth_player": 0.13,
+              "village_depth_prop_prepare": 0.233,
+              "world_draw_cpu": 0.133
+            },
+            "render_cpu_ms": 1.10199999809265,
+            "render_gpu_ms": 0.620000004768372,
+            "simulation_s": 10.3666669209798,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 390,
+            "elapsed_s": 2.156531,
+            "enemies": 28,
+            "frame_ms": 5.124,
+            "phases_ms": {
+              "battle_ai_total": 2.813,
+              "engine6_native_step": 0.037,
+              "engine6_present": 0.011,
+              "engine6_specialist_decision": 2.553,
+              "engine6_specialist_mirror": 0.109,
+              "engine6_specialist_prepare": 0.085,
+              "engine6_specialist_submit": 0.014,
+              "lord_visual_sync": 0.003,
+              "physics_total": 2.955,
+              "process_cpu": 0.465,
+              "specialist_route_advance": 1.204,
+              "specialist_route_graph_build": 0.624,
+              "specialist_route_initialize": 0.047,
+              "village_depth_actor_draw": 0.046,
+              "village_depth_actor_prepare": 0.132,
+              "village_depth_background": 0.057,
+              "village_depth_player": 0.092,
+              "village_depth_prop_prepare": 0.231,
+              "world_draw_cpu": 0.107
+            },
+            "render_cpu_ms": 0.959999978542328,
+            "render_gpu_ms": 0.514999985694885,
+            "simulation_s": 3.80000007947286,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 425,
+            "elapsed_s": 11.588352,
+            "enemies": 28,
+            "frame_ms": 5.076,
+            "phases_ms": {
+              "battle_ai_total": 1.539,
+              "damage_draw_cpu": 0.033,
+              "engine6_native_step": 0.044,
+              "engine6_present": 0.014,
+              "engine6_specialist_decision": 1.201,
+              "engine6_specialist_mirror": 0.118,
+              "engine6_specialist_prepare": 0.131,
+              "engine6_specialist_submit": 0.014,
+              "hud_draw_cpu": 0.112,
+              "lord_visual_sync": 0.005,
+              "physics_total": 1.68,
+              "process_cpu": 0.533,
+              "skill_hud_draw_cpu": 0.3,
+              "village_depth_actor_draw": 0.069,
+              "village_depth_actor_prepare": 0.161,
+              "village_depth_background": 0.047,
+              "village_depth_player": 0.119,
+              "village_depth_prop_prepare": 0.246,
+              "world_draw_cpu": 0.12
+            },
+            "render_cpu_ms": 1.03299999237061,
+            "render_gpu_ms": 0.666000008583069,
+            "simulation_s": 13.2333337148031,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 421,
+            "elapsed_s": 7.523311,
+            "enemies": 28,
+            "frame_ms": 5.075,
+            "phases_ms": {
+              "battle_ai_total": 2.398,
+              "engine6_native_step": 0.037,
+              "engine6_present": 0.017,
+              "engine6_specialist_decision": 2.096,
+              "engine6_specialist_mirror": 0.115,
+              "engine6_specialist_prepare": 0.117,
+              "engine6_specialist_submit": 0.014,
+              "hud_draw_cpu": 0.117,
+              "lord_visual_sync": 0.003,
+              "physics_total": 2.534,
+              "process_cpu": 0.449,
+              "skill_hud_draw_cpu": 0.226,
+              "specialist_route_advance": 1.174,
+              "specialist_route_initialize": 0.056,
+              "village_depth_actor_prepare": 0.137,
+              "village_depth_background": 0.07,
+              "village_depth_player": 0.122,
+              "village_depth_prop_prepare": 0.218,
+              "world_draw_cpu": 0.121
+            },
+            "render_cpu_ms": 1.02300000190735,
+            "render_gpu_ms": 0.615000009536743,
+            "simulation_s": 9.16666711171468,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 427,
+            "elapsed_s": 5.18881,
+            "enemies": 28,
+            "frame_ms": 5.051,
+            "phases_ms": {
+              "battle_ai_total": 2.315,
+              "engine6_native_step": 0.038,
+              "engine6_present": 0.011,
+              "engine6_specialist_decision": 2.054,
+              "engine6_specialist_mirror": 0.104,
+              "engine6_specialist_prepare": 0.08,
+              "engine6_specialist_submit": 0.014,
+              "lord_visual_sync": 0.003,
+              "physics_total": 2.459,
+              "process_cpu": 0.521,
+              "specialist_route_advance": 1.251,
+              "village_depth_actor_draw": 0.113,
+              "village_depth_actor_prepare": 0.165,
+              "village_depth_background": 0.096,
+              "village_depth_player": 0.118,
+              "village_depth_prop_prepare": 0.252,
+              "world_draw_cpu": 0.159
+            },
+            "render_cpu_ms": 1.10399997234344,
+            "render_gpu_ms": 0.577000021934509,
+            "simulation_s": 6.83333314259847,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 421,
+            "elapsed_s": 7.604583,
+            "enemies": 28,
+            "frame_ms": 4.98,
+            "phases_ms": {
+              "battle_ai_total": 2.321,
+              "engine6_native_step": 0.063,
+              "engine6_present": 0.01,
+              "engine6_specialist_decision": 2.046,
+              "engine6_specialist_mirror": 0.108,
+              "engine6_specialist_prepare": 0.073,
+              "engine6_specialist_submit": 0.014,
+              "lord_visual_sync": 0.004,
+              "physics_total": 2.44,
+              "process_cpu": 0.538,
+              "specialist_route_advance": 1.252,
+              "village_depth_actor_prepare": 0.132,
+              "village_depth_background": 0.078,
+              "village_depth_player": 0.144,
+              "village_depth_prop_prepare": 0.295,
+              "world_draw_cpu": 0.14
+            },
+            "render_cpu_ms": 1.27799999713898,
+            "render_gpu_ms": 0.614000022411346,
+            "simulation_s": 9.25000012715658,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 435,
+            "elapsed_s": 10.321624,
+            "enemies": 28,
+            "frame_ms": 4.96,
+            "phases_ms": {
+              "battle_ai_total": 1.552,
+              "damage_draw_cpu": 0.049,
+              "engine6_native_step": 0.04,
+              "engine6_present": 0.015,
+              "engine6_specialist_decision": 1.232,
+              "engine6_specialist_mirror": 0.124,
+              "engine6_specialist_prepare": 0.119,
+              "engine6_specialist_submit": 0.015,
+              "lord_visual_sync": 0.005,
+              "physics_total": 1.702,
+              "process_cpu": 0.511,
+              "village_depth_actor_draw": 0.058,
+              "village_depth_actor_prepare": 0.144,
+              "village_depth_background": 0.207,
+              "village_depth_player": 0.126,
+              "village_depth_prop_prepare": 0.255,
+              "world_draw_cpu": 0.169
+            },
+            "render_cpu_ms": 1.37399995326996,
+            "render_gpu_ms": 0.771000027656555,
+            "simulation_s": 11.9666663487752,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          }
+        ],
+        "window": "(2560, 1440)"
+      },
+      {
+        "bins": {
+          "0": {
+            "max_ms": 10.789,
+            "over16": 0,
+            "samples": 887,
+            "total_ms": 2996.797
+          },
+          "10": {
+            "max_ms": 13.278,
+            "over16": 0,
+            "samples": 1601,
+            "total_ms": 5000.218
+          },
+          "15": {
+            "max_ms": 10.973,
+            "over16": 0,
+            "samples": 1615,
+            "total_ms": 5001.04699999999
+          },
+          "20": {
+            "max_ms": 12.966,
+            "over16": 0,
+            "samples": 1645,
+            "total_ms": 5000.347
+          },
+          "25": {
+            "max_ms": 12.286,
+            "over16": 0,
+            "samples": 1575,
+            "total_ms": 5000.56000000001
+          },
+          "30": {
+            "max_ms": 9.165,
+            "over16": 0,
+            "samples": 651,
+            "total_ms": 2008.609
+          },
+          "5": {
+            "max_ms": 14.166,
+            "over16": 0,
+            "samples": 1456,
+            "total_ms": 5000.037
+          }
+        },
+        "boss_end_hp": 0.0,
+        "boss_start_hp": 0.0,
+        "end_hp": 10000.0,
+        "end_units": 4960,
+        "label": "compact5000",
+        "metrics": {
+          "battle_ai_total": {
+            "max_ms": 10.109,
+            "mean_ms": 3.06986840644087,
+            "p99_ms": 7.336,
+            "samples": 1801,
+            "total_ms": 5528.833
+          },
+          "damage_draw_cpu": {
+            "max_ms": 0.38,
+            "mean_ms": 0.0307713059472724,
+            "p99_ms": 0.109,
+            "samples": 4893,
+            "total_ms": 150.564000000004
+          },
+          "engine6_native_step": {
+            "max_ms": 9.475,
+            "mean_ms": 2.98087562465297,
+            "p99_ms": 7.19,
+            "samples": 1801,
+            "total_ms": 5368.557
+          },
+          "engine6_present": {
+            "max_ms": 1.914,
+            "mean_ms": 0.920976458112413,
+            "p99_ms": 1.365,
+            "samples": 9430,
+            "total_ms": 8684.80800000006
+          },
+          "frame_interval": {
+            "max_ms": 14.166,
+            "mean_ms": 3.18214369034995,
+            "p99_ms": 8.943,
+            "samples": 9430,
+            "total_ms": 30007.615
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.181,
+            "mean_ms": 0.0903034188034186,
+            "p99_ms": 0.143,
+            "samples": 1638,
+            "total_ms": 147.917
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.039,
+            "mean_ms": 0.00485134132117458,
+            "p99_ms": 0.011,
+            "samples": 9431,
+            "total_ms": 45.7529999999975
+          },
+          "physics_total": {
+            "max_ms": 10.19,
+            "mean_ms": 3.14899500277623,
+            "p99_ms": 7.429,
+            "samples": 1801,
+            "total_ms": 5671.34
+          },
+          "process_cpu": {
+            "max_ms": 2.153,
+            "mean_ms": 0.993574549310708,
+            "p99_ms": 1.503,
+            "samples": 9430,
+            "total_ms": 9369.40799999998
+          },
+          "render_server_cpu": {
+            "max_ms": 2.90799999237061,
+            "mean_ms": 0.830417134750181,
+            "p99_ms": 1.66600000858307,
+            "samples": 9431,
+            "total_ms": 7831.66399782896
+          },
+          "render_server_gpu": {
+            "max_ms": 2.2960000038147,
+            "mean_ms": 1.26986374853525,
+            "p99_ms": 2.15400004386902,
+            "samples": 9431,
+            "total_ms": 11976.0850124359
+          },
+          "resource_hud_draw_cpu": {
+            "max_ms": 0.276,
+            "mean_ms": 0.0838868292682929,
+            "p99_ms": 0.14,
+            "samples": 1025,
+            "total_ms": 85.9840000000002
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.946,
+            "mean_ms": 0.234835775335776,
+            "p99_ms": 0.382,
+            "samples": 1638,
+            "total_ms": 384.661
+          },
+          "skill_icon_draw_cpu": {
+            "max_ms": 0.315,
+            "mean_ms": 0.3135,
+            "p99_ms": 0.315,
+            "samples": 2,
+            "total_ms": 0.627
+          },
+          "village_ground_cpu": {
+            "max_ms": 0.04,
+            "mean_ms": 0.00160901378579016,
+            "p99_ms": 0.004,
+            "samples": 9430,
+            "total_ms": 15.1730000000012
+          },
+          "village_people_draw_cpu": {
+            "max_ms": 0.152,
+            "mean_ms": 0.00146398020501926,
+            "p99_ms": 0.003,
+            "samples": 28290,
+            "total_ms": 41.4159999999948
+          },
+          "village_people_partition": {
+            "max_ms": 0.083,
+            "mean_ms": 0.00357476139978825,
+            "p99_ms": 0.008,
+            "samples": 9430,
+            "total_ms": 33.7100000000032
+          },
+          "world_draw_cpu": {
+            "max_ms": 1.766,
+            "mean_ms": 0.376363202545071,
+            "p99_ms": 0.67,
+            "samples": 9430,
+            "total_ms": 3549.10500000002
+          }
+        },
+        "min_units": 4960,
+        "native": {
+          "accepted": 1981,
+          "backpressure": 0,
+          "batch_sprites": 5000,
+          "body_batches": 11,
+          "buffer_reallocations": 0,
+          "campaign": true,
+          "candidate_checks": 4382184,
+          "centralized": true,
+          "checksum": "14774033973773316440",
+          "civilian_count": 0,
+          "civilian_intents": 0,
+          "command_updates": 0,
+          "completed": 1981,
+          "compute_max_us": 8931,
+          "compute_us": 5157329,
+          "culled_bodies": 0,
+          "detour_found": 8189,
+          "detour_requests": 25873,
+          "detour_us": 70,
+          "director_cells": 164361,
+          "director_commands": 1643120,
+          "director_updates": 331,
+          "director_us": 533653,
+          "duel_adapter": false,
+          "duel_escape_intents": 0,
+          "duel_finalized": false,
+          "duel_melee_hits": 0,
+          "duel_shots": 0,
+          "event_counts": [
+            0,
+            22590,
+            40,
+            14964,
+            0,
+            26526,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "events_drained": 64121,
+          "exports": 0,
+          "imports": 1,
+          "legacy_ai_ticks": 0,
+          "max_backlog": 1,
+          "presented_bodies": 5000,
+          "projectile_candidates": 4382184,
+          "publish_us": 694299,
+          "render_frames": 10049,
+          "ring_instances": 4960,
+          "ring_uploads": 20098,
+          "roster_size": 5000,
+          "script_deaths": 40,
+          "script_events": 64121,
+          "script_steps": 1981,
+          "snapshot_tick": 1981,
+          "special_visuals": 0,
+          "specialist_mirrors": 0,
+          "terrain_melee_blocks": 0,
+          "terrain_projectile_blocks": 22,
+          "terrain_segments": 48,
+          "transforms": 0
+        },
+        "over16": 0,
+        "over33": 0,
+        "over8": 187,
+        "peak_bullets": 1454,
+        "phase_ticks": {},
+        "physics_ticks": 1920,
+        "requested_s": 30.0,
+        "sample_s": 30.007615,
+        "shots": 34,
+        "start_checksum": "13523253219169343014",
+        "start_hp": 10000.0,
+        "start_units": 5000,
+        "top": [
+          {
+            "allies": 2460,
+            "bullets": 124,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 8.114059,
+            "enemies": 2500,
+            "frame_ms": 14.166,
+            "phases_ms": {
+              "battle_ai_total": 9.652,
+              "engine6_native_step": 9.475,
+              "engine6_present": 1.401,
+              "lord_visual_sync": 0.01,
+              "physics_total": 9.777,
+              "process_cpu": 1.594,
+              "village_ground_cpu": 0.005,
+              "village_people_draw_cpu": 0.009,
+              "village_people_partition": 0.007,
+              "world_draw_cpu": 0.714
+            },
+            "render_cpu_ms": 0.851999998092651,
+            "render_gpu_ms": 1.22099995613098,
+            "simulation_s": 9.11666679382324,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 86,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 11.514551,
+            "enemies": 2500,
+            "frame_ms": 13.278,
+            "phases_ms": {
+              "battle_ai_total": 8.95,
+              "engine6_native_step": 8.772,
+              "engine6_present": 1.31,
+              "hud_draw_cpu": 0.117,
+              "lord_visual_sync": 0.007,
+              "physics_total": 9.041,
+              "process_cpu": 1.419,
+              "resource_hud_draw_cpu": 0.112,
+              "skill_hud_draw_cpu": 0.342,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.005,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.498
+            },
+            "render_cpu_ms": 0.833999991416931,
+            "render_gpu_ms": 1.22899997234344,
+            "simulation_s": 12.5166664123535,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 384,
+            "completed_ticks": 0,
+            "draw_calls": 224,
+            "elapsed_s": 22.911925,
+            "enemies": 2500,
+            "frame_ms": 12.966,
+            "phases_ms": {
+              "battle_ai_total": 10.109,
+              "engine6_native_step": 9.26,
+              "engine6_present": 1.071,
+              "lord_visual_sync": 0.008,
+              "physics_total": 10.19,
+              "process_cpu": 1.206,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.006,
+              "village_people_partition": 0.006,
+              "world_draw_cpu": 0.449
+            },
+            "render_cpu_ms": 0.657000005245209,
+            "render_gpu_ms": 1.22500002384186,
+            "simulation_s": 23.9166660308838,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 852,
+            "completed_ticks": 0,
+            "draw_calls": 227,
+            "elapsed_s": 6.11258,
+            "enemies": 2500,
+            "frame_ms": 12.407,
+            "phases_ms": {
+              "battle_ai_total": 8.041,
+              "engine6_native_step": 7.903,
+              "engine6_present": 1.185,
+              "lord_visual_sync": 0.009,
+              "physics_total": 8.157,
+              "process_cpu": 1.329,
+              "resource_hud_draw_cpu": 0.092,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.005,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.464
+            },
+            "render_cpu_ms": 1.7849999666214,
+            "render_gpu_ms": 1.22699999809265,
+            "simulation_s": 7.11666679382324,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 302,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 26.313684,
+            "enemies": 2500,
+            "frame_ms": 12.286,
+            "phases_ms": {
+              "battle_ai_total": 8.217,
+              "damage_draw_cpu": 0.032,
+              "engine6_native_step": 8.121,
+              "engine6_present": 1.141,
+              "hud_draw_cpu": 0.114,
+              "lord_visual_sync": 0.005,
+              "physics_total": 8.302,
+              "process_cpu": 1.216,
+              "skill_hud_draw_cpu": 0.297,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.006,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.45
+            },
+            "render_cpu_ms": 0.96399998664856,
+            "render_gpu_ms": 1.22399997711182,
+            "simulation_s": 27.3166675567627,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 9,
+            "completed_ticks": 0,
+            "draw_calls": 237,
+            "elapsed_s": 10.11122,
+            "enemies": 2500,
+            "frame_ms": 12.009,
+            "phases_ms": {
+              "battle_ai_total": 8.007,
+              "damage_draw_cpu": 0.033,
+              "engine6_native_step": 7.925,
+              "engine6_present": 0.926,
+              "hud_draw_cpu": 0.119,
+              "lord_visual_sync": 0.013,
+              "physics_total": 8.104,
+              "process_cpu": 1.03,
+              "resource_hud_draw_cpu": 0.117,
+              "skill_hud_draw_cpu": 0.34,
+              "village_ground_cpu": 0.003,
+              "village_people_draw_cpu": 0.006,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.577
+            },
+            "render_cpu_ms": 1.10199999809265,
+            "render_gpu_ms": 1.22500002384186,
+            "simulation_s": 11.1166667938232,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 376,
+            "completed_ticks": 0,
+            "draw_calls": 224,
+            "elapsed_s": 26.711225,
+            "enemies": 2500,
+            "frame_ms": 11.516,
+            "phases_ms": {
+              "battle_ai_total": 8.64,
+              "engine6_native_step": 8.196,
+              "engine6_present": 1.103,
+              "lord_visual_sync": 0.006,
+              "physics_total": 8.716,
+              "process_cpu": 1.179,
+              "village_ground_cpu": 0.001,
+              "village_people_draw_cpu": 0.005,
+              "village_people_partition": 0.019,
+              "world_draw_cpu": 0.423
+            },
+            "render_cpu_ms": 0.639999985694885,
+            "render_gpu_ms": 1.21000003814697,
+            "simulation_s": 27.716667175293,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 440,
+            "completed_ticks": 0,
+            "draw_calls": 228,
+            "elapsed_s": 29.712105,
+            "enemies": 2500,
+            "frame_ms": 11.443,
+            "phases_ms": {
+              "battle_ai_total": 8.513,
+              "damage_draw_cpu": 0.027,
+              "engine6_native_step": 8.081,
+              "engine6_present": 1.095,
+              "lord_visual_sync": 0.005,
+              "physics_total": 8.586,
+              "process_cpu": 1.169,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.006,
+              "village_people_partition": 0.003,
+              "world_draw_cpu": 0.42
+            },
+            "render_cpu_ms": 0.953999996185303,
+            "render_gpu_ms": 1.56200003623962,
+            "simulation_s": 30.716667175293,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 50,
+            "completed_ticks": 0,
+            "draw_calls": 224,
+            "elapsed_s": 26.511642,
+            "enemies": 2500,
+            "frame_ms": 11.439,
+            "phases_ms": {
+              "battle_ai_total": 8.251,
+              "engine6_native_step": 8.128,
+              "engine6_present": 1.236,
+              "lord_visual_sync": 0.006,
+              "physics_total": 8.334,
+              "process_cpu": 1.34,
+              "village_ground_cpu": 0.001,
+              "village_people_draw_cpu": 0.003,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.426
+            },
+            "render_cpu_ms": 0.769999980926514,
+            "render_gpu_ms": 1.20799994468689,
+            "simulation_s": 27.5166664123535,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 7.710446,
+            "enemies": 2500,
+            "frame_ms": 11.257,
+            "phases_ms": {
+              "battle_ai_total": 7.734,
+              "engine6_native_step": 7.601,
+              "engine6_present": 1.005,
+              "hud_draw_cpu": 0.134,
+              "lord_visual_sync": 0.007,
+              "physics_total": 7.827,
+              "process_cpu": 1.1,
+              "skill_hud_draw_cpu": 0.275,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.007,
+              "village_people_partition": 0.005,
+              "world_draw_cpu": 0.506
+            },
+            "render_cpu_ms": 0.697000026702881,
+            "render_gpu_ms": 1.22300004959106,
+            "simulation_s": 8.71666622161865,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 33,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 6.709445,
+            "enemies": 2500,
+            "frame_ms": 10.977,
+            "phases_ms": {
+              "battle_ai_total": 7.336,
+              "engine6_native_step": 7.29,
+              "engine6_present": 1.577,
+              "lord_visual_sync": 0.014,
+              "physics_total": 7.444,
+              "process_cpu": 1.799,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.004,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.409
+            },
+            "render_cpu_ms": 0.802999973297119,
+            "render_gpu_ms": 1.22300004959106,
+            "simulation_s": 7.71666669845581,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 233,
+            "elapsed_s": 15.911772,
+            "enemies": 2500,
+            "frame_ms": 10.973,
+            "phases_ms": {
+              "battle_ai_total": 7.847,
+              "engine6_native_step": 7.782,
+              "engine6_present": 1.159,
+              "lord_visual_sync": 0.005,
+              "physics_total": 7.936,
+              "process_cpu": 1.261,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.006,
+              "village_people_partition": 0.005,
+              "world_draw_cpu": 0.48
+            },
+            "render_cpu_ms": 0.800999999046326,
+            "render_gpu_ms": 1.22899997234344,
+            "simulation_s": 16.9166660308838,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 55,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 8.212084,
+            "enemies": 2500,
+            "frame_ms": 10.868,
+            "phases_ms": {
+              "battle_ai_total": 7.619,
+              "engine6_native_step": 7.521,
+              "engine6_present": 0.986,
+              "lord_visual_sync": 0.007,
+              "physics_total": 7.722,
+              "process_cpu": 1.123,
+              "village_ground_cpu": 0.003,
+              "village_people_draw_cpu": 0.008,
+              "village_people_partition": 0.005,
+              "world_draw_cpu": 0.591
+            },
+            "render_cpu_ms": 0.898000001907349,
+            "render_gpu_ms": 1.22200000286102,
+            "simulation_s": 9.21666622161865,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 26.20988,
+            "enemies": 2500,
+            "frame_ms": 10.859,
+            "phases_ms": {
+              "battle_ai_total": 8.278,
+              "damage_draw_cpu": 0.026,
+              "engine6_native_step": 8.145,
+              "engine6_present": 1.075,
+              "lord_visual_sync": 0.007,
+              "physics_total": 8.368,
+              "process_cpu": 1.205,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.004,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.306
+            },
+            "render_cpu_ms": 0.843999981880188,
+            "render_gpu_ms": 1.21700000762939,
+            "simulation_s": 27.216667175293,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 334,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 6.009392,
+            "enemies": 2500,
+            "frame_ms": 10.857,
+            "phases_ms": {
+              "battle_ai_total": 7.671,
+              "engine6_native_step": 7.549,
+              "engine6_present": 1.027,
+              "lord_visual_sync": 0.009,
+              "physics_total": 7.772,
+              "process_cpu": 1.169,
+              "village_ground_cpu": 0.001,
+              "village_people_draw_cpu": 0.005,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.425
+            },
+            "render_cpu_ms": 1.01900005340576,
+            "render_gpu_ms": 1.22500002384186,
+            "simulation_s": 7.01666688919067,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          }
+        ],
+        "window": "(2560, 1440)"
+      }
+    ]
+  },
+  "final_render": {
+    "checks": 38,
+    "density": {
+      "disk_area": 4124911.15416358,
+      "field_area": 921600.0,
+      "height": 720.0,
+      "ratio": 4.47581505443097,
+      "units": 5000,
+      "width": 1280.0
+    },
+    "failed": false,
+    "reuse": [
+      {
+        "checksum": "15274073459658148708",
+        "draws": {
+          "actor": 8152,
+          "dynamic_prop": 16304,
+          "static_prop": 0
+        },
+        "enabled": false,
+        "kind": "props",
+        "label": "props_control_a",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 0.064,
+            "mean_ms": 0.0130128307939053,
+            "p99_ms": 0.032,
+            "samples": 1247,
+            "total_ms": 16.2269999999999
+          },
+          "frame_interval": {
+            "max_ms": 5.424,
+            "mean_ms": 2.40789165329053,
+            "p99_ms": 4.2,
+            "samples": 1246,
+            "total_ms": 3000.233
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.303,
+            "mean_ms": 0.0928630952380952,
+            "p99_ms": 0.166,
+            "samples": 168,
+            "total_ms": 15.601
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.014,
+            "mean_ms": 0.00372654370489171,
+            "p99_ms": 0.008,
+            "samples": 1247,
+            "total_ms": 4.64699999999996
+          },
+          "process_cpu": {
+            "max_ms": 1.419,
+            "mean_ms": 0.484882919005613,
+            "p99_ms": 0.906,
+            "samples": 1247,
+            "total_ms": 604.648999999999
+          },
+          "render_server_cpu": {
+            "max_ms": 2.19000005722046,
+            "mean_ms": 0.972115477754674,
+            "p99_ms": 1.61800003051758,
+            "samples": 1247,
+            "total_ms": 1212.22800076008
+          },
+          "render_server_gpu": {
+            "max_ms": 2.20099997520447,
+            "mean_ms": 0.602876503537346,
+            "p99_ms": 1.64900004863739,
+            "samples": 1247,
+            "total_ms": 751.78699991107
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.807,
+            "mean_ms": 0.247815476190476,
+            "p99_ms": 0.606,
+            "samples": 168,
+            "total_ms": 41.633
+          },
+          "village_depth_actor_draw": {
+            "max_ms": 0.275,
+            "mean_ms": 0.0370752407704658,
+            "p99_ms": 0.078,
+            "samples": 4984,
+            "total_ms": 184.783000000001
+          },
+          "village_depth_actor_prepare": {
+            "max_ms": 0.548,
+            "mean_ms": 0.150404170008019,
+            "p99_ms": 0.304,
+            "samples": 1247,
+            "total_ms": 187.554
+          },
+          "village_depth_background": {
+            "max_ms": 0.229,
+            "mean_ms": 0.0652110754414125,
+            "p99_ms": 0.143,
+            "samples": 1246,
+            "total_ms": 81.253
+          },
+          "village_depth_player": {
+            "max_ms": 0.345,
+            "mean_ms": 0.0961524879614767,
+            "p99_ms": 0.165,
+            "samples": 1246,
+            "total_ms": 119.806
+          },
+          "village_depth_prop_draw": {
+            "max_ms": 0.43,
+            "mean_ms": 0.0152779895666135,
+            "p99_ms": 0.078,
+            "samples": 9968,
+            "total_ms": 152.291000000003
+          },
+          "village_depth_prop_prepare": {
+            "max_ms": 0.664,
+            "mean_ms": 0.216491579791499,
+            "p99_ms": 0.368,
+            "samples": 1247,
+            "total_ms": 269.965
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.323,
+            "mean_ms": 0.106627608346709,
+            "p99_ms": 0.225,
+            "samples": 1246,
+            "total_ms": 132.858
+          }
+        }
+      },
+      {
+        "checksum": "15274073459658148708",
+        "draws": {
+          "actor": 9016,
+          "dynamic_prop": 0,
+          "static_prop": 0
+        },
+        "enabled": true,
+        "kind": "props",
+        "label": "props_cached_a",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 0.053,
+            "mean_ms": 0.0125256887565152,
+            "p99_ms": 0.031,
+            "samples": 1343,
+            "total_ms": 16.8219999999999
+          },
+          "frame_interval": {
+            "max_ms": 4.333,
+            "mean_ms": 2.23622280178837,
+            "p99_ms": 3.798,
+            "samples": 1342,
+            "total_ms": 3001.011
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.165,
+            "mean_ms": 0.091422619047619,
+            "p99_ms": 0.14,
+            "samples": 168,
+            "total_ms": 15.359
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.015,
+            "mean_ms": 0.00356291883842142,
+            "p99_ms": 0.008,
+            "samples": 1343,
+            "total_ms": 4.78499999999997
+          },
+          "process_cpu": {
+            "max_ms": 1.317,
+            "mean_ms": 0.5069843633656,
+            "p99_ms": 0.958,
+            "samples": 1343,
+            "total_ms": 680.88
+          },
+          "render_server_cpu": {
+            "max_ms": 2.13100004196167,
+            "mean_ms": 0.962507074259149,
+            "p99_ms": 1.65600001811981,
+            "samples": 1343,
+            "total_ms": 1292.64700073004
+          },
+          "render_server_gpu": {
+            "max_ms": 2.07800006866455,
+            "mean_ms": 0.579171258481864,
+            "p99_ms": 1.55799996852875,
+            "samples": 1343,
+            "total_ms": 777.827000141144
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.457,
+            "mean_ms": 0.241779761904762,
+            "p99_ms": 0.415,
+            "samples": 168,
+            "total_ms": 40.619
+          },
+          "village_depth_actor_draw": {
+            "max_ms": 0.187,
+            "mean_ms": 0.0362801788375565,
+            "p99_ms": 0.071,
+            "samples": 5368,
+            "total_ms": 194.752000000003
+          },
+          "village_depth_actor_prepare": {
+            "max_ms": 0.466,
+            "mean_ms": 0.145935964259121,
+            "p99_ms": 0.283,
+            "samples": 1343,
+            "total_ms": 195.992
+          },
+          "village_depth_background": {
+            "max_ms": 0.264,
+            "mean_ms": 0.0634619970193739,
+            "p99_ms": 0.146,
+            "samples": 1342,
+            "total_ms": 85.1659999999998
+          },
+          "village_depth_player": {
+            "max_ms": 0.228,
+            "mean_ms": 0.0954865871833082,
+            "p99_ms": 0.161,
+            "samples": 1342,
+            "total_ms": 128.143
+          },
+          "village_depth_prop_prepare": {
+            "max_ms": 0.675,
+            "mean_ms": 0.246294117647059,
+            "p99_ms": 0.428,
+            "samples": 1343,
+            "total_ms": 330.773
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.323,
+            "mean_ms": 0.10131520119225,
+            "p99_ms": 0.198,
+            "samples": 1342,
+            "total_ms": 135.965
+          }
+        }
+      },
+      {
+        "checksum": "15274073459658148708",
+        "draws": {
+          "actor": 9960,
+          "dynamic_prop": 0,
+          "static_prop": 0
+        },
+        "enabled": true,
+        "kind": "props",
+        "label": "props_cached_b",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 0.036,
+            "mean_ms": 0.0100649606299213,
+            "p99_ms": 0.028,
+            "samples": 1524,
+            "total_ms": 15.339
+          },
+          "frame_interval": {
+            "max_ms": 3.888,
+            "mean_ms": 1.97018569553806,
+            "p99_ms": 3.163,
+            "samples": 1524,
+            "total_ms": 3002.563
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.134,
+            "mean_ms": 0.0810116959064328,
+            "p99_ms": 0.131,
+            "samples": 171,
+            "total_ms": 13.853
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.015,
+            "mean_ms": 0.00298622950819671,
+            "p99_ms": 0.005,
+            "samples": 1525,
+            "total_ms": 4.55399999999999
+          },
+          "process_cpu": {
+            "max_ms": 1.002,
+            "mean_ms": 0.449494750656168,
+            "p99_ms": 0.731,
+            "samples": 1524,
+            "total_ms": 685.03
+          },
+          "render_server_cpu": {
+            "max_ms": 1.70099997520447,
+            "mean_ms": 0.865064917783268,
+            "p99_ms": 1.42900002002716,
+            "samples": 1525,
+            "total_ms": 1319.22399961948
+          },
+          "render_server_gpu": {
+            "max_ms": 1.932000041008,
+            "mean_ms": 0.543640000859245,
+            "p99_ms": 0.940999984741211,
+            "samples": 1525,
+            "total_ms": 829.051001310349
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.345,
+            "mean_ms": 0.214052631578947,
+            "p99_ms": 0.338,
+            "samples": 171,
+            "total_ms": 36.603
+          },
+          "village_depth_actor_draw": {
+            "max_ms": 0.247,
+            "mean_ms": 0.0327406496063003,
+            "p99_ms": 0.061,
+            "samples": 6096,
+            "total_ms": 199.587000000007
+          },
+          "village_depth_actor_prepare": {
+            "max_ms": 0.433,
+            "mean_ms": 0.130259842519685,
+            "p99_ms": 0.211,
+            "samples": 1524,
+            "total_ms": 198.515999999999
+          },
+          "village_depth_background": {
+            "max_ms": 0.152,
+            "mean_ms": 0.0531318897637793,
+            "p99_ms": 0.096,
+            "samples": 1524,
+            "total_ms": 80.9729999999997
+          },
+          "village_depth_player": {
+            "max_ms": 0.232,
+            "mean_ms": 0.0870209973753278,
+            "p99_ms": 0.14,
+            "samples": 1524,
+            "total_ms": 132.62
+          },
+          "village_depth_prop_prepare": {
+            "max_ms": 0.465,
+            "mean_ms": 0.222735564304462,
+            "p99_ms": 0.367,
+            "samples": 1524,
+            "total_ms": 339.449
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.273,
+            "mean_ms": 0.0822493438320208,
+            "p99_ms": 0.151,
+            "samples": 1524,
+            "total_ms": 125.348
+          }
+        }
+      },
+      {
+        "checksum": "15274073459658148708",
+        "draws": {
+          "actor": 9808,
+          "dynamic_prop": 19616,
+          "static_prop": 0
+        },
+        "enabled": false,
+        "kind": "props",
+        "label": "props_control_b",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 0.037,
+            "mean_ms": 0.00997060833902942,
+            "p99_ms": 0.024,
+            "samples": 1463,
+            "total_ms": 14.587
+          },
+          "frame_interval": {
+            "max_ms": 4.279,
+            "mean_ms": 2.05260465116279,
+            "p99_ms": 3.22,
+            "samples": 1462,
+            "total_ms": 3000.908
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.146,
+            "mean_ms": 0.0792058823529412,
+            "p99_ms": 0.143,
+            "samples": 170,
+            "total_ms": 13.465
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.016,
+            "mean_ms": 0.00291592617908408,
+            "p99_ms": 0.006,
+            "samples": 1463,
+            "total_ms": 4.26600000000002
+          },
+          "process_cpu": {
+            "max_ms": 1.039,
+            "mean_ms": 0.410771018455228,
+            "p99_ms": 0.687,
+            "samples": 1463,
+            "total_ms": 600.957999999998
+          },
+          "render_server_cpu": {
+            "max_ms": 1.84599995613098,
+            "mean_ms": 0.852287080788238,
+            "p99_ms": 1.50600004196167,
+            "samples": 1463,
+            "total_ms": 1246.89599919319
+          },
+          "render_server_gpu": {
+            "max_ms": 1.97699999809265,
+            "mean_ms": 0.558611758017654,
+            "p99_ms": 0.947000026702881,
+            "samples": 1463,
+            "total_ms": 817.249001979828
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.411,
+            "mean_ms": 0.211641176470588,
+            "p99_ms": 0.354,
+            "samples": 170,
+            "total_ms": 35.979
+          },
+          "village_depth_actor_draw": {
+            "max_ms": 0.11,
+            "mean_ms": 0.0318404582763347,
+            "p99_ms": 0.057,
+            "samples": 5848,
+            "total_ms": 186.203000000006
+          },
+          "village_depth_actor_prepare": {
+            "max_ms": 0.345,
+            "mean_ms": 0.127640464798358,
+            "p99_ms": 0.209,
+            "samples": 1463,
+            "total_ms": 186.737999999998
+          },
+          "village_depth_background": {
+            "max_ms": 0.149,
+            "mean_ms": 0.0520212038303693,
+            "p99_ms": 0.093,
+            "samples": 1462,
+            "total_ms": 76.0549999999999
+          },
+          "village_depth_player": {
+            "max_ms": 0.226,
+            "mean_ms": 0.084932968536251,
+            "p99_ms": 0.136,
+            "samples": 1462,
+            "total_ms": 124.171999999999
+          },
+          "village_depth_prop_draw": {
+            "max_ms": 0.151,
+            "mean_ms": 0.0134333960328322,
+            "p99_ms": 0.062,
+            "samples": 11696,
+            "total_ms": 157.117000000006
+          },
+          "village_depth_prop_prepare": {
+            "max_ms": 0.537,
+            "mean_ms": 0.188465481886535,
+            "p99_ms": 0.327,
+            "samples": 1463,
+            "total_ms": 275.725
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.283,
+            "mean_ms": 0.0823967168262655,
+            "p99_ms": 0.148,
+            "samples": 1462,
+            "total_ms": 120.464
+          }
+        }
+      },
+      {
+        "checksum": "13523253219169343014",
+        "draws": {
+          "actor": 0,
+          "dynamic_prop": 0,
+          "static_prop": 0
+        },
+        "enabled": false,
+        "kind": "attributes",
+        "label": "attributes_control_a",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 1.826,
+            "mean_ms": 0.942633333333333,
+            "p99_ms": 1.466,
+            "samples": 1080,
+            "total_ms": 1018.044
+          },
+          "frame_interval": {
+            "max_ms": 6.506,
+            "mean_ms": 2.77788981481481,
+            "p99_ms": 4.596,
+            "samples": 1080,
+            "total_ms": 3000.121
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.149,
+            "mean_ms": 0.0907349397590361,
+            "p99_ms": 0.146,
+            "samples": 166,
+            "total_ms": 15.062
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.028,
+            "mean_ms": 0.00429509713228489,
+            "p99_ms": 0.01,
+            "samples": 1081,
+            "total_ms": 4.64299999999997
+          },
+          "process_cpu": {
+            "max_ms": 2.06,
+            "mean_ms": 1.01294074074074,
+            "p99_ms": 1.646,
+            "samples": 1080,
+            "total_ms": 1093.976
+          },
+          "render_server_cpu": {
+            "max_ms": 2.59599995613098,
+            "mean_ms": 1.17872987942603,
+            "p99_ms": 2.13100004196167,
+            "samples": 1081,
+            "total_ms": 1274.20699965954
+          },
+          "render_server_gpu": {
+            "max_ms": 2.28399991989136,
+            "mean_ms": 1.28222294585998,
+            "p99_ms": 2.18499994277954,
+            "samples": 1081,
+            "total_ms": 1386.08300447464
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.373,
+            "mean_ms": 0.218192771084337,
+            "p99_ms": 0.372,
+            "samples": 166,
+            "total_ms": 36.22
+          },
+          "village_ground_cpu": {
+            "max_ms": 0.005,
+            "mean_ms": 0.00141296296296296,
+            "p99_ms": 0.003,
+            "samples": 1080,
+            "total_ms": 1.526
+          },
+          "village_people_draw_cpu": {
+            "max_ms": 0.005,
+            "mean_ms": 0.00130555555555546,
+            "p99_ms": 0.003,
+            "samples": 3240,
+            "total_ms": 4.22999999999968
+          },
+          "village_people_partition": {
+            "max_ms": 0.025,
+            "mean_ms": 0.00338425925925923,
+            "p99_ms": 0.007,
+            "samples": 1080,
+            "total_ms": 3.65499999999997
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.827,
+            "mean_ms": 0.284150925925926,
+            "p99_ms": 0.553,
+            "samples": 1080,
+            "total_ms": 306.883
+          }
+        }
+      },
+      {
+        "checksum": "13523253219169343014",
+        "draws": {
+          "actor": 0,
+          "dynamic_prop": 0,
+          "static_prop": 0
+        },
+        "enabled": true,
+        "kind": "attributes",
+        "label": "attributes_cached_a",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 1.766,
+            "mean_ms": 0.917680656934306,
+            "p99_ms": 1.294,
+            "samples": 1096,
+            "total_ms": 1005.778
+          },
+          "frame_interval": {
+            "max_ms": 4.589,
+            "mean_ms": 2.74184566210046,
+            "p99_ms": 4.089,
+            "samples": 1095,
+            "total_ms": 3002.321
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.205,
+            "mean_ms": 0.0911976047904191,
+            "p99_ms": 0.162,
+            "samples": 167,
+            "total_ms": 15.23
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.062,
+            "mean_ms": 0.00442700729927004,
+            "p99_ms": 0.01,
+            "samples": 1096,
+            "total_ms": 4.85199999999997
+          },
+          "process_cpu": {
+            "max_ms": 1.875,
+            "mean_ms": 0.988079379562044,
+            "p99_ms": 1.408,
+            "samples": 1096,
+            "total_ms": 1082.935
+          },
+          "render_server_cpu": {
+            "max_ms": 2.1489999294281,
+            "mean_ms": 1.16863777167606,
+            "p99_ms": 1.9099999666214,
+            "samples": 1096,
+            "total_ms": 1280.82699775696
+          },
+          "render_server_gpu": {
+            "max_ms": 2.28999996185303,
+            "mean_ms": 1.28607208243687,
+            "p99_ms": 2.20199990272522,
+            "samples": 1096,
+            "total_ms": 1409.53500235081
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.382,
+            "mean_ms": 0.21565868263473,
+            "p99_ms": 0.359,
+            "samples": 167,
+            "total_ms": 36.015
+          },
+          "village_ground_cpu": {
+            "max_ms": 0.004,
+            "mean_ms": 0.00136438356164383,
+            "p99_ms": 0.003,
+            "samples": 1095,
+            "total_ms": 1.494
+          },
+          "village_people_draw_cpu": {
+            "max_ms": 0.006,
+            "mean_ms": 0.00129406392694054,
+            "p99_ms": 0.003,
+            "samples": 3285,
+            "total_ms": 4.25099999999968
+          },
+          "village_people_partition": {
+            "max_ms": 0.028,
+            "mean_ms": 0.00333059360730591,
+            "p99_ms": 0.006,
+            "samples": 1095,
+            "total_ms": 3.64699999999997
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.618,
+            "mean_ms": 0.283098630136986,
+            "p99_ms": 0.473,
+            "samples": 1095,
+            "total_ms": 309.993
+          }
+        }
+      },
+      {
+        "checksum": "13523253219169343014",
+        "draws": {
+          "actor": 0,
+          "dynamic_prop": 0,
+          "static_prop": 0
+        },
+        "enabled": true,
+        "kind": "attributes",
+        "label": "attributes_cached_b",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 1.693,
+            "mean_ms": 0.917701002734731,
+            "p99_ms": 1.332,
+            "samples": 1097,
+            "total_ms": 1006.718
+          },
+          "frame_interval": {
+            "max_ms": 4.514,
+            "mean_ms": 2.73864598540146,
+            "p99_ms": 4.066,
+            "samples": 1096,
+            "total_ms": 3001.556
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.245,
+            "mean_ms": 0.0905240963855422,
+            "p99_ms": 0.153,
+            "samples": 166,
+            "total_ms": 15.027
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.013,
+            "mean_ms": 0.00423974475843206,
+            "p99_ms": 0.008,
+            "samples": 1097,
+            "total_ms": 4.65099999999997
+          },
+          "process_cpu": {
+            "max_ms": 1.833,
+            "mean_ms": 0.987565693430657,
+            "p99_ms": 1.453,
+            "samples": 1096,
+            "total_ms": 1082.372
+          },
+          "render_server_cpu": {
+            "max_ms": 2.26999998092651,
+            "mean_ms": 1.16661166862237,
+            "p99_ms": 1.87699997425079,
+            "samples": 1097,
+            "total_ms": 1279.77300047874
+          },
+          "render_server_gpu": {
+            "max_ms": 2.25300002098084,
+            "mean_ms": 1.27161348876675,
+            "p99_ms": 2.16899991035461,
+            "samples": 1097,
+            "total_ms": 1394.95999717712
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.46,
+            "mean_ms": 0.217530120481928,
+            "p99_ms": 0.351,
+            "samples": 166,
+            "total_ms": 36.11
+          },
+          "village_ground_cpu": {
+            "max_ms": 0.005,
+            "mean_ms": 0.00141514598540146,
+            "p99_ms": 0.003,
+            "samples": 1096,
+            "total_ms": 1.551
+          },
+          "village_people_draw_cpu": {
+            "max_ms": 0.016,
+            "mean_ms": 0.0013080900243308,
+            "p99_ms": 0.003,
+            "samples": 3288,
+            "total_ms": 4.30099999999968
+          },
+          "village_people_partition": {
+            "max_ms": 0.02,
+            "mean_ms": 0.00338047445255471,
+            "p99_ms": 0.006,
+            "samples": 1096,
+            "total_ms": 3.70499999999996
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.859,
+            "mean_ms": 0.28456204379562,
+            "p99_ms": 0.468,
+            "samples": 1096,
+            "total_ms": 311.88
+          }
+        }
+      },
+      {
+        "checksum": "13523253219169343014",
+        "draws": {
+          "actor": 0,
+          "dynamic_prop": 0,
+          "static_prop": 0
+        },
+        "enabled": false,
+        "kind": "attributes",
+        "label": "attributes_control_b",
+        "metrics": {
+          "engine6_present": {
+            "max_ms": 1.777,
+            "mean_ms": 0.935948811700182,
+            "p99_ms": 1.365,
+            "samples": 1094,
+            "total_ms": 1023.928
+          },
+          "frame_interval": {
+            "max_ms": 4.644,
+            "mean_ms": 2.74544190301921,
+            "p99_ms": 4.159,
+            "samples": 1093,
+            "total_ms": 3000.768
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.239,
+            "mean_ms": 0.093222891566265,
+            "p99_ms": 0.216,
+            "samples": 166,
+            "total_ms": 15.475
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.02,
+            "mean_ms": 0.00424680073126139,
+            "p99_ms": 0.008,
+            "samples": 1094,
+            "total_ms": 4.64599999999997
+          },
+          "process_cpu": {
+            "max_ms": 1.889,
+            "mean_ms": 1.00483912248629,
+            "p99_ms": 1.486,
+            "samples": 1094,
+            "total_ms": 1099.294
+          },
+          "render_server_cpu": {
+            "max_ms": 2.09699988365173,
+            "mean_ms": 1.16130438812036,
+            "p99_ms": 1.90199995040894,
+            "samples": 1094,
+            "total_ms": 1270.46700060368
+          },
+          "render_server_gpu": {
+            "max_ms": 2.2409999370575,
+            "mean_ms": 1.2756645292643,
+            "p99_ms": 2.17300009727478,
+            "samples": 1094,
+            "total_ms": 1395.57699501514
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.348,
+            "mean_ms": 0.220367469879518,
+            "p99_ms": 0.346,
+            "samples": 166,
+            "total_ms": 36.581
+          },
+          "village_ground_cpu": {
+            "max_ms": 0.007,
+            "mean_ms": 0.00139890210430009,
+            "p99_ms": 0.003,
+            "samples": 1093,
+            "total_ms": 1.529
+          },
+          "village_people_draw_cpu": {
+            "max_ms": 0.007,
+            "mean_ms": 0.00131168039036282,
+            "p99_ms": 0.003,
+            "samples": 3279,
+            "total_ms": 4.30099999999968
+          },
+          "village_people_partition": {
+            "max_ms": 0.022,
+            "mean_ms": 0.00334675205855441,
+            "p99_ms": 0.007,
+            "samples": 1093,
+            "total_ms": 3.65799999999997
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.788,
+            "mean_ms": 0.280753888380603,
+            "p99_ms": 0.473,
+            "samples": 1093,
+            "total_ms": 306.863999999999
+          }
+        }
+      }
+    ],
+    "rows": [
+      {
+        "bins": {
+          "0": {
+            "max_ms": 7.637,
+            "over16": 0,
+            "samples": 1385,
+            "total_ms": 2998.789
+          },
+          "10": {
+            "max_ms": 5.878,
+            "over16": 0,
+            "samples": 1741,
+            "total_ms": 4004.247
+          },
+          "5": {
+            "max_ms": 5.894,
+            "over16": 0,
+            "samples": 2163,
+            "total_ms": 5000.774
+          }
+        },
+        "boss_end_hp": 0.0,
+        "boss_start_hp": 0.0,
+        "end_hp": 9987.0,
+        "end_units": 41,
+        "label": "village",
+        "metrics": {
+          "battle_ai_total": {
+            "max_ms": 5.382,
+            "mean_ms": 1.01149375866852,
+            "p99_ms": 2.269,
+            "samples": 721,
+            "total_ms": 729.287
+          },
+          "damage_draw_cpu": {
+            "max_ms": 0.813,
+            "mean_ms": 0.0258662358642976,
+            "p99_ms": 0.052,
+            "samples": 3095,
+            "total_ms": 80.056000000001
+          },
+          "engine6_native_step": {
+            "max_ms": 0.101,
+            "mean_ms": 0.0426421636615812,
+            "p99_ms": 0.075,
+            "samples": 721,
+            "total_ms": 30.745
+          },
+          "engine6_present": {
+            "max_ms": 0.052,
+            "mean_ms": 0.0112664019663459,
+            "p99_ms": 0.032,
+            "samples": 5289,
+            "total_ms": 59.5880000000037
+          },
+          "engine6_specialist_decision": {
+            "max_ms": 5.047,
+            "mean_ms": 0.743617198335644,
+            "p99_ms": 2.007,
+            "samples": 721,
+            "total_ms": 536.148
+          },
+          "engine6_specialist_mirror": {
+            "max_ms": 0.214,
+            "mean_ms": 0.109750346740638,
+            "p99_ms": 0.184,
+            "samples": 721,
+            "total_ms": 79.13
+          },
+          "engine6_specialist_prepare": {
+            "max_ms": 0.172,
+            "mean_ms": 0.0794355062413316,
+            "p99_ms": 0.148,
+            "samples": 721,
+            "total_ms": 57.2730000000001
+          },
+          "engine6_specialist_submit": {
+            "max_ms": 0.034,
+            "mean_ms": 0.0132427184466019,
+            "p99_ms": 0.023,
+            "samples": 721,
+            "total_ms": 9.54799999999997
+          },
+          "frame_interval": {
+            "max_ms": 7.637,
+            "mean_ms": 2.2695802609189,
+            "p99_ms": 4.394,
+            "samples": 5289,
+            "total_ms": 12003.8100000001
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.173,
+            "mean_ms": 0.080555228276878,
+            "p99_ms": 0.138,
+            "samples": 679,
+            "total_ms": 54.6970000000001
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.026,
+            "mean_ms": 0.00294631379962195,
+            "p99_ms": 0.006,
+            "samples": 5290,
+            "total_ms": 15.5860000000001
+          },
+          "physics_total": {
+            "max_ms": 5.509,
+            "mean_ms": 1.12118030513176,
+            "p99_ms": 2.364,
+            "samples": 721,
+            "total_ms": 808.370999999999
+          },
+          "process_cpu": {
+            "max_ms": 1.268,
+            "mean_ms": 0.441408394781621,
+            "p99_ms": 0.746,
+            "samples": 5289,
+            "total_ms": 2334.60899999999
+          },
+          "render_server_cpu": {
+            "max_ms": 2.16499996185303,
+            "mean_ms": 1.01806956538631,
+            "p99_ms": 1.76600003242493,
+            "samples": 5290,
+            "total_ms": 5385.58800089359
+          },
+          "render_server_gpu": {
+            "max_ms": 2.29299998283386,
+            "mean_ms": 0.601629490139128,
+            "p99_ms": 1.00800001621246,
+            "samples": 5290,
+            "total_ms": 3182.62000283599
+          },
+          "resource_hud_draw_cpu": {
+            "max_ms": 0.418,
+            "mean_ms": 0.079616104868914,
+            "p99_ms": 0.178,
+            "samples": 534,
+            "total_ms": 42.5150000000001
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 0.568,
+            "mean_ms": 0.213533136966127,
+            "p99_ms": 0.395,
+            "samples": 679,
+            "total_ms": 144.989
+          },
+          "specialist_route_advance": {
+            "max_ms": 4.381,
+            "mean_ms": 0.960068965517241,
+            "p99_ms": 4.381,
+            "samples": 29,
+            "total_ms": 27.842
+          },
+          "specialist_route_graph_build": {
+            "max_ms": 0.576,
+            "mean_ms": 0.576,
+            "p99_ms": 0.576,
+            "samples": 1,
+            "total_ms": 0.576
+          },
+          "specialist_route_initialize": {
+            "max_ms": 0.054,
+            "mean_ms": 0.0313076923076923,
+            "p99_ms": 0.054,
+            "samples": 13,
+            "total_ms": 0.407
+          },
+          "village_depth_actor_draw": {
+            "max_ms": 0.161,
+            "mean_ms": 0.0325226062441272,
+            "p99_ms": 0.069,
+            "samples": 9577,
+            "total_ms": 311.469000000006
+          },
+          "village_depth_actor_prepare": {
+            "max_ms": 0.402,
+            "mean_ms": 0.133657969370391,
+            "p99_ms": 0.235,
+            "samples": 5289,
+            "total_ms": 706.916999999997
+          },
+          "village_depth_background": {
+            "max_ms": 0.337,
+            "mean_ms": 0.0649376063528073,
+            "p99_ms": 0.158,
+            "samples": 5289,
+            "total_ms": 343.454999999998
+          },
+          "village_depth_player": {
+            "max_ms": 0.339,
+            "mean_ms": 0.0905033087540169,
+            "p99_ms": 0.152,
+            "samples": 5289,
+            "total_ms": 478.671999999995
+          },
+          "village_depth_prop_draw": {
+            "max_ms": 0.141,
+            "mean_ms": 0.0396970067196091,
+            "p99_ms": 0.084,
+            "samples": 1637,
+            "total_ms": 64.9840000000001
+          },
+          "village_depth_prop_prepare": {
+            "max_ms": 0.611,
+            "mean_ms": 0.211615239175649,
+            "p99_ms": 0.364,
+            "samples": 5289,
+            "total_ms": 1119.23300000001
+          },
+          "world_draw_cpu": {
+            "max_ms": 0.362,
+            "mean_ms": 0.0939357156362266,
+            "p99_ms": 0.191,
+            "samples": 5289,
+            "total_ms": 496.826000000002
+          }
+        },
+        "min_units": 41,
+        "native": {
+          "accepted": 901,
+          "backpressure": 0,
+          "batch_sprites": 0,
+          "body_batches": 0,
+          "buffer_reallocations": 0,
+          "campaign": true,
+          "candidate_checks": 247,
+          "centralized": true,
+          "checksum": "159419007086349176",
+          "civilian_count": 28,
+          "civilian_intents": 26,
+          "command_updates": 848,
+          "completed": 901,
+          "compute_max_us": 56,
+          "compute_us": 11490,
+          "culled_bodies": 0,
+          "detour_found": 0,
+          "detour_requests": 0,
+          "detour_us": 0,
+          "director_cells": 157812,
+          "director_commands": 6191,
+          "director_updates": 151,
+          "director_us": 4320,
+          "duel_adapter": false,
+          "duel_escape_intents": 0,
+          "duel_finalized": false,
+          "duel_melee_hits": 0,
+          "duel_shots": 0,
+          "event_counts": [
+            0,
+            179,
+            0,
+            0,
+            0,
+            18,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "events_drained": 197,
+          "exports": 0,
+          "imports": 1,
+          "legacy_ai_ticks": 0,
+          "max_backlog": 1,
+          "presented_bodies": 13,
+          "projectile_candidates": 247,
+          "publish_us": 2908,
+          "render_frames": 6216,
+          "ring_instances": 13,
+          "ring_uploads": 365,
+          "roster_size": 41,
+          "script_deaths": 0,
+          "script_events": 197,
+          "script_steps": 901,
+          "snapshot_tick": 901,
+          "special_visuals": 0,
+          "specialist_mirrors": 901,
+          "terrain_melee_blocks": 0,
+          "terrain_projectile_blocks": 0,
+          "terrain_segments": 180,
+          "transforms": 4515
+        },
+        "over16": 0,
+        "over33": 0,
+        "over8": 0,
+        "peak_bullets": 2,
+        "phase_ticks": {},
+        "physics_ticks": 840,
+        "requested_s": 12.0,
+        "sample_s": 12.0038100000001,
+        "shots": 19,
+        "start_checksum": "9892324709499309683",
+        "start_hp": 10000.0,
+        "start_units": 41,
+        "top": [
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 405,
+            "elapsed_s": 4.108999,
+            "enemies": 28,
+            "frame_ms": 7.637,
+            "phases_ms": {
+              "battle_ai_total": 5.382,
+              "damage_draw_cpu": 0.02,
+              "engine6_native_step": 0.075,
+              "engine6_present": 0.014,
+              "engine6_specialist_decision": 5.047,
+              "engine6_specialist_mirror": 0.111,
+              "engine6_specialist_prepare": 0.073,
+              "engine6_specialist_submit": 0.015,
+              "lord_visual_sync": 0.004,
+              "physics_total": 5.509,
+              "process_cpu": 0.49,
+              "specialist_route_advance": 4.381,
+              "specialist_route_initialize": 0.041,
+              "village_depth_actor_draw": 0.052,
+              "village_depth_actor_prepare": 0.143,
+              "village_depth_background": 0.107,
+              "village_depth_player": 0.09,
+              "village_depth_prop_prepare": 0.22,
+              "world_draw_cpu": 0.083
+            },
+            "render_cpu_ms": 0.934000015258789,
+            "render_gpu_ms": 0.513999998569489,
+            "simulation_s": 5.75000012715658,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 428,
+            "elapsed_s": 8.722253,
+            "enemies": 28,
+            "frame_ms": 5.894,
+            "phases_ms": {
+              "battle_ai_total": 1.449,
+              "damage_draw_cpu": 0.071,
+              "engine6_native_step": 0.065,
+              "engine6_present": 0.023,
+              "engine6_specialist_decision": 0.982,
+              "engine6_specialist_mirror": 0.191,
+              "engine6_specialist_prepare": 0.148,
+              "engine6_specialist_submit": 0.025,
+              "lord_visual_sync": 0.007,
+              "physics_total": 1.644,
+              "process_cpu": 0.856,
+              "village_depth_actor_draw": 0.127,
+              "village_depth_actor_prepare": 0.248,
+              "village_depth_background": 0.106,
+              "village_depth_player": 0.151,
+              "village_depth_prop_prepare": 0.399,
+              "world_draw_cpu": 0.274
+            },
+            "render_cpu_ms": 1.12000000476837,
+            "render_gpu_ms": 0.609000027179718,
+            "simulation_s": 10.3666669209798,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 428,
+            "elapsed_s": 10.990227,
+            "enemies": 28,
+            "frame_ms": 5.878,
+            "phases_ms": {
+              "battle_ai_total": 1.72,
+              "damage_draw_cpu": 0.057,
+              "engine6_native_step": 0.063,
+              "engine6_present": 0.021,
+              "engine6_specialist_decision": 1.242,
+              "engine6_specialist_mirror": 0.183,
+              "engine6_specialist_prepare": 0.165,
+              "engine6_specialist_submit": 0.024,
+              "lord_visual_sync": 0.006,
+              "physics_total": 1.942,
+              "process_cpu": 0.744,
+              "village_depth_actor_draw": 0.135,
+              "village_depth_actor_prepare": 0.223,
+              "village_depth_background": 0.126,
+              "village_depth_player": 0.168,
+              "village_depth_prop_prepare": 0.363,
+              "world_draw_cpu": 0.218
+            },
+            "render_cpu_ms": 1.27699995040894,
+            "render_gpu_ms": 0.630999982357025,
+            "simulation_s": 12.6333333333333,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 422,
+            "elapsed_s": 7.040518,
+            "enemies": 28,
+            "frame_ms": 5.86,
+            "phases_ms": {
+              "battle_ai_total": 2.682,
+              "damage_draw_cpu": 0.02,
+              "engine6_native_step": 0.046,
+              "engine6_present": 0.021,
+              "engine6_specialist_decision": 2.295,
+              "engine6_specialist_mirror": 0.169,
+              "engine6_specialist_prepare": 0.126,
+              "engine6_specialist_submit": 0.021,
+              "lord_visual_sync": 0.004,
+              "physics_total": 2.836,
+              "process_cpu": 0.694,
+              "specialist_route_advance": 1.181,
+              "specialist_route_initialize": 0.051,
+              "village_depth_actor_draw": 0.038,
+              "village_depth_actor_prepare": 0.202,
+              "village_depth_background": 0.047,
+              "village_depth_player": 0.081,
+              "village_depth_prop_prepare": 0.336,
+              "world_draw_cpu": 0.07
+            },
+            "render_cpu_ms": 0.962999999523163,
+            "render_gpu_ms": 0.568000018596649,
+            "simulation_s": 8.6833335240682,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 2,
+            "completed_ticks": 0,
+            "draw_calls": 402,
+            "elapsed_s": 4.490388,
+            "enemies": 28,
+            "frame_ms": 5.708,
+            "phases_ms": {
+              "battle_ai_total": 1.339,
+              "damage_draw_cpu": 0.15,
+              "engine6_native_step": 0.056,
+              "engine6_present": 0.02,
+              "engine6_specialist_decision": 0.951,
+              "engine6_specialist_mirror": 0.17,
+              "engine6_specialist_prepare": 0.114,
+              "engine6_specialist_submit": 0.023,
+              "hud_draw_cpu": 0.129,
+              "lord_visual_sync": 0.005,
+              "physics_total": 1.48,
+              "process_cpu": 0.707,
+              "resource_hud_draw_cpu": 0.102,
+              "skill_hud_draw_cpu": 0.298,
+              "village_depth_actor_draw": 0.103,
+              "village_depth_actor_prepare": 0.215,
+              "village_depth_background": 0.052,
+              "village_depth_player": 0.139,
+              "village_depth_prop_prepare": 0.348,
+              "world_draw_cpu": 0.156
+            },
+            "render_cpu_ms": 0.882000029087067,
+            "render_gpu_ms": 0.524999976158142,
+            "simulation_s": 6.13333333333333,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 2,
+            "completed_ticks": 0,
+            "draw_calls": 422,
+            "elapsed_s": 7.790246,
+            "enemies": 28,
+            "frame_ms": 5.7,
+            "phases_ms": {
+              "battle_ai_total": 1.504,
+              "engine6_native_step": 0.053,
+              "engine6_present": 0.02,
+              "engine6_specialist_decision": 1.152,
+              "engine6_specialist_mirror": 0.123,
+              "engine6_specialist_prepare": 0.13,
+              "engine6_specialist_submit": 0.017,
+              "lord_visual_sync": 0.005,
+              "physics_total": 1.727,
+              "process_cpu": 0.568,
+              "village_depth_actor_prepare": 0.167,
+              "village_depth_background": 0.142,
+              "village_depth_player": 0.199,
+              "village_depth_prop_prepare": 0.252,
+              "world_draw_cpu": 0.237
+            },
+            "render_cpu_ms": 1.10699999332428,
+            "render_gpu_ms": 0.586000025272369,
+            "simulation_s": 9.4333335240682,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 2,
+            "completed_ticks": 0,
+            "draw_calls": 438,
+            "elapsed_s": 9.438666,
+            "enemies": 28,
+            "frame_ms": 5.608,
+            "phases_ms": {
+              "battle_ai_total": 1.411,
+              "damage_draw_cpu": 0.035,
+              "engine6_native_step": 0.046,
+              "engine6_present": 0.017,
+              "engine6_specialist_decision": 1.087,
+              "engine6_specialist_mirror": 0.109,
+              "engine6_specialist_prepare": 0.128,
+              "engine6_specialist_submit": 0.015,
+              "hud_draw_cpu": 0.087,
+              "lord_visual_sync": 0.005,
+              "physics_total": 1.569,
+              "process_cpu": 0.717,
+              "resource_hud_draw_cpu": 0.095,
+              "skill_hud_draw_cpu": 0.281,
+              "village_depth_actor_draw": 0.059,
+              "village_depth_actor_prepare": 0.227,
+              "village_depth_background": 0.211,
+              "village_depth_player": 0.158,
+              "village_depth_prop_prepare": 0.355,
+              "world_draw_cpu": 0.138
+            },
+            "render_cpu_ms": 0.977999985218048,
+            "render_gpu_ms": 0.607999980449677,
+            "simulation_s": 11.0833331425985,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 423,
+            "elapsed_s": 8.640429,
+            "enemies": 28,
+            "frame_ms": 5.575,
+            "phases_ms": {
+              "battle_ai_total": 1.469,
+              "damage_draw_cpu": 0.037,
+              "engine6_native_step": 0.064,
+              "engine6_present": 0.022,
+              "engine6_specialist_decision": 0.994,
+              "engine6_specialist_mirror": 0.203,
+              "engine6_specialist_prepare": 0.148,
+              "engine6_specialist_submit": 0.024,
+              "lord_visual_sync": 0.005,
+              "physics_total": 1.653,
+              "process_cpu": 0.799,
+              "resource_hud_draw_cpu": 0.118,
+              "village_depth_actor_draw": 0.122,
+              "village_depth_actor_prepare": 0.252,
+              "village_depth_background": 0.112,
+              "village_depth_player": 0.144,
+              "village_depth_prop_prepare": 0.379,
+              "world_draw_cpu": 0.21
+            },
+            "render_cpu_ms": 1.07000005245209,
+            "render_gpu_ms": 0.592999994754791,
+            "simulation_s": 10.2833329518636,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 431,
+            "elapsed_s": 4.990055,
+            "enemies": 28,
+            "frame_ms": 5.571,
+            "phases_ms": {
+              "battle_ai_total": 2.367,
+              "engine6_native_step": 0.038,
+              "engine6_present": 0.013,
+              "engine6_specialist_decision": 2.069,
+              "engine6_specialist_mirror": 0.107,
+              "engine6_specialist_prepare": 0.119,
+              "engine6_specialist_submit": 0.014,
+              "lord_visual_sync": 0.003,
+              "physics_total": 2.514,
+              "process_cpu": 0.456,
+              "specialist_route_advance": 1.189,
+              "specialist_route_initialize": 0.043,
+              "village_depth_actor_draw": 0.191,
+              "village_depth_actor_prepare": 0.132,
+              "village_depth_background": 0.073,
+              "village_depth_player": 0.119,
+              "village_depth_prop_prepare": 0.227,
+              "world_draw_cpu": 0.16
+            },
+            "render_cpu_ms": 0.977999985218048,
+            "render_gpu_ms": 0.550999999046326,
+            "simulation_s": 6.63333333333333,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 428,
+            "elapsed_s": 9.054013,
+            "enemies": 28,
+            "frame_ms": 5.37,
+            "phases_ms": {
+              "battle_ai_total": 1.385,
+              "damage_draw_cpu": 0.081,
+              "engine6_native_step": 0.05,
+              "engine6_present": 0.023,
+              "engine6_specialist_decision": 0.984,
+              "engine6_specialist_mirror": 0.169,
+              "engine6_specialist_prepare": 0.124,
+              "engine6_specialist_submit": 0.029,
+              "lord_visual_sync": 0.006,
+              "physics_total": 1.552,
+              "process_cpu": 0.778,
+              "village_depth_actor_draw": 0.061,
+              "village_depth_actor_prepare": 0.248,
+              "village_depth_background": 0.094,
+              "village_depth_player": 0.123,
+              "village_depth_prop_prepare": 0.365,
+              "world_draw_cpu": 0.28
+            },
+            "render_cpu_ms": 0.954999983310699,
+            "render_gpu_ms": 0.609000027179718,
+            "simulation_s": 10.6999999364217,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 421,
+            "elapsed_s": 7.589722,
+            "enemies": 28,
+            "frame_ms": 5.325,
+            "phases_ms": {
+              "battle_ai_total": 2.499,
+              "engine6_native_step": 0.051,
+              "engine6_present": 0.016,
+              "engine6_specialist_decision": 2.142,
+              "engine6_specialist_mirror": 0.154,
+              "engine6_specialist_prepare": 0.11,
+              "engine6_specialist_submit": 0.019,
+              "lord_visual_sync": 0.006,
+              "physics_total": 2.641,
+              "process_cpu": 0.669,
+              "specialist_route_advance": 0.966,
+              "village_depth_actor_prepare": 0.196,
+              "village_depth_background": 0.047,
+              "village_depth_player": 0.092,
+              "village_depth_prop_prepare": 0.337,
+              "world_draw_cpu": 0.081
+            },
+            "render_cpu_ms": 0.924000024795532,
+            "render_gpu_ms": 0.573000013828278,
+            "simulation_s": 9.23333371480306,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 428,
+            "elapsed_s": 8.74057,
+            "enemies": 28,
+            "frame_ms": 5.319,
+            "phases_ms": {
+              "battle_ai_total": 1.072,
+              "damage_draw_cpu": 0.059,
+              "engine6_native_step": 0.056,
+              "engine6_present": 0.026,
+              "engine6_specialist_decision": 0.71,
+              "engine6_specialist_mirror": 0.15,
+              "engine6_specialist_prepare": 0.105,
+              "engine6_specialist_submit": 0.02,
+              "lord_visual_sync": 0.008,
+              "physics_total": 1.311,
+              "process_cpu": 0.701,
+              "village_depth_actor_draw": 0.141,
+              "village_depth_actor_prepare": 0.201,
+              "village_depth_background": 0.179,
+              "village_depth_player": 0.167,
+              "village_depth_prop_prepare": 0.309,
+              "world_draw_cpu": 0.218
+            },
+            "render_cpu_ms": 2.06699991226196,
+            "render_gpu_ms": 1.02199995517731,
+            "simulation_s": 10.3833333333333,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 428,
+            "elapsed_s": 11.93992,
+            "enemies": 28,
+            "frame_ms": 5.279,
+            "phases_ms": {
+              "battle_ai_total": 1.537,
+              "damage_draw_cpu": 0.037,
+              "engine6_native_step": 0.041,
+              "engine6_present": 0.018,
+              "engine6_specialist_decision": 1.146,
+              "engine6_specialist_mirror": 0.183,
+              "engine6_specialist_prepare": 0.128,
+              "engine6_specialist_submit": 0.015,
+              "lord_visual_sync": 0.005,
+              "physics_total": 1.707,
+              "process_cpu": 0.724,
+              "resource_hud_draw_cpu": 0.117,
+              "village_depth_actor_draw": 0.058,
+              "village_depth_actor_prepare": 0.213,
+              "village_depth_background": 0.08,
+              "village_depth_player": 0.148,
+              "village_depth_prop_prepare": 0.352,
+              "world_draw_cpu": 0.143
+            },
+            "render_cpu_ms": 0.935000002384186,
+            "render_gpu_ms": 0.653999984264374,
+            "simulation_s": 13.5833331425985,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 2,
+            "completed_ticks": 0,
+            "draw_calls": 422,
+            "elapsed_s": 7.826091,
+            "enemies": 28,
+            "frame_ms": 5.111,
+            "phases_ms": {
+              "engine6_present": 0.035,
+              "lord_visual_sync": 0.008,
+              "process_cpu": 1.017,
+              "resource_hud_draw_cpu": 0.134,
+              "village_depth_actor_draw": 0.343,
+              "village_depth_actor_prepare": 0.308,
+              "village_depth_background": 0.126,
+              "village_depth_player": 0.16,
+              "village_depth_prop_draw": 0.15,
+              "village_depth_prop_prepare": 0.444,
+              "world_draw_cpu": 0.223
+            },
+            "render_cpu_ms": 1.36300003528595,
+            "render_gpu_ms": 0.675999999046326,
+            "simulation_s": 9.46666634877523,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 13,
+            "bullets": 2,
+            "completed_ticks": 0,
+            "draw_calls": 421,
+            "elapsed_s": 7.753783,
+            "enemies": 28,
+            "frame_ms": 5.093,
+            "phases_ms": {
+              "battle_ai_total": 1.67,
+              "engine6_native_step": 0.061,
+              "engine6_present": 0.02,
+              "engine6_specialist_decision": 1.236,
+              "engine6_specialist_mirror": 0.189,
+              "engine6_specialist_prepare": 0.13,
+              "engine6_specialist_submit": 0.022,
+              "lord_visual_sync": 0.005,
+              "physics_total": 1.833,
+              "process_cpu": 0.764,
+              "village_depth_actor_prepare": 0.253,
+              "village_depth_background": 0.101,
+              "village_depth_player": 0.151,
+              "village_depth_prop_prepare": 0.362,
+              "world_draw_cpu": 0.156
+            },
+            "render_cpu_ms": 1.69700002670288,
+            "render_gpu_ms": 0.837999999523163,
+            "simulation_s": 9.39999974568685,
+            "units": 41,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          }
+        ],
+        "window": "(2560, 1440)"
+      },
+      {
+        "bins": {
+          "0": {
+            "max_ms": 12.719,
+            "over16": 0,
+            "samples": 980,
+            "total_ms": 2999.429
+          },
+          "10": {
+            "max_ms": 11.178,
+            "over16": 0,
+            "samples": 1688,
+            "total_ms": 5000.21799999999
+          },
+          "15": {
+            "max_ms": 11.344,
+            "over16": 0,
+            "samples": 1724,
+            "total_ms": 4998.86900000001
+          },
+          "20": {
+            "max_ms": 12.172,
+            "over16": 0,
+            "samples": 1735,
+            "total_ms": 5001.51600000001
+          },
+          "25": {
+            "max_ms": 12.299,
+            "over16": 0,
+            "samples": 1742,
+            "total_ms": 4998.8
+          },
+          "30": {
+            "max_ms": 9.911,
+            "over16": 0,
+            "samples": 740,
+            "total_ms": 2008.767
+          },
+          "5": {
+            "max_ms": 12.062,
+            "over16": 0,
+            "samples": 1657,
+            "total_ms": 4999.032
+          }
+        },
+        "boss_end_hp": 0.0,
+        "boss_start_hp": 0.0,
+        "end_hp": 10000.0,
+        "end_units": 4960,
+        "label": "compact5000",
+        "metrics": {
+          "battle_ai_total": {
+            "max_ms": 8.812,
+            "mean_ms": 2.87155413659079,
+            "p99_ms": 7.405,
+            "samples": 1801,
+            "total_ms": 5171.66900000001
+          },
+          "damage_draw_cpu": {
+            "max_ms": 0.337,
+            "mean_ms": 0.0293027068242476,
+            "p99_ms": 0.105,
+            "samples": 5246,
+            "total_ms": 153.722000000003
+          },
+          "engine6_native_step": {
+            "max_ms": 8.647,
+            "mean_ms": 2.79269627984454,
+            "p99_ms": 7.211,
+            "samples": 1801,
+            "total_ms": 5029.64600000001
+          },
+          "engine6_present": {
+            "max_ms": 1.791,
+            "mean_ms": 0.889867134229494,
+            "p99_ms": 1.338,
+            "samples": 10266,
+            "total_ms": 9135.37599999999
+          },
+          "frame_interval": {
+            "max_ms": 12.719,
+            "mean_ms": 2.9229135982856,
+            "p99_ms": 9.312,
+            "samples": 10266,
+            "total_ms": 30006.631
+          },
+          "hud_draw_cpu": {
+            "max_ms": 0.279,
+            "mean_ms": 0.0853702801461629,
+            "p99_ms": 0.147,
+            "samples": 1642,
+            "total_ms": 140.177999999999
+          },
+          "lord_visual_sync": {
+            "max_ms": 0.077,
+            "mean_ms": 0.00423765462160341,
+            "p99_ms": 0.009,
+            "samples": 10267,
+            "total_ms": 43.5080000000022
+          },
+          "physics_total": {
+            "max_ms": 8.898,
+            "mean_ms": 2.94023098278734,
+            "p99_ms": 7.471,
+            "samples": 1801,
+            "total_ms": 5295.356
+          },
+          "process_cpu": {
+            "max_ms": 1.915,
+            "mean_ms": 0.954718975258135,
+            "p99_ms": 1.46,
+            "samples": 10266,
+            "total_ms": 9801.14500000002
+          },
+          "render_server_cpu": {
+            "max_ms": 2.60599994659424,
+            "mean_ms": 0.763488945459871,
+            "p99_ms": 1.53799998760223,
+            "samples": 10267,
+            "total_ms": 7838.7410030365
+          },
+          "render_server_gpu": {
+            "max_ms": 2.23399996757507,
+            "mean_ms": 1.25744122218584,
+            "p99_ms": 2.14000010490417,
+            "samples": 10267,
+            "total_ms": 12910.149028182
+          },
+          "resource_hud_draw_cpu": {
+            "max_ms": 0.169,
+            "mean_ms": 0.0790659553831235,
+            "p99_ms": 0.133,
+            "samples": 1031,
+            "total_ms": 81.5170000000003
+          },
+          "skill_hud_draw_cpu": {
+            "max_ms": 1.111,
+            "mean_ms": 0.220273447015835,
+            "p99_ms": 0.375,
+            "samples": 1642,
+            "total_ms": 361.689000000001
+          },
+          "skill_icon_draw_cpu": {
+            "max_ms": 0.314,
+            "mean_ms": 0.308,
+            "p99_ms": 0.314,
+            "samples": 2,
+            "total_ms": 0.616
+          },
+          "village_ground_cpu": {
+            "max_ms": 0.053,
+            "mean_ms": 0.00147292031950147,
+            "p99_ms": 0.003,
+            "samples": 10266,
+            "total_ms": 15.1210000000021
+          },
+          "village_people_draw_cpu": {
+            "max_ms": 0.071,
+            "mean_ms": 0.00132424183388545,
+            "p99_ms": 0.003,
+            "samples": 30798,
+            "total_ms": 40.7840000000041
+          },
+          "village_people_partition": {
+            "max_ms": 0.086,
+            "mean_ms": 0.00326709526592662,
+            "p99_ms": 0.006,
+            "samples": 10266,
+            "total_ms": 33.5400000000027
+          },
+          "world_draw_cpu": {
+            "max_ms": 1.704,
+            "mean_ms": 0.348212838496009,
+            "p99_ms": 0.631,
+            "samples": 10266,
+            "total_ms": 3574.75300000003
+          }
+        },
+        "min_units": 4960,
+        "native": {
+          "accepted": 1981,
+          "backpressure": 0,
+          "batch_sprites": 5000,
+          "body_batches": 11,
+          "buffer_reallocations": 0,
+          "campaign": true,
+          "candidate_checks": 4382184,
+          "centralized": true,
+          "checksum": "14774033973773316440",
+          "civilian_count": 0,
+          "civilian_intents": 0,
+          "command_updates": 0,
+          "completed": 1981,
+          "compute_max_us": 8221,
+          "compute_us": 4846020,
+          "culled_bodies": 0,
+          "detour_found": 8189,
+          "detour_requests": 25873,
+          "detour_us": 35,
+          "director_cells": 164361,
+          "director_commands": 1643120,
+          "director_updates": 331,
+          "director_us": 545808,
+          "duel_adapter": false,
+          "duel_escape_intents": 0,
+          "duel_finalized": false,
+          "duel_melee_hits": 0,
+          "duel_shots": 0,
+          "event_counts": [
+            0,
+            22590,
+            40,
+            14964,
+            0,
+            26526,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "events_drained": 64121,
+          "exports": 0,
+          "imports": 1,
+          "legacy_ai_ticks": 0,
+          "max_backlog": 1,
+          "presented_bodies": 5000,
+          "projectile_candidates": 4382184,
+          "publish_us": 646169,
+          "render_frames": 10938,
+          "ring_instances": 4960,
+          "ring_uploads": 21876,
+          "roster_size": 5000,
+          "script_deaths": 40,
+          "script_events": 64121,
+          "script_steps": 1981,
+          "snapshot_tick": 1981,
+          "special_visuals": 0,
+          "specialist_mirrors": 0,
+          "terrain_melee_blocks": 0,
+          "terrain_projectile_blocks": 22,
+          "terrain_segments": 48,
+          "transforms": 0
+        },
+        "over16": 0,
+        "over33": 0,
+        "over8": 211,
+        "peak_bullets": 1454,
+        "phase_ticks": {},
+        "physics_ticks": 1920,
+        "requested_s": 30.0,
+        "sample_s": 30.006631,
+        "shots": 34,
+        "start_checksum": "13523253219169343014",
+        "start_hp": 10000.0,
+        "start_units": 5000,
+        "top": [
+          {
+            "allies": 2460,
+            "bullets": 966,
+            "completed_ticks": 0,
+            "draw_calls": 275,
+            "elapsed_s": 2.911866,
+            "enemies": 2500,
+            "frame_ms": 12.719,
+            "phases_ms": {
+              "battle_ai_total": 8.745,
+              "damage_draw_cpu": 0.106,
+              "engine6_native_step": 8.647,
+              "engine6_present": 1.396,
+              "lord_visual_sync": 0.009,
+              "physics_total": 8.814,
+              "process_cpu": 1.532,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.003,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.322
+            },
+            "render_cpu_ms": 1.57500004768372,
+            "render_gpu_ms": 1.29799997806549,
+            "simulation_s": 3.91666674613953,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 440,
+            "completed_ticks": 0,
+            "draw_calls": 228,
+            "elapsed_s": 29.712647,
+            "enemies": 2500,
+            "frame_ms": 12.299,
+            "phases_ms": {
+              "battle_ai_total": 8.812,
+              "damage_draw_cpu": 0.035,
+              "engine6_native_step": 8.251,
+              "engine6_present": 1.482,
+              "lord_visual_sync": 0.01,
+              "physics_total": 8.898,
+              "process_cpu": 1.67,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.003,
+              "village_people_partition": 0.003,
+              "world_draw_cpu": 0.35
+            },
+            "render_cpu_ms": 0.779999971389771,
+            "render_gpu_ms": 1.22399997711182,
+            "simulation_s": 30.716667175293,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 2,
+            "completed_ticks": 0,
+            "draw_calls": 233,
+            "elapsed_s": 21.913066,
+            "enemies": 2500,
+            "frame_ms": 12.172,
+            "phases_ms": {
+              "battle_ai_total": 8.552,
+              "engine6_native_step": 8.403,
+              "engine6_present": 1.351,
+              "lord_visual_sync": 0.009,
+              "physics_total": 8.647,
+              "process_cpu": 1.524,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.009,
+              "village_people_partition": 0.005,
+              "world_draw_cpu": 0.745
+            },
+            "render_cpu_ms": 1.16499996185303,
+            "render_gpu_ms": 1.22399997711182,
+            "simulation_s": 22.9166660308838,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 3,
+            "completed_ticks": 0,
+            "draw_calls": 241,
+            "elapsed_s": 9.412437,
+            "enemies": 2500,
+            "frame_ms": 12.062,
+            "phases_ms": {
+              "battle_ai_total": 8.045,
+              "damage_draw_cpu": 0.025,
+              "engine6_native_step": 7.902,
+              "engine6_present": 1.351,
+              "hud_draw_cpu": 0.08,
+              "lord_visual_sync": 0.008,
+              "physics_total": 8.15,
+              "process_cpu": 1.501,
+              "resource_hud_draw_cpu": 0.082,
+              "skill_hud_draw_cpu": 0.217,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.004,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.409
+            },
+            "render_cpu_ms": 0.71399998664856,
+            "render_gpu_ms": 1.21200001239777,
+            "simulation_s": 10.4166669845581,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 175,
+            "completed_ticks": 0,
+            "draw_calls": 224,
+            "elapsed_s": 26.912443,
+            "enemies": 2500,
+            "frame_ms": 12.06,
+            "phases_ms": {
+              "battle_ai_total": 8.316,
+              "engine6_native_step": 8.226,
+              "engine6_present": 1.364,
+              "lord_visual_sync": 0.008,
+              "physics_total": 8.406,
+              "process_cpu": 1.488,
+              "village_ground_cpu": 0.003,
+              "village_people_draw_cpu": 0.005,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.502
+            },
+            "render_cpu_ms": 1.13399994373322,
+            "render_gpu_ms": 1.22699999809265,
+            "simulation_s": 27.9166660308838,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 1211,
+            "completed_ticks": 0,
+            "draw_calls": 274,
+            "elapsed_s": 2.808562,
+            "enemies": 2500,
+            "frame_ms": 11.392,
+            "phases_ms": {
+              "battle_ai_total": 6.548,
+              "damage_draw_cpu": 0.105,
+              "engine6_native_step": 6.419,
+              "engine6_present": 1.474,
+              "lord_visual_sync": 0.008,
+              "physics_total": 6.638,
+              "process_cpu": 1.619,
+              "village_ground_cpu": 0.001,
+              "village_people_draw_cpu": 0.003,
+              "village_people_partition": 0.006,
+              "world_draw_cpu": 0.322
+            },
+            "render_cpu_ms": 2.07800006866455,
+            "render_gpu_ms": 1.33299994468689,
+            "simulation_s": 3.81666660308838,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 840,
+            "completed_ticks": 0,
+            "draw_calls": 304,
+            "elapsed_s": 2.960604,
+            "enemies": 2500,
+            "frame_ms": 11.38,
+            "phases_ms": {
+              "battle_ai_total": 5.788,
+              "damage_draw_cpu": 0.108,
+              "engine6_native_step": 5.717,
+              "engine6_present": 1.125,
+              "hud_draw_cpu": 0.078,
+              "lord_visual_sync": 0.006,
+              "physics_total": 5.872,
+              "process_cpu": 1.209,
+              "skill_hud_draw_cpu": 1.111,
+              "skill_icon_draw_cpu": 0.302,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.004,
+              "village_people_partition": 0.003,
+              "world_draw_cpu": 0.471
+            },
+            "render_cpu_ms": 1.40900003910065,
+            "render_gpu_ms": 1.28199994564056,
+            "simulation_s": 3.96666669845581,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 595,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 17.910031,
+            "enemies": 2500,
+            "frame_ms": 11.344,
+            "phases_ms": {
+              "battle_ai_total": 7.929,
+              "damage_draw_cpu": 0.026,
+              "engine6_native_step": 7.772,
+              "engine6_present": 1.495,
+              "lord_visual_sync": 0.009,
+              "physics_total": 7.997,
+              "process_cpu": 1.647,
+              "village_ground_cpu": 0.001,
+              "village_people_draw_cpu": 0.003,
+              "village_people_partition": 0.002,
+              "world_draw_cpu": 0.318
+            },
+            "render_cpu_ms": 1.18400001525879,
+            "render_gpu_ms": 1.24500000476837,
+            "simulation_s": 18.9166660308838,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 302,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 26.308782,
+            "enemies": 2500,
+            "frame_ms": 11.307,
+            "phases_ms": {
+              "battle_ai_total": 7.419,
+              "damage_draw_cpu": 0.034,
+              "engine6_native_step": 7.337,
+              "engine6_present": 0.988,
+              "hud_draw_cpu": 0.081,
+              "lord_visual_sync": 0.006,
+              "physics_total": 7.513,
+              "process_cpu": 1.078,
+              "skill_hud_draw_cpu": 0.331,
+              "village_ground_cpu": 0.001,
+              "village_people_draw_cpu": 0.003,
+              "village_people_partition": 0.003,
+              "world_draw_cpu": 0.312
+            },
+            "render_cpu_ms": 0.915000021457672,
+            "render_gpu_ms": 1.23399996757507,
+            "simulation_s": 27.3166675567627,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 484,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 7.809092,
+            "enemies": 2500,
+            "frame_ms": 11.22,
+            "phases_ms": {
+              "battle_ai_total": 7.329,
+              "engine6_native_step": 7.247,
+              "engine6_present": 1.01,
+              "lord_visual_sync": 0.006,
+              "physics_total": 7.418,
+              "process_cpu": 1.118,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.008,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.584
+            },
+            "render_cpu_ms": 1.17599999904633,
+            "render_gpu_ms": 1.22300004959106,
+            "simulation_s": 8.81666660308838,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 10.811585,
+            "enemies": 2500,
+            "frame_ms": 11.178,
+            "phases_ms": {
+              "battle_ai_total": 6.987,
+              "engine6_native_step": 6.952,
+              "engine6_present": 1.415,
+              "hud_draw_cpu": 0.095,
+              "lord_visual_sync": 0.007,
+              "physics_total": 7.061,
+              "process_cpu": 1.553,
+              "resource_hud_draw_cpu": 0.097,
+              "skill_hud_draw_cpu": 0.307,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.018,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.539
+            },
+            "render_cpu_ms": 0.635999977588654,
+            "render_gpu_ms": 1.2150000333786,
+            "simulation_s": 11.8166666030884,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 1454,
+            "completed_ticks": 0,
+            "draw_calls": 273,
+            "elapsed_s": 2.708979,
+            "enemies": 2500,
+            "frame_ms": 11.086,
+            "phases_ms": {
+              "battle_ai_total": 6.9,
+              "damage_draw_cpu": 0.1,
+              "engine6_native_step": 6.667,
+              "engine6_present": 1.57,
+              "lord_visual_sync": 0.007,
+              "physics_total": 6.971,
+              "process_cpu": 1.693,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.003,
+              "village_people_partition": 0.003,
+              "world_draw_cpu": 0.31
+            },
+            "render_cpu_ms": 1.32000005245209,
+            "render_gpu_ms": 1.25199997425079,
+            "simulation_s": 3.71666669845581,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 141,
+            "completed_ticks": 0,
+            "draw_calls": 237,
+            "elapsed_s": 9.710475,
+            "enemies": 2500,
+            "frame_ms": 10.942,
+            "phases_ms": {
+              "battle_ai_total": 7.335,
+              "damage_draw_cpu": 0.033,
+              "engine6_native_step": 7.211,
+              "engine6_present": 1.231,
+              "lord_visual_sync": 0.008,
+              "physics_total": 7.444,
+              "process_cpu": 1.374,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.004,
+              "village_people_partition": 0.005,
+              "world_draw_cpu": 0.497
+            },
+            "render_cpu_ms": 1.14499998092651,
+            "render_gpu_ms": 1.21899998188019,
+            "simulation_s": 10.7166662216187,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 381,
+            "completed_ticks": 0,
+            "draw_calls": 228,
+            "elapsed_s": 8.811749,
+            "enemies": 2500,
+            "frame_ms": 10.908,
+            "phases_ms": {
+              "battle_ai_total": 7.064,
+              "damage_draw_cpu": 0.039,
+              "engine6_native_step": 6.96,
+              "engine6_present": 1.467,
+              "lord_visual_sync": 0.011,
+              "physics_total": 7.152,
+              "process_cpu": 1.653,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.004,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.431
+            },
+            "render_cpu_ms": 1.02999997138977,
+            "render_gpu_ms": 1.22300004959106,
+            "simulation_s": 9.81666660308838,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          },
+          {
+            "allies": 2460,
+            "bullets": 0,
+            "completed_ticks": 0,
+            "draw_calls": 226,
+            "elapsed_s": 19.211307,
+            "enemies": 2500,
+            "frame_ms": 10.907,
+            "phases_ms": {
+              "battle_ai_total": 7.682,
+              "damage_draw_cpu": 0.032,
+              "engine6_native_step": 7.604,
+              "engine6_present": 0.966,
+              "lord_visual_sync": 0.008,
+              "physics_total": 7.782,
+              "process_cpu": 1.096,
+              "village_ground_cpu": 0.002,
+              "village_people_draw_cpu": 0.006,
+              "village_people_partition": 0.004,
+              "world_draw_cpu": 0.427
+            },
+            "render_cpu_ms": 1.06500005722046,
+            "render_gpu_ms": 1.21899998188019,
+            "simulation_s": 20.216667175293,
+            "units": 4960,
+            "visible_alive": -1,
+            "visible_drawn": -1,
+            "visible_units": -1
+          }
+        ],
+        "window": "(2560, 1440)"
+      }
+    ]
+  },
+  "native_parity": [
+    {
+      "case": "small",
+      "units": 200,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.047857,
+        "p99_ms": 0.2898,
+        "max_ms": 0.3998,
+        "director_tick_mean_ms": 0.143103,
+        "director_us": 3863,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "10740627851127247258"
+      },
+      "candidate": {
+        "mean_ms": 0.04054,
+        "p99_ms": 0.1605,
+        "max_ms": 0.165,
+        "director_tick_mean_ms": 0.116026,
+        "director_us": 3112,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "10740627851127247258"
+      }
+    },
+    {
+      "case": "medium",
+      "units": 1000,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.332702,
+        "p99_ms": 0.8604,
+        "max_ms": 1.059,
+        "director_tick_mean_ms": 0.706963,
+        "director_us": 13271,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "6776971541821717331"
+      },
+      "candidate": {
+        "mean_ms": 0.360612,
+        "p99_ms": 1.018,
+        "max_ms": 1.353,
+        "director_tick_mean_ms": 0.775189,
+        "director_us": 15074,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "6776971541821717331"
+      }
+    },
+    {
+      "case": "large",
+      "units": 2000,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.830898,
+        "p99_ms": 2.7258,
+        "max_ms": 3.1827,
+        "director_tick_mean_ms": 2.037791,
+        "director_us": 45204,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "12579881190994845618"
+      },
+      "candidate": {
+        "mean_ms": 0.923466,
+        "p99_ms": 2.9858,
+        "max_ms": 9.3044,
+        "director_tick_mean_ms": 2.454546,
+        "director_us": 55644,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "12579881190994845618"
+      }
+    },
+    {
+      "case": "compact_5000",
+      "units": 5000,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 2.914264,
+        "p99_ms": 9.0796,
+        "max_ms": 9.4331,
+        "director_tick_mean_ms": 7.301186,
+        "director_us": 160802,
+        "revive": 0,
+        "raise_complete": 1,
+        "raised_by_e": 0,
+        "last_hash": "2169257972933686675"
+      },
+      "candidate": {
+        "mean_ms": 3.02967,
+        "p99_ms": 9.7024,
+        "max_ms": 12.7796,
+        "director_tick_mean_ms": 7.838903,
+        "director_us": 163776,
+        "revive": 0,
+        "raise_complete": 1,
+        "raised_by_e": 0,
+        "last_hash": "2169257972933686675"
+      }
+    },
+    {
+      "case": "spacious_5000",
+      "units": 5000,
+      "width": 3840.0,
+      "height": 2160.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 1.752037,
+        "p99_ms": 5.1559,
+        "max_ms": 6.2741,
+        "director_tick_mean_ms": 3.970409,
+        "director_us": 88719,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "9184053862657267469"
+      },
+      "candidate": {
+        "mean_ms": 1.816147,
+        "p99_ms": 5.8714,
+        "max_ms": 7.2701,
+        "director_tick_mean_ms": 4.126303,
+        "director_us": 91102,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "9184053862657267469"
+      }
+    },
+    {
+      "case": "no_escort",
+      "units": 200,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 120,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.022671,
+        "p99_ms": 0.3918,
+        "max_ms": 0.3918,
+        "director_tick_mean_ms": 0.034507,
+        "director_us": 399,
+        "revive": 0,
+        "raise_complete": 0,
+        "raised_by_e": 0,
+        "last_hash": "8762267865190807186"
+      },
+      "candidate": {
+        "mean_ms": 0.018183,
+        "p99_ms": 0.0624,
+        "max_ms": 0.0624,
+        "director_tick_mean_ms": 0.034827,
+        "director_us": 341,
+        "revive": 0,
+        "raise_complete": 0,
+        "raised_by_e": 0,
+        "last_hash": "8762267865190807186"
+      }
+    },
+    {
+      "case": "compact_raise_40",
+      "units": 5000,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 240,
+      "strict": false,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 2.688429,
+        "p99_ms": 8.5808,
+        "max_ms": 8.8744,
+        "director_tick_mean_ms": 6.806457,
+        "director_us": 143433,
+        "revive": 0,
+        "raise_complete": 1,
+        "raised_by_e": 0,
+        "last_hash": "7309247912743397202"
+      },
+      "candidate": {
+        "mean_ms": 2.746158,
+        "p99_ms": 9.6332,
+        "max_ms": 10.5321,
+        "director_tick_mean_ms": 7.047223,
+        "director_us": 145406,
+        "revive": 0,
+        "raise_complete": 1,
+        "raised_by_e": 0,
+        "last_hash": "7309247912743397202"
+      }
+    },
+    {
+      "case": "spacious_raise_40",
+      "units": 5000,
+      "width": 3840.0,
+      "height": 2160.0,
+      "ticks": 240,
+      "strict": false,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 1.696139,
+        "p99_ms": 4.617,
+        "max_ms": 4.9834,
+        "director_tick_mean_ms": 3.520497,
+        "director_us": 72314,
+        "revive": 40,
+        "raise_complete": 1,
+        "raised_by_e": 40,
+        "last_hash": "17062380919340274457"
+      },
+      "candidate": {
+        "mean_ms": 1.720761,
+        "p99_ms": 4.2318,
+        "max_ms": 5.4536,
+        "director_tick_mean_ms": 3.564969,
+        "director_us": 73664,
+        "revive": 40,
+        "raise_complete": 1,
+        "raised_by_e": 40,
+        "last_hash": "17062380919340274457"
+      }
+    },
+    {
+      "case": "terrain48_compact",
+      "units": 5000,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 480,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 4.023932,
+        "p99_ms": 16.2557,
+        "max_ms": 17.6254,
+        "director_tick_mean_ms": 13.815763,
+        "director_us": 820383,
+        "revive": 0,
+        "raise_complete": 1,
+        "raised_by_e": 0,
+        "last_hash": "13902360411586465596"
+      },
+      "candidate": {
+        "mean_ms": 4.062493,
+        "p99_ms": 15.9143,
+        "max_ms": 18.9497,
+        "director_tick_mean_ms": 13.946153,
+        "director_us": 819957,
+        "revive": 0,
+        "raise_complete": 1,
+        "raised_by_e": 0,
+        "last_hash": "13902360411586465596"
+      }
+    },
+    {
+      "case": "terrain64_spacious",
+      "units": 2000,
+      "width": 3840.0,
+      "height": 2160.0,
+      "ticks": 300,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.625537,
+        "p99_ms": 1.9585,
+        "max_ms": 2.0107,
+        "director_tick_mean_ms": 1.429831,
+        "director_us": 41568,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "8975710429811807911"
+      },
+      "candidate": {
+        "mean_ms": 0.571916,
+        "p99_ms": 1.6221,
+        "max_ms": 2.3857,
+        "director_tick_mean_ms": 1.331318,
+        "director_us": 39406,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "8975710429811807911"
+      }
+    },
+    {
+      "case": "terrain72_indexed",
+      "units": 1000,
+      "width": 1280.0,
+      "height": 720.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.629197,
+        "p99_ms": 2.3848,
+        "max_ms": 2.7719,
+        "director_tick_mean_ms": 1.921589,
+        "director_us": 57518,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "3543101389275840054"
+      },
+      "candidate": {
+        "mean_ms": 0.660353,
+        "p99_ms": 2.5225,
+        "max_ms": 2.8532,
+        "director_tick_mean_ms": 2.03028,
+        "director_us": 60253,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "3543101389275840054"
+      }
+    },
+    {
+      "case": "village180",
+      "units": 42,
+      "width": 1920.0,
+      "height": 1080.0,
+      "ticks": 360,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.021142,
+        "p99_ms": 0.0939,
+        "max_ms": 0.0977,
+        "director_tick_mean_ms": 0.067227,
+        "director_us": 3158,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "11970793341685177684"
+      },
+      "candidate": {
+        "mean_ms": 0.020524,
+        "p99_ms": 0.0935,
+        "max_ms": 0.1197,
+        "director_tick_mean_ms": 0.06622,
+        "director_us": 3068,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "11970793341685177684"
+      }
+    },
+    {
+      "case": "terrain180_large",
+      "units": 2000,
+      "width": 1920.0,
+      "height": 1080.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 2.074927,
+        "p99_ms": 9.6668,
+        "max_ms": 10.9536,
+        "director_tick_mean_ms": 7.72476,
+        "director_us": 257072,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "15510241256805074574"
+      },
+      "candidate": {
+        "mean_ms": 2.061239,
+        "p99_ms": 9.8548,
+        "max_ms": 10.2354,
+        "director_tick_mean_ms": 7.734157,
+        "director_us": 259630,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "15510241256805074574"
+      }
+    },
+    {
+      "case": "terrain512_indexed",
+      "units": 1000,
+      "width": 3840.0,
+      "height": 2160.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.641015,
+        "p99_ms": 2.6544,
+        "max_ms": 2.9795,
+        "director_tick_mean_ms": 2.107666,
+        "director_us": 68021,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "6385363664710108011"
+      },
+      "candidate": {
+        "mean_ms": 0.645702,
+        "p99_ms": 2.4832,
+        "max_ms": 3.2718,
+        "director_tick_mean_ms": 2.064291,
+        "director_us": 67345,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "6385363664710108011"
+      }
+    },
+    {
+      "case": "terrain516_fallback",
+      "units": 200,
+      "width": 3840.0,
+      "height": 2160.0,
+      "ticks": 240,
+      "strict": true,
+      "first_mismatch": -1,
+      "pass": true,
+      "reference": {
+        "mean_ms": 0.836224,
+        "p99_ms": 1.9031,
+        "max_ms": 2.1115,
+        "director_tick_mean_ms": 1.317869,
+        "director_us": 21142,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "17627613546334349724"
+      },
+      "candidate": {
+        "mean_ms": 0.787525,
+        "p99_ms": 1.3148,
+        "max_ms": 1.9287,
+        "director_tick_mean_ms": 1.203971,
+        "director_us": 19879,
+        "revive": 1,
+        "raise_complete": 1,
+        "raised_by_e": 1,
+        "last_hash": "17627613546334349724"
+      }
+    }
+  ],
+  "strict_ticks": 3420,
+  "contact_oracle_checks": 192000,
+  "pixel_comparisons": {
+    "props_a": {
+      "different_pixels": 0,
+      "total_pixels": 3686400,
+      "max_channel_delta": 0
+    },
+    "props_b": {
+      "different_pixels": 0,
+      "total_pixels": 3686400,
+      "max_channel_delta": 0
+    },
+    "attributes_a": {
+      "different_pixels": 0,
+      "total_pixels": 3686400,
+      "max_channel_delta": 0
+    },
+    "attributes_b": {
+      "different_pixels": 0,
+      "total_pixels": 3686400,
+      "max_channel_delta": 0
+    }
+  },
+  "deployment_checks": 1126,
+  "route_checks": 131,
+  "route_benchmark": [
+    "ROUTE_DEADLINE control_a calls=74 total_us=84590 p99_us=1456 max_us=1456 overshoot=38 max_excess_us=56",
+    "ROUTE_DEADLINE precise_a calls=81 total_us=95056 p99_us=1430 max_us=1430 overshoot=43 max_excess_us=30",
+    "ROUTE_DEADLINE precise_b calls=79 total_us=92537 p99_us=1447 max_us=1447 overshoot=34 max_excess_us=47",
+    "ROUTE_DEADLINE control_b calls=76 total_us=88137 p99_us=1466 max_us=1466 overshoot=42 max_excess_us=66",
+    "ROUTE_DEADLINE checks=131 failures=0"
+  ],
+  "light": {
+    "passed": true,
+    "live_profile_hashes_unchanged": true,
+    "live_profile_metadata_unchanged": true,
+    "separate_test_dirs": true,
+    "suites": [
+      {
+        "suite": "engine6_persistence_arsenal_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 25,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_122423_435266\\engine6_persistence_arsenal_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_disfb4s_\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "game_settings_test",
+        "passed": true,
+        "exit": 0,
+        "checks": null,
+        "pass_lines": 25,
+        "log": "performance_reports\\light_checks\\20261211_122423_435266\\game_settings_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_u3brp21t\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_campaign_input_profile_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 25,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_122423_435266\\engine6_campaign_input_profile_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_o9rfejck\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_default_route_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 96,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_122423_435266\\engine6_default_route_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_w39u8uhm\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_handoff_terminal_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 31,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_122423_435266\\engine6_handoff_terminal_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_oamc1qxu\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_special_encounters_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 21,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_122423_435266\\engine6_special_encounters_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_zfabqut9\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "unit_inspection_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 34,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_122423_435266\\unit_inspection_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_jfj9mrol\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "player_dash_direction_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 67,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_122423_435266\\player_dash_direction_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_0pvklfjs\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "stage_exit_zone_test",
+        "passed": true,
+        "exit": 0,
+        "checks": null,
+        "pass_lines": 1,
+        "log": "performance_reports\\light_checks\\20261211_122423_435266\\stage_exit_zone_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_n0fm058s\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "development_map_menu_test",
+        "passed": true,
+        "exit": 0,
+        "checks": null,
+        "pass_lines": 28,
+        "log": "performance_reports\\light_checks\\20261211_122423_435266\\development_map_menu_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_4kbbhuc_\\Godot\\app_userdata\\15_MagicWar"
+      }
+    ]
+  },
+  "regression": {
+    "density_reg_background_obstacles_test.log": [
+      "PASS same physics point reuses contact geometry",
+      "PASS fade still advances per display frame",
+      "PASS new physics point invalidates contact",
+      "PASS added geometry invalidates contact",
+      "PASS clear discards old contact targets",
+      "PASS duel loads all layered textures and parts",
+      "PASS duel preserves physical footprint count",
+      "PASS duel distant player does not reveal parts",
+      "PASS duel reveals only contacted part",
+      "PASS duel fades back on departure",
+      "PASS duel clears reveal on activation",
+      "PASS hall approved corridor texture",
+      "PASS hall has no retired layered obstacle parts",
+      "PASS hall preserves four perimeter collision footprints",
+      "PASS hall contact does not revive deleted scenery",
+      "PASS courtyard loads all layered textures and parts",
+      "PASS courtyard preserves physical footprint count",
+      "PASS courtyard distant player does not reveal parts",
+      "PASS courtyard reveals only contacted part",
+      "PASS courtyard fades back on departure",
+      "PASS courtyard clears reveal on activation",
+      "PASS gate tower contact uses common alpha",
+      "PASS gate tower distant alpha",
+      "PASS gate tower and dynamic closed door retained",
+      "PASS gate does not duplicate existing separated ground",
+      "PASS empty stages have no background work",
+      "BACKGROUND OBSTACLE FAILURES: 0"
+    ],
+    "density_reg_engine6_active_combat_stress.log": [
+      "ENGINE6_ACTIVE_STRESS failed=false"
+    ],
+    "density_reg_engine6_campaign_test.log": [
+      "ENGINE6_CAMPAIGN checks=515 failures=0"
+    ],
+    "density_reg_engine6_common_hud_test.log": [
+      "COMMON_HUD_TEST checks=74 failures=0"
+    ],
+    "density_reg_engine6_deployment_density_test.log": [
+      "DEPLOYMENT_DENSITY enabled=false portals=1 placed=42 pending=108 alternate=0",
+      "DEPLOYMENT_DENSITY enabled=true portals=1 placed=51 pending=99 alternate=5",
+      "DEPLOYMENT_DENSITY enabled=false portals=3 placed=126 pending=24 alternate=0",
+      "DEPLOYMENT_DENSITY enabled=true portals=3 placed=150 pending=0 alternate=10",
+      "DEPLOYMENT_DENSITY checks=1126 failures=0"
+    ],
+    "density_reg_engine6_lifecycle_test.log": [
+      "ENGINE6_LIFECYCLE checks=33 failures=0"
+    ],
+    "density_reg_engine6_route_deadline_test.log": [
+      "ROUTE_DEADLINE control_a calls=79 total_us=97088 p99_us=1675 max_us=1675 overshoot=46 max_excess_us=275",
+      "ROUTE_DEADLINE precise_a calls=75 total_us=89730 p99_us=1417 max_us=1417 overshoot=32 max_excess_us=17",
+      "ROUTE_DEADLINE precise_b calls=80 total_us=93000 p99_us=1500 max_us=1500 overshoot=41 max_excess_us=100",
+      "ROUTE_DEADLINE control_b calls=74 total_us=86881 p99_us=1478 max_us=1478 overshoot=42 max_excess_us=78",
+      "ROUTE_DEADLINE checks=131 failures=0"
+    ],
+    "density_reg_engine6_special_visual_test.log": [
+      "ENGINE6_SPECIAL_VISUAL checks=16 failures=0"
+    ],
+    "density_reg_engine6_village_depth_state_test.log": [
+      "VILLAGE_DEPTH_STATE checks=5937 failures=0"
+    ],
+    "density_reg_engine6_village_recruitment_test.log": [
+      "ENGINE6_VILLAGE_RECRUITMENT checks=81 failures=0"
+    ],
+    "density_reg_engine6_village_render_partition_test.log": [
+      "VILLAGE_RENDER_PARTITION checks=783 failures=0"
+    ],
+    "density_reg_engine6_visual_feedback_test.log": [
+      "ENGINE6_VISUAL_FEEDBACK checks=104 failures=0"
+    ],
+    "density_reg_player_terrain_test.log": [
+      "PASS player terrain and portal fallback"
+    ],
+    "density_reg_village_a_ai_test.log": [
+      "PASS 28 civilians",
+      "PASS no soldiers",
+      "PASS local alert: 3/28",
+      "PASS eleven unique shelter slots",
+      "PASS all eleven noncombatants arrive: 11",
+      "PASS shelter min gap: 56.16",
+      "PASS 17 resist, retreat terminates",
+      "PASS evacuation remains inside safe field",
+      "PASS civilian attacks skeleton: 1.00 -> 0.00",
+      "PASS the whole legion escapes the lower houses and follows to the square: 25/25",
+      "PASS regrouped legion is clear of obstacles and other soldiers",
+      "PASS both teams and six classes can share one route around terrain: 6/6",
+      "PASS static links are reused per clearance and map bounds",
+      "PASS a newly blocked waypoint is discarded even when this tick's routing budget is exhausted",
+      "PASS a moved wall invalidates the old links and seals the route",
+      "PASS a blocked route can wait for the next tick",
+      "PASS resuming yields the same path as a synchronous query",
+      "PASS a paused route rechecks an opened passage"
+    ],
+    "density_reg_village_a_smoke_test.log": [
+      "PASS village entry: (5, 28) field: [P: (0.0, 0.0), S: (1920.0, 1080.0)]",
+      "PASS alert & AI",
+      "PASS raise: (33, 0)",
+      "PASS no return gate",
+      "PASS forward: (33, 9)",
+      "PASS reset"
+    ],
+    "density_reg_village_entrance_test.log": [
+      "PASS forest exit locked before resurrection",
+      "PASS forest floor zone enters village entrance",
+      "PASS compact map with five allies and eight opponents",
+      "PASS six civilians plus exactly two royal archers",
+      "PASS one entrance roadside stall",
+      "PASS roadside stall blocks the base, leaving the canopy outside its footprint",
+      "PASS the grounded stall intercepts shots",
+      "PASS merchant stands clear beside the new stall",
+      "PASS road stays open from the stall to the exit",
+      "PASS one new stable on entrance map",
+      "PASS stable ground footprint registered",
+      "PASS roof is not a ground obstacle",
+      "PASS stable blocks crossing and shots",
+      "PASS central road remains open",
+      "PASS lower shelter remains accessible",
+      "PASS stable uses existing unified alpha on roof occlusion",
+      "PASS replacement has independent collision footprint",
+      "PASS replacement blocks shots at ground base",
+      "PASS replacement blocks movement at ground base",
+      "PASS replacement has independent collision footprint",
+      "PASS replacement blocks shots at ground base",
+      "PASS replacement blocks movement at ground base",
+      "PASS replacement has independent collision footprint",
+      "PASS replacement blocks shots at ground base",
+      "PASS replacement blocks movement at ground base",
+      "PASS one new house and two different hay props replace old entrance sprites",
+      "PASS higher resolution straw work and cargo textures",
+      "PASS main opening remains walkable at the existing width",
+      "PASS both stretches of new palisade still block shots",
+      "PASS entrance uses a distinct cottage",
+      "PASS cottage footprint covers the foundation and allows walking behind the roof",
+      "PASS new profession counts and only two soldiers",
+      "PASS all new spawns outside terrain",
+      "PASS conversation spacing",
+      "PASS conversation starts on entry",
+      "PASS new profession uses dedicated art",
+      "PASS new profession uses dedicated art",
+      "PASS two independently assigned stablehand appearances",
+      "PASS work contact aligned at a clear standing position",
+      "PASS work animation only at the assigned station",
+      "PASS walking suppresses work animation",
+      "PASS alert interrupts work animation",
+      "PASS stun interrupts work animation",
+      "PASS stablehand retains noncombatant behavior",
+      "PASS work contact aligned at a clear standing position",
+      "PASS work animation only at the assigned station",
+      "PASS walking suppresses work animation",
+      "PASS alert interrupts work animation",
+      "PASS stun interrupts work animation",
+      "PASS stablehand retains noncombatant behavior",
+      "PASS dedicated workstation atlas has sixteen 256 by 192 cells",
+      "PASS four distinct complete work frames for row 0",
+      "PASS four distinct complete work frames for row 1",
+      "PASS four distinct complete work frames for row 2",
+      "PASS four distinct complete work frames for row 3",
+      "PASS consistent pitchfork walk frames and persistent straw art",
+      "PASS other entrance professions retain existing art",
+      "PASS new profession atlas 15 by 4 cells",
+      "PASS all new profession frames have complete silhouettes and transparent margins",
+      "PASS same profession has different original art per NPC",
+      "PASS same profession has different original art per NPC",
+      "PASS wooden wall blocks fire; entrance passage is open",
+      "PASS navigation detours through open entrance",
+      "PASS compact camera matches forest",
+      "PASS preparation prevents all enemy attacks",
+      "PASS archer faces partner",
+      "PASS archer faces partner",
+      "PASS conversation holds both positions indefinitely",
+      "PASS player movement inside preparation does not interrupt conversation",
+      "PASS entrance exit locked while enemies remain",
+      "PASS leaving preparation releases both archers to combat",
+      "PASS both royal archers fire through existing ranged AI",
+      "PASS clear still requires E resurrection",
+      "PASS entrance recruits every defeated enemy",
+      "PASS repeated resurrection cannot duplicate recruits",
+      "PASS entry cannot return to forest",
+      "PASS entrance to Village A preserves both unit roles",
+      "PASS Village A has fresh preparation and no old projectiles",
+      "PASS work contact aligned at a clear standing position",
+      "PASS work animation only at the assigned station",
+      "PASS walking suppresses work animation",
+      "PASS alert interrupts work animation",
+      "PASS stun interrupts work animation",
+      "PASS hammer impact is on visible anvil top",
+      "PASS work contact aligned at a clear standing position",
+      "PASS work animation only at the assigned station",
+      "PASS walking suppresses work animation",
+      "PASS alert interrupts work animation",
+      "PASS stun interrupts work animation",
+      "PASS hammer impact is on visible anvil top",
+      "PASS both former masons are distinct smiths at separate anvils",
+      "PASS Village A carried roster deploys before recruitment",
+      "PASS Village A recruits all 28 civilians",
+      "PASS Village A sends the whole legion to the lord's gate",
+      "PASS gate has two shields, six archers and one mage",
+      "PASS gate archers deploy in two rows of three",
+      "PASS gate starts in preparation on the west side",
+      "PASS waiting allies have no live targets or collision bodies during preparation",
+      "PASS guard post blocks travel at its foundation",
+      "PASS decorative supplies do not block bodies or projectiles",
+      "PASS actor overlap identifies the upper and lower tower independently",
+      "PASS tower outlines reuse the registered collision polygons",
+      "PASS low wall reacts to obscured legs behind it without fading for a unit in front",
+      "PASS new scenery leaves the center and both side routes open",
+      "PASS the closed gate blocks bodies and projectiles",
+      "PASS both visible leaf hinges share the actual shut gate segment",
+      "PASS blink cannot skip the closed gate",
+      "PASS walking east cannot cross the closed gate",
+      "PASS interior stays locked while guards are alive",
+      "PASS gate combat uses normal legion resurrection",
+      "PASS the rifts open before the first troops arrive",
+      "PASS all 41 troops become active and targetable through both rifts",
+      "PASS all troops arrived before victory",
+      "PASS victory starts opening the physical gate",
+      "PASS the full deployment completes before victory gathering",
+      "PASS victory restores fallen allies and recruits nine defenders",
+      "PASS defenders can only be recruited once",
+      "PASS opened gateway clears both movement and projectile blockers",
+      "PASS stone wings still block movement when the gate opens",
+      "PASS the gate opens while the legion is still gathering",
+      "PASS the captured mage joins the army",
+      "PASS after opening the gate, the player must cross the arch before entering",
+      "PASS walking east across the visible arch reaches the courtyard interaction",
+      "PASS interior landing receives every surviving unit with the same roles",
+      "PASS courtyard starts with its own guards and the carried legion ready to deploy",
+      "PASS the courtyard center stays wide open",
+      "PASS the training yard wall and the keep block passage or fire at the painted foundations",
+      "PASS the two low walls use the shared collision and cover masks",
+      "PASS courtyard defenders engage through the normal combat flow",
+      "PASS courtyard rifts deploy the whole legion clear of the west wall",
+      "PASS winning the courtyard ends combat without running the exterior gate opening",
+      "PASS courtyard victory recruits all 12 guards with original roles",
+      "PASS courtyard guards can only be recruited once",
+      "PASS the raised cleric is undead and never starts a healing beam",
+      "PASS the recruited grave priest locks onto the closest mature grave",
+      "PASS a threat interrupts resurrection and releases the grave without a cooldown",
+      "PASS two priests reserve different graves",
+      "PASS one cast revives one original unit at full health and starts the personal cooldown",
+      "PASS another resurrection releases the reservation without charging the second priest",
+      "PASS the revived guard re-enters as the same class",
+      "PASS grave priests search the entire field and approach beyond the old 440 range",
+      "PASS long approaches have a distance-scaled timeout",
+      "PASS resurrection starts at the normal cleric heal range",
+      "PASS long-range resurrection restores the original unit",
+      "PASS cleared courtyard unlocks the hall after resurrection",
+      "PASS courtyard transitions into the hall with its carried army and fifteen defenders",
+      "PASS hall uses its own preparation and cannot backtrack",
+      "PASS hall preserves all fifteen defenders and their five classes",
+      "PASS hall has no independent obstacle props or contact shadows",
+      "PASS hall retains only perimeter collision footprints",
+      "PASS hall defenders start at the right end",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defenders start at the right end",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defenders start at the right end",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defenders start at the right end",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defenders start at the right end",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defenders start at the right end",
+      "PASS hall defender formation remains within map bounds",
+      "PASS hall defender formation remains within map bounds",
+      "PASS new run resets entrance progression",
+      "PASS new entrance has a fresh conversation",
+      "PASS stunned participant ends conversation",
+      "PASS conversation never resumes implicitly",
+      "PASS dead participant ends conversation",
+      "PASS failed attack leaves conversation intact",
+      "PASS successful attack immediately ends conversation inside safe zone",
+      "PASS combat never restarts conversation",
+      "VILLAGE ENTRANCE FAILURES: 0"
+    ],
+    "density_reg_volley_map_reach_test.log": [
+      "PASS test distance exceeds old range",
+      "PASS duel locks remote boss",
+      "PASS native collision uses elevated body center and radius",
+      "PASS movement anchor radius retained",
+      "PASS actual remote boss hit type=0 guided=false",
+      "PASS actual remote boss hit type=1 guided=false",
+      "PASS actual remote boss hit type=2 guided=false",
+      "PASS actual remote boss hit type=0 guided=true",
+      "PASS actual remote boss hit type=1 guided=true",
+      "PASS actual remote boss hit type=2 guided=true",
+      "PASS visible nearby target eligible",
+      "PASS far target excluded",
+      "PASS nearby offscreen target excluded",
+      "PASS offscreen reacquisition excluded",
+      "VOLLEY REACH FAILURES: 0"
+    ]
+  },
+  "limitations": [
+    "Initial index-only and dynamic cache control results were inconsistent; final simpler control and immutable attribute reuse adopted after A/B/B/A.",
+    "Active historical samples differ in workload and tick count; do not attribute all gains to code.",
+    "Deployment fallback does not guarantee capacity; same authored lanes/disks and 96 extra checks per advance.",
+    "Dense 5000 disk area exceeds field area by 4.4758x; E/priest/blink search range unchanged.",
+    "Precise route deadline reduces isolated excess but increases total query time; actual final route advance P99 4.381ms, previous 4.131ms, not solved.",
+    "Only native active civilian dynamic prop caching; generic pose calculation deferred in all paths, full preparation retention not migrated.",
+    "Rendered pause/resize/resume fixture passed; not full manual campaign/audio/focus certification."
+  ]
+}

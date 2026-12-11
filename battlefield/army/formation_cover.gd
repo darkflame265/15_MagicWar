@@ -105,6 +105,7 @@ var _footprint_points := BattleBoundsGrid.new()
 var _footprint_sweeps := BattleBoundsGrid.new()
 var _footprint_order := PackedInt32Array()
 var route_profile: RefCounted
+var use_precise_route_deadline := true
 var shared_corridor_hits := 0
 var use_shot_cache := false
 var use_native_screened := false
@@ -676,6 +677,8 @@ func advance_route(query: RouteQuery, deadline_usec := -1) -> bool:
 func _advance_route_impl(query: RouteQuery, deadline_usec: int) -> bool:
 	if query.done:
 		return true
+	if use_precise_route_deadline and deadline_usec >= 0 and Time.get_ticks_usec() >= deadline_usec:
+		return false
 	if deadline_usec >= 0 and query.graph != _route_graph(query.clearance, query.area):
 		# A gate or footprint can change while an incremental query is paused.
 		_initialize_route(query)
@@ -716,6 +719,12 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int) -> bool:
 			var cost := query.costs[current] + query.nodes[current].distance_to(query.nodes[next])
 			if cost >= query.costs[next]:
 				continue
+			# Visibility checks may cross many footprints. Do not start a
+			# new expensive check after the shared deadline; resume this
+			# exact candidate next tick. Synchronous routes are unchanged.
+			if use_precise_route_deadline and deadline_usec >= 0 and Time.get_ticks_usec() >= deadline_usec:
+				query.next_link -= 1
+				return false
 			var clear: bool
 			if current >= query.goal_count and next >= query.goal_count:
 				clear = static_route_link(query.graph, current - query.goal_count, next - query.goal_count, query.clearance)

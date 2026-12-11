@@ -19,6 +19,11 @@ var draw_counts: Dictionary={"static_prop":0,"dynamic_prop":0,"actor":0}
 var fraction:=0.0
 var opacity: Array[float]=[]
 var force_outline: Array[bool]=[]
+var dynamic_prop_keys: Dictionary={}
+var reuse_dynamic_props := true:
+	set(value):
+		reuse_dynamic_props=value
+		dynamic_prop_keys.clear()
 
 func clear_stage() -> void:
 	hide()
@@ -39,6 +44,7 @@ func clear_stage() -> void:
 	keys.clear()
 	opacity.clear()
 	force_outline.clear()
+	dynamic_prop_keys.clear()
 
 func _node(parent: Node) -> Node2D:
 	var item:=Node2D.new()
@@ -149,8 +155,13 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 		prop.show()
 		if static_props[i]:
 			prop.self_modulate=Color(1,1,1,value)
-		else:
+		elif not reuse_dynamic_props:
 			prop.queue_redraw()
+		else:
+			var key:=village.prop_dynamic_key(item,value)
+			if not dynamic_prop_keys.has(i) or dynamic_prop_keys[i]!=key:
+				prop.queue_redraw()
+				dynamic_prop_keys[i]=key
 		var geometry:=village.render_footprint(item)
 		var force:=candidate_bounds.has_point(player) and village.prop_occludes(item,player)
 		force_outline[i]=force
