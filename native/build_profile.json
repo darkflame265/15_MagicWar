@@ -1,1 +1,1 @@
-{"enabled_classes":["RefCounted","OS","RenderingServer","Geometry2D"]}
+{"enabled_classes":["RefCounted","OS","RenderingServer","Geometry2D","Node2D"]}

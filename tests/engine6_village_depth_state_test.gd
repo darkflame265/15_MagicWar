@@ -25,6 +25,7 @@ func verify_depth(v: VillageA, f: float, player: Vector2, view: Rect2, points: P
 		else:
 			var target:=minf(v.desired_prop_alpha(item,points),v.prop_contact_alpha(item,player))
 			expected[key]=v.OCCLUSION.fade(float(expected.get(key,1.0)),target,.037)
+	if d.use_native_actor_packet:d.invalidate_native_actor_packet()
 	d.prepare(f,player,view,.037,points)
 	check(v.prop_alpha==expected,"exact fade state")
 	for i in v.scenery.size():
@@ -137,6 +138,7 @@ func run() -> void:
 		# Cover depth boundary equality, off-screen culling, movement, death,
 		# and fade states with many different actor/player positions.
 		a._village_depth.reuse_exact_candidate_batch=cache_probe
+		a._village_depth.use_native_actor_packet=not "--reference-actor" in OS.get_cmdline_user_args() and not "--actor-layout" in OS.get_cmdline_user_args() and not "--compact-pose" in OS.get_cmdline_user_args()
 		a._village_depth.reuse_actor_layout="--actor-layout" in OS.get_cmdline_user_args()
 		a._village_depth.use_native_static_occlusion="--native-static-occlusion" in OS.get_cmdline_user_args()
 		a._village_depth.reuse_compact_pose_key="--compact-pose" in OS.get_cmdline_user_args()
@@ -158,6 +160,8 @@ func run() -> void:
 			var view:=field.grow(200) if step%2==0 else Rect2(player-Vector2(300,250),Vector2(600,500))
 			verify_depth(v,.5,player,view,points)
 			if step%5==0:verify_depth(v,.5,player,view,points)
+		if a._village_depth.use_native_actor_packet:
+			check(a._village_depth.native_actor_snapshot_count>0 and a._village_depth.native_actor_frame_count>0,"native packet actually exercised")
 		if a._village_depth.reuse_actor_layout:
 			check(a._village_depth.actor_layout_reuses>0 and a._village_depth.actor_layout_rebuilds>0,"both layout paths exercised")
 		if cache_probe:

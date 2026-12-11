@@ -2678,6 +2678,7 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 
 func _physics_process(delta: float) -> void:
+	if _village_depth.use_native_actor_packet and _village_depth.village!=null:_village_depth.invalidate_native_actor_packet()
 	if _campaign_profile and _campaign_profile_frozen:
 		return
 	# Diagnostic only: measure a static post-warmup battle snapshot.

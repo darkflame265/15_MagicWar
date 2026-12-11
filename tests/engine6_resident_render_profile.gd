@@ -2,6 +2,7 @@ extends "res://tests/engine6_tail_profile.gd"
 var comparisons: Array=[]
 var atlas_info: Dictionary={}
 func toggle(mode: int,reuse: bool) -> void:
+	a._village_depth.use_native_actor_packet=false # Historical actor-preparation comparison.
 	a._village_depth.resident_render_mode=mode
 	a._village_depth.reuse_actor_prepare=reuse
 	a._village_depth.keys.clear()

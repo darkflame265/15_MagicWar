@@ -10,12 +10,33 @@ var resident_render_mode:=4:
 	set(value):
 		if resident_render_mode==value:return
 		resident_render_mode=value
+		invalidate_native_actor_packet()
 		keys.clear()
 		for node in actors.values():node.queue_redraw()
 var resident_atlas=preload("res://ui/combat/resident_render_atlas.gd").new()
 var resident_atlas_ready:=false
 var resident_atlas_attempted:=false
 var reuse_actor_prepare:=true
+# Retained native actor preparation: snapshot simulation-owned pose inputs once per physics epoch.
+# Keep the existing ordered canvas nodes and GDScript draw callbacks.
+var use_native_actor_packet:=true:
+	set(value):
+		if use_native_actor_packet==value:return
+		use_native_actor_packet=value
+		keys.clear()
+		_native_actor_dirty=true
+		_actor_layout_valid=false
+		# Discard cached node state when switching back to reference.
+		_native_actor_packet=null
+var _native_actor_packet: VillageActorPacket
+var _native_actor_dirty:=true
+var _native_actor_clock:=-INF
+var native_actor_snapshot_count:=0
+var native_actor_frame_count:=0
+
+func invalidate_native_actor_packet() -> void:
+	_native_actor_dirty=true
+
 var reuse_actor_layout:=false
 var reuse_compact_pose_key:=false
 var _actor_nodes: Array[Node2D]=[]
@@ -128,6 +149,9 @@ var reuse_dynamic_props := true:
 		dynamic_prop_keys.clear()
 
 func clear_stage() -> void:
+	_native_actor_packet=null
+	_native_actor_dirty=true
+	_native_actor_clock=-INF
 	hide()
 	for child in get_children():
 		remove_child(child)
@@ -264,6 +288,9 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 	if reuse_actor_prepare:
 		_prepare_actors(f,player)
 	else:
+		if _native_actor_packet!=null:
+			_native_actor_packet=null
+			keys.clear()
 		_actor_layout_valid=false
 		var slices:=village.people_draw_slices(f,depths)
 		var player_slice:=depths.bsearch(player.y+ForestPath.FOOT_OFFSET,false)
@@ -448,6 +475,11 @@ func prepare_resident_atlas(owner: VillageA=null) -> bool:
 	return resident_atlas_ready
 
 func _prepare_actors(f: float,player: Vector2) -> void:
+	if use_native_actor_packet and not reuse_actor_layout and not reuse_compact_pose_key and village.area.combat_started and _prepare_native_actor_packet(f,player):
+		return
+	if _native_actor_packet!=null:
+		_native_actor_packet=null
+		keys.clear()
 	if reuse_actor_layout:
 		_prepare_actors_layout(f,player)
 		return
@@ -499,6 +531,48 @@ func _prepare_actors(f: float,player: Vector2) -> void:
 	var player_group:=groups[player_slice]
 	if player_node.get_parent()!=player_group:player_node.reparent(player_group,false)
 	if player_node.get_index()!=_actor_orders[player_slice]:player_group.move_child(player_node,_actor_orders[player_slice])
+
+# Pose snapshot owns no gameplay state. Hit tint is resolved at render time.
+func _prepare_native_actor_packet(f: float,player: Vector2) -> bool:
+	if _native_actor_packet==null:
+		var nodes: Array=[]
+		for person in village.civilians:nodes.append(actors[person])
+		_native_actor_packet=VillageActorPacket.new()
+		if not _native_actor_packet.configure(nodes,groups,PackedFloat64Array(depths),player_node):
+			_native_actor_packet=null
+			keys.clear()
+			return false
+		_native_actor_dirty=true
+	var clock:=village.area.battle.clock
+	if _native_actor_dirty or _native_actor_clock!=clock:
+		var rows: Array=[]
+		for person in village.civilians:
+			var u:=person.body
+			var key: Array=[]
+			if u.hp>0.0:
+				var moving:=u.velocity.length_squared()>144.0
+				var pose:=person.melee.pose(clock)
+				var direction:=int(u.attack_direction.x<0.0)+2*int(u.attack_direction.y< -0.24)
+				key=[person.job,person.appearance_variant,person.state,direction,u.hit_radius,moving,
+					moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0]
+				if pose>=0 or (person.state!=VillageA.State.WORK and clock-person.notice_at<0.55):
+					key.append_array([clock,person.notice_at,person.melee.facing,pose,person.melee.started_at,person.melee.strike_at,person.melee.hit_at,person.melee.recover_until,person.melee.windup,person.melee.recovery])
+			rows.append([u.hp>0.0,u.previous,u.position,key,u.hit_at])
+		if not _native_actor_packet.snapshot(rows):
+			_native_actor_packet=null
+			keys.clear()
+			return false
+		_native_actor_clock=clock
+		_native_actor_dirty=false
+		native_actor_snapshot_count+=1
+	var occupied:=_native_actor_packet.prepare(f,player,ForestPath.FOOT_OFFSET,CombatEffects.now())
+	if occupied.size()!=_slice_occupied.size():return false
+	native_actor_frame_count+=1
+	for i in occupied.size():
+		if _slice_occupied[i]!=occupied[i]:
+			_slice_occupied[i]=occupied[i]
+			_runs_dirty=true
+	return true
 
 func _prepare_actor_pose(person: VillageA.Civilian,node: Node2D,clock: float,now: float) -> void:
 	var u:=person.body

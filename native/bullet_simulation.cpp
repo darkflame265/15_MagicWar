@@ -13,6 +13,7 @@
 #include "campaign_melee_world.hpp"
 #include "projectile_contact_kernel.hpp"
 #include "shield_impact_render.hpp"
+#include "village_actor_packet.hpp"
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/geometry2d.hpp>
@@ -1565,6 +1566,7 @@ void initialize_magicwar(ModuleInitializationLevel level) {
 		GDREGISTER_CLASS(ArmySimulation);
 		GDREGISTER_CLASS(BattleWorld);
 		GDREGISTER_CLASS(RetainedTroopRenderer);
+		GDREGISTER_CLASS(VillageActorPacket);
 		GDREGISTER_CLASS(SkeletonRuntime);
 		GDREGISTER_CLASS(UnifiedTroopRenderer);
 		GDREGISTER_CLASS(IndependentBattleHost);

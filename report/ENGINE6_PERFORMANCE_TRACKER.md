@@ -291,3 +291,7 @@ See ENGINE6_SHIELD_MESH_OPTIMIZATION.md. Accepted shared fill/rim: matched FPS +
 
 ## Village preparation review
 See ENGINE6_VILLAGE_PREPARE_REVIEW.md. Three candidates verified visually/functionally but not accepted for production. Native static occlusion targeted scope faster, overall FPS inconsistent and entrance P99 regressions >10% twice. Layout and compact pose no reliable improvement. Final mean 782.23,4/8 >=800; exact route/render gates pass. Next retained native actor packet traversal and larger rendering costs, not more tiny key variants.
+
+
+## Native civilian actor packet checkpoint
+See ENGINE6_VILLAGE_ACTOR_PACKET.md. Three matched village trials +4.6..7.3% FPS, actor preparation incl snapshot -48.4..49.9%; entrance +0.2..3.4%, scope -24.7..27.3%. Default enabled, final28 exact pixel cases,11122 unit and9326 depth checks. Exact route/render gates unchanged. Ordinary full map mean706.03,2/8 >=800, noncivilian repeat gate818.59/yard826.34/hall913.34. Global regression not ruled out; matched win established. Next static prop/background rendering.

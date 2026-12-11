@@ -187,3 +187,5 @@
 - Shield impact shared fill/AA rim mesh path enabled for validated Godot ed1daf0bf GL Compatibility only; fallback native polygon otherwise. Preserve ordered blending and revalidate after engine update. Reference operation trace stays polygon semantics; engine6_shield_mesh_commands.gd measures mesh submission. See report/ENGINE6_SHIELD_MESH_OPTIMIZATION.md.
 
 - Village depth layout reuse, native static occlusion resolve and compact pose key are diagnostic candidates, default OFF after rendered A/B. Candidate metadata lazy, clear on stage changes. Preserve current ordering, four-sample alpha and dynamic fallback. See report/ENGINE6_VILLAGE_PREPARE_REVIEW.md. Avoid repeating rejected micro-optimizations without new evidence.
+
+- VillageActorPacket enabled: stage-owned native Node2D preparation, snapshot once per physics epoch with live render-time hit flash, original callbacks/order. Invalidate before physics and explicit out-of-tick mirror mutations; release packet before stage nodes. Fixed authored roster; recreate owner on future spawn/reorder. Legacy actor layout/compact diagnostic paths remain off. See report/ENGINE6_VILLAGE_ACTOR_PACKET.md.
