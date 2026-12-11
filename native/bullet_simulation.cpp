@@ -162,6 +162,30 @@ float wall_contact(Vector2 from, Vector2 travel, const WallSegment &wall, float 
 class BulletSimulation : public RefCounted {
 	GDCLASS(BulletSimulation, RefCounted)
 
+	bool count_operations=false;
+	struct OperationCounts {
+		int64_t ticks=0;
+		int64_t bullet_visits=0;
+		int64_t grid_clears=0;
+		int64_t grid_inserts=0;
+		int64_t grid_cell_visits=0;
+		int64_t body_candidates=0;
+		int64_t body_bounds_passes=0;
+		int64_t body_tests=0;
+		int64_t directional_shield_tests=0;
+		int64_t wall_candidates=0;
+		int64_t wall_bounds_passes=0;
+		int64_t wall_segment_tests=0;
+		int64_t boss_shield_candidates=0;
+		int64_t boss_shield_circle_tests=0;
+		int64_t player_shield_candidates=0;
+		int64_t player_shield_circle_tests=0;
+		int64_t contacts_queued=0;
+		int64_t contact_sort_comparisons=0;
+		int64_t contact_resolutions=0;
+		int64_t removal_visits=0;
+		int64_t removed=0;
+	} operation_counts;
 	std::vector<Bullet> bullets;
 	std::vector<Wall> walls;
 	std::vector<WallSegment> segments;
@@ -215,6 +239,9 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("ward_contacts", "rays", "times", "points", "deploy", "expires", "now", "velocity", "radius"), &BulletSimulation::ward_contacts);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("polyline_contact", "from", "to", "points", "radius"), &BulletSimulation::polyline_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidates", "points", "bounds", "depth"), &BulletSimulation::scenery_candidates);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("trace_shield_impacts", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::trace);
+		ClassDB::bind_method(D_METHOD("set_operation_counting","enabled"), &BulletSimulation::set_operation_counting);
+		ClassDB::bind_method(D_METHOD("operation_statistics"), &BulletSimulation::operation_statistics);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impacts", "canvas", "item", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::submit);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidate_batch", "points", "bounds", "depths", "visible"), &BulletSimulation::scenery_candidate_batch);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("clear_footprint_sweep", "from", "to", "radius", "sweep", "keys", "bounds", "polygons", "closed"), &BulletSimulation::clear_footprint_sweep);
@@ -680,9 +707,46 @@ public:
 		return out;
 	}
 
+	// Reset explicitly at measurement boundary; clear() retains profiling mode.
+	void set_operation_counting(bool enabled){count_operations=enabled;operation_counts={};}
+	Dictionary operation_statistics() const {
+		Dictionary d;
+		d["ticks"]=operation_counts.ticks;
+		d["bullet_visits"]=operation_counts.bullet_visits;
+		d["grid_clears"]=operation_counts.grid_clears;
+		d["grid_inserts"]=operation_counts.grid_inserts;
+		d["grid_cell_visits"]=operation_counts.grid_cell_visits;
+		d["body_candidates"]=operation_counts.body_candidates;
+		d["body_bounds_passes"]=operation_counts.body_bounds_passes;
+		d["body_tests"]=operation_counts.body_tests;
+		d["directional_shield_tests"]=operation_counts.directional_shield_tests;
+		d["wall_candidates"]=operation_counts.wall_candidates;
+		d["wall_bounds_passes"]=operation_counts.wall_bounds_passes;
+		d["wall_segment_tests"]=operation_counts.wall_segment_tests;
+		d["boss_shield_candidates"]=operation_counts.boss_shield_candidates;
+		d["boss_shield_circle_tests"]=operation_counts.boss_shield_circle_tests;
+		d["player_shield_candidates"]=operation_counts.player_shield_candidates;
+		d["player_shield_circle_tests"]=operation_counts.player_shield_circle_tests;
+		d["contacts_queued"]=operation_counts.contacts_queued;
+		d["contact_sort_comparisons"]=operation_counts.contact_sort_comparisons;
+		d["contact_resolutions"]=operation_counts.contact_resolutions;
+		d["removal_visits"]=operation_counts.removal_visits;
+		d["removed"]=operation_counts.removed;
+		return d;
+	}
+
 	PackedFloat32Array advance(float delta, const PackedVector2Array &bodies, const PackedVector4Array &endpoints,
 			const PackedVector4Array &wall_data, float wall_half_width, Rect2 bounds, const PackedVector4Array &units, bool collect_impacts, const PackedFloat32Array &body_radii,
 			const PackedVector4Array &moving_shield, const Dictionary &guidance, const Dictionary &retargets, const PackedInt64Array &body_ids, const PackedInt32Array &defensive_contributions, float player_dash_time, const PackedVector4Array &boss_shield) {
+		if(count_operations)return advance_impl<true>(delta,bodies,endpoints,wall_data,wall_half_width,bounds,units,collect_impacts,body_radii,moving_shield,guidance,retargets,body_ids,defensive_contributions,player_dash_time,boss_shield);
+		return advance_impl<false>(delta,bodies,endpoints,wall_data,wall_half_width,bounds,units,collect_impacts,body_radii,moving_shield,guidance,retargets,body_ids,defensive_contributions,player_dash_time,boss_shield);
+	}
+
+	template<bool Count>
+	PackedFloat32Array advance_impl(float delta, const PackedVector2Array &bodies, const PackedVector4Array &endpoints,
+			const PackedVector4Array &wall_data, float wall_half_width, Rect2 bounds, const PackedVector4Array &units, bool collect_impacts, const PackedFloat32Array &body_radii,
+			const PackedVector4Array &moving_shield, const Dictionary &guidance, const Dictionary &retargets, const PackedInt64Array &body_ids, const PackedInt32Array &defensive_contributions, float player_dash_time, const PackedVector4Array &boss_shield) {
+		if constexpr(Count)++operation_counts.ticks;
 		army_participation = 0;
 		largest_player_hit = 0.0f;
 		walls.clear();
@@ -751,15 +815,18 @@ public:
 		}
 		if (bodies.size() > 2 || mixed_teams) {
 			for (auto &cell : grid) {
+				if constexpr(Count)++operation_counts.grid_clears;
 				cell.clear();
 			}
 			for (int i = mixed_teams ? 0 : 1; i < bodies.size(); ++i) {
+				if constexpr(Count)++operation_counts.grid_inserts;
 				const Vector2 position = body_positions[i];
 				const int team = mixed_teams ? static_cast<int>(unit_data[i].x) : 1;
 				grid[team * columns * rows + cell_y(position.y) * columns + cell_x(position.x)].push_back(i);
 			}
 		}
 		for (int i = 0; i < get_count(); ++i) {
+			if constexpr(Count)++operation_counts.bullet_visits;
 			Bullet &bullet = bullets[i];
 			bullet.previous = bullet.position;
 			if (bullet.guidance_target != 0) {
@@ -805,6 +872,7 @@ public:
 			const Vector2 high = bullet.previous.max(bullet.position) + Vector2(reach, reach);
 			float body_time = infinity;
 			const auto try_body = [&](int target) {
+				if constexpr(Count)++operation_counts.body_candidates;
 				if (bullet.excluded_body != 0 && body_keys != nullptr && body_keys[target] == bullet.excluded_body) {
 					return;
 				}
@@ -812,18 +880,22 @@ public:
 				if (center.x < low.x || center.x > high.x || center.y < low.y || center.y > high.y) {
 					return;
 				}
+				if constexpr(Count)++operation_counts.body_bounds_passes;
 				float hit = infinity;
 				// Only the player body is intangible. Allied bodies, terrain and shields still resolve normally.
 				if (target == 0 && bullet.team == 1 && player_dash_time > 0.0f) {
 					if (player_dash_time >= duration) return;
 					const float fraction = player_dash_time / duration;
 					const Vector2 after_dash = bullet.previous.lerp(bullet.position, fraction);
+					if constexpr(Count)++operation_counts.body_tests;
 					const float tail_hit = body_contact(after_dash, bullet.position, center, radius_for(target));
 					if (tail_hit < infinity) hit = fraction + tail_hit * (1.0f - fraction);
 				} else {
+					if constexpr(Count)++operation_counts.body_tests;
 					hit = body_contact(bullet.previous, bullet.position, center, radius_for(target));
 				}
 				if (mixed_teams && unit_data[target].w > 0.0f) {
+					if constexpr(Count)++operation_counts.directional_shield_tests;
 					const Vector2 facing(unit_data[target].y, unit_data[target].z);
 					hit = std::min(hit, shield_contact(bullet.previous, bullet.position, center, facing));
 				}
@@ -845,6 +917,7 @@ public:
 				const int team_offset = (1 - bullet.team) * columns * rows;
 				for (int y = cell_y(low.y); y <= y_max; ++y) {
 					for (int x = x_min; x <= x_max; ++x) {
+						if constexpr(Count)++operation_counts.grid_cell_visits;
 						for (const int candidate : grid[team_offset + y * columns + x]) {
 							try_body(candidate);
 						}
@@ -852,6 +925,7 @@ public:
 				}
 			}
 			for (int wall_index = 0; wall_index < static_cast<int>(walls.size()); ++wall_index) {
+				if constexpr(Count)++operation_counts.wall_candidates;
 				const Wall &wall = walls[wall_index];
 				if (wall.team == bullet.team || (is_boss_projectile(bullet.team, bullet.kind) && wall.team < 0) || (bullet.team == 0 && bullet.player_owned && wall.team == -2)) {
 					continue;
@@ -864,8 +938,10 @@ public:
 					continue;
 				}
 				float hit = infinity;
+				if constexpr(Count)++operation_counts.wall_bounds_passes;
 				int segment = wall.first;
 				for (int j = wall.first; j < wall.end; ++j) {
+					if constexpr(Count)++operation_counts.wall_segment_tests;
 					const float candidate = wall_contact(bullet.previous, travel, segments[j], width);
 					if (candidate < hit) {
 						hit = candidate;
@@ -877,17 +953,20 @@ public:
 				}
 			}
 			if (has_boss_shield && bullet.team == 0) {
+				if constexpr(Count)++operation_counts.boss_shield_candidates;
 				const Vector2 relative_start = bullet.previous - boss_start;
 				const Vector2 relative_travel = travel - boss_motion * (delta > 0.0f ? duration / delta : 0.0f);
 				if (relative_start.length_squared() <= boss_radius * boss_radius) {
 					contacts.push_back({0.0f, i, boss_shield_index, -1});
 				} else if (relative_start.dot(relative_travel) < 0.0f) {
+					if constexpr(Count)++operation_counts.boss_shield_circle_tests;
 					const float hit = circle_contact(relative_start, relative_travel, Vector2(), boss_radius);
 					if (hit < infinity && hit <= body_time + 1e-6f)
 						contacts.push_back({hit * duration, i, boss_shield_index, -1});
 				}
 			}
 			if (has_shield && bullet.team != 0) {
+				if constexpr(Count)++operation_counts.player_shield_candidates;
 				const Vector2 relative_start = bullet.previous - shield_start;
 				const Vector2 relative_travel = travel - shield_motion * (delta > 0.0f ? duration / delta : 0.0f);
 				// Filled shield: existing and newly spawned interior hostile shots
@@ -895,6 +974,7 @@ public:
 				if (relative_start.length_squared() <= shield_radius * shield_radius) {
 					contacts.push_back({0.0f, i, shield_index, -1});
 				} else if (relative_start.dot(relative_travel) < 0.0f) {
+					if constexpr(Count)++operation_counts.player_shield_circle_tests;
 					const float hit = circle_contact(relative_start, relative_travel, Vector2(), shield_radius);
 					if (hit < infinity && hit <= body_time + 1e-6f) {
 						contacts.push_back({hit * duration, i, shield_index, -1});
@@ -902,7 +982,9 @@ public:
 				}
 			}
 		}
+		if constexpr(Count)operation_counts.contacts_queued+=contacts.size();
 		std::sort(contacts.begin(), contacts.end(), [&](const Contact &a, const Contact &b) {
+			if constexpr(Count)++operation_counts.contact_sort_comparisons;
 			if (a.time != b.time) {
 				return a.time < b.time;
 			}
@@ -913,6 +995,7 @@ public:
 		});
 		float friendly_absorbed = 0;
 		for (const Contact &contact : contacts) {
+			if constexpr(Count)++operation_counts.contact_resolutions;
 			Bullet &bullet = bullets[contact.bullet];
 			if (contact.wall == boss_shield_index) {
 				if (bullet.blocked || boss_mana <= 0.0f) continue;
@@ -1002,6 +1085,7 @@ public:
 		}
 		size_t slot = 0;
 		while (slot < bullets.size()) {
+			if constexpr(Count)++operation_counts.removal_visits;
 			const Bullet &bullet = bullets[slot];
 			if (!bullet.blocked && bullet.target >= 0 && bullet.target < hit_count) {
 				float damage = bullet.damage;
@@ -1058,6 +1142,7 @@ public:
 			if (bullet.blocked || bullet.target >= 0 || bullet.life <= 0.0f ||
 					!bounds.has_point(point)) {
 				bullets[slot] = bullets.back();
+				if constexpr(Count)++operation_counts.removed;
 				bullets.pop_back();
 			} else {
 				++slot;

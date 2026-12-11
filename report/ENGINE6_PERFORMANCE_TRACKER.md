@@ -251,3 +251,7 @@ See ENGINE6_RENDER_COMMAND_PROFILER.md. Script reference impact command sink and
 
 ## Authored-map operation baseline checkpoint
 See ENGINE6_MAP_OPERATION_BASELINE.md. Eight scenarios, 40 counters, 240 native ticks after deployment/warmup; four independent forward/reverse runs each 180/180, exact row equality, canonical gate zero issues/changes. Previous operation and command gates unchanged. No production behavior or FPS claim. Next native/boss projectile and render-command counters, village total route-work reduction.
+
+
+## Native operation profiler checkpoint
+See ENGINE6_NATIVE_OPERATION_PROFILER.md. Shared native emitter/trace sink, 21 opt-in collision counters. Native gate exact repeat and old map parity, 180+242 checks per run; standalone 97/97. Boss1/2 wall candidates 4621430/6565185 vs 44/16 segment tests; grid clears 1152000 each. Next ordered wall eligibility and touched-cell grid optimization. Native rebuild single job, no rendered tests or FPS claims.
