@@ -1,0 +1,27 @@
+# Engine 6 full input victory and legacy boundary checkpoint
+
+2026-12-11; base f9d18cf. Priorities 21-23. No combat tuning, map geometry, artwork, native DLL or profile changes.
+
+## 21. Full scripted input victory
+
+Test-only reactive boss controller chooses legal movement from existing nearby projectile tracks and authored telegraph geometry, with ordinary dash, blink, shield, Q, E and actual arcane attack. No HP/damage overrides, early E bypass, forced kills or exit teleport. The existing analog input adapter still overrides aim and movement sources, so this is not physical keyboard/mouse or human balance certification. Headless first run and final rendered run both clear all seven stages, with 77 allies and HP17 at the boss entry. First win at boss tick4143 (69.05 simulated sec), final HP15, allies64, 9 dashes; final rendered win at tick6431 (107.18 sec), HP4, allies10, 19 dashes. Boss HP600 -> phase2 at 300 -> 0. Phase2 begins at tick1192/1148 respectively. Exact boss reward +50 souls, ledger paid, no repeated reward over 180 extra ticks; final native owner released. Initial 20/20, final 33/33. All seven combats have zero sampled legacy AI ticks; direct wrapper count 0 while native host valid. Final run executes 274 script army ticks outside native ownership; not all script code is obsolete.
+
+Final rendered fixture 1920x1080, cap120, actual frame captures sampled every 120 simulated ticks; nine images inspected (six normal clear maps, boss phase1/2 and victory). One physics interpolation warning: manually calling physics loop outside engine physics callback invokes interpolated MultiMesh update, not an observed production rendering fault. No script/renderer errors or FPS claims. Actual continuous animation, subjective sound, physical focus and user manual full campaign remain unverified. Separate actual connected focus_exited signal test resets shield, lightning aiming and pending path in both owners, but synthetic signal only.
+
+## 22. Common/legacy separation
+
+Move 95 war mode names, four auto lists, seven native-stage diagnostic modes, single-mode validator and 12 automatic suite plans out of arena/menu into tools/benchmarks/legacy_profile_catalog.gd. Preserve existing mode names/order, scale counts, resume offset9 and menu alias. Golden plans derived from base source; 124/124 comparisons, including independent array mutation. Current export preset all_resources, tests excluded, tools catalog not excluded; no export performed.
+
+Extract _advance_shared_preparation and _advance_script_army_tick from arena mixed dispatcher with unchanged operation order. Preparation, civilian work, old rollback, peaceful and deployment phases remain shared; native duel uses existing boss solver. Rename misleading local engine5 visual owner variable to native_army_visuals, correct outdated F5 comment. First refactor parse failed on residual local-name references; corrected before successful default route. New test-only wrapper counters and direct F5/--legacy-campaign smoke each 7/7: shared prep30 ticks, native or script active owner as selected, no duplicate, focus signal and reset. Default route 96/96. Rollback full campaign not re-tested.
+
+## 23. Safe removal
+
+Deleted unused lord_grimoire_effects.gd (46 lines) and tracked UID file only. Exact filename and UID have no other tracked references; current LordMage uses lord_mage_grimoire.gd and lord_spell_palette.gd. Existing boss art/palette unaffected. Other candidate scripts (RearResponse, BattleMelee, SkeletonInfantry, KnightPose, ResurrectionFx, knight_dash) have actual class/path references; keep. No removal of Engine1-5 army implementation, shared GDScript solver, diagnostics, fallback flag or native classes. Full normal automatic victory is a milestone, not permission to break active shared paths. Further cleanup requires peaceful/post-clear and boss deployment migration, rollback policy and manual user quality check. Do not re-enable retired mechanics.
+
+## Regression and remaining gates
+
+10 light suites +17 extra headless suites pass; live settings/unlocks/profile hashes and mtimes unchanged. Campaign515, lifecycle33, special visuals16, visual feedback104, common HUD74, health16, cache114, boss contact123, recruitment81, profile release9, catalog124; all 16 boss phase patterns via legacy isolated fixture, peak2611 bullets, zero failures; shield/blades/awakening/animation/audio suites pass. Initial isolated Lord Mage test omitted required --dev-maps and exited1; corrected invocation passes. No native build needed. Existing unrelated imported art changes excluded.
+
+Next: user manual normal campaign (especially boss, subjective audio/animation and HUD/focus), split shared noncombat script tick from legacy active AI and verify exact behavior; then retire truly unused old modes and decide rollback removal. Final matched performance/packaged release verification and report after that. No further speculative FPS optimization in this pass.
+
+Evidence report/engine6_evidence/engine6_boss_input_cleanup.json. Logs performance_reports/quiet/boss_input_reactive.log, boss_input_rendered.log, owner_native.log, owner_rollback.log, cleanup_default_route_final.log, cleanup_reg_*.log. Images performance_reports/boss_input_cleanup_visual/. Reproduce tests/engine6_boss_input_test.gd (headless); same -- --capture-input-run in rendered GL; tests/engine6_owner_boundary_test.gd with and without -- --legacy-campaign; tests/engine6_legacy_catalog_test.gd.

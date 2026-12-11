@@ -29,6 +29,9 @@ func choose_vantage(target: Vector2,field: Rect2,retreat: bool) -> PackedVector2
 			if field.has_point(goal) and cover._valid_route_point(goal,field,18.0,Vector2.INF) and cover.clear_travel(goal,target,4.0):
 				goals.append(goal)
 	return cover.route_to(start,goals,18.0,field) if not goals.is_empty() else PackedVector2Array()
+func boss_control(_tick: int, _target: Vector2, _field: Rect2) -> void:
+	pass
+
 func combat(label: String) -> Dictionary:
 	new_plan()
 	var entry_hp: float=a.player_hp
@@ -97,6 +100,7 @@ func combat(label: String) -> Dictionary:
 			if i%120==10 and label in ["gate","courtyard","hall","boss"]:
 				a.player_shield.press(a.barriers.mana[0])
 			if i%120==65:a.player_shield.release()
+			if label=="boss":boss_control(i,target,field)
 			if i%600==0:
 				trace.append({"tick":i,"player":str(a.bodies[0]),"target":str(target),"gap":gap,"line":line,"route":route.size(),"hp":a.player_hp,"enemies":a.battle.counts.y})
 		var fire_before: float=a.fire_at
@@ -108,7 +112,14 @@ func combat(label: String) -> Dictionary:
 		if a.player_hp<before_hp:
 			trace.append({"tick":i,"hp":a.player_hp,"damage":before_hp-a.player_hp})
 		before_hp=a.player_hp
-		if i%120==0:await process_frame
+		if i%120==0:
+			if "--capture-input-run" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless":
+				a._process(DT)
+				await drawn()
+				if label=="boss" and a.field_boss.active and not a.field_boss.awakening:
+					var tag: String="input_boss_phase_"+str(a.field_boss.phase)
+					if not captures.has(tag):await capture(tag)
+			else:await process_frame
 	a.test_fire=false
 	a.test_move=Vector2.ZERO
 	a.player_shield.release()

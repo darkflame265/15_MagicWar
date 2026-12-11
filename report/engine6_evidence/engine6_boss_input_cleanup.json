@@ -1,0 +1,1196 @@
+{
+  "base": "f9d18cf",
+  "initial_headless_win": {
+    "checks": 20,
+    "dashes": 9,
+    "failed": false,
+    "maps": [
+      "forest",
+      "entrance",
+      "village",
+      "gate",
+      "courtyard",
+      "hall",
+      "boss"
+    ],
+    "phase_trace": [
+      {
+        "hp": 600.0,
+        "phase": 1,
+        "player_hp": 17.0,
+        "tick": 0
+      },
+      {
+        "hp": 300.0,
+        "phase": 2,
+        "player_hp": 17.0,
+        "tick": 1192
+      }
+    ],
+    "rows": [
+      {
+        "allies": 5,
+        "blinks": 0,
+        "boss_hp": -1,
+        "clear": true,
+        "enemies": 0,
+        "entry_hp": 20.0,
+        "hp": 20.0,
+        "legacy_ticks_sampled": 0,
+        "map": "forest",
+        "native_seen": true,
+        "shots": 15,
+        "start_enemies": 5,
+        "ticks": 319,
+        "trace": [
+          {
+            "enemies": 5,
+            "gap": 601.103149414063,
+            "hp": 20.0,
+            "line": true,
+            "player": "(195.0, 420.0)",
+            "route": 1,
+            "target": "(793.0, 359.0)",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "allies": 13,
+        "blinks": 1,
+        "boss_hp": -1,
+        "clear": true,
+        "enemies": 0,
+        "entry_hp": 20.0,
+        "hp": 17.0,
+        "legacy_ticks_sampled": 0,
+        "map": "entrance",
+        "native_seen": true,
+        "shots": 37,
+        "start_enemies": 8,
+        "ticks": 794,
+        "trace": [
+          {
+            "enemies": 8,
+            "gap": 424.482025146484,
+            "hp": 20.0,
+            "line": true,
+            "player": "(170.0, 420.0)",
+            "route": 0,
+            "target": "(589.0, 352.0)",
+            "tick": 0
+          },
+          {
+            "damage": 1.0,
+            "hp": 19.0,
+            "tick": 447
+          },
+          {
+            "damage": 1.0,
+            "hp": 18.0,
+            "tick": 548
+          },
+          {
+            "enemies": 3,
+            "gap": 323.2666015625,
+            "hp": 18.0,
+            "line": true,
+            "player": "(780.1312, 292.1526)",
+            "route": 0,
+            "target": "(844.7176, 608.9016)",
+            "tick": 600
+          },
+          {
+            "damage": 1.0,
+            "hp": 17.0,
+            "tick": 649
+          }
+        ]
+      },
+      {
+        "allies": 41,
+        "blinks": 0,
+        "boss_hp": -1,
+        "clear": true,
+        "enemies": 0,
+        "entry_hp": 17.0,
+        "hp": 17.0,
+        "legacy_ticks_sampled": 0,
+        "map": "village",
+        "native_seen": true,
+        "shots": 62,
+        "start_enemies": 28,
+        "ticks": 1369,
+        "trace": [
+          {
+            "enemies": 28,
+            "gap": 384.610198974609,
+            "hp": 17.0,
+            "line": false,
+            "player": "(170.0, 610.0)",
+            "route": 1,
+            "target": "(275.0, 980.0)",
+            "tick": 0
+          },
+          {
+            "enemies": 14,
+            "gap": 538.959716796875,
+            "hp": 17.0,
+            "line": false,
+            "player": "(574.7478, 1014.929)",
+            "route": 0,
+            "target": "(751.9064, 505.9178)",
+            "tick": 600
+          },
+          {
+            "enemies": 3,
+            "gap": 389.906890869141,
+            "hp": 17.0,
+            "line": true,
+            "player": "(1233.659, 456.1393)",
+            "route": 0,
+            "target": "(1465.0, 770.0)",
+            "tick": 1200
+          }
+        ]
+      },
+      {
+        "allies": 50,
+        "blinks": 0,
+        "boss_hp": -1,
+        "clear": true,
+        "enemies": 0,
+        "entry_hp": 17.0,
+        "hp": 17.0,
+        "legacy_ticks_sampled": 0,
+        "map": "gate",
+        "native_seen": true,
+        "shots": 53,
+        "start_enemies": 9,
+        "ticks": 1204,
+        "trace": [
+          {
+            "enemies": 9,
+            "gap": 808.148681640625,
+            "hp": 17.0,
+            "line": true,
+            "player": "(200.0, 480.0)",
+            "route": 1,
+            "target": "(1008.0, 464.5)",
+            "tick": 0
+          },
+          {
+            "enemies": 5,
+            "gap": 418.77197265625,
+            "hp": 17.0,
+            "line": true,
+            "player": "(881.5288, 467.7439)",
+            "route": 0,
+            "target": "(1292.418, 386.8739)",
+            "tick": 600
+          },
+          {
+            "enemies": 1,
+            "gap": 473.306915283203,
+            "hp": 17.0,
+            "line": true,
+            "player": "(884.1984, 701.1602)",
+            "route": 1,
+            "target": "(420.4164, 795.6359)",
+            "tick": 1200
+          }
+        ]
+      },
+      {
+        "allies": 62,
+        "blinks": 0,
+        "boss_hp": -1,
+        "clear": true,
+        "enemies": 0,
+        "entry_hp": 17.0,
+        "hp": 17.0,
+        "legacy_ticks_sampled": 0,
+        "map": "courtyard",
+        "native_seen": true,
+        "shots": 41,
+        "start_enemies": 12,
+        "ticks": 933,
+        "trace": [
+          {
+            "enemies": 12,
+            "gap": 679.460083007813,
+            "hp": 17.0,
+            "line": true,
+            "player": "(185.0, 360.0)",
+            "route": 1,
+            "target": "(864.0, 335.0)",
+            "tick": 0
+          },
+          {
+            "enemies": 5,
+            "gap": 429.844024658203,
+            "hp": 17.0,
+            "line": true,
+            "player": "(718.46, 365.4441)",
+            "route": 0,
+            "target": "(1099.417, 564.5357)",
+            "tick": 600
+          }
+        ]
+      },
+      {
+        "allies": 77,
+        "blinks": 0,
+        "boss_hp": -1,
+        "clear": true,
+        "enemies": 0,
+        "entry_hp": 17.0,
+        "hp": 17.0,
+        "legacy_ticks_sampled": 0,
+        "map": "hall",
+        "native_seen": true,
+        "shots": 64,
+        "start_enemies": 15,
+        "ticks": 1464,
+        "trace": [
+          {
+            "enemies": 15,
+            "gap": 1000.0,
+            "hp": 17.0,
+            "line": true,
+            "player": "(200.0, 480.0)",
+            "route": 1,
+            "target": "(1200.0, 480.0)",
+            "tick": 0
+          },
+          {
+            "enemies": 14,
+            "gap": 307.601867675781,
+            "hp": 17.0,
+            "line": true,
+            "player": "(452.6971, 622.0216)",
+            "route": 0,
+            "target": "(750.8282, 546.2804)",
+            "tick": 600
+          },
+          {
+            "enemies": 5,
+            "gap": 429.639495849609,
+            "hp": 17.0,
+            "line": true,
+            "player": "(798.4377, 591.4128)",
+            "route": 0,
+            "target": "(1188.434, 411.1538)",
+            "tick": 1200
+          }
+        ]
+      },
+      {
+        "allies": 64,
+        "blinks": 1,
+        "boss_hp": 0.0,
+        "clear": true,
+        "enemies": 0,
+        "entry_hp": 17.0,
+        "hp": 15.0,
+        "legacy_ticks_sampled": 0,
+        "map": "boss",
+        "native_seen": true,
+        "shots": 192,
+        "start_enemies": 0,
+        "ticks": 4143,
+        "trace": [
+          {
+            "enemies": 0,
+            "gap": 477.0,
+            "hp": 17.0,
+            "line": true,
+            "player": "(1200.0, 950.0)",
+            "route": 1,
+            "target": "(1200.0, 473.0)",
+            "tick": 0
+          },
+          {
+            "enemies": 0,
+            "gap": 547.257019042969,
+            "hp": 17.0,
+            "line": true,
+            "player": "(2269.873, 571.6174)",
+            "route": 1,
+            "target": "(1739.137, 438.1668)",
+            "tick": 600
+          },
+          {
+            "enemies": 0,
+            "gap": 416.106750488281,
+            "hp": 17.0,
+            "line": true,
+            "player": "(1899.659, 1030.804)",
+            "route": 0,
+            "target": "(2281.412, 865.2461)",
+            "tick": 1200
+          },
+          {
+            "enemies": 0,
+            "gap": 902.3349609375,
+            "hp": 17.0,
+            "line": true,
+            "player": "(1086.21, 1099.921)",
+            "route": 1,
+            "target": "(1899.003, 708.0317)",
+            "tick": 1800
+          },
+          {
+            "damage": 2.0,
+            "hp": 15.0,
+            "tick": 2206
+          },
+          {
+            "enemies": 0,
+            "gap": 799.25244140625,
+            "hp": 15.0,
+            "line": true,
+            "player": "(906.0042, 604.3188)",
+            "route": 1,
+            "target": "(1701.444, 526.3474)",
+            "tick": 2400
+          },
+          {
+            "enemies": 0,
+            "gap": 421.546569824219,
+            "hp": 15.0,
+            "line": true,
+            "player": "(1374.797, 891.0195)",
+            "route": 1,
+            "target": "(1572.18, 518.5394)",
+            "tick": 3000
+          },
+          {
+            "enemies": 0,
+            "gap": 423.513397216797,
+            "hp": 15.0,
+            "line": true,
+            "player": "(1457.772, 829.4144)",
+            "route": 0,
+            "target": "(1227.886, 473.724)",
+            "tick": 3600
+          }
+        ]
+      }
+    ],
+    "shield_ticks": 68,
+    "win": true
+  },
+  "final_rendered_win": {
+    "captures": [
+      "input_forest",
+      "input_entrance",
+      "input_village",
+      "input_gate",
+      "input_courtyard",
+      "input_hall",
+      "input_boss_phase_1",
+      "input_boss_phase_2",
+      "input_boss"
+    ],
+    "checks": 33,
+    "dashes": 19,
+    "failed": false,
+    "maps": [
+      "forest",
+      "entrance",
+      "village",
+      "gate",
+      "courtyard",
+      "hall",
+      "boss"
+    ],
+    "ownership": {
+      "script_army_ticks": 274,
+      "script_ticks_with_native": 0,
+      "shared_preparation_ticks": 0
+    },
+    "phase_trace": [
+      {
+        "hp": 600.0,
+        "phase": 1,
+        "player_hp": 17.0,
+        "tick": 0
+      },
+      {
+        "hp": 300.0,
+        "phase": 2,
+        "player_hp": 17.0,
+        "tick": 1148
+      }
+    ],
+    "rows": [
+      {
+        "allies": 5,
+        "blinks": 0,
+        "boss_hp": -1,
+        "clear": true,
+        "end_souls": 15,
+        "enemies": 0,
+        "entry_hp": 20.0,
+        "entry_souls": 0,
+        "hp": 20.0,
+        "legacy_ticks_sampled": 0,
+        "map": "forest",
+        "native_seen": true,
+        "shots": 15,
+        "start_enemies": 5,
+        "ticks": 319,
+        "trace": [
+          {
+            "enemies": 5,
+            "gap": 601.103149414063,
+            "hp": 20.0,
+            "line": true,
+            "player": "(195.0, 420.0)",
+            "route": 1,
+            "target": "(793.0, 359.0)",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "allies": 13,
+        "blinks": 1,
+        "boss_hp": -1,
+        "clear": true,
+        "end_souls": 35,
+        "enemies": 0,
+        "entry_hp": 20.0,
+        "entry_souls": 15,
+        "hp": 17.0,
+        "legacy_ticks_sampled": 0,
+        "map": "entrance",
+        "native_seen": true,
+        "shots": 37,
+        "start_enemies": 8,
+        "ticks": 794,
+        "trace": [
+          {
+            "enemies": 8,
+            "gap": 424.482025146484,
+            "hp": 20.0,
+            "line": true,
+            "player": "(170.0, 420.0)",
+            "route": 0,
+            "target": "(589.0, 352.0)",
+            "tick": 0
+          },
+          {
+            "damage": 1.0,
+            "hp": 19.0,
+            "tick": 447
+          },
+          {
+            "damage": 1.0,
+            "hp": 18.0,
+            "tick": 548
+          },
+          {
+            "enemies": 3,
+            "gap": 323.2666015625,
+            "hp": 18.0,
+            "line": true,
+            "player": "(780.1312, 292.1526)",
+            "route": 0,
+            "target": "(844.7176, 608.9016)",
+            "tick": 600
+          },
+          {
+            "damage": 1.0,
+            "hp": 17.0,
+            "tick": 649
+          }
+        ]
+      },
+      {
+        "allies": 41,
+        "blinks": 0,
+        "boss_hp": -1,
+        "clear": true,
+        "end_souls": 73,
+        "enemies": 0,
+        "entry_hp": 17.0,
+        "entry_souls": 35,
+        "hp": 17.0,
+        "legacy_ticks_sampled": 0,
+        "map": "village",
+        "native_seen": true,
+        "shots": 60,
+        "start_enemies": 28,
+        "ticks": 1327,
+        "trace": [
+          {
+            "enemies": 28,
+            "gap": 384.610198974609,
+            "hp": 17.0,
+            "line": false,
+            "player": "(170.0, 610.0)",
+            "route": 1,
+            "target": "(275.0, 980.0)",
+            "tick": 0
+          },
+          {
+            "enemies": 13,
+            "gap": 553.032531738281,
+            "hp": 17.0,
+            "line": false,
+            "player": "(574.7478, 1014.929)",
+            "route": 0,
+            "target": "(772.3381, 498.3993)",
+            "tick": 600
+          },
+          {
+            "enemies": 3,
+            "gap": 393.101257324219,
+            "hp": 17.0,
+            "line": true,
+            "player": "(1204.339, 475.7475)",
+            "route": 0,
+            "target": "(1465.0, 770.0)",
+            "tick": 1200
+          }
+        ]
+      },
+      {
+        "allies": 50,
+        "blinks": 0,
+        "boss_hp": -1,
+        "clear": true,
+        "end_souls": 104,
+        "enemies": 0,
+        "entry_hp": 17.0,
+        "entry_souls": 73,
+        "hp": 17.0,
+        "legacy_ticks_sampled": 0,
+        "map": "gate",
+        "native_seen": true,
+        "shots": 53,
+        "start_enemies": 9,
+        "ticks": 1204,
+        "trace": [
+          {
+            "enemies": 9,
+            "gap": 808.148681640625,
+            "hp": 17.0,
+            "line": true,
+            "player": "(200.0, 480.0)",
+            "route": 1,
+            "target": "(1008.0, 464.5)",
+            "tick": 0
+          },
+          {
+            "enemies": 5,
+            "gap": 418.77197265625,
+            "hp": 17.0,
+            "line": true,
+            "player": "(881.5288, 467.7439)",
+            "route": 0,
+            "target": "(1292.418, 386.8739)",
+            "tick": 600
+          },
+          {
+            "enemies": 1,
+            "gap": 473.306915283203,
+            "hp": 17.0,
+            "line": true,
+            "player": "(884.1984, 701.1602)",
+            "route": 1,
+            "target": "(420.4164, 795.6359)",
+            "tick": 1200
+          }
+        ]
+      },
+      {
+        "allies": 62,
+        "blinks": 0,
+        "boss_hp": -1,
+        "clear": true,
+        "end_souls": 144,
+        "enemies": 0,
+        "entry_hp": 17.0,
+        "entry_souls": 104,
+        "hp": 17.0,
+        "legacy_ticks_sampled": 0,
+        "map": "courtyard",
+        "native_seen": true,
+        "shots": 41,
+        "start_enemies": 12,
+        "ticks": 933,
+        "trace": [
+          {
+            "enemies": 12,
+            "gap": 679.460083007813,
+            "hp": 17.0,
+            "line": true,
+            "player": "(185.0, 360.0)",
+            "route": 1,
+            "target": "(864.0, 335.0)",
+            "tick": 0
+          },
+          {
+            "enemies": 5,
+            "gap": 429.844024658203,
+            "hp": 17.0,
+            "line": true,
+            "player": "(718.46, 365.4441)",
+            "route": 0,
+            "target": "(1099.417, 564.5357)",
+            "tick": 600
+          }
+        ]
+      },
+      {
+        "allies": 77,
+        "blinks": 0,
+        "boss_hp": -1,
+        "clear": true,
+        "end_souls": 184,
+        "enemies": 0,
+        "entry_hp": 17.0,
+        "entry_souls": 144,
+        "hp": 17.0,
+        "legacy_ticks_sampled": 0,
+        "map": "hall",
+        "native_seen": true,
+        "shots": 64,
+        "start_enemies": 15,
+        "ticks": 1464,
+        "trace": [
+          {
+            "enemies": 15,
+            "gap": 1000.0,
+            "hp": 17.0,
+            "line": true,
+            "player": "(200.0, 480.0)",
+            "route": 1,
+            "target": "(1200.0, 480.0)",
+            "tick": 0
+          },
+          {
+            "enemies": 14,
+            "gap": 307.601867675781,
+            "hp": 17.0,
+            "line": true,
+            "player": "(452.6971, 622.0216)",
+            "route": 0,
+            "target": "(750.8282, 546.2804)",
+            "tick": 600
+          },
+          {
+            "enemies": 5,
+            "gap": 429.639495849609,
+            "hp": 17.0,
+            "line": true,
+            "player": "(798.4377, 591.4128)",
+            "route": 0,
+            "target": "(1188.434, 411.1538)",
+            "tick": 1200
+          }
+        ]
+      },
+      {
+        "allies": 10,
+        "blinks": 2,
+        "boss_hp": 0.0,
+        "clear": true,
+        "end_souls": 234,
+        "enemies": 0,
+        "entry_hp": 17.0,
+        "entry_souls": 184,
+        "hp": 4.0,
+        "legacy_ticks_sampled": 0,
+        "map": "boss",
+        "native_seen": true,
+        "shots": 298,
+        "start_enemies": 0,
+        "ticks": 6431,
+        "trace": [
+          {
+            "enemies": 0,
+            "gap": 477.0,
+            "hp": 17.0,
+            "line": true,
+            "player": "(1200.0, 950.0)",
+            "route": 1,
+            "target": "(1200.0, 473.0)",
+            "tick": 0
+          },
+          {
+            "enemies": 0,
+            "gap": 427.538818359375,
+            "hp": 17.0,
+            "line": true,
+            "player": "(2290.209, 726.4807)",
+            "route": 0,
+            "target": "(1950.608, 466.7496)",
+            "tick": 600
+          },
+          {
+            "enemies": 0,
+            "gap": 411.01513671875,
+            "hp": 17.0,
+            "line": true,
+            "player": "(1399.968, 1049.416)",
+            "route": 0,
+            "target": "(1789.698, 918.8619)",
+            "tick": 1200
+          },
+          {
+            "enemies": 0,
+            "gap": 483.366577148438,
+            "hp": 17.0,
+            "line": true,
+            "player": "(1323.346, 1014.399)",
+            "route": 1,
+            "target": "(1745.815, 779.5298)",
+            "tick": 1800
+          },
+          {
+            "enemies": 0,
+            "gap": 1258.81591796875,
+            "hp": 17.0,
+            "line": true,
+            "player": "(96.61928, 982.8197)",
+            "route": 1,
+            "target": "(1306.403, 634.9097)",
+            "tick": 2400
+          },
+          {
+            "enemies": 0,
+            "gap": 444.335235595703,
+            "hp": 17.0,
+            "line": true,
+            "player": "(1168.556, 1056.26)",
+            "route": 1,
+            "target": "(1262.765, 622.0272)",
+            "tick": 3000
+          },
+          {
+            "damage": 5.0,
+            "hp": 12.0,
+            "tick": 3206
+          },
+          {
+            "enemies": 0,
+            "gap": 393.076293945313,
+            "hp": 12.0,
+            "line": true,
+            "player": "(1933.876, 704.568)",
+            "route": 1,
+            "target": "(1616.251, 473.0)",
+            "tick": 3600
+          },
+          {
+            "damage": 2.0,
+            "hp": 10.0,
+            "tick": 3802
+          },
+          {
+            "damage": 2.0,
+            "hp": 8.0,
+            "tick": 4199
+          },
+          {
+            "enemies": 0,
+            "gap": 399.773895263672,
+            "hp": 8.0,
+            "line": true,
+            "player": "(1307.568, 931.6304)",
+            "route": 1,
+            "target": "(907.7986, 933.623)",
+            "tick": 4200
+          },
+          {
+            "damage": 2.0,
+            "hp": 6.0,
+            "tick": 4263
+          },
+          {
+            "damage": 2.0,
+            "hp": 4.0,
+            "tick": 4520
+          },
+          {
+            "enemies": 0,
+            "gap": 913.443481445313,
+            "hp": 4.0,
+            "line": true,
+            "player": "(1949.199, 717.3684)",
+            "route": 1,
+            "target": "(1038.64, 789.8975)",
+            "tick": 4800
+          },
+          {
+            "enemies": 0,
+            "gap": 385.755676269531,
+            "hp": 4.0,
+            "line": true,
+            "player": "(1570.058, 469.097)",
+            "route": 0,
+            "target": "(1200.986, 581.3176)",
+            "tick": 5400
+          },
+          {
+            "enemies": 0,
+            "gap": 450.00146484375,
+            "hp": 4.0,
+            "line": true,
+            "player": "(1378.785, 835.4789)",
+            "route": 0,
+            "target": "(934.9482, 909.7116)",
+            "tick": 6000
+          }
+        ]
+      }
+    ],
+    "shield_ticks": 144,
+    "win": true
+  },
+  "catalog_checks": 124,
+  "owner_boundary": {
+    "native": 7,
+    "rollback": 7
+  },
+  "light": {
+    "passed": true,
+    "live_profile_hashes_unchanged": true,
+    "live_profile_metadata_unchanged": true,
+    "separate_test_dirs": true,
+    "suites": [
+      {
+        "suite": "engine6_persistence_arsenal_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 25,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_134956_218122\\engine6_persistence_arsenal_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_mcup24e5\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "game_settings_test",
+        "passed": true,
+        "exit": 0,
+        "checks": null,
+        "pass_lines": 25,
+        "log": "performance_reports\\light_checks\\20261211_134956_218122\\game_settings_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_65hypdrz\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_campaign_input_profile_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 25,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_134956_218122\\engine6_campaign_input_profile_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_5z2109ar\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_default_route_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 96,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_134956_218122\\engine6_default_route_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_ur1ygx5i\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_handoff_terminal_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 31,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_134956_218122\\engine6_handoff_terminal_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot__7hk3pwi\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "engine6_special_encounters_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 21,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_134956_218122\\engine6_special_encounters_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_l523uo8n\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "unit_inspection_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 34,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_134956_218122\\unit_inspection_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_zt8ycmrq\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "player_dash_direction_test",
+        "passed": true,
+        "exit": 0,
+        "checks": 67,
+        "pass_lines": 0,
+        "log": "performance_reports\\light_checks\\20261211_134956_218122\\player_dash_direction_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_vbladlf8\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "stage_exit_zone_test",
+        "passed": true,
+        "exit": 0,
+        "checks": null,
+        "pass_lines": 1,
+        "log": "performance_reports\\light_checks\\20261211_134956_218122\\stage_exit_zone_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot_vtca4iu6\\Godot\\app_userdata\\15_MagicWar"
+      },
+      {
+        "suite": "development_map_menu_test",
+        "passed": true,
+        "exit": 0,
+        "checks": null,
+        "pass_lines": 28,
+        "log": "performance_reports\\light_checks\\20261211_134956_218122\\development_map_menu_test.log",
+        "user_data": "C:\\15_MagicWar\\performance_reports\\test_user_data\\godot__slwew9p\\Godot\\app_userdata\\15_MagicWar"
+      }
+    ]
+  },
+  "regression": [
+    {
+      "suite": "engine6_campaign_test",
+      "log": "cleanup_reg_engine6_campaign_test.log",
+      "markers": [
+        "ENGINE6_CAMPAIGN checks=515 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_lifecycle_test",
+      "log": "cleanup_reg_engine6_lifecycle_test.log",
+      "markers": [
+        "ENGINE6_LIFECYCLE checks=33 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_special_visual_test",
+      "log": "cleanup_reg_engine6_special_visual_test.log",
+      "markers": [
+        "ENGINE6_SPECIAL_VISUAL checks=16 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_visual_feedback_test",
+      "log": "cleanup_reg_engine6_visual_feedback_test.log",
+      "markers": [
+        "ENGINE6_VISUAL_FEEDBACK checks=104 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_common_hud_test",
+      "log": "cleanup_reg_engine6_common_hud_test.log",
+      "markers": [
+        "COMMON_HUD_TEST checks=74 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_health_feedback_test",
+      "log": "cleanup_reg_engine6_health_feedback_test.log",
+      "markers": [
+        "HEALTH_FEEDBACK_TEST checks=16 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_hud_cache_test",
+      "log": "cleanup_reg_engine6_hud_cache_test.log",
+      "markers": [
+        "HUD_CACHE_TEST checks=114 failures=0"
+      ]
+    },
+    {
+      "suite": "combat_audio_feedback_test",
+      "log": "cleanup_reg_combat_audio_feedback_test.log",
+      "markers": [
+        "COMBAT AUDIO COOLDOWNS PASS"
+      ]
+    },
+    {
+      "suite": "lord_mage_test",
+      "log": "cleanup_reg_lord_mage_test_final.log",
+      "markers": [
+        "PASS duel boss has fixed 600 HP",
+        "PASS duel inherits full post-hall roster",
+        "PASS duel projectile radius is 3",
+        "PASS precision movement is 130 units per second",
+        "PASS near miss avoids the small hitbox",
+        "PASS standard hitbox still takes the same projectile",
+        "PASS small hitbox takes direct projectile",
+        "PASS native boss glyph atlas indices",
+        "PASS native pattern colors differ and standard glyph retained",
+        "PASS extended bullet atlas contains eight glyphs",
+        "PASS 20 shuffled bags cover eight spells without consecutive repeats",
+        "PASS eight unique boss patterns",
+        "PASS spaced convergence phase 1",
+        "PASS convergence gaps pass player hitbox at radius 120 phase 1",
+        "PASS convergence differs only in wave count phase 1",
+        "PASS same escape lanes in both phases 1",
+        "PASS convergence lifetime ends at center phase 1",
+        "PASS convergence waves intentionally overlap phase 1",
+        "PASS convergence preserves both escape lanes phase 1",
+        "PASS convergence outruns normal movement phase 1",
+        "PASS spaced convergence phase 2",
+        "PASS convergence gaps pass player hitbox at radius 120 phase 2",
+        "PASS convergence differs only in wave count phase 2",
+        "PASS same escape lanes in both phases 2",
+        "PASS convergence lifetime ends at center phase 2",
+        "PASS convergence waves intentionally overlap phase 2",
+        "PASS convergence preserves both escape lanes phase 2",
+        "PASS convergence outruns normal movement phase 2",
+        "PASS sanctuary spawns outside top edge",
+        "PASS sanctuary uses field offset",
+        "PASS wall starts outside left edge",
+        "PASS wall starts outside right edge",
+        "PASS sanctuary starts outside bottom edge",
+        "PASS left wall survives native bounds",
+        "PASS right wall survives native bounds",
+        "PASS wall starts outside left edge",
+        "PASS wall starts outside right edge",
+        "PASS sanctuary starts outside bottom edge",
+        "PASS left wall survives native bounds",
+        "PASS right wall survives native bounds",
+        "PASS boss terrain pass 24",
+        "PASS boss ward block 24",
+        "PASS boss personal shield block 24",
+        "PASS boss terrain pass 25",
+        "PASS boss ward block 25",
+        "PASS boss personal shield block 25",
+        "PASS boss terrain pass 26",
+        "PASS boss ward block 26",
+        "PASS boss personal shield block 26",
+        "PASS boss terrain pass 27",
+        "PASS boss ward block 27",
+        "PASS boss personal shield block 27",
+        "PASS boss terrain pass 28",
+        "PASS boss ward block 28",
+        "PASS boss personal shield block 28",
+        "PASS boss terrain pass 29",
+        "PASS boss ward block 29",
+        "PASS boss personal shield block 29",
+        "PASS boss terrain pass 30",
+        "PASS boss ward block 30",
+        "PASS boss personal shield block 30",
+        "PASS ordinary enemy projectile still hits terrain",
+        "PASS unprotected skeleton dies to sanctuary",
+        "PASS sanctuary has two intentional gaps only",
+        "PASS defense tuning",
+        "PASS unreleased pattern remains in bag",
+        "PASS actual release consumes exactly one pattern",
+        "PASS repeated waves do not consume more entries",
+        "PASS dense landscape wall",
+        "PASS wall density scales with map height",
+        "PASS no unintended gaps in solid wall segments",
+        "PASS native wall blocks midpoint traversal",
+        "PASS intentional gap remains safe",
+        "PASS lethal hit clamps at phase threshold",
+        "PASS awakening ignores damage",
+        "PASS boss registered as real projectile target",
+        "PASS all eight phase one spells",
+        "PASS all eight phase two spells",
+        "PASS dense barrage retained",
+        "PASS boss atlas loaded",
+        "PASS new miniature atlas selected",
+        "PASS miniature pose 0 contains pixels",
+        "PASS miniature pose 1 contains pixels",
+        "PASS miniature pose 2 contains pixels",
+        "PASS miniature pose 3 contains pixels",
+        "PASS player projectile damages boss through common combat",
+        "PASS player barrier blocks beam and loses HP",
+        "PASS unblocked beam damages player",
+        "PASS side beam uses phase two damage",
+        "PASS overlapping beams do not stack",
+        "PASS same target beam cooldown prevents duplicate hit",
+        "PASS victory clears live projectiles",
+        "PASS restart restores boss",
+        "PASS natural phase two threshold",
+        "PASS retry restores entry roster and phase one",
+        "PASS standard map restores radius and disables precision",
+        "LORD MAGE FAILURES: 0 peak bullets: 2611"
+      ]
+    },
+    {
+      "suite": "lord_mage_animation_test",
+      "log": "cleanup_reg_lord_mage_animation_test_final.log",
+      "markers": [
+        "Lord sovereign presentation checks passed"
+      ]
+    },
+    {
+      "suite": "lord_mage_blades_test",
+      "log": "cleanup_reg_lord_mage_blades_test_final.log",
+      "markers": [
+        "ROYAL BLADES PASS"
+      ]
+    },
+    {
+      "suite": "lord_mage_shield_test",
+      "log": "cleanup_reg_lord_mage_shield_test_final.log",
+      "markers": [
+        "PASS one player-owned projectile triggers guard",
+        "PASS player-owned projectile intercepted",
+        "PASS ordinary release retains mana and two-second cooldown",
+        "PASS mana regenerates during cooldown",
+        "PASS two soldier projectiles do not trigger guard",
+        "PASS three soldier projectiles trigger guard",
+        "PASS depleted guard breaks",
+        "PASS broken guard regenerates",
+        "PASS phase two capacity",
+        "PASS phase two one-second cooldown"
+      ]
+    },
+    {
+      "suite": "lord_awakening_presentation_test",
+      "log": "cleanup_reg_lord_awakening_presentation_test_final.log",
+      "markers": [
+        "LORD AWAKENING PRESENTATION PASS"
+      ]
+    },
+    {
+      "suite": "boss_projectile_contact_test",
+      "log": "cleanup_reg_boss_projectile_contact_test_final.log",
+      "markers": [
+        "BOSS_PROJECTILE_CONTACT checks=123 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_village_recruitment_test",
+      "log": "cleanup_reg_engine6_village_recruitment_test_final.log",
+      "markers": [
+        "ENGINE6_VILLAGE_RECRUITMENT checks=81 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_profile_release_test",
+      "log": "cleanup_reg_engine6_profile_release_test_final.log",
+      "markers": [
+        "PROFILE_RELEASE checks=9 failures=0"
+      ]
+    },
+    {
+      "suite": "engine6_legacy_catalog_test",
+      "log": "cleanup_reg_engine6_legacy_catalog_test_final.log",
+      "markers": [
+        "LEGACY_CATALOG checks=124 failures=0"
+      ]
+    }
+  ],
+  "removed_paths": [
+    "battlefield/encounters/lord_grimoire_effects.gd",
+    "battlefield/encounters/lord_grimoire_effects.gd.uid"
+  ],
+  "limitations": [
+    "Test controller reads game projectile and hazard state, not human inputs or balance approval.",
+    "Rendered run samples frames during accelerated scripted ticks; one MultiMesh interpolation warning because manual ticks run outside Godot physics callback. No render or script errors.",
+    "No subjective audio/animation quality or real desktop focus certification. Focus callback tested synthetically.",
+    "First refactor compile had stale local engine5 references, corrected before final validation. Initial isolated old boss test lacked dev-maps; corrected invocation passed.",
+    "Only unused old grimoire script removed; actual legacy AI/rollback and diagnostic modes remain because shared preparation/peaceful/duel dependencies still active.",
+    "No FPS claim or DLL rebuild; production changes GDScript only."
+  ]
+}

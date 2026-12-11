@@ -1,6 +1,7 @@
 extends Node2D
 
 const ARENA := Rect2(48, 130, 1824, 902)
+const LegacyProfileCatalog = preload("res://tools/benchmarks/legacy_profile_catalog.gd")
 const BODY_RADIUS := CombatTarget.DEFAULT_HIT_RADIUS
 const DUEL_OPPONENT_HP := 52.0
 const FLIGHT_SPEED := 380.0
@@ -156,10 +157,6 @@ var _war_scale_counts: Array[int] = []
 var _war_suite_total := 1
 var _war_suite_kind := ""
 var _war_suite_offset := 0
-const ENGINE5_AUTO_MODES := ["baseline","engine2_world","engine3_full","engine4_full","engine5_bridge_profile","engine5_core_serial","engine5_core_thread","engine5_core_no_troops","baseline"]
-const ENGINE4_AUTO_MODES := ["baseline","engine2_world","engine3_full","engine4_state","engine4_resident","engine4_shadow","engine4_planned","engine4_planned_shadow","engine4_direct_shadow","engine4_full","engine4_thread","engine4_no_troops","baseline"]
-const ENGINE3_AUTO_MODES := ["baseline","engine2_full","engine2_world","engine3_slots","engine3_snapshot","engine3_pose_shadow","engine3_batch","engine3_motion_shadow","engine3_motion","engine3_async_shadow","engine3_async","engine3_full","engine3_full_batch","engine3_full_async","engine3_no_troops","engine3_frozen_legacy","engine3_frozen_native","baseline"]
-const ENGINE2_AUTO_MODES := ["baseline","engine2_frame_only","engine2_proven","engine2_open_nav","engine2_world_shadow","engine2_world","engine2_world_4","engine2_motion_shadow","engine2_motion","engine2_canvas","engine2_canvas_native","engine2_full","engine2_full_motion","engine2_full_4","engine2_no_troops","engine2_frozen","baseline"]
 var _war_run_token := ""
 var _war_wall_usec := 0
 var _war_seed := 20261207
@@ -193,7 +190,6 @@ var _native_motion_preview := false
 var _campaign_profile_hidden := false
 var _campaign_profile_frozen := false
 var _courtyard_core_play := false
-const ENGINE5_STAGE_MODES := ["director_courtyard","engine5_stage","engine5_terrain","engine5_detour","engine5_cover","engine5_player","engine5_tactical"]
 var _campaign_gpu_instance_uploads := 0
 var _campaign_gpu_instance_reuses := 0
 var _campaign_profile_stage := ""
@@ -361,7 +357,7 @@ func _ready() -> void:
 			profile_count = clampi(int(arg.get_slice("=",1)),25,2000)
 		elif arg.begins_with("--combat-profile-mode="):
 			var requested := arg.get_slice("=",1)
-			if (requested == "engine5_playable" or requested in DevelopmentMapMenu.WAR_MODES) and not requested.ends_with("auto") and not requested.ends_with("scale") and not requested.begins_with("auto_"):
+			if LegacyProfileCatalog.valid_single_mode(requested):
 				profile_mode = requested
 		elif arg.begins_with("--profile-suite="):
 			_war_run_token = arg.trim_prefix("--profile-suite=")
@@ -386,8 +382,8 @@ func _ready() -> void:
 			_war_run_token = Time.get_datetime_string_from_system().replace(":","-")+"_"+str(Time.get_ticks_usec())
 		_start_combat_profile(profile_count,"--uncapped" in args,"--baseline-ai" in args,false,profile_mode,"--replenish" in args)
 		return
-	# F5 chooses Engine 6 for supported mass battles. Specialized civilian
-	# and boss encounters retain their existing combat paths.
+	# F5 selects Engine 6 for all supported campaign encounters. Shared
+	# preparation, civilian routines and authored boss patterns remain in script.
 	if start_campaign:
 		_engine6_selected = "--legacy-campaign" not in args
 		_reset_forest()
@@ -417,7 +413,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 			cap = int(arg.get_slice("=",1))
 		elif arg.begins_with("--profile-output="):
 			output = arg.trim_prefix("--profile-output=")
-	var native_stage := mode in ENGINE5_STAGE_MODES
+	var native_stage := mode in LegacyProfileCatalog.ENGINE5_STAGE_MODES
 	_campaign_director_selected = mode in ["director_campaign","director_execution","director_resident","director_native_melee"]
 	_director_execution_selected = mode in ["director_execution","director_resident","director_native_melee"]
 	_director_resident_selected = mode=="director_resident"
@@ -797,48 +793,10 @@ func _start_war_options(total: int, mode: String, uncapped: bool, replenish: boo
 	_war_suite_kind = mode
 	_war_suite_offset = 0
 	_war_run_token = Time.get_datetime_string_from_system().replace(":","-")+"_"+str(Time.get_ticks_usec())
-	if mode == "engine5_auto":
-		_war_auto.assign(ENGINE5_AUTO_MODES)
-	elif mode == "engine5_scale":
-		for count in [200,500,1000]:
-			for variant in ["baseline","engine2_world","engine3_full","engine5_core_serial","engine5_core_thread","engine5_core_no_troops","baseline"]:
-				_war_auto.append(variant)
-				_war_scale_counts.append(count)
-	elif mode == "engine4_auto":
-		_war_auto.assign(ENGINE4_AUTO_MODES)
-	elif mode == "engine4_scale":
-		for count in [200,500,1000]:
-			for variant in ["baseline","engine2_world","engine3_full","engine4_planned","engine4_full","engine4_thread","baseline"]:
-				_war_auto.append(variant)
-				_war_scale_counts.append(count)
-	elif mode == "engine3_auto":
-		_war_auto.assign(ENGINE3_AUTO_MODES)
-	elif mode == "engine3_scale":
-		for count in [100,200,500,1000]:
-			for variant in ["baseline","engine2_full","engine3_snapshot","engine3_full","engine3_full_batch","engine3_full_async","baseline"]:
-				_war_auto.append(variant)
-				_war_scale_counts.append(count)
-	elif mode == "engine2_auto":
-		_war_auto.assign(ENGINE2_AUTO_MODES)
-	elif mode == "engine2_resume_auto":
-		# Retain the earlier reports unchanged. The resumed portion gets its
-		# own suite ID, with the original 10..17 step numbers in metadata/HUD.
-		_war_suite_offset = 9
-		_war_auto.assign(ENGINE2_AUTO_MODES.slice(_war_suite_offset))
-	elif mode == "engine2_scale":
-		for count in [100,200,500,1000]:
-			for variant in ["baseline","engine2_proven","engine2_full","engine2_full_4","engine2_full_motion","engine2_canvas_native","baseline"]:
-				_war_auto.append(variant)
-				_war_scale_counts.append(count)
-	elif mode == "auto":
-		_war_auto.assign(["baseline","ward_victims_only","ward_grouped","ward_grouped_2","ward_grouped_4","ward_grouped_6","ward_combined","ward_combined_4","skeleton_batch","approach_batch","skeleton_motion","skeleton_combined","local_queries","retained_pose","retained_mesh","focused_all","baseline"])
-	elif mode == "auto_legacy":
-		_war_auto.assign(["baseline","ward_batch","ward_batch_2","ward_batch_parallel","ward_batch_6","ward_score_only","ward_victims_only","army_only","target","movement","rear","mesh","shader","ordered","ordered_atlas","health_only","baseline"])
-	elif mode == "scale_auto":
-		for count in [100,200,500,1000]:
-			for variant in ["baseline","ward_victims_only","ward_grouped_4","skeleton_combined","retained_pose","focused_all","baseline"]:
-				_war_auto.append(variant)
-				_war_scale_counts.append(count)
+	var plan := LegacyProfileCatalog.suite(mode)
+	_war_auto.assign(plan.modes)
+	_war_scale_counts.assign(plan.counts)
+	_war_suite_offset = plan.offset
 	if not _war_auto.is_empty():
 		_war_suite_total = _war_auto.size()
 		mode = _war_auto.pop_front()
@@ -2641,7 +2599,7 @@ func _process(delta: float) -> void:
 				var stats: Dictionary=_engine6.statistics() if is_instance_valid(_engine6) else _engine6_last_stats
 				_combat_profile.initial_metadata["engine6"]=stats
 				core_ok=int(stats.get("completed",0))>0 and int(stats.get("legacy_ai_ticks",-1))==0
-			if _campaign_profile_mode in ENGINE5_STAGE_MODES:
+			if _campaign_profile_mode in LegacyProfileCatalog.ENGINE5_STAGE_MODES:
 				var stats: Dictionary = _engine5_fixture.call("statistics")
 				_combat_profile.initial_metadata["independent_core_counts"] = stats
 				core_ok = int(stats.get("completed",0)) > 0
@@ -2732,7 +2690,7 @@ func _physics_process(delta: float) -> void:
 	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible:
 		_exit_zone.reset()
 		return
-	if is_instance_valid(_engine5_fixture) and (_profile_fixture or (_campaign_profile and _campaign_profile_mode in ENGINE5_STAGE_MODES)):
+	if is_instance_valid(_engine5_fixture) and (_profile_fixture or (_campaign_profile and _campaign_profile_mode in LegacyProfileCatalog.ENGINE5_STAGE_MODES)):
 		var core_started := _combat_profile.stamp()
 		if not _courtyard_core_play or (battle.counts.x > 0 and battle.counts.y > 0):
 			if _war_mode == "engine5_playable" or _courtyard_core_play:
@@ -3436,24 +3394,34 @@ func _advance_engine6_duel_ai() -> bool:
 	# No native common projectile advances in the duel.
 	return _engine6.bullet_count==0
 
+# Both Engine 6 and rollback use the authored peaceful preparation.
+# This path must never be deleted with the legacy army tick.
+func _advance_shared_preparation(delta: float) -> void:
+	battle.advance_preparation(delta, bodies[0], player_target, not _village_active)
+	if field_boss != null and not field_boss.active:
+		field_boss.arrives_at += delta
+	if forest_start:
+		forest.advance_preparation(battle, delta)
+		_chopping_tree.rotation = forest.tree_sway(battle.clock)
+	elif _village_active:
+		village.advance_preparation(delta, bodies[0])
+	_play_work_sounds()
+	battle.collect_bodies(bodies[0], null, _player_projectile_radius())
+	if not _engine6_wants_map():
+		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
+
+# Script army tick: rollback and non-native peaceful/victory/entry paths.
+# Not a deletion candidate until those owners are independently migrated.
+func _advance_script_army_tick(delta: float, live_boss: FieldBoss) -> void:
+	battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
+
 func _advance_battle(delta: float) -> void:
 	if _engine6_wants_map() and not _engine6_duel_map() and not _entry_preparing():
 		return
 	_advance_resurrection_queue()
 	_check_entry_boundary()
 	if _entry_preparing():
-		battle.advance_preparation(delta, bodies[0], player_target, not _village_active)
-		if field_boss != null and not field_boss.active:
-			field_boss.arrives_at += delta
-		if forest_start:
-			forest.advance_preparation(battle, delta)
-			_chopping_tree.rotation = forest.tree_sway(battle.clock)
-		elif _village_active:
-			village.advance_preparation(delta, bodies[0])
-		_play_work_sounds()
-		battle.collect_bodies(bodies[0], null, _player_projectile_radius())
-		if not _engine6_wants_map():
-			_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
+		_advance_shared_preparation(delta)
 		return
 	if _live_profile_requested and _combat_active():
 		_begin_live_profile()
@@ -3506,7 +3474,7 @@ func _advance_battle(delta: float) -> void:
 			set_physics_process(false)
 			return
 	else:
-		battle.advance(delta, bullets, bodies[0], live_boss, player_hp, player_velocity, player_target)
+		_advance_script_army_tick(delta, live_boss)
 	_combat_profile.record("battle_ai_total",ai_started)
 	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
 	if live_boss is LORD_DUEL.LordMage:
@@ -4811,8 +4779,8 @@ func _draw_graves(canvas: CanvasItem = null) -> void:
 				SkeletonPose.draw_grave(canvas, soldier.position, false)
 
 func _draw_village_actors(fraction: float, player: Vector2) -> void:
-	var engine5 := is_instance_valid(_engine6) or (_campaign_profile and _campaign_profile_mode in ENGINE5_STAGE_MODES)
-	if not engine5 or _engine6_civilian_map():
+	var native_army_visuals := is_instance_valid(_engine6) or (_campaign_profile and _campaign_profile_mode in LegacyProfileCatalog.ENGINE5_STAGE_MODES)
+	if not native_army_visuals or _engine6_civilian_map():
 		village.draw_graves(self)
 	var view := _view_bounds().grow(30.0)
 	var lord_gate := village as LordGate
@@ -4823,7 +4791,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 			depths.append(depth)
 	var frame: TroopDrawFrame
 	var occluders := PackedVector2Array()
-	if engine5:
+	if native_army_visuals:
 		occluders.append(player)
 		if is_instance_valid(_engine6) and _engine6_civilian_map():
 			for unit: BattalionBattle.Soldier in _engine6.records:
@@ -4842,7 +4810,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 	for item in village.scenery:
 		var front: float = item[0].y
 		if front > back:
-			_draw_village_slice(null if engine5 else frame.slices[slice_index], people_slices[slice_index], fraction, player, back, front, slice_index)
+			_draw_village_slice(null if native_army_visuals else frame.slices[slice_index], people_slices[slice_index], fraction, player, back, front, slice_index)
 			slice_index += 1
 		var bounds := lord_gate.scenery_bounds(item) if lord_gate != null else VillageA.prop_rect(item)
 		if view.intersects(bounds):
@@ -4857,7 +4825,7 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 		else:
 			village.prop_alpha.erase(item[0])
 		back = front
-	_draw_village_slice(null if engine5 else frame.slices[slice_index], people_slices[slice_index], fraction, player, back, INF, slice_index)
+	_draw_village_slice(null if native_army_visuals else frame.slices[slice_index], people_slices[slice_index], fraction, player, back, INF, slice_index)
 	if lord_gate != null:
 		lord_gate.draw_gate(self, _font, player, show_battle_debug)
 
