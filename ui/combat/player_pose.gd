@@ -93,6 +93,10 @@ func _face(direction: Vector2, immediate: bool) -> void:
 	if immediate or absf(angle_difference(float(_sector) * TURN_STEP, direction.angle())) > TURN_STEP * 0.5 + DIRECTION_SLOP:
 		_sector = sector_for(direction)
 
+func render_key(clock: float,hit: float,hit_direction: Vector2,attack_pose: bool,opacity: float) -> Array:
+	var age:=clock-_cast_at
+	return [_sector,_motion,_lean,_dash_blend,_phase,_cast_direction,age if not attack_pose and age>=0.0 and age<CAST_LIFE else INF,hit,hit_direction,attack_pose,opacity]
+
 func draw(canvas: CanvasItem, center: Vector2, clock: float, hit: float, hit_direction: Vector2, attack_pose: bool, opacity := 1.0) -> void:
 	var speed := _motion.length()
 	var bob := sin(_phase) * lerpf(1.6, 2.5, speed)

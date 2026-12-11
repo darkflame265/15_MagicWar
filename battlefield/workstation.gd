@@ -262,6 +262,11 @@ func take_sound() -> bool:
 	sound_pending = false
 	return result
 
+# The impact draw has no commands outside this exact interval.
+func visual_impact_age(clock: float) -> float:
+	var age:=effect_age(clock)
+	return age if age>=0.0 and age<0.28 else INF
+
 func draw_impact(canvas: CanvasItem, clock: float, opacity := 1.0) -> void:
 	var age := effect_age(clock)
 	if age < 0.0 or age >= 0.28:

@@ -30,6 +30,18 @@ var _prop_slice:=PackedInt32Array()
 var _slice_occupied:=PackedByteArray()
 var village: VillageA
 var background: Node2D
+var ground_details: Node2D
+var reuse_ground_details:=true
+var _ground_detail_key: Array=[]
+var _ground_detail_valid:=false
+var reuse_player_packet:=true
+var _player_key: Array=[]
+var _player_inputs: Array=[]
+var player_ring: Node2D
+var player_draws:=0
+var ground_detail_draws:=0
+var _player_retained:=false
+var _ground_retained:=false
 var groups: Array[Node2D]=[]
 var props: Array[Node2D]=[]
 var outlines: Array[Node2D]=[]
@@ -77,6 +89,7 @@ var fraction:=0.0
 var opacity: Array[float]=[]
 var force_outline: Array[bool]=[]
 var dynamic_prop_keys: Dictionary={}
+var reuse_idle_impact:=true
 var reuse_dynamic_props := true:
 	set(value):
 		reuse_dynamic_props=value
@@ -89,6 +102,14 @@ func clear_stage() -> void:
 		child.queue_free()
 	village=null
 	background=null
+	ground_details=null
+	player_ring=null
+	_ground_detail_key.clear()
+	_ground_detail_valid=false
+	_player_key.clear()
+	_player_inputs.clear()
+	_player_retained=false
+	_ground_retained=false
 	player_node=null
 	groups.clear()
 	props.clear()
@@ -125,6 +146,10 @@ func setup(owner: VillageA) -> void:
 	village=owner
 	background=_node(self)
 	background.draw.connect(_draw_background)
+	ground_details=_node(background)
+	ground_details.show_behind_parent=true
+	ground_details.draw.connect(_draw_ground_details)
+	ground_details.hide()
 	var back: float=-INF
 	for i in village.scenery.size():
 		var item: Array=village.scenery[i]
@@ -158,6 +183,10 @@ func setup(owner: VillageA) -> void:
 	_actor_occupied.resize(groups.size())
 	player_node=_node(groups[0])
 	player_node.draw.connect(_draw_player)
+	player_ring=_node(player_node)
+	player_ring.show_behind_parent=true
+	player_ring.draw.connect(_draw_player_ring)
+	player_ring.hide()
 	for person in village.civilians:
 		var node:=_node(groups[0])
 		node.hide()
@@ -171,6 +200,7 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 	player_point=player
 	var started: int=arena._combat_profile.stamp()
 	background.queue_redraw()
+	_prepare_ground_details()
 	if reuse_actor_prepare:
 		_prepare_actors(f,player)
 	else:
@@ -220,7 +250,7 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 					player_node.reparent(group,false)
 				if player_node.get_index()!=order:
 					group.move_child(player_node,order)
-				player_node.queue_redraw()
+	_prepare_player()
 	arena._combat_profile.record("village_depth_actor_prepare",started)
 	started=arena._combat_profile.stamp()
 	var scenery_points: Variant=OCCLUSION.frame_points(occluders,arena._perf_shared_scenery_queries)
@@ -264,7 +294,7 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 		elif not reuse_dynamic_props:
 			prop.queue_redraw()
 		else:
-			var key:=village.prop_dynamic_key(item,value)
+			var key:=village.prop_dynamic_key(item,value,reuse_idle_impact)
 			if not dynamic_prop_keys.has(i) or dynamic_prop_keys[i]!=key:
 				prop.queue_redraw()
 				dynamic_prop_keys[i]=key
@@ -336,7 +366,37 @@ func _prepare_actors(f: float,player: Vector2) -> void:
 	var player_group:=groups[player_slice]
 	if player_node.get_parent()!=player_group:player_node.reparent(player_group,false)
 	if player_node.get_index()!=_actor_orders[player_slice]:player_group.move_child(player_node,_actor_orders[player_slice])
-	player_node.queue_redraw()
+
+
+func _prepare_ground_details() -> void:
+	var retained: bool=reuse_ground_details and arena._retained_ground_map==village and arena._retained_ground.visible
+	if retained!=_ground_retained:
+		_ground_retained=retained
+		ground_details.visible=retained
+		_ground_detail_valid=false
+	if not retained:return
+	var key:=village.ground_detail_key()
+	if not _ground_detail_valid or key!=_ground_detail_key:
+		_ground_detail_valid=true
+		_ground_detail_key=key
+		ground_details.queue_redraw()
+
+func _prepare_player() -> void:
+	if reuse_player_packet!=_player_retained:
+		_player_retained=reuse_player_packet
+		player_ring.visible=_player_retained
+		_player_key.clear()
+	if not _player_retained:
+		player_node.position=Vector2.ZERO
+		player_node.queue_redraw()
+		return
+	if player_node.position!=player_point:player_node.position=player_point
+	var inputs: Array=arena._player_render_inputs()
+	var key: Array=arena._player_render_key(inputs)
+	if key!=_player_key:
+		_player_key=key
+		_player_inputs=inputs
+		player_node.queue_redraw()
 
 func _sync_static_runs() -> void:
 	if not _runs_dirty and _runs_active==reuse_static_runs:
@@ -380,12 +440,19 @@ func _draw_background() -> void:
 		return
 	var started: int=arena._combat_profile.stamp()
 	if arena._retained_ground_map==village and arena._retained_ground.visible:
-		village.draw_ground_details(background)
+		if not _ground_retained:village.draw_ground_details(background)
 	else:
 		village.draw_ground(background)
 	arena._draw_world_background(background,player_point,false)
 	village.draw_graves(background)
 	arena._combat_profile.record("village_depth_background",started)
+
+func _draw_ground_details() -> void:
+	if village!=null and _ground_retained:
+		var started: int=arena._combat_profile.stamp()
+		village.draw_ground_details(ground_details)
+		ground_detail_draws+=1
+		arena._combat_profile.record("village_ground_detail_draw",started)
 
 func _draw_prop(i: int) -> void:
 	if village==null:
@@ -419,8 +486,13 @@ func _draw_actor(person: VillageA.Civilian) -> void:
 	draw_counts.actor+=1
 	arena._combat_profile.record("village_depth_actor_draw",started)
 
+func _draw_player_ring() -> void:
+	if village!=null and _player_retained:
+		arena._draw_player_ring(player_ring,Vector2.ZERO)
+
 func _draw_player() -> void:
 	if village!=null:
 		var started: int=arena._combat_profile.stamp()
-		arena._draw_player(player_point,player_node)
+		arena._draw_player(Vector2.ZERO if _player_retained else player_point,player_node,not _player_retained,_player_inputs if _player_retained else [])
+		player_draws+=1
 		arena._combat_profile.record("village_depth_player",started)

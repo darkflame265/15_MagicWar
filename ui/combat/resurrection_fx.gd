@@ -212,6 +212,12 @@ func _draw_global(canvas: CanvasItem, age: float) -> void:
 	_render_pool.landing_beams.submit(canvas, _beam_texture)
 	_render_pool.landing_rings.submit(canvas, _ring_texture)
 
+func notice_render_key(clock: float) -> Array:
+	var age:=clock-_cast_at
+	if not _global or age<0.0 or clock>=_last_landing_at+NOTICE_DURATION:
+		return []
+	return [age,clock-_last_landing_at,_raised.size()]
+
 func draw_notice(canvas: CanvasItem, font: Font, point: Vector2, clock: float) -> void:
 	var age := clock - _cast_at
 	if not _global or age < 0.0 or clock >= _last_landing_at + NOTICE_DURATION:

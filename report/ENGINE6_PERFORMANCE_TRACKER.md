@@ -155,3 +155,8 @@ See ENGINE6_RESIDENT_RENDER_OPTIMIZATION.md and engine6_evidence/engine6_residen
 ## Village A scenery render checkpoint
 
 See ENGINE6_PROP_RENDER_OPTIMIZATION.md and engine6_evidence/engine6_prop_render_20261211.json. Descriptor prep .202->.161ms (-20.2%), active A/B mean 526.34->541.59 FPS. Static atlas Village active 540.81->564.93 FPS, frozen calls281->273, max RGB channel difference1. Atlas only default in Village A, entrance trial slower. Final default Village549.17 FPS, 8 samples/59 checks, 13552 headless checks and 72 A/B rendered checks pass. 600 FPS remains unmet; no new export. Remaining dynamic batching, preparation/settle and specialist/player/background profiling.
+
+
+## Village player and ground packet checkpoint
+
+See ENGINE6_VILLAGE_PACKET_OPTIMIZATION.md and engine6_evidence/engine6_village_packets.json. Frozen Village615.49->694.93, active controls554.51->combined570.76 FPS, best598.26. Player draw .0982->.0127ms/display frame; entrance738.44->824.95. Exact phase ground prototype pixel identical but settle slower; default disabled. 8077 depth, 62+108 rendered, 77 phase, 81 recruitment, 503 campaign, 104 visual and life/workstation suites pass. No AI change, no new export. Active600 remains unmet.

@@ -203,6 +203,14 @@ func draw_ground_base(canvas: CanvasItem) -> void:
 	canvas.draw_rect(map_field.grow(3000),Color("#252b27"))
 	canvas.draw_texture_rect(ENTRANCE_GROUND,map_field,false)
 
+func ground_detail_key() -> Array:
+	var key: Array=[]
+	for station in workstations:
+		if station.kind!=Workstation.Kind.HAY:continue
+		var age:=station.effect_age(area.battle.clock)
+		key.append_array([station.position,station.carrying,station.deposited,station.dropped_at,age if age>=0.0 and age<0.20 else INF])
+	return key
+
 func draw_ground_details(canvas: CanvasItem) -> void:
 	draw_work_ground(canvas)
 	for shadow in contact_shadows:

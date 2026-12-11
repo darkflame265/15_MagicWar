@@ -1167,6 +1167,21 @@ func draw_ground_base(canvas: CanvasItem) -> void:
 		var size: Vector2 = item[2]
 		canvas.draw_texture_rect(yard_textures[item[1]],Rect2(point-size*0.5,size),false)
 
+# Exact snapshot of inputs consumed by the ground detail draw.
+func ground_detail_key() -> Array:
+	var key: Array=[]
+	for station in workstations:
+		match station.kind:
+			Workstation.Kind.TILL_SOIL:
+				key.append(station.worked_ground.duplicate())
+			Workstation.Kind.CHOP_FIREWOOD:
+				key.append_array([station.position,station.worker_position,station.firewood_cargo,station.firewood_deposits>0,station.firewood_drop_at,station.firewood_drop_kind])
+			Workstation.Kind.COOK:
+				key.append(station.position)
+	for routine in daily_life:
+		key.append(routine.basket_dropped_at)
+	return key
+
 func draw_ground_details(canvas: CanvasItem) -> void:
 	for station in workstations:
 		if station.kind == Workstation.Kind.TILL_SOIL:
@@ -1211,7 +1226,7 @@ func prop_is_static(item: Array) -> bool:
 		return item[1]!=2
 	return item[1] not in [0,2,FIREWOOD_INDEX,COOK_HEARTH_INDEX]
 
-func prop_dynamic_key(item: Array, opacity: float) -> Array:
+func prop_dynamic_key(item: Array, opacity: float, retain_idle:=true) -> Array:
 	var clock := area.battle.clock
 	var index: int = item[1]
 	var foot: Vector2 = item[0]
@@ -1222,7 +1237,7 @@ func prop_dynamic_key(item: Array, opacity: float) -> Array:
 		var station: Workstation=firewood_sites.get(foot)
 		key.append(firewood_source(item))
 		if station!=null:
-			key.append_array([station.effect_age(clock),station.contact_point])
+			key.append_array([station.visual_impact_age(clock) if retain_idle else station.effect_age(clock),station.contact_point])
 	elif index==COOK_HEARTH_INDEX:
 		# Simmer/fire/steam use the exact simulation clock.
 		key.append(clock)
@@ -1237,7 +1252,7 @@ func prop_dynamic_key(item: Array, opacity: float) -> Array:
 	elif index==2:
 		for station in workstations:
 			if station.kind==Workstation.Kind.ANVIL and station.position==foot:
-				key.append_array([station.effect_age(clock),station.contact_point])
+				key.append_array([station.visual_impact_age(clock) if retain_idle else station.effect_age(clock),station.contact_point])
 	return key
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:

@@ -240,6 +240,10 @@ func _ready() -> void:
 	_retained_ground.hide()
 	add_child(_retained_ground)
 	_retained_ground.draw.connect(_draw_retained_ground)
+	_peaceful_ground_details.name="PeacefulGroundDetails"
+	_retained_ground.add_child(_peaceful_ground_details)
+	_peaceful_ground_details.draw.connect(_draw_peaceful_ground_details)
+	_peaceful_ground_details.hide()
 	_village_depth.name="VillageDepth"
 	_village_depth.arena=self
 	_village_depth.show_behind_parent=true
@@ -1805,6 +1809,7 @@ func _pause_combat() -> void:
 	# Inline presentation preserves the original paused fraction (1.0)
 	# and redraws correctly on viewport/menu changes without _process.
 	_sync_village_depth(0.0)
+	_clear_peaceful_ground_details()
 	queue_redraw()
 	_refresh_lord_visual()
 	hud.queue_redraw()
@@ -2145,6 +2150,7 @@ func _invalidate_stage_render_cache() -> void:
 	_village_depth.clear_stage()
 	_village_depth.clear_prop_atlas()
 	_retained_ground_map = null
+	_clear_peaceful_ground_details()
 	_retained_ground.hide()
 	_retained_ground.queue_redraw()
 	_hud_last_map=null
@@ -4030,16 +4036,46 @@ var _retained_ground := Node2D.new()
 var _retained_ground_map: VillageA
 var _perf_force_full_ground := false
 var _retained_ground_draws := 0
+var _peaceful_ground_details:=Node2D.new()
+var _peaceful_ground_key: Array=[]
+var _peaceful_ground_owner: VillageA
+var _peaceful_ground_draws:=0
+# Experimental: fixed settle samples regressed; never enable by default.
+var _perf_retain_peaceful_ground:=false
+
+func _clear_peaceful_ground_details() -> void:
+	_peaceful_ground_details.hide()
+	_peaceful_ground_owner=null
+	_peaceful_ground_key.clear()
+
+# Preparation and post-native handoff use the same exact detail snapshots
+# as active depth rendering, without changing civilian work/cargo poses.
+func _sync_peaceful_ground_details() -> void:
+	var eligible: bool=_perf_retain_peaceful_ground and _engine6_selected and _village_depth.reuse_ground_details and not _perf_force_inline_village and not get_tree().paused and _retained_ground_map!=null and _engine6_civilian_map() and not is_instance_valid(_engine6)
+	if not eligible:
+		if _peaceful_ground_owner!=null:_clear_peaceful_ground_details()
+		return
+	var key:=_retained_ground_map.ground_detail_key()
+	if _peaceful_ground_owner!=_retained_ground_map or key!=_peaceful_ground_key:
+		_peaceful_ground_owner=_retained_ground_map
+		_peaceful_ground_key=key
+		_peaceful_ground_details.show()
+		_peaceful_ground_details.queue_redraw()
+
+func _draw_peaceful_ground_details() -> void:
+	if _peaceful_ground_owner!=null:
+		_peaceful_ground_owner.draw_ground_details(_peaceful_ground_details)
+		_peaceful_ground_draws+=1
 
 func _sync_retained_ground() -> void:
 	var owner: VillageA = null
 	if _village_active and village!=null and village.has_static_ground_prefix() and not _perf_force_full_ground and not is_instance_valid(_engine2_layer):
 		owner = village
-	if owner == _retained_ground_map:
-		return
-	_retained_ground_map = owner
-	_retained_ground.visible = owner!=null
-	_retained_ground.queue_redraw()
+	if owner != _retained_ground_map:
+		_retained_ground_map = owner
+		_retained_ground.visible = owner!=null
+		_retained_ground.queue_redraw()
+	_sync_peaceful_ground_details()
 
 func _draw_retained_ground() -> void:
 	if _retained_ground_map!=null:
@@ -4052,7 +4088,8 @@ func _draw_field(canvas: CanvasItem = null) -> void:
 	if _village_active:
 		var ground_started := _combat_profile.stamp()
 		if canvas==self and village==_retained_ground_map and _retained_ground.visible:
-			village.draw_ground_details(canvas)
+			if _peaceful_ground_owner!=village or not _peaceful_ground_details.visible:
+				village.draw_ground_details(canvas)
 		else:
 			village.draw_ground(canvas)
 		_combat_profile.record("village_ground_cpu",ground_started)
@@ -5249,18 +5286,31 @@ func _draw_boss_attack() -> void:
 			for angle in [-0.114, 0.114]:
 				draw_line(field_boss.position, field_boss.position + field_boss.aim.rotated(angle) * 1050.0, Color(color, 0.65), 2.0, true)
 
-func _draw_player(center: Vector2, canvas: CanvasItem=null) -> void:
-	if canvas==null:
-		canvas=self
+func _draw_player_ring(canvas: CanvasItem,center: Vector2) -> void:
 	canvas.draw_arc(center, PLAYER_RING_RADIUS, 0, TAU, 48, Color("#13261b"), 5.5, true)
 	canvas.draw_arc(center, PLAYER_RING_RADIUS, 0, TAU, 48, PLAYER_RING, 2.8, true)
+
+func _player_render_inputs() -> Array:
 	var hit_fade := clampf(1.0 - (CombatEffects.now() - combat_fx.player_hit_at) / 0.25, 0.0, 1.0)
 	var direction := combat_fx.player_hit_direction
 	var attack_pose := not shop_open and not upgrade_menu.visible and not pause_menu.visible and _playing() and _attack_requested()
 	var blink_alpha := 1.0
 	if _player_hit_immune():
 		blink_alpha = 0.35 if int((_player_hit_immune_until-barriers.clock)/0.06)%2==0 else 1.0
-	player_pose.draw(canvas, center, barriers.clock, hit_fade, direction, attack_pose,blink_alpha)
+	return [hit_fade,direction,attack_pose,blink_alpha]
+
+func _player_render_key(inputs: Array) -> Array:
+	var key:=player_pose.render_key(barriers.clock,inputs[0],inputs[1],inputs[2],inputs[3])
+	key.append(spells.resurrection_fx.notice_render_key(barriers.clock) if spells!=null else [])
+	return key
+
+func _draw_player(center: Vector2, canvas: CanvasItem=null, include_ring:=true,inputs: Array=[]) -> void:
+	if canvas==null:canvas=self
+	if include_ring:_draw_player_ring(canvas,center)
+	if inputs.is_empty():inputs=_player_render_inputs()
+	var hit_fade: float=inputs[0]
+	var direction: Vector2=inputs[1]
+	player_pose.draw(canvas, center, barriers.clock, hit_fade, direction, inputs[2],inputs[3])
 	if spells != null:
 		spells.resurrection_fx.draw_notice(canvas, _font, center, barriers.clock)
 	if hit_fade > 0.0:
