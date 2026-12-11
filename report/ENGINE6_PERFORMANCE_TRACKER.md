@@ -263,3 +263,7 @@ See ENGINE6_WALL_FILTER_OPTIMIZATION.md. Default enabled; boss1/2 candidate+clas
 
 ## Touched grid checkpoint
 See ENGINE6_TOUCHED_GRID_OPTIMIZATION.md. Default enabled; boss1/2 clears 1152000 -> 8120/9538, checks 18960 each, records 8111/9524. All other sampled state and counters match, 606 new unit checks, native canonical repeat gate zero issues. Next sparse ordered cell traversal. No FPS claim.
+
+
+## Sparse grid checkpoint
+See ENGINE6_SPARSE_GRID_OPTIMIZATION.md. Default enabled; boss1/2 cell visits 722956 -> 20372, 1032906 -> 47733; including mask resets/writes/row queries 294159/427528 counted events. Exact old state and unrelated counters, 488 unit checks and canonical gate pass. Next village route total-work profiling and reduction. No FPS measured.

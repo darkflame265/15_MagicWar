@@ -22,6 +22,7 @@ func cell_key(p: Vector2,team: int) -> int:
 func scenario(touched: bool, switch_modes: bool=false) -> Dictionary:
 	var sim:=BulletSimulation.new()
 	sim.set_touched_grid(touched)
+	sim.set_sparse_grid(false)
 	sim.set_operation_counting(true)
 	var previous: Dictionary={}
 	var trace: Array=[]

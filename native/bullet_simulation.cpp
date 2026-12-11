@@ -29,6 +29,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
 #include <limits>
 #include <vector>
 
@@ -46,6 +50,16 @@ constexpr float default_body_radius = 14.0f;
 constexpr float infinity = std::numeric_limits<float>::infinity();
 constexpr int columns = 60;
 constexpr int rows = 40;
+static_assert(columns > 0 && columns < 64, "row occupancy must fit in one word");
+inline int first_set_column(uint64_t bits){
+#ifdef _MSC_VER
+	unsigned long index;
+	_BitScanForward64(&index,bits);
+	return static_cast<int>(index);
+#else
+	return __builtin_ctzll(bits);
+#endif
+}
 constexpr float cell_size = 64.0f;
 constexpr int player_shield_impact = 10;
 constexpr int boss_shield_impact = 11;
@@ -176,6 +190,7 @@ class BulletSimulation : public RefCounted {
 	bool count_operations=false;
 	bool use_wall_filtering=true;
 	bool use_touched_grid=true;
+	bool use_sparse_grid=true;
 	std::array<std::vector<int>,4> eligible_walls;
 	struct OperationCounts {
 		int64_t ticks=0;
@@ -185,6 +200,9 @@ class BulletSimulation : public RefCounted {
 		int64_t grid_touch_checks=0;
 		int64_t grid_touch_records=0;
 		int64_t grid_cell_visits=0;
+		int64_t grid_mask_resets=0;
+		int64_t grid_mask_writes=0;
+		int64_t grid_row_queries=0;
 		int64_t body_candidates=0;
 		int64_t body_bounds_passes=0;
 		int64_t body_tests=0;
@@ -244,6 +262,7 @@ class BulletSimulation : public RefCounted {
 	// per tick; keep prior indices until the next actual grid rebuild.
 	std::array<int, columns * rows * 2> touched_cells;
 	size_t touched_count=0;
+	std::array<uint64_t,rows*2> occupied_rows{};
 	uint64_t next_serial = 0;
 	uint64_t stress_sequence = 0;
 
@@ -264,6 +283,7 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("polyline_contact", "from", "to", "points", "radius"), &BulletSimulation::polyline_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidates", "points", "bounds", "depth"), &BulletSimulation::scenery_candidates);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("trace_shield_impacts", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::trace);
+		ClassDB::bind_method(D_METHOD("set_sparse_grid","enabled"), &BulletSimulation::set_sparse_grid);
 		ClassDB::bind_method(D_METHOD("set_touched_grid","enabled"), &BulletSimulation::set_touched_grid);
 		ClassDB::bind_method(D_METHOD("set_wall_filtering","enabled"), &BulletSimulation::set_wall_filtering);
 		ClassDB::bind_method(D_METHOD("set_operation_counting","enabled"), &BulletSimulation::set_operation_counting);
@@ -736,6 +756,7 @@ public:
 	// Reset explicitly at measurement boundary; clear() retains profiling mode.
 	// Diagnostic switch only. A mode transition must discard the previous
 	// grid regardless of which bookkeeping policy built it.
+	void set_sparse_grid(bool enabled){use_sparse_grid=enabled;}
 	void set_touched_grid(bool enabled){
 		if(use_touched_grid==enabled)return;
 		for(auto &cell:grid)cell.clear();
@@ -753,6 +774,9 @@ public:
 		d["grid_touch_checks"]=operation_counts.grid_touch_checks;
 		d["grid_touch_records"]=operation_counts.grid_touch_records;
 		d["grid_cell_visits"]=operation_counts.grid_cell_visits;
+		d["grid_mask_resets"]=operation_counts.grid_mask_resets;
+		d["grid_mask_writes"]=operation_counts.grid_mask_writes;
+		d["grid_row_queries"]=operation_counts.grid_row_queries;
 		d["body_candidates"]=operation_counts.body_candidates;
 		d["body_bounds_passes"]=operation_counts.body_bounds_passes;
 		d["body_tests"]=operation_counts.body_tests;
@@ -863,11 +887,16 @@ public:
 				if constexpr(Count)operation_counts.grid_clears+=grid.size();
 				for(auto &cell:grid)cell.clear();
 			}
+			if(use_sparse_grid){
+				occupied_rows.fill(0);
+				if constexpr(Count)operation_counts.grid_mask_resets+=occupied_rows.size();
+			}
 			for (int i = mixed_teams ? 0 : 1; i < bodies.size(); ++i) {
 				if constexpr(Count)++operation_counts.grid_inserts;
 				const Vector2 position = body_positions[i];
 				const int team = mixed_teams ? static_cast<int>(unit_data[i].x) : 1;
-				const int index=team*columns*rows+cell_y(position.y)*columns+cell_x(position.x);
+				const int x=cell_x(position.x),y=cell_y(position.y);
+				const int index=team*columns*rows+y*columns+x;
 				auto &cell=grid[index];
 				if(use_touched_grid){
 					if constexpr(Count)++operation_counts.grid_touch_checks;
@@ -875,6 +904,10 @@ public:
 						touched_cells[touched_count++]=index;
 						if constexpr(Count)++operation_counts.grid_touch_records;
 					}
+				}
+				if(use_sparse_grid && cell.empty()){
+					occupied_rows[team*rows+y]|=uint64_t(1)<<x;
+					if constexpr(Count)++operation_counts.grid_mask_writes;
 				}
 				cell.push_back(i);
 			}
@@ -974,11 +1007,27 @@ public:
 				const int x_max = cell_x(high.x);
 				const int y_max = cell_y(high.y);
 				const int team_offset = (1 - bullet.team) * columns * rows;
-				for (int y = cell_y(low.y); y <= y_max; ++y) {
-					for (int x = x_min; x <= x_max; ++x) {
-						if constexpr(Count)++operation_counts.grid_cell_visits;
-						for (const int candidate : grid[team_offset + y * columns + x]) {
-							try_body(candidate);
+				if(use_sparse_grid && x_max>x_min){
+					// Range inclusive, no shift by 64 (columns<64).
+					const uint64_t range=((uint64_t(1)<<(x_max+1))-1) & ~((uint64_t(1)<<x_min)-1);
+					const int row_offset=(1-bullet.team)*rows;
+					for(int y=cell_y(low.y);y<=y_max;++y){
+						if constexpr(Count)++operation_counts.grid_row_queries;
+						uint64_t bits=occupied_rows[row_offset+y]&range;
+						while(bits){
+							const int x=first_set_column(bits);
+							bits&=bits-1;
+							if constexpr(Count)++operation_counts.grid_cell_visits;
+							for(int candidate:grid[team_offset+y*columns+x])try_body(candidate);
+						}
+					}
+				}else{
+					for (int y = cell_y(low.y); y <= y_max; ++y) {
+						for (int x = x_min; x <= x_max; ++x) {
+							if constexpr(Count)++operation_counts.grid_cell_visits;
+							for (const int candidate : grid[team_offset + y * columns + x]) {
+								try_body(candidate);
+							}
 						}
 					}
 				}

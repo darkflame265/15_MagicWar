@@ -173,3 +173,5 @@
 - BulletSimulation wall eligibility uses ordered per-tick lazy category lists by default; retain original wall indices/team policy/HP contact resolution. Preserve old native baseline and compare new filter costs separately. Current native operation gate baseline is engine6_native_wall_filter_baseline.json. See report/ENGINE6_WALL_FILTER_OPTIMIZATION.md.
 
 - BulletSimulation grid defaults to touched-cell clearing; preserve ordered body insertion and query traversal. Keep previous occupancy until next rebuild even after clear/direct ticks; explicit diagnostic mode switch resets grid. Current native gate baseline engine6_native_touched_grid_baseline.json; preserve older baselines and review new bookkeeping counts. See report/ENGINE6_TOUCHED_GRID_OPTIMIZATION.md.
+
+- BulletSimulation sparse traversal defaults on; 64-bit team/row masks rebuilt with grid, inclusive ascending column enumeration, original body order. Current native gate baseline engine6_native_sparse_grid_baseline.json; preserve previous baselines. See report/ENGINE6_SPARSE_GRID_OPTIMIZATION.md.
