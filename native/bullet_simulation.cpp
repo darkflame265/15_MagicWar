@@ -128,6 +128,17 @@ struct Wall {
 	int team;
 };
 
+// All four supported projectile categories share the original collision policy.
+inline bool wall_eligible(const Bullet &bullet,const Wall &wall){
+	return !(wall.team==bullet.team || (is_boss_projectile(bullet.team,bullet.kind) && wall.team<0) ||
+		(bullet.team==0 && bullet.player_owned && wall.team==-2));
+}
+inline int wall_category(const Bullet &bullet){
+	if(bullet.team==0)return bullet.player_owned?1:0;
+	if(bullet.team==1)return is_boss_projectile(bullet.team,bullet.kind)?3:2;
+	return -1;
+}
+
 struct Contact {
 	float time;
 	int bullet;
@@ -163,6 +174,8 @@ class BulletSimulation : public RefCounted {
 	GDCLASS(BulletSimulation, RefCounted)
 
 	bool count_operations=false;
+	bool use_wall_filtering=true;
+	std::array<std::vector<int>,4> eligible_walls;
 	struct OperationCounts {
 		int64_t ticks=0;
 		int64_t bullet_visits=0;
@@ -174,6 +187,10 @@ class BulletSimulation : public RefCounted {
 		int64_t body_tests=0;
 		int64_t directional_shield_tests=0;
 		int64_t wall_candidates=0;
+		int64_t wall_filter_checks=0;
+		int64_t wall_filter_entries=0;
+		int64_t wall_filter_builds=0;
+		int64_t wall_list_queries=0;
 		int64_t wall_bounds_passes=0;
 		int64_t wall_segment_tests=0;
 		int64_t boss_shield_candidates=0;
@@ -240,6 +257,7 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("polyline_contact", "from", "to", "points", "radius"), &BulletSimulation::polyline_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidates", "points", "bounds", "depth"), &BulletSimulation::scenery_candidates);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("trace_shield_impacts", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::trace);
+		ClassDB::bind_method(D_METHOD("set_wall_filtering","enabled"), &BulletSimulation::set_wall_filtering);
 		ClassDB::bind_method(D_METHOD("set_operation_counting","enabled"), &BulletSimulation::set_operation_counting);
 		ClassDB::bind_method(D_METHOD("operation_statistics"), &BulletSimulation::operation_statistics);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impacts", "canvas", "item", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::submit);
@@ -708,6 +726,7 @@ public:
 	}
 
 	// Reset explicitly at measurement boundary; clear() retains profiling mode.
+	void set_wall_filtering(bool enabled){use_wall_filtering=enabled;}
 	void set_operation_counting(bool enabled){count_operations=enabled;operation_counts={};}
 	Dictionary operation_statistics() const {
 		Dictionary d;
@@ -721,6 +740,10 @@ public:
 		d["body_tests"]=operation_counts.body_tests;
 		d["directional_shield_tests"]=operation_counts.directional_shield_tests;
 		d["wall_candidates"]=operation_counts.wall_candidates;
+		d["wall_filter_checks"]=operation_counts.wall_filter_checks;
+		d["wall_filter_entries"]=operation_counts.wall_filter_entries;
+		d["wall_filter_builds"]=operation_counts.wall_filter_builds;
+		d["wall_list_queries"]=operation_counts.wall_list_queries;
 		d["wall_bounds_passes"]=operation_counts.wall_bounds_passes;
 		d["wall_segment_tests"]=operation_counts.wall_segment_tests;
 		d["boss_shield_candidates"]=operation_counts.boss_shield_candidates;
@@ -825,6 +848,11 @@ public:
 				grid[team * columns * rows + cell_y(position.y) * columns + cell_x(position.x)].push_back(i);
 			}
 		}
+		// Build only categories encountered in this tick. Retain vector capacity,
+		// never indices across ticks (walls can move, reorder, appear or expire).
+		// Tiny workloads use the original scan to avoid setup overhead.
+		const bool filter_walls=use_wall_filtering && bullets.size()>4 && !walls.empty();
+		std::array<bool,4> wall_list_ready{};
 		for (int i = 0; i < get_count(); ++i) {
 			if constexpr(Count)++operation_counts.bullet_visits;
 			Bullet &bullet = bullets[i];
@@ -924,18 +952,14 @@ public:
 					}
 				}
 			}
-			for (int wall_index = 0; wall_index < static_cast<int>(walls.size()); ++wall_index) {
-				if constexpr(Count)++operation_counts.wall_candidates;
-				const Wall &wall = walls[wall_index];
-				if (wall.team == bullet.team || (is_boss_projectile(bullet.team, bullet.kind) && wall.team < 0) || (bullet.team == 0 && bullet.player_owned && wall.team == -2)) {
-					continue;
-				}
+			const auto visit_wall = [&](int wall_index) {
+				const Wall &wall=walls[wall_index];
 				const float width = wall_half_width + bullet_radius;
 				const Vector2 from = bullet.previous;
 				const Vector2 to = bullet.position;
 				if (std::max(from.x, to.x) < wall.low.x - width || std::min(from.x, to.x) > wall.high.x + width ||
 						std::max(from.y, to.y) < wall.low.y - width || std::min(from.y, to.y) > wall.high.y + width) {
-					continue;
+					return;
 				}
 				float hit = infinity;
 				if constexpr(Count)++operation_counts.wall_bounds_passes;
@@ -950,6 +974,31 @@ public:
 				}
 				if (hit < infinity && hit <= body_time + 1e-6f) {
 					contacts.push_back({hit * duration, i, wall_index, segment});
+				}
+			};
+			const int category=filter_walls?wall_category(bullet):-1;
+			if(category>=0){
+				if constexpr(Count)++operation_counts.wall_list_queries;
+				auto &list=eligible_walls[category];
+				if(!wall_list_ready[category]){
+					wall_list_ready[category]=true;
+					list.clear();
+					if constexpr(Count)++operation_counts.wall_filter_builds;
+					for(int w=0;w<static_cast<int>(walls.size());++w){
+						if constexpr(Count)++operation_counts.wall_filter_checks;
+						if(wall_eligible(bullet,walls[w])){
+							list.push_back(w);
+							if constexpr(Count)++operation_counts.wall_filter_entries;
+						}
+					}
+				}
+				// Ascending original indices; preserve tie resolution and HP ownership.
+				if constexpr(Count)operation_counts.wall_candidates+=list.size();
+				for(int w:list)visit_wall(w);
+			}else{
+				for(int w=0;w<static_cast<int>(walls.size());++w){
+					if constexpr(Count)++operation_counts.wall_candidates;
+					if(wall_eligible(bullet,walls[w]))visit_wall(w);
 				}
 			}
 			if (has_boss_shield && bullet.team == 0) {

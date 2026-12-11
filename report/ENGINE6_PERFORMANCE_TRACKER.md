@@ -255,3 +255,7 @@ See ENGINE6_MAP_OPERATION_BASELINE.md. Eight scenarios, 40 counters, 240 native 
 
 ## Native operation profiler checkpoint
 See ENGINE6_NATIVE_OPERATION_PROFILER.md. Shared native emitter/trace sink, 21 opt-in collision counters. Native gate exact repeat and old map parity, 180+242 checks per run; standalone 97/97. Boss1/2 wall candidates 4621430/6565185 vs 44/16 segment tests; grid clears 1152000 each. Next ordered wall eligibility and touched-cell grid optimization. Native rebuild single job, no rendered tests or FPS claims.
+
+
+## Ordered wall eligibility checkpoint
+See ENGINE6_WALL_FILTER_OPTIMIZATION.md. Default enabled; boss1/2 candidate+classification visits 4621430 -> 136620, 6565185 -> 140580 (97.04/97.86% fewer). Additional list costs recorded. Exact old map/native non-wall/visual outputs, 238 new unit checks, native repeat gate zero issues and historical baseline preserved. Next touched-cell grid clears. No FPS measured.

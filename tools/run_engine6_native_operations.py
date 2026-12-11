@@ -5,8 +5,10 @@ from run_engine6_operations import ROOT, SHA, run_fixture
 from run_engine6_map_operations import BASELINE as MAP_BASELINE, SCENARIOS, compare as compare_maps, validate as validate_maps
 from run_engine6_render_commands import RENDER_METRICS
 
-BASELINE=ROOT/"report/engine6_evidence/engine6_native_operation_baseline.json"
-COLLISION=set("ticks bullet_visits grid_clears grid_inserts grid_cell_visits body_candidates body_bounds_passes body_tests directional_shield_tests wall_candidates wall_bounds_passes wall_segment_tests boss_shield_candidates boss_shield_circle_tests player_shield_candidates player_shield_circle_tests contacts_queued contact_sort_comparisons contact_resolutions removal_visits removed".split())
+LEGACY_BASELINE=ROOT/"report/engine6_evidence/engine6_native_operation_baseline.json"
+BASELINE=ROOT/"report/engine6_evidence/engine6_native_wall_filter_baseline.json"
+FILTER_METRICS={"wall_filter_checks","wall_filter_entries","wall_filter_builds","wall_list_queries"}
+COLLISION=set("ticks bullet_visits grid_clears grid_inserts grid_cell_visits body_candidates body_bounds_passes body_tests directional_shield_tests wall_candidates wall_bounds_passes wall_segment_tests boss_shield_candidates boss_shield_circle_tests player_shield_candidates player_shield_circle_tests contacts_queued contact_sort_comparisons contact_resolutions removal_visits removed".split())|FILTER_METRICS
 
 
 def validate(data):
@@ -33,6 +35,8 @@ def validate(data):
             raise ValueError("unexpected scripted collision outside boss maps")
         if c["contacts_queued"]!=c["contact_resolutions"] or c["bullet_visits"]!=c["removal_visits"] or not c["body_tests"]<=c["body_bounds_passes"]<=c["body_candidates"] or c["wall_bounds_passes"]>c["wall_segment_tests"]:
             raise ValueError("inconsistent collision counters")
+        if not c["wall_filter_entries"]<=c["wall_filter_checks"] or not c["wall_filter_builds"]<=c["wall_list_queries"]<=c["bullet_visits"]:
+            raise ValueError("inconsistent wall filtering counters")
         rows[label]=row
     if set(rows)!=set(SCENARIOS):
         raise ValueError("missing native scenarios")
@@ -48,6 +52,31 @@ def compare(reference,candidate):
     if reference["probe_checks"]!=candidate["probe_checks"]:
         issues.append("probe check count changed")
     return issues
+
+
+def compare_filter(before,after):
+    """Explicit reviewed A/B migration; do not permit unrelated changes."""
+    a,b=validate(before),validate(after)
+    issues,_=compare_maps(before,after,exact=True)
+    changes=[]
+    if before["probe_checks"]!=after["probe_checks"]:
+        issues.append("probe check count changed")
+    for label in SCENARIOS:
+        x,y=a[label],b[label]
+        if any(x[k]!=y[k] for k in ("render_counts","render_sha256")):
+            issues.append(f"{label}: native render changed")
+        old,new=x["collision"],y["collision"]
+        if any(old[k] for k in FILTER_METRICS):
+            issues.append(f"{label}: reference is not unfiltered")
+        for k in COLLISION-{"wall_candidates"}-FILTER_METRICS:
+            if old[k]!=new[k]:
+                issues.append(f"{label}: unrelated counter {k} changed")
+        if old["wall_candidates"]<new["wall_candidates"]+new["wall_filter_checks"]:
+            issues.append(f"{label}: candidate scans plus classification increased")
+        if SCENARIOS[label][1] and not (new["wall_list_queries"]>0 and new["wall_candidates"]+new["wall_filter_checks"]<old["wall_candidates"]):
+            issues.append(f"{label}: missing actual filtering gain")
+        changes.append({"label":label,"before":old["wall_candidates"],"after":new["wall_candidates"],"filter_checks":new["wall_filter_checks"],"entries":new["wall_filter_entries"],"builds":new["wall_filter_builds"],"queries":new["wall_list_queries"]})
+    return issues,changes
 
 
 def main():
