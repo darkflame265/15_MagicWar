@@ -967,6 +967,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_engine6_failed=false
 	_engine6_last_stats.clear()
 	_invalidate_stage_render_cache()
+	_village_depth.release_resident_atlas()
 	_live_profile_requested=false
 	if _profile_fixture:
 		_combat_profile.enabled = false
@@ -2209,6 +2210,8 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 		# has fewer props and the rendered trial did not improve FPS.
 		if _village_depth.reuse_prop_atlas and not village is VillageEntrance:
 			_village_depth.prepare_prop_atlas(village)
+	else:
+		_village_depth.release_resident_atlas()
 	old_player = inside_point
 	player_target.position = inside_point
 	player_velocity = Vector2.ZERO

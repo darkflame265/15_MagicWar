@@ -38,3 +38,6 @@ See ENGINE6_GAMEPLAY_DEPENDENCY_CLEANUP.md. Runtime legacy catalog moved to batt
 
 ## Post-game validation checkpoint
 Post-game stage ownership: three shared village prop textures and three masks now map-owned/transient. 31-path rendered lifecycle 11 setups; boss 203.35 MiB cumulative texture monitor reduction vs pinned control; new PCK 119832236 bytes, 620 entries, zero excluded, 33 required paths present. See ENGINE6_POST_GAME_VALIDATION.md; no global leak-free claim or bulk cleanup.
+
+
+Resident atlas now held only across adjacent civilian stages, released on new session/noncivilian entry. Same-state gate 64 MiB renderer allocation reduction; 48 MiB raw atlas, rebuild 42.573 ms. Repeated visit texture spans reduced by ~64 MiB; no measured causal FPS gain. See ENGINE6_FIXED_TRACE_AND_ATLAS.md.

@@ -72,8 +72,11 @@ func _init() -> void:
 
 static var _paused_at := -1
 static var _paused_duration := 0
+# Explicit deterministic test clock, never set by ordinary gameplay.
+static var _profile_clock_usec := -1
 
 static func ticks_usec() -> int:
+	if _profile_clock_usec >= 0:return _profile_clock_usec
 	var ticks := _paused_at if _paused_at >= 0 else Time.get_ticks_usec()
 	return ticks - _paused_duration
 

@@ -397,6 +397,14 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 	_sync_static_runs()
 	arena._combat_profile.record("village_depth_prop_prepare",started)
 
+# Retain across adjacent civilian stages, not across unrelated stages or
+# a new campaign. Clear after removing the old stage's draw nodes.
+func release_resident_atlas() -> void:
+	if not resident_atlas_attempted and not resident_atlas_ready:return
+	resident_atlas=preload("res://ui/combat/resident_render_atlas.gd").new()
+	resident_atlas_ready=false
+	resident_atlas_attempted=false
+
 func prepare_resident_atlas(owner: VillageA=null) -> bool:
 	if resident_atlas_ready:return true
 	if resident_atlas_attempted:return false

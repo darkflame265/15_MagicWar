@@ -14,6 +14,9 @@ var case_specs: Array=[
  ["compact5000",-1,30.0,0]
 ]
 
+func prepare_fixture_boss() -> void:
+	pass
+
 func setup_normal(location: int,phase: int) -> bool:
 	seed(20261210)
 	a.rng.seed=20261210
@@ -33,6 +36,7 @@ func setup_normal(location: int,phase: int) -> bool:
 	if not wait_native():
 		return false
 	if phase>0:
+		prepare_fixture_boss()
 		a.field_boss.max_hp=20000.0
 		a.field_boss.hp=20000.0
 		if phase==2:

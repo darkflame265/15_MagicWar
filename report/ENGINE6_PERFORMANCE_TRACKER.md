@@ -232,3 +232,6 @@ Post-game normal mode: see ENGINE6_POST_GAME_VALIDATION.md. Forest stable bucket
 
 ## Native shield command checkpoint
 See ENGINE6_NATIVE_SHIELD_COMMANDS.md. Ordered native shield ripple submission accepted and enabled (4/4 mean gains, 16 exact pixel comparisons), rebuilt DLL. Active all-map 82/82 functional, mean 727.94 FPS and target 3/8; gate 13 issues. Negative-control village/entrance flag switch negligible without impacts; long-session variability remains unresolved. No new package.
+
+
+Fixed-trace and atlas checkpoint: see ENGINE6_FIXED_TRACE_AND_ATLAS.md. Independent boss RNG seeded for diagnostic only, NVML samples 0.25s, seven maps match four visits, village remains nonmatching. Final 14/16 pairs, no target certification. Resident atlas releases on noncivilian entry/reset; 64 MiB same-state monitor delta, 11/11 actual ownership checks. Continue deterministic route work and real render command retention.

@@ -155,3 +155,6 @@
 - Before changing export exclusions, run python tools/audit_resource_dependencies.py --check-export; inspect dynamic/authoring/native references and retain unresolved resources until verified. Runtime legacy diagnostic catalog now lives under battlefield/diagnostics; standalone tools/benchmarks are export-excluded but remain usable in the source project. Static closure is a conservative preflight, not a substitute for packaged smoke and rendered parity.
 
 - Session checkpoint 2026-12-11 21:07 KST: user explicitly ended DBD gameplay; normal development mode is restored. Rendered validation, memory and export checks may run again, serially through quiet/isolated runners. Keep the concurrent gameplay rule for future explicit activations.
+
+
+- Fixed workload diagnostic: python tools/run_engine6_fixed_trace.py --output performance_reports/quiet/<new-dir> --both-orders (normal mode only). Require complete per-tick trace matches, samples and telemetry before comparing visits. Do not substitute fixed render-cost FPS for active gate. Preserve authored gameplay RNG; seed independent boss streams only in fixtures. Resident render atlas is owned across adjacent civilian stages only; release on reset or noncivilian entry, rebuild only at stage setup. See ENGINE6_FIXED_TRACE_AND_ATLAS.md.
