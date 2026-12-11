@@ -24,7 +24,7 @@ func run_sample(spec: Array) -> void:
 	if failed:return
 	if spec[1]==LOC.FOREST_PATH:
 		check(a._native_world_forest_owner==a.forest and a._native_world_prefix.visible,"forest background owner")
-		check(not a._native_world_player.visible,"forest player preserves inline depth")
+		check(a._native_world_player.visible==a._forest_player_split_active,"forest player depth owner")
 		check(a._native_world_shield.visible,"forest common shield")
 		a._perf_retain_forest_world=false
 		a._process(0.0)

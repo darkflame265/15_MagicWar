@@ -13,6 +13,7 @@ var _layer: AudioStreamPlayer
 var _owner := 0
 var _last_age := -1.0
 var _mix := 0.0
+var _last_volume:=-60.0
 
 func _ready() -> void:
 	for i in CUES.size():
@@ -52,12 +53,16 @@ func sync(owner: int, phase: int, awakening: bool, age: float, delta: float) -> 
 	_last_age = age
 	var target := 1.0 if phase==2 else (0.25 if awakening else 0.0)
 	_mix = move_toward(_mix,target,maxf(0.0,delta)*1.8)
-	_layer.volume_db = -60.0 if _mix<0.001 else maxf(-60.0,linear_to_db(_mix)-21.0)
+	var volume := -60.0 if _mix<0.001 else maxf(-60.0,linear_to_db(_mix)-21.0)
+	if _last_volume!=volume:
+		_last_volume=volume
+		_layer.volume_db=volume
 
 func clear() -> void:
 	_owner = 0
 	_last_age = -1.0
 	_mix = 0.0
+	_last_volume=-60.0
 	for voice in _cues:
 		voice.stop()
 	if _base!=null:

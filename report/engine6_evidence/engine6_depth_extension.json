@@ -1,0 +1,441 @@
+{
+  "renderer": "GL Compatibility RTX 3060 Ti",
+  "cap": 0,
+  "vsync": 0,
+  "rendered_failed": false,
+  "complete": true,
+  "pairs": [
+    {
+      "frame": {
+        "fps": 725.641682672357,
+        "mean_ms": 1.378090625,
+        "p99_ms": 2.53,
+        "samples": 640
+      },
+      "retained": false,
+      "same_state": true
+    },
+    {
+      "frame": {
+        "fps": 843.31697649781,
+        "mean_ms": 1.18579375,
+        "p99_ms": 2.267,
+        "samples": 640
+      },
+      "retained": true,
+      "same_state": true
+    }
+  ],
+  "pixels": [
+    {
+      "changed_channels": 11,
+      "max_channel": 1,
+      "mean_channel_error": 7.45985243055556e-07,
+      "point": "(505.0, 219.0)"
+    },
+    {
+      "changed_channels": 23,
+      "max_channel": 1,
+      "mean_channel_error": 1.55978732638889e-06,
+      "point": "(755.0, 323.0)"
+    },
+    {
+      "changed_channels": 0,
+      "max_channel": 0,
+      "mean_channel_error": 0.0,
+      "point": "(156.0, 385.0)"
+    },
+    {
+      "changed_channels": 17,
+      "max_channel": 1,
+      "mean_channel_error": 1.15288628472222e-06,
+      "point": "(1045.0, 455.0)"
+    },
+    {
+      "changed_channels": 12,
+      "max_channel": 1,
+      "mean_channel_error": 8.13802083333333e-07,
+      "point": "(195.0, 420.0)"
+    }
+  ],
+  "checks": 1385,
+  "base": "c0aa8bd",
+  "gate_issues": [
+    "boss1: workload mismatch; review or rerun",
+    "boss1: mean_ms regression 13.3%",
+    "boss1: p99_ms regression 26.5%",
+    "boss2: workload mismatch; review or rerun",
+    "boss2: mean_ms regression 10.6%",
+    "boss2: p99_ms regression 24.8%",
+    "courtyard: mean_ms regression 9.3%",
+    "courtyard: p99_ms regression 26.1%",
+    "entrance: workload mismatch; review or rerun",
+    "entrance: p99_ms regression 23.5%",
+    "forest: workload mismatch; review or rerun",
+    "hall: workload mismatch; review or rerun",
+    "village: workload mismatch; review or rerun",
+    "village: mean_ms regression 5.6%",
+    "village: p99_ms regression 16.2%"
+  ],
+  "rejected_ground_crop": {
+    "pairs": [
+      {
+        "cropped": false,
+        "frame": {
+          "fps": 377.209293878173,
+          "mean_ms": 2.65104814814815,
+          "p99_ms": 4.874,
+          "samples": 1080
+        },
+        "peak_bullets": 192,
+        "same_state": true
+      },
+      {
+        "cropped": true,
+        "frame": {
+          "fps": 374.400179712086,
+          "mean_ms": 2.67093888888889,
+          "p99_ms": 5.506,
+          "samples": 1080
+        },
+        "peak_bullets": 192,
+        "same_state": true
+      }
+    ],
+    "pixels": [
+      {
+        "age": 3.05,
+        "changed_channels": 98062,
+        "max_channel": 174,
+        "mean_channel_error": 4.56656677246094
+      },
+      {
+        "age": 3.2,
+        "changed_channels": 170624,
+        "max_channel": 174,
+        "mean_channel_error": 7.54809936523437
+      },
+      {
+        "age": 5.8,
+        "changed_channels": 216424,
+        "max_channel": 174,
+        "mean_channel_error": 10.439501953125
+      },
+      {
+        "age": 18.2,
+        "changed_channels": 126,
+        "max_channel": 1,
+        "mean_channel_error": 7.6904296875e-05
+      }
+    ],
+    "checks": 7,
+    "decision": "reverted production shader; no speedup and failed pixel parity"
+  },
+  "rows": [
+    {
+      "label": "forest",
+      "window": "(2560, 1440)",
+      "requested_s": 4.0,
+      "start_units": 5,
+      "min_units": 5,
+      "end_units": 5,
+      "physics_ticks": 359,
+      "peak_bullets": 0,
+      "phase_ticks": {},
+      "start_checksum": "10691044397098254026",
+      "over16": 0,
+      "over33": 0,
+      "native": {
+        "legacy_ai_ticks": 0
+      },
+      "frame": {
+        "max_ms": 3.964,
+        "mean_ms": 1.56581088488645,
+        "p99_ms": 2.849,
+        "samples": 2554,
+        "total_ms": 3999.081
+      },
+      "fps": 638.6467290860086,
+      "scopes_ms_per_display_frame": {
+        "render_server_cpu": 0.7285877055457165,
+        "render_server_gpu": 0.5414279563266405,
+        "process_cpu": 0.09369498825371926,
+        "physics_total": 0.032176585747846514,
+        "world_draw_cpu": 0.0916808927173058,
+        "lord_visual_sync": 0.0027451057165230816,
+        "engine6_present": 0.007924823805794597,
+        "forest_depth_split_draw": 0.23947415818324197,
+        "native_world_prepare": 0.03432106499608454,
+        "native_world_player_draw": 0.015703993735317147
+      }
+    },
+    {
+      "label": "entrance",
+      "window": "(2560, 1440)",
+      "requested_s": 4.0,
+      "start_units": 13,
+      "min_units": 13,
+      "end_units": 13,
+      "physics_ticks": 360,
+      "peak_bullets": 2,
+      "phase_ticks": {},
+      "start_checksum": "16324342643471433140",
+      "over16": 0,
+      "over33": 0,
+      "native": {
+        "legacy_ai_ticks": 0
+      },
+      "frame": {
+        "max_ms": 4.204,
+        "mean_ms": 1.23106611316113,
+        "p99_ms": 2.615,
+        "samples": 3252,
+        "total_ms": 4003.427
+      },
+      "fps": 812.304058497883,
+      "scopes_ms_per_display_frame": {
+        "render_server_cpu": 0.6461915740924262,
+        "render_server_gpu": 0.5221543665081826,
+        "process_cpu": 0.1848788437884388,
+        "physics_total": 0.03554735547355473,
+        "world_draw_cpu": 0.07750276752767465,
+        "lord_visual_sync": 0.002449569495694892,
+        "engine6_present": 0.010917281672816944,
+        "village_depth_actor_prepare": 0.058700492004920966,
+        "village_depth_prop_prepare": 0.053516297662977864,
+        "village_depth_actor_draw": 0.0022715252152521494,
+        "village_depth_prop_draw": 0.00023523985239852428
+      }
+    },
+    {
+      "label": "village",
+      "window": "(2560, 1440)",
+      "requested_s": 4.0,
+      "start_units": 41,
+      "min_units": 41,
+      "end_units": 41,
+      "physics_ticks": 360,
+      "peak_bullets": 2,
+      "phase_ticks": {},
+      "start_checksum": "9892324709499309683",
+      "over16": 0,
+      "over33": 0,
+      "native": {
+        "legacy_ai_ticks": 0
+      },
+      "frame": {
+        "max_ms": 5.1,
+        "mean_ms": 1.60647051744886,
+        "p99_ms": 3.679,
+        "samples": 2493,
+        "total_ms": 4004.931
+      },
+      "fps": 622.4826345322791,
+      "scopes_ms_per_display_frame": {
+        "render_server_cpu": 0.7359819495434096,
+        "render_server_gpu": 0.5146297636253991,
+        "process_cpu": 0.3379707180104296,
+        "physics_total": 0.12267468912956277,
+        "world_draw_cpu": 0.08808864821500201,
+        "lord_visual_sync": 0.0025836341756919094,
+        "engine6_present": 0.010808664259927757,
+        "village_depth_actor_prepare": 0.11379021259526635,
+        "village_depth_prop_prepare": 0.13019414360208584,
+        "village_depth_actor_draw": 0.004921780986762936,
+        "village_depth_prop_draw": 0.010442037705575611
+      }
+    },
+    {
+      "label": "gate",
+      "window": "(2560, 1440)",
+      "requested_s": 4.0,
+      "start_units": 50,
+      "min_units": 50,
+      "end_units": 50,
+      "physics_ticks": 360,
+      "peak_bullets": 9,
+      "phase_ticks": {},
+      "start_checksum": "14057542857745699647",
+      "over16": 0,
+      "over33": 0,
+      "native": {
+        "legacy_ai_ticks": 0
+      },
+      "frame": {
+        "max_ms": 2.807,
+        "mean_ms": 1.17562496328928,
+        "p99_ms": 2.031,
+        "samples": 3405,
+        "total_ms": 4003.00299999999
+      },
+      "fps": 850.6114034888312,
+      "scopes_ms_per_display_frame": {
+        "render_server_cpu": 0.6249022027469427,
+        "render_server_gpu": 0.508876358053583,
+        "process_cpu": 0.09389809104258413,
+        "physics_total": 0.009573274596182086,
+        "world_draw_cpu": 0.07793891336270133,
+        "lord_visual_sync": 0.002326872246695959,
+        "engine6_present": 0.02131629955947178,
+        "native_world_prepare": 0.02605403817914884,
+        "native_world_player_draw": 0.004329221732745961
+      }
+    },
+    {
+      "label": "courtyard",
+      "window": "(2560, 1440)",
+      "requested_s": 4.0,
+      "start_units": 62,
+      "min_units": 62,
+      "end_units": 62,
+      "physics_ticks": 360,
+      "peak_bullets": 16,
+      "phase_ticks": {},
+      "start_checksum": "16910918097345824911",
+      "over16": 0,
+      "over33": 0,
+      "native": {
+        "legacy_ai_ticks": 0
+      },
+      "frame": {
+        "max_ms": 3.655,
+        "mean_ms": 1.22446283267054,
+        "p99_ms": 2.398,
+        "samples": 3269,
+        "total_ms": 4002.769
+      },
+      "fps": 816.6846500510031,
+      "scopes_ms_per_display_frame": {
+        "render_server_cpu": 0.664799938711707,
+        "render_server_gpu": 0.5341043132877241,
+        "process_cpu": 0.10559406546344448,
+        "physics_total": 0.01143254817987155,
+        "world_draw_cpu": 0.11881248088100367,
+        "lord_visual_sync": 0.0024833282349341667,
+        "engine6_present": 0.02464056286326152,
+        "native_world_prepare": 0.02716885897828125,
+        "native_world_player_draw": 0.005260630162129091
+      }
+    },
+    {
+      "label": "hall",
+      "window": "(2560, 1440)",
+      "requested_s": 4.0,
+      "start_units": 77,
+      "min_units": 77,
+      "end_units": 77,
+      "physics_ticks": 360,
+      "peak_bullets": 13,
+      "phase_ticks": {},
+      "start_checksum": "1985662384698100819",
+      "over16": 0,
+      "over33": 0,
+      "native": {
+        "legacy_ai_ticks": 0
+      },
+      "frame": {
+        "max_ms": 2.88,
+        "mean_ms": 1.1482108433735,
+        "p99_ms": 2.279,
+        "samples": 3486,
+        "total_ms": 4002.66300000001
+      },
+      "fps": 870.9201848869069,
+      "scopes_ms_per_display_frame": {
+        "render_server_cpu": 0.6497547332575732,
+        "render_server_gpu": 0.5199366037018388,
+        "process_cpu": 0.13341709695926535,
+        "physics_total": 0.010727481353987378,
+        "world_draw_cpu": 0.08075674125071744,
+        "lord_visual_sync": 0.002427137119908129,
+        "engine6_present": 0.05799426276534682,
+        "native_world_prepare": 0.02630235226620809,
+        "native_world_player_draw": 0.0045829030407343666
+      }
+    },
+    {
+      "label": "boss1",
+      "window": "(2560, 1440)",
+      "requested_s": 8.0,
+      "start_units": 77,
+      "min_units": 77,
+      "end_units": 77,
+      "physics_ticks": 600,
+      "peak_bullets": 839,
+      "phase_ticks": {
+        "1": 600
+      },
+      "start_checksum": "6162193394931347837",
+      "over16": 0,
+      "over33": 0,
+      "native": {
+        "legacy_ai_ticks": 0
+      },
+      "frame": {
+        "max_ms": 8.388,
+        "mean_ms": 1.58523544554456,
+        "p99_ms": 4.043,
+        "samples": 5050,
+        "total_ms": 8005.43900000001
+      },
+      "fps": 630.8211204907042,
+      "scopes_ms_per_display_frame": {
+        "render_server_cpu": 0.7964118811753723,
+        "render_server_gpu": 0.5155598017366813,
+        "process_cpu": 0.1797059405940588,
+        "physics_total": 0.12237683168316832,
+        "world_draw_cpu": 0.08908336633663386,
+        "lord_shield_cpu": 0.035859603960396044,
+        "lord_visual_sync": 0.04367188118811921,
+        "engine6_present": 0.052644158415841774,
+        "duel_mirror_events": 0.024612673267326732,
+        "duel_submit": 0.01920990099009901,
+        "bullet_update": 0.01809782178217824,
+        "native_world_prepare": 0.02854277227722812,
+        "native_world_player_draw": 0.013816039603960396
+      }
+    },
+    {
+      "label": "boss2",
+      "window": "(2560, 1440)",
+      "requested_s": 8.0,
+      "start_units": 77,
+      "min_units": 77,
+      "end_units": 77,
+      "physics_ticks": 600,
+      "peak_bullets": 1291,
+      "phase_ticks": {
+        "2": 600
+      },
+      "start_checksum": "7487687771255586338",
+      "over16": 0,
+      "over33": 0,
+      "native": {
+        "legacy_ai_ticks": 0
+      },
+      "frame": {
+        "max_ms": 8.06,
+        "mean_ms": 1.5805327674694,
+        "p99_ms": 3.946,
+        "samples": 5066,
+        "total_ms": 8006.979
+      },
+      "fps": 632.6980500385991,
+      "scopes_ms_per_display_frame": {
+        "render_server_cpu": 0.7649597314991966,
+        "render_server_gpu": 0.5364143309965456,
+        "process_cpu": 0.16220390840900079,
+        "physics_total": 0.12531484405842894,
+        "world_draw_cpu": 0.0931780497433873,
+        "lord_shield_cpu": 0.03888689301223845,
+        "lord_visual_sync": 0.04533142518752487,
+        "engine6_present": 0.032497828661666006,
+        "duel_mirror_events": 0.024729964469009078,
+        "duel_submit": 0.018898341887090428,
+        "bullet_update": 0.020069285432293724,
+        "native_world_prepare": 0.029466048164232927,
+        "native_world_player_draw": 0.012942755625740248
+      }
+    }
+  ]
+}

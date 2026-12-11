@@ -14,8 +14,10 @@ var _vignette: ColorRect
 var _audio: Sound
 var _owner_id := 0
 var reuse_uniforms:=true
+var _vignette_key: Array=[]
 var _uniform_key: Array=[]
 var uniform_updates:=0
+var vignette_updates:=0
 
 func _ready() -> void:
 	var image := Image.create_empty(1,1,false,Image.FORMAT_RGBA8)
@@ -116,14 +118,20 @@ func sync(boss: Mage, point: Vector2, now: float, delta: float) -> void:
 				mat.set_shader_parameter("casting",cast)
 		if _vignette.visible:
 			var screen_material := _vignette.material as ShaderMaterial
-			screen_material.set_shader_parameter("strength",strength)
-			screen_material.set_shader_parameter("pulse",FX.flash_strength(age))
+			var pulse:=FX.flash_strength(age)
+			var screen_key: Array=[strength,pulse]
+			if not reuse_uniforms or screen_key!=_vignette_key:
+				_vignette_key=screen_key
+				vignette_updates+=1
+				screen_material.set_shader_parameter("strength",strength)
+				screen_material.set_shader_parameter("pulse",pulse)
 	_audio.sync(owner,boss.phase,boss.awakening,age,delta)
 
 func clear() -> void:
 	var was_active := _owner_id!=0
 	_owner_id = 0
 	_uniform_key.clear()
+	_vignette_key.clear()
 	if _ground != null and (was_active or _ground.visible or _vignette.visible):
 		_ground.hide()
 		_aura.hide()

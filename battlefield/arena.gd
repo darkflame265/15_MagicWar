@@ -4059,6 +4059,13 @@ var _native_world_shield:=ShieldPacket.new()
 var _native_world_owner: VillageA
 var _native_world_forest_owner: ForestPath
 var _perf_retain_forest_world:=true
+var _perf_retain_forest_player:=true
+var _forest_player_split_active:=false
+var _forest_split_props: Array[Sprite2D]=[]
+var _forest_split_depths: Array[float]=[]
+var _forest_split_indices: Array[int]=[4,1,0,2,5,3]
+var _forest_split_points: Variant
+var _forest_split_index:=0
 var _perf_reuse_forest_occlusion:=false # Diagnostic only until active A/B validates a gain.
 var _forest_occlusion_cache: Dictionary={}
 var _native_world_floor_key: Array=[]
@@ -4086,6 +4093,10 @@ func _setup_native_world_packets() -> void:
 func _clear_native_world_packets() -> void:
 	_native_world_owner=null
 	_native_world_forest_owner=null
+	_forest_player_split_active=false
+	_forest_split_props.clear()
+	_forest_split_depths.clear()
+	_forest_split_points=null
 	_forest_occlusion_cache.clear()
 	_native_world_floor_key.clear()
 	_native_world_prefix.hide()
@@ -4123,8 +4134,13 @@ func _sync_native_world_packets() -> void:
 	_native_world_background.queue_redraw()
 	_native_world_underlay.visible=not forest_prefix
 	if not forest_prefix:_native_world_underlay.queue_redraw()
-	_native_world_before_props.visible=gate
-	_native_world_after_props.visible=gate
+	_forest_player_split_active=forest_prefix and _forest_can_split_player()
+	_native_world_before_props.visible=gate or _forest_player_split_active
+	_native_world_after_props.visible=gate or _forest_player_split_active
+	if _forest_player_split_active:
+		_prepare_forest_player_split()
+		_native_world_before_props.queue_redraw()
+		_native_world_after_props.queue_redraw()
 	if gate:
 		_native_world_prop_view=_view_bounds().grow(30.0)
 		_native_world_prop_points=PackedVector2Array([_native_world_point])
@@ -4137,7 +4153,7 @@ func _sync_native_world_packets() -> void:
 		_native_world_before_props.queue_redraw()
 		_native_world_after_props.queue_redraw()
 	_native_world_shield.prepare(player_shield,_native_world_point,CombatEffects.now())
-	if forest_prefix:
+	if forest_prefix and not _forest_player_split_active:
 		if _native_world_player.visible:_native_world_player.clear_packet()
 	else:_native_world_player.prepare(_native_world_point,true)
 	_combat_profile.record("native_world_prepare",started)
@@ -4160,6 +4176,9 @@ func _draw_native_world_underlay() -> void:
 		_draw_battle_underlay(_native_world_underlay,_native_world_fraction)
 
 func _draw_native_world_props(after: bool) -> void:
+	if _forest_player_split_active:
+		_draw_forest_player_split(after)
+		return
 	var gate:=_native_world_owner as LordGate
 	if gate==null:return
 	var canvas:=_native_world_after_props if after else _native_world_before_props
@@ -4809,7 +4828,7 @@ func _draw() -> void:
 		if not split_draw and not retained_village and not retained_native_world:
 			_draw_battle_underlay(self,fraction)
 			if forest_start:
-				_draw_forest_actors(fraction, player)
+				if not _forest_player_split_active:_draw_forest_actors(fraction, player)
 			elif _village_active:
 				_draw_village_actors(fraction, player)
 			elif not _engine2_no_troops:
@@ -5238,6 +5257,52 @@ func _draw_village_slice(troops: TroopDrawSlice, people: Array, fraction: float,
 func _scenery_actor_points(player: Vector2, fraction: float) -> PackedVector2Array:
 	return _collect_troop_draw_slices(fraction, [], player).occluders
 
+# The forest specialist party is already mirrored. No legacy troop draw
+# may be moved across the player unless it has a retained depth packet.
+func _forest_can_split_player() -> bool:
+	if not _perf_retain_forest_player or _campaign_profile or _profile_fixture or battle==null:
+		return false
+	for squad in battle.squads:
+		if squad.role!=BattalionBattle.Role.TRAVELER:return false
+	return true
+
+func _prepare_forest_player_split() -> void:
+	if _forest_split_props.is_empty():
+		_forest_split_props=[_forest_roots[1],_chopping_tree,_trade_cart,_wake_grave,_forest_roots[2],_forest_roots[0]]
+		_forest_split_depths=[FOREST.ROOT_DEPTHS[1],FOREST.TREE_DEPTH,FOREST.CART_DEPTH,FOREST.GRAVE_DEPTH,FOREST.ROOT_DEPTHS[2],FOREST.ROOT_DEPTHS[0]]
+	var points:=PackedVector2Array([_native_world_point])
+	for squad in battle.squads:
+		for unit in squad.soldiers:
+			if unit.hp>0.0 and not unit.deployment_pending:
+				points.append(unit.previous.lerp(unit.position,_native_world_fraction))
+	_forest_split_points=OCCLUSION.frame_points(points,_perf_shared_scenery_queries)
+	_forest_split_index=_forest_split_depths.bsearch(_native_world_point.y+FOREST.FOOT_OFFSET,false)
+
+func _draw_forest_split_party(canvas: CanvasItem,index: int) -> void:
+	var back:=_forest_split_depths[index-1] if index>0 else -INF
+	var front:=_forest_split_depths[index] if index<_forest_split_depths.size() else INF
+	forest.draw_party(canvas,battle.clock,_native_world_fraction,back,front)
+
+func _draw_forest_split_prop(canvas: CanvasItem,index: int) -> void:
+	var sprite:=_forest_split_props[index]
+	var footprint:=battle.cover.solid_footprints[_forest_split_indices[index]]
+	_draw_forest_prop(sprite,_forest_split_points,_forest_split_depths[index],_native_world_point,footprint,canvas)
+	battle.cover.draw_footprint(canvas,footprint,_native_world_point,show_battle_debug,float(_forest_prop_alpha.get(sprite,1.0))<0.95)
+
+func _draw_forest_player_split(after: bool) -> void:
+	var canvas:=_native_world_after_props if after else _native_world_before_props
+	var started:=_combat_profile.stamp()
+	if after:
+		for i in range(_forest_split_index,_forest_split_props.size()):
+			_draw_forest_split_prop(canvas,i)
+			_draw_forest_split_party(canvas,i+1)
+	else:
+		for i in range(_forest_split_index):
+			_draw_forest_split_party(canvas,i)
+			_draw_forest_split_prop(canvas,i)
+		_draw_forest_split_party(canvas,_forest_split_index)
+	_combat_profile.record("forest_depth_split_draw",started)
+
 func _draw_forest_actors(fraction: float, player: Vector2) -> void:
 	# Fixed ordering by the bottom of each ground footprint, independent of sprite height.
 	var props: Array[Sprite2D] = [_forest_roots[1], _chopping_tree, _trade_cart, _wake_grave, _forest_roots[2], _forest_roots[0]]
@@ -5301,7 +5366,8 @@ func _forest_prop_target_alpha(sprite: Sprite2D, actors: Variant, depth: float) 
 	_forest_occlusion_cache[sprite]=[key,target]
 	return target
 
-func _draw_forest_prop(sprite: Sprite2D, actors: Variant, depth: float, player := Vector2.INF, footprint := PackedVector2Array()) -> void:
+func _draw_forest_prop(sprite: Sprite2D, actors: Variant, depth: float, player := Vector2.INF, footprint := PackedVector2Array(), canvas: CanvasItem=null) -> void:
+	if canvas==null:canvas=self
 	if not _view_bounds().grow(30.0).intersects(sprite.transform * sprite.get_rect()):
 		_forest_prop_alpha.erase(sprite)
 		_forest_occlusion_cache.erase(sprite)
@@ -5315,9 +5381,9 @@ func _draw_forest_prop(sprite: Sprite2D, actors: Variant, depth: float, player :
 	var transform := sprite.transform
 	if sprite.flip_h:
 		transform = transform.scaled_local(Vector2(-1, 1))
-	draw_set_transform_matrix(transform)
-	draw_texture_rect(sprite.texture, sprite.get_rect(), false, Color(1.0, 1.0, 1.0, alpha))
-	draw_set_transform_matrix(Transform2D.IDENTITY)
+	canvas.draw_set_transform_matrix(transform)
+	canvas.draw_texture_rect(sprite.texture, sprite.get_rect(), false, Color(1.0, 1.0, 1.0, alpha))
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 const TroopRingBatch = preload("res://ui/combat/troop_ring_batch.gd")
 var _troop_rings := TroopRingBatch.new()

@@ -188,3 +188,7 @@ See ENGINE6_DUEL_BUFFER_OPTIMIZATION.md and engine6_evidence/engine6_duel_buffer
 
 ## Content scalability and regression gate checkpoint
 See ENGINE6_SCALABILITY_GATE.md and engine6_evidence/engine6_scalable.json. AGENTS.md data-first registration and explicit performance acceptance rules; gate script and 5 tests. Two all-map trial runs 543 checks each, 4 fixed-state checks, 503 final campaign checks. Forest fixed 770.47->779.86 FPS but active benefit unverified; diagnostic disabled. Aura fixed 533.17->532.39, four pixel-identical pairs; production shader restored. Active measurements regress across unchanged maps, 18 gate issues, not a matched workload; investigate stable repeated active baseline. No final default rendered rerun or new export. 800 goal remains unmet.
+
+
+## Forest retained player and extension gate checkpoint
+See ENGINE6_DEPTH_EXTENSION.md and engine6_evidence/engine6_depth_extension.json. Forest shared player depth split enabled for traveler-only native forest (matched 725.64->843.32 FPS, five pixel comparisons max 1/255). Vignette/audio unchanged-value submission suppressed. Ground crop rejected after failed pixel and neutral/slower A/B; original shader restored. Final active 8 scenarios, 1385 checks, no >16.67ms or legacy AI ticks. Boss1/2 630.82/632.70, forest 638.65, village 622.48; 800 target and performance gate remain unmet (15 issues, unmatched historical workload). Integrated gate runner and menu scenario coverage; no new content stress fixture or manual approval.
