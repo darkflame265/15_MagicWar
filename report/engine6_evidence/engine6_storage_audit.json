@@ -1,0 +1,252 @@
+{
+  "base": "5325b38",
+  "before_bytes": 8884206407,
+  "before": {
+    "performance_reports": 4059561120,
+    "build": 2897507288,
+    ".godot": 1396124170,
+    ".git": 226711530,
+    ".design": 149876400,
+    "art": 124019011,
+    "native": 20197804,
+    "report": 5362144,
+    "ui": 2234224,
+    "battlefield": 1109729,
+    "tests": 1065949,
+    "tools": 259098,
+    "player": 86208,
+    "combat": 46543,
+    "(root)": 32860,
+    "systems": 12329
+  },
+  "after_bytes": 2905338457,
+  "after": {
+    "(root)": {
+      "bytes": 32860,
+      "files": 9
+    },
+    ".design": {
+      "bytes": 149876400,
+      "files": 98
+    },
+    ".git": {
+      "bytes": 226711530,
+      "files": 4247
+    },
+    ".godot": {
+      "bytes": 284602672,
+      "files": 1202
+    },
+    "art": {
+      "bytes": 124019011,
+      "files": 365
+    },
+    "battlefield": {
+      "bytes": 1109729,
+      "files": 143
+    },
+    "build": {
+      "bytes": 496981944,
+      "files": 10
+    },
+    "combat": {
+      "bytes": 46543,
+      "files": 20
+    },
+    "native": {
+      "bytes": 20197804,
+      "files": 58
+    },
+    "performance_reports": {
+      "bytes": 1592716512,
+      "files": 1792
+    },
+    "player": {
+      "bytes": 86208,
+      "files": 26
+    },
+    "report": {
+      "bytes": 5362144,
+      "files": 153
+    },
+    "systems": {
+      "bytes": 12329,
+      "files": 4
+    },
+    "tests": {
+      "bytes": 1069514,
+      "files": 280
+    },
+    "tools": {
+      "bytes": 277833,
+      "files": 58
+    },
+    "ui": {
+      "bytes": 2235424,
+      "files": 88
+    }
+  },
+  "archived_bytes": 5003172824,
+  "cache_removed_bytes": 1111522652,
+  "archive_entries": [
+    {
+      "source": "build/engine6_final_20261211",
+      "bytes": 1792544948,
+      "moved": true
+    },
+    {
+      "source": "build/engine6_batch_20261211",
+      "bytes": 247481284,
+      "moved": true
+    },
+    {
+      "source": "build/engine6_resident_20261211",
+      "bytes": 247466296,
+      "moved": true
+    },
+    {
+      "source": "build/engine6_shared_20261211",
+      "bytes": 247459452,
+      "moved": true
+    },
+    {
+      "source": "performance_reports/test_user_data",
+      "bytes": 2468220844,
+      "moved": true
+    }
+  ],
+  "pck_previous": {
+    "path": "build\\engine6_release_20261211\\MagicWar.pck",
+    "bytes": 136829188,
+    "entries": 631,
+    "excluded_entries": 8,
+    "excluded_bytes": 2436635,
+    "excluded_examples": [
+      "art/concepts/magicwar_battlefield_concept.png.import",
+      "art/units/civilians/source/farmcook_source.png.import",
+      "art/units/civilians/source/life_portraits.png.import",
+      "art/units/civilians/source/life_rears.png.import",
+      ".godot/imported/farmcook_source.png-d03be167585e6978db369c165bfbf39a.ctex",
+      ".godot/imported/life_portraits.png-fa2e6e059b41f181a6d1aba57903ecf9.ctex",
+      ".godot/imported/life_rears.png-c15ea447c78c2ff9ea5f9d1b8add0a5b.ctex",
+      ".godot/imported/magicwar_battlefield_concept.png-18cd0eadb151dde87877dbdb2201e9a6.ctex"
+    ]
+  },
+  "pck_current": {
+    "path": "build\\storage_audit_20261211\\MagicWar.pck",
+    "bytes": 134426636,
+    "entries": 629,
+    "excluded_entries": 0,
+    "excluded_bytes": 0,
+    "excluded_examples": []
+  },
+  "pck_contaminated": {
+    "path": "C:\\15_MagicWar_archive\\storage_20261211\\build\\engine6_final_20261211\\MagicWar.pck",
+    "bytes": 1681904308,
+    "entries": 1977,
+    "excluded_entries": 1354,
+    "excluded_bytes": 1547277834,
+    "excluded_examples": [
+      "art/concepts/magicwar_battlefield_concept.png.import",
+      "art/units/civilians/source/farmcook_source.png.import",
+      "art/units/civilians/source/life_portraits.png.import",
+      "art/units/civilians/source/life_rears.png.import",
+      "performance_reports/ai_optimization_20261209/battle_100_campaign_courtyard_safe_uncapped_headless_2026-12-09T20-12-00_2959645.json",
+      "performance_reports/ai_optimization_20261209/summary.json",
+      "performance_reports/b_validation_visual/baseline_engine6_b_scale_1000.png.import",
+      "performance_reports/b_validation_visual/baseline_engine6_b_scale_200.png.import",
+      "performance_reports/b_validation_visual/baseline_engine6_b_scale_2000.png.import",
+      "performance_reports/b_validation_visual/baseline_engine6_b_scale_500.png.import"
+    ]
+  },
+  "paired": {
+    "checks": 6,
+    "failed": false,
+    "rows": [
+      {
+        "frame": {
+          "fps": 338.544449299266,
+          "mean_ms": 2.953821875,
+          "p99_ms": 4.825,
+          "samples": 640
+        },
+        "label": "boss1_body_batch",
+        "optimized": false,
+        "peak_bullets": 153,
+        "same_state": true,
+        "skipped_prop_fraction": 0.0
+      },
+      {
+        "frame": {
+          "fps": 328.750179143164,
+          "mean_ms": 3.0418234375,
+          "p99_ms": 5.146,
+          "samples": 640
+        },
+        "label": "boss1_body_batch",
+        "optimized": true,
+        "peak_bullets": 153,
+        "same_state": true,
+        "skipped_prop_fraction": 0.0
+      },
+      {
+        "frame": {
+          "fps": 425.279687844709,
+          "mean_ms": 2.35139375,
+          "p99_ms": 4.391,
+          "samples": 640
+        },
+        "label": "boss2_body_batch",
+        "optimized": false,
+        "peak_bullets": 192,
+        "same_state": true,
+        "skipped_prop_fraction": 0.0
+      },
+      {
+        "frame": {
+          "fps": 414.947175279522,
+          "mean_ms": 2.4099453125,
+          "p99_ms": 4.489,
+          "samples": 640
+        },
+        "label": "boss2_body_batch",
+        "optimized": true,
+        "peak_bullets": 192,
+        "same_state": true,
+        "skipped_prop_fraction": 0.0
+      },
+      {
+        "frame": {
+          "fps": 696.956695031352,
+          "mean_ms": 1.434809375,
+          "p99_ms": 3.16,
+          "samples": 640
+        },
+        "label": "village_visible_candidates",
+        "optimized": false,
+        "peak_bullets": 0,
+        "same_state": true,
+        "skipped_prop_fraction": 0.0
+      },
+      {
+        "frame": {
+          "fps": 706.901122205531,
+          "mean_ms": 1.414625,
+          "p99_ms": 2.545,
+          "samples": 640
+        },
+        "label": "village_visible_candidates",
+        "optimized": true,
+        "peak_bullets": 0,
+        "same_state": true,
+        "skipped_prop_fraction": 0.0
+      }
+    ]
+  },
+  "checks": {
+    "village_depth": 9324,
+    "campaign": 503,
+    "boss_projectile": 123,
+    "audit_python": 4
+  }
+}

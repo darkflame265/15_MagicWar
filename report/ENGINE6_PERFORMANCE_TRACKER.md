@@ -192,3 +192,7 @@ See ENGINE6_SCALABILITY_GATE.md and engine6_evidence/engine6_scalable.json. AGEN
 
 ## Forest retained player and extension gate checkpoint
 See ENGINE6_DEPTH_EXTENSION.md and engine6_evidence/engine6_depth_extension.json. Forest shared player depth split enabled for traveler-only native forest (matched 725.64->843.32 FPS, five pixel comparisons max 1/255). Vignette/audio unchanged-value submission suppressed. Ground crop rejected after failed pixel and neutral/slower A/B; original shader restored. Final active 8 scenarios, 1385 checks, no >16.67ms or legacy AI ticks. Boss1/2 630.82/632.70, forest 638.65, village 622.48; 800 target and performance gate remain unmet (15 issues, unmatched historical workload). Integrated gate runner and menu scenario coverage; no new content stress fixture or manual approval.
+
+
+## Storage and runtime checkpoint
+See ENGINE6_STORAGE_OPTIMIZATION_PLAN.md and engine6_evidence/engine6_storage_audit.json. Project 8.274->2.706 GiB, reversible external archive 4.660 GiB, regenerable cache removal 1.035 GiB. Clean PCK 136829188->134426636 bytes, zero excluded entries. Village visibility-mask reuse paired 696.96->706.90 FPS, exact state 9324 checks; sampled view all props visible. Boss low-roster batching rejected (both slower). 800 target remains open, no final all-map run. Historical raw isolated reports now in archive.

@@ -89,6 +89,9 @@ var _cached_target_valid:=PackedByteArray()
 var reuse_outline_packet:=true
 var _prop_depths:=PackedFloat64Array()
 var _batch_visible:=PackedByteArray()
+var _batch_view:=Rect2()
+var _batch_view_valid:=false
+var reuse_batch_visibility:=true
 var _outline_points: Array[Vector2]=[]
 var _outline_modes:=PackedInt32Array()
 var actors: Dictionary={}
@@ -138,6 +141,7 @@ func clear_stage() -> void:
 	_cached_targets.clear()
 	_cached_target_valid.clear()
 	_batch_visible.clear()
+	_batch_view_valid=false
 	_outline_points.clear()
 	_outline_modes.clear()
 	actors.clear()
@@ -288,6 +292,16 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 	# Keep the existing spatial grid path for dense scenes.
 	var batch: Array=[]
 	if reuse_candidate_batch and arena._perf_shared_scenery_queries and occluders.size()<96:
+		# The same immutable bounds drive display culling and native candidate
+		# generation. Reuse the mask until the exact view changes.
+		if reuse_batch_visibility:
+			if not _batch_view_valid or _batch_view!=view:
+				_batch_view=view
+				_batch_view_valid=true
+				for i in bounds.size():_batch_visible[i]=int(view.intersects(bounds[i]))
+		else:
+			_batch_view_valid=false
+			_batch_visible.fill(1)
 		batch=BulletSimulation.scenery_candidate_batch(occluders,_candidate_bounds,_prop_depths,_batch_visible)
 	var scenery_points: Variant=OCCLUSION.frame_points(occluders,arena._perf_shared_scenery_queries) if batch.is_empty() else null
 	var debug: bool=arena.show_battle_debug
@@ -295,7 +309,7 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 		var item: Array=village.scenery[i]
 		var prop:=props[i]
 		var outline:=outlines[i]
-		var shown:=int(view.intersects(bounds[i]))
+		var shown:=int(_batch_visible[i]) if reuse_batch_visibility and not batch.is_empty() else int(view.intersects(bounds[i]))
 		if _prop_shown[i]!=shown:
 			_prop_shown[i]=shown
 			_runs_dirty=true
