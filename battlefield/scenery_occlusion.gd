@@ -75,6 +75,43 @@ class FramePoints:
 					result.append_array(BulletSimulation.scenery_candidates(cells[key],bounds,depth))
 		return result
 
+# Bounded, exact broad-phase reuse for an immutable scenery layout.
+# Only the ordered candidate lists are retained, never visual alpha or
+# animation state. Consumers must treat the returned arrays as read-only.
+class CandidateBatchCache:
+	var _bounds: Array[Rect2]=[]
+	var _depths:=PackedFloat64Array()
+	var _points:=PackedVector2Array()
+	var _visible:=PackedByteArray()
+	var _batch: Array=[]
+	var _valid:=false
+	var hits:=0
+	var misses:=0
+
+	func configure(bounds: Array[Rect2],depths: PackedFloat64Array) -> void:
+		_bounds.assign(bounds)
+		_depths=depths.duplicate()
+		invalidate()
+		hits=0
+		misses=0
+
+	func invalidate() -> void:
+		_valid=false
+		_points.clear()
+		_visible.clear()
+		_batch=[]
+
+	func query(points: PackedVector2Array,visible: PackedByteArray) -> Array:
+		if _valid and points==_points and visible==_visible:
+			hits+=1
+			return _batch
+		misses+=1
+		_batch=BulletSimulation.scenery_candidate_batch(points,_bounds,_depths,visible)
+		_points=points.duplicate()
+		_visible=visible.duplicate()
+		_valid=_batch.size()==_bounds.size() and visible.size()==_bounds.size() and _depths.size()==_bounds.size()
+		return _batch
+
 # Shared immutable descriptor for axis-aligned authored sprites.
 class SpriteDescriptor:
 	var depth: float

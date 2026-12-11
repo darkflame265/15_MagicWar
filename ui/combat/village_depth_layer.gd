@@ -82,6 +82,13 @@ var _candidate_bounds: Array[Rect2]=[]
 var _outline_bounds: Array[Rect2]=[]
 var _outline_polygons: Array[PackedVector2Array]=[]
 var reuse_candidate_batch:=true
+# Pending active matched FPS / pixel acceptance.
+var _candidate_batch_cache:=OCCLUSION.CandidateBatchCache.new()
+var reuse_exact_candidate_batch:=false:
+	set(value):
+		if reuse_exact_candidate_batch==value:return
+		reuse_exact_candidate_batch=value
+		_candidate_batch_cache.invalidate()
 var reuse_empty_candidates:=true
 var _cached_candidates: Array[PackedVector2Array]=[]
 var _cached_targets:=PackedFloat64Array()
@@ -142,6 +149,7 @@ func clear_stage() -> void:
 	_cached_target_valid.clear()
 	_batch_visible.clear()
 	_batch_view_valid=false
+	_candidate_batch_cache.configure([],PackedFloat64Array())
 	_outline_points.clear()
 	_outline_modes.clear()
 	actors.clear()
@@ -212,6 +220,7 @@ func setup(owner: VillageA) -> void:
 		outlines.append(outline)
 		force_outline.append(false)
 		outline.draw.connect(_draw_outline.bind(i))
+	_candidate_batch_cache.configure(_candidate_bounds,_prop_depths)
 	groups.append(_node(self))
 	_slice_occupied.resize(groups.size())
 	_slice_occupied.fill(0)
@@ -225,7 +234,7 @@ func setup(owner: VillageA) -> void:
 		var node:=_node(groups[0])
 		node.hide()
 		actors[person]=node
-		entries[person]=[person,Vector2.ZERO]
+		entries[person]=[[person,Vector2.ZERO]]
 		node.draw.connect(_draw_actor.bind(person))
 	show()
 
@@ -271,7 +280,7 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 				var key: Array=[person.job,person.appearance_variant,person.state,u.attack_direction,u.hit_radius,moving,
 					moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0,
 					CombatEffects.now()-u.hit_at<0.12]
-				if not reuse_presentation_state:entries[person]=[person,Vector2.ZERO]
+				if not reuse_presentation_state:entries[person]=[[person,Vector2.ZERO]]
 				# Active melee and notice draw in local coordinates as well;
 				# preparation has world-space sockets and is excluded by owner.
 				if dynamic or not keys.has(person) or keys[person]!=key:
@@ -302,7 +311,12 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 		else:
 			_batch_view_valid=false
 			_batch_visible.fill(1)
-		batch=BulletSimulation.scenery_candidate_batch(occluders,_candidate_bounds,_prop_depths,_batch_visible)
+		if reuse_exact_candidate_batch:
+			batch=_candidate_batch_cache.query(occluders,_batch_visible)
+		else:
+			batch=BulletSimulation.scenery_candidate_batch(occluders,_candidate_bounds,_prop_depths,_batch_visible)
+	elif reuse_exact_candidate_batch:
+		_candidate_batch_cache.invalidate()
 	var scenery_points: Variant=OCCLUSION.frame_points(occluders,arena._perf_shared_scenery_queries) if batch.is_empty() else null
 	var debug: bool=arena.show_battle_debug
 	for i in props.size():
@@ -421,14 +435,15 @@ func _prepare_actors(f: float,player: Vector2) -> void:
 		if node.position!=point:node.position=point
 		if not node.visible:node.show()
 		var moving:=u.velocity.length_squared()>144.0
-		var dynamic:=not village.area.combat_started or person.melee.pose(clock)>=0 or (person.state!=VillageA.State.WORK and clock-person.notice_at<0.55)
+		var pose:=person.melee.pose(clock)
+		var dynamic:=not village.area.combat_started or pose>=0 or (person.state!=VillageA.State.WORK and clock-person.notice_at<0.55)
 		# Body art uses direction thresholds, not the exact unit vector,
 		# except attack lean which depends on the committed melee facing.
 		var direction:=int(u.attack_direction.x<0.0)+2*int(u.attack_direction.y< -0.24)
 		var key: Array=[person.job,person.appearance_variant,person.state,direction,u.hit_radius,moving,
 			moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0,now-u.hit_at<0.12]
 		if dynamic:
-			key.append_array([clock,person.notice_at,person.melee.facing,person.melee.pose(clock),person.melee.started_at,person.melee.strike_at,person.melee.hit_at,person.melee.recover_until,person.melee.windup,person.melee.recovery])
+			key.append_array([clock,person.notice_at,person.melee.facing,pose,person.melee.started_at,person.melee.strike_at,person.melee.hit_at,person.melee.recover_until,person.melee.windup,person.melee.recovery])
 		if not village.area.combat_started or not keys.has(person) or keys[person]!=key:
 			node.queue_redraw()
 			keys[person]=key
@@ -565,6 +580,6 @@ func _draw_actor(person: VillageA.Civilian) -> void:
 	if village==null or not entries.has(person):
 		return
 	var started: int=arena._combat_profile.stamp()
-	village.draw_people_entries(actors[person],[entries[person]],resident_render_mode,resident_atlas if resident_atlas_ready else null)
+	village.draw_people_entries(actors[person],entries[person],resident_render_mode,resident_atlas if resident_atlas_ready else null)
 	draw_counts.actor+=1
 	arena._combat_profile.record("village_depth_actor_draw",started)

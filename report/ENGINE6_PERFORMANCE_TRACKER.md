@@ -212,3 +212,7 @@ See ENGINE6_GAMEPLAY_RENDER_PREPARATION.md. Shared forest traveler draw helper, 
 
 ## Concurrent gameplay shared shield checkpoint
 See ENGINE6_GAMEPLAY_SHIELD_PREPARATION.md. Shared shield tint/angle reuse active, optional cached ripple-local geometry and one transform per ripple (disabled until rendered acceptance). 6243 geometry checks plus 13 shield area checks pass; matched probe parse-only. No new FPS or GPU measurements; gameplay mode remains active.
+
+
+## Concurrent gameplay village preparation
+See ENGINE6_GAMEPLAY_VILLAGE_PREPARATION.md. Common exact ordered candidate batch cache (disabled until acceptance); retained NPC draw entry wrapper and melee pose reuse active. Corrected packed-array aliasing; final 284/284 direct checks pass, matched probe parse-only. No new performance or memory numbers. Gameplay mode remains active.
