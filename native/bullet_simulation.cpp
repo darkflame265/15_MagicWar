@@ -288,6 +288,8 @@ protected:
 		ClassDB::bind_method(D_METHOD("set_wall_filtering","enabled"), &BulletSimulation::set_wall_filtering);
 		ClassDB::bind_method(D_METHOD("set_operation_counting","enabled"), &BulletSimulation::set_operation_counting);
 		ClassDB::bind_method(D_METHOD("operation_statistics"), &BulletSimulation::operation_statistics);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("trace_shield_impact_meshes","ripples","center","radius","now","life","ink","enhanced","hexagon","edge","offsets"), &ShieldImpactRender::trace_mesh);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impact_meshes","canvas","item","ripples","center","radius","now","life","ink","enhanced","hexagon","edge","offsets","fill","rim"), &ShieldImpactRender::submit_mesh);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impacts", "canvas", "item", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::submit);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidate_batch", "points", "bounds", "depths", "visible"), &BulletSimulation::scenery_candidate_batch);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("prepare_footprint_edges","closed"), &BulletSimulation::prepare_footprint_edges);

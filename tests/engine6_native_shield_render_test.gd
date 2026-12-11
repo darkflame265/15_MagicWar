@@ -23,6 +23,7 @@ func check(ok: bool,label: String) -> bool:
 
 func frame(f: Fixture, native: bool) -> Image:
 	BarrierCastFx.use_native_impact_commands=native
+	BarrierCastFx.use_impact_meshes=false
 	f.queue_redraw()
 	for i in 3:
 		await process_frame
@@ -80,6 +81,7 @@ func run() -> void:
 				s._shatter_direction=Vector2.RIGHT
 			await compare(f,str(enhanced)+"_"+str(scenario))
 	BarrierCastFx.use_native_impact_commands=true
+	BarrierCastFx.use_impact_meshes=true
 	f.free()
 	var output:=FileAccess.open("user://engine6_native_shield_pixels.json",FileAccess.WRITE)
 	if output!=null:

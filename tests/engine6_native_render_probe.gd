@@ -1,6 +1,7 @@
 extends RefCounted
 const Recorder=preload("res://systems/render_command_recorder.gd")
-# Native sink arguments originate in the same template as CanvasSink.
+# Canonical polygon reference commands, not the enabled mesh submission count.
+# Both native paths share the emitter; mesh submission has its own trace fixture.
 static func capture(s: PlayerShield,center: Vector2,now: float) -> Dictionary:
 	BarrierCastFx._cache_hexagons()
 	var raw: Array=BulletSimulation.trace_shield_impacts(s._ripples,center,s.radius,now,PlayerShield.RIPPLE_LIFE,s.ink,s.enhanced,BarrierCastFx._hexagon,BarrierCastFx._hex_edge,BarrierCastFx.SHIELD_RIPPLE_CELLS)

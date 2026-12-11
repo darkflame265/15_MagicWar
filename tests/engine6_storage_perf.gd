@@ -2,6 +2,7 @@ extends "res://tests/engine6_duel_buffer_profile.gd"
 var results: Array=[]
 var candidate_cache_probe:=false
 var native_shield_probe:=false
+var shield_mesh_probe:=false
 
 func summarize(values: PackedFloat64Array) -> Dictionary:
 	values.sort()
@@ -39,7 +40,9 @@ func paired(location: int,phase: int,label: String) -> void:
 				a._village_depth.reuse_exact_candidate_batch=candidate_cache_probe and mode==1
 			else:
 				a._perf_native_body_batch_override=mode
-			if native_shield_probe:BarrierCastFx.use_native_impact_commands=mode==1
+			if native_shield_probe:
+				BarrierCastFx.use_native_impact_commands=shield_mesh_probe or mode==1
+				BarrierCastFx.use_impact_meshes=shield_mesh_probe and mode==1
 			for f in 6:
 				a._perf_render_fraction_override=float(maxi(0,f-2))/4.0
 				var hits_before: int=a._village_depth._candidate_batch_cache.hits if candidate_cache_probe else 0
@@ -60,11 +63,12 @@ func paired(location: int,phase: int,label: String) -> void:
 		CombatEffects.resume_clock()
 	check(same,"paired simulation parity "+label)
 	for mode in 2:
-		var row: Dictionary={"label":label,"optimized":mode==1,"frame":summarize(frames[mode]),"same_state":same,"peak_bullets":peak,"skipped_prop_fraction":float(skipped_props)/maxi(1,sample_props),"candidate_cache_probe":candidate_cache_probe,"native_shield_probe":native_shield_probe,"live_shield_ticks":live_shield_ticks,"cache_hits":cache_hits if mode==1 else 0,"cache_misses":cache_misses if mode==1 else 0}
+		var row: Dictionary={"label":label,"optimized":mode==1,"frame":summarize(frames[mode]),"same_state":same,"peak_bullets":peak,"skipped_prop_fraction":float(skipped_props)/maxi(1,sample_props),"candidate_cache_probe":candidate_cache_probe,"native_shield_probe":native_shield_probe,"shield_mesh_probe":shield_mesh_probe,"live_shield_ticks":live_shield_ticks,"cache_hits":cache_hits if mode==1 else 0,"cache_misses":cache_misses if mode==1 else 0}
 		results.append(row)
 		print("STORAGE_PERF_PAIR ",JSON.stringify(row))
 	a._perf_native_body_batch_override=-1
 	BarrierCastFx.use_native_impact_commands=true
+	BarrierCastFx.use_impact_meshes=true
 	a._village_depth.reuse_batch_visibility=true
 	a._village_depth.reuse_exact_candidate_batch=false
 	a._perf_render_fraction_override=-1.0
@@ -74,7 +78,8 @@ func paired(location: int,phase: int,label: String) -> void:
 
 func run() -> void:
 	candidate_cache_probe="--exact-candidate-cache" in OS.get_cmdline_user_args()
-	native_shield_probe="--native-shield-negative-control" in OS.get_cmdline_user_args()
+	shield_mesh_probe="--shield-mesh-negative-control" in OS.get_cmdline_user_args()
+	native_shield_probe=shield_mesh_probe or "--native-shield-negative-control" in OS.get_cmdline_user_args()
 	a=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
@@ -106,7 +111,7 @@ func run() -> void:
 		await paired(LOC.VILLAGE_A,0,"village_visible_candidates")
 	a.free()
 	await drawn()
-	var f:=FileAccess.open("user://engine6_native_shield_negative_control.json" if native_shield_probe else ("user://engine6_exact_candidate_cache.json" if candidate_cache_probe else "user://engine6_storage_perf.json"),FileAccess.WRITE)
+	var f:=FileAccess.open("user://engine6_shield_mesh_negative_control.json" if shield_mesh_probe else "user://engine6_native_shield_negative_control.json" if native_shield_probe else ("user://engine6_exact_candidate_cache.json" if candidate_cache_probe else "user://engine6_storage_perf.json"),FileAccess.WRITE)
 	if f!=null:
 		f.store_string(JSON.stringify({"rows":results,"checks":checks,"failed":failed},"  "))
 		f.close()

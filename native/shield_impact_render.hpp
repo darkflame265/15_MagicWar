@@ -26,6 +26,42 @@ struct CanvasSink {
         canvas->call(arc_method,center,radius,from,to,count,c,w,aa);
     }
 };
+// Experimental mesh path: keep the same cell and arc order, but reuse
+// immutable tessellated fill/rim meshes instead of creating polygons.
+struct MeshCanvasBackend {
+    godot::Object *canvas;
+    godot::RID item,fill,rim;
+    godot::RenderingServer *rs;
+    godot::StringName arc_method{"draw_arc"};
+    void begin(){rs->canvas_item_add_set_transform(item,godot::Transform2D());}
+    void mesh(bool outline,const godot::Transform2D &t,godot::Color c){rs->canvas_item_add_mesh(item,outline?rim:fill,t,c);}
+    void arc(godot::Vector2 center,double radius,double from,double to,int count,godot::Color c,double w,bool aa){
+        canvas->call(arc_method,center,radius,from,to,count,c,w,aa);
+    }
+};
+struct MeshTraceBackend {
+    godot::Array commands;
+    void begin(){commands.append(godot::Array::make("reset",godot::Transform2D()));}
+    void mesh(bool outline,const godot::Transform2D &t,godot::Color c){commands.append(godot::Array::make(outline?"rim":"fill",t,c));}
+    void arc(godot::Vector2 center,double radius,double from,double to,int count,godot::Color c,double w,bool aa){
+        commands.append(godot::Array::make("arc",center,radius,from,to,count,c,w,aa));
+    }
+};
+template<class Backend>
+struct MeshSink {
+    Backend &backend;
+    godot::Transform2D local;
+    bool started=false;
+    void transform(const godot::Transform2D &t){
+        if(!started){backend.begin();started=true;}
+        local=t;
+    }
+    void polygon(const godot::PackedVector2Array &,godot::Color c){backend.mesh(false,local,c);}
+    void polyline(const godot::PackedVector2Array &,godot::Color c,float,bool){backend.mesh(true,local,c);}
+    void arc(godot::Vector2 center,double radius,double from,double to,int count,godot::Color c,double w,bool aa){
+        backend.arc(center,radius,from,to,count,c,w,aa);
+    }
+};
 struct TraceSink {
     godot::Array commands;
     void transform(const godot::Transform2D &t){commands.append(godot::Array::make("transform",t));}
@@ -79,6 +115,26 @@ inline void submit(godot::Object *canvas,const godot::RID &item,
     if(!rs)return;
     CanvasSink sink(canvas,item,rs);
     emit(sink,ripples,center,radius,now,life,ink,enhanced,hexagon,edge,offsets);
+}
+inline void submit_mesh(godot::Object *canvas,const godot::RID &item,
+        const godot::Array &ripples,godot::Vector2 center,double radius,double now,double life,
+        godot::Color ink,bool enhanced,const godot::PackedVector2Array &hexagon,
+        const godot::PackedVector2Array &edge,const godot::Array &offsets,
+        const godot::RID &fill,const godot::RID &rim){
+    if(!canvas || !item.is_valid() || !fill.is_valid() || !rim.is_valid() || life<=0.0)return;
+    auto *rs=godot::RenderingServer::get_singleton();
+    if(!rs)return;
+    MeshCanvasBackend backend{canvas,item,fill,rim,rs};
+    MeshSink<MeshCanvasBackend> sink{backend};
+    emit(sink,ripples,center,radius,now,life,ink,enhanced,hexagon,edge,offsets);
+}
+inline godot::Array trace_mesh(const godot::Array &ripples,godot::Vector2 center,double radius,
+        double now,double life,godot::Color ink,bool enhanced,
+        const godot::PackedVector2Array &hexagon,const godot::PackedVector2Array &edge,const godot::Array &offsets){
+    MeshTraceBackend backend;
+    MeshSink<MeshTraceBackend> sink{backend};
+    emit(sink,ripples,center,radius,now,life,ink,enhanced,hexagon,edge,offsets);
+    return backend.commands;
 }
 inline godot::Array trace(const godot::Array &ripples,godot::Vector2 center,double radius,
         double now,double life,godot::Color ink,bool enhanced,const godot::PackedVector2Array &hexagon,

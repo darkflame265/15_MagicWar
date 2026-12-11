@@ -20,6 +20,26 @@ static var use_shared_impact_transform := false
 # Keep script reference for regression comparisons; visual formula changes
 # must be mirrored in native/shield_impact_render.hpp and pixel-tested.
 static var use_native_impact_commands := true
+# Retained tessellation accepted by matched rendered A/B on this build.
+# Other Godot builds/renderers keep the original native polygon path.
+static var use_impact_meshes:=true
+static var _impact_mesh_compatibility:=-1
+static var _impact_fill_mesh: ArrayMesh
+static var _impact_rim_mesh: ArrayMesh
+const ImpactGeometry=preload("res://combat/barriers/shield_impact_geometry.gd")
+
+static func impact_meshes_available() -> bool:
+	if not use_impact_meshes:return false
+	if _impact_mesh_compatibility<0:
+		_impact_mesh_compatibility=int(str(Engine.get_version_info().get("hash","")).begins_with("ed1daf0bf") and RenderingServer.get_current_rendering_method()=="gl_compatibility")
+	return _impact_mesh_compatibility==1
+
+static func _cache_impact_meshes() -> void:
+	if _impact_fill_mesh!=null:return
+	_cache_hexagons()
+	_impact_fill_mesh=ImpactGeometry.fill(_hexagon)
+	_impact_rim_mesh=ImpactGeometry.rim(_hex_edge)
+
 static var _impact_hexagons: Array[PackedVector2Array] = []
 static var _impact_edges: Array[PackedVector2Array] = []
 

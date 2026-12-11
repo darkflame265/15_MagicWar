@@ -283,3 +283,7 @@ See ENGINE6_ROUTE_FAIRNESS_CALIBRATION.md. 256/512/1024 slots compared, 512 fixt
 
 ## Post-operation real performance review
 See ENGINE6_POST_OPERATION_REVIEW.md. Initial active mean 757.09 FPS, final 770.84; workload mismatches limit historical comparisons. Matched replay exact sampled traces, shield pixels max0. Isolated native wall/touched/sparse all faster, scope reuse faster; extended grid and prepared edges slower, default off and lazy metadata only when requested. Corrected movement work entrance 1737/village 3070. Unified detail/map/native baseline, gates unchanged except reviewed counters. Final active 1385 checks, 4/8 >=800, no >16.67ms. Boss2 light workload not target certification. Next retained boss geometry.
+
+
+## Retained shield mesh checkpoint
+See ENGINE6_SHIELD_MESH_OPTIMIZATION.md. Accepted shared fill/rim: matched FPS +42.7..48.6% phase1/+28.8..29.9% phase2, shield CPU -71.8..72.3%/-59%, draw calls lower, pixels exact. 721 command checks, final27 pixel checks. Ordinary mean759.24,4/8 >=800; boss workload mismatch, gate/yard repeat recovered, village timing open. Next village NPC/prop rendering.

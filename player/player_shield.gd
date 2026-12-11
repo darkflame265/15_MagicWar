@@ -108,7 +108,11 @@ func draw_effects(canvas: CanvasItem, center: Vector2, now: float) -> void:
 		_draw_raise(canvas, center, now - _raised_at)
 	if BarrierCastFx.use_native_impact_commands and not _ripples.is_empty():
 		BarrierCastFx._cache_hexagons()
-		BulletSimulation.draw_shield_impacts(canvas,canvas.get_canvas_item(),_ripples,center,radius,now,RIPPLE_LIFE,ink,enhanced,BarrierCastFx._hexagon,BarrierCastFx._hex_edge,BarrierCastFx.SHIELD_RIPPLE_CELLS)
+		if BarrierCastFx.impact_meshes_available():
+			BarrierCastFx._cache_impact_meshes()
+			BulletSimulation.draw_shield_impact_meshes(canvas,canvas.get_canvas_item(),_ripples,center,radius,now,RIPPLE_LIFE,ink,enhanced,BarrierCastFx._hexagon,BarrierCastFx._hex_edge,BarrierCastFx.SHIELD_RIPPLE_CELLS,BarrierCastFx._impact_fill_mesh.get_rid(),BarrierCastFx._impact_rim_mesh.get_rid())
+		else:
+			BulletSimulation.draw_shield_impacts(canvas,canvas.get_canvas_item(),_ripples,center,radius,now,RIPPLE_LIFE,ink,enhanced,BarrierCastFx._hexagon,BarrierCastFx._hex_edge,BarrierCastFx.SHIELD_RIPPLE_CELLS)
 	else:
 		draw_impact_reference(canvas,center,now)
 	for effect in _purges:
