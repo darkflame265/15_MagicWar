@@ -29,11 +29,16 @@ func is_empty() -> bool:
 func at(point: Vector2) -> PackedInt32Array:
 	return _cells.get(_cell(point), PackedInt32Array())
 
-func overlapping(low: Vector2, high: Vector2) -> PackedInt32Array:
+func overlapping(low: Vector2, high: Vector2, ledger: RefCounted=null) -> PackedInt32Array:
 	var first := _cell(low)
 	var last := _cell(high)
 	if first == last:
-		return _cells.get(first, PackedInt32Array())
+		var result: PackedInt32Array=_cells.get(first,PackedInt32Array())
+		if ledger!=null:
+			ledger.add("detail.grid_cells")
+			ledger.add("detail.grid_entries",result.size())
+		return result
+	if ledger!=null:ledger.add("detail.grid_cells",(last.x-first.x+1)*(last.y-first.y+1))
 	var seen: Dictionary[int, bool] = {}
 	var candidates := PackedInt32Array()
 	for y in range(first.y, last.y + 1):
@@ -41,6 +46,7 @@ func overlapping(low: Vector2, high: Vector2) -> PackedInt32Array:
 			var key := Vector2i(x, y)
 			if not _cells.has(key):
 				continue
+			if ledger!=null:ledger.add("detail.grid_entries",_cells[key].size())
 			for index: int in _cells[key]:
 				if not seen.has(index):
 					seen[index] = true

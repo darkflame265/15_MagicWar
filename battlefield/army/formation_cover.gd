@@ -123,6 +123,16 @@ var _footprint_sweeps := BattleBoundsGrid.new()
 var _footprint_order := PackedInt32Array()
 var route_profile: RefCounted
 var operation_ledger: RefCounted
+const ROUTE_DETAIL_METRICS=["detail.grid_queries","detail.extended_queries","detail.grid_cells","detail.grid_entries",
+	"detail.native_sweeps","detail.footprint_bounds_tests","detail.footprint_bounds_passes","detail.polygon_tests","detail.segment_tests",
+	"detail.graph_requests","detail.graph_wall_visits","detail.graph_invalidations","detail.graph_hits","detail.graph_builds",
+	"detail.scope_wall_visits","detail.scope_snapshot_checks","detail.scope_snapshot_items","detail.scope_rebuilds","detail.point_bounds_tests","detail.point_pushes","detail.standalone_segment_tests"]
+var route_detail_ledger: RefCounted
+var use_extended_sweep_grid:=true
+const EXTENDED_SWEEP_MIN_FOOTPRINTS:=24
+var reuse_navigation_wall_list:=true
+var _navigation_source: Array[BarrierSystem.Wall]=[]
+var _navigation_source_valid:=false
 var use_precise_route_deadline := true
 var shared_corridor_hits := 0
 var use_shot_cache := false
@@ -161,6 +171,7 @@ func add_footprint(polygon: PackedVector2Array, background := false) -> void:
 	closed.append(polygon[0])
 	_closed_footprints.append(closed)
 	_navigation_scope = false
+	_navigation_source_valid=false
 	var bounds := Rect2(polygon[0], Vector2.ZERO)
 	for vertex in polygon:
 		bounds = bounds.expand(vertex)
@@ -325,10 +336,27 @@ func clip_weapon(from: Vector2, to: Vector2, radius: float) -> Vector2:
 func begin_shot_queries(clock: float) -> void:
 	_navigation_scope = campaign_fast_geometry
 	if _navigation_scope:
-		_navigation_walls.clear()
-		for wall in ruins:
-			if not _solid_edges.has(wall):
-				_navigation_walls.append(wall)
+		var reuse:=false
+		if reuse_navigation_wall_list and _navigation_source_valid:
+			if route_detail_ledger!=null:
+				route_detail_ledger.add("detail.scope_snapshot_checks")
+				# Upper bound on identity comparisons, not engine inner count.
+				route_detail_ledger.add("detail.scope_snapshot_items",ruins.size())
+			reuse=ruins==_navigation_source
+		if not reuse:
+			_navigation_walls.clear()
+			if route_detail_ledger!=null:
+				route_detail_ledger.add("detail.scope_rebuilds")
+				route_detail_ledger.add("detail.scope_wall_visits",ruins.size())
+			for wall in ruins:
+				if not _solid_edges.has(wall):
+					_navigation_walls.append(wall)
+			if reuse_navigation_wall_list:
+				_navigation_source=ruins.duplicate()
+				_navigation_source_valid=true
+			else:
+				_navigation_source.clear()
+				_navigation_source_valid=false
 		_navigation_wall_count = ruins.size()
 	_shot_cache.clear()
 	_shot_cache_clock = clock
@@ -596,11 +624,30 @@ func clear_travel(from: Vector2, to: Vector2, clearance: float, graph: RouteGrap
 		return true
 	var sweep := Rect2(from, Vector2.ZERO).expand(to).grow(clearance + 0.1)
 	var keys := _footprint_order
-	if use_shared_navigation and _footprint_order.size() >= FOOTPRINT_GRID_MIN_SIZE \
-			and sweep.size.x <= BattleBoundsGrid.CELL_SIZE and sweep.size.y <= BattleBoundsGrid.CELL_SIZE:
-		keys = _footprint_sweeps.overlapping(sweep.position, sweep.end)
+	if use_shared_navigation and _footprint_order.size() >= FOOTPRINT_GRID_MIN_SIZE:
+		var small:=sweep.size.x<=BattleBoundsGrid.CELL_SIZE and sweep.size.y<=BattleBoundsGrid.CELL_SIZE
+		var extended:=false
+		if use_extended_sweep_grid and _footprint_order.size()>=EXTENDED_SWEEP_MIN_FOOTPRINTS and not small and sweep.position.is_finite() and sweep.end.is_finite() and clearance>=0.0:
+			var first:=_footprint_sweeps._cell(sweep.position)
+			var last:=_footprint_sweeps._cell(sweep.end)
+			var span:=last-first+Vector2i.ONE
+			# Bound dictionary traversal; retain dense scan for large ranges.
+			extended=span.x>0 and span.y>0 and span.x<=16 and span.y<=16 and span.x*span.y*2<=_footprint_order.size()
+		if small or extended:
+			keys=_footprint_sweeps.overlapping(sweep.position,sweep.end,route_detail_ledger)
+			if route_detail_ledger!=null:
+				route_detail_ledger.add("detail.grid_queries")
+				if extended:route_detail_ledger.add("detail.extended_queries")
 	if campaign_fast_geometry and use_native_footprint_sweep and _closed_footprints.size() == solid_footprints.size():
-		if not BulletSimulation.clear_footprint_sweep(from,to,clearance,sweep,keys,_solid_bounds,solid_footprints,_closed_footprints):
+		if route_detail_ledger!=null:
+			var result:=BulletSimulation.profile_footprint_sweep(from,to,clearance,sweep,keys,_solid_bounds,solid_footprints,_closed_footprints)
+			route_detail_ledger.add("detail.native_sweeps")
+			route_detail_ledger.add("detail.footprint_bounds_tests",result[1])
+			route_detail_ledger.add("detail.footprint_bounds_passes",result[2])
+			route_detail_ledger.add("detail.polygon_tests",result[3])
+			route_detail_ledger.add("detail.segment_tests",result[4])
+			if result[0]==0:return false
+		elif not BulletSimulation.clear_footprint_sweep(from,to,clearance,sweep,keys,_solid_bounds,solid_footprints,_closed_footprints):
 			return false
 	else:
 		for i in keys:
@@ -619,6 +666,7 @@ func clear_travel(from: Vector2, to: Vector2, clearance: float, graph: RouteGrap
 	if graph != null and graph.has_terrain_snapshot:
 		var edges := graph.terrain_edges
 		for index in range(0, edges.size(), 2):
+			if route_detail_ledger!=null:route_detail_ledger.add("detail.standalone_segment_tests")
 			if BulletSimulation.screen_contact(from, to, edges[index], edges[index + 1], clearance) < INF:
 				return false
 		return true
@@ -627,6 +675,7 @@ func clear_travel(from: Vector2, to: Vector2, clearance: float, graph: RouteGrap
 	for wall in walls:
 		if (not scoped and _solid_edges.has(wall)) or (wall.terrain and not sweep.intersects(wall.terrain_bounds, true)):
 			continue
+		if route_detail_ledger!=null:route_detail_ledger.add("detail.standalone_segment_tests")
 		if BulletSimulation.screen_contact(from, to, wall.points[0], wall.points[1], clearance) < INF:
 			return false
 	return true
@@ -800,20 +849,25 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int, budget: RouteWor
 	return false
 
 func _route_graph(clearance: float, area: Rect2) -> RouteGraph:
+	if route_detail_ledger!=null:route_detail_ledger.add("detail.graph_requests")
 	# Standalone walls can be updated directly; footprints change through add_footprint.
 	var wall_points := PackedVector2Array()
 	var scoped := _navigation_scope and _navigation_wall_count == ruins.size()
 	var walls := _navigation_walls if scoped else ruins
+	if route_detail_ledger!=null:route_detail_ledger.add("detail.graph_wall_visits",walls.size())
 	for wall in walls:
 		if scoped or not _solid_edges.has(wall):
 			wall_points.append_array(wall.points)
 	if wall_points != _graph_wall_points:
+		if route_detail_ledger!=null:route_detail_ledger.add("detail.graph_invalidations")
 		_route_graphs.clear()
 		_graph_wall_points = wall_points
 	var key := [clearance, area]
 	if _route_graphs.has(key):
+		if route_detail_ledger!=null:route_detail_ledger.add("detail.graph_hits")
 		return _route_graphs[key]
 	var started: int=route_profile.stamp() if route_profile!=null else 0
+	if route_detail_ledger!=null:route_detail_ledger.add("detail.graph_builds")
 	var graph := RouteGraph.new()
 	graph.terrain_edges = wall_points
 	graph.has_terrain_snapshot = true
@@ -900,14 +954,18 @@ func outside_ruins(point: Vector2, previous: Vector2, clearance := BODY_CLEARANC
 		if use_shared_navigation and candidates.size() >= FOOTPRINT_GRID_MIN_SIZE and clearance + 0.1 <= FOOTPRINT_GRID_PADDING:
 			candidates = _footprint_points.at(before)
 		for index in candidates:
+			if route_detail_ledger!=null:route_detail_ledger.add("detail.point_bounds_tests")
 			if not _solid_bounds[index].grow(clearance + 0.1).has_point(point):
 				continue
+			if route_detail_ledger!=null:route_detail_ledger.add("detail.point_pushes")
 			point = footprint_outside(point, solid_footprints[index], clearance)
 			if candidates.size() != _footprint_order.size() and point != before:
 				# A push can enter another footprint's cell. Preserve original
 				# collision order for the remaining checks in this pass.
 				for following in range(index + 1, _footprint_order.size()):
+					if route_detail_ledger!=null:route_detail_ledger.add("detail.point_bounds_tests")
 					if _solid_bounds[following].grow(clearance + 0.1).has_point(point):
+						if route_detail_ledger!=null:route_detail_ledger.add("detail.point_pushes")
 						point = footprint_outside(point, solid_footprints[following], clearance)
 				break
 		if point.is_equal_approx(before):

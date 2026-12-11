@@ -16,6 +16,8 @@ var rows: Array=[]
 var native_probe:=false
 var native_rows: Array=[]
 var probe_checks:=0
+var route_detail_probe:=false
+var route_detail_rows: Array=[]
 func _initialize() -> void:
 	run.call_deferred()
 func check(ok: bool,label: String) -> bool:
@@ -81,6 +83,8 @@ func visit(spec: Array) -> void:
 	a.set_process(false)
 	a.set_physics_process(false)
 	a.combat_fx._rng.seed=SEED
+	a.battle.cover.use_extended_sweep_grid=not "--legacy-sweep-grid" in OS.get_cmdline_user_args()
+	a.battle.cover.reuse_navigation_wall_list=not "--legacy-navigation-scope" in OS.get_cmdline_user_args()
 	a.bullets._simulation.set_wall_filtering(not "--legacy-wall-scan" in OS.get_cmdline_user_args())
 	a.bullets._simulation.set_touched_grid(not "--legacy-grid-clear" in OS.get_cmdline_user_args())
 	a.bullets._simulation.set_sparse_grid(not "--legacy-grid-traversal" in OS.get_cmdline_user_args())
@@ -117,6 +121,10 @@ func visit(spec: Array) -> void:
 	var ledger:=Ledger.new()
 	ledger.initialize(ROUTE+EXTRA+Recorder.METRICS)
 	a.battle.cover.operation_ledger=ledger
+	var detail:=Ledger.new()
+	if route_detail_probe:
+		detail.initialize(FormationCover.ROUTE_DETAIL_METRICS)
+		a.battle.cover.route_detail_ledger=detail
 	var initial: Dictionary=a._engine6.statistics()
 	var probe_ledger:=Ledger.new()
 	var probe_hash:=HashingContext.new()
@@ -188,6 +196,10 @@ func visit(spec: Array) -> void:
 	if phase>0:check(peak>0 and counts["map.bullet_samples"]>0,"boss projectile coverage "+label)
 	var row={"label":label,"location":spec[1],"phase":phase,"ticks":processed,"warmup_ticks":warmup,"deployment_ticks":deployment_ticks,"seed":SEED,"civilian_budget_fixture":civilian,"input_sha256":digest([spec,SEED,deployment_ticks,warmup,TICKS,start_state,target,90,150,36,12]),"trace_sha256":trace.finish().hex_encode(),"visual_sha256":visuals.finish().hex_encode(),"start_units":int(start_state[5].x+start_state[5].y),"min_units":min_units,"end_units":int(a.battle.counts.x+a.battle.counts.y),"peak_bullets":peak,"peak_escape":peak_escape,"peak_move":peak_move,"counts":counts}
 	rows.append(row)
+	if route_detail_probe:
+		var detail_row={"label":label,"footprints":a.battle.cover.solid_footprints.size(),"counts":detail.snapshot()}
+		route_detail_rows.append(detail_row)
+		print("ROUTE_DETAIL ",JSON.stringify(detail_row))
 	if native_probe:
 		var collision: Dictionary=a.bullets._simulation.operation_statistics()
 		probe_check(collision.ticks==TICKS if phase>0 else collision.ticks==0,"script projectile tick coverage "+label)
@@ -208,6 +220,7 @@ func run() -> void:
 		quit(2)
 		return
 	native_probe="--native-operation-probe" in OS.get_cmdline_user_args()
+	route_detail_probe="--route-detail-probe" in OS.get_cmdline_user_args()
 	var order:=CASES.duplicate()
 	if "--reverse-order" in OS.get_cmdline_user_args():order.reverse()
 	for spec in order:
@@ -221,6 +234,7 @@ func run() -> void:
 		if native_probe:
 			data["native_rows"]=native_rows
 			data["probe_checks"]=probe_checks
+		if route_detail_probe:data["route_detail_rows"]=route_detail_rows
 		file.store_string(JSON.stringify(data,"  "))
 		file.close()
 	print("MAP_OPERATION_PROFILE checks=",checks," failures=",failures," rows=",rows.size())

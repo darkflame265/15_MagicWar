@@ -290,6 +290,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("operation_statistics"), &BulletSimulation::operation_statistics);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impacts", "canvas", "item", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::submit);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidate_batch", "points", "bounds", "depths", "visible"), &BulletSimulation::scenery_candidate_batch);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("profile_footprint_sweep", "from", "to", "radius", "sweep", "keys", "bounds", "polygons", "closed"), &BulletSimulation::profile_footprint_sweep);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("clear_footprint_sweep", "from", "to", "radius", "sweep", "keys", "bounds", "polygons", "closed"), &BulletSimulation::clear_footprint_sweep);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("screen_contact", "from", "to", "a", "b", "radius"), &BulletSimulation::screen_contact);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("body_contact", "from", "to", "center", "radius"), &BulletSimulation::body_contact);
@@ -417,21 +418,45 @@ public:
 		return result;
 	}
 
-	static bool clear_footprint_sweep(Vector2 from, Vector2 to, float radius, Rect2 sweep,
-			const PackedInt32Array &keys, const Array &bounds, const Array &polygons, const Array &closed) {
+	template<bool Count>
+	static bool footprint_sweep_impl(Vector2 from, Vector2 to, float radius, Rect2 sweep,
+			const PackedInt32Array &keys, const Array &bounds, const Array &polygons, const Array &closed, int64_t *counts) {
 		for (int k = 0; k < keys.size(); ++k) {
+			if constexpr(Count)++counts[0];
 			const int i = keys[k];
 			if (i < 0 || i >= bounds.size() || i >= polygons.size() || i >= closed.size()) return false;
 			const Rect2 box = bounds[i];
 			if (!sweep.intersects(box)) continue;
+			if constexpr(Count)++counts[1];
 			const PackedVector2Array polygon = polygons[i];
-			if ((box.has_point(from) && Geometry2D::get_singleton()->is_point_in_polygon(from, polygon)) ||
-				(box.has_point(to) && Geometry2D::get_singleton()->is_point_in_polygon(to, polygon))) return false;
+			if(box.has_point(from)){
+				if constexpr(Count)++counts[2];
+				if(Geometry2D::get_singleton()->is_point_in_polygon(from,polygon))return false;
+			}
+			if(box.has_point(to)){
+				if constexpr(Count)++counts[2];
+				if(Geometry2D::get_singleton()->is_point_in_polygon(to,polygon))return false;
+			}
 			const PackedVector2Array points = closed[i];
-			for (int j = 1; j < points.size(); ++j)
+			for (int j = 1; j < points.size(); ++j){
+				if constexpr(Count)++counts[3];
 				if (screen_contact(from, to, points[j-1], points[j], radius) < infinity) return false;
+			}
 		}
 		return true;
+	}
+	static bool clear_footprint_sweep(Vector2 from, Vector2 to, float radius, Rect2 sweep,
+			const PackedInt32Array &keys, const Array &bounds, const Array &polygons, const Array &closed) {
+		return footprint_sweep_impl<false>(from,to,radius,sweep,keys,bounds,polygons,closed,nullptr);
+	}
+	static PackedInt64Array profile_footprint_sweep(Vector2 from, Vector2 to, float radius, Rect2 sweep,
+			const PackedInt32Array &keys, const Array &bounds, const Array &polygons, const Array &closed) {
+		int64_t counts[4]{};
+		const bool clear=footprint_sweep_impl<true>(from,to,radius,sweep,keys,bounds,polygons,closed,counts);
+		PackedInt64Array result;
+		result.append(clear?1:0);
+		for(auto count:counts)result.append(count);
+		return result;
 	}
 
 	static PackedFloat64Array ward_contacts(const PackedVector4Array &rays, const PackedFloat64Array &times,

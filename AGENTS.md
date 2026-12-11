@@ -175,3 +175,5 @@
 - BulletSimulation grid defaults to touched-cell clearing; preserve ordered body insertion and query traversal. Keep previous occupancy until next rebuild even after clear/direct ticks; explicit diagnostic mode switch resets grid. Current native gate baseline engine6_native_touched_grid_baseline.json; preserve older baselines and review new bookkeeping counts. See report/ENGINE6_TOUCHED_GRID_OPTIMIZATION.md.
 
 - BulletSimulation sparse traversal defaults on; 64-bit team/row masks rebuilt with grid, inclusive ascending column enumeration, original body order. Current native gate baseline engine6_native_sparse_grid_baseline.json; preserve previous baselines. See report/ENGINE6_SPARSE_GRID_OPTIMIZATION.md.
+
+- For route/footprint changes run python tools/run_engine6_route_details.py --output performance_reports/quiet/<new-dir>. Keep separate exact detail baseline and previous native baseline. Extended grid threshold is workload heuristic; preserve order, live wall endpoints and cache invalidation. See report/ENGINE6_ROUTE_DETAIL_OPTIMIZATION.md.

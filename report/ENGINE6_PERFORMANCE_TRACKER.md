@@ -267,3 +267,7 @@ See ENGINE6_TOUCHED_GRID_OPTIMIZATION.md. Default enabled; boss1/2 clears 115200
 
 ## Sparse grid checkpoint
 See ENGINE6_SPARSE_GRID_OPTIMIZATION.md. Default enabled; boss1/2 cell visits 722956 -> 20372, 1032906 -> 47733; including mask resets/writes/row queries 294159/427528 counted events. Exact old state and unrelated counters, 488 unit checks and canonical gate pass. Next village route total-work profiling and reduction. No FPS measured.
+
+
+## Route detail checkpoint
+See ENGINE6_ROUTE_DETAIL_OPTIMIZATION.md. Village bounds visits 69051 -> 19354, grid bookkeeping separately recorded; scope rebuilds 240 -> 0 with exact array membership comparison. Default conservative extended sweep and scope reuse; deterministic budget remains off. 1244 checks, exact detail/map/native gate. Next remaining narrowphase/static link work and budget fairness. No FPS measured.
