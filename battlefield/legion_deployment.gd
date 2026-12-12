@@ -24,6 +24,8 @@ var _alternate_center_index:=-1
 var use_portal_march:=false
 # Diagnostic until the new native ABI is built and verified.
 var use_live_portal_release:=false
+# Temporary, stage-long compatibility owner for older native DLLs.
+var script_live_portal:=false
 var live_next_release:=INF
 const LIVE_RETRY_INTERVAL:=0.08
 const LIVE_YIELD_DELAY:=0.45
@@ -529,3 +531,85 @@ func carry_live_reserve(clock: float) -> bool:
 	live_clearance_points.clear()
 	live_blocked_since=INF
 	return true
+
+func advance_live_script(battle: BattalionBattle,player: Vector2,clock: float) -> void:
+	if not script_live_portal or not live_wave_due(clock):return
+	var wave:=propose_live_wave(battle,player,clock,battle.blink_obstacles())
+	if wave.is_empty():return
+	if not commit_live_wave(wave,wave.size(),clock):
+		push_error("Script portal release acknowledgement rejected")
+		return
+	for row in wave:
+		var unit: BattalionBattle.Soldier=row[0]
+		unit.attack_direction=forward
+		unit.velocity=Vector2.ZERO
+		unit.personal_plan_at=clock
+		if unit.skeleton!=null:unit.skeleton.facing=forward
+
+# Compatibility owner uses the existing shared role AI, then applies a
+# single local avoidance step only when a mouth has stayed blocked.
+# No standing orders or destination slots are created.
+func _script_portal_idle(u: BattalionBattle.Soldier,clock: float) -> bool:
+	if u.team!=0 or not u.active or u.deployment_pending or u.hp<=0.0 or u.resurrection_pending or clock<u.rise_until or clock<u.stun_until:return false
+	if u.position.distance_squared_to(u.previous)>0.000001 or u.velocity.length_squared()>0.01:return false
+	if u.field_role in [BattalionBattle.Role.KNIGHT,BattalionBattle.Role.TRAVELER]:return false
+	if u.skeleton!=null and (u.skeleton.swing_at!=-INF or clock<u.skeleton.strike_until):return false
+	if u.mobile_warning!=null or clock<u.shot_flash_until or clock<u.aim_lock_until or clock<u.close_escape_until:return false
+	if u.heal_patient!=null or u.grave_target!=null:return false
+	return true
+
+func _script_portal_swept_free(start: Vector2,end: Vector2,other: Vector2,radius: float) -> bool:
+	var relative:=start-other
+	var travel:=end-start
+	var before:=relative.length_squared()
+	if before<radius*radius:
+		return relative.dot(travel)>=0.0 and end.distance_squared_to(other)>before
+	return Geometry2D.get_closest_point_to_segment(other,start,end).distance_squared_to(other)>=radius*radius
+
+func yield_live_script(battle: BattalionBattle,player: Vector2,delta: float) -> void:
+	if not script_live_portal or not live_clearance_due(battle.clock) or delta<=0.0:return
+	var radius:=maxf(queue[index].hit_radius,queue[index].movement_clearance)
+	var occupied: Array[BattalionBattle.Soldier]=[]
+	for squad in battle.squads:
+		for u in squad.soldiers:
+			if u.hp>0.0 and not u.deployment_pending:occupied.append(u)
+	var candidates: Array=[]
+	for point in live_clearance_points:
+		if point.distance_squared_to(player)<pow(radius+CombatTarget.DEFAULT_HIT_RADIUS,2):continue
+		var blockers: Array[BattalionBattle.Soldier]=[]
+		var blocked:=false
+		for u in occupied:
+			if point.distance_squared_to(u.position)>=pow(radius+u.hit_radius,2):continue
+			if not _script_portal_idle(u,battle.clock):
+				blocked=true
+				break
+			blockers.append(u)
+		if blocked:continue
+		if blockers.is_empty():return
+		candidates.append([point,blockers,candidates.size()])
+	candidates.sort_custom(func(a:Array,b:Array)->bool:
+		return a[1].size()<b[1].size() if a[1].size()!=b[1].size() else a[2]<b[2])
+	for row in candidates:
+		var point: Vector2=row[0]
+		var blockers: Array=row[1]
+		var unit: BattalionBattle.Soldier=blockers[posmod(floori(battle.clock*60.0),blockers.size())]
+		var start:=unit.position
+		var away:=point.direction_to(start) if point!=start else forward
+		var r:=maxf(unit.hit_radius,unit.movement_clearance)
+		var playable:=battle.field.grow(-maxf(24.0,r+3.0))
+		var speed:=132.0 if unit.field_role==BattalionBattle.Role.GIANT_SKELETON else 145.0
+		for angle in [0.0,PI/4.0,-PI/4.0,PI/2.0,-PI/2.0]:
+			var end:=start+away.rotated(angle)*speed*minf(delta,1.0/60.0)*unit.movement_factor(battle.clock)
+			if not playable.has_point(end) or end.distance_squared_to(point)<=start.distance_squared_to(point)+0.001:continue
+			if not battle.cover.clear_travel(start,end,r):continue
+			if not _script_portal_swept_free(start,end,player,r+CombatTarget.DEFAULT_HIT_RADIUS):continue
+			var clear:=true
+			for other in occupied:
+				if other!=unit and not _script_portal_swept_free(start,end,other.position,r+other.hit_radius):
+					clear=false
+					break
+			if not clear:continue
+			unit.position=end
+			unit.velocity=(end-start)/delta
+			live_yield_requests+=1
+			return

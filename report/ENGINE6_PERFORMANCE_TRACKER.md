@@ -319,3 +319,7 @@ See ENGINE6_LIVE_PORTAL_RELEASE.md. User rejects precombat formation wait. Expli
 
 ## Portal congestion and early victory candidate
 ENGINE6_PORTAL_CONGESTION.md: queue128/128, default route96/96; blocked120 ticks ->24 probes, five living units preserved in reserve transfer fixture. Local idle yield and post-clear reserve fallback source implemented, new C++ and opt-in actual route unverified, default unchanged. DBD mode active. Next new DLL and actual Hall acceptance then preparation renderer.
+
+
+## Immediate Hall combat playable default
+ENGINE6_HALL_IMMEDIATE_DEFAULT.md: actual issue old pre-import early return and uncompiled opt-in candidate. Normal Hall temporarily uses existing shared script role owner for entire room, no muster. Enemy first boundary tick, allied action before reserve drain. Dev56/56,50/62 in3s/14 waves; default route103/103, forced early defeat18 released/44 carried,77 after recruitment, boss native reached. Native DLL unchanged, no FPS/visual claim, DBD active. Next verified native default and other maps, then preparation/render priority.

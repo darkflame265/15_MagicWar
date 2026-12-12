@@ -1,0 +1,36 @@
+{
+  "base": "32576f0",
+  "dbd_mode": true,
+  "current_default_hall_owner": "shared_campaign_role_script_compatibility",
+  "default_hall_muster": false,
+  "native_candidate_default": false,
+  "native_dll_unchanged": true,
+  "development_map": {
+    "checks": 56,
+    "staged": 62,
+    "released_after_3_sim_seconds": 50,
+    "waves": 14,
+    "maximum_mouth_offset": 60.5309829711914,
+    "enemy_moves_first_boundary_tick": true
+  },
+  "route": {
+    "checks": 103,
+    "enemy_moves_first_boundary_tick": true,
+    "ally_moves_while_queue_pending": true,
+    "additional_wave_before_forced_victory": true,
+    "forced_early_victory_released": 18,
+    "forced_early_victory_carried": 44,
+    "yield_steps": 351,
+    "allies_after_recruitment": 77,
+    "boss_native_route_reached": true
+  },
+  "new_fps_measured": false,
+  "rendered_validation": false,
+  "limitations": [
+    "Current default Hall uses existing shared script class rules for entire room; no native host or legacy experimental extensions, performance/behavior parity with independent native core not established.",
+    "Other ordinary maps retain prior entry deployment behavior pending native gate and scope expansion.",
+    "Forced early victory fixture intentionally stops after second wave, carries remaining living reserves; not natural full battle completion.",
+    "Native immediate-release candidate remains uncompiled; normal release and rendered validation pending.",
+    "Old native operation/render baseline is historical for Hall; do not overwrite or present as current default."
+  ]
+}

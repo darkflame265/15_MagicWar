@@ -1904,8 +1904,13 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 		gate.stage_legion()
 		# New native ABI is deliberately opt-in until compiled regression checks.
 		var live_portals:=gate.hall and _engine6_selected and "--live-portal-release" in OS.get_cmdline_user_args() and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_release") and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_pending") and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_clearance")
-		gate.area.deployment.use_live_portal_release=live_portals
-		gate.area.deployment.use_portal_march=gate.hall and _engine6_selected and not live_portals
+		# Until the new ABI passes its native gate, use the already shared
+		# campaign transition role solver for this entire room. Never switch
+		# army owners mid-combat or wait for an artificial muster.
+		var script_portals:=gate.hall and _engine6_selected and not live_portals and not "--historical-hall-march" in OS.get_cmdline_user_args() and not _campaign_profile and not _profile_fixture
+		gate.area.deployment.script_live_portal=script_portals
+		gate.area.deployment.use_live_portal_release=live_portals or script_portals
+		gate.area.deployment.use_portal_march=gate.hall and _engine6_selected and not gate.area.deployment.use_live_portal_release
 	var previous := village
 	village = destination
 	forest_start = false
@@ -2996,7 +3001,7 @@ func _engine6_wants_map() -> bool:
 	if not _engine6_selected or _engine6_failed or battle==null or (field_boss!=null and not _engine6_duel_map()):
 		return false
 	var map := _entry_map()
-	if map==null or map.cleared:
+	if map==null or map.cleared or map.deployment.script_live_portal:
 		return false
 	if _engine6_civilian_map():
 		# After all opponents die the original E recruitment owns the
@@ -3446,6 +3451,8 @@ func _campaign_transition_phase() -> String:
 		return ""
 	if not battle.can_advance_campaign_transition():
 		return ""
+	if _entry_map()!=null and _entry_map().deployment.script_live_portal:
+		return "portal_live_compatibility"
 	if _engine6_civilian_map() and battle.counts.y==0:
 		return "civilian_follow"
 	if _engine6_duel_map():
@@ -3468,7 +3475,14 @@ func _advance_battle(delta: float) -> void:
 	var map := _active_map()
 	var lord_gate := village as LordGate if _village_active else null
 	if map != null and map.combat_started and not map.cleared:
-		map.deployment.advance(battle, bodies[0], battle.clock + delta)
+		if map.deployment.script_live_portal:
+			if not battle.can_advance_campaign_transition():
+				push_error("Immediate portal compatibility requires shared campaign role rules")
+				set_physics_process(false)
+				return
+			map.deployment.advance_live_script(battle,bodies[0],battle.clock+delta)
+		else:
+			map.deployment.advance(battle, bodies[0], battle.clock + delta)
 	if lord_gate != null:
 		lord_gate.advance(bodies[0], delta)
 	var victory := not stress and (battle.victory_started
@@ -3519,6 +3533,8 @@ func _advance_battle(delta: float) -> void:
 			_advance_script_army_tick(delta, live_boss)
 		else:
 			_advance_campaign_transition(delta, live_boss, transition)
+	if map!=null and map.deployment.script_live_portal and not map.cleared:
+		map.deployment.yield_live_script(battle,bodies[0],delta)
 	_combat_profile.record("battle_ai_total",ai_started)
 	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
 	if live_boss is LORD_DUEL.LordMage:
@@ -3561,7 +3577,14 @@ func _advance_battle(delta: float) -> void:
 			bullets.clear()
 		elif battle.counts.y > 0:
 			battle.xp += delta * 0.45
-		elif lord_gate != null and not map.cleared and map.deployment.pending() == 0 and not battle.resurrection_queue.running() and player_hp > 0.0:
+		elif lord_gate != null and not map.cleared and not battle.resurrection_queue.running() and player_hp > 0.0:
+			if map.deployment.pending()>0:
+				if not map.deployment.script_live_portal or not map.deployment.should_carry_live_reserve(battle.clock,battle.counts.y):
+					return
+				if not map.deployment.carry_live_reserve(battle.clock):
+					push_error("Script portal reserve handoff rejected")
+					return
+				battle.victory_portal_reserve=true
 			map.cleared = true
 			map.cleared_at = barriers.clock
 			_finish_cleared_battle(map, Vector2.RIGHT, LordGate.GATHER_COLUMNS)

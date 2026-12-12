@@ -83,6 +83,12 @@ func ticks(a,n: int) -> void:
 		capture_phase(a)
 
 func run() -> void:
+	# This historical fixture specifically tests the superseded muster.
+	# Never mistake it for a regression test of current immediate combat.
+	if not "--historical-hall-march" in OS.get_cmdline_user_args():
+		printerr("FAIL historical fixture requires --historical-hall-march")
+		quit(1)
+		return
 	# Two centers: the alternate scan must report the successful center,
 	# rather than incorrectly associating the exit with the first portal.
 	var dep=preload("res://battlefield/legion_deployment.gd").new()

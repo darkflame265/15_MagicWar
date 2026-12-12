@@ -15,7 +15,12 @@ func clear_native(a,label: String) -> bool:
 	var dep=map.deployment
 	var staged: int=dep.pending()
 	check(dep.use_live_portal_release and not dep.march_enabled and staged>0,"hall uses immediate portal scheduler")
-	a._begin_entry_combat()
+	a.bodies[0]=Vector2(map.entry_safe_zone.end.x+32.0,map.entry_safe_zone.get_center().y)
+	ticks(a,1)
+	# The boundary transition runs in the common movement tick; the native
+	# host is advanced at the next physics tick, before any portal release.
+	ticks(a,1)
+	check(map.combat_started and is_instance_valid(a._engine6) and dep.arrival_count==0 and dep.pending()==staged,"native combat starts before first release")
 	for i in 120:
 		ticks(a,1)
 		if is_instance_valid(a._engine6) and dep.arrival_count>0:break

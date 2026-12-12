@@ -69,6 +69,8 @@ func clear_special(a,label: String) -> bool:
 	return cleared
 
 func clear_native(a,label: String) -> bool:
+	if label=="hall" and a._entry_map().deployment.script_live_portal:
+		return clear_live_script_hall(a)
 	check(a._stage_exit_regions().is_empty(),label+" uncleared exit blocked")
 	if label=="gate":
 		a._engine6_lightning_input(true,a.bodies[0]+Vector2.RIGHT*300)
@@ -102,6 +104,66 @@ func clear_native(a,label: String) -> bool:
 	ticks(a,180)
 	check(a.village.ready_to_leave(),label+" exit ready")
 	print("ROUTE ",label," allies=",a.battle.counts.x," recruits=",map.victory_recruits," cleared=",map.cleared)
+	return map.cleared and a.village.ready_to_leave()
+
+# Current DLL compatibility path: exercise actual boundary exit, never
+# manually call begin_combat or run a second army owner.
+func clear_live_script_hall(a) -> bool:
+	var map: BattleStage=a._entry_map()
+	var dep=map.deployment
+	var staged: int=dep.pending()
+	check(staged>0 and not dep.march_enabled and dep.use_live_portal_release,"hall no muster plan")
+	check(a._entry_preparing() and not map.combat_started,"hall starts peaceful")
+	var enemies: Array[BattalionBattle.Soldier]=[]
+	var initial:=PackedVector2Array()
+	for squad in a.battle.squads:
+		if squad.team==1:
+			for u in squad.soldiers:
+				if u.active and u.hp>0.0:
+					enemies.append(u)
+					initial.append(u.position)
+	# Stand inside the actual field but outside the authored safe zone.
+	a.bodies[0]=Vector2(map.entry_safe_zone.end.x+32.0,map.entry_safe_zone.get_center().y)
+	var before_clock: float=a.battle.clock
+	ticks(a,1)
+	check(is_equal_approx(a.battle.clock-before_clock,1.0/60.0),"army simulation advances on boundary tick")
+	check(map.combat_started and not a._entry_preparing(),"actual boundary exit begins combat")
+	check(a._combat_active() and dep.pending()==staged and not is_instance_valid(a._engine6),"combat live with entire reserve pending")
+	check(a._campaign_transition_phase()=="portal_live_compatibility","shared role solver, no legacy experimental owner")
+	var enemy_moved:=false
+	for j in enemies.size():enemy_moved=enemy_moved or enemies[j].position!=initial[j]
+	var enemy_first_tick:=enemy_moved
+	for i in 12:
+		ticks(a,1)
+		for j in enemies.size():
+			enemy_moved=enemy_moved or enemies[j].position!=initial[j]
+		if enemy_moved:break
+	check(enemy_moved and dep.arrival_count==0,"enemy moves before first ally emerges")
+	var acted:=false
+	for i in 180:
+		ticks(a,1)
+		for j in range(dep.index):
+			var u: BattalionBattle.Soldier=dep.queue[j]
+			if u.active and not u.deployment_pending and u.velocity.length_squared()>0.01:
+				acted=true
+		if acted:break
+	check(acted and dep.pending()>0,"first ally moves under class AI before last release")
+	check(dep.march_targets.is_empty() and dep.march_steps==0 and not is_instance_valid(a._engine6),"no muster and no dual owner")
+	var first_count: int=dep.arrival_count
+	for i in 120:
+		if map.cleared or dep.arrival_count>first_count:break
+		ticks(a,1)
+	check(dep.arrival_count>first_count,"additional wave during active battle")
+	# Forced kills solely to test the terminal route, with reserves remaining.
+	for u in enemies:u.take_damage(100000.0,a.battle.clock)
+	for i in 720:
+		ticks(a,1)
+		if map.cleared:break
+	check(map.cleared and dep.pending()==0,"hall early victory clears without indefinite reserve wait")
+	check(dep.arrival_count+dep.live_carried_reserve==staged,"all original reserves released or carried")
+	ticks(a,180)
+	check(a.village.ready_to_leave(),"hall exit ready")
+	print("ROUTE hall immediate_script allies=",a.battle.counts.x," released=",dep.arrival_count," carried=",dep.live_carried_reserve," yields=",dep.live_yield_requests," enemy_first_tick=",enemy_first_tick," enemy_before_first=true")
 	return map.cleared and a.village.ready_to_leave()
 
 func finish_route_checks() -> void:
