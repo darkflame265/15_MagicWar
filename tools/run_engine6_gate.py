@@ -33,6 +33,15 @@ def evidence_from_log(log, root=ROOT):
     return result
 
 
+def verify_native_ownership_log(log):
+    lines = Path(log).read_text(encoding="utf-8", errors="replace").splitlines()
+    if any("SCRIPT ERROR" in line or "ERROR:" in line or line.startswith("FAIL ") for line in lines):
+        raise ValueError("native ownership fixture reported an error")
+    markers = [line for line in lines if line.startswith("NATIVE_OWNERSHIP_GATE ")]
+    if markers != ["NATIVE_OWNERSHIP_GATE maps=7 failures=0"]:
+        raise ValueError("native ownership not verified for all seven normal campaign maps")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", required=True)
@@ -44,7 +53,22 @@ def main():
     try:
         base = load(ROOT / opt.baseline)
         log = ROOT / (opt.existing_log or opt.log)
+        if opt.existing_log and opt.require_target:
+            raise ValueError("historical rendered evidence cannot certify the current default owner or final target")
         if not opt.existing_log:
+            # Fail before any rendered benchmark if a feature silently
+            # bypasses the production C++ engine. No diagnostic mode flags.
+            owner_log = log.with_name(log.stem + "_native_owner.log")
+            owner_command = [sys.executable, str(ROOT / "tools/run_quiet.py"),
+                             "--low-priority", "--timeout", "45",
+                             "--log", str(owner_log), "godot", "--",
+                             "--script", "res://tests/engine6_default_route_test.gd",
+                             "--quit-after", "4800", "--", "--require-native-owner"]
+            owner = subprocess.run(owner_command, cwd=ROOT, check=False)
+            if owner.returncode:
+                print("FAIL current default native ownership gate; rendered validation blocked")
+                return 1
+            verify_native_ownership_log(owner_log)
             conflicts = export_conflicts(inventory(ROOT, tracked(ROOT)),
                 (ROOT / "export_presets.cfg").read_text(encoding="utf-8-sig"))
             if conflicts:
@@ -61,6 +85,8 @@ def main():
             if result.returncode:
                 print(f"Rendered fixture failed: {result.returncode}")
                 return result.returncode
+        if opt.existing_log:
+            print("Historical evidence comparison only; current native ownership is not certified.")
         current = evidence_from_log(log)
         issues = check(base, load(current), opt.require_target)
         for issue in issues:

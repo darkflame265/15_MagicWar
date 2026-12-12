@@ -1,0 +1,32 @@
+{
+  "base": "7a14870",
+  "mode": "dbd_headless_only",
+  "strict_gate": {
+    "checks": 85,
+    "failures": 2,
+    "native_maps_verified": [
+      "forest",
+      "entrance",
+      "village",
+      "gate",
+      "courtyard"
+    ],
+    "hall": "rejected temporary script owner",
+    "boss": "not reached in strict gate",
+    "exit": 1,
+    "expected_failure": true
+  },
+  "compatibility_smoke": {
+    "checks": 103,
+    "failures": 0,
+    "boss_reached": true
+  },
+  "gate_unit_tests": {
+    "checks": 6,
+    "failures": 0
+  },
+  "native_candidate_built": false,
+  "native_default_restored": false,
+  "actual_fps_measured": false,
+  "release_blocked": true
+}

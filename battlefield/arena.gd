@@ -2687,6 +2687,9 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 
 func _physics_process(delta: float) -> void:
+	# A native initialization failure is not permission to select a
+	# different army engine. Explicit rollback remains a separate choice.
+	if _engine6_selected and _engine6_failed:return
 	if _village_depth.use_native_actor_packet and _village_depth.village!=null:_village_depth.invalidate_native_actor_packet()
 	if _campaign_profile and _campaign_profile_frozen:
 		return
@@ -3028,7 +3031,8 @@ func _start_engine6() -> bool:
 	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius(),field_boss if _engine6_duel_map() else null,_troop_rings.native_assets(),_entry_map().deployment.use_live_portal_release):
 		_stop_engine6()
 		_engine6_failed=true
-		push_warning("Engine 6 roster rejected; previous campaign remains available.")
+		push_error("Engine 6 roster rejected; combat stopped instead of falling back to script AI.")
+		set_physics_process(false)
 		return false
 	if not _engine6_duel_map():
 		bullets.clear()
@@ -5958,7 +5962,9 @@ func _draw_campaign_hud() -> void:
 		elif (_village_active and (village is LordGate or _engine6_duel_map()) and _active_map().cleared) or (_engine6_civilian_map() and _engine6_last_stats.get("exports",0)>0):
 			stage_text += "  |  Engine 6.0 (cleared)"
 		elif _engine6_failed:
-			stage_text += "  |  Legacy (import failed)"
+			stage_text += "  |  Engine 6 (import failed - stopped)"
+		elif _entry_map()!=null and _entry_map().deployment.script_live_portal:
+			stage_text += "  |  Script (temporary compatibility)"
 		else:
 			stage_text += "  |  Legacy (special encounter)"
 	_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN), stage_text, Color("#d6e2f6"))

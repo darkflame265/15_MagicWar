@@ -327,3 +327,7 @@ ENGINE6_HALL_IMMEDIATE_DEFAULT.md: actual issue old pre-import early return and 
 
 ## Hall immediate-combat compatibility cost
 See ENGINE6_HALL_COMPATIBILITY_PERFORMANCE.md. User reports low FPS; confirmed native AI/renderer/world packet bypass, HUD unchanged. Mouth distance tests1694->176 +77 bounds, five logical frames325 unused occluders->0. Work80/80, dev56/56, route103/103. Current native DLL unchanged; measured FPS and native acceptance pending explicit DBD release. Prioritize native owner restoration with immediate release.
+
+
+## Native ownership contract
+User rejects whole-room GDScript substitute. AGENTS mandatory contract, fail-closed native import, strict default seven-map gate integrated before rendered validation. Python6/6, strict85 checks/2 expected failures at Hall (5 verified, boss not reached), normal smoke103/103. Current compatibility debt remains temporarily playable but release blocked; native rebuild/default/real FPS pending explicit DBD release. See ENGINE6_NATIVE_OWNERSHIP_CONTRACT.md.

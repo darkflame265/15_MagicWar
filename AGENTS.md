@@ -1,5 +1,15 @@
 # MagicWar 프로젝트 지침
 
+## Mandatory Engine 6 ownership contract (2026-12-12; overrides historical exceptions)
+
+- Keep C++ authoritative for normal campaign battle AI, collisions/projectiles and native unit presentation. Feature work must extend the existing native owner and reuse accepted common render/HUD paths. Never substitute a whole-room GDScript/legacy owner, silently change engine selection, disable accepted optimization, or lower visual quality for convenience. Existing scoped specialist adapters and peaceful/settle ownership are legitimate; do not expand them into combat fallback.
+- DBD/build restriction is not permission to change production ownership. Stage source changes behind a diagnostic opt-in until compiled and validated; keep prior stable default, disclose unavailable features and obtain explicit approval for any proposed ownership change. Do not claim unbuilt source is live gameplay.
+- Current known debt: Hall compatibility owner introduced at 5b872cb remains temporarily playable because removing it now would restore the rejected muster wait. It is NOT an accepted release configuration, must not spread to other maps, and must be removed after native immediate release is validated. User did not approve engine replacement. No more temporary solver micro-optimization.
+- Native initialization failure must stop combat with explicit error, not silently fall back. Explicit diagnostic/rollback choice remains separate. HUD must disclose actual owner.
+- Before accepting any normal campaign feature/release, execute the strict default route: `python tools/run_quiet.py --low-priority --timeout 45 --log performance_reports/quiet/native_owner.log godot -- --script res://tests/engine6_default_route_test.gd --quit-after 4800 -- --require-native-owner`. Require exit 0, no errors, `NATIVE_OWNERSHIP_GATE maps=7 failures=0`. No opt-in/historical flags; extend the required route list for actual new maps. This gate is currently intentionally red on Hall. A compatibility smoke pass does not satisfy it.
+- Integrated `tools/run_engine6_gate.py` runs the strict ownership gate before rendered validation. Existing-log mode is historical analysis only, cannot certify final target. Require compiled DLL capability, actual boundary/native steps, class behavior during pending waves, single import/export, current matched FPS and visual gates before making candidate default/releasing. No weakening checks or rebaselining to hide failures. If a gate cannot run under gameplay restrictions, record it as blocked and defer activation rather than using a substitute owner.
+
+
 ## 유닛 및 환경 리소스 경로 규칙
 
 - 모든 유닛 이미지와 아틀라스는 `art/units/`에 저장한다. 플레이어는 `player/`, 전투 병력은 `troops/`, 민간인 및 직업 NPC는 `civilians/`를 사용한다. 향후 보스 등 새로운 분류가 필요하면 `units/` 아래에 추가한다.
