@@ -303,3 +303,7 @@ See ENGINE6_STATIC_PROP_REVIEW.md. Three candidates tested twice; settled target
 
 ## Revised active roadmap / DBD offline checkpoint
 See ENGINE6_ACTIVE_ROADMAP.md (supersedes historical pending lists). User reactivated DBD mode. Offline audit: 7/8 scenarios four matching sampled traces, village three groups; same-trace forest 548.46..729.15 and entrance548.90..854.32 FPS historical. Cause unknown; no new live measurements. Latest historical all-map renderer CPU largest listed scope. Gate now separates mismatching workloads from measured regression while retaining failure and 800 target. Python offline10/10 and gate8/8. No new engine/runtime change. Next common render/presentation duplicate-work inspection only, controlled replay after explicit release. Already delivered ownership/storage/transition/modularization not automatic repeated priorities.
+
+
+## Portal arrival / preparation phase checkpoint
+See ENGINE6_PORTAL_ENTRY_PHASE.md. Actual Hall landings up to289.39px from selected source; 248 arrivals six maps with real source provenance. Shared local exit FX and connecting trace; no timing/placement/AI changes, visual acceptance pending. Headless route2565/2565. Prep uses inline pre-native renderer; phase transitions verified on seven maps. P0 phase-specific variance replay and P1 common prep renderer next. DBD mode active; no new FPS/build/export.

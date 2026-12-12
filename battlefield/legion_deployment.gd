@@ -4,6 +4,22 @@ const FIRST_WAVE_DELAY := 0.24
 const WAVE_INTERVAL := 0.19
 const LANES := 5
 const FADE := 0.28
+const ARRIVAL_LIFE := 0.28
+# Presentation-only exit records: actual collision-safe landing and source.
+# No soldier reference or delayed activation; persists across native handoff.
+class Arrival:
+	var portal: Vector2
+	var landing: Vector2
+	var clock: float
+	var radius: float
+	func _init(p: Vector2,l: Vector2,t: float,r: float) -> void:
+		portal=p
+		landing=l
+		clock=t
+		radius=r
+var arrivals: Array[Arrival]=[]
+var arrival_count:=0
+var _alternate_center_index:=-1
 var portals := PackedVector2Array()
 var queue: Array[BattalionBattle.Soldier] = []
 var index := 0
@@ -87,6 +103,10 @@ func start(clock: float) -> void:
 		started = clock
 
 func advance(battle: BattalionBattle, player: Vector2, clock: float) -> void:
+	# Prune only at simulation ticks, not in each render callback. After
+	# native import the final short-lived records expire in draw().
+	while not arrivals.is_empty() and clock-arrivals[0].clock>=ARRIVAL_LIFE:
+		arrivals.pop_front()
 	var age := clock - started
 	if pending() <= 0 or age < FIRST_WAVE_DELAY or portals.is_empty():
 		return
@@ -108,14 +128,18 @@ func advance(battle: BattalionBattle, player: Vector2, clock: float) -> void:
 		var lane := floori(float(index) / portals.size()) % LANES
 		var landing := Vector2.INF
 		var centers := PackedVector2Array()
+		var center_sources := PackedVector2Array()
+		var source_portal:=Vector2.INF
 		for attempt in portals.size():
 			var portal := portals[(index + attempt) % portals.size()]
 			var offset := forward * (26.0 + 12.0 * (lane % 2)) + forward.orthogonal() * ((lane - 2) * 37.0)
 			for depth: float in [0.0, 100.0, 200.0]:
 				var desired := battle._within_field(portal + offset + forward * depth)
 				centers.append(desired)
+				center_sources.append(portal)
 				landing = BattleSpells.nearby_landing_grid(desired, grid, battle.field, battle.cover, maxf(unit.hit_radius, unit.movement_clearance))
 				if landing.is_finite():
+					source_portal=portal
 					break
 			if landing.is_finite():
 				break
@@ -131,10 +155,12 @@ func advance(battle: BattalionBattle, player: Vector2, clock: float) -> void:
 					var portal := portals[(index+attempt)%portals.size()]
 					for depth: float in [0.0,100.0,200.0]:
 						centers.append(battle._within_field(portal+other_offset+forward*depth))
+						center_sources.append(portal)
 			landing = _alternate_landing(centers, grid, battle.field, battle.cover, maxf(unit.hit_radius,unit.movement_clearance))
 			if not landing.is_finite():
 				return
 			alternate_landings += 1
+			source_portal=center_sources[_alternate_center_index]
 		_alternate_cursor = 0
 		unit.position = landing
 		unit.previous = landing
@@ -143,6 +169,8 @@ func advance(battle: BattalionBattle, player: Vector2, clock: float) -> void:
 		unit.active = true
 		unit.personal_plan_at = clock
 		grid.add(landing, unit.hit_radius)
+		arrivals.append(Arrival.new(source_portal,landing,clock,unit.hit_radius))
+		arrival_count+=1
 		index += 1
 	if pending() == 0:
 		queue.clear()
@@ -152,6 +180,7 @@ func advance(battle: BattalionBattle, player: Vector2, clock: float) -> void:
 # Only deployment uses the additional samples. Blink, E and priest
 # resurrection keep their exact original range and search order.
 func _alternate_landing(centers: PackedVector2Array, grid: BattleSpells.LandingGrid, bounds: Rect2, cover: FormationCover, radius: float) -> Vector2:
+	_alternate_center_index=-1
 	var playable := bounds.grow(-(radius+3.0))
 	if centers.is_empty() or playable.size.x<=2.0 or playable.size.y<=2.0:
 		return Vector2.INF
@@ -174,6 +203,7 @@ func _alternate_landing(centers: PackedVector2Array, grid: BattleSpells.LandingG
 			var angle := (float(offset_index%ALTERNATE_ANGLES)+0.5)*TAU/ALTERNATE_ANGLES
 			point += Vector2.from_angle(angle)*(ring*ALTERNATE_RADIAL_STEP)
 		if BattleSpells._grid_landing_free(point,grid,playable,cover,radius):
+			_alternate_center_index=sample%centers.size()
 			return point
 	return Vector2.INF
 
@@ -183,13 +213,29 @@ func visual_opacity(clock: float) -> float:
 	var age:=clock-started
 	return smoothstep(0.0,FIRST_WAVE_DELAY,age)*(1.0-smoothstep(0.0,FADE,clock-finished))
 
+func has_live_arrivals(clock: float) -> bool:
+	return not arrivals.is_empty() and clock>=arrivals[-1].clock and clock-arrivals[-1].clock<ARRIVAL_LIFE
+
+# Both the inline and retained background owners call this. Exit marks
+# remain visible when the final source rift has faded or native import starts.
 func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
 	if started == INF:
 		return
 	var age := clock - started
-	var opacity := smoothstep(0.0, FIRST_WAVE_DELAY, age) * (1.0 - smoothstep(0.0, FADE, clock - finished))
-	if opacity <= 0.01:
-		return
-	for i in portals.size():
-		if view.grow(100.0).has_point(portals[i]):
-			FX.draw_rift(canvas, portals[i], age, opacity, i)
+	var opacity := visual_opacity(clock)
+	var exits_live:=has_live_arrivals(clock)
+	if opacity<=0.01 and not exits_live:return
+	var visible_view:=view.grow(100.0)
+	if opacity > 0.01:
+		for i in portals.size():
+			if visible_view.has_point(portals[i]):
+				FX.draw_rift(canvas, portals[i], age, opacity, i)
+	if exits_live:
+		draw_arrivals(canvas,clock,visible_view)
+
+func draw_arrivals(canvas,clock: float,visible_view: Rect2) -> void:
+	if not has_live_arrivals(clock):return
+	for arrival in arrivals:
+		var elapsed:=clock-arrival.clock
+		if elapsed>=0.0 and elapsed<ARRIVAL_LIFE and visible_view.has_point(arrival.landing):
+			FX.draw_exit(canvas,arrival.portal,arrival.landing,arrival.radius,elapsed/ARRIVAL_LIFE)

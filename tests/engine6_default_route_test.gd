@@ -104,6 +104,9 @@ func clear_native(a,label: String) -> bool:
 	print("ROUTE ",label," allies=",a.battle.counts.x," recruits=",map.victory_recruits," cleared=",map.cleared)
 	return map.cleared and a.village.ready_to_leave()
 
+func finish_route_checks() -> void:
+	pass
+
 func run() -> void:
 	var a=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(a)
@@ -139,6 +142,7 @@ func run() -> void:
 							if is_instance_valid(a._engine6):
 								check(a._engine6.statistics().legacy_ai_ticks==0 and a._engine6.bullet_count==0,"boss native army, one projectile owner")
 								print("ROUTE boss active=",a.field_boss.active," hp=",a.field_boss.hp," stats=",a._engine6.statistics())
+	finish_route_checks()
 	a.free()
 	print("ENGINE6_DEFAULT_ROUTE checks=",checks," failures=",failures)
 	quit(int(failures>0))
