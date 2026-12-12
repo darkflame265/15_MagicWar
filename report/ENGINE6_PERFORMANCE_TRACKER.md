@@ -311,3 +311,7 @@ See ENGINE6_PORTAL_ENTRY_PHASE.md. Actual Hall landings up to289.39px from selec
 
 ## Physical portal march / inline forest reuse
 ENGINE6_PORTAL_MARCH.md supersedes rejected exit FX. Hall 62 real units via6 lanes,11 waves, max initial40.79px vs289.39px,2.3833 game seconds,2816 move steps. Route103181/103181, mixed139/139, forest182/182. Inline forest point evaluations35->5, no new FPS. Other maps old safe placement; fallback if plan infeasible. Actual visuals and intentional Hall baseline migration pending; no live measurements or build while DBD active.
+
+
+## Immediate portal class AI candidate
+See ENGINE6_LIVE_PORTAL_RELEASE.md. User rejects precombat formation wait. Explicit native pending/one-time release source and script accepted-prefix scheduler implemented. Queue79/79, old DLL route96/96; new C++ not built/tested, default not changed. Hall opt-in only with capability. Blocked-mouth and early victory progress proof required before enable. DBD mode continues; no live FPS/build/export.

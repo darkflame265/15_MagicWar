@@ -103,6 +103,7 @@ class IndependentBattleHost : public godot::RefCounted {
  bool configured=false;
  // Presentation only: 0 hidden, 1 live, 2 falling, 3 grave, 4 rising.
  static int visual_phase(const IndependentBattle::Pose& u,float clock,bool campaign){
+  if(u.deployment_pending)return 0;
   if(u.hp>0&&u.active)return 1;
   if(!campaign)return 0;
   if(u.hp>0&&u.undead&&std::isfinite(u.rise_until))return 4;
@@ -137,6 +138,8 @@ protected:
   using namespace godot;
   ClassDB::bind_method(D_METHOD("setup","ids","positions","facings","meta","field","refill","threaded","director","campaign"),&IndependentBattleHost::setup,DEFVAL(false),DEFVAL(false));
   ClassDB::bind_method(D_METHOD("campaign_sync"),&IndependentBattleHost::campaign_sync);
+  ClassDB::bind_method(D_METHOD("campaign_portal_pending","id"),&IndependentBattleHost::campaign_portal_pending);
+  ClassDB::bind_method(D_METHOD("campaign_portal_release","id","point","facing"),&IndependentBattleHost::campaign_portal_release);
   ClassDB::bind_method(D_METHOD("set_body_attribute_reuse","enabled"),&IndependentBattleHost::set_body_attribute_reuse);
   ClassDB::bind_method(D_METHOD("campaign_events"),&IndependentBattleHost::campaign_events);
   ClassDB::bind_method(D_METHOD("campaign_ranged_state","id"),&IndependentBattleHost::campaign_ranged_state);
@@ -187,12 +190,12 @@ public:
  ~IndependentBattleHost(){shutdown();}
  bool setup(const godot::PackedInt64Array&ids,const godot::PackedVector2Array&positions,const godot::PackedVector2Array&facings,
   const godot::PackedFloat64Array&meta,godot::Rect2 field,bool refill,bool threaded,bool director,bool campaign_mode){
-  campaign=campaign_mode;const int stride=campaign?(meta.size()==ids.size()*17?17:meta.size()==ids.size()*15?15:meta.size()==ids.size()*13?13:10):7;
+  campaign=campaign_mode;const int stride=campaign?(meta.size()==ids.size()*18?18:meta.size()==ids.size()*17?17:meta.size()==ids.size()*15?15:meta.size()==ids.size()*13?13:10):7;
   const int n=ids.size();if(positions.size()!=n||facings.size()!=n||meta.size()!=n*stride)return false;
   std::vector<IndependentBattle::UnitInit> units;units.reserve(n);
   for(int i=0;i<n;++i){
    const double*a=meta.ptr()+i*stride;
-   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride>=13?int(a[10]):-1,stride>=13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{},stride>=15?int(a[13]):0,stride>=15?float(a[14]):1.f,stride==17?int(a[15]):-1,stride==17?float(a[16]):100.f});
+   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride>=13?int(a[10]):-1,stride>=13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{},stride>=15?int(a[13]):0,stride>=15?float(a[14]):1.f,stride>=17?int(a[15]):-1,stride>=17?float(a[16]):100.f,stride==18&&a[17]!=0});
   }
   commands.clear();displayed.reset();frames=draw_updates=transform_updates=events_drained=0;
   return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);
@@ -584,6 +587,14 @@ public:
   IndependentBattle::Command command{IndependentBattle::PlayerView,0,0,{}};
   command.view_min=pure(view.position);command.view_max=pure(view.get_end());commands.push_back(command);return true;
  }
+ bool campaign_portal_pending(int64_t id)const{
+  return campaign&&displayed&&id>0&&size_t(id)<=displayed->units.size()&&displayed->units[size_t(id-1)].id==id&&displayed->units[size_t(id-1)].deployment_pending;
+ }
+ bool campaign_portal_release(int64_t id,V point,V facing){
+  if(!campaign_portal_pending(id)||!point.is_finite()||!facing.is_finite()||facing.length_squared()<=0.f||commands.size()>=20000)return false;
+  for(const auto& c:commands)if(c.kind==IndependentBattle::PortalRelease&&c.id==id)return false;
+  commands.push_back({IndependentBattle::PortalRelease,id,0,pure(facing.normalized()),pure(point)});return true;
+ }
  bool campaign_external_pose(int64_t id,V point,V velocity,V facing){
   if(!campaign||id<=0||!point.is_finite()||!velocity.is_finite()||!facing.is_finite()||commands.size()>=20000)return false;
   IndependentBattle::Command c{IndependentBattle::ExternalPose,id,0,pure(facing.normalized()),pure(point)};c.view_min=pure(velocity);commands.push_back(c);return true;
@@ -680,7 +691,7 @@ public:
  }
  godot::PackedVector3Array campaign_occupants()const{
   godot::PackedVector3Array out;
-  if(campaign&&displayed)for(const auto& u:displayed->units)if(u.hp>0)out.append(godot::Vector3(u.position.x,u.position.y,u.radius));
+  if(campaign&&displayed)for(const auto& u:displayed->units)if(u.hp>0&&!u.deployment_pending)out.append(godot::Vector3(u.position.x,u.position.y,u.radius));
   return out;
  }
  bool campaign_landing_footprints(const godot::Array& polygons){

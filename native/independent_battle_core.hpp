@@ -35,13 +35,13 @@ struct Vec {
 };
 enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, RetiredSlot5=5, Skeleton=6, Giant=7, Traveler=8, BossProxy=9 };
 enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8, BeamSample=9, RelayLaunch=10, RelayArrival=11, RaiseComplete=12, LightningContact=13, LightningImpact=14, ShieldContact=15, RelayTrail=16, PlayerSupportContact=17, DuelBossHit=18, DuelShot=19, IronWill=20 };
-enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13, ArcaneBeamCast=14, ClearArcaneBeams=15, PlayerView=16, PlayerSupport=17, TroopSupport=18, ExternalPose=19, ExternalHit=20, DuelState=21, DuelEscape=22 };
-struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f; };
+enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13, ArcaneBeamCast=14, ClearArcaneBeams=15, PlayerView=16, PlayerSupport=17, TroopSupport=18, ExternalPose=19, ExternalHit=20, DuelState=21, DuelEscape=22, PortalRelease=23 };
+struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f;bool deployment_pending=false; };
 struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;bool guided=false;Vec view_min{},view_max{};int64_t cast_group=0;bool sigil=false;float relay_power=0;int64_t lock_id=-1;};
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};};
 struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{};bool sigil=false;float relay_power=0;int relay_source=-1;Vec relay_origin{}; };
 struct TroopSupportState {float shield=0,shield_until=0,power_until=0;};
-struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF,iron_until=-INF;bool iron_used=false;float rise_until=-INF;bool raise_reserved=false,healing_active=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false;};
+struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF,iron_until=-INF;bool iron_used=false;float rise_until=-INF;bool raise_reserved=false,healing_active=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false;bool deployment_pending=false;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 struct Snapshot {
@@ -60,14 +60,14 @@ struct Snapshot {
 };
 struct Store {
  std::vector<int64_t> id;std::vector<int> team,role,squad,formation,target,patient,rank;
- std::vector<uint8_t> undead,active,guarded;
+ std::vector<uint8_t> undead,active,guarded,deployment_pending;
  std::vector<Vec> position,previous,velocity,facing,home,goal,aim,hit_direction;
  std::vector<float> hp,max_hp,radius,attack_scale,attack_rate,swing,strike,ready,plan,fire,flash,heal,ward,ward_ready,rise,hit,stun;
  std::unordered_map<int64_t,int> index;
  size_t size()const{return id.size();}
  void add(const UnitInit&u){
   index[u.id]=int(size());id.push_back(u.id);team.push_back(u.team);role.push_back(u.role);squad.push_back(u.squad);formation.push_back(u.formation);rank.push_back(u.rank);target.push_back(-1);patient.push_back(-1);
-  undead.push_back(u.undead);active.push_back(u.initially_active&&(u.current_hp<0.f||u.current_hp>0.f));guarded.push_back(0);
+  undead.push_back(u.undead);deployment_pending.push_back(u.deployment_pending);active.push_back(!u.deployment_pending&&u.initially_active&&(u.current_hp<0.f||u.current_hp>0.f));guarded.push_back(0);
   position.push_back(u.position);previous.push_back(u.position);velocity.push_back({});facing.push_back(u.facing);home.push_back(u.position);goal.push_back(u.position);aim.push_back({});hit_direction.push_back({});
   hp.push_back(u.current_hp<0.f?u.hp:u.current_hp);max_hp.push_back(u.hp);radius.push_back(u.radius);attack_scale.push_back(u.attack_scale);attack_rate.push_back(u.attack_rate);
   swing.push_back(-INF);strike.push_back(-INF);ready.push_back(0);plan.push_back(float(size()%13)*.015f);fire.push_back(-INF);flash.push_back(-INF);heal.push_back(-INF);ward.push_back(-INF);ward_ready.push_back(0);rise.push_back(-INF);hit.push_back(-INF);stun.push_back(-INF);
@@ -281,7 +281,7 @@ class Core {
  Vec player_motion{};
  Vec player_view_min{},player_view_max{};bool player_view_valid=false;
  bool grave_valid(int i)const{
-  return i>=0&&size_t(i)<u.size()&&u.team[i]==0&&u.undead[i]&&u.hp[i]<=0&&std::isfinite(u.hit[i])&&clock>=u.hit[i]+.44f&&(player_raise_reserved.empty()||!player_raise_reserved[i]);
+  return i>=0&&size_t(i)<u.size()&&u.team[i]==0&&u.undead[i]&&!u.deployment_pending[i]&&u.hp[i]<=0&&std::isfinite(u.hit[i])&&clock>=u.hit[i]+.44f&&(player_raise_reserved.empty()||!player_raise_reserved[i]);
  }
  bool patient_valid(int i,int k)const{
   return k>=0&&k!=i&&u.team[k]==u.team[i]&&(u.undead[i]?grave_valid(k):alive(k)&&u.hp[k]<u.max_hp[k]);
@@ -394,6 +394,7 @@ class Core {
   if(centralized)orders[i]={};
  }
  void restore(int i,bool raised,int64_t source=0){
+  if(u.deployment_pending[i])return;
   u.hp[i]=u.max_hp[i];u.stun[i]=-INF;u.active[i]=!raised;u.rise[i]=raised?clock+.4f:-INF;reset_actions(i);
   if(campaign){arcane_slow_until[i]=-INF;u.hit[i]=-INF;troop_support[i]={};}
   if(campaign&&u.role[i]==Knight)knights[i]={};
@@ -497,7 +498,7 @@ class Core {
  int nearest(int i,bool allies,bool injured=false,bool dead=false){
   float best=INF;int chosen=-1;
   for(int j:teams[allies?u.team[i]:1-u.team[i]]){
-   if(j==i||(!dead&&!alive(j))||(dead&&u.hp[j]>0)||(injured&&u.hp[j]>=u.max_hp[j]))continue;
+   if(j==i||u.deployment_pending[j]||(!dead&&!alive(j))||(dead&&u.hp[j]>0)||(injured&&u.hp[j]>=u.max_hp[j]))continue;
    ++checks;
    float score=(u.position[j]-u.position[i]).length();
    if(!allies&&u.role[i]==Skeleton)score-=u.radius[j];
@@ -534,7 +535,7 @@ class Core {
    std::fill(crowd_shield_heads.begin(),crowd_shield_heads.end(),-1);
   }
   for(int i=0;i<int(u.size());++i){
-   if(!alive(i)&&!(campaign&&u.hp[i]>0&&u.rise[i]>clock))continue;
+   if(u.deployment_pending[i]||(!alive(i)&&!(campaign&&u.hp[i]>0&&u.rise[i]>clock)))continue;
    insert_crowd(i,u.position[i]);
   }
  }
@@ -1575,9 +1576,11 @@ public:
    if(v.id<=0||next.index.count(v.id)||v.team<0||v.team>1||!(v.role==0||v.role==1||v.role==2||v.role==3||v.role==6||(campaign&&(v.role==4||v.role==7||v.role==Traveler||v.role==BossProxy)))||!std::isfinite(v.hp)||v.hp<=0||!std::isfinite(v.radius)||v.radius<=0||!std::isfinite(v.position.x)||!std::isfinite(v.position.y))return false;
    if(!std::isfinite(v.current_hp)||v.current_hp>v.hp||!std::isfinite(v.attack_scale)||v.attack_scale<=0.f||v.rank<0||!std::isfinite(v.attack_rate)||v.attack_rate<=0.f)return false;
    projectile_margin=std::max(projectile_margin,v.radius+ProjectileContact::bullet_radius+4.f);
+   if(v.deployment_pending&&(!campaign||v.team!=0||!v.undead||v.current_hp<=0.f||v.initially_active||v.role==Traveler||v.role==BossProxy))return false;
    next.add(v);
   }
   u=std::move(next);external_duel=campaign&&std::any_of(u.role.begin(),u.role.end(),[](int role){return role==BossProxy;});
+  if(external_duel&&std::any_of(u.deployment_pending.begin(),u.deployment_pending.end(),[](uint8_t p){return p!=0;}))return false;
   duel_escape.assign(external_duel?u.size():0,{});duel_escaping.assign(external_duel?u.size():0,0);
   troop_support.assign(campaign?u.size():0,{});damage_batches.assign(campaign?u.size():0,{});damaged_units.clear();damaged_units.reserve(campaign?u.size():0);if(campaign)player_raise_reserved.assign(u.size(),0);arcane_ready.assign(u.size(),-INF);arcane_slow_until.assign(u.size(),-INF);low=lo;high=hi;replenish=refill;tick_=0;clock=0;checks=0;bullets.clear();events.clear();event_counts={};teams={};
   for(int i=0;i<int(u.size());++i)teams[u.team[i]].push_back(i);
@@ -1599,7 +1602,9 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
  void step(const std::vector<Command>&commands={}){
   ++tick_;clock=float(tick_)/60.f;events.clear();
   if(external_duel)std::fill(duel_escaping.begin(),duel_escaping.end(),0);player_previous=player_position;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};
+  bool has_portal_releases=false;
   for(const auto&c:commands){
+   if(c.kind==PortalRelease){has_portal_releases=true;continue;}
    if(c.kind==PlayerView&&campaign){player_view_min=c.view_min;player_view_max=c.view_max;player_view_valid=true;continue;}
    if(c.kind==PursuitEnabled&&campaign){pursuit_enabled=c.amount>0;pursuit_last_total=-1;continue;}
    if(c.kind==PlayerInit&&campaign){player_position=player_previous=c.origin;player_hp=c.amount;player_radius=c.direction.x;player_protected=c.direction.y>0;continue;}
@@ -1654,6 +1659,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
     continue;
    }
    auto it=u.index.find(c.id);if(it==u.index.end())continue;int i=it->second;
+   if(u.deployment_pending[i]&&c.kind!=TroopSupport)continue;
    // The duel has one projectile/contact owner (the existing boss-aware
    // BulletSimulation). Its resolved results enter the army AI before each
    // native step. This is an explicit bounded specialist boundary.
@@ -1692,8 +1698,37 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    else if(c.kind==Restore)heal(i,c.amount,0);
    else if(c.kind==Raise&&u.hp[i]<=0)restore(i,true);
   }
+  // Portal bodies are inserted before the ordinary role planner and damage
+  // pass. No second AI, marching target, or formation completion condition.
+  bool released_portal=false;
+  if(has_portal_releases&&campaign&&!external_duel)for(const auto& c:commands)if(c.kind==PortalRelease){
+   const auto found=u.index.find(c.id);
+   if(found==u.index.end())break;
+   const int i=found->second;
+   if(!u.deployment_pending[i]||u.hp[i]<=0)break;
+   const Vec p=c.origin;
+   const float r=std::max(18.f,u.radius[i]);
+   if(!std::isfinite(p.x)||!std::isfinite(p.y)||p.x<low.x+r+3||p.y<low.y+r+3||p.x>=high.x-r-3||p.y>=high.y-r-3)break;
+   if(player_hp>0&&(p-player_position).length_squared()<std::pow(r+player_radius,2))break;
+   bool blocked=inside_landing_footprint(p);
+   for(int j=0;!blocked&&j<int(u.size());++j)
+    if(j!=i&&!u.deployment_pending[j]&&u.hp[j]>0&&(p-u.position[j]).length_squared()<std::pow(r+u.radius[j],2))blocked=true;
+   if(!blocked)visit_terrain(p,Vec{},r,[&](const TerrainEdge& edge){
+    const Vec near=edge.a+edge.axis*std::clamp((p-edge.a).dot(edge.axis),0.f,edge.length);
+    blocked=(p-near).length_squared()<r*r;return blocked;
+   });
+   // Reject the suffix, preserving the GDScript class queue. Retry next tick.
+   if(blocked)break;
+   u.deployment_pending[i]=0;u.active[i]=1;
+   u.position[i]=u.previous[i]=u.home[i]=u.goal[i]=p;
+   u.facing[i]=c.direction.normalized();
+   u.rise[i]=-INF;
+   reset_actions(i);
+   released_portal=true;
+  }
   int activated=0;
   for(int i=0;i<int(u.size());++i){
+   if(u.deployment_pending[i])continue;
    if(u.hp[i]<=0&&replenish)restore(i,false);
    if(u.role[i]!=BossProxy&&u.hp[i]>0&&!u.active[i]&&clock>=u.rise[i]&&(!campaign||activated<20)){u.active[i]=1;++activated;}
   }
@@ -1749,7 +1784,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    if((tick_-1)%6==0)sync_pursuit();
   }
   if(centralized){
-   if(tick_==1||(tick_-1)%6==0){plan_director();if(campaign){plan_guards();}}
+   if(released_portal||tick_==1||(tick_-1)%6==0){plan_director();if(campaign){plan_guards();}}
    for(int i=0;i<int(u.size());++i)execute_order(i);
   }else for(int i=0;i<int(u.size());++i)step_unit(i);
   if(campaign)rebuild_crowd();
@@ -1782,7 +1817,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    if(tactical_motion){mv(firing_posts[i].point);mf(firing_posts[i].retry_at);mix(firing_posts[i].valid);}
    s.units.push_back({u.id[i],u.team[i],u.role[i],u.squad[i],u.formation[i],bool(u.undead[i]),bool(u.active[i]),u.previous[i],u.position[i],u.velocity[i],u.facing[i],u.aim[i],u.hit_direction[i],u.hp[i],u.max_hp[i],u.swing[i],u.strike[i],u.fire[i],u.ready[i],u.flash[i],u.heal[i],u.ward[i],u.hit[i],bool(u.guarded[i]),u.radius[i]});
    if(campaign){
-    s.units.back().rise_until=u.rise[i];s.units.back().raise_reserved=!player_raise_reserved.empty()&&player_raise_reserved[i];
+    s.units.back().deployment_pending=bool(u.deployment_pending[i]);s.units.back().rise_until=u.rise[i];s.units.back().raise_reserved=!player_raise_reserved.empty()&&player_raise_reserved[i];
      if(u.role[i]==Cleric&&!u.undead[i]&&std::isfinite(u.heal[i])&&clock>=u.heal[i])
       s.units.back().healing_active=support_actions[i].treated&&support_actions[i].reconnect==-INF;
      s.units.back().support=troop_support[i];s.units.back().stun_until=u.stun[i];s.units.back().slow_until=arcane_slow_until[i];
@@ -1833,6 +1868,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
     mix(a.target);mv(a.goal);mv(a.planned);mf(a.review);mf(a.lease);mix(a.key);mix(a.reserved);mix(a.lunging);mix(a.cutoff);
    }
    if(u.hp[i]>0&&u.role[i]!=BossProxy)(u.team[i]==0?s.allies:s.enemies)++;
+   if(u.deployment_pending[i])mix(0x504f5254414cULL);
    mix(u.id[i]);mix(u.team[i]);mix(u.role[i]);mix(u.squad[i]);mix(u.formation[i]);mix(u.undead[i]);mix(u.active[i]);mix(u.guarded[i]);mix(u.target[i]);mix(u.patient[i]);
    mv(u.position[i]);mv(u.previous[i]);mv(u.velocity[i]);mv(u.facing[i]);mv(u.home[i]);mv(u.goal[i]);mv(u.aim[i]);mv(u.hit_direction[i]);
    mf(u.hp[i]);mf(u.max_hp[i]);mf(u.radius[i]);mf(u.swing[i]);mf(u.strike[i]);mf(u.ready[i]);mf(u.plan[i]);mf(u.fire[i]);mf(u.flash[i]);mf(u.heal[i]);mf(u.ward[i]);mf(u.ward_ready[i]);mf(u.rise[i]);mf(u.hit[i]);if(campaign){mf(u.stun[i]);mix(u.rank[i]);mf(u.attack_rate[i]);mf(u.attack_scale[i]);}

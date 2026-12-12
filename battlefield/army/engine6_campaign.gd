@@ -32,10 +32,14 @@ var duel_shots:=0
 var duel_melee_hits:=0
 var duel_escape_intents:=0
 var duel_finalized:=false
+var live_portal_release:=false
+var _portal_wave: Array=[]
 
-func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: FieldBoss=null,ring_assets: Array[RID]=[]) -> bool:
+func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: FieldBoss=null,ring_assets: Array[RID]=[],allow_pending:=false) -> bool:
 	if not host.has_method("campaign_sync") or battle.cover==null or hp<=0.0:
 		return false
+	live_portal_release=allow_pending and boss==null and host.has_method("campaign_portal_release") and host.has_method("campaign_portal_pending")
+	if allow_pending and not live_portal_release:return false
 	var ids:=PackedInt64Array()
 	var points:=PackedVector2Array()
 	var facings:=PackedVector2Array()
@@ -43,7 +47,7 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 	var ring_caps:=Vector2i.ZERO
 	for squad in battle.squads:
 		for unit in squad.soldiers:
-			if unit.deployment_pending or unit.resurrection_pending or unit.max_hp<=0.0:
+			if (unit.deployment_pending and not live_portal_release) or unit.resurrection_pending or unit.max_hp<=0.0:
 				return false
 			var id:=records.size()+1
 			records.append(unit)
@@ -56,6 +60,7 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 			points.append(unit.position)
 			facings.append(unit.attack_direction if unit.field_role==BattalionBattle.Role.TRAVELER else (unit.skeleton.facing if unit.skeleton!=null else squad.facing))
 			meta.append_array(PackedFloat64Array([unit.team,unit.field_role,unit.squad_index,unit.formation_index,int(unit.undead),unit.max_hp,unit.hit_radius,unit.hp,int(unit.active),1.0,-1,0,0,unit.army_rank,1.0,squad.escort,squad.rear_depth]))
+			if live_portal_release:meta.append(float(unit.deployment_pending))
 	if boss!=null:
 		duel_boss_id=records.size()+1
 		ids.append(duel_boss_id)
@@ -286,7 +291,7 @@ func present(fraction: float, view: Rect2=Rect2(),batch:=false) -> void:
 		host.present(fraction,true,view,batch)
 
 func handoff(battle: BattalionBattle) -> bool:
-	if not valid:
+	if not valid or not _portal_wave.is_empty():
 		return false
 	host.campaign_sync()
 	var roster: Array=host.campaign_roster()
@@ -295,7 +300,7 @@ func handoff(battle: BattalionBattle) -> bool:
 	# Export at the stage boundary ONLY. Native owns all HP/poses until here.
 	for row: Array in roster:
 		var unit:=record_for(row[0])
-		if unit==null:
+		if unit==null or unit.deployment_pending:
 			return false
 		unit.position=row[1]
 		unit.previous=unit.position
@@ -357,3 +362,26 @@ func shutdown() -> void:
 
 func _exit_tree() -> void:
 	host.shutdown()
+
+func propose_portal_release(deployment,battle: BattalionBattle,point: Vector2,clock: float) -> bool:
+	if not live_portal_release:return true
+	if not _portal_wave.is_empty():return false
+	_portal_wave=deployment.propose_live_wave(battle,point,clock,host.campaign_occupants())
+	for row in _portal_wave:
+		var id: int=ids_by_unit.get(row[0],0)
+		if id==0 or not host.call("campaign_portal_release",id,row[2],deployment.forward):return false
+	return true
+
+func confirm_portal_release(deployment) -> bool:
+	if not live_portal_release or _portal_wave.is_empty():return true
+	var accepted:=0
+	var rejected:=false
+	for row in _portal_wave:
+		if host.call("campaign_portal_pending",ids_by_unit[row[0]]):
+			rejected=true
+		else:
+			if rejected:return false
+			accepted+=1
+	var ok: bool=deployment.commit_live_wave(_portal_wave,accepted,current_clock)
+	_portal_wave.clear()
+	return ok

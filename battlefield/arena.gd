@@ -1902,7 +1902,10 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 	var gate := destination as LordGate
 	if gate != null:
 		gate.stage_legion()
-		gate.area.deployment.use_portal_march=gate.hall and _engine6_selected
+		# New native ABI is deliberately opt-in until compiled regression checks.
+		var live_portals:=gate.hall and _engine6_selected and "--live-portal-release" in OS.get_cmdline_user_args() and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_release") and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_pending")
+		gate.area.deployment.use_live_portal_release=live_portals
+		gate.area.deployment.use_portal_march=gate.hall and _engine6_selected and not live_portals
 	var previous := village
 	village = destination
 	forest_start = false
@@ -3017,7 +3020,7 @@ func _start_engine6() -> bool:
 	_engine6.name="Engine6Campaign"
 	_engine6.z_index=1
 	add_child(_engine6)
-	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius(),field_boss if _engine6_duel_map() else null,_troop_rings.native_assets()):
+	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius(),field_boss if _engine6_duel_map() else null,_troop_rings.native_assets(),_entry_map().deployment.use_live_portal_release):
 		_stop_engine6()
 		_engine6_failed=true
 		push_warning("Engine 6 roster rejected; previous campaign remains available.")
@@ -3146,7 +3149,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 	if not is_instance_valid(_engine6):
 		# Preserve the normal staged entry/deployment positions, but do not
 		# execute the old battle loop during this pre-native combat phase.
-		if map.deployment.pending()>0:
+		if map.deployment.pending()>0 and not map.deployment.use_live_portal_release:
 			_advance_native_entry_deployment(map,delta)
 			dash.finish_tick()
 			_combat_profile.record("physics_total",started)
@@ -3155,6 +3158,10 @@ func _advance_engine6_campaign(delta: float) -> void:
 			if _campaign_profile:
 				get_tree().quit(3)
 			return
+	if _engine6.live_portal_release and not _engine6.propose_portal_release(map.deployment,battle,bodies[0],battle.clock+delta):
+		push_error("Engine 6 portal release proposal rejected")
+		set_physics_process(false)
+		return
 	if _engine6_pending_q.is_finite():
 		var target := _engine6_pending_q
 		_engine6_pending_q=Vector2.INF
@@ -3215,6 +3222,10 @@ func _advance_engine6_campaign(delta: float) -> void:
 			get_tree().quit(3)
 		return
 	_combat_profile.record("engine6_native_step",native_started)
+	if _engine6.live_portal_release and not _engine6.confirm_portal_release(map.deployment):
+		push_error("Engine 6 portal release acknowledgement rejected")
+		set_physics_process(false)
+		return
 	battle.clock=_engine6.current_clock
 	battle.counts=_engine6.counts
 	player_hp=_engine6.player_hp
@@ -3355,7 +3366,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		_finish_live_profile("defeat")
 		_reward_battle()
 		return
-	if battle.counts.y==0 and not _campaign_profile and not _engine6.raising:
+	if battle.counts.y==0 and map.deployment.pending()==0 and not _campaign_profile and not _engine6.raising:
 		if not _engine6.handoff(battle):
 			push_error("Engine 6 roster handoff failed")
 			set_physics_process(false)

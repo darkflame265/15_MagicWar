@@ -1,0 +1,22 @@
+{
+  "base": "26a749c",
+  "mode": "concurrent_gameplay_headless_functional_only",
+  "scheduler_checks": 79,
+  "scheduler_failures": 0,
+  "default_route_checks": 96,
+  "default_route_failures": 0,
+  "native_candidate_compiled": false,
+  "native_candidate_tested": false,
+  "default_enabled": false,
+  "opt_in": "--live-portal-release",
+  "scope": "hall only with native capability",
+  "old_dll_unchanged": true,
+  "native_test_flag": "--require-native",
+  "new_fps_measured": false,
+  "rendered_validation": false,
+  "blockers": [
+    "Native rebuild deferred while DBD active.",
+    "Permanent mouth obstruction/early victory may stall candidate; resolve and test before enabling.",
+    "Actual Hall class AI/visual and scoped regression baseline migration pending."
+  ]
+}

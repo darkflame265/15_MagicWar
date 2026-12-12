@@ -22,6 +22,9 @@ var _alternate_center_index:=-1
 # Ordinary pre-import battles can opt into a collision-safe straight-lane
 # muster. Never run alongside the legacy/boss combat loop.
 var use_portal_march:=false
+# Diagnostic until the new native ABI is built and verified.
+var use_live_portal_release:=false
+var live_next_release:=INF
 var march_enabled:=false
 const MARCH_SPEED:=300.0
 const MARCH_DEPTH:=660.0
@@ -390,3 +393,63 @@ func _advance_march(battle: BattalionBattle,player: Vector2,clock: float) -> voi
 		queue.clear()
 		index=0
 		finished=clock
+
+# Proposal-only: retain the original rank/squad/formation queue. No marching
+# target or position reservation beyond this single wave.
+func propose_live_wave(battle: BattalionBattle,player: Vector2,clock: float,occupied: PackedVector3Array) -> Array:
+	var wave: Array=[]
+	if not use_live_portal_release or started==INF or pending()==0 or portals.is_empty():return wave
+	if live_next_release==INF:live_next_release=started+FIRST_WAVE_DELAY
+	if clock<live_next_release:return wave
+	occupied=occupied.duplicate()
+	occupied.append(Vector3(player.x,player.y,CombatTarget.DEFAULT_HIT_RADIUS))
+	var grid:=BattleSpells.LandingGrid.new(occupied)
+	var max_units:=mini(queue.size(),index+portals.size()*LANES)
+	for i in range(index,max_units):
+		var unit:=queue[i]
+		var r:=maxf(unit.hit_radius,unit.movement_clearance)
+		var playable:=battle.field.grow(-(r+3.0))
+		var offsets: Array[float]=[0.0]
+		var spacing:=2.0*r+4.0
+		for k in range(1,1+floori(MARCH_MOUTH_HALF/spacing)):
+			offsets.append(-k*spacing)
+			offsets.append(k*spacing)
+		var landing:=Vector2.INF
+		var source:=Vector2.INF
+		for attempt in portals.size():
+			var portal:=portals[(i+attempt)%portals.size()]
+			for offset in offsets:
+				var point:=portal+forward*8.0+forward.orthogonal()*offset
+				if BattleSpells._grid_landing_free(point,grid,playable,battle.cover,r):
+					landing=point
+					source=portal
+					break
+			if landing.is_finite():break
+		if not landing.is_finite():break
+		grid.add(landing,unit.hit_radius)
+		wave.append([unit,source,landing])
+	return wave
+
+# Accepted prefix only: native authority may reject a wave suffix. Do not
+# remove it from the queue or retry a unit whose release was acknowledged.
+func commit_live_wave(wave: Array,accepted: int,clock: float) -> bool:
+	if accepted<0 or accepted>wave.size() or index+accepted>queue.size():return false
+	for j in accepted:
+		if wave[j][0]!=queue[index+j]:return false
+	while not arrivals.is_empty() and clock-arrivals[0].clock>=ARRIVAL_LIFE:arrivals.pop_front()
+	for j in accepted:
+		var row: Array=wave[j]
+		var unit: BattalionBattle.Soldier=row[0]
+		unit.deployment_pending=false
+		unit.position=row[2]
+		unit.previous=row[2]
+		unit.active=true
+		arrivals.append(Arrival.new(row[1],row[2],clock,unit.hit_radius))
+		arrival_count+=1
+		index+=1
+	if accepted>0:live_next_release=clock+WAVE_INTERVAL
+	if index==queue.size():
+		queue.clear()
+		index=0
+		finished=clock
+	return true
