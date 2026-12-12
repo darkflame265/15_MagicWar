@@ -25,6 +25,17 @@ var use_portal_march:=false
 # Diagnostic until the new native ABI is built and verified.
 var use_live_portal_release:=false
 var live_next_release:=INF
+const LIVE_RETRY_INTERVAL:=0.08
+const LIVE_YIELD_DELAY:=0.45
+const LIVE_CLEARANCE_LIMIT:=32
+var live_blocked_since:=INF
+var live_clearance_points:=PackedVector2Array()
+var live_probes:=0
+var live_blocked_probes:=0
+var live_yield_requests:=0
+const LIVE_POST_CLEAR_GRACE:=3.0
+var live_post_clear_since:=INF
+var live_carried_reserve:=0
 var march_enabled:=false
 const MARCH_SPEED:=300.0
 const MARCH_DEPTH:=660.0
@@ -394,13 +405,53 @@ func _advance_march(battle: BattalionBattle,player: Vector2,clock: float) -> voi
 		index=0
 		finished=clock
 
-# Proposal-only: retain the original rank/squad/formation queue. No marching
-# target or position reservation beyond this single wave.
+# Only query a native occupant snapshot when a release attempt is due.
+func live_wave_due(clock: float) -> bool:
+	if not use_live_portal_release or started==INF or index>=queue.size() or portals.is_empty():return false
+	if live_next_release==INF:live_next_release=started+FIRST_WAVE_DELAY
+	return clock+0.000001>=live_next_release
+
+func _live_mouth_points(unit: BattalionBattle.Soldier, dense: bool=false,queue_index: int=-1) -> Array:
+	var result: Array=[]
+	var r:=maxf(unit.hit_radius,unit.movement_clearance)
+	var spacing:=12.0 if dense else 2.0*r+4.0
+	var offsets: Array[float]=[0.0]
+	for k in range(1,1+floori(MARCH_MOUTH_HALF/spacing)):
+		offsets.append(-k*spacing)
+		offsets.append(k*spacing)
+	for attempt in portals.size():
+		var portal:=portals[((index if queue_index<0 else queue_index)+attempt)%portals.size()]
+		for offset in offsets:
+			result.append([portal,portal+forward*8.0+forward.orthogonal()*offset])
+	return result
+
+func _record_live_block(battle: BattalionBattle,clock: float) -> void:
+	if live_blocked_since==INF:live_blocked_since=clock
+	live_next_release=clock+LIVE_RETRY_INTERVAL
+	live_blocked_probes+=1
+	live_clearance_points.clear()
+	if index>=queue.size():return
+	# The native side revalidates dynamic blockers, so these points contain
+	# only terrain-valid candidates, never a distant landing fallback.
+	var unit:=queue[index]
+	var r:=maxf(unit.hit_radius,unit.movement_clearance)
+	var playable:=battle.field.grow(-(r+3.0))
+	var empty:=BattleSpells.LandingGrid.new(PackedVector3Array())
+	for row in _live_mouth_points(unit,true):
+		var point: Vector2=row[1]
+		if BattleSpells._grid_landing_free(point,empty,playable,battle.cover,r):
+			live_clearance_points.append(point)
+			if live_clearance_points.size()>=LIVE_CLEARANCE_LIMIT:break
+
+func live_clearance_due(clock: float) -> bool:
+	return use_live_portal_release and index<queue.size() and live_blocked_since!=INF and clock-live_blocked_since>=LIVE_YIELD_DELAY and not live_clearance_points.is_empty()
+
+# Proposal only: preserve class order and original mouths. On congestion
+# also sample lateral offsets between the ordinary lanes, within the rift.
 func propose_live_wave(battle: BattalionBattle,player: Vector2,clock: float,occupied: PackedVector3Array) -> Array:
 	var wave: Array=[]
-	if not use_live_portal_release or started==INF or pending()==0 or portals.is_empty():return wave
-	if live_next_release==INF:live_next_release=started+FIRST_WAVE_DELAY
-	if clock<live_next_release:return wave
+	if not live_wave_due(clock):return wave
+	live_probes+=1
 	occupied=occupied.duplicate()
 	occupied.append(Vector3(player.x,player.y,CombatTarget.DEFAULT_HIT_RADIUS))
 	var grid:=BattleSpells.LandingGrid.new(occupied)
@@ -409,25 +460,23 @@ func propose_live_wave(battle: BattalionBattle,player: Vector2,clock: float,occu
 		var unit:=queue[i]
 		var r:=maxf(unit.hit_radius,unit.movement_clearance)
 		var playable:=battle.field.grow(-(r+3.0))
-		var offsets: Array[float]=[0.0]
-		var spacing:=2.0*r+4.0
-		for k in range(1,1+floori(MARCH_MOUTH_HALF/spacing)):
-			offsets.append(-k*spacing)
-			offsets.append(k*spacing)
 		var landing:=Vector2.INF
 		var source:=Vector2.INF
-		for attempt in portals.size():
-			var portal:=portals[(i+attempt)%portals.size()]
-			for offset in offsets:
-				var point:=portal+forward*8.0+forward.orthogonal()*offset
+		# Prefer original center/spacing; alternate dense mouth points only
+		# if there is no ordinary placement. Never change the queue order.
+		for dense in [false,true]:
+			var rows:=_live_mouth_points(unit,dense,i)
+			for row in rows:
+				var point: Vector2=row[1]
 				if BattleSpells._grid_landing_free(point,grid,playable,battle.cover,r):
 					landing=point
-					source=portal
+					source=row[0]
 					break
 			if landing.is_finite():break
 		if not landing.is_finite():break
 		grid.add(landing,unit.hit_radius)
 		wave.append([unit,source,landing])
+	if wave.is_empty():_record_live_block(battle,clock)
 	return wave
 
 # Accepted prefix only: native authority may reject a wave suffix. Do not
@@ -447,9 +496,36 @@ func commit_live_wave(wave: Array,accepted: int,clock: float) -> bool:
 		arrivals.append(Arrival.new(row[1],row[2],clock,unit.hit_radius))
 		arrival_count+=1
 		index+=1
-	if accepted>0:live_next_release=clock+WAVE_INTERVAL
+	if accepted>0:
+		live_next_release=clock+WAVE_INTERVAL
+		live_blocked_since=INF
+		live_clearance_points.clear()
+	else:
+		live_next_release=clock+LIVE_RETRY_INTERVAL
+		if live_blocked_since==INF:live_blocked_since=clock
 	if index==queue.size():
 		queue.clear()
 		index=0
 		finished=clock
+	return true
+
+# Only an already-won encounter can carry an unreleased reserve onward.
+# Successful waves reset the blocked timer, so normal completion wins.
+func should_carry_live_reserve(clock: float,enemies: int) -> bool:
+	if not use_live_portal_release or pending()==0 or enemies!=0:
+		live_post_clear_since=INF
+		return false
+	if live_post_clear_since==INF:live_post_clear_since=clock
+	return live_blocked_since!=INF and clock-maxf(live_post_clear_since,live_blocked_since)>=LIVE_POST_CLEAR_GRACE
+
+func carry_live_reserve(clock: float) -> bool:
+	if not use_live_portal_release or not march_moving.is_empty():return false
+	for i in range(index,queue.size()):
+		if not queue[i].deployment_pending or queue[i].active or queue[i].hp<=0.0:return false
+	live_carried_reserve=queue.size()-index
+	queue.clear()
+	index=0
+	finished=clock
+	live_clearance_points.clear()
+	live_blocked_since=INF
 	return true

@@ -38,7 +38,7 @@ var _portal_wave: Array=[]
 func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: FieldBoss=null,ring_assets: Array[RID]=[],allow_pending:=false) -> bool:
 	if not host.has_method("campaign_sync") or battle.cover==null or hp<=0.0:
 		return false
-	live_portal_release=allow_pending and boss==null and host.has_method("campaign_portal_release") and host.has_method("campaign_portal_pending")
+	live_portal_release=allow_pending and boss==null and host.has_method("campaign_portal_release") and host.has_method("campaign_portal_pending") and host.has_method("campaign_portal_clearance")
 	if allow_pending and not live_portal_release:return false
 	var ids:=PackedInt64Array()
 	var points:=PackedVector2Array()
@@ -290,18 +290,23 @@ func present(fraction: float, view: Rect2=Rect2(),batch:=false) -> void:
 	if valid:
 		host.present(fraction,true,view,batch)
 
-func handoff(battle: BattalionBattle) -> bool:
-	if not valid or not _portal_wave.is_empty():
+func handoff(battle: BattalionBattle,allow_portal_reserve:=false) -> bool:
+	if not valid or not _portal_wave.is_empty() or (allow_portal_reserve and not live_portal_release):
 		return false
 	host.campaign_sync()
 	var roster: Array=host.campaign_roster()
 	if roster.size()!=records.size():
 		return false
+	# Preflight the whole roster before modifying the dormant records.
+	# The explicit post-clear reserve exception is never an active body.
+	for row: Array in roster:
+		var unit:=record_for(row[0])
+		if unit==null:return false
+		if live_portal_release and bool(host.call("campaign_portal_pending",row[0]))!=unit.deployment_pending:return false
+		if unit.deployment_pending and (not allow_portal_reserve or row[5] or row[4]<=0.0):return false
 	# Export at the stage boundary ONLY. Native owns all HP/poses until here.
 	for row: Array in roster:
 		var unit:=record_for(row[0])
-		if unit==null or unit.deployment_pending:
-			return false
 		unit.position=row[1]
 		unit.previous=unit.position
 		unit.velocity=row[2]
@@ -312,7 +317,7 @@ func handoff(battle: BattalionBattle) -> bool:
 		# Fallen undead remain deployed graves. Living units still rising
 		# must finish their original timer in the legacy victory phase.
 		unit.active=bool(row[5]) or (unit.hp<=0.0 and unit.team==0 and unit.undead and is_finite(unit.last_damage_at))
-		if unit.hp>0.0 and not unit.active and not battle._rising.has(unit):
+		if unit.hp>0.0 and not unit.active and not unit.deployment_pending and not battle._rising.has(unit):
 			battle._rising.append(unit)
 		if unit.skeleton!=null:
 			unit.skeleton.facing=row[3]
@@ -366,7 +371,12 @@ func _exit_tree() -> void:
 func propose_portal_release(deployment,battle: BattalionBattle,point: Vector2,clock: float) -> bool:
 	if not live_portal_release:return true
 	if not _portal_wave.is_empty():return false
-	_portal_wave=deployment.propose_live_wave(battle,point,clock,host.campaign_occupants())
+	if deployment.live_wave_due(clock):
+		_portal_wave=deployment.propose_live_wave(battle,point,clock,host.campaign_occupants())
+	if _portal_wave.is_empty() and deployment.live_clearance_due(clock):
+		var id: int=ids_by_unit.get(deployment.queue[deployment.index],0)
+		if id==0 or not host.call("campaign_portal_clearance",id,deployment.live_clearance_points,deployment.forward):return false
+		deployment.live_yield_requests+=1
 	for row in _portal_wave:
 		var id: int=ids_by_unit.get(row[0],0)
 		if id==0 or not host.call("campaign_portal_release",id,row[2],deployment.forward):return false

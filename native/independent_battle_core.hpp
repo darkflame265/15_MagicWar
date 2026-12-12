@@ -35,7 +35,7 @@ struct Vec {
 };
 enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, RetiredSlot5=5, Skeleton=6, Giant=7, Traveler=8, BossProxy=9 };
 enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8, BeamSample=9, RelayLaunch=10, RelayArrival=11, RaiseComplete=12, LightningContact=13, LightningImpact=14, ShieldContact=15, RelayTrail=16, PlayerSupportContact=17, DuelBossHit=18, DuelShot=19, IronWill=20 };
-enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13, ArcaneBeamCast=14, ClearArcaneBeams=15, PlayerView=16, PlayerSupport=17, TroopSupport=18, ExternalPose=19, ExternalHit=20, DuelState=21, DuelEscape=22, PortalRelease=23 };
+enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13, ArcaneBeamCast=14, ClearArcaneBeams=15, PlayerView=16, PlayerSupport=17, TroopSupport=18, ExternalPose=19, ExternalHit=20, DuelState=21, DuelEscape=22, PortalRelease=23, PortalClearance=24 };
 struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f;bool deployment_pending=false; };
 struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;bool guided=false;Vec view_min{},view_max{};int64_t cast_group=0;bool sigil=false;float relay_power=0;int64_t lock_id=-1;};
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};};
@@ -627,6 +627,88 @@ class Core {
    }
   }
   Vec normal=(clamped-p).normalized();u.velocity[i]=u.velocity[i]-normal*std::min(0.f,u.velocity[i].dot(normal));u.position[i]=clamped;
+ }
+ // Local portal right-of-way, not a marching/formation target. Existing
+ // role decisions have already run. Only a stationary, uncommitted ally
+ // that actually blocks the next mouth can take one collision-safe step.
+ bool portal_idle(int i)const{
+  return alive(i)&&u.team[i]==0&&u.role[i]!=Traveler&&clock>=u.stun[i]&&clock>=u.flash[i]&&
+   (u.position[i]-u.previous[i]).length_squared()<=.000001f&&
+   u.swing[i]==-INF&&clock>=u.strike[i]&&u.fire[i]==-INF&&u.heal[i]==-INF&&u.ward[i]==-INF&&
+   (u.role[i]!=Knight||knights[i].mode==0)&&
+   (u.role[i]!=Cleric||!support_actions[i].treated)&&
+   ((u.role[i]!=Archer&&u.role[i]!=Mage)||!ranged_actions[i].escaping);
+ }
+ bool portal_clear_step(int i,Vec mouth,Vec forward){
+  const Vec start=u.position[i];
+  Vec away=(start-mouth).normalized();
+  if(away.length_squared()==0.f)away=forward;
+  if(away.length_squared()==0.f)return false;
+  const float radius=std::max(18.f,u.radius[i]);
+  const float speed=u.role[i]==Giant?132.f:145.f;
+  constexpr float angles[]={0.f,.785398163f,-.785398163f,1.570796327f,-1.570796327f};
+  for(float angle:angles){
+   const Vec axis=away*std::cos(angle)+away.orthogonal()*std::sin(angle);
+   const Vec travel=axis*(speed*DT*(clock<arcane_slow_until[i]?.85f:1.f));
+   const Vec end=start+travel;
+   if(end.x<low.x+std::max(24.f,radius+3.f)||end.y<low.y+std::max(24.f,radius+3.f)||
+      end.x>=high.x-std::max(24.f,radius+3.f)||end.y>=high.y-std::max(24.f,radius+3.f))continue;
+   if((end-mouth).length_squared()<=(start-mouth).length_squared()+.001f||
+      inside_landing_footprint(end)||terrain_contact(start,travel,radius)<=1.f)continue;
+   auto obstructed=[&](Vec other,float other_radius){
+    const Vec rel=start-other;
+    const float sum=radius+other_radius;
+    // Existing soft-crowd overlaps can separate, never deepen.
+    if(rel.length_squared()<sum*sum)
+     return rel.dot(travel)<0.f||(end-other).length_squared()<=rel.length_squared();
+    const float t=std::clamp(-rel.dot(travel)/travel.length_squared(),0.f,1.f);
+    return (rel+travel*t).length_squared()<sum*sum;
+   };
+   if(player_hp>0&&obstructed(player_position,player_radius))continue;
+   bool blocked=false;
+   for(int j=0;j<int(u.size());++j)
+    if(j!=i&&!u.deployment_pending[j]&&u.hp[j]>0&&obstructed(u.position[j],u.radius[j])){blocked=true;break;}
+   if(blocked)continue;
+   u.position[i]=end;u.velocity[i]=travel/DT;
+   return true;
+  }
+  return false;
+ }
+ void yield_portal_mouths(const std::vector<Command>& requests){
+  // Choose a deterministic minimum-blocker mouth. Player, enemy, rising
+  // or committed blockers are never moved. One allied sidestep per tick;
+  // if a mouth cannot be cleared safely try the next candidate.
+  struct Candidate{Vec point,forward;std::vector<int> blockers;};
+  std::vector<Candidate> candidates;
+  int head=-1;
+  for(const auto& c:requests){
+   const auto it=u.index.find(c.id);
+   if(it==u.index.end()||!u.deployment_pending[it->second])continue;
+   if(head<0)head=it->second;
+   if(head!=it->second)continue;
+   const float r=std::max(18.f,u.radius[head]);
+   const Vec p=c.origin;
+   if(p.x<low.x+r+3||p.y<low.y+r+3||p.x>=high.x-r-3||p.y>=high.y-r-3||inside_landing_footprint(p)||
+      terrain_contact(p,Vec{},r,nullptr,false)<=1.f)continue;
+   if(player_hp>0&&(p-player_position).length_squared()<std::pow(r+player_radius,2))continue;
+   Candidate candidate{p,c.direction,{}};
+   bool blocked=false;
+   for(int i=0;i<int(u.size());++i){
+    if(u.deployment_pending[i]||u.hp[i]<=0||(u.position[i]-p).length_squared()>=std::pow(r+u.radius[i],2))continue;
+    if(!portal_idle(i)){blocked=true;break;}
+    candidate.blockers.push_back(i);
+   }
+   if(blocked)continue;
+   if(candidate.blockers.empty())return; // already free: next wave will use it
+   candidates.push_back(std::move(candidate));
+  }
+  std::stable_sort(candidates.begin(),candidates.end(),[](const Candidate& a,const Candidate& b){return a.blockers.size()<b.blockers.size();});
+  for(const auto& candidate:candidates){
+   // Bounded to one blocker trial per mouth per tick. Rotate the trial
+   // within a crowded mouth so one trapped ally cannot starve the rest.
+   const int i=candidate.blockers[size_t(tick_-1)%candidate.blockers.size()];
+   if(portal_clear_step(i,candidate.point,candidate.forward))return;
+  }
  }
  bool line_blocked(Vec from,Vec to,float radius)const{
   if(!terrain_combat)return false;
@@ -1603,8 +1685,10 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
   ++tick_;clock=float(tick_)/60.f;events.clear();
   if(external_duel)std::fill(duel_escaping.begin(),duel_escaping.end(),0);player_previous=player_position;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};
   bool has_portal_releases=false;
+  std::vector<Command> portal_clearance;
   for(const auto&c:commands){
    if(c.kind==PortalRelease){has_portal_releases=true;continue;}
+   if(c.kind==PortalClearance){if(campaign&&!external_duel&&portal_clearance.size()<32)portal_clearance.push_back(c);continue;}
    if(c.kind==PlayerView&&campaign){player_view_min=c.view_min;player_view_max=c.view_max;player_view_valid=true;continue;}
    if(c.kind==PursuitEnabled&&campaign){pursuit_enabled=c.amount>0;pursuit_last_total=-1;continue;}
    if(c.kind==PlayerInit&&campaign){player_position=player_previous=c.origin;player_hp=c.amount;player_radius=c.direction.x;player_protected=c.direction.y>0;continue;}
@@ -1787,6 +1871,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    if(released_portal||tick_==1||(tick_-1)%6==0){plan_director();if(campaign){plan_guards();}}
    for(int i=0;i<int(u.size());++i)execute_order(i);
   }else for(int i=0;i<int(u.size());++i)step_unit(i);
+  if(!released_portal&&!portal_clearance.empty())yield_portal_mouths(portal_clearance);
   if(campaign)rebuild_crowd();
   if(!arcane_rays.empty())step_arcane_rays();
   step_bullets();

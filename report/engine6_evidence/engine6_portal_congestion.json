@@ -1,0 +1,29 @@
+{
+  "base": "336d2bd",
+  "mode": "dbd_headless_only",
+  "scheduler_checks": 128,
+  "scheduler_failures": 0,
+  "legacy_route_checks": 96,
+  "legacy_route_failures": 0,
+  "retry_fixture": {
+    "ticks": 120,
+    "old_due_each_tick": 120,
+    "new_occupancy_probes": 24
+  },
+  "reserve_fixture": {
+    "initial": 5,
+    "released": 1,
+    "carried": 4,
+    "transferred": 5
+  },
+  "native_candidate_compiled": false,
+  "native_candidate_tested": false,
+  "rendered_validation": false,
+  "default_enabled": false,
+  "new_fps_measured": false,
+  "known_limitations": [
+    "New C++ clearance and Hall early-victory integration fixtures not executed with new DLL.",
+    "Local yield is only for stationary uncommitted allies; enemies, player, rising or busy allies and dense terrain may still block during combat. No forced teleport.",
+    "After enemies are gone, 3 simulated seconds with no progress may preserve remaining hidden reserves for the next map rather than materialize all on the current map."
+  ]
+}

@@ -140,6 +140,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_sync"),&IndependentBattleHost::campaign_sync);
   ClassDB::bind_method(D_METHOD("campaign_portal_pending","id"),&IndependentBattleHost::campaign_portal_pending);
   ClassDB::bind_method(D_METHOD("campaign_portal_release","id","point","facing"),&IndependentBattleHost::campaign_portal_release);
+  ClassDB::bind_method(D_METHOD("campaign_portal_clearance","id","points","facing"),&IndependentBattleHost::campaign_portal_clearance);
   ClassDB::bind_method(D_METHOD("set_body_attribute_reuse","enabled"),&IndependentBattleHost::set_body_attribute_reuse);
   ClassDB::bind_method(D_METHOD("campaign_events"),&IndependentBattleHost::campaign_events);
   ClassDB::bind_method(D_METHOD("campaign_ranged_state","id"),&IndependentBattleHost::campaign_ranged_state);
@@ -594,6 +595,12 @@ public:
   if(!campaign_portal_pending(id)||!point.is_finite()||!facing.is_finite()||facing.length_squared()<=0.f||commands.size()>=20000)return false;
   for(const auto& c:commands)if(c.kind==IndependentBattle::PortalRelease&&c.id==id)return false;
   commands.push_back({IndependentBattle::PortalRelease,id,0,pure(facing.normalized()),pure(point)});return true;
+ }
+ bool campaign_portal_clearance(int64_t id,const godot::PackedVector2Array& points,V facing){
+  if(!campaign_portal_pending(id)||points.is_empty()||points.size()>32||!facing.is_finite()||facing.length_squared()<=0.f||commands.size()+size_t(points.size())>20000)return false;
+  for(int i=0;i<points.size();++i)if(!points[i].is_finite())return false;
+  for(int i=0;i<points.size();++i)commands.push_back({IndependentBattle::PortalClearance,id,0,pure(facing.normalized()),pure(points[i])});
+  return true;
  }
  bool campaign_external_pose(int64_t id,V point,V velocity,V facing){
   if(!campaign||id<=0||!point.is_finite()||!velocity.is_finite()||!facing.is_finite()||commands.size()>=20000)return false;

@@ -1903,7 +1903,7 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 	if gate != null:
 		gate.stage_legion()
 		# New native ABI is deliberately opt-in until compiled regression checks.
-		var live_portals:=gate.hall and _engine6_selected and "--live-portal-release" in OS.get_cmdline_user_args() and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_release") and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_pending")
+		var live_portals:=gate.hall and _engine6_selected and "--live-portal-release" in OS.get_cmdline_user_args() and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_release") and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_pending") and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_clearance")
 		gate.area.deployment.use_live_portal_release=live_portals
 		gate.area.deployment.use_portal_march=gate.hall and _engine6_selected and not live_portals
 	var previous := village
@@ -3366,11 +3366,18 @@ func _advance_engine6_campaign(delta: float) -> void:
 		_finish_live_profile("defeat")
 		_reward_battle()
 		return
-	if battle.counts.y==0 and map.deployment.pending()==0 and not _campaign_profile and not _engine6.raising:
-		if not _engine6.handoff(battle):
+	var carry_portal_reserve: bool=_engine6.live_portal_release and map.deployment.should_carry_live_reserve(battle.clock,battle.counts.y)
+	if battle.counts.y==0 and (map.deployment.pending()==0 or carry_portal_reserve) and not _campaign_profile and not _engine6.raising:
+		if not _engine6.handoff(battle,carry_portal_reserve):
 			push_error("Engine 6 roster handoff failed")
 			set_physics_process(false)
 			return
+		if carry_portal_reserve:
+			if not map.deployment.carry_live_reserve(battle.clock):
+				push_error("Engine 6 portal reserve handoff rejected")
+				set_physics_process(false)
+				return
+			battle.victory_portal_reserve=true
 		_finish_live_profile("combat_end")
 		_stop_engine6()
 		if specialist:
@@ -3384,7 +3391,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		if not gate.inside:
 			gate.start_opening()
 		battle.collect_bodies(bodies[0],null,_player_projectile_radius())
-	else:
+	elif not _engine6.live_portal_release or battle.counts.y>0:
 		battle.xp+=delta*0.45
 
 func _advance_engine6_duel_ai() -> bool:

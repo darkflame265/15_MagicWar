@@ -305,6 +305,8 @@ var native_skeletons := preload("res://battlefield/army/skeleton_runtime_bridge.
 var director_melee = preload("res://battlefield/army/campaign_melee_bridge.gd").new()
 var _tick := 0
 var victory_started := false
+# Only set by the explicit live-portal post-clear reserve handoff.
+var victory_portal_reserve:=false
 var _victory_elapsed := 0.0
 var _victory_heading := Vector2.RIGHT
 var _victory_gather_columns := 0
@@ -1094,7 +1096,7 @@ func _plan_victory_gathering() -> void:
 	for squad in squads:
 		if squad.team == 0:
 			for soldier in squad.soldiers:
-				if soldier.hp > 0.0 and (soldier.active or soldier.deployment_pending or _rising.has(soldier)):
+				if soldier.hp > 0.0 and (soldier.active or soldier.deployment_pending or _rising.has(soldier)) and not (victory_portal_reserve and soldier.deployment_pending):
 					legion.append(soldier)
 	legion.sort_custom(func(a: Soldier, b: Soldier) -> bool:
 		var first := _victory_rank(a.field_role)

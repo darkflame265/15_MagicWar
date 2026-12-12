@@ -315,3 +315,7 @@ ENGINE6_PORTAL_MARCH.md supersedes rejected exit FX. Hall 62 real units via6 lan
 
 ## Immediate portal class AI candidate
 See ENGINE6_LIVE_PORTAL_RELEASE.md. User rejects precombat formation wait. Explicit native pending/one-time release source and script accepted-prefix scheduler implemented. Queue79/79, old DLL route96/96; new C++ not built/tested, default not changed. Hall opt-in only with capability. Blocked-mouth and early victory progress proof required before enable. DBD mode continues; no live FPS/build/export.
+
+
+## Portal congestion and early victory candidate
+ENGINE6_PORTAL_CONGESTION.md: queue128/128, default route96/96; blocked120 ticks ->24 probes, five living units preserved in reserve transfer fixture. Local idle yield and post-clear reserve fallback source implemented, new C++ and opt-in actual route unverified, default unchanged. DBD mode active. Next new DLL and actual Hall acceptance then preparation renderer.

@@ -33,26 +33,35 @@ func test_queue() -> void:
 	check(d.propose_live_wave(b,player,0.23,PackedVector3Array()).is_empty(),"initial rift delay")
 	var blocked:=PackedVector3Array([Vector3(225,340,100),Vector3(225,620,100)])
 	check(d.propose_live_wave(b,player,0.25,blocked).is_empty(),"fully blocked mouths wait, no distant spawn")
+	check(d.live_probes==1 and d.live_blocked_probes==1,"one blocked probe")
+	check(not d.live_wave_due(0.26) and not d.live_clearance_due(0.26),"no immediate retry or yield")
+	check(d.propose_live_wave(b,player,0.26,blocked).is_empty() and d.live_probes==1,"blocked retry interval")
+	check(d.propose_live_wave(b,player,0.34,blocked).is_empty(),"retry still blocked")
+	check(not d.live_clearance_due(0.69) and d.live_clearance_due(0.71),"yield only after congestion grace")
+	check(d.live_clearance_points.size()>0 and d.live_clearance_points.size()<=32,"bounded mouth points")
+	for point in d.live_clearance_points:
+		check(minf(point.distance_to(portals[0]),point.distance_to(portals[1]))<=67.0,"no displaced exit")
 	var one_blocked:=PackedVector3Array([Vector3(225,340,100)])
-	var wave:=d.propose_live_wave(b,player,0.25,one_blocked)
+	var wave:=d.propose_live_wave(b,player,0.75,one_blocked)
 	check(not wave.is_empty() and wave.size()<14,"available second mouth releases prefix")
 	if wave.is_empty():return
 	for j in wave.size():
 		check(wave[j][0]==ordered[j] and wave[j][1]==portals[1],"same rank order, alternate portal")
 		check(wave[j][2].distance_to(wave[j][1])<=67.0,"near real mouth")
 	check(d.pending()==14 and d.arrival_count==0 and ordered[0].deployment_pending,"proposal not yet active")
-	check(not d.commit_live_wave(wave,wave.size()+1,0.25),"invalid acknowledgement rejected")
-	check(d.commit_live_wave(wave,0,0.25) and d.pending()==14,"native rejection keeps queue")
-	check(d.commit_live_wave(wave,1,0.25),"accepted prefix")
+	check(not d.commit_live_wave(wave,wave.size()+1,0.75),"invalid acknowledgement rejected")
+	check(d.commit_live_wave(wave,0,0.75) and d.pending()==14,"native rejection keeps queue")
+	check(d.commit_live_wave(wave,1,0.75),"accepted prefix")
 	check(d.pending()==13 and ordered[0].active and not ordered[0].deployment_pending,"one active before all release")
+	check(not d.live_clearance_due(1.5) and d.live_clearance_points.is_empty(),"successful wave cancels yield")
 	check(ordered[1].deployment_pending and not ordered[1].active,"unacknowledged suffix hidden")
 	check(d.march_targets.is_empty() and d.march_moving.is_empty() and d.march_steps==0,"no forced formation or movement")
 	var first: BattalionBattle.Soldier=ordered[0]
 	var after_ai:=Vector2(700,340)
 	first.position=after_ai
 	first.previous=after_ai
-	check(d.propose_live_wave(b,player,0.3,PackedVector3Array()).is_empty(),"wave spacing")
-	var clock:=0.5
+	check(d.propose_live_wave(b,player,0.8,PackedVector3Array()).is_empty(),"wave spacing")
+	var clock:=1.0
 	while d.pending()>0 and clock<8.0:
 		# Emulate native occupancy after prior active troops have left the mouths.
 		wave=d.propose_live_wave(b,player,clock,PackedVector3Array())
@@ -68,6 +77,66 @@ func test_queue() -> void:
 	check(d.march_steps==0 and d.march_targets.is_empty(),"no parking work")
 	for u in ordered:
 		check(u.active and not u.deployment_pending,"all activated exactly once")
+
+func test_dense_and_reserve() -> void:
+	var b:=BattalionBattle.new()
+	b.setup_gate_room(Rect2(0,0,1600,960),BarrierSystem.new(),BattleSpells.new())
+	b.squads.clear()
+	b.counts=Vector2i.ZERO
+	b._add_squad(0,ROLE.SKELETON,Vector2(200,480),Vector2.ZERO,5,true)
+	var d:=Deployment.new()
+	d.use_live_portal_release=true
+	var player:=Vector2(200,480)
+	var portal:=Vector2(225,340)
+	d.stage(b,player,PackedVector2Array([portal]))
+	d.start(0.0)
+	var ordered:=d.queue.duplicate()
+	var blocked:=PackedVector3Array()
+	for row in d._live_mouth_points(ordered[0],false):
+		var point: Vector2=row[1]
+		blocked.append(Vector3(point.x,point.y,1.0))
+	var wave:=d.propose_live_wave(b,player,0.25,blocked)
+	check(not wave.is_empty(),"dense in-mouth alternate when ordinary slots blocked")
+	if wave.is_empty():return
+	check(wave[0][2].distance_to(portal)<=67.0,"dense fallback stays inside mouth")
+	check(d.commit_live_wave(wave,1,0.25),"one released before victory")
+	var sealed:=PackedVector3Array([Vector3(portal.x,portal.y,100)])
+	check(d.propose_live_wave(b,player,0.5,sealed).is_empty(),"remaining reserve blocked")
+	check(not d.should_carry_live_reserve(0.5,0),"early victory grace starts")
+	check(not d.should_carry_live_reserve(3.49,0),"no premature reserve handoff")
+	check(not d.should_carry_live_reserve(3.6,1),"never carry during battle")
+	check(not d.should_carry_live_reserve(3.7,0),"new victory grace")
+	check(d.should_carry_live_reserve(6.71,0),"bounded post-clear handoff")
+	check(d.carry_live_reserve(6.71) and d.live_carried_reserve==4 and d.pending()==0,"four hidden reserves preserved")
+	for j in range(1,ordered.size()):
+		check(ordered[j].deployment_pending and not ordered[j].active and ordered[j].hp>0.0,"reserve remains hidden and alive")
+	b.victory_portal_reserve=true
+	b._plan_victory_gathering()
+	check(b._victory_waiting.size()==1 and b._victory_waiting[0]==ordered[0],"only emerged body gathers")
+	var roster:=b.send_survivors(Vector2(100,100))
+	var transferred:=0
+	for group in roster:transferred+=group.health.size()
+	check(transferred==5,"all reserves transfer with surviving unit")
+
+func test_retry_budget() -> void:
+	var b:=BattalionBattle.new()
+	b.setup_gate_room(Rect2(0,0,1600,960),BarrierSystem.new(),BattleSpells.new())
+	b.squads.clear()
+	b.counts=Vector2i.ZERO
+	b._add_squad(0,ROLE.SKELETON,Vector2(200,480),Vector2.ZERO,1,true)
+	var d:=Deployment.new()
+	d.use_live_portal_release=true
+	d.stage(b,Vector2(200,480),PackedVector2Array([Vector2(225,340)]))
+	d.start(0.0)
+	var snapshots:=0
+	for i in 120:
+		var clock:=0.25+float(i)/60.0
+		if d.live_wave_due(clock):
+			snapshots+=1
+			d.propose_live_wave(b,Vector2(200,480),clock,PackedVector3Array([Vector3(225,340,100)]))
+	check(snapshots==24 and d.live_probes==24 and d.live_blocked_probes==24,"120 ticks only 24 blocked occupancy probes")
+	check(d.pending()==1 and d.arrival_count==0,"retry budget cannot lose reserves")
+	print("LIVE_PORTAL_RETRY ticks=120 occupant_probes=",snapshots)
 
 func tick(h: IndependentBattleHost) -> void:
 	check(h.request_tick(),"native tick")
@@ -114,11 +183,51 @@ func test_native(h: IndependentBattleHost) -> void:
 	check(not h.call("campaign_portal_pending",2) and h.call("campaign_portal_pending",3),"second fights before third")
 	h.shutdown()
 
+func test_native_clearance(h: IndependentBattleHost) -> void:
+	var mouth:=Vector2(225,340)
+	var ids:=PackedInt64Array([1,2,3])
+	var points:=PackedVector2Array([mouth,mouth,Vector2(700,300)])
+	var faces:=PackedVector2Array([Vector2.RIGHT,Vector2.RIGHT,Vector2.LEFT])
+	var meta:=PackedFloat64Array([0,ROLE.CLERIC,0,0,1,100,14,100,1,1,-1,0,0,0,1,-1,100,0,
+		0,ROLE.SKELETON,1,0,1,100,16,100,0,1,-1,0,0,0,1,-1,100,1,
+		1,ROLE.SHIELD,2,0,0,100,16,0,0,1,-1,0,0,0,1,-1,100,0])
+	if not h.setup(ids,points,faces,meta,Rect2(0,0,900,700),false,false,true,true):
+		check(false,"early victory fixture setup")
+		return
+	check(h.configure_terrain(PackedVector2Array(),true,true,true),"clearance terrain")
+	h.campaign_sync()
+	check(h.campaign_player_init(mouth,100.0,14.0),"player at mouth")
+	tick(h)
+	var before: Vector2=h.campaign_unit(1)[1]
+	check(h.call("campaign_portal_clearance",2,PackedVector2Array([mouth]),Vector2.RIGHT),"request player-blocked mouth")
+	tick(h)
+	check(h.campaign_unit(1)[1]==before,"player-blocked mouth cannot move allies")
+	check(h.campaign_player_init(Vector2(400,600),100.0,14.0),"player leaves mouth")
+	var moved:=false
+	for i in 45:
+		check(h.call("campaign_portal_clearance",2,PackedVector2Array([mouth]),Vector2.RIGHT),"idle yield request")
+		var previous: Vector2=h.campaign_unit(1)[1]
+		tick(h)
+		var current: Vector2=h.campaign_unit(1)[1]
+		check(current.distance_to(previous)<=145.0/60.0+0.01,"continuous local step")
+		check(current.distance_squared_to(mouth)+0.01>=previous.distance_squared_to(mouth),"yield never reverses toward mouth")
+		moved=moved or current!=before
+		if current.distance_to(mouth)>32.1:break
+	check(moved and h.campaign_unit(1)[1].distance_to(mouth)>32.0,"idle ally frees mouth after enemies gone")
+	check(h.call("campaign_portal_release",2,mouth,Vector2.RIGHT),"release after clearance")
+	tick(h)
+	check(not h.call("campaign_portal_pending",2) and h.campaign_unit(2)[5],"post-clear reserve can emerge")
+	h.shutdown()
+
 func run() -> void:
 	test_queue()
+	test_dense_and_reserve()
+	test_retry_budget()
 	var h:=IndependentBattleHost.new()
-	var native_available:=h.has_method("campaign_portal_release") and h.has_method("campaign_portal_pending")
-	if native_available:test_native(h)
+	var native_available:=h.has_method("campaign_portal_release") and h.has_method("campaign_portal_pending") and h.has_method("campaign_portal_clearance")
+	if native_available:
+		test_native(h)
+		test_native_clearance(h)
 	elif "--require-native" in OS.get_cmdline_user_args():check(false,"new native DLL required")
 	print("LIVE_PORTAL_RELEASE checks=",checks," failures=",failures," native_tested=",native_available)
 	quit(int(failures>0))
