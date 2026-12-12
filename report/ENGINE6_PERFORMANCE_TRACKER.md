@@ -323,3 +323,7 @@ ENGINE6_PORTAL_CONGESTION.md: queue128/128, default route96/96; blocked120 ticks
 
 ## Immediate Hall combat playable default
 ENGINE6_HALL_IMMEDIATE_DEFAULT.md: actual issue old pre-import early return and uncompiled opt-in candidate. Normal Hall temporarily uses existing shared script role owner for entire room, no muster. Enemy first boundary tick, allied action before reserve drain. Dev56/56,50/62 in3s/14 waves; default route103/103, forced early defeat18 released/44 carried,77 after recruitment, boss native reached. Native DLL unchanged, no FPS/visual claim, DBD active. Next verified native default and other maps, then preparation/render priority.
+
+
+## Hall immediate-combat compatibility cost
+See ENGINE6_HALL_COMPATIBILITY_PERFORMANCE.md. User reports low FPS; confirmed native AI/renderer/world packet bypass, HUD unchanged. Mouth distance tests1694->176 +77 bounds, five logical frames325 unused occluders->0. Work80/80, dev56/56, route103/103. Current native DLL unchanged; measured FPS and native acceptance pending explicit DBD release. Prioritize native owner restoration with immediate release.

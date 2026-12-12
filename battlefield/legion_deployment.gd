@@ -566,6 +566,38 @@ func _script_portal_swept_free(start: Vector2,end: Vector2,other: Vector2,radius
 		return relative.dot(travel)>=0.0 and end.distance_squared_to(other)>before
 	return Geometry2D.get_closest_point_to_segment(other,start,end).distance_squared_to(other)>=radius*radius
 
+# The mouth list is small and fixed for one blocked attempt. Avoid
+# testing distant soldiers against every mouth. Keep exact narrow-phase
+# predicate and encounter order; all bodies still participate in sweeps.
+func _script_portal_candidates(occupied: Array[BattalionBattle.Soldier],player: Vector2,radius: float,clock: float,broadphase:=true,ledger: RefCounted=null) -> Array:
+	var nearby: Array[BattalionBattle.Soldier]=occupied
+	if broadphase and not live_clearance_points.is_empty():
+		var bounds:=Rect2(live_clearance_points[0],Vector2.ZERO)
+		for point in live_clearance_points:bounds=bounds.expand(point)
+		nearby=[]
+		for u in occupied:
+			if ledger!=null:ledger.add("mouth.bounds")
+			var reach:=radius+u.hit_radius+0.01
+			var p:=u.position
+			if p.x<bounds.position.x-reach or p.y<bounds.position.y-reach or p.x>bounds.end.x+reach or p.y>bounds.end.y+reach:continue
+			nearby.append(u)
+	var candidates: Array=[]
+	for point in live_clearance_points:
+		if point.distance_squared_to(player)<pow(radius+CombatTarget.DEFAULT_HIT_RADIUS,2):continue
+		var blockers: Array[BattalionBattle.Soldier]=[]
+		var blocked:=false
+		for u in nearby:
+			if ledger!=null:ledger.add("mouth.distance")
+			if point.distance_squared_to(u.position)>=pow(radius+u.hit_radius,2):continue
+			if not _script_portal_idle(u,clock):
+				blocked=true
+				break
+			blockers.append(u)
+		if blocked:continue
+		if blockers.is_empty():return []
+		candidates.append([point,blockers,candidates.size()])
+	return candidates
+
 func yield_live_script(battle: BattalionBattle,player: Vector2,delta: float) -> void:
 	if not script_live_portal or not live_clearance_due(battle.clock) or delta<=0.0:return
 	var radius:=maxf(queue[index].hit_radius,queue[index].movement_clearance)
@@ -573,20 +605,7 @@ func yield_live_script(battle: BattalionBattle,player: Vector2,delta: float) -> 
 	for squad in battle.squads:
 		for u in squad.soldiers:
 			if u.hp>0.0 and not u.deployment_pending:occupied.append(u)
-	var candidates: Array=[]
-	for point in live_clearance_points:
-		if point.distance_squared_to(player)<pow(radius+CombatTarget.DEFAULT_HIT_RADIUS,2):continue
-		var blockers: Array[BattalionBattle.Soldier]=[]
-		var blocked:=false
-		for u in occupied:
-			if point.distance_squared_to(u.position)>=pow(radius+u.hit_radius,2):continue
-			if not _script_portal_idle(u,battle.clock):
-				blocked=true
-				break
-			blockers.append(u)
-		if blocked:continue
-		if blockers.is_empty():return
-		candidates.append([point,blockers,candidates.size()])
+	var candidates:=_script_portal_candidates(occupied,player,radius,battle.clock)
 	candidates.sort_custom(func(a:Array,b:Array)->bool:
 		return a[1].size()<b[1].size() if a[1].size()!=b[1].size() else a[2]<b[2])
 	for row in candidates:

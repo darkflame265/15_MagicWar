@@ -1,0 +1,51 @@
+{
+  "base": "5b872cb",
+  "mode": "dbd_headless_only",
+  "diagnosis": {
+    "native_ai_disabled_in_default_hall": true,
+    "native_world_packets_disabled": true,
+    "native_unit_render_disabled": true,
+    "common_hud_retention_unchanged": true,
+    "relative_cost_not_measured": true
+  },
+  "mouth_fixture": {
+    "bodies": 77,
+    "points": 22,
+    "reference_distance_tests": 1694,
+    "candidate_distance_tests": 176,
+    "candidate_bounds_tests": 77
+  },
+  "occlusion_fixture": {
+    "frames": 5,
+    "reference_points": 325,
+    "candidate_points": 0,
+    "logical_draw_dispatch_exact": true
+  },
+  "checks": {
+    "work": 80,
+    "hall_immediate": 56,
+    "default_route": 103
+  },
+  "hall_immediate": {
+    "staged": 62,
+    "released_after_3_sim_seconds": 50,
+    "waves": 14,
+    "enemy_first_tick": true,
+    "max_mouth_offset": 60.5309829711914
+  },
+  "default_route": {
+    "forced_early_victory_released": 18,
+    "carried": 44,
+    "yield_steps": 351,
+    "boss_reached": true
+  },
+  "native_rebuilt": false,
+  "actual_fps_measured": false,
+  "rendered_pixels_verified": false,
+  "limitations": [
+    "The largest structural regression remains: normal Hall uses a full-room script compatibility owner, not the native engine. No proven current FPS recovery.",
+    "Distance and bounds tests are different operations. Swept body/terrain checks remain unchanged.",
+    "Occlusion optimization removes unused points only for empty scenery; actual render parity pending.",
+    "Historical native Hall results are not directly comparable to current immediate combat."
+  ]
+}

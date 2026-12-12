@@ -5206,19 +5206,21 @@ func _draw_village_actors(fraction: float, player: Vector2) -> void:
 			var depth: float = item[0].y
 			if depths.is_empty() or depth > depths.back():depths.append(depth)
 	var frame: TroopDrawFrame
+	# No scenery means there is no consumer of actor occlusion points.
+	var needs_occlusion:=not village.scenery.is_empty()
 	var occluders := PackedVector2Array()
 	if native_army_visuals:
-		occluders.append(player)
-		if is_instance_valid(_engine6) and _engine6_civilian_map():
+		if needs_occlusion:occluders.append(player)
+		if needs_occlusion and is_instance_valid(_engine6) and _engine6_civilian_map():
 			for unit: BattalionBattle.Soldier in _engine6.records:
 				if unit.hp>0.0 and unit.active:
 					occluders.append(unit.previous.lerp(unit.position,fraction))
 		# Native bodies already have a rendering owner; no empty legacy
 		# troop packets or per-slice legacy mesh submissions are needed.
 	else:
-		frame = _collect_troop_draw_slices(fraction, depths, player)
+		frame = _collect_troop_draw_slices(fraction, depths, player if needs_occlusion else Vector2.INF)
 		occluders = frame.occluders
-	var scenery_points: Variant=OCCLUSION.frame_points(occluders,_perf_shared_scenery_queries)
+	var scenery_points: Variant=OCCLUSION.frame_points(occluders,_perf_shared_scenery_queries) if needs_occlusion else null
 	var people_started := _combat_profile.stamp()
 	var people_slices: Array[Array] = village.people_draw_slices(fraction,depths)
 	_combat_profile.record("village_people_partition",people_started)
