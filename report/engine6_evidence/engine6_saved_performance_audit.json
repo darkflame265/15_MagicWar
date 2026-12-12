@@ -1,0 +1,941 @@
+{
+  "analysis_only": true,
+  "current_runtime_measured": false,
+  "fixed_source": "engine6_fixed_trace_and_atlas.json:final_released_atlas",
+  "fixed_trace_groups": [
+    {
+      "label": "forest",
+      "all_visits_match": true,
+      "trace_groups": [
+        {
+          "visits": [
+            {
+              "run": 0,
+              "pass": 0
+            },
+            {
+              "run": 0,
+              "pass": 1
+            },
+            {
+              "run": 1,
+              "pass": 0
+            },
+            {
+              "run": 1,
+              "pass": 1
+            }
+          ],
+          "trace_sha256": "9a5aa44d3d097174aa13ab7cacb025aa2eba152ce754717de298ae138cb66d3b",
+          "fps": [
+            548.456513873284,
+            581.1879158117011,
+            709.0054524488747,
+            729.1471510094119
+          ],
+          "fps_spread": {
+            "min": 548.456513873284,
+            "median": 645.0966841302879,
+            "max": 729.1471510094119,
+            "range_pct_of_min": 32.94529877310835
+          },
+          "render_cpu_ms": [
+            0.829648610204458,
+            0.789198611676693,
+            0.688706943806675,
+            0.669787500881486
+          ],
+          "render_gpu_ms": [
+            0.624033333733678,
+            0.608748611931999,
+            0.519022222898073,
+            0.509179166704416
+          ],
+          "draw_calls": [
+            251.213888888889,
+            251.188888888889,
+            251.188888888889,
+            251.188888888889
+          ],
+          "texture_mib": [
+            242.50377750396729,
+            242.89412021636963,
+            242.89412021636963,
+            242.89412021636963
+          ],
+          "gpu_clock_median_mhz": [
+            1980,
+            1365,
+            1170.0,
+            1065
+          ],
+          "gpu_temperature_range_c": [
+            44,
+            49
+          ]
+        }
+      ]
+    },
+    {
+      "label": "entrance",
+      "all_visits_match": true,
+      "trace_groups": [
+        {
+          "visits": [
+            {
+              "run": 0,
+              "pass": 0
+            },
+            {
+              "run": 0,
+              "pass": 1
+            },
+            {
+              "run": 1,
+              "pass": 0
+            },
+            {
+              "run": 1,
+              "pass": 1
+            }
+          ],
+          "trace_sha256": "fff3ac026bf0a7cc2f9a7d54542cdb2cff3580cbe4d80e40045e7e4b9948c42d",
+          "fps": [
+            758.7653202095009,
+            548.8963752255621,
+            854.2120961178465,
+            854.3205481890209
+          ],
+          "fps_spread": {
+            "min": 548.8963752255621,
+            "median": 806.4887081636737,
+            "max": 854.3205481890209,
+            "range_pct_of_min": 55.64332117113153
+          },
+          "render_cpu_ms": [
+            0.681187499811252,
+            0.862712500409948,
+            0.630633334153228,
+            0.628973611361451
+          ],
+          "render_gpu_ms": [
+            0.548983332804508,
+            0.681390277420481,
+            0.515288890070385,
+            0.513830556844672
+          ],
+          "draw_calls": [
+            229.977777777778,
+            229.977777777778,
+            229.977777777778,
+            229.977777777778
+          ],
+          "texture_mib": [
+            362.94409370422363,
+            363.334436416626,
+            362.334436416626,
+            363.334436416626
+          ],
+          "gpu_clock_median_mhz": [
+            1485.0,
+            1455,
+            1140,
+            1095
+          ],
+          "gpu_temperature_range_c": [
+            46,
+            49
+          ]
+        }
+      ]
+    },
+    {
+      "label": "village",
+      "all_visits_match": false,
+      "trace_groups": [
+        {
+          "visits": [
+            {
+              "run": 0,
+              "pass": 0
+            }
+          ],
+          "trace_sha256": "e0ce1abd63f8264db48a9135cd106975516f459f7ff4b8a2217da6cc6f49c668",
+          "fps": [
+            599.9880002399951
+          ],
+          "fps_spread": {
+            "min": 599.9880002399951,
+            "median": 599.9880002399951,
+            "max": 599.9880002399951,
+            "range_pct_of_min": 0.0
+          },
+          "render_cpu_ms": [
+            0.780186110652155
+          ],
+          "render_gpu_ms": [
+            0.546002777748638
+          ],
+          "draw_calls": [
+            273.347222222222
+          ],
+          "texture_mib": [
+            388.12492084503174
+          ],
+          "gpu_clock_median_mhz": [
+            1462.5
+          ],
+          "gpu_temperature_range_c": [
+            46,
+            46
+          ]
+        },
+        {
+          "visits": [
+            {
+              "run": 0,
+              "pass": 1
+            },
+            {
+              "run": 1,
+              "pass": 0
+            }
+          ],
+          "trace_sha256": "071b98589b568447acd41a0f5fac64dd04cac97095c94a40e2ee5c087ab0277d",
+          "fps": [
+            598.5107058602507,
+            515.6924496179214
+          ],
+          "fps_spread": {
+            "min": 515.6924496179214,
+            "median": 557.101577739086,
+            "max": 598.5107058602507,
+            "range_pct_of_min": 16.05962164148218
+          },
+          "render_cpu_ms": [
+            0.790111110607783,
+            0.881893055058188
+          ],
+          "render_gpu_ms": [
+            0.547270833328366,
+            0.633809721966584
+          ],
+          "draw_calls": [
+            273.344444444444,
+            273.3125
+          ],
+          "texture_mib": [
+            388.5152635574341,
+            387.5152635574341
+          ],
+          "gpu_clock_median_mhz": [
+            1545.0,
+            1290
+          ],
+          "gpu_temperature_range_c": [
+            48,
+            49
+          ]
+        },
+        {
+          "visits": [
+            {
+              "run": 1,
+              "pass": 1
+            }
+          ],
+          "trace_sha256": "68431ab403c296f1fb1de2c261ce37a57870fd0b398765bd9aee705157dfce43",
+          "fps": [
+            675.7441632597898
+          ],
+          "fps_spread": {
+            "min": 675.7441632597898,
+            "median": 675.7441632597898,
+            "max": 675.7441632597898,
+            "range_pct_of_min": 0.0
+          },
+          "render_cpu_ms": [
+            0.725733333163791
+          ],
+          "render_gpu_ms": [
+            0.51620833389461
+          ],
+          "draw_calls": [
+            273.345833333333
+          ],
+          "texture_mib": [
+            388.5152635574341
+          ],
+          "gpu_clock_median_mhz": [
+            1140
+          ],
+          "gpu_temperature_range_c": [
+            48,
+            49
+          ]
+        }
+      ]
+    },
+    {
+      "label": "gate",
+      "all_visits_match": true,
+      "trace_groups": [
+        {
+          "visits": [
+            {
+              "run": 0,
+              "pass": 0
+            },
+            {
+              "run": 0,
+              "pass": 1
+            },
+            {
+              "run": 1,
+              "pass": 0
+            },
+            {
+              "run": 1,
+              "pass": 1
+            }
+          ],
+          "trace_sha256": "cf55663206bff929006d164dfe6e00871c0a3dbd40fcedae12342e2533480754",
+          "fps": [
+            767.973786494753,
+            805.9551127777459,
+            764.1535566572103,
+            869.5232114390575
+          ],
+          "fps_spread": {
+            "min": 764.1535566572103,
+            "median": 786.9644496362494,
+            "max": 869.5232114390575,
+            "range_pct_of_min": 13.789068160957951
+          },
+          "render_cpu_ms": [
+            0.677533333334658,
+            0.648844444006681,
+            0.676320834292306,
+            0.615930555015802
+          ],
+          "render_gpu_ms": [
+            0.559172223611838,
+            0.527054166793823,
+            0.550633333002528,
+            0.509840277954936
+          ],
+          "draw_calls": [
+            222.072222222222,
+            222.072222222222,
+            222.072222222222,
+            222.072222222222
+          ],
+          "texture_mib": [
+            279.2630672454834,
+            279.7367420196533,
+            277.40340995788574,
+            279.7367420196533
+          ],
+          "gpu_clock_median_mhz": [
+            1635,
+            1695,
+            1530.0,
+            1230
+          ],
+          "gpu_temperature_range_c": [
+            46,
+            49
+          ]
+        }
+      ]
+    },
+    {
+      "label": "courtyard",
+      "all_visits_match": true,
+      "trace_groups": [
+        {
+          "visits": [
+            {
+              "run": 0,
+              "pass": 0
+            },
+            {
+              "run": 0,
+              "pass": 1
+            },
+            {
+              "run": 1,
+              "pass": 0
+            },
+            {
+              "run": 1,
+              "pass": 1
+            }
+          ],
+          "trace_sha256": "4f178ee0b440844e2ed2fb685723ebd8195cf66f8afadcc4d52651a2a8defc40",
+          "fps": [
+            807.8387284618436,
+            778.3792198694289,
+            861.0967262776838,
+            843.2542587267993
+          ],
+          "fps_spread": {
+            "min": 778.3792198694289,
+            "median": 825.5464935943214,
+            "max": 861.0967262776838,
+            "range_pct_of_min": 10.626890376406827
+          },
+          "render_cpu_ms": [
+            0.666616666813691,
+            0.684305554959509,
+            0.630762500481473,
+            0.645226388755772
+          ],
+          "render_gpu_ms": [
+            0.543894444799258,
+            0.546272222697735,
+            0.502879166892833,
+            0.517984722885821
+          ],
+          "draw_calls": [
+            225.338888888889,
+            225.338888888889,
+            225.338888888889,
+            225.338888888889
+          ],
+          "texture_mib": [
+            254.06872653961182,
+            254.54240131378174,
+            252.20906925201416,
+            254.54240131378174
+          ],
+          "gpu_clock_median_mhz": [
+            1980,
+            1575,
+            1515,
+            1230
+          ],
+          "gpu_temperature_range_c": [
+            48,
+            50
+          ]
+        }
+      ]
+    },
+    {
+      "label": "hall",
+      "all_visits_match": true,
+      "trace_groups": [
+        {
+          "visits": [
+            {
+              "run": 0,
+              "pass": 0
+            },
+            {
+              "run": 0,
+              "pass": 1
+            },
+            {
+              "run": 1,
+              "pass": 0
+            },
+            {
+              "run": 1,
+              "pass": 1
+            }
+          ],
+          "trace_sha256": "6da4fd86276650c3c16da3dccd95fb9fbb502634d253bf47de58400f90ebcbd2",
+          "fps": [
+            891.5072787854725,
+            812.4806048466733,
+            896.1142246931715,
+            909.936506652645
+          ],
+          "fps_spread": {
+            "min": 812.4806048466733,
+            "median": 893.8107517393221,
+            "max": 909.936506652645,
+            "range_pct_of_min": 11.994858858737079
+          },
+          "render_cpu_ms": [
+            0.644030555089315,
+            0.686531944490141,
+            0.633563888735241,
+            0.62896666791704
+          ],
+          "render_gpu_ms": [
+            0.51343750026491,
+            0.551006944601734,
+            0.507712500335442,
+            0.511963889872034
+          ],
+          "draw_calls": [
+            222.383333333333,
+            222.383333333333,
+            222.383333333333,
+            222.383333333333
+          ],
+          "texture_mib": [
+            243.95952606201172,
+            244.09986877441406,
+            241.80820274353027,
+            244.09986877441406
+          ],
+          "gpu_clock_median_mhz": [
+            1980,
+            1140.0,
+            1065,
+            1350
+          ],
+          "gpu_temperature_range_c": [
+            47,
+            50
+          ]
+        }
+      ]
+    },
+    {
+      "label": "boss1",
+      "all_visits_match": true,
+      "trace_groups": [
+        {
+          "visits": [
+            {
+              "run": 0,
+              "pass": 0
+            },
+            {
+              "run": 0,
+              "pass": 1
+            },
+            {
+              "run": 1,
+              "pass": 0
+            },
+            {
+              "run": 1,
+              "pass": 1
+            }
+          ],
+          "trace_sha256": "21c011c6c50a117d20e5e5282f5805b3a8c8355585e240afb7a1d943b2d1dda7",
+          "fps": [
+            547.0816990533954,
+            647.6037312768303,
+            671.1496980758491,
+            666.4001066240171
+          ],
+          "fps_spread": {
+            "min": 547.0816990533954,
+            "median": 657.0019189504237,
+            "max": 671.1496980758491,
+            "range_pct_of_min": 22.678148297982936
+          },
+          "render_cpu_ms": [
+            0.938597222252025,
+            0.827418054060803,
+            0.80930833203925,
+            0.805519443667597
+          ],
+          "render_gpu_ms": [
+            0.592861110468705,
+            0.526068056498965,
+            0.515668055208193,
+            0.518522224037184
+          ],
+          "draw_calls": [
+            305.508333333333,
+            305.506944444444,
+            305.511111111111,
+            305.5125
+          ],
+          "texture_mib": [
+            344.93170642852783,
+            345.05670642852783,
+            342.2650423049927,
+            345.05670642852783
+          ],
+          "gpu_clock_median_mhz": [
+            1492.5,
+            1110.0,
+            1155,
+            937.5
+          ],
+          "gpu_temperature_range_c": [
+            47,
+            49
+          ]
+        }
+      ]
+    },
+    {
+      "label": "boss2",
+      "all_visits_match": true,
+      "trace_groups": [
+        {
+          "visits": [
+            {
+              "run": 0,
+              "pass": 0
+            },
+            {
+              "run": 0,
+              "pass": 1
+            },
+            {
+              "run": 1,
+              "pass": 0
+            },
+            {
+              "run": 1,
+              "pass": 1
+            }
+          ],
+          "trace_sha256": "f84b8c086a33930061d30c2a5a3024d87c528c6cff7234f074acc74c8f6b4e1f",
+          "fps": [
+            623.0065952170378,
+            656.1440600736321,
+            656.6173808444623,
+            688.7948386306764
+          ],
+          "fps_spread": {
+            "min": 623.0065952170378,
+            "median": 656.3807204590472,
+            "max": 688.7948386306764,
+            "range_pct_of_min": 10.559798871907589
+          },
+          "render_cpu_ms": [
+            0.819950000527832,
+            0.788319443994098,
+            0.780212499201298,
+            0.752668055643638
+          ],
+          "render_gpu_ms": [
+            0.56330972197983,
+            0.5556472218285,
+            0.545211111091905,
+            0.524343055941992
+          ],
+          "draw_calls": [
+            265.331944444444,
+            265.331944444444,
+            265.336111111111,
+            265.323611111111
+          ],
+          "texture_mib": [
+            342.05671405792236,
+            342.05671405792236,
+            339.2650499343872,
+            342.05671405792236
+          ],
+          "gpu_clock_median_mhz": [
+            1380,
+            1500,
+            1845,
+            1845.0
+          ],
+          "gpu_temperature_range_c": [
+            46,
+            51
+          ]
+        }
+      ]
+    }
+  ],
+  "same_build_repeats": [
+    {
+      "source": "engine6_shield_mesh_review.json",
+      "rows": [
+        {
+          "label": "gate",
+          "first_fps": 803.808137814516,
+          "repeat_fps": 873.8098559751338,
+          "delta_fps": 70.00171816061777,
+          "change_pct": 8.70875957426187,
+          "workload_metadata_differences": [
+            "physics_ticks"
+          ],
+          "classification": "different_metadata"
+        },
+        {
+          "label": "courtyard",
+          "first_fps": 819.0490840134588,
+          "repeat_fps": 871.0368510019997,
+          "delta_fps": 51.9877669885409,
+          "change_pct": 6.347332290977392,
+          "workload_metadata_differences": [],
+          "classification": "same_metadata_only"
+        },
+        {
+          "label": "hall",
+          "first_fps": 906.5997464517736,
+          "repeat_fps": 928.6138702143467,
+          "delta_fps": 22.014123762573035,
+          "change_pct": 2.428207579886421,
+          "workload_metadata_differences": [],
+          "classification": "same_metadata_only"
+        }
+      ]
+    },
+    {
+      "source": "engine6_village_actor_packet_review.json",
+      "rows": [
+        {
+          "label": "gate",
+          "first_fps": 689.0239410221483,
+          "repeat_fps": 818.5893518396982,
+          "delta_fps": 129.56541081754995,
+          "change_pct": 18.80419577661454,
+          "workload_metadata_differences": [],
+          "classification": "same_metadata_only"
+        },
+        {
+          "label": "courtyard",
+          "first_fps": 798.3989067653874,
+          "repeat_fps": 826.3391352765585,
+          "delta_fps": 27.940228511171085,
+          "change_pct": 3.499532410980799,
+          "workload_metadata_differences": [],
+          "classification": "same_metadata_only"
+        },
+        {
+          "label": "hall",
+          "first_fps": 843.9454901101103,
+          "repeat_fps": 913.3405411561454,
+          "delta_fps": 69.39505104603506,
+          "change_pct": 8.222693510333357,
+          "workload_metadata_differences": [],
+          "classification": "same_metadata_only"
+        }
+      ]
+    }
+  ],
+  "latest_active_source": "engine6_village_actor_packet_review.json:final_active",
+  "latest_active_bottlenecks": [
+    {
+      "label": "forest",
+      "fps": 665.3877158229548,
+      "frame_ms": 1.50288317054846,
+      "target_gap_ms": 0.25288317054846,
+      "peak_bullets": 0,
+      "scope_ms_per_display_frame": {
+        "render_server_cpu": 0.7051085651726935,
+        "render_server_gpu": 0.5240518405507325,
+        "process_cpu": 0.10056048084147258,
+        "physics_total": 0.029334710743801652,
+        "engine6_native_step": 0.0029883546205860217,
+        "engine6_present": 0.007618707738542224,
+        "native_world_prepare": 0.04346543951915928,
+        "native_world_background_draw": 0.02328850488354643,
+        "forest_depth_split_draw": 0.21706987227648308
+      },
+      "scope_rank": [
+        "render_server_cpu",
+        "render_server_gpu",
+        "forest_depth_split_draw",
+        "process_cpu",
+        "native_world_prepare",
+        "physics_total",
+        "native_world_background_draw",
+        "engine6_present",
+        "engine6_native_step"
+      ]
+    },
+    {
+      "label": "entrance",
+      "fps": 837.9360690255463,
+      "frame_ms": 1.19340846750149,
+      "target_gap_ms": 0,
+      "peak_bullets": 2,
+      "scope_ms_per_display_frame": {
+        "render_server_cpu": 0.6388384015985241,
+        "render_server_gpu": 0.5148035184073166,
+        "process_cpu": 0.16631365533690998,
+        "physics_total": 0.03425998807394156,
+        "engine6_native_step": 0.0029084675014907574,
+        "engine6_present": 0.010930530709600685,
+        "village_depth_actor_prepare": 0.040838998211091534,
+        "village_depth_prop_prepare": 0.05364460345855784
+      },
+      "scope_rank": [
+        "render_server_cpu",
+        "render_server_gpu",
+        "process_cpu",
+        "village_depth_prop_prepare",
+        "village_depth_actor_prepare",
+        "physics_total",
+        "engine6_present",
+        "engine6_native_step"
+      ]
+    },
+    {
+      "label": "village",
+      "fps": 601.7827157212438,
+      "frame_ms": 1.66172934827729,
+      "target_gap_ms": 0.4117293482772899,
+      "peak_bullets": 2,
+      "scope_ms_per_display_frame": {
+        "render_server_cpu": 0.7773013699841511,
+        "render_server_gpu": 0.5434728103363926,
+        "process_cpu": 0.3029082606890818,
+        "physics_total": 0.13540763802407638,
+        "engine6_native_step": 0.00475051888750519,
+        "engine6_present": 0.011994603569945953,
+        "village_depth_actor_prepare": 0.060087588210875474,
+        "village_depth_prop_prepare": 0.14108509755085014
+      },
+      "scope_rank": [
+        "render_server_cpu",
+        "render_server_gpu",
+        "process_cpu",
+        "village_depth_prop_prepare",
+        "physics_total",
+        "village_depth_actor_prepare",
+        "engine6_present",
+        "engine6_native_step"
+      ]
+    },
+    {
+      "label": "gate",
+      "fps": 689.0239410221483,
+      "frame_ms": 1.45132837984777,
+      "target_gap_ms": 0.20132837984777008,
+      "peak_bullets": 9,
+      "scope_ms_per_display_frame": {
+        "render_server_cpu": 0.7481138097630664,
+        "render_server_gpu": 0.6070782887996121,
+        "process_cpu": 0.1178394345777452,
+        "physics_total": 0.014414642986589345,
+        "engine6_native_step": 0.005548024646611091,
+        "engine6_present": 0.027074302283436283,
+        "native_world_prepare": 0.03297136643711497,
+        "native_world_background_draw": 0.019688292859731824
+      },
+      "scope_rank": [
+        "render_server_cpu",
+        "render_server_gpu",
+        "process_cpu",
+        "native_world_prepare",
+        "engine6_present",
+        "native_world_background_draw",
+        "physics_total",
+        "engine6_native_step"
+      ]
+    },
+    {
+      "label": "courtyard",
+      "fps": 798.3989067653874,
+      "frame_ms": 1.25250672505474,
+      "target_gap_ms": 0.0025067250547399222,
+      "peak_bullets": 16,
+      "scope_ms_per_display_frame": {
+        "render_server_cpu": 0.6732636843206443,
+        "render_server_gpu": 0.5422740068367062,
+        "process_cpu": 0.10987738504848296,
+        "physics_total": 0.011950578667500784,
+        "engine6_native_step": 0.004351579605880513,
+        "engine6_present": 0.025922740068814887,
+        "native_world_prepare": 0.02837410071942499,
+        "native_world_background_draw": 0.018598373475132844
+      },
+      "scope_rank": [
+        "render_server_cpu",
+        "render_server_gpu",
+        "process_cpu",
+        "native_world_prepare",
+        "engine6_present",
+        "native_world_background_draw",
+        "physics_total",
+        "engine6_native_step"
+      ]
+    },
+    {
+      "label": "hall",
+      "fps": 843.9454901101103,
+      "frame_ms": 1.18491065088757,
+      "target_gap_ms": 0,
+      "peak_bullets": 13,
+      "scope_ms_per_display_frame": {
+        "render_server_cpu": 0.6640695263295473,
+        "render_server_gpu": 0.5288621304788195,
+        "process_cpu": 0.13849171597633075,
+        "physics_total": 0.011806508875739644,
+        "engine6_native_step": 0.004875147928994083,
+        "engine6_present": 0.059984319526626924,
+        "native_world_prepare": 0.027593491124260915,
+        "native_world_background_draw": 0.015482544378698431
+      },
+      "scope_rank": [
+        "render_server_cpu",
+        "render_server_gpu",
+        "process_cpu",
+        "engine6_present",
+        "native_world_prepare",
+        "native_world_background_draw",
+        "physics_total",
+        "engine6_native_step"
+      ]
+    },
+    {
+      "label": "boss1",
+      "fps": 624.1166363561189,
+      "frame_ms": 1.60226461168935,
+      "target_gap_ms": 0.35226461168934997,
+      "peak_bullets": 525,
+      "scope_ms_per_display_frame": {
+        "render_server_cpu": 0.8453028423247858,
+        "render_server_gpu": 0.5516665330569775,
+        "process_cpu": 0.19234907926341052,
+        "physics_total": 0.11576901521216973,
+        "engine6_present": 0.05587289831865533,
+        "native_world_prepare": 0.030635108086470374,
+        "native_world_background_draw": 0.019663931144916495,
+        "lord_shield_cpu": 0.01218314651721375
+      },
+      "scope_rank": [
+        "render_server_cpu",
+        "render_server_gpu",
+        "process_cpu",
+        "physics_total",
+        "engine6_present",
+        "native_world_prepare",
+        "native_world_background_draw",
+        "lord_shield_cpu"
+      ]
+    },
+    {
+      "label": "boss2",
+      "fps": 587.6091664531627,
+      "frame_ms": 1.70181143707483,
+      "target_gap_ms": 0.45181143707483007,
+      "peak_bullets": 117,
+      "scope_ms_per_display_frame": {
+        "render_server_cpu": 0.833095025701994,
+        "render_server_gpu": 0.599467049935693,
+        "process_cpu": 0.19263584183673427,
+        "physics_total": 0.1347013180272109,
+        "engine6_present": 0.038873511904762334,
+        "native_world_prepare": 0.035982568027211524,
+        "native_world_background_draw": 0.02225552721088499,
+        "lord_shield_cpu": 0.022242772108843536
+      },
+      "scope_rank": [
+        "render_server_cpu",
+        "render_server_gpu",
+        "process_cpu",
+        "physics_total",
+        "engine6_present",
+        "native_world_prepare",
+        "native_world_background_draw",
+        "lord_shield_cpu"
+      ]
+    }
+  ],
+  "limitations": [
+    "Historical fixed trace matches are sampled state, not exhaustive visual identity.",
+    "Ordinary repeat metadata is not a complete trace.",
+    "Scopes overlap; do not add them or infer causal savings.",
+    "Device-wide historical telemetry does not identify a process or cause.",
+    "No new live performance or machine measurements."
+  ]
+}

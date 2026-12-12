@@ -42,6 +42,32 @@ class PerformanceGate(unittest.TestCase):
         b[1]["boss1"][0]["native"]["legacy_ai_ticks"] = 1
         self.assertEqual(len(check(a,b)),3)
 
+    def test_mismatch_is_not_timed_regression(self):
+        a=fixture()
+        b=copy.deepcopy(a)
+        b[1]["boss1"][0]["peak_bullets"]=1000
+        b[1]["boss1"][1].update(mean_ms=1.9,p99_ms=5.0)
+        issues=check(a,b,True)
+        self.assertTrue(any("workload mismatch" in x for x in issues))
+        self.assertTrue(any("below 800" in x for x in issues))
+        self.assertFalse(any("ms regression" in x for x in issues))
+
+    def test_optional_workload_fields(self):
+        a=fixture()
+        b=copy.deepcopy(a)
+        a[1]["boss1"][0]["shots"]=3
+        b[1]["boss1"][0]["shots"]=5
+        self.assertTrue(any("workload mismatch" in x for x in check(a,b)))
+
+    def test_renderer_mismatch_not_timed_regression(self):
+        a=fixture()
+        b=copy.deepcopy(a)
+        b[0]["renderer"]="other"
+        b[1]["boss1"][1].update(mean_ms=2,p99_ms=5)
+        issues=check(a,b,True)
+        self.assertTrue(any("metadata mismatch" in x for x in issues))
+        self.assertFalse(any("ms regression" in x for x in issues))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,8 +25,10 @@ def check(base, current, target=False):
     old, a = base
     new, b = current
     issues = []
+    metadata_match = True
     for key in ("renderer", "cap", "vsync"):
         if key not in old or key not in new or old[key] != new[key]:
+            metadata_match = False
             issues.append(f"metadata mismatch or missing: {key}")
     if new.get("cap") != 0 or new.get("vsync") != 0:
         issues.append("benchmark must be uncapped with VSync off")
@@ -43,11 +45,19 @@ def check(base, current, target=False):
         # Do not certify distinct sampled workloads as a matched A/B.
         fields = ("window", "requested_s", "start_units", "min_units", "end_units",
                   "physics_ticks", "peak_bullets", "phase_ticks", "start_checksum")
-        if any(k not in r0 or k not in r1 or r0[k] != r1[k] for k in fields):
+        # Additional recorded workload fields must agree when either row
+        # provides them. Older minimal fixtures remain readable.
+        optional = ("shots", "start_hp", "end_hp", "boss_start_hp", "boss_end_hp")
+        fields += tuple(k for k in optional if k in r0 or k in r1)
+        workload_match = all(k in r0 and k in r1 and r0[k] == r1[k] for k in fields)
+        if not workload_match:
             issues.append(f"{label}: workload mismatch; review or rerun")
-        for key, limit in (("mean_ms", 1.05), ("p99_ms", 1.10)):
-            if f1[key] > f0[key] * limit:
-                issues.append(f"{label}: {key} regression {(f1[key]/f0[key]-1)*100:.1f}%")
+        # A mismatch still fails the gate, but cannot establish a timed
+        # regression. Same metadata is only a necessary condition.
+        if metadata_match and workload_match and new.get("complete", True) is True and not new.get("rendered_failed", True) and not old.get("rendered_failed", True):
+            for key, limit in (("mean_ms", 1.05), ("p99_ms", 1.10)):
+                if f1[key] > f0[key] * limit:
+                    issues.append(f"{label}: {key} regression {(f1[key]/f0[key]-1)*100:.1f}%")
         if r1.get("native", {}).get("legacy_ai_ticks") != 0:
             issues.append(f"{label}: native ownership not verified")
         if target and f1["mean_ms"] > 1.25:

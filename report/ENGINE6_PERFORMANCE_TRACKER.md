@@ -299,3 +299,7 @@ See ENGINE6_VILLAGE_ACTOR_PACKET.md. Three matched village trials +4.6..7.3% FPS
 
 ## Static prop rendering review
 See ENGINE6_STATIC_PROP_REVIEW.md. Three candidates tested twice; settled target scope faster but village FPS slightly lower, empty background village FPS +1.7/+3.0% but entrance first P99 +21.4%, atlas mesh unchanged draw calls and max1 pixel difference. All default OFF. Exact depth/route/render gates pass. Next forest rendering, then resources/transitions. No new ordinary all-map FPS measurement.
+
+
+## Revised active roadmap / DBD offline checkpoint
+See ENGINE6_ACTIVE_ROADMAP.md (supersedes historical pending lists). User reactivated DBD mode. Offline audit: 7/8 scenarios four matching sampled traces, village three groups; same-trace forest 548.46..729.15 and entrance548.90..854.32 FPS historical. Cause unknown; no new live measurements. Latest historical all-map renderer CPU largest listed scope. Gate now separates mismatching workloads from measured regression while retaining failure and 800 target. Python offline10/10 and gate8/8. No new engine/runtime change. Next common render/presentation duplicate-work inspection only, controlled replay after explicit release. Already delivered ownership/storage/transition/modularization not automatic repeated priorities.
