@@ -295,3 +295,7 @@ See ENGINE6_VILLAGE_PREPARE_REVIEW.md. Three candidates verified visually/functi
 
 ## Native civilian actor packet checkpoint
 See ENGINE6_VILLAGE_ACTOR_PACKET.md. Three matched village trials +4.6..7.3% FPS, actor preparation incl snapshot -48.4..49.9%; entrance +0.2..3.4%, scope -24.7..27.3%. Default enabled, final28 exact pixel cases,11122 unit and9326 depth checks. Exact route/render gates unchanged. Ordinary full map mean706.03,2/8 >=800, noncivilian repeat gate818.59/yard826.34/hall913.34. Global regression not ruled out; matched win established. Next static prop/background rendering.
+
+
+## Static prop rendering review
+See ENGINE6_STATIC_PROP_REVIEW.md. Three candidates tested twice; settled target scope faster but village FPS slightly lower, empty background village FPS +1.7/+3.0% but entrance first P99 +21.4%, atlas mesh unchanged draw calls and max1 pixel difference. All default OFF. Exact depth/route/render gates pass. Next forest rendering, then resources/transitions. No new ordinary all-map FPS measurement.

@@ -53,6 +53,22 @@ var _actor_occupied:=PackedByteArray()
 # A run may cross an empty depth group, never a visible actor or outline.
 # Static texture commands retain authored order and the original modulation.
 var reuse_static_runs:=true
+# Diagnostic candidates, enabled only after matched render acceptance.
+var skip_settled_static_props:=false
+var retain_empty_background:=false
+var use_static_run_meshes:=false:
+	set(value):
+		if use_static_run_meshes==value:return
+		use_static_run_meshes=value
+		for i in props.size():
+			if static_props[i] and props[i].visible:props[i].queue_redraw()
+# One cache entry per run head: bounded by authored scenery count.
+var _static_run_meshes: Dictionary={}
+var static_mesh_draws:=0
+var static_mesh_builds:=0
+var _background_was_empty:=false
+var settled_static_skips:=0
+var background_empty_skips:=0
 var _runs_active:=false
 var _runs_dirty:=true
 var _run_end:=PackedInt32Array()
@@ -93,6 +109,7 @@ var reuse_prop_atlas:=true:
 			if static_props[i] and props[i].visible:props[i].queue_redraw()
 
 func clear_prop_atlas() -> void:
+	_static_run_meshes.clear()
 	prop_atlas=preload("res://ui/combat/scenery_sprite_atlas.gd").new()
 	prop_atlas_owner_id=0
 	prop_atlas_regions.clear()
@@ -149,9 +166,11 @@ var reuse_dynamic_props := true:
 		dynamic_prop_keys.clear()
 
 func clear_stage() -> void:
+	_static_run_meshes.clear()
 	_native_actor_packet=null
 	_native_actor_dirty=true
 	_native_actor_clock=-INF
+	_background_was_empty=false
 	hide()
 	for child in get_children():
 		remove_child(child)
@@ -282,9 +301,16 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 	fraction=f
 	player_point=player
 	var started: int=arena._combat_profile.stamp()
-	background.queue_redraw()
 	_prepare_ground_details()
 	_prepare_shield_and_graves()
+	# Only omit a draw whose exact authored inputs produce no commands.
+	# Clear the previously retained commands on transition to empty.
+	var empty_background:=retain_empty_background and _background_is_empty()
+	if not empty_background or not _background_was_empty:
+		background.queue_redraw()
+	else:
+		background_empty_skips+=1
+	_background_was_empty=empty_background
 	if reuse_actor_prepare:
 		_prepare_actors(f,player)
 	else:
@@ -395,6 +421,18 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 				if point.y<item[0].y and candidate_bounds.has_point(point):
 					local.append(point)
 			candidates=local
+		# The existing candidate batch already proves no actor can sample
+		# this static sprite. Settled alpha/outline require no new commands.
+		# Preserve the public fade dictionary, including offscreen re-entry.
+		if skip_settled_static_props and reuse_prop_descriptors and reuse_empty_candidates and static_props[i] and candidates is PackedVector2Array and candidates.is_empty() and not debug and opacity[i]==OCCLUSION.NORMAL_ALPHA and not force_outline[i] and not outline.visible and not _outline_bounds[i].has_point(player) and not candidate_bounds.has_point(player) and village.prop_contact_alpha(item,player)==OCCLUSION.NORMAL_ALPHA:
+			var key: Vector2=item[0]
+			if village.prop_alpha.has(key) and float(village.prop_alpha[key])==OCCLUSION.NORMAL_ALPHA:
+				# Do not pretend the cached outline was evaluated at a new
+				# point unless the conservative candidate bounds exclude it.
+				_outline_points[i]=player
+				_outline_modes[i]=0
+				settled_static_skips+=1
+				continue
 		var descriptor: Variant=_occlusion_descriptors[i] if reuse_prop_descriptors else null
 		var value: float
 		var direct: bool=reuse_empty_candidates and candidates is PackedVector2Array
@@ -722,6 +760,21 @@ func prop_is_presented(i: int) -> bool:
 		if _run_end[j]!=-1:break
 	return false
 
+func _background_is_empty() -> bool:
+	# This owner is used only by the native civilian maps. Other background
+	# layers (ground detail, shield, graves) keep their original callbacks.
+	if not _ground_retained or not _shield_retained or arena._retained_ground_map!=village or not arena._retained_ground.visible:
+		return false
+	if not arena._stage_exit_regions().is_empty():return false
+	var map: BattleStage=arena._entry_map()
+	if map!=null:
+		if not map.cleared and arena._playing() and (arena._entry_preparing() or map.combat_started) and map.entry_opacity(player_point)>0.015:
+			return false
+		if not map.deployment.portals.is_empty() and map.deployment.visual_opacity(arena.battle.clock)>0.01:
+			return false
+	# _draw_world_background terrain walls are excluded in village mode.
+	return arena._village_active
+
 func _draw_background() -> void:
 	if village==null:
 		return
@@ -746,6 +799,19 @@ func _draw_prop(i: int) -> void:
 		return
 	var started: int=arena._combat_profile.stamp()
 	if static_props[i]:
+		if use_static_run_meshes and reuse_prop_atlas and prop_atlas_owner_id==village.get_instance_id() and _run_end[i]>i+1:
+			var cached: Array=_static_run_meshes.get(i,[])
+			if cached.is_empty() or cached[0]!=_run_end[i]:
+				var mesh:=prop_atlas.ordered_run_mesh(bounds,prop_atlas_regions,i,_run_end[i])
+				cached=[_run_end[i],mesh]
+				_static_run_meshes[i]=cached
+				if mesh!=null:static_mesh_builds+=1
+			if cached[1]!=null:
+				props[i].draw_mesh(cached[1],prop_atlas.texture)
+				static_mesh_draws+=1
+				draw_counts.static_prop+=1
+				arena._combat_profile.record("village_depth_prop_draw",started)
+				return
 		for j in range(i,_run_end[i]):
 			if reuse_prop_atlas and prop_atlas_owner_id==village.get_instance_id() and j<prop_atlas_regions.size() and prop_atlas_regions[j].has_area():
 				props[i].draw_texture_rect_region(prop_atlas.texture,bounds[j],Rect2(prop_atlas_regions[j]))

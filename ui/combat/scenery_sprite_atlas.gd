@@ -75,3 +75,28 @@ func build(descriptors: Array) -> bool:
 
 func region_for(d: Variant) -> Rect2i:
 	return regions.get([d.image,d.source],Rect2i()) if d!=null else Rect2i()
+
+# One ordered mesh per contiguous run. Caller owns its stage lifetime.
+# No texture resampling, no geometry reordering, no opacity baking.
+func ordered_run_mesh(rects: Array[Rect2],source_regions: Array[Rect2i],first: int,end: int) -> ArrayMesh:
+	if texture==null or first<0 or end-first<2 or end>rects.size() or end>source_regions.size():return null
+	var size:=Vector2(texture.get_size())
+	var vertices:=PackedVector2Array()
+	var uv:=PackedVector2Array()
+	var indices:=PackedInt32Array()
+	for i in range(first,end):
+		var region:=Rect2(source_regions[i])
+		if not region.has_area():return null
+		var dest:=rects[i]
+		var base:=vertices.size()
+		vertices.append_array(PackedVector2Array([dest.position,Vector2(dest.end.x,dest.position.y),dest.end,Vector2(dest.position.x,dest.end.y)]))
+		for point in [region.position,Vector2(region.end.x,region.position.y),region.end,Vector2(region.position.x,region.end.y)]:uv.append(point/size)
+		indices.append_array(PackedInt32Array([base,base+1,base+2,base,base+2,base+3]))
+	var arrays: Array=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=vertices
+	arrays[Mesh.ARRAY_TEX_UV]=uv
+	arrays[Mesh.ARRAY_INDEX]=indices
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh

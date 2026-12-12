@@ -177,6 +177,12 @@ func _alternate_landing(centers: PackedVector2Array, grid: BattleSpells.LandingG
 			return point
 	return Vector2.INF
 
+# Shared exact visibility predicate for retained background owners.
+func visual_opacity(clock: float) -> float:
+	if started==INF:return 0.0
+	var age:=clock-started
+	return smoothstep(0.0,FIRST_WAVE_DELAY,age)*(1.0-smoothstep(0.0,FADE,clock-finished))
+
 func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
 	if started == INF:
 		return

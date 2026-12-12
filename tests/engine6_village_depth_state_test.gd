@@ -137,6 +137,8 @@ func run() -> void:
 		# Render-only fixture: mutate mirrors without stepping native combat.
 		# Cover depth boundary equality, off-screen culling, movement, death,
 		# and fade states with many different actor/player positions.
+		a._village_depth.skip_settled_static_props="--settled-props" in OS.get_cmdline_user_args()
+		a._village_depth.retain_empty_background="--empty-background" in OS.get_cmdline_user_args()
 		a._village_depth.reuse_exact_candidate_batch=cache_probe
 		a._village_depth.use_native_actor_packet=not "--reference-actor" in OS.get_cmdline_user_args() and not "--actor-layout" in OS.get_cmdline_user_args() and not "--compact-pose" in OS.get_cmdline_user_args()
 		a._village_depth.reuse_actor_layout="--actor-layout" in OS.get_cmdline_user_args()

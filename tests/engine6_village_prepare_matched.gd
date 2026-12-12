@@ -122,6 +122,7 @@ func measure(location: int,label: String,kind: String) -> void:
 	var actor: Array[PackedFloat64Array]=[PackedFloat64Array(),PackedFloat64Array()]
 	var prop: Array[PackedFloat64Array]=[PackedFloat64Array(),PackedFloat64Array()]
 	var all_actor: Array[PackedFloat64Array]=[PackedFloat64Array(),PackedFloat64Array()]
+	var calls: Array[PackedFloat64Array]=[PackedFloat64Array(),PackedFloat64Array()]
 	var snapshots:=0
 	var packet_frames:=0
 	var same:=true
@@ -163,6 +164,7 @@ func measure(location: int,label: String,kind: String) -> void:
 					all_actor[mode].append(aa[-1])
 					if f>=2:
 						frames[mode].append(elapsed)
+						calls[mode].append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 						actor[mode].append(aa[-1])
 						prop[mode].append(pp[-1])
 						if mode==1:
@@ -176,7 +178,7 @@ func measure(location: int,label: String,kind: String) -> void:
 	check(moved>0,"active moving civilians "+label)
 	if feature=="native_packet":check(snapshots==210 and packet_frames==1260,"one snapshot per measured tick; every frame native")
 	for mode in 2:
-		var row={"label":label,"feature":kind,"enabled":mode==1,"frame":summarize(frames[mode]),"actor":summarize(actor[mode]),"actor_including_snapshot":summarize(all_actor[mode]),"native_snapshots":snapshots if mode==1 else 0,"native_frames":packet_frames if mode==1 else 0,"prop":summarize(prop[mode]),"same_state":same,"moving_samples":moved,"layout_rebuilds":rebuilds if mode==1 else 0,"layout_reuses":reuses if mode==1 else 0}
+		var row={"label":label,"feature":kind,"enabled":mode==1,"frame":summarize(frames[mode]),"actor":summarize(actor[mode]),"actor_including_snapshot":summarize(all_actor[mode]),"native_snapshots":snapshots if mode==1 else 0,"native_frames":packet_frames if mode==1 else 0,"prop":summarize(prop[mode]),"mean_draw_calls":summarize(calls[mode]).mean_ms,"same_state":same,"moving_samples":moved,"layout_rebuilds":rebuilds if mode==1 else 0,"layout_reuses":reuses if mode==1 else 0}
 		pairs.append(row)
 		print("VILLAGE_PREPARE_PAIR ",JSON.stringify(row))
 	a._combat_profile.enabled=false

@@ -1,0 +1,1352 @@
+{
+  "base": "e882543",
+  "production": {
+    "skip_settled_static_props": false,
+    "retain_empty_background": false,
+    "use_static_run_meshes": false
+  },
+  "runs": {
+    "static_prop_settled": {
+      "checks": 20,
+      "failed": false,
+      "pairs": [
+        {
+          "actor": {
+            "fps": 21126.7605633803,
+            "mean_ms": 0.0473333333333333,
+            "p99_ms": 0.096,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 19169.9123661149,
+            "mean_ms": 0.0521650793650793,
+            "p99_ms": 0.132,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "settled",
+          "frame": {
+            "fps": 751.570917426514,
+            "mean_ms": 1.33054642857143,
+            "p99_ms": 2.545,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7486.83119869513,
+            "mean_ms": 0.133567857142857,
+            "p99_ms": 0.224,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 20681.5048256845,
+            "mean_ms": 0.0483523809523809,
+            "p99_ms": 0.117,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 18629.9587479485,
+            "mean_ms": 0.0536769841269841,
+            "p99_ms": 0.137,
+            "samples": 1260
+          },
+          "background_skips": 0,
+          "enabled": true,
+          "feature": "settled",
+          "frame": {
+            "fps": 748.990200711541,
+            "mean_ms": 1.33513095238095,
+            "p99_ms": 2.564,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7715.62413888123,
+            "mean_ms": 0.129607142857143,
+            "p99_ms": 0.235,
+            "samples": 840
+          },
+          "same_state": true,
+          "settled_skips": 24752
+        },
+        {
+          "actor": {
+            "fps": 27411.565069834,
+            "mean_ms": 0.0364809523809527,
+            "p99_ms": 0.061,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 26344.4007694239,
+            "mean_ms": 0.03795873015873,
+            "p99_ms": 0.068,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "settled",
+          "frame": {
+            "fps": 951.530831864502,
+            "mean_ms": 1.0509380952381,
+            "p99_ms": 1.72,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "moving_samples": 422,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 19345.9235375404,
+            "mean_ms": 0.0516904761904759,
+            "p99_ms": 0.088,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 27130.9066244628,
+            "mean_ms": 0.0368583333333337,
+            "p99_ms": 0.064,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 26065.3702937527,
+            "mean_ms": 0.0383650793650793,
+            "p99_ms": 0.077,
+            "samples": 1260
+          },
+          "background_skips": 0,
+          "enabled": true,
+          "feature": "settled",
+          "frame": {
+            "fps": 949.068895622758,
+            "mean_ms": 1.05366428571429,
+            "p99_ms": 1.834,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "moving_samples": 422,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 21236.7902108511,
+            "mean_ms": 0.047088095238095,
+            "p99_ms": 0.078,
+            "samples": 840
+          },
+          "same_state": true,
+          "settled_skips": 19394
+        }
+      ],
+      "pixels": [
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 0
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 1
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 2
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 3
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 4
+        },
+        {
+          "changed_channels": 0,
+          "label": "village",
+          "max_channel": 0,
+          "scenario": 0
+        },
+        {
+          "changed_channels": 0,
+          "label": "village",
+          "max_channel": 0,
+          "scenario": 1
+        },
+        {
+          "changed_channels": 0,
+          "label": "village",
+          "max_channel": 0,
+          "scenario": 2
+        },
+        {
+          "changed_channels": 0,
+          "label": "village",
+          "max_channel": 0,
+          "scenario": 3
+        },
+        {
+          "changed_channels": 0,
+          "label": "village",
+          "max_channel": 0,
+          "scenario": 4
+        }
+      ]
+    },
+    "static_prop_background": {
+      "checks": 20,
+      "failed": false,
+      "pairs": [
+        {
+          "actor": {
+            "fps": 21213.1925854842,
+            "mean_ms": 0.0471404761904761,
+            "p99_ms": 0.083,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 19085.125719479,
+            "mean_ms": 0.0523968253968253,
+            "p99_ms": 0.147,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "background",
+          "frame": {
+            "fps": 763.129922869368,
+            "mean_ms": 1.31039285714286,
+            "p99_ms": 2.285,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7595.07405197201,
+            "mean_ms": 0.131664285714286,
+            "p99_ms": 0.225,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 18147.2519875562,
+            "mean_ms": 0.0551047619047618,
+            "p99_ms": 0.112,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 16685.6476944673,
+            "mean_ms": 0.0599317460317459,
+            "p99_ms": 0.147,
+            "samples": 1260
+          },
+          "background_skips": 1320,
+          "enabled": true,
+          "feature": "background",
+          "frame": {
+            "fps": 776.379575671592,
+            "mean_ms": 1.28802976190476,
+            "p99_ms": 2.298,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7584.37618505878,
+            "mean_ms": 0.13185,
+            "p99_ms": 0.244,
+            "samples": 840
+          },
+          "same_state": true,
+          "settled_skips": 0
+        },
+        {
+          "actor": {
+            "fps": 27309.9681383703,
+            "mean_ms": 0.036616666666667,
+            "p99_ms": 0.06,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 26143.7908496731,
+            "mean_ms": 0.0382500000000001,
+            "p99_ms": 0.072,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "background",
+          "frame": {
+            "fps": 952.769838029127,
+            "mean_ms": 1.04957142857143,
+            "p99_ms": 1.619,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "moving_samples": 422,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 19305.4629863713,
+            "mean_ms": 0.0517988095238094,
+            "p99_ms": 0.088,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 22160.0801983854,
+            "mean_ms": 0.0451261904761907,
+            "p99_ms": 0.075,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 21456.6694480867,
+            "mean_ms": 0.0466055555555557,
+            "p99_ms": 0.082,
+            "samples": 1260
+          },
+          "background_skips": 1320,
+          "enabled": true,
+          "feature": "background",
+          "frame": {
+            "fps": 952.504065151277,
+            "mean_ms": 1.04986428571429,
+            "p99_ms": 1.966,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "moving_samples": 422,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 18977.9042971398,
+            "mean_ms": 0.052692857142857,
+            "p99_ms": 0.089,
+            "samples": 840
+          },
+          "same_state": true,
+          "settled_skips": 0
+        }
+      ],
+      "pixels": [
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 0
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 1
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 2
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 3
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 4
+        },
+        {
+          "changed_channels": 0,
+          "label": "village",
+          "max_channel": 0,
+          "scenario": 0
+        },
+        {
+          "changed_channels": 0,
+          "label": "village",
+          "max_channel": 0,
+          "scenario": 1
+        },
+        {
+          "changed_channels": 0,
+          "label": "village",
+          "max_channel": 0,
+          "scenario": 2
+        },
+        {
+          "changed_channels": 0,
+          "label": "village",
+          "max_channel": 0,
+          "scenario": 3
+        },
+        {
+          "changed_channels": 0,
+          "label": "village",
+          "max_channel": 0,
+          "scenario": 4
+        }
+      ]
+    },
+    "static_prop_mesh": {
+      "checks": 18,
+      "failed": true,
+      "pairs": [
+        {
+          "actor": {
+            "fps": 21098.6361238792,
+            "mean_ms": 0.0473964285714285,
+            "p99_ms": 0.081,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 19013.9888632351,
+            "mean_ms": 0.0525928571428571,
+            "p99_ms": 0.153,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "mesh",
+          "frame": {
+            "fps": 754.216880451237,
+            "mean_ms": 1.32587857142857,
+            "p99_ms": 2.176,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 270.759523809524,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7497.05472849951,
+            "mean_ms": 0.133385714285714,
+            "p99_ms": 0.215,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 21106.0579411543,
+            "mean_ms": 0.0473797619047619,
+            "p99_ms": 0.083,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 18849.2953953864,
+            "mean_ms": 0.053052380952381,
+            "p99_ms": 0.168,
+            "samples": 1260
+          },
+          "enabled": true,
+          "feature": "mesh",
+          "frame": {
+            "fps": 748.639748314446,
+            "mean_ms": 1.33575595238095,
+            "p99_ms": 2.378,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 270.759523809524,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7472.57830639348,
+            "mean_ms": 0.133822619047619,
+            "p99_ms": 0.22,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 26500.9306874467,
+            "mean_ms": 0.0377345238095239,
+            "p99_ms": 0.059,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 25448.376151236,
+            "mean_ms": 0.0392952380952382,
+            "p99_ms": 0.074,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "mesh",
+          "frame": {
+            "fps": 919.007034780041,
+            "mean_ms": 1.08813095238095,
+            "p99_ms": 1.93,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 225.047619047619,
+          "moving_samples": 422,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 18610.0095265525,
+            "mean_ms": 0.0537345238095237,
+            "p99_ms": 0.092,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 25786.6462010744,
+            "mean_ms": 0.038779761904762,
+            "p99_ms": 0.078,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 24826.1186530844,
+            "mean_ms": 0.0402801587301589,
+            "p99_ms": 0.08,
+            "samples": 1260
+          },
+          "enabled": true,
+          "feature": "mesh",
+          "frame": {
+            "fps": 906.1459348028,
+            "mean_ms": 1.103575,
+            "p99_ms": 1.939,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 225.047619047619,
+          "moving_samples": 422,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 18295.471870712,
+            "mean_ms": 0.0546583333333333,
+            "p99_ms": 0.106,
+            "samples": 840
+          },
+          "same_state": true
+        }
+      ],
+      "pixels": [
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 0
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 1
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 2
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 3
+        },
+        {
+          "changed_channels": 0,
+          "label": "entrance",
+          "max_channel": 0,
+          "scenario": 4
+        },
+        {
+          "changed_channels": 5462,
+          "label": "village",
+          "max_channel": 1,
+          "scenario": 0
+        },
+        {
+          "changed_channels": 4697,
+          "label": "village",
+          "max_channel": 1,
+          "scenario": 1
+        },
+        {
+          "changed_channels": 5495,
+          "label": "village",
+          "max_channel": 1,
+          "scenario": 2
+        },
+        {
+          "changed_channels": 5151,
+          "label": "village",
+          "max_channel": 1,
+          "scenario": 3
+        },
+        {
+          "changed_channels": 5478,
+          "label": "village",
+          "max_channel": 1,
+          "scenario": 4
+        }
+      ]
+    },
+    "static_prop_settled_repeat": {
+      "checks": 8,
+      "failed": false,
+      "pairs": [
+        {
+          "actor": {
+            "fps": 20916.3346613546,
+            "mean_ms": 0.0478095238095238,
+            "p99_ms": 0.089,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 19000.7992399681,
+            "mean_ms": 0.052629365079365,
+            "p99_ms": 0.125,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "settled",
+          "frame": {
+            "fps": 769.475281980628,
+            "mean_ms": 1.29958690476191,
+            "p99_ms": 2.147,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 270.759523809524,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7607.24862118618,
+            "mean_ms": 0.131453571428572,
+            "p99_ms": 0.221,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 20813.2015163904,
+            "mean_ms": 0.0480464285714285,
+            "p99_ms": 0.09,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 18768.992432819,
+            "mean_ms": 0.053279365079365,
+            "p99_ms": 0.144,
+            "samples": 1260
+          },
+          "background_skips": 0,
+          "enabled": true,
+          "feature": "settled",
+          "frame": {
+            "fps": 765.052406089817,
+            "mean_ms": 1.3071,
+            "p99_ms": 2.095,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 270.759523809524,
+          "mesh_builds": 0,
+          "mesh_draws": 0,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7934.93354493157,
+            "mean_ms": 0.126025,
+            "p99_ms": 0.225,
+            "samples": 840
+          },
+          "same_state": true,
+          "settled_skips": 24752
+        },
+        {
+          "actor": {
+            "fps": 27025.2879480083,
+            "mean_ms": 0.0370023809523812,
+            "p99_ms": 0.064,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 25901.9426456983,
+            "mean_ms": 0.038607142857143,
+            "p99_ms": 0.076,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "settled",
+          "frame": {
+            "fps": 956.387587455382,
+            "mean_ms": 1.04560119047619,
+            "p99_ms": 1.728,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 225.047619047619,
+          "moving_samples": 422,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 19280.2056555271,
+            "mean_ms": 0.0518666666666664,
+            "p99_ms": 0.091,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 27116.8931788099,
+            "mean_ms": 0.0368773809523812,
+            "p99_ms": 0.064,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 25676.0336641329,
+            "mean_ms": 0.0389468253968256,
+            "p99_ms": 0.079,
+            "samples": 1260
+          },
+          "background_skips": 0,
+          "enabled": true,
+          "feature": "settled",
+          "frame": {
+            "fps": 964.60142439477,
+            "mean_ms": 1.03669761904762,
+            "p99_ms": 1.686,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 225.047619047619,
+          "mesh_builds": 0,
+          "mesh_draws": 0,
+          "moving_samples": 422,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 21214.7998484658,
+            "mean_ms": 0.0471369047619045,
+            "p99_ms": 0.077,
+            "samples": 840
+          },
+          "same_state": true,
+          "settled_skips": 19394
+        }
+      ],
+      "pixels": []
+    },
+    "static_prop_background_repeat": {
+      "checks": 8,
+      "failed": false,
+      "pairs": [
+        {
+          "actor": {
+            "fps": 20809.0767210841,
+            "mean_ms": 0.0480559523809523,
+            "p99_ms": 0.089,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 18834.9253329746,
+            "mean_ms": 0.053092857142857,
+            "p99_ms": 0.134,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "background",
+          "frame": {
+            "fps": 747.259160151871,
+            "mean_ms": 1.33822380952381,
+            "p99_ms": 2.452,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 270.759523809524,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7411.19796721427,
+            "mean_ms": 0.134930952380952,
+            "p99_ms": 0.235,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 17855.2449782124,
+            "mean_ms": 0.0560059523809522,
+            "p99_ms": 0.129,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 16317.8615830917,
+            "mean_ms": 0.0612825396825394,
+            "p99_ms": 0.156,
+            "samples": 1260
+          },
+          "background_skips": 1320,
+          "enabled": true,
+          "feature": "background",
+          "frame": {
+            "fps": 769.926664485209,
+            "mean_ms": 1.298825,
+            "p99_ms": 2.472,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 270.759523809524,
+          "mesh_builds": 0,
+          "mesh_draws": 0,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7503.48376031728,
+            "mean_ms": 0.133271428571429,
+            "p99_ms": 0.271,
+            "samples": 840
+          },
+          "same_state": true,
+          "settled_skips": 0
+        },
+        {
+          "actor": {
+            "fps": 26970.6212875259,
+            "mean_ms": 0.0370773809523812,
+            "p99_ms": 0.063,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 25818.6139912297,
+            "mean_ms": 0.0387317460317462,
+            "p99_ms": 0.075,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "background",
+          "frame": {
+            "fps": 947.973199443405,
+            "mean_ms": 1.05488214285714,
+            "p99_ms": 1.784,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 225.047619047619,
+          "moving_samples": 420,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 18840.8397631438,
+            "mean_ms": 0.0530761904761903,
+            "p99_ms": 0.089,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 22250.4767959313,
+            "mean_ms": 0.0449428571428572,
+            "p99_ms": 0.072,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 21347.6102536299,
+            "mean_ms": 0.0468436507936509,
+            "p99_ms": 0.089,
+            "samples": 1260
+          },
+          "background_skips": 1320,
+          "enabled": true,
+          "feature": "background",
+          "frame": {
+            "fps": 953.388387729437,
+            "mean_ms": 1.04889047619048,
+            "p99_ms": 1.698,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 225.047619047619,
+          "mesh_builds": 0,
+          "mesh_draws": 0,
+          "moving_samples": 420,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 18760.8880153661,
+            "mean_ms": 0.0533023809523809,
+            "p99_ms": 0.089,
+            "samples": 840
+          },
+          "same_state": true,
+          "settled_skips": 0
+        }
+      ],
+      "pixels": []
+    },
+    "static_prop_mesh_repeat": {
+      "checks": 8,
+      "failed": false,
+      "pairs": [
+        {
+          "actor": {
+            "fps": 21333.8751460355,
+            "mean_ms": 0.0468738095238095,
+            "p99_ms": 0.079,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 19267.233469937,
+            "mean_ms": 0.0519015873015873,
+            "p99_ms": 0.115,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "mesh",
+          "frame": {
+            "fps": 761.262608411953,
+            "mean_ms": 1.31360714285714,
+            "p99_ms": 2.257,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 270.759523809524,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7586.29409533442,
+            "mean_ms": 0.131816666666667,
+            "p99_ms": 0.208,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 21122.5105612553,
+            "mean_ms": 0.0473428571428571,
+            "p99_ms": 0.095,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 19070.1053396295,
+            "mean_ms": 0.0524380952380952,
+            "p99_ms": 0.144,
+            "samples": 1260
+          },
+          "background_skips": 0,
+          "enabled": true,
+          "feature": "mesh",
+          "frame": {
+            "fps": 760.859916631492,
+            "mean_ms": 1.31430238095238,
+            "p99_ms": 2.169,
+            "samples": 840
+          },
+          "label": "village",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 270.759523809524,
+          "mesh_builds": 12,
+          "mesh_draws": 613,
+          "moving_samples": 2580,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 7526.13989660516,
+            "mean_ms": 0.132870238095238,
+            "p99_ms": 0.223,
+            "samples": 840
+          },
+          "same_state": true,
+          "settled_skips": 0
+        },
+        {
+          "actor": {
+            "fps": 26997.4930899272,
+            "mean_ms": 0.0370404761904764,
+            "p99_ms": 0.061,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 26125.901965663,
+            "mean_ms": 0.0382761904761906,
+            "p99_ms": 0.067,
+            "samples": 1260
+          },
+          "enabled": false,
+          "feature": "mesh",
+          "frame": {
+            "fps": 941.238692529814,
+            "mean_ms": 1.06242976190476,
+            "p99_ms": 1.772,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 225.047619047619,
+          "moving_samples": 422,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 18956.4903412169,
+            "mean_ms": 0.0527523809523807,
+            "p99_ms": 0.091,
+            "samples": 840
+          },
+          "same_state": true
+        },
+        {
+          "actor": {
+            "fps": 27295.7691557807,
+            "mean_ms": 0.0366357142857145,
+            "p99_ms": 0.057,
+            "samples": 840
+          },
+          "actor_including_snapshot": {
+            "fps": 26091.8183512455,
+            "mean_ms": 0.0383261904761905,
+            "p99_ms": 0.07,
+            "samples": 1260
+          },
+          "background_skips": 0,
+          "enabled": true,
+          "feature": "mesh",
+          "frame": {
+            "fps": 953.044409600333,
+            "mean_ms": 1.04926904761905,
+            "p99_ms": 1.746,
+            "samples": 840
+          },
+          "label": "entrance",
+          "layout_rebuilds": 0,
+          "layout_reuses": 0,
+          "mean_draw_calls": 225.047619047619,
+          "mesh_builds": 0,
+          "mesh_draws": 0,
+          "moving_samples": 422,
+          "native_frames": 0,
+          "native_snapshots": 0,
+          "prop": {
+            "fps": 19159.2728599777,
+            "mean_ms": 0.0521940476190474,
+            "p99_ms": 0.086,
+            "samples": 840
+          },
+          "same_state": true,
+          "settled_skips": 0
+        }
+      ],
+      "pixels": []
+    }
+  },
+  "comparisons": [
+    {
+      "trial": "static_prop_settled",
+      "map": "village",
+      "feature": "settled",
+      "fps_before": 751.570917426514,
+      "fps_after": 748.990200711541,
+      "prop_before_ms": 0.133567857142857,
+      "prop_after_ms": 0.129607142857143,
+      "p99_before_ms": 2.545,
+      "p99_after_ms": 2.564,
+      "draw_calls_before": null,
+      "draw_calls_after": null,
+      "settled_skips": 24752,
+      "background_skips": 0,
+      "mesh_draws": null,
+      "mesh_builds": null
+    },
+    {
+      "trial": "static_prop_settled",
+      "map": "entrance",
+      "feature": "settled",
+      "fps_before": 951.530831864502,
+      "fps_after": 949.068895622758,
+      "prop_before_ms": 0.0516904761904759,
+      "prop_after_ms": 0.047088095238095,
+      "p99_before_ms": 1.72,
+      "p99_after_ms": 1.834,
+      "draw_calls_before": null,
+      "draw_calls_after": null,
+      "settled_skips": 19394,
+      "background_skips": 0,
+      "mesh_draws": null,
+      "mesh_builds": null
+    },
+    {
+      "trial": "static_prop_background",
+      "map": "village",
+      "feature": "background",
+      "fps_before": 763.129922869368,
+      "fps_after": 776.379575671592,
+      "prop_before_ms": 0.131664285714286,
+      "prop_after_ms": 0.13185,
+      "p99_before_ms": 2.285,
+      "p99_after_ms": 2.298,
+      "draw_calls_before": null,
+      "draw_calls_after": null,
+      "settled_skips": 0,
+      "background_skips": 1320,
+      "mesh_draws": null,
+      "mesh_builds": null
+    },
+    {
+      "trial": "static_prop_background",
+      "map": "entrance",
+      "feature": "background",
+      "fps_before": 952.769838029127,
+      "fps_after": 952.504065151277,
+      "prop_before_ms": 0.0517988095238094,
+      "prop_after_ms": 0.052692857142857,
+      "p99_before_ms": 1.619,
+      "p99_after_ms": 1.966,
+      "draw_calls_before": null,
+      "draw_calls_after": null,
+      "settled_skips": 0,
+      "background_skips": 1320,
+      "mesh_draws": null,
+      "mesh_builds": null
+    },
+    {
+      "trial": "static_prop_mesh",
+      "map": "village",
+      "feature": "mesh",
+      "fps_before": 754.216880451237,
+      "fps_after": 748.639748314446,
+      "prop_before_ms": 0.133385714285714,
+      "prop_after_ms": 0.133822619047619,
+      "p99_before_ms": 2.176,
+      "p99_after_ms": 2.378,
+      "draw_calls_before": 270.759523809524,
+      "draw_calls_after": 270.759523809524,
+      "settled_skips": null,
+      "background_skips": null,
+      "mesh_draws": null,
+      "mesh_builds": null
+    },
+    {
+      "trial": "static_prop_mesh",
+      "map": "entrance",
+      "feature": "mesh",
+      "fps_before": 919.007034780041,
+      "fps_after": 906.1459348028,
+      "prop_before_ms": 0.0537345238095237,
+      "prop_after_ms": 0.0546583333333333,
+      "p99_before_ms": 1.93,
+      "p99_after_ms": 1.939,
+      "draw_calls_before": 225.047619047619,
+      "draw_calls_after": 225.047619047619,
+      "settled_skips": null,
+      "background_skips": null,
+      "mesh_draws": null,
+      "mesh_builds": null
+    },
+    {
+      "trial": "static_prop_settled_repeat",
+      "map": "village",
+      "feature": "settled",
+      "fps_before": 769.475281980628,
+      "fps_after": 765.052406089817,
+      "prop_before_ms": 0.131453571428572,
+      "prop_after_ms": 0.126025,
+      "p99_before_ms": 2.147,
+      "p99_after_ms": 2.095,
+      "draw_calls_before": 270.759523809524,
+      "draw_calls_after": 270.759523809524,
+      "settled_skips": 24752,
+      "background_skips": 0,
+      "mesh_draws": 0,
+      "mesh_builds": 0
+    },
+    {
+      "trial": "static_prop_settled_repeat",
+      "map": "entrance",
+      "feature": "settled",
+      "fps_before": 956.387587455382,
+      "fps_after": 964.60142439477,
+      "prop_before_ms": 0.0518666666666664,
+      "prop_after_ms": 0.0471369047619045,
+      "p99_before_ms": 1.728,
+      "p99_after_ms": 1.686,
+      "draw_calls_before": 225.047619047619,
+      "draw_calls_after": 225.047619047619,
+      "settled_skips": 19394,
+      "background_skips": 0,
+      "mesh_draws": 0,
+      "mesh_builds": 0
+    },
+    {
+      "trial": "static_prop_background_repeat",
+      "map": "village",
+      "feature": "background",
+      "fps_before": 747.259160151871,
+      "fps_after": 769.926664485209,
+      "prop_before_ms": 0.134930952380952,
+      "prop_after_ms": 0.133271428571429,
+      "p99_before_ms": 2.452,
+      "p99_after_ms": 2.472,
+      "draw_calls_before": 270.759523809524,
+      "draw_calls_after": 270.759523809524,
+      "settled_skips": 0,
+      "background_skips": 1320,
+      "mesh_draws": 0,
+      "mesh_builds": 0
+    },
+    {
+      "trial": "static_prop_background_repeat",
+      "map": "entrance",
+      "feature": "background",
+      "fps_before": 947.973199443405,
+      "fps_after": 953.388387729437,
+      "prop_before_ms": 0.0530761904761903,
+      "prop_after_ms": 0.0533023809523809,
+      "p99_before_ms": 1.784,
+      "p99_after_ms": 1.698,
+      "draw_calls_before": 225.047619047619,
+      "draw_calls_after": 225.047619047619,
+      "settled_skips": 0,
+      "background_skips": 1320,
+      "mesh_draws": 0,
+      "mesh_builds": 0
+    },
+    {
+      "trial": "static_prop_mesh_repeat",
+      "map": "village",
+      "feature": "mesh",
+      "fps_before": 761.262608411953,
+      "fps_after": 760.859916631492,
+      "prop_before_ms": 0.131816666666667,
+      "prop_after_ms": 0.132870238095238,
+      "p99_before_ms": 2.257,
+      "p99_after_ms": 2.169,
+      "draw_calls_before": 270.759523809524,
+      "draw_calls_after": 270.759523809524,
+      "settled_skips": 0,
+      "background_skips": 0,
+      "mesh_draws": 613,
+      "mesh_builds": 12
+    },
+    {
+      "trial": "static_prop_mesh_repeat",
+      "map": "entrance",
+      "feature": "mesh",
+      "fps_before": 941.238692529814,
+      "fps_after": 953.044409600333,
+      "prop_before_ms": 0.0527523809523807,
+      "prop_after_ms": 0.0521940476190474,
+      "p99_before_ms": 1.772,
+      "p99_after_ms": 1.746,
+      "draw_calls_before": 225.047619047619,
+      "draw_calls_after": 225.047619047619,
+      "settled_skips": 0,
+      "background_skips": 0,
+      "mesh_draws": 0,
+      "mesh_builds": 0
+    }
+  ],
+  "regressions": {
+    "static_prop_route_gate": {
+      "issues": [],
+      "repeat_equal": true,
+      "checks": [
+        180,
+        180
+      ]
+    },
+    "static_prop_render_gate": {
+      "issues": [],
+      "repeat_equal": true,
+      "checks": [
+        3329,
+        3329
+      ]
+    }
+  },
+  "depth_state": {
+    "default": 9326,
+    "candidate": 9326
+  },
+  "native_sha256": "482ca19800784f48c0a20abda7aeda2b52291b4001361bb00de9e978c55cf653"
+}

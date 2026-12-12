@@ -189,3 +189,5 @@
 - Village depth layout reuse, native static occlusion resolve and compact pose key are diagnostic candidates, default OFF after rendered A/B. Candidate metadata lazy, clear on stage changes. Preserve current ordering, four-sample alpha and dynamic fallback. See report/ENGINE6_VILLAGE_PREPARE_REVIEW.md. Avoid repeating rejected micro-optimizations without new evidence.
 
 - VillageActorPacket enabled: stage-owned native Node2D preparation, snapshot once per physics epoch with live render-time hit flash, original callbacks/order. Invalidate before physics and explicit out-of-tick mirror mutations; release packet before stage nodes. Fixed authored roster; recreate owner on future spawn/reorder. Legacy actor layout/compact diagnostic paths remain off. See report/ENGINE6_VILLAGE_ACTOR_PACKET.md.
+
+- Static settled-prop skip, empty village background retention and ordered atlas run meshes remain diagnostic defaults OFF. Matched FPS not consistently improved; mesh pixel mismatch max1 and unchanged draw calls. Preserve existing atlas/static runs and native actor packet. See report/ENGINE6_STATIC_PROP_REVIEW.md.
