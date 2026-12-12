@@ -5,8 +5,7 @@ const WAVE_INTERVAL := 0.19
 const LANES := 5
 const FADE := 0.28
 const ARRIVAL_LIFE := 0.28
-# Presentation-only exit records: actual collision-safe landing and source.
-# No soldier reference or delayed activation; persists across native handoff.
+# Short-lived release records for functional inspection only. No exit FX.
 class Arrival:
 	var portal: Vector2
 	var landing: Vector2
@@ -20,6 +19,23 @@ class Arrival:
 var arrivals: Array[Arrival]=[]
 var arrival_count:=0
 var _alternate_center_index:=-1
+# Ordinary pre-import battles can opt into a collision-safe straight-lane
+# muster. Never run alongside the legacy/boss combat loop.
+var use_portal_march:=false
+var march_enabled:=false
+const MARCH_SPEED:=300.0
+const MARCH_DEPTH:=660.0
+const MARCH_MOUTH_HALF:=66.0
+var march_origins:=PackedVector2Array()
+var march_sources:=PackedVector2Array()
+var march_targets:=PackedVector2Array()
+var march_lanes:=PackedInt32Array()
+var march_spacing:=0.0
+var march_moving: Array[int]=[]
+var march_last_clock:=INF
+var march_next_release:=INF
+var march_steps:=0
+var march_blocked:=0
 var portals := PackedVector2Array()
 var queue: Array[BattalionBattle.Soldier] = []
 var index := 0
@@ -62,6 +78,7 @@ func stage(battle: BattalionBattle, point: Vector2, configured: PackedVector2Arr
 		return
 	portals = configured.duplicate()
 	if not portals.is_empty():
+		if use_portal_march:_plan_march(battle)
 		return
 	var enemy_center := Vector2.ZERO
 	var enemies := 0
@@ -96,7 +113,7 @@ static func rank(role: BattalionBattle.Role) -> int:
 	return 2
 
 func pending() -> int:
-	return queue.size() - index
+	return queue.size() - index + march_moving.size()
 
 func start(clock: float) -> void:
 	if pending() > 0 and started == INF:
@@ -107,6 +124,9 @@ func advance(battle: BattalionBattle, player: Vector2, clock: float) -> void:
 	# native import the final short-lived records expire in draw().
 	while not arrivals.is_empty() and clock-arrivals[0].clock>=ARRIVAL_LIFE:
 		arrivals.pop_front()
+	if march_enabled:
+		_advance_march(battle,player,clock)
+		return
 	var age := clock - started
 	if pending() <= 0 or age < FIRST_WAVE_DELAY or portals.is_empty():
 		return
@@ -213,29 +233,160 @@ func visual_opacity(clock: float) -> float:
 	var age:=clock-started
 	return smoothstep(0.0,FIRST_WAVE_DELAY,age)*(1.0-smoothstep(0.0,FADE,clock-finished))
 
-func has_live_arrivals(clock: float) -> bool:
-	return not arrivals.is_empty() and clock>=arrivals[-1].clock and clock-arrivals[-1].clock<ARRIVAL_LIFE
-
-# Both the inline and retained background owners call this. Exit marks
-# remain visible when the final source rift has faded or native import starts.
 func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
-	if started == INF:
-		return
-	var age := clock - started
-	var opacity := visual_opacity(clock)
-	var exits_live:=has_live_arrivals(clock)
-	if opacity<=0.01 and not exits_live:return
+	if started == INF:return
+	var opacity:=visual_opacity(clock)
+	if opacity<=0.01:return
+	var age:=clock-started
 	var visible_view:=view.grow(100.0)
-	if opacity > 0.01:
-		for i in portals.size():
-			if visible_view.has_point(portals[i]):
-				FX.draw_rift(canvas, portals[i], age, opacity, i)
-	if exits_live:
-		draw_arrivals(canvas,clock,visible_view)
+	for i in portals.size():
+		if visible_view.has_point(portals[i]):
+			FX.draw_rift(canvas,portals[i],age,opacity,i)
 
-func draw_arrivals(canvas,clock: float,visible_view: Rect2) -> void:
-	if not has_live_arrivals(clock):return
-	for arrival in arrivals:
-		var elapsed:=clock-arrival.clock
-		if elapsed>=0.0 and elapsed<ARRIVAL_LIFE and visible_view.has_point(arrival.landing):
-			FX.draw_exit(canvas,arrival.portal,arrival.landing,arrival.radius,elapsed/ARRIVAL_LIFE)
+# Allocate straight parallel lanes entirely within the original portal height.
+# Far-to-near parking means an earlier parked unit cannot block a later one.
+# The maximum roster radius sets spacing for every lane and slot.
+func _plan_march(battle: BattalionBattle) -> void:
+	var radius:=0.0
+	for u in queue:radius=maxf(radius,maxf(u.hit_radius,u.movement_clearance))
+	march_spacing=2.0*radius+4.0
+	var playable:=battle.field.grow(-(radius+3.0))
+	var obstacles:=battle.blink_obstacles()
+	obstacles.append(Vector3(entry.x,entry.y,CombatTarget.DEFAULT_HIT_RADIUS))
+	var side:=forward.orthogonal()
+	var origins:=PackedVector2Array()
+	var sources:=PackedVector2Array()
+	var capacities:=PackedInt32Array()
+	for portal in portals:
+		var offsets: Array[float]=[0.0]
+		for k in range(1,1+floori(MARCH_MOUTH_HALF/march_spacing)):
+			offsets.append(-k*march_spacing)
+			offsets.append(k*march_spacing)
+		for offset in offsets:
+			var origin:=portal+side*offset+forward*8.0
+			if not playable.has_point(origin):continue
+			var clear:=true
+			for old in origins:
+				if absf((origin-old).dot(side))<march_spacing-0.01:
+					clear=false
+					break
+			if not clear:continue
+			var capacity:=0
+			for depth in range(1,1+floori(MARCH_DEPTH/march_spacing)):
+				var target:=origin+forward*(depth*march_spacing)
+				if not playable.has_point(target) or not battle.cover.clear_travel(origin,target,radius):break
+				var free:=true
+				for body in obstacles:
+					var closest:=Geometry2D.get_closest_point_to_segment(Vector2(body.x,body.y),origin,target)
+					if closest.distance_squared_to(Vector2(body.x,body.y))<pow(radius+body.z,2):
+						free=false
+						break
+				if not free:break
+				capacity+=1
+			if capacity>0:
+				origins.append(origin)
+				sources.append(portal)
+				capacities.append(capacity)
+	if origins.is_empty():return
+	var counts:=PackedInt32Array()
+	counts.resize(origins.size())
+	var lanes:=PackedInt32Array()
+	var cursor:=0
+	for i in queue.size():
+		var selected:=-1
+		for j in origins.size():
+			var lane:=(cursor+j)%origins.size()
+			if counts[lane]<capacities[lane]:
+				selected=lane
+				break
+		if selected<0:return # Unsupported geometry/roster keeps safe legacy placement.
+		counts[selected]+=1
+		lanes.append(selected)
+		cursor=(selected+1)%origins.size()
+	march_origins=origins
+	march_sources=sources
+	march_lanes=lanes
+	for lane in lanes:
+		march_targets.append(origins[lane]+forward*(counts[lane]*march_spacing))
+		counts[lane]-=1
+	march_enabled=true
+
+func _advance_march(battle: BattalionBattle,player: Vector2,clock: float) -> void:
+	if started==INF or finished!=INF:return
+	var delta:=0.0 if march_last_clock==INF else maxf(0.0,clock-march_last_clock)
+	march_last_clock=clock
+	# Only units in flight need motion. All lanes have disjoint swept
+	# corridors and one shared speed; the release interval enforces spacing.
+	var next_moving: Array[int]=[]
+	for i in march_moving:
+		var unit:=queue[i]
+		var target:=march_targets[i]
+		unit.previous=unit.position
+		unit.position=unit.position.move_toward(target,MARCH_SPEED*delta)
+		march_steps+=1
+		if unit.position==target:
+			unit.previous=target
+			unit.velocity=Vector2.ZERO
+		else:
+			unit.velocity=forward*MARCH_SPEED
+			next_moving.append(i)
+	march_moving=next_moving
+	if march_next_release==INF:march_next_release=started+FIRST_WAVE_DELAY
+	if clock>=march_next_release and index<queue.size():
+		var released:=0
+		var used:=PackedByteArray()
+		used.resize(march_origins.size())
+		while index<queue.size():
+			var unit:=queue[index]
+			var chosen:=-1
+			var considered:=PackedByteArray()
+			considered.resize(march_origins.size())
+			for j in range(index,queue.size()):
+				var candidate_lane:=march_lanes[j]
+				if considered[candidate_lane]!=0:continue
+				considered[candidate_lane]=1
+				if used[candidate_lane]!=0:continue
+				var candidate_origin:=march_origins[candidate_lane]
+				# Player flight ignores bodies normally, but do not create a
+				# new unit on the player. Try the next unissued lane instead.
+				if candidate_origin.distance_squared_to(player)<pow(maxf(unit.hit_radius,unit.movement_clearance)+CombatTarget.DEFAULT_HIT_RADIUS,2):continue
+				var clear:=true
+				for other in march_moving:
+					if march_lanes[other]==candidate_lane and queue[other].position.distance_to(candidate_origin)<march_spacing-0.01:
+						clear=false
+						break
+				if clear:
+					chosen=j
+					break
+			if chosen<0:
+				march_blocked+=1
+				break
+			if chosen!=index:
+				var chosen_lane:=march_lanes[chosen]
+				var chosen_target:=march_targets[chosen]
+				for j in range(chosen,index,-1):
+					march_lanes[j]=march_lanes[j-1]
+					march_targets[j]=march_targets[j-1]
+				march_lanes[index]=chosen_lane
+				march_targets[index]=chosen_target
+			var lane:=march_lanes[index]
+			var origin:=march_origins[lane]
+			unit.position=origin
+			unit.previous=origin
+			unit.velocity=forward*MARCH_SPEED
+			unit.attack_direction=forward
+			if unit.skeleton!=null:unit.skeleton.facing=forward
+			unit.deployment_pending=false
+			unit.active=true
+			unit.personal_plan_at=clock
+			march_moving.append(index)
+			arrivals.append(Arrival.new(march_sources[lane],origin,clock,unit.hit_radius))
+			arrival_count+=1
+			used[lane]=1
+			index+=1
+			released+=1
+		if released>0:march_next_release=clock+maxf(WAVE_INTERVAL,march_spacing/MARCH_SPEED)
+	if index==queue.size() and march_moving.is_empty():
+		queue.clear()
+		index=0
+		finished=clock

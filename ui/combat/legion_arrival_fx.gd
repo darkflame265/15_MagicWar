@@ -33,27 +33,3 @@ static func draw_rift(canvas: CanvasItem, portal: Vector2, age: float, opacity: 
 		var fade := sin(drift * PI) * opacity
 		canvas.draw_circle(ember, 2.4 + drift * 3.0, Color(VOID, fade * 0.26), true, -1.0, true)
 		canvas.draw_line(ember, ember + Vector2(-6.0 * (1.0 - drift), 0.0), Color(EDGE, fade * 0.64), 1.2, true)
-
-# A compact local exit for the actual safe landing. The same purple rift
-# palette and a short connecting trace make distant fallback lanes read as
-# portal materialization rather than unrelated units suddenly appearing.
-# No body displacement, altered hitbox or extra simulation delay.
-static func draw_exit(canvas, source: Vector2, landing: Vector2, radius: float, progress: float) -> void:
-	if progress<0.0 or progress>=1.0:return
-	var fade:=1.0-smoothstep(0.0,1.0,progress)
-	var foot:=landing+Vector2(0,10.0)
-	var center:=foot-Vector2(0,maxf(15.0,radius))
-	var half_height:=maxf(23.0,radius*1.5)*lerpf(1.0,0.38,progress)
-	var half_width:=maxf(7.0,radius*0.48)*lerpf(1.0,0.18,progress)
-	var shape:=PackedVector2Array([center+Vector2(0,-half_height),center+Vector2(-half_width,-half_height*0.3),
-		center+Vector2(-half_width*0.8,half_height*0.55),center+Vector2(0,half_height),
-		center+Vector2(half_width,half_height*0.3),center+Vector2(half_width*0.65,-half_height*0.6)])
-	var seam:=shape.duplicate()
-	seam.append(shape[0])
-	if source.distance_squared_to(landing)>24.0*24.0:
-		var start:=source+Vector2(0,-14)
-		var end:=center
-		var bend:=start.lerp(end,0.5)+Vector2(0,-18.0)
-		canvas.draw_polyline(PackedVector2Array([start,bend,end]),Color(EDGE,fade*0.38),2.0,true)
-	canvas.draw_colored_polygon(shape,Color(VOID,fade*0.82))
-	canvas.draw_polyline(seam,Color(LIGHT,fade*0.9),2.2,true)

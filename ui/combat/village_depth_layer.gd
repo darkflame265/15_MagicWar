@@ -770,7 +770,7 @@ func _background_is_empty() -> bool:
 	if map!=null:
 		if not map.cleared and arena._playing() and (arena._entry_preparing() or map.combat_started) and map.entry_opacity(player_point)>0.015:
 			return false
-		if map.deployment.has_live_arrivals(arena.battle.clock) or (not map.deployment.portals.is_empty() and map.deployment.visual_opacity(arena.battle.clock)>0.01):
+		if not map.deployment.portals.is_empty() and map.deployment.visual_opacity(arena.battle.clock)>0.01:
 			return false
 	# _draw_world_background terrain walls are excluded in village mode.
 	return arena._village_active

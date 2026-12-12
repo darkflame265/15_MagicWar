@@ -1,0 +1,295 @@
+{
+  "base": "0327e79",
+  "dbd_mode": true,
+  "route_checks": 103181,
+  "mixed_unit_checks": 139,
+  "forest_dispatch_checks": 182,
+  "arrivals": {
+    "boss": {
+      "lanes": 0,
+      "march": false,
+      "max_distance": 240.85888671875,
+      "releases": 77,
+      "waves": 8
+    },
+    "courtyard": {
+      "lanes": 0,
+      "march": false,
+      "max_distance": 203.901931762695,
+      "releases": 50,
+      "waves": 5
+    },
+    "entrance": {
+      "lanes": 0,
+      "march": false,
+      "max_distance": 78.434700012207,
+      "releases": 5,
+      "waves": 1
+    },
+    "gate": {
+      "lanes": 0,
+      "march": false,
+      "max_distance": 142.874069213867,
+      "releases": 41,
+      "waves": 5
+    },
+    "hall": {
+      "lanes": 6,
+      "march": true,
+      "max_distance": 40.7921562194824,
+      "releases": 62,
+      "waves": 11
+    },
+    "village": {
+      "lanes": 0,
+      "march": false,
+      "max_distance": 123.449508666992,
+      "releases": 13,
+      "waves": 3
+    }
+  },
+  "phase_states": {
+    "boss": {
+      "deployment": {
+        "active": 0,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 77,
+        "roster": 77
+      },
+      "native": {
+        "active": 77,
+        "combat_started": true,
+        "native_owner": true,
+        "pending": 0,
+        "roster": 77
+      }
+    },
+    "courtyard": {
+      "deployment": {
+        "active": 12,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 50,
+        "roster": 62
+      },
+      "native": {
+        "active": 62,
+        "combat_started": true,
+        "native_owner": true,
+        "pending": 0,
+        "roster": 62
+      },
+      "post_clear": {
+        "active": 46,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 74
+      },
+      "pre_import": {
+        "active": 62,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 62
+      },
+      "preparation": {
+        "active": 12,
+        "combat_started": false,
+        "native_owner": false,
+        "pending": 50,
+        "roster": 62
+      }
+    },
+    "entrance": {
+      "deployment": {
+        "active": 8,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 5,
+        "roster": 13
+      },
+      "native": {
+        "active": 13,
+        "combat_started": true,
+        "native_owner": true,
+        "pending": 0,
+        "roster": 13
+      },
+      "post_clear": {
+        "active": 5,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 13
+      },
+      "pre_import": {
+        "active": 13,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 13
+      },
+      "preparation": {
+        "active": 8,
+        "combat_started": false,
+        "native_owner": false,
+        "pending": 5,
+        "roster": 13
+      }
+    },
+    "forest": {
+      "native": {
+        "active": 5,
+        "combat_started": true,
+        "native_owner": true,
+        "pending": 0,
+        "roster": 5
+      },
+      "post_clear": {
+        "active": 0,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 5
+      },
+      "pre_import": {
+        "active": 5,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 5
+      },
+      "preparation": {
+        "active": 5,
+        "combat_started": false,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 5
+      }
+    },
+    "gate": {
+      "deployment": {
+        "active": 9,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 41,
+        "roster": 50
+      },
+      "native": {
+        "active": 50,
+        "combat_started": true,
+        "native_owner": true,
+        "pending": 0,
+        "roster": 50
+      },
+      "post_clear": {
+        "active": 41,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 59
+      },
+      "pre_import": {
+        "active": 50,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 50
+      },
+      "preparation": {
+        "active": 9,
+        "combat_started": false,
+        "native_owner": false,
+        "pending": 41,
+        "roster": 50
+      }
+    },
+    "hall": {
+      "deployment": {
+        "active": 15,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 62,
+        "roster": 77
+      },
+      "native": {
+        "active": 77,
+        "combat_started": true,
+        "native_owner": true,
+        "pending": 0,
+        "roster": 77
+      },
+      "post_clear": {
+        "active": 62,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 92
+      },
+      "pre_import": {
+        "active": 77,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 77
+      },
+      "preparation": {
+        "active": 15,
+        "combat_started": false,
+        "native_owner": false,
+        "pending": 62,
+        "roster": 77
+      }
+    },
+    "village": {
+      "deployment": {
+        "active": 28,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 13,
+        "roster": 41
+      },
+      "native": {
+        "active": 41,
+        "combat_started": true,
+        "native_owner": true,
+        "pending": 0,
+        "roster": 41
+      },
+      "post_clear": {
+        "active": 13,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 41
+      },
+      "pre_import": {
+        "active": 41,
+        "combat_started": true,
+        "native_owner": false,
+        "pending": 0,
+        "roster": 41
+      },
+      "preparation": {
+        "active": 28,
+        "combat_started": false,
+        "native_owner": false,
+        "pending": 13,
+        "roster": 41
+      }
+    }
+  },
+  "hall_duration_sim_seconds": 2.38333333333333,
+  "hall_movement_steps": 2816,
+  "exit_effect_removed": true,
+  "actual_rendered_validation": false,
+  "new_fps": false,
+  "limitations": [
+    "Hall ordinary Engine6 only; unplannable geometry or roster uses original safe landing path.",
+    "Player may delay final occupied mouth; alternative unissued lanes tried without changing class release order. Player movement normally ignores unit bodies.",
+    "Original hall post-import formation and timing deliberately changed; historical exact map/native/route baselines need scoped migration after normal mode.",
+    "No full stress, rendered pixels or native build."
+  ]
+}

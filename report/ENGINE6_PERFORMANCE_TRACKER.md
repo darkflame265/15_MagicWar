@@ -307,3 +307,7 @@ See ENGINE6_ACTIVE_ROADMAP.md (supersedes historical pending lists). User reacti
 
 ## Portal arrival / preparation phase checkpoint
 See ENGINE6_PORTAL_ENTRY_PHASE.md. Actual Hall landings up to289.39px from selected source; 248 arrivals six maps with real source provenance. Shared local exit FX and connecting trace; no timing/placement/AI changes, visual acceptance pending. Headless route2565/2565. Prep uses inline pre-native renderer; phase transitions verified on seven maps. P0 phase-specific variance replay and P1 common prep renderer next. DBD mode active; no new FPS/build/export.
+
+
+## Physical portal march / inline forest reuse
+ENGINE6_PORTAL_MARCH.md supersedes rejected exit FX. Hall 62 real units via6 lanes,11 waves, max initial40.79px vs289.39px,2.3833 game seconds,2816 move steps. Route103181/103181, mixed139/139, forest182/182. Inline forest point evaluations35->5, no new FPS. Other maps old safe placement; fallback if plan infeasible. Actual visuals and intentional Hall baseline migration pending; no live measurements or build while DBD active.

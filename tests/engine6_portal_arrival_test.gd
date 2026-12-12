@@ -5,14 +5,8 @@ var wave_checks:=0
 var phase_rows: Dictionary={}
 var _last_phase: String=""
 var _last_stage:=0
-
-class Sink:
-	var polygons: Array=[]
-	var lines: Array=[]
-	func draw_colored_polygon(points: PackedVector2Array,color: Color) -> void:
-		polygons.append([points,color])
-	func draw_polyline(points: PackedVector2Array,color: Color,width: float,aa: bool) -> void:
-		lines.append([points,color,width,aa])
+var hall_duration:=0.0
+var hall_steps:=0
 
 func stage_label(a) -> String:
 	return "forest" if a.forest_start else "entrance" if a.village is VillageEntrance else "hall" if a.village is LordGate and a.village.hall else "courtyard" if a.village is LordGate and a.village.inside else "gate" if a.village is LordGate else "boss" if a.field_boss!=null else "village"
@@ -39,7 +33,7 @@ func capture_phase(a) -> void:
 			pending+=int(u.deployment_pending)
 	row[phase]={"native_owner":native,"roster":total,"active":active,"pending":pending,"combat_started":map.combat_started}
 	phase_rows[label]=row
-	check(pending==map.deployment.pending(),"phase pending matches roster")
+	check(pending+map.deployment.march_moving.size()==map.deployment.pending(),"phase pending matches roster plus marchers")
 	if phase=="preparation":check(not native and not map.combat_started,"preparation uses pre-import path")
 	if phase=="native":check(pending==0 and map.combat_started,"native import after portal releases")
 
@@ -57,54 +51,38 @@ func ticks(a,n: int) -> void:
 		var map: BattleStage=a._entry_map()
 		var dep=map.deployment
 		var before: int=dep.arrival_count
-		var pending: int=dep.pending()
+		var pending: int=dep.queue.size()-dep.index
 		a._physics_process(1.0/60.0)
 		if a._entry_map()!=map:continue
+		if dep.march_enabled and dep.finished!=INF and hall_duration==0.0:
+			hall_duration=dep.finished-dep.started
+			hall_steps=dep.march_steps
 		var released: int=dep.arrival_count-before
-		check(released==pending-dep.pending(),"release count equals portal records")
+		check(released==pending-(dep.queue.size()-dep.index),"release count equals portal records")
 		if released>0:
 			var label:=stage_label(a)
-			var row: Dictionary=observed.get(label,{"releases":0,"waves":0,"max_distance":0.0})
+			var row: Dictionary=observed.get(label,{"releases":0,"waves":0,"max_distance":0.0,"march":dep.march_enabled,"lanes":dep.march_origins.size()})
 			row.releases+=released
 			row.waves+=1
 			for j in range(dep.arrivals.size()-released,dep.arrivals.size()):
 				var event=dep.arrivals[j]
 				check(dep.portals.has(event.portal),"actual selected portal")
 				check(event.landing.is_finite() and a.battle.field.has_point(event.landing),"valid actual exit")
-				check(dep.has_live_arrivals(event.clock),"exit live on release")
+				if dep.march_enabled:check(event.portal.distance_to(event.landing)<=67.0,"march starts inside portal mouth")
 				row.max_distance=maxf(row.max_distance,event.portal.distance_to(event.landing))
 				wave_checks+=1
 			observed[label]=row
-			if dep.pending()==0:
-				# Final wave must keep drawing after source-rift fade starts
-				# and after ownership is transferred; no soldier references.
-				var last=dep.arrivals[-1]
-				var visible: Rect2=a.battle.field.grow(100.0)
-				var live:=Sink.new()
-				dep.draw_arrivals(live,last.clock+dep.ARRIVAL_LIFE*0.5,visible)
-				check(not live.polygons.is_empty(),"final wave survives handoff")
-				var expired:=Sink.new()
-				dep.draw_arrivals(expired,last.clock+dep.ARRIVAL_LIFE+0.01,visible)
-				check(expired.polygons.is_empty() and expired.lines.is_empty(),"final wave expires")
-				var hidden:=Sink.new()
-				dep.draw_arrivals(hidden,last.clock,Rect2(-10000,-10000,1,1))
-				check(hidden.polygons.is_empty(),"offscreen exits culled")
+		if dep.march_enabled and not dep.queue.is_empty():
+			var units: Array=dep.queue.slice(0,dep.index)
+			for j in units.size():
+				var u: BattalionBattle.Soldier=units[j]
+				check(u.position.distance_to(u.previous)<=dep.MARCH_SPEED/60.0+0.01,"continuous march step")
+				for k in j:
+					var v: BattalionBattle.Soldier=units[k]
+					check(u.position.distance_to(v.position)+0.01>=u.hit_radius+v.hit_radius,"march body separation")
 		capture_phase(a)
 
 func run() -> void:
-	# Logical draw-command coverage; no rendered window or timing.
-	var sink:=Sink.new()
-	FX.draw_exit(sink,Vector2.ZERO,Vector2(200,30),14.0,0.0)
-	check(sink.polygons.size()==1 and sink.lines.size()==2,"distant exit connected to source")
-	check(sink.lines[0][0][0]==Vector2(0,-14),"source anchor")
-	var shape: PackedVector2Array=sink.polygons[0][0]
-	check(shape.size()==6 and sink.lines[1][0][0]==sink.lines[1][0][-1],"closed local rift")
-	var expired:=Sink.new()
-	FX.draw_exit(expired,Vector2.ZERO,Vector2(200,30),14.0,1.0)
-	check(expired.polygons.is_empty() and expired.lines.is_empty(),"expired exit no commands")
-	var near:=Sink.new()
-	FX.draw_exit(near,Vector2.ZERO,Vector2(10,0),14.0,0.5)
-	check(near.polygons.size()==1 and near.lines.size()==1,"near exit no extra connecting trace")
 	# Two centers: the alternate scan must report the successful center,
 	# rather than incorrectly associating the exit with the first portal.
 	var dep=preload("res://battlefield/legion_deployment.gd").new()
@@ -118,8 +96,9 @@ func run() -> void:
 func finish_route_checks() -> void:
 	for label in ["entrance","village","gate","courtyard","hall","boss"]:
 		check(observed.has(label) and observed[label].releases>0,"portal release coverage "+label)
+	check(observed.has("hall") and observed.hall.march and observed.hall.max_distance<=67.0,"hall uses actual portal march")
 	for label in ["forest","entrance","village","gate","courtyard","hall"]:
 		check(phase_rows.has(label) and phase_rows[label].has("preparation") and phase_rows[label].has("native"),"preparation/native phase coverage "+label)
 	check(phase_rows.has("boss") and phase_rows.boss.has("deployment") and phase_rows.boss.has("native"),"boss direct deployment and native")
 	print("ENTRY_PHASES ",JSON.stringify(phase_rows))
-	print("PORTAL_ARRIVAL ",JSON.stringify(observed)," wave_checks=",wave_checks)
+	print("PORTAL_ARRIVAL ",JSON.stringify(observed)," wave_checks=",wave_checks," hall_duration=",hall_duration," hall_steps=",hall_steps)

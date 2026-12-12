@@ -1902,6 +1902,7 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 	var gate := destination as LordGate
 	if gate != null:
 		gate.stage_legion()
+		gate.area.deployment.use_portal_march=gate.hall and _engine6_selected
 	var previous := village
 	village = destination
 	forest_start = false
@@ -5275,20 +5276,23 @@ func _draw_forest_actors(fraction: float, player: Vector2) -> void:
 	var props: Array[Sprite2D] = [_forest_roots[1], _chopping_tree, _trade_cart, _wake_grave, _forest_roots[2], _forest_roots[0]]
 	var depths: Array[float] = [FOREST.ROOT_DEPTHS[1], FOREST.TREE_DEPTH, FOREST.CART_DEPTH, FOREST.GRAVE_DEPTH, FOREST.ROOT_DEPTHS[2], FOREST.ROOT_DEPTHS[0]]
 	var indices := [4, 1, 0, 2, 5, 3]
+	var bucketed:=_engine6_selected and _perf_bucket_forest_party and not _campaign_profile and not _profile_fixture
+	if bucketed:forest.prepare_party_slices(fraction,depths)
 	var frame := _collect_troop_draw_slices(fraction, depths, player)
 	var scenery_points: Variant=OCCLUSION.frame_points(frame.occluders,_perf_shared_scenery_queries)
 	var back := -INF
 	for i in props.size():
 		var depth := depths[i]
-		_draw_forest_slice(frame.slices[i], fraction, player, back, depth, i)
+		_draw_forest_slice(frame.slices[i], fraction, player, back, depth, i,bucketed)
 		var footprint := battle.cover.solid_footprints[indices[i]]
 		_draw_forest_prop(props[i], scenery_points, depth, player, footprint)
 		battle.cover.draw_footprint(self, footprint, player, show_battle_debug, float(_forest_prop_alpha.get(props[i], 1.0)) < 0.95)
 		back = depth
-	_draw_forest_slice(frame.slices[props.size()], fraction, player, back, INF, props.size())
+	_draw_forest_slice(frame.slices[props.size()], fraction, player, back, INF, props.size(),bucketed)
 
-func _draw_forest_slice(troops: TroopDrawSlice, fraction: float, player: Vector2, back: float, front: float, layer: int) -> void:
-	forest.draw_party(self, battle.clock, fraction, back, front)
+func _draw_forest_slice(troops: TroopDrawSlice, fraction: float, player: Vector2, back: float, front: float, layer: int,bucketed: bool=false) -> void:
+	if bucketed:forest.draw_party_slice(self,battle.clock,layer)
+	else:forest.draw_party(self, battle.clock, fraction, back, front)
 	_draw_troop_slice(troops, fraction, player, layer)
 	if FOREST.in_depth_slice(player, back, front):
 		_draw_player(player)
