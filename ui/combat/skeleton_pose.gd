@@ -148,8 +148,11 @@ static func draw_death(canvas: CanvasItem, soldier: BattalionBattle.Soldier, age
 		var fleck := soldier.position + (axis * (5.0 + 17.0 * fall) - Vector2(0, sin(progress * PI) * 12.0)) * MOTION_SCALE
 		canvas.draw_line(fleck, fleck + axis.orthogonal() * (5.0 - 2.0 * progress) * MOTION_SCALE, Color("#e3c692", 1.0 - progress), 2.1 * MOTION_SCALE, true)
 
-static func draw_grave(canvas: CanvasItem, point: Vector2, highlighted: bool) -> void:
-	canvas.draw_texture_rect_region(ATLAS, Rect2(point + GRAVE_BODY.position, GRAVE_BODY.size), GRAVE_CELL)
+static func draw_grave(canvas: CanvasItem, point: Vector2, highlighted: bool,
+		tint := Color.WHITE, height_scale := 1.0) -> void:
+	var size := GRAVE_BODY.size * Vector2(1.0, height_scale)
+	var origin := point + Vector2(GRAVE_BODY.position.x, GRAVE_BODY.end.y - size.y)
+	canvas.draw_texture_rect_region(ATLAS, Rect2(origin, size), GRAVE_CELL, tint)
 	if highlighted:
 		var notch := point + Vector2(0.0, -10.5)
 		canvas.draw_circle(notch, 7.5, Color(ResurrectionFx.JADE, 0.16), true, -1.0, true)
@@ -163,7 +166,8 @@ static func draw_rise(canvas: CanvasItem, soldier: BattalionBattle.Soldier, poin
 	var pose := (Pose.RISE_HANDS + stage) as Pose
 	if draw_fx:
 		ResurrectionFx.draw_rise(canvas, point, progress)
-	_draw_cell(canvas, soldier.skeleton.facing, pose, point, 0.0, Vector2.ONE, Color.WHITE)
+	var opacity := ResurrectionFx.player_rise_opacity(progress) if soldier.player_raised else 1.0
+	_draw_cell(canvas, soldier.skeleton.facing, pose, point, 0.0, Vector2.ONE, Color(1, 1, 1, opacity))
 
 static func _draw_cell(canvas: CanvasItem, facing: Vector2, pose: Pose, point: Vector2, rotation: float, scale: Vector2, color: Color) -> void:
 	var sector := posmod(roundi(facing.angle() * 4.0 / PI), 8)

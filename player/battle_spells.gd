@@ -17,6 +17,7 @@ const GOLEM_DAMAGE := 3.0
 const STRIKE_REACH := 65.0
 const STRIKE_START_REACH := 52.0
 const TAUNT_RADIUS := 620.0
+const RESURRECTION_RADIUS := 360.0
 const COOLDOWNS := [0.0, 6.0, 30.0, 10.0]
 
 var ready := PackedFloat32Array([0, 0, 0, 0])

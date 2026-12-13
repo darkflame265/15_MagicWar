@@ -56,7 +56,7 @@ const NODES := {
 	&"flame_fan": {"slot": 2, "name": "부채꼴 화염", "hint": "가까운 범위의 적 여럿을 태운다.", "detail": "커서 방향으로 부채꼴 화염을 뿜어 가까이 모인 적을 공격한다. 방벽에 가려진 적은 피해를 피할 수 있다."},
 	&"aegis": {"slot": 3, "name": "원형 방패", "hint": "버튼을 누르는 동안 자신과 주변 아군을 보호한다.", "detail": "플레이어를 따라다니는 원형 방패를 펼친다. 바깥에서 들어오는 적 탄을 막으며, 유지와 차단에 마나를 쓴다."},
 	&"lightning": {"slot": 4, "name": "번개", "hint": "적을 마비시키고 준비 중인 공격을 끊는다.", "detail": "커서 방향으로 빠른 번개를 발사한다. 적에게 명중하면 잠시 마비시키고 진행 중인 공격을 취소한다."},
-	&"resurrection": {"slot": BattleSkillBar.RESURRECTION_SLOT, "name": "사자 소생", "hint": "현재 맵 전체에서 전사한 아군 언데드를 되살린다.", "detail": "E를 누르면 맵 전체의 아군 무덤을 개수 제한 없이 최대 체력으로 소생시킨다. 소생 가능한 무덤이 없으면 재사용 대기시간이 소모되지 않는다."},
+	&"resurrection": {"slot": BattleSkillBar.RESURRECTION_SLOT, "name": "사자 소생", "hint": "플레이어 주변의 사망한 아군 언데드를 부활시킨다.", "detail": "E 시전 위치 반경 360 안의 아군 무덤을 개수 제한 없이 최대 체력으로 부활시킨다. 대상이 없으면 재사용 대기시간이 소모되지 않는다."},
 	&"blink": {"slot": 6, "name": "순간이동", "hint": "현재 맵에서 커서 위치로 순간이동한다.", "detail": "F를 누르면 플레이어가 즉시 이동한다. 커서 위치가 막혀 있으면 주변의 빈 공간에 착지한다. 재사용 대기시간 10초."},
 	&"health": {"stat": &"health", "name": "체력", "hint": "플레이어가 버틸 수 있는 최대 체력.", "detail": "피격으로 체력이 줄어든다. 체력이 0이 되면 전투가 끝난다.", "stat_name": "최대 체력", "ink": Color("#ef849e")},
 	&"mana": {"stat": &"mana", "name": "마나", "hint": "마법에 사용하는 최대 마나.", "detail": "무기 공격과 원형 방패에 마나를 쓴다. 소모한 마나는 전투 중에 회복된다.", "stat_name": "최대 마나", "ink": Color("#88c8ff")},
@@ -1010,7 +1010,7 @@ func _detail_values(node: Dictionary) -> Array:
 		BattleWeapons.Weapon.LASER: return [["기본 사거리", "%dpx" % BattleWeapons.LASER_REACH], ["마나", "%d / 발" % BattleWeapons.COSTS[slot]]]
 		BattleWeapons.Weapon.FLAME: return [["기본 사거리", "%dpx" % BattleWeapons.FLAME_REACH], ["마나", "%d / 발" % BattleWeapons.COSTS[slot]]]
 		BattleSkillBar.WALL: return [["방패 반경", "%dpx" % PlayerShield.RADIUS], ["유지 마나", "초당 %d" % PlayerShield.DRAIN_PER_SECOND]]
-		BattleSkillBar.RESURRECTION_SLOT: return [["효과 범위", "현재 맵 전체"], ["부활 개수", "제한 없음"], ["부활 체력", "100%"], ["재사용 대기시간", "%.0f초" % BattleSpells.COOLDOWNS[2]]]
+		BattleSkillBar.RESURRECTION_SLOT: return [["효과 범위", "반경 360"], ["부활 개수", "제한 없음"], ["부활 체력", "100%"], ["재사용 대기시간", "%.0f초" % BattleSpells.COOLDOWNS[2]]]
 	return [["재사용 대기시간", "%.0f초" % BattleSpells.COOLDOWNS[slot - BattleSkillBar.WALL]]]
 
 func _draw_footer(panel: Rect2) -> void:

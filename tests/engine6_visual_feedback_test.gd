@@ -68,8 +68,12 @@ func run() -> void:
 	check(h.campaign_visual_state(5)==0,"defeated enemy hidden after fall")
 	h.present(0.5,true)
 	check(h.statistics().ring_instances==1,"no rings on graves")
-	check(h.campaign_raise(),"E accepted")
+	h.campaign_player_body(Vector2(100,300),14,false)
+	check(h.campaign_raise(Vector2(100,300)),"in-range E accepted")
 	tick(h,1)
+	for id in [1,2,3]:
+		check(h.campaign_visual_state(id)==3,"reserved grave remains rendered before the wave")
+	tick(h,17)
 	for id in [1,2,3]:
 		check(h.campaign_visual_state(id)==4,"rising body visible")
 		check(h.campaign_unit(id)[4]>0 and not h.campaign_unit(id)[5],"rise is not active combat body")

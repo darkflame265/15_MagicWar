@@ -73,8 +73,9 @@ static func draw_rise(canvas: CanvasItem, soldier: BattalionBattle.Soldier, poin
 	if draw_fx:
 		ResurrectionFx.draw_rise(canvas, point, progress)
 	var expansion := ease(progress, 0.48)
+	var opacity := expansion * (ResurrectionFx.player_rise_opacity(progress) if soldier.player_raised else 1.0)
 	_draw_cell(canvas, soldier.skeleton.facing, point + Vector2(0, FOOT_OFFSET), 0.0,
-		Vector2(1, lerpf(0.3, 1.0, expansion)), Color(1, 1, 1, expansion), Pose.IDLE)
+		Vector2(1, lerpf(0.3, 1.0, expansion)), Color(1, 1, 1, opacity), Pose.IDLE)
 
 static func _draw_cell(canvas: CanvasItem, facing: Vector2, feet: Vector2, rotation: float, scale: Vector2, tint: Color, pose: Pose, batch: RefCounted = null) -> void:
 	var sector := posmod(roundi(facing.angle() * 4.0 / PI), 8)

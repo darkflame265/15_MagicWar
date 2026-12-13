@@ -285,7 +285,7 @@ static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squa
 			squad.knight.draw(canvas, point, facing, ink, clock, soldier, hit,body_batch)
 
 
-static func draw_undead_rise(canvas: CanvasItem, role: int, point: Vector2, facing: Vector2, progress: float, draw_fx := true) -> void:
+static func draw_undead_rise(canvas: CanvasItem, role: int, point: Vector2, facing: Vector2, progress: float, draw_fx := true, player_raised := false) -> void:
 	if draw_fx:
 		ResurrectionFx.draw_rise(canvas, point, progress)
 	var atlas: Texture2D
@@ -311,7 +311,10 @@ static func draw_undead_rise(canvas: CanvasItem, role: int, point: Vector2, faci
 	var ground := lerpf(9.0, DIRECTIONAL_RECT.end.y, rise * rise)
 	var rect := Rect2(Vector2(DIRECTIONAL_RECT.position.x, ground - size.y), size)
 	canvas.draw_set_transform_matrix(_directional_transform(point, angle, sector))
-	canvas.draw_texture_rect_region(atlas, rect, region, Color(1.0, 1.0, 1.0, smoothstep(0.0, 0.55, progress)))
+	var opacity := smoothstep(0.0, 0.55, progress)
+	if player_raised:
+		opacity *= ResurrectionFx.player_rise_opacity(progress)
+	canvas.draw_texture_rect_region(atlas, rect, region, Color(1.0, 1.0, 1.0, opacity))
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 static func team_ring_foot_offset(soldier: BattalionBattle.Soldier, role: int) -> float:

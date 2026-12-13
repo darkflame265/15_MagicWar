@@ -9,7 +9,7 @@ const DESCRIPTIONS := [
 	"Scorch enemies in a short, forward arc.",
 	"Hold RMB to block incoming projectiles for you and nearby allies.",
 	"Fire a bolt that interrupts enemy casts.",
-	"Press E to raise fallen allies across this map at full health.",
+	"Press E to raise fallen undead allies within 360 units at full health.",
 	"Press to blink to the cursor on this map."
 ]
 const COLORS := [BattleWeapons.LASER_COLOR, Color("#bda6ff"), BattleWeapons.FLAME_COLOR, Color("#83fff2"), Color("#ffe17c"), Color("#91e7d4"), Color("#be9afa")]

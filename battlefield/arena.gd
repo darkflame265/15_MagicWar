@@ -180,6 +180,7 @@ var _director_melee_selected := false
 var _engine6_selected := false
 var _engine6_pending_q := Vector2.INF
 var _engine6_duel_raise_requested:=false
+var _engine6_duel_raise_origin := Vector2.INF
 var _engine6: Node2D
 var _engine6_failed := false
 var _engine6_last_stats: Dictionary={}
@@ -1418,7 +1419,7 @@ func _resurrection_available() -> bool:
 		if squad.team != 0:
 			continue
 		for soldier in squad.soldiers:
-			if battle.has_grave(soldier):
+			if battle.has_grave(soldier) and soldier.position.distance_squared_to(bodies[0]) <= BattleSpells.RESURRECTION_RADIUS ** 2:
 				return true
 	return false
 
@@ -1426,6 +1427,7 @@ func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
 	if _engine6_duel_map() and is_instance_valid(_engine6):
 		if pressed and _can_use_abilities():
 			_engine6_duel_raise_requested=true
+			_engine6_duel_raise_origin=bodies[0]
 		return
 	if _village_active and not village is LordGate and not village is LORD_DUEL:
 		if pressed and _resurrection_available():
@@ -1452,29 +1454,30 @@ func _resurrection_plan() -> Dictionary[BattalionBattle.Soldier, Vector2]:
 	var occupied := _spell_occupants()
 	var player := bodies[0]
 	occupied.append(Vector3(player.x, player.y, BODY_RADIUS))
-	return battle.resurrection_plan(occupied)
+	return battle.resurrection_plan(occupied, player)
 
 func _try_resurrection() -> bool:
 	if barriers.clock < spells.ready[2] or not _resurrection_available() or battle.resurrection_queue.running():
 		return false
-	if not battle.resurrection_queue.start(battle, bodies[0]):
+	if not battle.resurrection_queue.start(battle, bodies[0], barriers.clock):
+		spells.resurrection_fx.show_range(bodies[0], barriers.clock, false)
 		return false
 	spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]
-	spells.resurrection_fx.cast_global(bodies[0], PackedVector2Array(), battle.field, barriers.clock)
+	spells.resurrection_fx.cast_local(bodies[0], barriers.clock)
 	player_pose.resurrect(barriers.clock)
 	return true
 
 func _advance_resurrection_queue() -> void:
-	if not battle.resurrection_queue.running():
+	if not battle.resurrection_queue.wave_has_reached_next(barriers.clock):
 		return
 	var occupied := _spell_occupants()
 	var player := bodies[0]
 	occupied.append(Vector3(player.x, player.y, BODY_RADIUS))
-	var raised := battle.resurrection_queue.advance(battle, occupied)
-	spells.resurrection_fx.add_global_landings(raised, barriers.clock)
+	var raised := battle.resurrection_queue.advance(battle, occupied, barriers.clock)
+	for i in raised.size():
+		spells.resurrection_fx.add_player_landing(battle.resurrection_queue.landed_graves[i], raised[i], barriers.clock)
 	if not battle.resurrection_queue.running() and battle.resurrection_queue.raised == 0:
 		spells.ready[2] = barriers.clock
-
 
 func _spell_occupants() -> PackedVector3Array:
 	var occupied: PackedVector3Array
@@ -3137,13 +3140,18 @@ func _engine6_lightning_input(pressed: bool,cursor: Vector2) -> void:
 		spells.ready[1]=barriers.clock+spells.lightning_cooldown_used
 	player_pose.cast(cursor-bodies[0],barriers.clock)
 
-func _engine6_raise() -> void:
+func _engine6_raise(origin := Vector2.INF) -> void:
 	if not is_instance_valid(_engine6) or not _can_use_abilities() or battle.resurrection_sealed or barriers.clock<spells.ready[2]:
 		return
-	if not _engine6.host.campaign_raise():
+	if not origin.is_finite():
+		origin=bodies[0]
+	if _engine6.raising:
+		return
+	if not _engine6.host.campaign_raise(origin):
+		spells.resurrection_fx.show_range(origin, barriers.clock, false)
 		return
 	spells.ready[2]=barriers.clock+BattleSpells.COOLDOWNS[2]
-	spells.resurrection_fx.cast_global(bodies[0],PackedVector2Array(),battle.field,barriers.clock)
+	spells.resurrection_fx.cast_local(origin,barriers.clock)
 	player_pose.resurrect(barriers.clock)
 	lightning_aiming=false
 
@@ -3331,8 +3339,9 @@ func _advance_engine6_campaign(delta: float) -> void:
 				unit.rise_until=battle.clock+SkeletonInfantry.RISE_TIME
 
 				unit.last_damage_at=-INF
-				if source==0:
-					spells.resurrection_fx.add_global_landings(PackedVector2Array([point]),barriers.clock)
+				unit.player_raised=event.size()>5 and source==0
+				if unit.player_raised:
+					spells.resurrection_fx.add_player_landing(event[5],point,barriers.clock)
 		elif kind==20: # Knight iron-will presentation, one event per activation.
 			if feedback_view.has_point(point):
 				counter_feedback.iron_will()
@@ -3467,7 +3476,7 @@ func _advance_engine6_duel_ai() -> bool:
 	_combat_profile.record("duel_submit",submit_started)
 	if _engine6_duel_raise_requested:
 		_engine6_duel_raise_requested=false
-		_engine6_raise()
+		_engine6_raise(_engine6_duel_raise_origin)
 	if not _engine6.advance(bodies[0],_player_projectile_radius(),true,dash.protected_time):
 		return false
 	battle.clock=_engine6.current_clock
@@ -4847,7 +4856,8 @@ func _fill_campaign_snapshot(frame: TroopDrawFrame, fraction: float, depths: Arr
 			layer.points.append(point)
 			if flags & 32:
 				var progress := clampf(1.0-(unit.rise_until-battle.clock)/SkeletonInfantry.RISE_TIME,0.0,1.0)
-				layer.rise_markers.append(Vector3(point.x,point.y,progress))
+				if not unit.player_raised:
+					layer.rise_markers.append(Vector3(point.x,point.y,progress))
 				visible_risers += 1
 	if visible_risers > 0:
 		for layer in frame.slices:
@@ -5016,7 +5026,7 @@ func _draw_engine2_member(canvas: CanvasItem, soldier: BattalionBattle.Soldier, 
 			SkeletonPose.draw_rise(canvas,soldier,point,battle.clock,false)
 		else:
 			var progress := clampf(1.0-(soldier.rise_until-battle.clock)/SkeletonInfantry.RISE_TIME,0.0,1.0)
-			TroopPose.draw_undead_rise(canvas,squad.role,point,squad.facing,progress,false)
+			TroopPose.draw_undead_rise(canvas,squad.role,point,squad.facing,progress,false,soldier.player_raised)
 		return
 	if protected:
 		PlayerShield.draw_protected(canvas,point)
@@ -5246,7 +5256,7 @@ func _draw_graves(canvas: CanvasItem = null) -> void:
 		if squad.team != 0:
 			continue
 		for soldier in squad.soldiers:
-			if view.has_point(soldier.position) and battle.has_grave(soldier):
+			if view.has_point(soldier.position) and battle.has_visible_grave(soldier):
 				SkeletonPose.draw_grave(canvas, soldier.position, false)
 
 func _draw_village_actors(fraction: float, player: Vector2) -> void:
@@ -5580,7 +5590,8 @@ func _collect_troop_draw_slices(fraction: float, depths: Array[float], player :=
 				layer.points.append(point)
 				if soldier.hp > 0.0 and not soldier.active and soldier.undead:
 					var progress := clampf(1.0 - (soldier.rise_until - battle.clock) / SkeletonInfantry.RISE_TIME, 0.0, 1.0)
-					layer.rise_markers.append(Vector3(point.x, point.y, progress))
+					if not soldier.player_raised:
+						layer.rise_markers.append(Vector3(point.x, point.y, progress))
 					visible_risers += 1
 	if visible_risers > 0:
 		for layer in frame.slices:
@@ -5636,7 +5647,7 @@ func _draw_troop_slice(layer: TroopDrawSlice, fraction: float, player: Vector2, 
 				SkeletonPose.draw_rise(self, soldier, point, battle.clock, false)
 			else:
 				var progress := clampf(1.0 - (soldier.rise_until - battle.clock) / SkeletonInfantry.RISE_TIME, 0.0, 1.0)
-				TroopPose.draw_undead_rise(self, squad.role, point, squad.facing, progress, false)
+				TroopPose.draw_undead_rise(self, squad.role, point, squad.facing, progress, false, soldier.player_raised)
 			continue
 		if protected:
 			PlayerShield.draw_protected(self, point)

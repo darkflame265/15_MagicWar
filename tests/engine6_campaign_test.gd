@@ -358,11 +358,11 @@ func test_native_skills() -> void:
 	h.campaign_player_init(Vector2(100,300),30.0,14.0)
 	h.queue_command(1,1,100.0,Vector2.RIGHT)
 	tick_host(h,1)
-	check(not h.campaign_raise(),"no raise during fall")
+	check(not h.campaign_raise(Vector2.INF),"no raise during fall")
 	check(h.campaign_occupants().size()==1,"blink snapshot excludes corpses")
 	tick_host(h,28)
 	h.campaign_player_body(points[0],14.0,false)
-	check(h.campaign_raise(),"eligible allied grave")
+	check(h.campaign_raise(Vector2.INF),"eligible allied grave")
 	tick_host(h,1)
 	check(h.campaign_unit(1)[4]==10.0 and not h.campaign_unit(1)[5],"native raise starts rise phase")
 	check(h.campaign_unit(1)[1].distance_to(points[0])>=31.0, "player resurrection lands outside the current player body")
@@ -559,17 +559,17 @@ func test_native_raise_queue_completion() -> void:
 	faces.append(Vector2.LEFT)
 	meta.append_array(PackedFloat64Array([0,ROLE.CLERIC,25,0,1,100,14,100,1,1]))
 	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"staged E with 25 graves")
-	h.campaign_player_init(Vector2(100,100),30,14)
+	h.campaign_player_init(Vector2(450,400),30,14)
 	for i in range(1,26):
 		h.queue_command(1,i,100,Vector2.RIGHT)
 	tick_host(h,29)
-	check(h.campaign_raise(),"start staged raise")
-	check(not h.campaign_raise(),"duplicate queued request rejected")
+	check(h.campaign_raise(Vector2.INF),"start staged raise")
+	check(not h.campaign_raise(Vector2.INF),"duplicate queued request rejected")
 	tick_host(h,1)
 	var first: int=h.statistics().event_counts[4]
-	check(h.frame_info().raising and first>0 and first<=20,"first tick raises at most 20 graves")
-	check(not h.campaign_raise(),"second cast rejected while first is running")
-	for i in 25:
+	check(h.frame_info().raising and first>0 and first<=20,"first tick raises only graves reached by the wave and respects the batch cap")
+	check(not h.campaign_raise(Vector2.INF),"second cast rejected while first is running")
+	for i in 46:
 		if not h.frame_info().raising:
 			break
 		var before: int=h.statistics().event_counts[4]
@@ -599,24 +599,24 @@ func test_native_raise_failed_and_edge() -> void:
 	h.campaign_player_init(Vector2(100,100),30,14)
 	h.queue_command(1,1,100,Vector2.RIGHT)
 	tick_host(h,29)
-	check(h.campaign_raise(),"blocked grave can begin search")
-	tick_host(h,1)
-	check(not h.frame_info().raising and h.campaign_unit(1)[4]==0,"failed landing leaves grave intact")
+	check(h.campaign_raise(Vector2.INF),"blocked grave can begin search")
+	tick_host(h,33)
+	check(not h.frame_info().raising and h.campaign_unit(1)[4]==0 and h.campaign_visual_state(1)==3,"failed landing leaves grave intact and visible")
 	var failed := false
 	for event in h.campaign_events():
 		if event[0]==12:
 			failed = event[3]==0
 	check(failed,"zero-landings completion allows cooldown refund")
-	check(h.campaign_raise(),"failed grave reservation released")
+	check(h.campaign_raise(Vector2.INF),"failed grave reservation released")
 	h.shutdown()
 	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(1,40)]),PackedVector2Array([Vector2.RIGHT]),meta,field,false,false,true,true),"edge E fixture")
-	h.campaign_player_init(Vector2(300,300),30,14)
+	h.campaign_player_init(Vector2(300,240),30,14)
 	h.queue_command(1,1,100,Vector2.RIGHT)
 	tick_host(h,29)
-	check(h.campaign_raise(),"edge grave accepted")
-	tick_host(h,1)
+	check(h.campaign_raise(Vector2.INF),"edge grave accepted")
+	tick_host(h,42)
 	var cover := FormationCover.new(BarrierSystem.new(),false,false,false,true)
-	var expected := BattleSpells.nearby_landing(Vector2(1,40),PackedVector3Array([Vector3(300,300,14)]),field,cover,14)
+	var expected := BattleSpells.nearby_landing(Vector2(1,40),PackedVector3Array([Vector3(300,240,14)]),field,cover,14)
 	check(h.campaign_unit(1)[1].is_equal_approx(expected),"edge landing matches current BattleSpells search")
 	h.shutdown()
 
@@ -631,7 +631,7 @@ func test_native_raise_footprints() -> void:
 	var cover := FormationCover.new(BarrierSystem.new(),false,false,false,true)
 	cover.add_footprint(polygon)
 	var meta := PackedFloat64Array([0,ROLE.SKELETON,0,0,1,10,14,10,1,1])
-	var player := Vector2(100,100)
+	var player := Vector2(100,400)
 	for point in [Vector2(400,400),Vector2(210,400),Vector2(182,400)]:
 		check(h.setup(PackedInt64Array([1]),PackedVector2Array([point]),PackedVector2Array([Vector2.RIGHT]),meta,field,false,false,true,true),"footprint resurrection fixture")
 		check(h.configure_terrain(edges,true,true,true) and h.campaign_landing_footprints([polygon]),"solid footprint import")
@@ -639,8 +639,8 @@ func test_native_raise_footprints() -> void:
 		h.queue_command(1,1,100,Vector2.RIGHT)
 		tick_host(h,29)
 		check(not h.campaign_landing_footprints([polygon]),"footprint geometry cannot mutate during active ownership")
-		check(h.campaign_raise(),"footprint grave accepted")
-		tick_host(h,1)
+		check(h.campaign_raise(Vector2.INF),"footprint grave accepted")
+		tick_host(h,42)
 		var expected := BattleSpells.nearby_landing(point,PackedVector3Array([Vector3(player.x,player.y,14)]),field,cover,14)
 		if expected.is_finite():
 			check(h.campaign_unit(1)[4]==10 and h.campaign_unit(1)[1].is_equal_approx(expected),"native landing matches legacy near footprint and tangent")
@@ -652,8 +652,8 @@ func test_native_raise_footprints() -> void:
 	h.campaign_player_init(player,30,14)
 	h.queue_command(1,1,100,Vector2.RIGHT)
 	tick_host(h,29)
-	h.campaign_raise()
-	tick_host(h,1)
+	h.campaign_raise(Vector2.INF)
+	tick_host(h,42)
 	check(h.campaign_unit(1)[4]==10,"old footprint does not block new map")
 	h.shutdown()
 
@@ -1564,8 +1564,11 @@ func run() -> void:
 		arena._physics_process(1.0/60.0)
 	check(rising!=null and rising.hp==0.0,"actual allied grave for E")
 	arena._engine6_raise()
-	arena._physics_process(1.0/60.0)
-	check(rising!=null and rising.hp>0.0 and not rising.active,"actual E starts a normal rise")
+	for i in 42:
+		arena._physics_process(1.0/60.0)
+		if rising!=null and rising.hp>0.0:
+			break
+	check(rising!=null and rising.hp>0.0 and not rising.active,"actual E starts a normal rise when the wave arrives")
 	check(absf(rising.rise_until-arena.battle.clock-0.4)<0.001,"normal rise timer stays aligned without items")
 	# Native death marks inactive; the legacy handoff must preserve a deployed grave.
 	var fallen: BattalionBattle.Soldier

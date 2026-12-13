@@ -105,6 +105,7 @@ class Soldier extends CombatTarget:
 	var army_rank := 0
 	var movement_clearance := FormationCover.BODY_CLEARANCE
 	var rise_until := -INF
+	var player_raised := false
 	var victory_healed_at := -INF
 	var skeleton: SkeletonInfantry
 	var personal_target: WeakRef
@@ -1305,13 +1306,16 @@ func _rear_support_ready(guard: Squad, toward: Vector2) -> bool:
 	return false
 
 func has_grave(soldier: Soldier) -> bool:
-	return not soldier.resurrection_pending and _fallen_undead(soldier) and clock >= soldier.last_damage_at + SkeletonInfantry.FALL_TIME
+	return not soldier.resurrection_pending and has_visible_grave(soldier)
+
+func has_visible_grave(soldier: Soldier) -> bool:
+	return _fallen_undead(soldier) and clock >= soldier.last_damage_at + SkeletonInfantry.FALL_TIME
 
 func _fallen_undead(soldier: Soldier) -> bool:
 	return not resurrection_sealed and soldier.team == 0 and soldier.undead and soldier.active and (
 		soldier.hp <= 0.0 and is_finite(soldier.last_damage_at))
 
-func resurrection_plan(occupied: PackedVector3Array) -> Dictionary[Soldier, Vector2]:
+func resurrection_plan(occupied: PackedVector3Array, origin := Vector2.INF) -> Dictionary[Soldier, Vector2]:
 	var plan: Dictionary[Soldier, Vector2] = {}
 	if resurrection_sealed:
 		return plan
@@ -1320,7 +1324,7 @@ func resurrection_plan(occupied: PackedVector3Array) -> Dictionary[Soldier, Vect
 		if squad.team != 0:
 			continue
 		for soldier in squad.soldiers:
-			if not has_grave(soldier):
+			if not has_grave(soldier) or (origin.is_finite() and soldier.position.distance_squared_to(origin) > BattleSpells.RESURRECTION_RADIUS ** 2):
 				continue
 			var landing := BattleSpells.nearby_landing_grid(soldier.position, grid, field, cover, soldier.hit_radius)
 			if landing.is_finite():
@@ -1363,6 +1367,7 @@ func heal_victory_survivors() -> void:
 				soldier.victory_healed_at = clock
 
 func _raise_soldier(soldier: Soldier, landing: Vector2) -> void:
+	soldier.player_raised = false
 	grave_priests.release_grave(soldier)
 	if soldier.grave_target != null:
 		grave_priests.cancel(soldier)

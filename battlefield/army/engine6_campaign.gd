@@ -254,8 +254,9 @@ func apply_duel_events(battle: BattalionBattle,boss: FieldBoss,bullets: BulletFi
 		elif kind==4 and unit!=null:
 			unit.rise_until=battle.clock+SkeletonInfantry.RISE_TIME
 			unit.last_damage_at=-INF
-			if event[1]==0:
-				spells.resurrection_fx.add_global_landings(PackedVector2Array([event[4]]),now)
+			unit.player_raised=event.size()>5 and event[1]==0
+			if unit.player_raised:
+				spells.resurrection_fx.add_player_landing(event[5],event[4],now)
 		elif kind==12 and event[3]==0:
 			spells.ready[2]=now
 	if not mirror_specialist(battle):

@@ -193,7 +193,7 @@ func run() -> void:
 				await capture("fall",sample,2)
 				ticks(24)
 				await capture("grave",sample,3)
-				h.campaign_raise()
+				h.campaign_raise(Vector2.INF)
 				ticks(8)
 				await capture("rise",sample,4)
 				ticks(26)

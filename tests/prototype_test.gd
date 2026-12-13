@@ -2378,7 +2378,7 @@ func _test_skeleton_resurrection(arena: Node2D) -> void:
 	var distant := units[2]
 	var blocker := battle.squads[1].soldiers[0]
 	var center := Vector2(990, 720)
-	arena.bodies[0] = center + Vector2.LEFT * 340.0
+	arena.bodies[0] = center + Vector2.LEFT * 300.0
 	arena.old_player = arena.bodies[0]
 	first.position = center
 	second.position = center + Vector2(0, 180.0)
@@ -2399,19 +2399,24 @@ func _test_skeleton_resurrection(arena: Node2D) -> void:
 	_check(battle.counts.x == 7 and battle.has_grave(first) and battle.has_grave(distant),
 		"all fallen skeletons leave distinct graves after collapsing")
 	var plan: Dictionary[BattalionBattle.Soldier, Vector2] = arena._resurrection_plan()
-	_check(plan.size() == 3 and plan.has(second) and plan.has(first) and plan.has(distant),
-		"global resurrection includes graves beyond the former radius and caster reach")
+	_check(plan.size() == 2 and plan.has(second) and plan.has(first) and not plan.has(distant),
+		"local resurrection excludes graves beyond the cast radius")
 	_check(plan.has(first) and plan[first].distance_to(center) > 0.0 and plan[first].distance_to(center) <= 64.0
 		and plan.has(second) and plan[second] == second.position, "blocked graves use the nearest free landing, while clear graves stay put")
 	arena._handle_resurrection_input(false, center)
-	_check(first.hp == 0.0 and arena.spells.ready[2] == 0.0, "release alone does not cast global resurrection")
+	_check(first.hp == 0.0 and arena.spells.ready[2] == 0.0, "release alone does not cast resurrection")
 	arena._handle_resurrection_input(true, Vector2.INF)
-	_check(battle.resurrection_queue.running(), "E schedules the global resurrection queue")
-	while battle.resurrection_queue.running():
+	_check(battle.resurrection_queue.running(), "E schedules the local resurrection queue")
+	var cast_at: float = arena.barriers.clock
+	for step in 48:
+		if not battle.resurrection_queue.running():
+			break
+		battle.clock += 1.0 / 60.0
+		arena.barriers.clock = battle.clock
 		arena._advance_resurrection_queue()
-	_check(first.hp == first.max_hp and second.hp == second.max_hp and distant.hp == distant.max_hp
-		and not first.active and battle.counts.x == 10 and is_equal_approx(arena.spells.ready[2] - arena.barriers.clock, 30.0),
-		"pressing E queues and restores all graves at full health regardless of cursor and starts a 30 second cooldown")
+	_check(first.hp == first.max_hp and second.hp == second.max_hp and distant.hp == 0.0
+		and not first.active and battle.counts.x == 9 and is_equal_approx(arena.spells.ready[2] - cast_at, 30.0),
+		"pressing E restores in-range graves at full health regardless of cursor and starts a 30 second cooldown")
 	_check(not arena._try_resurrection(), "cooldown prevents another cast")
 	_check(not battle.has_grave(first) and not battle.resurrect(first, center), "a spent grave cannot resurrect its soldier again")
 	battle.collect_bodies(arena.bodies[0])
@@ -2421,7 +2426,6 @@ func _test_skeleton_resurrection(arena: Node2D) -> void:
 	_check(first.active and second.active and battle.collision_ids.has(first.get_instance_id()),
 		"the same skeletons finish rising and return to the battlefield")
 
-	distant.take_damage(distant.hp, battle.clock)
 	_kill_enemy_army(battle)
 	arena._physics_process(1.0 / 60.0)
 	var gold: int = arena.maps[0].survival_gold
@@ -2444,7 +2448,9 @@ func _test_skeleton_resurrection(arena: Node2D) -> void:
 	arena._begin_entry_combat()
 	while arena.maps[0].deployment.pending() > 0:
 		arena._physics_process(1.0 / 60.0)
-	for soldier in units:
+	for index in units.size():
+		var soldier = units[index]
+		soldier.position = arena.bodies[0] + Vector2(65.0 + index % 5 * 34.0, 50.0 + floori(index / 5.0) * 34.0)
 		soldier.take_damage(soldier.hp, battle.clock)
 	for i in 30:
 		arena._physics_process(1.0 / 60.0)
@@ -2452,7 +2458,7 @@ func _test_skeleton_resurrection(arena: Node2D) -> void:
 	_check(arena._try_resurrection(), "the player can recover an army from total loss")
 	arena._physics_process(1.0 / 60.0)
 	_check(battle.individual.pursue_lone_player, "emerging skeletons do not distract the enemy before standing up")
-	for i in 25:
+	for i in 54:
 		arena._physics_process(1.0 / 60.0)
 	_check(battle.counts.x == 10 and not battle.individual.pursue_lone_player,
 		"the restored army ends the lone-player pursuit and restores army targeting")

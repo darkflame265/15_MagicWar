@@ -165,7 +165,7 @@ func test_native(h: IndependentBattleHost) -> void:
 	for i in 30:tick(h)
 	check(h.call("campaign_portal_pending",2) and h.campaign_unit(2)[4]==100.0,"pending never autoactivates or takes damage")
 	check(h.campaign_unit(2)[1]==points[1] and h.campaign_unit(2)[2]==Vector2.ZERO,"pending never moves")
-	check(not h.campaign_raise(),"pending not resurrectable")
+	check(not h.campaign_raise(Vector2.INF),"pending not resurrectable")
 	var mouth:=Vector2(200,300)
 	check(h.call("campaign_portal_release",1,mouth,Vector2.RIGHT),"release first")
 	check(not h.call("campaign_portal_release",1,mouth,Vector2.RIGHT),"duplicate queued release refused")

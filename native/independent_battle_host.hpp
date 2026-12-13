@@ -109,7 +109,8 @@ class IndependentBattleHost : public godot::RefCounted {
   if(u.hp>0&&u.undead&&std::isfinite(u.rise_until))return 4;
   if(u.hp<=0&&std::isfinite(u.hit)){
    if(clock<u.hit+.44f)return 2;
-   if(u.team==0&&u.undead&&!u.raise_reserved)return 3;
+   // A reserved grave is still visible until a successful landing changes its state.
+   if(u.team==0&&u.undead)return 3;
   }
   return 0;
  }
@@ -170,7 +171,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_player_shield","radius","mana"),&IndependentBattleHost::campaign_player_shield);
   ClassDB::bind_method(D_METHOD("campaign_blink","point"),&IndependentBattleHost::campaign_blink);
   ClassDB::bind_method(D_METHOD("campaign_occupants"),&IndependentBattleHost::campaign_occupants);
-  ClassDB::bind_method(D_METHOD("campaign_raise"),&IndependentBattleHost::campaign_raise);
+  ClassDB::bind_method(D_METHOD("campaign_raise","origin"),&IndependentBattleHost::campaign_raise,DEFVAL(V(INFINITY,INFINITY)));
   ClassDB::bind_method(D_METHOD("campaign_landing_footprints","polygons"),&IndependentBattleHost::campaign_landing_footprints);
   ClassDB::bind_method(D_METHOD("campaign_lightning_field","point"),&IndependentBattleHost::campaign_lightning_field);
   ClassDB::bind_method(D_METHOD("configure_render","parent","textures"),&IndependentBattleHost::configure_render);
@@ -413,6 +414,11 @@ public:
     }
     if(phase==1&&u.role==IndependentBattle::Knight&&s.clock<u.iron_until)
      color=Color(f.brightness*1.16,f.brightness*1.04,f.brightness*.78);
+     if(phase==4&&u.player_raised){
+      const float p=1.f-(u.rise_until-s.clock)/.4f;
+      const float reveal=std::clamp((p-.24f)/.30f,0.f,1.f);
+      color.a*=reveal*reveal*(3.f-2.f*reveal);
+     }
    if(batch){
     // Graves retain their underlay order. Live/transition bodies preserve
     // the exact roster order; only contiguous equal-atlas runs are combined.
@@ -529,7 +535,7 @@ public:
  godot::Array campaign_events(){
   using namespace godot;Array out;if(!campaign)return out;
   auto events=runner.take_events();events_drained+=events.size();
-  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::DuelShot){row.append(vec(e.axis));row.append(e.length);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail||e.kind==IndependentBattle::PlayerSupportContact||(e.kind==IndependentBattle::Damage&&e.target==0)){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Damage&&e.target>0){row.append(e.length);row.append(vec(e.axis));row.append(e.hidden);}out.append(row);}
+  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::DuelShot){row.append(vec(e.axis));row.append(e.length);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail||e.kind==IndependentBattle::PlayerSupportContact||(e.kind==IndependentBattle::Damage&&e.target==0)){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Revive&&e.length>0.f){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Damage&&e.target>0){row.append(e.length);row.append(vec(e.axis));row.append(e.hidden);}out.append(row);}
   return out;
  }
  godot::Array unit_row(const IndependentBattle::Pose&u)const{
@@ -714,12 +720,17 @@ public:
   }
   return runner.configure_landing_footprints(data);
  }
- bool campaign_raise(){
+ bool campaign_raise(V origin=V(INFINITY,INFINITY)){
   if(!campaign||!displayed||displayed->raising||std::any_of(commands.begin(),commands.end(),[](const IndependentBattle::Command& c){return c.kind==IndependentBattle::PlayerRaise;}))return false;
+  if(!origin.is_finite()){
+   origin=vec(displayed->raise_player_position);
+   for(const auto& c:commands)if(c.kind==IndependentBattle::PlayerBody||c.kind==IndependentBattle::PlayerInit||c.kind==IndependentBattle::PlayerBlink)origin=vec(c.origin);
+  }
+  if(!origin.is_finite())return false;
   bool eligible=false;
-  for(const auto& u:displayed->units)if(u.team==0&&u.undead&&u.hp<=0&&std::isfinite(u.hit)&&displayed->clock>=u.hit+.44f){eligible=true;break;}
+  for(const auto& u:displayed->units)if(u.team==0&&u.undead&&!u.deployment_pending&&!u.raise_reserved&&u.hp<=0&&std::isfinite(u.hit)&&displayed->clock>=u.hit+.44f&&vec(u.position).distance_squared_to(origin)<=IndependentBattle::PLAYER_RAISE_RADIUS*IndependentBattle::PLAYER_RAISE_RADIUS){eligible=true;break;}
   if(!eligible)return false;
-  commands.push_back({IndependentBattle::PlayerRaise,0,0,{}});return true;
+  commands.push_back({IndependentBattle::PlayerRaise,0,displayed->clock,{},pure(origin)});return true;
  }
  bool campaign_lightning_field(V p){
   if(!campaign||!p.is_finite())return false;
