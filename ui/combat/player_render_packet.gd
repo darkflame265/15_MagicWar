@@ -7,6 +7,7 @@ var retained:=false
 var point:=Vector2.ZERO
 var key: Array=[]
 var inputs: Array=[]
+var ring_hit := -1.0
 var profile_label: String="retained_player_draw"
 var draws:=0
 
@@ -26,6 +27,7 @@ func clear_packet() -> void:
 	hide()
 	key.clear()
 	inputs.clear()
+	ring_hit = -1.0
 	retained=false
 	if ring!=null:ring.hide()
 	queue_redraw()
@@ -37,12 +39,17 @@ func prepare(p: Vector2, enabled: bool) -> void:
 		retained=enabled
 		ring.visible=retained
 		key.clear()
+		ring_hit = -1.0
 	if not retained:
 		position=Vector2.ZERO
 		queue_redraw()
 		return
 	if position!=p:position=p
 	var next_inputs: Array=arena._player_render_inputs()
+	var next_ring_hit: float = next_inputs[0]
+	if next_ring_hit != ring_hit:
+		ring_hit = next_ring_hit
+		ring.queue_redraw()
 	var next_key: Array=arena._player_render_key(next_inputs)
 	if next_key!=key:
 		key=next_key
@@ -50,7 +57,8 @@ func prepare(p: Vector2, enabled: bool) -> void:
 		queue_redraw()
 
 func _draw_ring() -> void:
-	if retained:arena._draw_player_ring(ring,Vector2.ZERO)
+	if retained:
+		arena._draw_player_ring(ring, Vector2.ZERO, ring_hit)
 
 func _draw() -> void:
 	if arena==null or not visible:return
