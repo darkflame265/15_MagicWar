@@ -408,11 +408,13 @@ static func wall_rows(field: Rect2, gap_y: float, spacing := WALL_SPACING, gap :
 			rows.append(y)
 	return rows
 
-# Three fixed emitters. Choose the farther of two separated triangular layouts
-# at reservation time, never track the player after the warning appears.
+# Three fixed emitters. Prefer the closest safe triangular layout to pressure
+# the player without spawning on them; never track after the warning appears.
 static func spiral_positions(field: Rect2, player: Vector2) -> PackedVector2Array:
 	var result := PackedVector2Array()
 	var best_clearance := -1.0
+	var safe_clearance := INF
+	var safe_result := PackedVector2Array()
 	for layout in [[Vector2(0.24,0.32),Vector2(0.76,0.32),Vector2(0.50,0.76)],[Vector2(0.24,0.76),Vector2(0.76,0.76),Vector2(0.50,0.32)]]:
 		var points := PackedVector2Array()
 		var clearance := INF
@@ -423,10 +425,13 @@ static func spiral_positions(field: Rect2, player: Vector2) -> PackedVector2Arra
 		if clearance>best_clearance:
 			best_clearance=clearance
 			result=points
-	return result
+		if clearance>=SPIRAL_PLAYER_CLEARANCE*SPIRAL_PLAYER_CLEARANCE and clearance<safe_clearance:
+			safe_clearance=clearance
+			safe_result=points
+	return safe_result if not safe_result.is_empty() else result
 
-static func spiral_angle(index: int, arm: int, wave_index: int, config: Dictionary, phase_id: int) -> float:
-	var spin := -1.0 if phase_id==2 and index==1 else 1.0
+static func spiral_angle(index: int, arm: int, wave_index: int, config: Dictionary, _phase_id: int) -> float:
+	var spin := -1.0 if index==1 else 1.0
 	return index*TAU/9.0+TAU*arm/int(config.arms)+spin*deg_to_rad(float(config.rotation))*wave_index
 
 # Start outside the arena; all boss projectile kinds ignore neutral terrain.

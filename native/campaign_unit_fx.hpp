@@ -234,11 +234,11 @@ inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBa
    arc(rs,info,center,5.7f+age*22,0,TAU,14,alpha(ink,1-age/.22f),1.6f);
   }
  }
- if(u.role==IndependentBattle::Mage&&(f.row==3||f.row==4)){
+ if(u.role==IndependentBattle::Mage&&u.mage_barrage&&clock>=u.stun_until&&(f.row==3||f.row==4)){
   static const V royal[2][5]={{V(45.3,66.3),V(65.1,72.9),V(91.3,62.7),V(98.6,54.6),V(94.1,49.9)},{V(50.5,91.6),V(80.6,88.9),V(100.9,68.6),V(105,48),V(95,40.6)}};
   static const V undead[2][5]={{V(49.2,52.6),V(65.3,59.8),V(97.1,50),V(98.9,45.8),V(94.4,38.8)},{V(66,84.8),V(105.5,68.4),V(109.9,65.4),V(108.2,57.8),V(104.6,51.4)}};
-  const float charge=f.row==4?clamp01((u.flash-clock)/.12f):clamp01(1-(u.fire-clock)/(u.mage_barrage?.80f:.60f));
-  const float scale=u.mage_barrage?1.35f:1.f;
+  const float charge=f.row==4?clamp01((u.flash-clock)/.12f):clamp01(1-(u.fire-clock)/.80f);
+  const float scale=1.35f;
   const V origin=socket(t,(u.undead?undead:royal)[f.row-3][f.column]);
   circle(rs,id,origin,2.5f+2.4f*charge,Color(.72,.44,1,.18f+charge*.36f));
   circle(rs,id,origin,1.2f+charge,Color(.95,.8,1,.25f+charge*.66f));

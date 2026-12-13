@@ -141,17 +141,18 @@ func run() -> void:
 	check(CombatTarget.health_after_hit(SkeletonInfantry.MAX_HP,1.2)==0.0,"unprotected skeleton dies to sanctuary")
 	for field in [Rect2(0,0,2400,1350),Rect2(100,200,1600,2200)]:
 		for uv in [Vector2(0.24,0.32),Vector2(0.76,0.76),Vector2(0.50,0.50)]:
-			var player := field.position+field.size*uv
+			var player: Vector2 = field.position+field.size*uv
 			var centers := Mage.spiral_positions(field,player)
 			check(centers.size()==3,"three fixed spiral emitters")
 			for center in centers:
 				check(field.grow(-Mage.SPIRAL_RADIUS).has_point(center) and center.distance_to(player)>=Mage.SPIRAL_PLAYER_CLEARANCE,"spiral safely inside field")
 	for phase_id in [1,2]:
 		var config: Dictionary=Mage.Patterns.profile(phase_id).spiral
-		check(int(config.arms)==phase_id+2,"spiral arms per phase")
+		check(int(config.arms)==4+phase_id*2,"spiral arms per phase")
+		check(3*int(config.arms)*ceili(float(config.duration)/float(config.interval))==(810 if phase_id==1 else 1488),"spiral projectile budget per phase")
 		var first:=Mage.spiral_angle(0,0,1,config,phase_id)-Mage.spiral_angle(0,0,0,config,phase_id)
 		var second:=Mage.spiral_angle(1,0,1,config,phase_id)-Mage.spiral_angle(1,0,0,config,phase_id)
-		check(first>0.0 and (second>0.0 if phase_id==1 else second<0.0),"spiral spin per phase")
+		check(first>0.0 and second<0.0,"spiral spin per phase")
 	check(Mage.PULSE_RADIUS == 220.0 and Mage.KEEP_DISTANCE == 220.0,"defense tuning")
 	var defender := Mage.new(Vector2(1200,650),0.0)
 	var reserved := defender._reserve_spell()
