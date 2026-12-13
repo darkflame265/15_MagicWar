@@ -5,7 +5,7 @@ const MageShield = preload("res://battlefield/encounters/lord_mage_shield.gd")
 const Thrust = preload("res://battlefield/army/roles/knight_thrust.gd")
 const PursuitDash = preload("res://battlefield/army/roles/knight_dash.gd")
 const LORD_SKILLS := ["조준 사격","진홍의 수렴탄","원형 탄막","심판의 빔","진홍의 성역","마법 검","십자 심판","교차 탄막"]
-const HUMAN_NAMES := ["왕국 방패병","왕국 궁수","왕국 마법사","왕국 사제","왕국 기사","","약골 스켈레톤","자이언트 스켈레톤","민간인"]
+const HUMAN_NAMES := ["왕국 방패병","왕국 궁수","왕국 마법사","왕국 사제","왕국 기사","","왕국 검병","자이언트 스켈레톤","민간인"]
 const UNDEAD_NAMES := ["스켈레톤 방패병","스켈레톤 궁수","스켈레톤 마법사","묘지기 사제","스켈레톤 기사","","약골 스켈레톤","자이언트 스켈레톤","민간인"]
 const TRADE_NAMES := ["상인","짐꾼","길잡이","나무꾼"]
 const JOB_NAMES := ["농부","주민","대장장이","목수","상인","짐꾼","문지기","석공","마구간지기","목동","노인","노파","장보는 주민","물지게꾼","밭일꾼","요리사"]
@@ -40,7 +40,7 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 		info.name = "영주 마법사 · 2페이즈" if lord.phase==2 else "영주 마법사"
 		info.projectile = true
 		# Only projectile damage: beam, cross judgment and awakening pulse are separate.
-		attacks.assign([tuning.aimed[4],tuning.convergence[5],tuning.ring[4],tuning.sanctuary[5],tuning.blade.damage,tuning.wall[5]])
+		attacks.assign([tuning.aimed[4],tuning.convergence[5],tuning.ring[4],tuning.spiral.damage,tuning.blade.damage,tuning.wall[5]])
 		for name in LORD_SKILLS:
 			skills.append(skill(name,"공용"))
 		skills.append(skill("마법 보호막",cooldown(MageShield.cooldown_for(lord.phase))))
@@ -57,7 +57,7 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 		info.name = (UNDEAD_NAMES if unit.undead else HUMAN_NAMES)[role]
 		match role:
 			BattalionBattle.Role.SKELETON:
-				attacks.append(BattleMelee.attack_power(battle,unit,SkeletonInfantry.POWER+unit.army_rank*float(ArmyFormation.UPGRADE_STEP[ArmyFormation.WEAK])))
+				attacks.append(BattleMelee.attack_power(battle,unit,(SkeletonInfantry.POWER if unit.undead else 3.0)+unit.army_rank*float(ArmyFormation.UPGRADE_STEP[ArmyFormation.WEAK])))
 			BattalionBattle.Role.GIANT_SKELETON:
 				attacks.append(BattleMelee.attack_power(battle,unit,GiantSkeleton.SWEEP_DAMAGE))
 				if unit.skeleton != null:
@@ -103,7 +103,7 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 		var unit := target as BattalionBattle.Soldier
 		var base: Array[float]=[]
 		match unit.field_role:
-			BattalionBattle.Role.SKELETON:base.assign([2.0+unit.army_rank])
+			BattalionBattle.Role.SKELETON:base.assign([(2.0 if unit.undead else 3.0)+unit.army_rank])
 			BattalionBattle.Role.GIANT_SKELETON:base.assign([4.0])
 			BattalionBattle.Role.RANGED:base.assign([1.0+unit.army_rank])
 			BattalionBattle.Role.MAGE:base.assign([2.0+unit.army_rank])

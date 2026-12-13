@@ -2557,12 +2557,12 @@ inline void Core::plan_melee(int i,int k,float hand,float reach,Vec axis,float f
  a.goal={std::clamp(direct.x,low.x+24,high.x-24),std::clamp(direct.y,low.y+24,high.y-24)};
 }
 inline void Core::execute_melee(int i,int j){
- auto& a=melee_actions[i];const bool giant=u.role[i]==Giant;
+ auto& a=melee_actions[i];const bool giant=u.role[i]==Giant,swordsman=u.role[i]==Skeleton&&!u.undead[i];
  if(a.reserved&&!melee_valid(i,a.target))release_melee_post(i);
- const float hand=giant?22.f:8.f,speed=giant?132.f:150.f;
- const float windup=giant?.43f:.23f,recovery=giant?.32f:.18f;
- const float interval=giant?1.85f:1.25f,dot=giant?.56f:.72f,lunge=giant?.19f:.16f;
- const float power=attack_power(i,giant?4.f:2.f);
+ const float hand=giant?22.f:8.f,speed=giant?132.f:swordsman?180.f:150.f;
+ const float windup=giant?.43f:swordsman?.30f:.23f,recovery=giant?.32f:.18f;
+ const float interval=giant?1.85f:swordsman?1.f:1.25f,dot=giant?.56f:.72f,lunge=giant?.19f:.16f;
+ const float power=attack_power(i,giant?4.f:swordsman?3.f:2.f);
  auto strike=[&](int k){
   if(!melee_valid(i,k))return;
   Vec point=melee_point(k),d=point-u.position[i];float r=u.radius[i]+melee_radius(k)+hand;

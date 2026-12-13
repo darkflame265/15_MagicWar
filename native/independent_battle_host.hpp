@@ -589,7 +589,7 @@ public:
    Transform2D t(f.rotation,V(f.mirror,1),0,f.point);Color color(f.brightness,f.brightness,f.brightness);
    V blade_axis;
    int knight_row=-1,knight_column=0;
-   if(campaign&&(u.role==4||u.role==7)){
+   if(campaign&&(u.role==4||u.role==7||(u.role==IndependentBattle::Skeleton&&!u.undead))){
     constexpr double pi=3.14159265358979323846;
     int sector=(int(std::round(d.front.angle()*4/pi))%8+8)%8;
     double flip=sector>=3&&sector<=5?-1.:1.;
@@ -636,7 +636,7 @@ public:
      const V at=render_point+d.hit_direction*(phase==1?std::clamp(1.f-(s.clock-u.hit)/.12f,0.f,1.f)*5.f:0.f);
      const float lean=sector==5?-.14f:sector==7?.14f:0.f;
      const float rotation=(phase==1&&(u.special_action==4||u.special_action==5))?front.x*.15f:0.f;
-     t=Transform2D(rotation+lean,V(flip,1),0,at);
+     t=Transform2D(rotation+lean,V(flip,1)*(u.role==IndependentBattle::Skeleton?.73f:1.f),0,at);
      if(phase==1&&(u.special_action==4||u.special_action==5)){
       const V axis=vec(u.special_axis);
       const float travelled=at.distance_to(vec(u.special_origin));
@@ -700,7 +700,7 @@ public:
     if(!slot->initialized||slot->pose!=t){rs->canvas_item_set_transform(slot->rid,t);slot->pose=t;++transform_updates;}slot->initialized=true;
    }
    V point=render_point;
-   if(campaign&&phase==1&&u.role==IndependentBattle::Knight){
+   if(campaign&&phase==1&&(u.role==IndependentBattle::Knight||(u.role==IndependentBattle::Skeleton&&!u.undead))){
     // Draw the existing knight sword from the painted glove socket. Telegraphs
     // use the actual native action phase, not a second attack simulation.
     const Color team_color=u.team==0?Color(.44,.86,.66):Color(1,.45,.48);
@@ -708,13 +708,15 @@ public:
     auto line=[&](V a,V b,Color c,float w){rs->canvas_item_add_line(overlay,a,b,c,w,true);};
     auto poly=[&](const PackedVector2Array& points,Color c,float w){PackedColorArray colors;colors.append(c);rs->canvas_item_add_polyline(overlay,points,colors,w,true);};
     if(u.special_action!=0)++special_visuals;
-    if(u.role==IndependentBattle::Knight&&knight_row>=0){
+    if(knight_row>=0){
      static const V grip[4][4]={{V(1.1,-10.4),V(9.6,-12.4),V(14.9,-13.1),V(5.6,-12)},
       {V(1.6,-15.6),V(11.4,-15.6),V(15.6,-14.7),V(6,-16.2)},
       {V(-12.3,-30),V(-8.9,-29),V(-3.3,-27),V(12.5,-30)},
       {V(-8.9,-10.2),V(-2.5,-12.2),V(15.4,-14.9),V(12.3,-16.2)}};
      V hand=t.xform(grip[knight_row][knight_column]);
-     V tip=u.special_action==3?vec(u.special_origin)+blade_axis*95.f:hand+blade_axis*(u.special_action==2||u.special_action==4?48.f:38.f);
+     const bool swordsman=u.role==IndependentBattle::Skeleton;
+     if(swordsman)blade_axis=vec(u.facing).rotated(u.swing!=-IndependentBattle::INF?-.8f:s.clock<u.strike?.85f:.42f);
+     V tip=u.special_action==3?vec(u.special_origin)+blade_axis*95.f:hand+blade_axis*(swordsman?24.f:u.special_action==2||u.special_action==4?48.f:38.f);
      V direction=hand.direction_to(tip),side=direction.orthogonal();
      line(hand-direction*6,hand+direction*3,Color(.49,.31,.25),4.5f);
      line(hand,tip,Color(.88,.90,.94),4.f);
@@ -780,6 +782,7 @@ public:
     if(campaign&&phase==1){
      if(u.role==IndependentBattle::Mage&&!u.undead){UnderlayPacket packet;packet.point=point;underlay_current.push_back(packet);}
      const V hit_point=point+d.hit_direction*float(std::clamp(1.0-(s.clock-d.hit_at)/.12,0.0,1.0)*(u.guarded?2.0:5.0));
+     CampaignUnitFx::draw_cast_warning(rs,warning_layer,u,s,point,fraction,view);
      CampaignUnitFx::draw_live(rs,overlay,info_layer,u,s,f,t,hit_point,fraction,view,unit_fx);
     }
     if(!campaign&&s.clock<u.ward)rs->canvas_item_add_line(overlay,point+d.front*26+d.front.orthogonal()*35,point+d.front*26-d.front.orthogonal()*35,Color(.3,.7,1,.8),3,true);

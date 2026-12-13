@@ -406,6 +406,8 @@ static func role_health(role: Role, rank := 0) -> float:
 # Apply the conversion penalty from the original role stats, never from
 # already-scaled health. Human allies, enemies and non-soldier summons stay unchanged.
 static func unit_max_health(role: Role, team: int, undead: bool, rank := 0) -> float:
+	if role == Role.SKELETON and not undead:
+		return 12.0 + rank
 	var base := role_health(role,rank)
 	if team == 0 and undead:
 		return maxf(1.0,roundf(base * UNDEAD_HEALTH_FACTOR))
@@ -438,7 +440,7 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 			soldier.soul_defeated = soul_defeated
 		soldier.field_role = role
 		soldier.personal_space = PERSONAL_SPACE[role]
-		soldier.undead = undead or is_skeleton_melee(role)
+		soldier.undead = undead or role == Role.GIANT_SKELETON or (role == Role.SKELETON and team == 0)
 		soldier.personal_plan_at = clock + ((squads.size() * 7 + index) % 13) * 0.015
 		soldier.squad_index = squads.size()
 		soldier.formation_index = index
@@ -466,6 +468,10 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 			soldier.movement_clearance = GiantSkeleton.MOVEMENT_CLEARANCE
 		if is_skeleton_melee(role):
 			soldier.skeleton = _new_skeleton_brain(role)
+			if role == Role.SKELETON and not soldier.undead:
+				soldier.skeleton.speed = 180.0
+				soldier.skeleton.windup_time = 0.30
+				soldier.skeleton.attack_interval = 1.0
 			soldier.skeleton.facing = squad.facing
 			soldier.skeleton.mark_native_dirty()
 		soldier.max_hp = unit_max_health(role,team,soldier.undead,soldier.army_rank)

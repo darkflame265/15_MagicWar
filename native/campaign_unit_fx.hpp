@@ -151,6 +151,29 @@ inline void draw_prepared_health(RenderWork::Server* rs,RID id,const HealthStyle
  rs->canvas_item_add_rect(id,Rect2(bounds.position,V(p.fill_width,p.size.y)),p.ink);
  ++counts.health_bars;
 }
+inline void cast_sigil(RenderWork::Server* rs,RID id,V point,float progress,Color ink,bool priest){
+ const V center=point+V(0,11);const float opacity=.35f+.55f*clamp01(progress);
+ arc(rs,id,center,31,0,TAU,32,alpha(ink,opacity),2.3f,.52f);
+ arc(rs,id,center,24,0,TAU,24,alpha(ink,opacity*.65f),1.2f,.52f);
+ arc(rs,id,center,34,-PI*.5f,-PI*.5f+TAU*std::max(.02f,progress),32,alpha(ink,opacity),2.8f,.52f);
+ if(priest){rs->canvas_item_add_line(id,center-V(8,0),center+V(8,0),alpha(ink,opacity),2,true);rs->canvas_item_add_line(id,center-V(0,5),center+V(0,5),alpha(ink,opacity),2,true);}
+ else{PackedVector2Array triangle;for(int k=0;k<=3;++k){V a=axis(-PI*.5f+TAU*k/3.f)*23.f;a.y*=.52f;triangle.append(center+a);}PackedColorArray colors;colors.append(alpha(ink,opacity));rs->canvas_item_add_polyline(id,triangle,colors,1.5f,true);}
+}
+inline void draw_cast_warning(RenderWork::Server* rs,RID id,const IndependentBattle::Pose& u,const IndependentBattle::Snapshot& s,V point,float fraction,Rect2 view){
+ if(!u.active||u.hp<=0||u.deployment_pending||s.clock<u.stun_until)return;
+ if(u.role==IndependentBattle::Mage&&u.mage_barrage&&std::isfinite(u.fire)&&u.fire>s.clock){
+  cast_sigil(rs,id,point,clamp01(1-(u.fire-s.clock)/.8f),u.undead?rgb(147,245,205):rgb(190,105,255),false);
+ }else if(u.role==IndependentBattle::Cleric&&u.visual_patient>=0&&size_t(u.visual_patient)<s.units.size()&&!u.heal_reconnecting&&std::isfinite(u.heal)&&s.clock<u.heal){
+  const float progress=clamp01(1-(u.heal-s.clock)/.6f);const Color ink=u.undead?rgb(147,245,205):rgb(255,211,115);
+  cast_sigil(rs,id,point,progress,ink,true);
+  const auto& patient=s.units[size_t(u.visual_patient)];const V target=v(patient.previous).lerp(v(patient.position),fraction)+V(0,11);
+  if(!view.has_area()||view.grow(20).has_point(target)){
+   arc(rs,id,target,16,0,TAU,20,alpha(ink,.65f),1.6f,.55f);
+   rs->canvas_item_add_line(id,target-V(6,0),target+V(6,0),ink,1.8f,true);
+   rs->canvas_item_add_line(id,target-V(0,6),target+V(0,6),ink,1.8f,true);
+  }
+ }
+}
 inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBattle::Pose& u,const IndependentBattle::Snapshot& s,const TroopPoseKernel::Frame<V>& f,const Transform2D& t,V point,float fraction,Rect2 view,Counts& counts){
  const float clock=s.clock;
  const Color gold=rgb(255,223,145),jade=rgb(147,245,205);

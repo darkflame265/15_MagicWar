@@ -16,6 +16,7 @@ static func capture_plain_body(squad: BattalionBattle.Squad, soldier: BattalionB
 	var hit := _hit_strength(soldier,now)
 	var shifted := _hit_position(soldier,point,hit)
 	if squad.role == BattalionBattle.Role.SKELETON:
+		if not soldier.undead:return []
 		var frame := SkeletonPose.live_frame(soldier,shifted,clock,hit)
 		return [SkeletonPose.ATLAS,SkeletonPose.BODY,frame[1],frame[0],frame[2]]
 	if squad.role not in [BattalionBattle.Role.SHIELD,BattalionBattle.Role.RANGED,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC]:
@@ -122,7 +123,9 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 		BattalionBattle.Role.GIANT_SKELETON:
 			GiantSkeletonPose.draw(canvas, soldier, point, clock, hit,body_batch)
 		BattalionBattle.Role.SKELETON:
-			if retained_skeleton_pose and body_batch == null:
+			if not soldier.undead:
+				_draw_swordsman(canvas,soldier,point,clock,hit)
+			elif retained_skeleton_pose and body_batch == null:
 				SkeletonPose.draw_retained(canvas,soldier,point,clock,hit,retained_skeleton_mesh)
 			else:
 				SkeletonPose.draw(canvas, soldier, point, clock, hit,body_batch)
@@ -163,6 +166,28 @@ static func draw_unified_post(canvas: CanvasItem, squad: BattalionBattle.Squad, 
 		_draw_heal_burst(canvas,point,clock-soldier.cleric_heal_at)
 	if soldier.support.shielded(clock) or clock < soldier.support.absorb_flash_until or clock < soldier.support.heal_until or clock < soldier.support.power_until:
 		soldier.support.draw_on(canvas,point,20.0,clock)
+
+# Temporary human sword infantry uses the approved human knight body and a
+# shorter blade, until a distinct authored infantry atlas is available.
+static func _draw_swordsman(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, hit: float) -> void:
+	if body_batch != null:body_batch.flush(canvas)
+	var facing: Vector2=soldier.skeleton.facing
+	var row:=2 if soldier.skeleton.swing_at!=-INF or clock<soldier.skeleton.strike_until else (int(clock*5.0)%2 if soldier.position.distance_squared_to(soldier.previous)>0.1 else 0)
+	var sector:=posmod(roundi(facing.angle()/(PI*0.25)),8)
+	var column: int=KnightPose.COLUMNS[sector]
+	var mirror: float=-1.0 if sector in [3,4,5] else 1.0
+	var lean: float=-0.14 if sector==5 else (0.14 if sector==7 else 0.0)
+	var transform:=Transform2D(lean,Vector2(mirror,1.0)*0.73,0.0,point)
+	var brightness:=1.0+hit*0.4
+	canvas.draw_set_transform_matrix(transform)
+	canvas.draw_texture_rect_region(KnightPose.ATLAS,KnightPose.BODY,Rect2(Vector2(column,row+(4 if soldier.team==0 else 0))*KnightPose.CELL,KnightPose.CELL),Color(brightness,brightness,brightness))
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+	var hand: Vector2=transform*KnightPose.GRIP[row][column]
+	var axis:=facing.rotated(-0.8 if soldier.skeleton.swing_at!=-INF else (0.85 if clock<soldier.skeleton.strike_until else 0.42))
+	canvas.draw_line(hand-axis*4.0,hand+axis*2.0,Color("#7d5040"),3.0,true)
+	canvas.draw_line(hand,hand+axis*24.0,Color("#e0e6f0"),3.0,true)
+	canvas.draw_line(hand,hand+axis*24.0,Color("#fff9e5"),1.0,true)
+	canvas.draw_line(hand-axis.orthogonal()*3.5,hand+axis.orthogonal()*3.5,Color("#ffc76b"),2.0,true)
 
 static func _draw_formation_body(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: BattalionBattle.Soldier,
 		point: Vector2, color: Color, clock: float, hit: float, miniatures: bool) -> void:
