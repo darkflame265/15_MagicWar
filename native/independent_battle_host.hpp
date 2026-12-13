@@ -219,6 +219,8 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_events"),&IndependentBattleHost::campaign_events);
   ClassDB::bind_method(D_METHOD("campaign_ranged_state","id"),&IndependentBattleHost::campaign_ranged_state);
   ClassDB::bind_method(D_METHOD("campaign_inspect_at","cursor","fraction"),&IndependentBattleHost::campaign_inspect_at);
+  ClassDB::bind_method(D_METHOD("campaign_navigation_select","id"),&IndependentBattleHost::campaign_navigation_select);
+  ClassDB::bind_method(D_METHOD("campaign_navigation_debug","id"),&IndependentBattleHost::campaign_navigation_debug);
   ClassDB::bind_method(D_METHOD("campaign_visual_state","id"),&IndependentBattleHost::campaign_visual_state);
   ClassDB::bind_method(D_METHOD("campaign_set_mage_projectiles","enabled"),&IndependentBattleHost::campaign_set_mage_projectiles);
   ClassDB::bind_method(D_METHOD("campaign_set_pursuit","enabled"),&IndependentBattleHost::campaign_set_pursuit);
@@ -824,7 +826,7 @@ public:
  godot::Array campaign_events(){
   using namespace godot;Array out;if(!campaign)return out;
   auto events=runner.take_events();events_drained+=events.size();
-  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::DuelShot){row.append(vec(e.axis));row.append(e.length);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail||e.kind==IndependentBattle::PlayerSupportContact||(e.kind==IndependentBattle::Damage&&e.target==0)){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Revive&&e.length>0.f){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Damage&&e.target>0){row.append(e.length);row.append(vec(e.axis));row.append(e.hidden);}out.append(row);}
+  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::DuelShot){row.append(vec(e.axis));row.append(e.length);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail||e.kind==IndependentBattle::PlayerSupportContact||(e.kind==IndependentBattle::Damage&&e.target==0)){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Revive&&e.length>0.f){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Damage&&e.target>0){row.append(e.length);row.append(vec(e.axis));row.append(e.hidden);if(e.impact_style)row.append(int(e.impact_style));}out.append(row);}
   return out;
  }
  godot::Array unit_row(const IndependentBattle::Pose&u)const{
@@ -844,6 +846,16 @@ public:
   }
   if(!best)return {};
   godot::Array row;row.append(best->id);row.append(center);row.append(best->hp);row.append(best->max_hp);row.append(vec(best->facing));row.append(displayed->clock<best->support.power_until?2.f:0.f);return row;
+ }
+ bool campaign_navigation_select(int64_t id){
+  if(!campaign||id<0||commands.size()>=20000)return false;
+  commands.push_back({IndependentBattle::InspectNavigation,id,0,{}});return true;
+ }
+ godot::Array campaign_navigation_debug(int64_t id)const{
+  if(!campaign||!displayed||id<=0||displayed->navigation.id!=id)return {};
+  const auto& n=displayed->navigation;godot::Array row;
+  row.append(displayed->clock-n.moved_at<=2.1f*IndependentBattle::DT);row.append(vec(n.goal));row.append(vec(n.next));
+  row.append(displayed->clock-n.contact_at<.65f);row.append(vec(n.contact));return row;
  }
  godot::Array campaign_ranged_state(int64_t id)const{
   if(campaign&&displayed)for(const auto& u:displayed->units)if(u.id==id){

@@ -129,6 +129,7 @@ var stroke: BarrierStroke
 var pending_path := PackedVector2Array()
 var _inspected_target: CombatTarget
 var _inspection_native_row: Array=[]
+var _navigation_debug_id:=0
 var _inspection_mode := "toggle"
 var _inspection_toggled := false
 var _inspection_alt_pending := false
@@ -3101,6 +3102,7 @@ func _engine6_wants_map() -> bool:
 	return _village_active and (village is LordGate or _engine6_duel_map())
 
 func _stop_engine6() -> void:
+	_navigation_debug_id=0
 	_engine6_pending_q=Vector2.INF
 	_engine6_duel_raise_requested=false
 	if is_instance_valid(_engine6):
@@ -3436,8 +3438,10 @@ func _advance_engine6_campaign(delta: float) -> void:
 					var guarded: bool=bool(event[7]) if event.size()>7 else false
 					var axis: Vector2=event[6] if event.size()>6 else Vector2.ZERO
 					var ink:=CombatEffects.SHIELD if guarded else (CombatEffects.ALLY if unit.team==0 else (BattleWeapons.PLAYER_BOLT_HIT if owned else CombatEffects.BODY))
-					if impact_budget>0 and combat_fx.emit_impact(point,axis,ink,effect_time):
-						impact_budget-=1
+					if impact_budget>0:
+						var style: int=int(event[8]) if event.size()>8 else 0
+						if combat_fx.emit_native_impact(point,axis,ink,guarded,style,unit.get_instance_id(),effect_time):
+							impact_budget-=1
 					native_hit_audio=native_hit_audio or (owned and unit.team!=0)
 					native_ambient_audio=native_ambient_audio or (not owned and not guarded and unit.team!=0)
 	if native_hit_audio:
@@ -4424,6 +4428,26 @@ func _draw_entry_boundary(player: Vector2, canvas: CanvasItem = null) -> void:
 		canvas.draw_polyline(points, Color(0.48, 0.32, 0.70, opacity * (0.025 if width > 20.0 else 0.045)), width, true)
 	canvas.draw_polyline(points, Color(0.76, 0.63, 0.90, opacity * 0.42), 3.0, true)
 	canvas.draw_polyline(points, Color(0.91, 0.83, 1.0, opacity * 0.74), 1.0, true)
+
+func _draw_native_navigation(id: int, center: Vector2) -> void:
+	if not is_instance_valid(_engine6) or not _engine6.host.has_method("campaign_navigation_debug"):return
+	var row: Array=_engine6.host.call("campaign_navigation_debug",id)
+	if row.is_empty():return
+	var goal_color:=Color("#edc480")
+	var route_color:=Color("#67d6f2")
+	var label:="HOLD"
+	if row[0]:
+		var goal: Vector2=row[1]
+		var next: Vector2=row[2]
+		_hud_motion.draw_line(center,goal,Color(goal_color,0.4),1.0,true)
+		_hud_motion.draw_circle(goal,5.0,goal_color,false,1.5,true)
+		_hud_motion.draw_line(center,next,route_color,1.5,true)
+		_hud_motion.draw_circle(next,4.0,route_color,true,-1.0,true)
+		label="DETOUR" if not next.is_equal_approx(goal) else "DIRECT"
+	if row[3]:
+		_hud_motion.draw_circle(row[4],5.0,Color("#ff8b7a"),false,2.0,true)
+		label+=" / CONTACT"
+	_hud_motion.draw_string(_font,center+Vector2(22,-23),label,HORIZONTAL_ALIGNMENT_LEFT,-1,14,route_color)
 
 func _draw_navigation_debug(soldier: BattalionBattle.Soldier, center: Vector2) -> void:
 	var travel := soldier.travel
@@ -5959,6 +5983,7 @@ func _draw_hud_motion() -> void:
 			if not _inspection_native_row.is_empty() and _inspected_target is BattalionBattle.Soldier:
 				_hud_motion.draw_set_transform_matrix(get_canvas_transform())
 				TroopRangeView.draw_native(_hud_motion,_inspected_target,_inspection_native_row[1],_inspection_native_row[4])
+				if show_battle_debug:_draw_native_navigation(_inspection_native_row[0],_inspection_native_row[1])
 				_hud_motion.draw_set_transform_matrix(Transform2D.IDENTITY)
 			_draw_health_tooltip(get_viewport().get_mouse_position(),_inspected_target)
 	_combat_profile.record("hud_motion_draw_cpu",started)
@@ -6330,6 +6355,7 @@ func _clear_inspection_input() -> void:
 	_inspection_visible = false
 	_inspected_target = null
 	_inspection_native_row.clear()
+	_sync_native_navigation_selection(0)
 
 func _inspection_preference_changed() -> void:
 	var mode := str(GameSettings.values.get("inspection_mode","toggle"))
@@ -6373,6 +6399,14 @@ func _update_inspection(cursor: Vector2, fraction: float, focused: bool) -> void
 	_inspection_visible = (_inspection_alt_held if _inspection_mode == "hold" else _inspection_toggled) and focused and _inspection_available()
 	if _inspection_visible:
 		_inspected_target = _hovered_target(cursor,fraction)
+	_sync_native_navigation_selection(int(_inspection_native_row[0]) if show_battle_debug and not _inspection_native_row.is_empty() else 0)
+
+func _sync_native_navigation_selection(id: int) -> void:
+	if id==_navigation_debug_id:return
+	if is_instance_valid(_engine6) and _engine6.host.has_method("campaign_navigation_select"):
+		if _engine6.host.call("campaign_navigation_select",id):_navigation_debug_id=id
+	else:
+		_navigation_debug_id=0
 
 func _inspection_banner_rect(size: Vector2) -> Rect2:
 	var width := maxf(1.0,minf(570.0,size.x-HUD_MARGIN*2.0))

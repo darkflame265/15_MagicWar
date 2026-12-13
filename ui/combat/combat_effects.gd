@@ -186,6 +186,30 @@ func emit_impact(point: Vector2, axis: Vector2, kind: int, time: float) -> bool:
 			_burst(point, -direction, time, 7, Color("#ff7b8a"), 180.0, false, true)
 	return true
 
+## One presentation action per native HP-loss event, using the same fixed pools.
+func emit_native_impact(point: Vector2, axis: Vector2, kind: int, guarded: bool, style: int, target_id: int, time: float) -> bool:
+	if style==1:
+		emit_melee_impact(point,axis,guarded,time)
+		return true
+	if style==2 and not guarded:
+		if time-_last_regular_at<0.045 and point.distance_squared_to(_last_regular_point)<52.0*52.0:return false
+		_last_regular_at=time
+		_last_regular_point=point
+		_burst(point,axis,time,4,Color("#bb70ff"),145.0,false,false)
+		return true
+	if absi(style)>=100:
+		var code:=absi(style)-100
+		var rank:=int(code/10.0)
+		var pulse:=code%10
+		if rank>=1 and rank<=ArcaneBeam.FINAL:
+			if rank==ArcaneBeam.FINAL:
+				if not guarded and ArcaneBeam.impact_style(rank,pulse)==ArcaneBeam.ImpactStyle.FINISHER:
+					emit_final_beam_finish(target_id,point,axis,style<0,time)
+					return true
+				return emit_impact(point,axis,kind,time)
+			return emit_beam_impact(point,axis,axis.orthogonal() if guarded else Vector2.ZERO,ArcaneBeam.impact_style(rank,pulse),-rank if style<0 else rank,time)
+	return emit_impact(point,axis,kind,time)
+
 func emit_melee_impact(point: Vector2, axis: Vector2, blocked: bool, time: float) -> void:
 	var spray := axis.orthogonal() if blocked else axis
 	var ink := Color("#fff2b5") if blocked else Color("#ffd394")
