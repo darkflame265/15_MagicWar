@@ -99,7 +99,7 @@ func run() -> void:
 		var axes := Mage.convergence_axes(count,0.0,0.0,gap)
 		check(is_equal_approx(radius,360.0) and count==48 and TAU*radius/count>=47.0 and axes.size()>=count*0.9,"spaced convergence phase %d" % phase_id)
 		check(2.0*120.0*sin(PI/count)>2.0*(3.0+3.5),"convergence gaps pass player hitbox at radius 120 phase %d" % phase_id)
-		check(config.convergence==[1,5 if phase_id==1 else 8,1.12,1.2,420.0,1.0],"convergence differs only in wave count phase %d" % phase_id)
+		check(config.convergence==[1,3 if phase_id==1 else 5,1.12,1.2,420.0 if phase_id==1 else 546.0,1.0],"convergence approved wave count and velocity phase %d" % phase_id)
 		check(is_equal_approx(gap,0.12),"same escape lanes in both phases %d" % phase_id)
 		var flight_time := radius/float(config.convergence[4])
 		check(is_equal_approx(flight_time*float(config.convergence[4]),radius),"convergence lifetime ends at center phase %d" % phase_id)
@@ -224,18 +224,18 @@ func run() -> void:
 	barriers.walls.clear()
 	boss.position = Vector2(1200,450)
 	boss.aim = Vector2.DOWN
-	boss.extra_beams.clear()
+	boss._prepare_beam()
 	var wall := barriers._add_wall(0, PackedVector2Array([Vector2(1140,650),Vector2(1260,650)]),20.0,0.0,10.0)
 	boss.beam_damage = 0.0
 	boss.beam_started = barriers.clock-0.1
 	boss._trace_beam(Vector2(1200,950),barriers,0.1)
-	check(boss.beam_damage == 0.0 and wall.hp < 20.0 and boss.beam_end.y <= 651.0, "player barrier blocks beam and loses HP")
+	check(boss.beam_damage == 0.0 and wall.hp < 20.0 and boss.beam_live_segments.size()>=2 and boss.beam_live_segments[1].y <= 651.0, "player barrier blocks beam and loses HP")
 	barriers.walls.clear()
 	boss._trace_beam(Vector2(1200,950),barriers,0.1)
 	check(boss.beam_damage > 0.0, "unblocked beam damages player")
-	boss.extra_beams = [{"end":boss.position+Vector2(400,400)}]
+	boss.beam_live_segments = PackedVector2Array([boss.position,boss.position+Vector2(400,400)])
 	check(is_equal_approx(boss.beam_damage_at(boss.position+Vector2(300,300),3.0,0.1,101),5.0),"side beam uses phase two damage")
-	boss.extra_beams = [{"end":boss.beam_end}]
+	boss.beam_live_segments = PackedVector2Array([boss.position,Vector2(1200,1100),boss.position,Vector2(1200,1100)])
 	check(is_equal_approx(boss.beam_damage_at(Vector2(1200,950),3.0,0.1,102),5.0),"overlapping beams do not stack")
 	check(boss.beam_damage_at(Vector2(1200,950),3.0,0.1,102)==0.0,"same target beam cooldown prevents duplicate hit")
 	boss.take_damage(boss.hp,barriers.clock)

@@ -47,9 +47,9 @@ func boss_control(tick: int,target: Vector2,field: Rect2) -> void:
 			var distance: float=at.distance_to(nearest)
 			if distance<h.radius+radius+18:
 				risk+=2000.0+(h.radius+radius+18-distance)*12.0
-		if boss.beam_until>clock:
-			var nearest:=Geometry2D.get_closest_point_to_segment(future,boss.attack_center(),boss.beam_end)
-			if future.distance_to(nearest)<100.0:risk+=2000.0
+		if boss.beam_hazard_active(clock):
+			if boss.BeamPaths.touches(future,float(boss.tuning.beam[1])*0.5+radius+18.0,boss.beam_warning_segments):
+				risk+=2000.0
 		var distance:=future.distance_to(target)
 		var score:=risk+absf(distance-440.0)*.4+(1.0-dir.dot(preferred))*12.0
 		if distance<250:score+=(250-distance)*3.0

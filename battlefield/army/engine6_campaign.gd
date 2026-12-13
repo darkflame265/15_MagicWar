@@ -31,6 +31,8 @@ var duel_boss_id:=0
 var duel_shots:=0
 var duel_melee_hits:=0
 var duel_escape_intents:=0
+var _duel_beam_goals: Dictionary = {}
+var _duel_beam_revision := -1
 var duel_finalized:=false
 var live_portal_release:=false
 var _portal_wave: Array=[]
@@ -214,6 +216,14 @@ func submit_duel(battle: BattalionBattle,boss: FieldBoss,player: Vector2,hp: flo
 	elif not host.campaign_duel_state(duel_boss_id,boss.position,Vector2.ZERO,boss.aim,boss.hp,boss.active,Vector3.ZERO,Vector3.ZERO,Vector2.ZERO):
 		return false
 	var escape_count:=0
+	var beam_hazard: bool=boss.has_method("beam_hazard_active") and boss.beam_hazard_active(battle.clock)
+	if beam_hazard:
+		if _duel_beam_revision!=boss._beam_path_revision:
+			_duel_beam_revision=boss._beam_path_revision
+			_duel_beam_goals.clear()
+	elif not _duel_beam_goals.is_empty():
+		_duel_beam_goals.clear()
+		_duel_beam_revision=-1
 	for unit in records:
 		var id: int=ids_by_unit[unit]
 		var status:=Vector3(maxf(0.0,maxf(unit.stun_until,unit.blink_until)-battle.clock),maxf(0.0,unit.slowed_until-battle.clock),float(is_finite(unit.last_damage_at)))
@@ -227,7 +237,15 @@ func submit_duel(battle: BattalionBattle,boss: FieldBoss,player: Vector2,hp: flo
 		elif not host.campaign_duel_state(id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,iron):
 			return false
 		if unit.team==0 and unit.hp>0.0 and unit.active and boss.hp>0.0:
-			var hazard: Vector2=boss.pattern_field.escape_goal(unit.position,unit.hit_radius,battle.clock)
+			var hazard := Vector2.INF
+			if beam_hazard:
+				hazard = _duel_beam_goals.get(id,Vector2.INF)
+				if not hazard.is_finite():
+					hazard=boss.beam_escape_goal(unit.position,unit.hit_radius,battle.clock,battle.cover)
+					if hazard.is_finite():
+						_duel_beam_goals[id]=hazard
+			if not hazard.is_finite():
+				hazard=boss.pattern_field.escape_goal(unit.position,unit.hit_radius,battle.clock)
 			if hazard.is_finite():
 				if batch:
 					row.append(hazard)

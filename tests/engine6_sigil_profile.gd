@@ -53,6 +53,7 @@ func verify_pair(phase: int) -> void:
 			boss.aim=Vector2.RIGHT.rotated(.4)
 			boss.cast_at=t-.2
 			boss.cast_duration=.6
+			boss._prepare_beam()
 			boss.pattern_field.add_line(p-Vector2(300,0),p+Vector2(300,0),25,t-.2,.6,1,Color.WHITE)
 			boss.pattern_field.add_line(p-Vector2(0,300),p+Vector2(0,300),25,t-.2,.6,1,Color.WHITE)
 		elif tag=="release":
@@ -60,7 +61,7 @@ func verify_pair(phase: int) -> void:
 			boss.release_at=t-.08
 			boss.beam_until=t+.2
 			boss.beam_started=t-.2
-			boss.beam_end=p+Vector2(320,250)
+			boss._trace_beam(a.bodies[0],a.barriers,0.0)
 		for mode in [false,true]:
 			configure(mode)
 			a._lord_layer_owner=0

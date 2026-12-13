@@ -17,7 +17,12 @@ var awakening := false
 var awaken_at := -INF
 var awaken_pending := false
 var phase2_sprite: Texture2D
-var extra_beams: Array[Dictionary] = []
+const BeamPaths = preload("res://battlefield/encounters/lord_beam_paths.gd")
+var beam_paths: Array[PackedVector2Array] = []
+var beam_warning_segments := PackedVector2Array()
+var beam_live_segments := PackedVector2Array()
+var _beam_draw_segments: Array[Dictionary] = []
+var _beam_path_revision := 0
 var wall_queue: Array[Dictionary] = []
 const PatternField = preload("res://battlefield/encounters/boss_pattern_field.gd")
 var pattern_field := PatternField.new()
@@ -66,14 +71,12 @@ var next_at := 0.0
 var elapsed := 0.0
 const BeamVisual = preload("res://combat/beam_visual.gd")
 var beam_started := -INF
-var beam_blocked := false
 var sanctuary_y := INF
 var sanctuary_wave := 0
 var sanctuary_next := INF
 var sanctuary_field := Rect2()
 var sanctuary_active_y := 0.0
 var beam_until := -INF
-var beam_end := Vector2.ZERO
 var beam_damage := 0.0
 const BEAM_DAMAGE_INTERVAL := 0.5
 const BEAM_WALL_DAMAGE := 7.0
@@ -178,6 +181,7 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 		blades.clear()
 		convergence_queue.clear()
 		beam_until = -INF
+		_clear_beam_paths()
 		aiming = false
 		wave = 0
 		next_at = maxf(next_at, stun_until + 0.6)
@@ -241,9 +245,11 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 			aim = Vector2.DOWN
 		aiming = true
 		cast_at = now
-		# Convergence differs between phases only in its wave count.
+		# Convergence keeps the same warning but phase two closes faster.
 		cast_duration = 0.50 if spell == Spell.CONVERGENCE else (float(tuning.beam[2]) if spell == Spell.BEAM else (0.75 if spell >= Spell.BLADES else 0.50)*float(tuning.cast))
 		next_at = now + cast_duration
+		if spell == Spell.BEAM:
+			_prepare_beam()
 		return
 	aiming = false
 	if spell not in [Spell.BLADES, Spell.CONVERGENCE, Spell.CROSS]:
@@ -288,10 +294,6 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 			_beam_wall_ready.clear()
 			beam_until = now+float(tuning.beam[3])
 			_hold_grimoire(Spell.BEAM,beam_until+0.30)
-			extra_beams.clear()
-			if phase == 2:
-				for i in 2:
-					extra_beams.append({"axis":aim.rotated(-0.50 if i==0 else 0.50),"start":now+0.12*(i+1),"end":position,"blocked":false})
 			_trace_beam(player,barriers,delta)
 		Spell.SANCTUARY:
 			sanctuary_field = field
@@ -545,7 +547,7 @@ func begin_awakening(clock: float) -> void:
 	opening_done = true
 	stun_until = clock
 	beam_until = -INF
-	extra_beams.clear()
+	_clear_beam_paths()
 	wall_queue.clear()
 	sanctuary_next = INF
 	pattern_field.clear()
@@ -586,6 +588,7 @@ func _begin_defense(kind: String, now: float, warning: float) -> void:
 	defense_at = now+warning
 	defense_origin = position
 	# Interrupt casting; existing live projectiles remain, pending attacks are cancelled.
+	_clear_beam_paths()
 	aiming = false
 	wave = 0
 	blades.clear()
@@ -617,6 +620,7 @@ func hit_lightning(clock: float, duration := BattleSpells.LIGHTNING_STUN) -> voi
 	aiming = false
 	wave = 0
 	beam_until = -INF
+	_clear_beam_paths()
 	beam_damage = 0.0
 	next_at = maxf(next_at, stun_until + 0.6)
 
@@ -634,7 +638,7 @@ func take_damage(amount: float, clock: float) -> void:
 	if was_alive and hp <= 0.0:
 		personal_shield.reset()
 		defeated_at = clock
-		extra_beams.clear()
+		_clear_beam_paths()
 		wall_queue.clear()
 		sanctuary_next = INF
 		defense = ""
@@ -647,51 +651,91 @@ func take_damage(amount: float, clock: float) -> void:
 func _emit(bullets: BulletField, origin: Vector2, direction: Vector2, speed: float, power: float, kind := BulletField.BOSS_ORB) -> void:
 	bullets.spawn(origin + direction * (EMITTER_RADIUS if origin.is_equal_approx(position) else 32.0), direction * speed, 1, power, 12.0, kind)
 
+func _prepare_beam() -> void:
+	beam_paths = BeamPaths.build(position,aim,arena_field,int(tuning.beam[0]),phase==2)
+	beam_warning_segments = BeamPaths.segments(beam_paths)
+	beam_live_segments.clear()
+	_beam_draw_segments.clear()
+	_beam_path_revision += 1
+
+func _clear_beam_paths() -> void:
+	if beam_paths.is_empty() and beam_warning_segments.is_empty() and beam_live_segments.is_empty():
+		return
+	beam_paths.clear()
+	beam_warning_segments.clear()
+	beam_live_segments.clear()
+	_beam_draw_segments.clear()
+	_beam_path_revision += 1
+
+func beam_hazard_active(now: float) -> bool:
+	return not beam_warning_segments.is_empty() and hp>0.0 and not awakening and now>=stun_until and ((aiming and spell==Spell.BEAM) or now<beam_until)
+
+func beam_escape_goal(point: Vector2, radius: float, now: float, cover: FormationCover=null) -> Vector2:
+	if not beam_hazard_active(now):
+		return Vector2.INF
+	# Full warned path remains conservative even when a destructible barrier
+	# currently blocks it; no ally depends on a wall surviving the next tick.
+	return BeamPaths.escape_goal(point,radius,float(tuning.beam[1]),beam_warning_segments,arena_field,cover)
+
 func _trace_beam(player: Vector2, barriers: BarrierSystem, delta: float) -> void:
 	_beam_clock = barriers.clock
+	beam_live_segments.clear()
+	_beam_draw_segments.clear()
 	var damaged_walls := {}
-	var main := _beam_contact(aim,beam_started,barriers,delta,damaged_walls)
-	beam_end = main.end
-	beam_blocked = main.blocked
-	for ray in extra_beams:
-		var contact := _beam_contact(ray.axis,ray.start,barriers,delta,damaged_walls)
-		ray.end = contact.end
-		ray.blocked = contact.blocked
+	for ray_index in beam_paths.size():
+		var path := beam_paths[ray_index]
+		var age := barriers.clock-beam_started-0.12*ray_index
+		if age<=0.0:
+			continue
+		var total := 0.0
+		for i in range(1,path.size()):
+			total += path[i-1].distance_to(path[i])
+		var remaining := total*clampf(age/BeamVisual.EXTENSION,0.0,1.0)
+		for i in range(1,path.size()):
+			var a := path[i-1]
+			var length := a.distance_to(path[i])
+			if length<=BeamPaths.EPS:
+				continue
+			if remaining<=BeamPaths.EPS:
+				break
+			var end := path[i] if remaining>=length-BeamPaths.EPS else a.lerp(path[i],remaining/length)
+			var contact := _beam_contact(a,end,barriers,damaged_walls)
+			var tip: Vector2 = contact.end
+			if a.distance_squared_to(tip)>BeamPaths.EPS:
+				beam_live_segments.append(a)
+				beam_live_segments.append(tip)
+				# Draw a solid joint at the reflection point, not a fading tip.
+				var joint := i<path.size()-1 and tip.is_equal_approx(path[i])
+				_beam_draw_segments.append({"a":a,"b":tip,"age":age,"blocked":contact.blocked or joint})
+			if contact.blocked:
+				break
+			remaining -= length
 	beam_damage = beam_damage_at(player,BattleStage.BULLET_HELL_HIT_RADIUS,delta,0)
 
-func _beam_contact(axis: Vector2, started: float, barriers: BarrierSystem, delta: float, damaged_walls: Dictionary) -> Dictionary:
-	var extension := clampf((barriers.clock-started)/BeamVisual.EXTENSION,0.0,1.0)
-	var end := position+axis*(arena_field.size.length()+100.0)*extension
-	var nearest := position.distance_to(end)
+func _beam_contact(origin: Vector2, end: Vector2, barriers: BarrierSystem, damaged_walls: Dictionary) -> Dictionary:
+	var nearest := origin.distance_to(end)
+	var axis := origin.direction_to(end)
 	var blocker: BarrierSystem.Wall
-	if extension>0.0:
-		for wall in barriers.walls:
-			if wall.terrain or wall.team!=0 or (wall.hp<=0.0 and not damaged_walls.has(wall)) or wall.deploy_at>barriers.clock:
-				continue
-			for i in range(1,wall.points.size()):
-				var hit: Variant = Geometry2D.segment_intersects_segment(position,end,wall.points[i-1],wall.points[i])
-				if hit is Vector2 and position.distance_to(hit)<nearest:
-					nearest = position.distance_to(hit)
-					blocker = wall
+	for wall in barriers.walls:
+		if wall.terrain or wall.team!=0 or (wall.hp<=0.0 and not damaged_walls.has(wall)) or wall.deploy_at>barriers.clock:
+			continue
+		for i in range(1,wall.points.size()):
+			var hit: Variant = Geometry2D.segment_intersects_segment(origin,end,wall.points[i-1],wall.points[i])
+			if hit is Vector2 and origin.distance_to(hit)<nearest:
+				nearest = origin.distance_to(hit)
+				blocker = wall
 	if blocker!=null and not damaged_walls.has(blocker):
 		damaged_walls[blocker] = true
 		if _beam_clock + 0.000001 >= float(_beam_wall_ready.get(blocker,-INF)):
 			_beam_wall_ready[blocker] = _beam_clock + BEAM_DAMAGE_INTERVAL
 			blocker.hp = maxf(0.0,roundf(blocker.hp)-BEAM_WALL_DAMAGE)
-	return {"end":position+axis*nearest,"blocked":blocker!=null}
+	return {"end":end if blocker==null else origin+axis*nearest,"blocked":blocker!=null}
 
 func beam_damage_at(point: Vector2, radius: float, _delta: float, target_id: int = 0) -> float:
 	if _beam_clock + 0.000001 < float(_beam_target_ready.get(target_id,-INF)):
 		return 0.0
 	var reach := float(tuning.beam[1])*0.5+radius
-	var touching := position.distance_squared_to(beam_end)>0.001 and point.distance_to(Geometry2D.get_closest_point_to_segment(point,position,beam_end))<=reach
-	if not touching:
-		for ray in extra_beams:
-			var tip: Vector2 = ray.end
-			if position.distance_squared_to(tip)>0.001 and point.distance_to(Geometry2D.get_closest_point_to_segment(point,position,tip))<=reach:
-				touching = true
-				break
-	if not touching:
+	if not BeamPaths.touches(point,reach,beam_live_segments):
 		return 0.0
 	_beam_target_ready[target_id] = _beam_clock + BEAM_DAMAGE_INTERVAL
 	return float(tuning.beam[4])
@@ -761,7 +805,7 @@ func _sigil_spokes(canvas: CanvasItem,point: Vector2,radius: float,angle: float,
 enum VisualLayer { PATTERN, AWAKEN, DEFENSE, RING, CUE, BEAM, BODY }
 
 func visual_layer_is_local(layer: int) -> bool:
-	return layer in [VisualLayer.AWAKEN, VisualLayer.RING, VisualLayer.BODY] or (layer==VisualLayer.CUE and not (aiming and spell in [Spell.SANCTUARY, Spell.WALLS]))
+	return layer in [VisualLayer.AWAKEN, VisualLayer.RING, VisualLayer.BODY] or (layer==VisualLayer.CUE and not (aiming and spell in [Spell.SANCTUARY, Spell.WALLS, Spell.BEAM]))
 
 func visual_layer_active(layer: int, now: float) -> bool:
 	if hp<=0.0 and now-defeated_at>=1.2:
@@ -783,7 +827,7 @@ func draw_lord(canvas: CanvasItem, point: Vector2, now: float) -> void:
 # Semantic signatures cover only exact dependencies of static cue/ring commands.
 func retained_cue_key(now: float) -> Array:
 	var casting:=visual_frame(now) in [1,2]
-	return [phase,spell,aim,arena_field,tuning.sanctuary[0],tuning.sanctuary[1],tuning.beam[1],casting,spell_color()]
+	return [phase,spell,aim,arena_field,tuning.sanctuary[0],tuning.sanctuary[1],tuning.beam[1],casting,spell_color(),_beam_path_revision]
 
 func retained_ring_key(now: float) -> Array:
 	var casting:=visual_frame(now) in [1,2]
@@ -864,11 +908,14 @@ func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int)
 				for x in [arena_field.position.x+20.0,arena_field.end.x-20.0]:
 					canvas.draw_line(Vector2(x,arena_field.position.y+140),Vector2(x,arena_field.end.y-140),Color(ink,0.48),3.0,true)
 			elif aiming and spell == Spell.BEAM:
-				var axes := [aim] if phase==1 else [aim,aim.rotated(-0.50),aim.rotated(0.50)]
-				for axis: Vector2 in axes:
-					var end := point+axis*(arena_field.size.length()+100.0)
-					canvas.draw_line(point,end,Color(ink,0.13),tuning.beam[1],true)
-					canvas.draw_line(point,end,Color(ink,0.75),3.0,true)
+				for i in range(0,beam_warning_segments.size(),2):
+					var a := beam_warning_segments[i]
+					var b := beam_warning_segments[i+1]
+					canvas.draw_line(a,b,Color(ink,0.19),tuning.beam[1],true)
+					canvas.draw_line(a,b,Color(ink,0.85),3.0,true)
+				for path in beam_paths:
+					if path.size()==3:
+						canvas.draw_arc(path[1],10.0,0.0,TAU,24,Color(ink,0.85),2.0,true)
 			elif aiming and spell in [Spell.AIMED, Spell.RING]:
 				var spread := PI if spell == Spell.RING else 0.38
 				canvas.draw_arc(point, EMITTER_RADIUS + 12.0, aim.angle() - spread, aim.angle() + spread, 48, Color(ink, 0.8), 2.5, true)
@@ -876,10 +923,8 @@ func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int)
 		if hp > 0.0:
 			if beam_until>-INF and now-beam_until<BeamVisual.FADE_TIME:
 				var fade_beam := 1.0-clampf((now-beam_until)/BeamVisual.FADE_TIME,0,1)
-				BeamVisual.draw_boss(canvas,position,beam_end,float(tuning.beam[1])*fade_beam,now-beam_started,fade_beam,beam_blocked,phase==2,SpellPalette.color_for(Spell.BEAM))
-				for ray in extra_beams:
-					if now>=ray.start:
-						BeamVisual.draw_boss(canvas,position,ray.end,float(tuning.beam[1])*fade_beam,now-float(ray.start),fade_beam,ray.blocked,phase==2,SpellPalette.color_for(Spell.BEAM))
+				for segment in _beam_draw_segments:
+					BeamVisual.draw_boss(canvas,segment.a,segment.b,float(tuning.beam[1])*fade_beam,float(segment.age),fade_beam,segment.blocked,phase==2,SpellPalette.color_for(Spell.BEAM))
 	if layer == -1 or layer == VisualLayer.BODY:
 		var action := ""
 		var action_progress := 0.0

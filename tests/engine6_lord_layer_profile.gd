@@ -247,12 +247,13 @@ func run() -> void:
 			boss.spell=Mage.Spell.BEAM
 			boss.cast_at=a.barriers.clock-0.2
 			boss.cast_duration=0.6
+			boss._prepare_beam()
 			a._lord_layer_owner=0
 			await capture_pair("warning")
 			boss.aiming=false
 			boss.beam_until=a.barriers.clock+0.2
 			boss.beam_started=a.barriers.clock-0.2
-			boss.beam_end=p+Vector2(320,250)
+			boss._trace_beam(a.bodies[0],a.barriers,0.0)
 			a._lord_layer_owner=0
 			await capture_pair("beam")
 		check(setup(2),"phase2 setup")
