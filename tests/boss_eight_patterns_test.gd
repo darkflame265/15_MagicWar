@@ -3,7 +3,7 @@ const Mage = preload("res://battlefield/encounters/lord_mage.gd")
 const Books = preload("res://battlefield/encounters/lord_grimoire_library.gd")
 const Palette = preload("res://battlefield/encounters/lord_spell_palette.gd")
 const Field = preload("res://battlefield/encounters/boss_pattern_field.gd")
-const EXPECTED := ["Aimed volley", "Crimson convergence", "Royal rings", "Judgment beam", "Crimson sanctuary", "Royal blades", "Cross judgment", "Crossing walls"]
+const EXPECTED := ["Aimed volley", "Crimson convergence", "Royal rings", "Judgment beam", "Astral Trinity", "Royal blades", "Cross judgment", "Crossing walls"]
 var checks := 0
 var failures := 0
 
@@ -39,7 +39,7 @@ func verify_bag(boss: Mage, phase: int) -> void:
 	check(not boss.tuning.has("collapse"), "phase %d: no ninth tuning" % phase)
 
 func run() -> void:
-	check(Mage.NAMES == EXPECTED, "exact original eight spells in stable order")
+	check(Mage.NAMES == EXPECTED, "exact current eight spells in stable order")
 	check(Mage.Spell.size() == 8 and Mage.Spell.WALLS == 7, "spell enum has eight entries")
 	check(Books.NAMES.size() == 8, "eight book assets")
 	check(Palette.COLORS.size() == 8, "eight spell colors")

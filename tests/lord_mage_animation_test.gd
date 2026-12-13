@@ -47,9 +47,9 @@ func _initialize() -> void:
 	assert(Grimoire.Library.NAMES.size()==8)
 	var mage := Mage.new(Vector2.ZERO,0.0)
 	mage.spell = Mage.Spell.AIMED
-	mage.sanctuary_next = 2.0
-	assert(mage.grimoire_pattern_id(1.0)==Mage.Spell.SANCTUARY)
-	mage.sanctuary_next = INF
+	mage.spiral_next = 2.0
+	assert(mage.grimoire_pattern_id(1.0)==Mage.Spell.SPIRAL)
+	mage.spiral_next = INF
 	mage.wall_queue.append({"fire":2.0})
 	assert(mage.grimoire_pattern_id(1.0)==Mage.Spell.WALLS)
 	mage.wall_queue.clear()

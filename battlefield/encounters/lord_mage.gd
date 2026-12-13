@@ -2,8 +2,8 @@ extends FieldBoss
 ## Standalone bullet-hell encounter; shares the existing target and projectile pipeline.
 const LORD_HP := 600.0
 const ART := "res://art/units/bosses/lord_mage.webp"
-const NAMES := ["Aimed volley", "Crimson convergence", "Royal rings", "Judgment beam", "Crimson sanctuary", "Royal blades", "Cross judgment", "Crossing walls"]
-enum Spell { AIMED, CONVERGENCE, RING, BEAM, SANCTUARY, BLADES, CROSS, WALLS }
+const NAMES := ["Aimed volley", "Crimson convergence", "Royal rings", "Judgment beam", "Astral Trinity", "Royal blades", "Cross judgment", "Crossing walls"]
+enum Spell { AIMED, CONVERGENCE, RING, BEAM, SPIRAL, BLADES, CROSS, WALLS }
 const Patterns = preload("res://battlefield/encounters/lord_mage_patterns.gd")
 const BodyAnimation = preload("res://battlefield/encounters/lord_mage_animation.gd")
 var body_animation := BodyAnimation.new()
@@ -67,8 +67,9 @@ var hit_flash_at := -INF
 const DIFFICULTY := 2
 const WALL_SPACING := 12.0
 const WALL_GAP := 180.0
-const SANCTUARY_SPACING := 12.0
-const SANCTUARY_GAP := 180.0
+const SPIRAL_RADIUS := 38.0
+const SPIRAL_PLAYER_CLEARANCE := 160.0
+const SPIRAL_WINDUP := 0.8
 var _spell_bag: Array[int] = []
 var _last_spell := -1
 var _reserved_spell := -1
@@ -79,11 +80,10 @@ var next_at := 0.0
 var elapsed := 0.0
 const BeamVisual = preload("res://combat/beam_visual.gd")
 var beam_started := -INF
-var sanctuary_y := INF
-var sanctuary_wave := 0
-var sanctuary_next := INF
-var sanctuary_field := Rect2()
-var sanctuary_active_y := 0.0
+var spiral_centers := PackedVector2Array()
+var spiral_wave := 0
+var spiral_next := INF
+var spiral_visual_until := -INF
 var beam_until := -INF
 var beam_damage := 0.0
 const BEAM_DAMAGE_INTERVAL := 0.5
@@ -179,8 +179,8 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 		_advance_awakening(now,player,bullets)
 		return
 	_advance_wall_queue(now,bullets)
-	# Already released sanctuary continues independently of the caster.
-	_advance_sanctuary(now,bullets)
+	# Already released sigils continue independently of the caster.
+	_advance_spiral(now,bullets)
 	if now < stun_until:
 		_cancel_reserved_spell()
 		defense = ""
@@ -246,15 +246,16 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 		if _reserved_spell >= 0:
 			return
 		spell = _reserve_spell()
-		if spell == Spell.SANCTUARY:
-			sanctuary_y = sanctuary_spawn_y(field)
+		if spell == Spell.SPIRAL:
+			spiral_centers = spiral_positions(field,player)
+			spiral_wave = 0
 		aim = position.direction_to(player)
 		if aim == Vector2.ZERO:
 			aim = Vector2.DOWN
 		aiming = true
 		cast_at = now
 		# Convergence keeps the same warning but phase two closes faster.
-		cast_duration = 0.50 if spell == Spell.CONVERGENCE else (float(tuning.beam[2]) if spell == Spell.BEAM else (0.75 if spell >= Spell.BLADES else 0.50)*float(tuning.cast))
+		cast_duration = SPIRAL_WINDUP if spell == Spell.SPIRAL else 0.50 if spell == Spell.CONVERGENCE else (float(tuning.beam[2]) if spell == Spell.BEAM else (0.75 if spell >= Spell.BLADES else 0.50)*float(tuning.cast))
 		next_at = now + cast_duration
 		if spell == Spell.BEAM:
 			_prepare_beam()
@@ -303,12 +304,11 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 			beam_until = now+float(tuning.beam[3])
 			_hold_grimoire(Spell.BEAM,beam_until+0.30)
 			_trace_beam(player,barriers,delta)
-		Spell.SANCTUARY:
-			sanctuary_field = field
-			sanctuary_active_y = sanctuary_y
-			sanctuary_wave = 0
-			sanctuary_next = now
-			_advance_sanctuary(now,bullets)
+		Spell.SPIRAL:
+			spiral_wave = 0
+			spiral_next = now
+			spiral_visual_until = now+float(tuning.spiral.duration)+0.30
+			_advance_spiral(now,bullets)
 		Spell.BLADES:
 			blades.begin(now,tuning.blade)
 			blades.summon_due(now,player,field,_cover)
@@ -341,7 +341,9 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 		wave = 0
 		_attack_index += 1
 		var recovery_time := 1.3 if spell == Spell.CONVERGENCE else (1.3 if spell >= Spell.BLADES else 0.32)*float(tuning.recovery)
-		next_at = maxf(now + (float(tuning.sanctuary[3])*(int(tuning.sanctuary[2])-1) if spell == Spell.SANCTUARY else 0.0), beam_until) + recovery_time
+		next_at = maxf(now,beam_until) + recovery_time
+		if spell == Spell.SPIRAL:
+			next_at = now+float(tuning.spiral.duration)+1.3
 		if spell == Spell.CONVERGENCE:
 			# Recovery begins only after the final ring reaches its original center.
 			for ring in convergence_queue:
@@ -375,6 +377,9 @@ func _commit_spell(id: Spell) -> void:
 		_reserved_spell = -1
 
 func _cancel_reserved_spell() -> void:
+	if _reserved_spell==Spell.SPIRAL and not is_finite(spiral_next):
+		spiral_centers.clear()
+		spiral_visual_until=-INF
 	_reserved_spell = -1
 
 # Convenience for deterministic selection tests.
@@ -403,40 +408,65 @@ static func wall_rows(field: Rect2, gap_y: float, spacing := WALL_SPACING, gap :
 			rows.append(y)
 	return rows
 
-# Dense horizontal rain, with two readable moving safe passages.
-static func sanctuary_columns(field: Rect2, wave_index: int, spacing := SANCTUARY_SPACING, gap := SANCTUARY_GAP) -> PackedFloat32Array:
-	var result := PackedFloat32Array()
-	var count := maxi(1, ceili(field.size.x / spacing))
-	var half_gap := minf(gap * 0.5, field.size.x * 0.08)
-	var shift := sin(wave_index * 0.75) * field.size.x * 0.10
-	var first := field.position.x + field.size.x * 0.30 + shift
-	var second := field.position.x + field.size.x * 0.70 + shift
-	for i in count:
-		var x := field.position.x + field.size.x * (i + 0.5) / count
-		if absf(x-first) >= half_gap and absf(x-second) >= half_gap:
-			result.append(x)
+# Three fixed emitters. Choose the farther of two separated triangular layouts
+# at reservation time, never track the player after the warning appears.
+static func spiral_positions(field: Rect2, player: Vector2) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	var best_clearance := -1.0
+	for layout in [[Vector2(0.24,0.32),Vector2(0.76,0.32),Vector2(0.50,0.76)],[Vector2(0.24,0.76),Vector2(0.76,0.76),Vector2(0.50,0.32)]]:
+		var points := PackedVector2Array()
+		var clearance := INF
+		for uv: Vector2 in layout:
+			var point := field.position+field.size*uv
+			points.append(point)
+			clearance = minf(clearance,point.distance_squared_to(player))
+		if clearance>best_clearance:
+			best_clearance=clearance
+			result=points
 	return result
+
+static func spiral_angle(index: int, arm: int, wave_index: int, config: Dictionary, phase_id: int) -> float:
+	var spin := -1.0 if phase_id==2 and index==1 else 1.0
+	return index*TAU/9.0+TAU*arm/int(config.arms)+spin*deg_to_rad(float(config.rotation))*wave_index
 
 # Start outside the arena; all boss projectile kinds ignore neutral terrain.
 const OFFSCREEN_SPAWN_MARGIN := 80.0
 
-static func sanctuary_spawn_y(field: Rect2, down := true) -> float:
-	return field.position.y-OFFSCREEN_SPAWN_MARGIN if down else field.end.y+OFFSCREEN_SPAWN_MARGIN
-
 static func wall_spawn_x(field: Rect2, left: bool) -> float:
 	return field.position.x-OFFSCREEN_SPAWN_MARGIN if left else field.end.x+OFFSCREEN_SPAWN_MARGIN
 
-func _advance_sanctuary(now: float, bullets: BulletField) -> void:
-	if now < sanctuary_next:
+func _advance_spiral(now: float, bullets: BulletField) -> void:
+	if now+0.00001 < spiral_next:
 		return
-	var down := phase==1 or sanctuary_wave%2==0
-	var y := sanctuary_active_y if down else sanctuary_spawn_y(sanctuary_field,false)
-	var direction := Vector2.DOWN if down else Vector2.UP
-	for x in sanctuary_columns(sanctuary_field,sanctuary_wave,tuning.sanctuary[0],tuning.sanctuary[1]):
-		bullets.spawn(Vector2(x,y),direction*float(tuning.sanctuary[4]),1,tuning.sanctuary[5],12.0,BulletField.BOSS_SANCTUARY)
-	_hold_grimoire(Spell.SANCTUARY,now+0.30)
-	sanctuary_wave += 1
-	sanctuary_next = now+float(tuning.sanctuary[3]) if sanctuary_wave < int(tuning.sanctuary[2]) else INF
+	var config: Dictionary = tuning.spiral
+	var arms: int = config.arms
+	for index in spiral_centers.size():
+		for arm in arms:
+			var axis := Vector2.from_angle(spiral_angle(index,arm,spiral_wave,config,phase))
+			bullets.spawn(spiral_centers[index]+axis*SPIRAL_RADIUS,axis*float(config.speed),1,float(config.damage),12.0,BulletField.BOSS_SANCTUARY)
+	_hold_grimoire(Spell.SPIRAL,now+0.30)
+	spiral_wave += 1
+	spiral_next = spiral_next+float(config.interval) if spiral_wave < ceili(float(config.duration)/float(config.interval)) else INF
+
+func _spiral_visible(now: float) -> bool:
+	return not spiral_centers.is_empty() and ((aiming and spell==Spell.SPIRAL) or is_finite(spiral_next) or now<spiral_visual_until)
+
+func _draw_spiral(canvas: CanvasItem, now: float) -> void:
+	var config: Dictionary = tuning.spiral
+	var opacity := 1.0
+	if aiming and spell==Spell.SPIRAL:
+		opacity=0.55+0.45*cast_progress(now)
+	elif not is_finite(spiral_next):
+		opacity=clampf((spiral_visual_until-now)/0.30,0.0,1.0)
+	var ink := Color(SpellPalette.color_for(Spell.SPIRAL),opacity)
+	for index in spiral_centers.size():
+		var center := spiral_centers[index]
+		canvas.draw_circle(center,SPIRAL_RADIUS,Color(ink,opacity*0.12),true,-1.0,true)
+		_sigil(canvas,center,SPIRAL_RADIUS,spiral_angle(index,0,spiral_wave,config,phase),ink)
+		for arm in int(config.arms):
+			var axis := Vector2.from_angle(spiral_angle(index,arm,spiral_wave,config,phase))
+			canvas.draw_line(center+axis*19.0,center+axis*SPIRAL_RADIUS,Color(ink,opacity*0.9),2.0,true)
+		canvas.draw_circle(center,4.5,Color("#f1ddff",opacity),true,-1.0,true)
 
 func _emit_wall(bullets: BulletField, field: Rect2, left: bool, gap: float) -> void:
 	var x := wall_spawn_x(field,left)
@@ -557,7 +587,9 @@ func begin_awakening(clock: float) -> void:
 	beam_until = -INF
 	_clear_beam_paths()
 	wall_queue.clear()
-	sanctuary_next = INF
+	spiral_next = INF
+	spiral_centers.clear()
+	spiral_visual_until = -INF
 	pattern_field.clear()
 	blades.clear()
 	convergence_queue.clear()
@@ -648,7 +680,9 @@ func take_damage(amount: float, clock: float) -> void:
 		defeated_at = clock
 		_clear_beam_paths()
 		wall_queue.clear()
-		sanctuary_next = INF
+		spiral_next = INF
+		spiral_centers.clear()
+		spiral_visual_until = -INF
 		defense = ""
 		pattern_field.clear()
 		blades.clear()
@@ -812,8 +846,8 @@ func grimoire_pattern_id(now: float) -> int:
 		return Spell.CONVERGENCE
 	if not pattern_field.hazards.is_empty():
 		return Spell.CROSS
-	if is_finite(sanctuary_next):
-		return Spell.SANCTUARY
+	if is_finite(spiral_next):
+		return Spell.SPIRAL
 	if not wall_queue.is_empty():
 		return Spell.WALLS
 	return grimoire_hold_pattern if now<grimoire_hold_until else -1
@@ -829,7 +863,7 @@ func visual_frame(now: float) -> int:
 		return 3
 	if awakening or not defense.is_empty():
 		return 2 if miniature else 1
-	if miniature and ((spell in [Spell.CROSS, Spell.WALLS] and (aiming or wave > 0)) or now < beam_until or (spell == Spell.SANCTUARY and (aiming or wave > 0))):
+	if miniature and ((spell in [Spell.CROSS, Spell.WALLS] and (aiming or wave > 0)) or now < beam_until or (spell == Spell.SPIRAL and (aiming or is_finite(spiral_next)))):
 		return 2
 	return 1 if aiming or wave > 0 or blades.busy() or not convergence_queue.is_empty() or now < beam_until or now - release_at < 0.18 else 0
 
@@ -852,7 +886,7 @@ func _sigil_spokes(canvas: CanvasItem,point: Vector2,radius: float,angle: float,
 enum VisualLayer { PATTERN, AWAKEN, DEFENSE, RING, CUE, BEAM, BODY }
 
 func visual_layer_is_local(layer: int) -> bool:
-	return layer in [VisualLayer.AWAKEN, VisualLayer.RING, VisualLayer.BODY] or (layer==VisualLayer.CUE and not (aiming and spell in [Spell.SANCTUARY, Spell.WALLS, Spell.BEAM]))
+	return layer in [VisualLayer.AWAKEN, VisualLayer.RING, VisualLayer.BODY] or (layer==VisualLayer.CUE and not ((spell==Spell.SPIRAL and not spiral_centers.is_empty()) or (aiming and spell in [Spell.WALLS, Spell.BEAM])))
 
 func visual_layer_active(layer: int, now: float) -> bool:
 	if hp<=0.0 and now-defeated_at>=1.2:
@@ -862,7 +896,7 @@ func visual_layer_active(layer: int, now: float) -> bool:
 		VisualLayer.AWAKEN: return awakening
 		VisualLayer.DEFENSE: return not defense.is_empty() or now-pulse_fx_at<0.35
 		VisualLayer.RING: return hp>0.0
-		VisualLayer.CUE: return hp>0.0 and aiming and spell in [Spell.SANCTUARY, Spell.WALLS, Spell.BEAM, Spell.AIMED, Spell.RING]
+		VisualLayer.CUE: return hp>0.0 and (_spiral_visible(now) or (aiming and spell in [Spell.WALLS, Spell.BEAM, Spell.AIMED, Spell.RING]))
 		VisualLayer.BEAM: return hp>0.0 and beam_until>-INF and now-beam_until<BeamVisual.FADE_TIME
 		VisualLayer.BODY: return true
 	return false
@@ -881,7 +915,7 @@ func draw_lord(canvas: CanvasItem, point: Vector2, now: float) -> void:
 # Semantic signatures cover only exact dependencies of static cue/ring commands.
 func retained_cue_key(now: float) -> Array:
 	var casting:=visual_frame(now) in [1,2]
-	return [phase,spell,aim,arena_field,tuning.sanctuary[0],tuning.sanctuary[1],tuning.beam[1],casting,spell_color(),_beam_path_revision]
+	return [phase,spell,aim,arena_field,tuning.beam[1],casting,spell_color(),_beam_path_revision,spiral_centers,spiral_wave,now if _spiral_visible(now) and (aiming or not is_finite(spiral_next)) else 0.0]
 
 func retained_ring_key(now: float) -> Array:
 	var casting:=visual_frame(now) in [1,2]
@@ -954,9 +988,8 @@ func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int)
 				canvas.draw_arc(point, EMITTER_RADIUS + (1.0 - release) * 28.0, 0, TAU, 48, Color(ink, release * 0.65), 2.0, true)
 	if layer == -1 or layer == VisualLayer.CUE:
 		if hp > 0.0:
-			if aiming and spell == Spell.SANCTUARY:
-				for x in sanctuary_columns(arena_field,0,tuning.sanctuary[0],tuning.sanctuary[1]):
-					canvas.draw_line(Vector2(x,arena_field.position.y+4.0),Vector2(x,arena_field.position.y+42.0),Color(SpellPalette.color_for(Spell.SANCTUARY),0.65),3.0,true)
+			if _spiral_visible(now):
+				_draw_spiral(canvas,now)
 			elif aiming and spell == Spell.WALLS and phase==2:
 				# Cosmetic edge cue, not a new hazard or a filled danger zone.
 				for x in [arena_field.position.x+20.0,arena_field.end.x-20.0]:

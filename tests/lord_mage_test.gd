@@ -110,12 +110,9 @@ func run() -> void:
 		check(lanes_clear,"convergence preserves both escape lanes phase %d" % phase_id)
 		check(float(config.convergence[4])>380.0,"convergence outruns normal movement phase %d" % phase_id)
 
-	check(Mage.sanctuary_spawn_y(Rect2(0,0,2400,1350)) == -80.0,"sanctuary spawns outside top edge")
-	check(Mage.sanctuary_spawn_y(Rect2(0,100,1600,2200)) == 20.0,"sanctuary uses field offset")
 	for field in [Rect2(0,0,2400,1350),Rect2(100,200,1600,2200)]:
 		check(Mage.wall_spawn_x(field,true)==field.position.x-80.0,"wall starts outside left edge")
 		check(Mage.wall_spawn_x(field,false)==field.end.x+80.0,"wall starts outside right edge")
-		check(Mage.sanctuary_spawn_y(field,false)==field.end.y+80.0,"sanctuary starts outside bottom edge")
 		check(field.grow(180.0).has_point(Vector2(Mage.wall_spawn_x(field,true),field.get_center().y)),"left wall survives native bounds")
 		check(field.grow(180.0).has_point(Vector2(Mage.wall_spawn_x(field,false),field.get_center().y)),"right wall survives native bounds")
 	# All boss projectile kinds ignore neutral terrain, but not player wards.
@@ -142,15 +139,19 @@ func run() -> void:
 	var ordinary_hit: PackedFloat32Array = sim.advance(1.3,rain_bodies,rain_segments,terrain,4.0,bounds.grow(180),units,false,PackedFloat32Array([3.0,14.0]))
 	check(ordinary_hit[0]==0.0 and ordinary_hit[2]<1000000.0,"ordinary enemy projectile still hits terrain")
 	check(CombatTarget.health_after_hit(SkeletonInfantry.MAX_HP,1.2)==0.0,"unprotected skeleton dies to sanctuary")
-	var columns := Mage.sanctuary_columns(Rect2(0,0,2400,1350),0)
-	var safe_count := 0
-	var solid_valid := true
-	for i in range(1,columns.size()):
-		var gap := columns[i]-columns[i-1]
-		if gap > Mage.SANCTUARY_SPACING+0.001:
-			safe_count += 1
-			solid_valid = solid_valid and gap >= Mage.SANCTUARY_GAP
-	check(solid_valid and safe_count == 2,"sanctuary has two intentional gaps only")
+	for field in [Rect2(0,0,2400,1350),Rect2(100,200,1600,2200)]:
+		for uv in [Vector2(0.24,0.32),Vector2(0.76,0.76),Vector2(0.50,0.50)]:
+			var player := field.position+field.size*uv
+			var centers := Mage.spiral_positions(field,player)
+			check(centers.size()==3,"three fixed spiral emitters")
+			for center in centers:
+				check(field.grow(-Mage.SPIRAL_RADIUS).has_point(center) and center.distance_to(player)>=Mage.SPIRAL_PLAYER_CLEARANCE,"spiral safely inside field")
+	for phase_id in [1,2]:
+		var config: Dictionary=Mage.Patterns.profile(phase_id).spiral
+		check(int(config.arms)==phase_id+2,"spiral arms per phase")
+		var first:=Mage.spiral_angle(0,0,1,config,phase_id)-Mage.spiral_angle(0,0,0,config,phase_id)
+		var second:=Mage.spiral_angle(1,0,1,config,phase_id)-Mage.spiral_angle(1,0,0,config,phase_id)
+		check(first>0.0 and (second>0.0 if phase_id==1 else second<0.0),"spiral spin per phase")
 	check(Mage.PULSE_RADIUS == 220.0 and Mage.KEEP_DISTANCE == 220.0,"defense tuning")
 	var defender := Mage.new(Vector2(1200,650),0.0)
 	var reserved := defender._reserve_spell()

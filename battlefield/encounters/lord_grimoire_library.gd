@@ -1,5 +1,5 @@
 extends RefCounted
-## Spell enum order; original art is never tinted.
+## Spell enum order; slot 4 reuses the original purple sanctuary atlas for Astral Trinity.
 const ROOT := "res://art/units/bosses/animation/"
 const NAMES := ["aimed","convergence","ring","beam","sanctuary","blades","cross","walls"]
 var cache: Dictionary = {}
