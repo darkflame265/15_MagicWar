@@ -11,7 +11,6 @@ const FLIGHT_BRAKING := 1900.0
 const COVER_COLOR := Color("#9fffe1")
 const PLAYER_COLOR := Color("#57dfff")
 const PLAYER_RING := Color("#64ff91")
-const PLAYER_RING_RADIUS := 30.0
 const ENEMY_COLOR := Color("#ff697f")
 const FOCUS_DURATION := 700000
 const FOCUS_SCALE := 0.3
@@ -1394,18 +1393,17 @@ func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
 			var center := village.raise_party(bodies[0])
 			battle.finish_battle(Vector2.RIGHT)
 			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
-			player_pose.cast(Vector2.RIGHT, barriers.clock)
+			player_pose.resurrect(barriers.clock)
 		return
 	if forest_start:
 		if pressed and _resurrection_available():
 			var center := forest.raise_party(bodies[0])
 			battle.finish_battle(Vector2.RIGHT)
 			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
-			player_pose.cast(center - bodies[0], barriers.clock)
+			player_pose.resurrect(barriers.clock)
 		return
 	if pressed:
 		if _try_resurrection():
-			player_pose.cast(Vector2.RIGHT,barriers.clock)
 			spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]
 			lightning_aiming = false
 
@@ -1424,7 +1422,7 @@ func _try_resurrection() -> bool:
 		return false
 	spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]
 	spells.resurrection_fx.cast_global(bodies[0], PackedVector2Array(), battle.field, barriers.clock)
-	player_pose.cast(Vector2.RIGHT, barriers.clock)
+	player_pose.resurrect(barriers.clock)
 	return true
 
 func _advance_resurrection_queue() -> void:
@@ -2741,7 +2739,7 @@ func _physics_process(delta: float) -> void:
 	_check_entry_boundary()
 	var aiming := _attack_requested()
 	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
-	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock)
+	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock, movement)
 	combat_fx.record_position(bodies[0])
 	if battle != null and not stress and not _profile_fixture and not _campaign_profile and _advance_stage_exit(delta):
 		return
@@ -3094,7 +3092,7 @@ func _engine6_raise() -> void:
 		return
 	spells.ready[2]=barriers.clock+BattleSpells.COOLDOWNS[2]
 	spells.resurrection_fx.cast_global(bodies[0],PackedVector2Array(),battle.field,barriers.clock)
-	player_pose.cast(Vector2.RIGHT,barriers.clock)
+	player_pose.resurrect(barriers.clock)
 	lightning_aiming=false
 
 func _engine6_fire_weapon(aim: Vector2) -> void:
@@ -3148,12 +3146,13 @@ func _advance_engine6_campaign(delta: float) -> void:
 	barriers.advance(delta,not player_shield.active)
 	player_shield.drain(barriers,delta,bodies[0])
 	old_player=bodies[0]
-	var dash_time:=_move_player(_move_direction(),delta,_wall_bounds(),false)
+	var movement := _move_direction()
+	var dash_time:=_move_player(movement,delta,_wall_bounds(),false)
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_wait_for_attack_release=false
 	var aiming:=_attack_requested()
 	var aim:=get_global_mouse_position()-bodies[0]
-	player_pose.advance(delta,player_velocity,aim if aiming else Vector2.ZERO,dash_time>0.0,barriers.clock)
+	player_pose.advance(delta,player_velocity,aim if aiming else Vector2.ZERO,dash_time>0.0,barriers.clock,movement)
 	combat_fx.record_position(bodies[0])
 	if not is_instance_valid(_engine6):
 		# Preserve the normal staged entry/deployment positions, but do not
@@ -3778,7 +3777,7 @@ func _advance_engine5_player(delta: float) -> void:
 	player_velocity = (bodies[0] - old_player) / delta
 	var aim := get_global_mouse_position() - bodies[0]
 	var firing := get_window().has_focus() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	player_pose.advance(delta,player_velocity,aim if firing else Vector2.ZERO,false,battle.clock)
+	player_pose.advance(delta,player_velocity,aim if firing else Vector2.ZERO,false,battle.clock,movement)
 	if firing and battle.clock >= fire_at and _engine5_fixture.call("fire_player",bodies[0],aim):
 		fire_at = battle.clock + 0.15
 
@@ -5718,9 +5717,13 @@ func _draw_boss_attack() -> void:
 			for angle in [-0.114, 0.114]:
 				draw_line(field_boss.position, field_boss.position + field_boss.aim.rotated(angle) * 1050.0, Color(color, 0.65), 2.0, true)
 
-func _draw_player_ring(canvas: CanvasItem,center: Vector2) -> void:
-	canvas.draw_arc(center, PLAYER_RING_RADIUS, 0, TAU, 48, Color("#13261b"), 5.5, true)
-	canvas.draw_arc(center, PLAYER_RING_RADIUS, 0, TAU, 48, PLAYER_RING, 2.8, true)
+func _draw_player_ring(canvas: CanvasItem, center: Vector2, hit: float) -> void:
+	# Ground marker stays at the player's position while the robe floats above it.
+	var opacity := lerpf(0.58, 0.98, hit)
+	canvas.draw_set_transform(center + Vector2(0.0, 15.0), 0.0, Vector2(1.0, 0.46))
+	canvas.draw_arc(Vector2.ZERO, 23.0, 0, TAU, 48, Color(0.075, 0.15, 0.11, opacity), 3.8, true)
+	canvas.draw_arc(Vector2.ZERO, 23.0, 0, TAU, 48, Color(PLAYER_RING, opacity), 1.6, true)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 func _player_render_inputs() -> Array:
 	var hit_fade := clampf(1.0 - (CombatEffects.now() - combat_fx.player_hit_at) / 0.25, 0.0, 1.0)
@@ -5739,9 +5742,10 @@ func _player_render_key(inputs: Array) -> Array:
 func _draw_player(center: Vector2, canvas: CanvasItem=null, include_ring:=true,inputs: Array=[]) -> void:
 	var started:=_combat_profile.stamp()
 	if canvas==null:canvas=self
-	if include_ring:_draw_player_ring(canvas,center)
 	if inputs.is_empty():inputs=_player_render_inputs()
 	var hit_fade: float=inputs[0]
+	if include_ring:
+		_draw_player_ring(canvas, center, hit_fade)
 	var direction: Vector2=inputs[1]
 	player_pose.draw(canvas, center, barriers.clock, hit_fade, direction, inputs[2],inputs[3])
 	if spells != null:
