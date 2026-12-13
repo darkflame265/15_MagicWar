@@ -1,0 +1,8 @@
+# Ninth boss pattern retired (2026-12-13)
+
+User directive: remove Space Collapse completely; do not redesign or reactivate it. Retain the original eight attacks in the original enum order and phase tuning.
+
+- Removed the uncommitted attack, rectangle hazard, practice prioritization, launch flag, dash-immunity exception, dedicated book/palette/audio/visual bindings and obsolete ninth-pattern tests/import script from the active working tree. The original generated asset, former source and evidence are archived outside the project under the local user's MagicWarRetired directory; they are not runtime resources.
+- The remote base already had eight attacks because the ninth pattern was never committed. Therefore the tracked retirement commit records the directive and adds an explicit eight-pattern regression rather than falsely claiming to remove tracked ninth-pattern code.
+- Native engine ownership, player dash rules outside the removed exception, common projectile-track query and the original eight attacks are unchanged. The existing untracked local gate now runs the retirement regression instead of the two obsolete ninth-pattern fixtures. Unrelated work-in-progress is not included in the commit.
+- Isolated headless verification on the current integrated local project: BOSS_EIGHT_PATTERNS 21/21 (including the obsolete --space-collapse flag, both phases, Practice and retry); strict native route 177/177, 7 maps; existing LORD MAGE test 0 failures. No rendered visual or FPS claim. Logs performance_reports/quiet/boss_eight_patterns_retired.log, boss_eight_owner.log and boss_eight_lord.log.
