@@ -1,5 +1,9 @@
 # MagicWar 프로젝트 지침
 
+## 현재 작업 모드 (2026-12-13 KST)
+- DBD 동시 플레이 모드 종료 (2026-12-13 15:28 KST, 사용자 명시). 일반 작업 정책으로 복귀한다.
+- 일반 작업은 기존 일상 개발 정책을 따른다. 사용자가 명시적으로 요청한 성능 측정에 한해 격리된 Godot 렌더링 및 FPS 벤치마크를 순차 실행할 수 있다. 다른 프로세스는 조작하지 않는다.
+
 ## Mandatory Engine 6 ownership contract (2026-12-12; overrides historical exceptions)
 
 - Keep C++ authoritative for normal campaign battle AI, collisions/projectiles and native unit presentation. Feature work must extend the existing native owner and reuse accepted common render/HUD paths. Never substitute a whole-room GDScript/legacy owner, silently change engine selection, disable accepted optimization, or lower visual quality for convenience. Existing scoped specialist adapters and peaceful/settle ownership are legitimate; do not expand them into combat fallback.
