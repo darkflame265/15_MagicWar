@@ -51,15 +51,18 @@ func click(menu: UpgradeMenu,local: Vector2,button:=MOUSE_BUTTON_LEFT) -> void:
 
 func geometry_checks(menu: UpgradeMenu) -> void:
 	var panel:=menu._panel_rect()
-	for tab in UpgradeMenu.TAB_ORDER:
-		check(panel.encloses(menu._tab_rect(panel,tab)),"actual viewport tab fits")
-	for id in UpgradeMenu.NODES:
-		var node: Dictionary=UpgradeMenu.NODES[id]
-		var frame:=menu._node_rect(node,panel)
-		var tooltip:=menu.tooltip_rect(frame,panel,460,120)
-		check(panel.encloses(tooltip) and menu._tree_rect(panel).encloses(tooltip),"tooltip inside tree %s"%id)
-	var roster:=menu._army_roster_rect(panel)
-	check(panel.encloses(roster),"roster fits")
+	var sections:Dictionary=menu.dashboard.layout(panel)
+	var placed:Array[Rect2]=[]
+	for id in sections:
+		var frame:Rect2=sections[id]
+		check(panel.encloses(frame),"dashboard section fits "+id)
+		for old in placed:check(not old.intersects(frame),"dashboard sections do not overlap")
+		placed.append(frame)
+	for id in ["books","items","relics"]:
+		var group:Array=menu.dashboard.snapshot[id]
+		for card in menu.dashboard.card_rects(sections[id],group.size()):
+			check(sections[id].encloses(card),"all item cards inside section")
+
 
 func setup_map(location: int) -> bool:
 	seed(20261210)
@@ -146,72 +149,41 @@ func sum_counts(counts: PackedInt32Array) -> int:
 
 func test_menu() -> void:
 	var menu: UpgradeMenu=a.upgrade_menu
-	check(menu.active_tab==UpgradeMenu.Tab.ARMY,"default status is army")
-	# Real pause input path, with no OS keyboard or focus change.
+	check(menu.read_only,"read-only dashboard")
 	a.set_process_input(true)
 	key(KEY_TAB)
 	check(menu.visible and paused,"TAB opens and pauses")
-	if not menu.visible:
-		a._open_upgrade_menu()
+	if not menu.visible:a._open_upgrade_menu()
 	var actual:=menu.army_summary()
 	check(actual.x==sum_counts(a.battle.legion_counts()),"actual living count")
 	check(actual.y==sum_counts(a.battle.legion_total_counts()),"actual total count")
-	# Presentation-only fixture, includes zero role and 5000-scale numbers.
-	menu.army_live_by_role=PackedInt32Array([36,0,5,4,2])
-	menu.army_total_by_role=PackedInt32Array([50,2,5,6,3])
-	check(menu.army_summary()==Vector3i(47,66,19),"correct casualty summary")
-	check(menu.army_preview_count(0)==24 and menu.army_preview_count(1)==0 and menu.army_preview_count(2)==5,"living-only bounded preview")
 	var sizes: Array=[Vector2i(1920,1080),Vector2i(1280,720),Vector2i(960,540),Vector2i(1024,768)] if gui else [Vector2i(1920,1080)]
 	for res in sizes:
 		if gui:
 			DisplayServer.window_set_size(res)
-			for i in 4:
-				await drawn()
+			for i in 4:await drawn()
 		menu._fit_layout()
 		geometry_checks(menu)
-		click(menu,menu._tab_rect(menu._panel_rect(),UpgradeMenu.Tab.ARMY).get_center())
-		check(menu.active_tab==UpgradeMenu.Tab.ARMY,"click army in actual viewport "+str(res))
-		menu._elapsed=1.0
-		menu.self_modulate.a=1.0
+		var previous:Dictionary=menu.dashboard.snapshot.duplicate(true)
+		var tab:int=menu.active_tab
+		for button in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			click(menu,menu.dashboard.layout(menu._panel_rect()).books.get_center(),button)
+			check(menu.active_tab==tab and menu.dashboard.snapshot==previous,"no status interaction")
 		menu.queue_redraw()
 		await drawn()
-		await capture("army_%dx%d"%[res.x,res.y])
-		for i in 3:
-			await drawn()
-		var before: int=menu._army_draw_count
+		await capture("dashboard_%dx%d"%[res.x,res.y])
+		for i in 3:await drawn()
+		var before:int=menu.dashboard.draw_count
+		for i in 20:await drawn()
+		var idle_draws:int=menu.dashboard.draw_count-before
+		check(idle_draws<=1,"idle dashboard retained "+str(res))
+		var forced_start:int=menu.dashboard.draw_count
 		for i in 20:
-			menu._process(DT)
+			if i%2==0:menu.queue_redraw()
 			await drawn()
-		var idle_draws:=menu._army_draw_count-before
-		check(idle_draws<=1,"idle roster retained "+str(res))
-		var forced_start:=menu._army_draw_count
-		for i in 20:
-			if i%2==0:
-				menu.queue_redraw()
-			await drawn()
-		var forced_draws:=menu._army_draw_count-forced_start
+		var forced_draws:int=menu.dashboard.draw_count-forced_start
 		check(forced_draws>=9,"forced reference redraws "+str(res))
 		retention.append({"requested_size":[res.x,res.y],"idle_draws":idle_draws,"forced_draws":forced_draws,"display_frames":20})
-		click(menu,menu._tab_rect(menu._panel_rect(),UpgradeMenu.Tab.WEAPONS).get_center())
-		check(menu.active_tab==UpgradeMenu.Tab.WEAPONS,"click weapon tab "+str(res))
-		menu.selected[UpgradeMenu.Tab.WEAPONS]=&"arcane_tracking"
-		menu.queue_redraw()
-		await capture("weapons_%dx%d"%[res.x,res.y])
-		if res==sizes[0]:
-			var node: Dictionary=UpgradeMenu.NODES[&"arcane_tracking"]
-			var original:=menu.arcane_tracking
-			if original:
-				click(menu,menu._node_rect(node,menu._panel_rect()).get_center(),MOUSE_BUTTON_RIGHT)
-				check(not menu.arcane_tracking and not a.weapons.volley.auto_tracking,"right click removes tracking")
-			click(menu,menu._action_rect(menu._detail_rect(menu._panel_rect())).get_center())
-			check(menu.arcane_tracking and a.weapons.volley.auto_tracking,"actual action applies tracking")
-			if not original:
-				click(menu,menu._node_rect(node,menu._panel_rect()).get_center(),MOUSE_BUTTON_RIGHT)
-				check(not menu.arcane_tracking and not a.weapons.volley.auto_tracking,"right click restores original tracking state")
-		click(menu,menu._tab_rect(menu._panel_rect(),UpgradeMenu.Tab.SPELLS).get_center())
-		check(menu.active_tab==UpgradeMenu.Tab.SPELLS,"click spells tab "+str(res))
-		click(menu,menu._tab_rect(menu._panel_rect(),UpgradeMenu.Tab.PLAYER).get_center())
-		check(menu.active_tab==UpgradeMenu.Tab.PLAYER,"click player tab "+str(res))
 	# Restore actual state, test all-dead/large counts without affecting combat.
 	menu.army_live_by_role=PackedInt32Array([0,0,0,0,0])
 	menu.army_total_by_role=PackedInt32Array([20,2,1,0,0])

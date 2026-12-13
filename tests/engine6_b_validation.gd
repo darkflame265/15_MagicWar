@@ -150,7 +150,6 @@ func run_route() -> void:
 			ticks(1)
 		trace["forced_kill_count"]=forced
 		if label in ["forest","entrance","village"]:
-			a._handle_resurrection_input(true,a.bodies[0])
 			ticks(90)
 		else:
 			ticks(180)

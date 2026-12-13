@@ -71,9 +71,9 @@ def variant_comparison(data):
     return out
 
 
-def run_fixture(directory,index,script="engine6_operation_profile.gd",evidence="engine6_operation_profile.json",validator=validate,user_args=()):
+def run_fixture(directory,index,script="engine6_operation_profile.gd",evidence="engine6_operation_profile.json",validator=validate,user_args=(),timeout=25):
     log=directory/f"run_{index}.log"
-    cmd=[sys.executable,str(ROOT/"tools/run_quiet.py"),"--low-priority","--timeout","25","--log",str(log),
+    cmd=[sys.executable,str(ROOT/"tools/run_quiet.py"),"--low-priority","--timeout",str(timeout),"--log",str(log),
          "godot","--","--script",f"res://tests/{script}","--quit-after","1200"]
     if user_args:
         cmd.extend(["--",*user_args])

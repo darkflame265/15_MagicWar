@@ -26,3 +26,7 @@
 # Local combat profiling reports (machine-specific)
 /performance_reports/*
 !/performance_reports/.gdignore
+
+# Godot-generated translation imports from diagnostic CSV evidence
+/report/engine6_evidence/*.translation
+/report/engine6_evidence/*.csv.import

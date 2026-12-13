@@ -1,0 +1,186 @@
+{
+  "active_local": true,
+  "source_base": "c5133b9cdfe61d78ebf09187c9101ad2e8d7f869",
+  "candidate_dll_sha256": "9434b54149790cccd3091273bb213d83c840a6b35f9a294e586240ebe9728a65",
+  "native_fixture": [
+    "SAFE pressure=0 detach=0 local=0 knights=0 enemies=40 allies=16 hp=200 shots=0",
+    "FRONT pressure=1 detach=4 local=0 knights=2 enemies=40 allies=16 hp=200 shots=0",
+    "REAR pressure=3 detach=12 local=6 knights=4 enemies=40 allies=16 hp=200 shots=0",
+    "LEGACY pressure=0 detach=3 local=0 knights=0 enemies=40 allies=16 hp=200 shots=0",
+    "SMALL pressure=3 detach=0 local=1 knights=0 enemies=3 allies=16 hp=200 shots=0",
+    "BOSS pressure=0 detach=0 local=0 knights=0 enemies=0 allies=16 hp=200 shots=0",
+    "BLINK pressure=3 detach=12 local=6 knights=4 enemies=40 allies=16 hp=200 shots=0",
+    "WITHDRAW pressure=3 detach=6 local=6 knights=4 enemies=40 allies=16 hp=200 shots=0",
+    "RETURN pressure=0 detach=0 local=0 knights=0 enemies=38 allies=16 hp=200 shots=0",
+    "DISABLE pressure=0 detach=0 local=0 knights=0 enemies=38 allies=16 hp=200 shots=0",
+    "STRATEGY mode=1 seed=0 flank=0 elapsed=6.81667 player_hp=0 allies=8 enemies=36 peak_pressure=3 shots=4",
+    "STRATEGY mode=1 seed=0 flank=1 elapsed=15.8333 player_hp=0 allies=0 enemies=26 peak_pressure=3 shots=4",
+    "STRATEGY mode=2 seed=0 flank=0 elapsed=7.51667 player_hp=0 allies=4 enemies=36 peak_pressure=6 shots=0",
+    "STRATEGY mode=2 seed=0 flank=1 elapsed=9.86667 player_hp=0 allies=4 enemies=35 peak_pressure=17 shots=7",
+    "STRATEGY mode=1 seed=1 flank=0 elapsed=11.4 player_hp=0 allies=0 enemies=36 peak_pressure=3 shots=8",
+    "STRATEGY mode=1 seed=1 flank=1 elapsed=14.5667 player_hp=0 allies=0 enemies=31 peak_pressure=3 shots=7",
+    "STRATEGY mode=2 seed=1 flank=0 elapsed=7.45 player_hp=0 allies=2 enemies=36 peak_pressure=7 shots=0",
+    "STRATEGY mode=2 seed=1 flank=1 elapsed=8.86667 player_hp=0 allies=14 enemies=33 peak_pressure=16 shots=13",
+    "DURABLE_STRATEGY seed=0 flank=0 elapsed=26 player_hp=0 allies=0 enemies=30 peak_pressure=4 shots=0",
+    "DURABLE_STRATEGY seed=0 flank=1 elapsed=28.9833 player_hp=0 allies=0 enemies=26 peak_pressure=9 shots=12",
+    "DURABLE_STRATEGY seed=1 flank=0 elapsed=23.35 player_hp=0 allies=0 enemies=31 peak_pressure=4 shots=0",
+    "DURABLE_STRATEGY seed=1 flank=1 elapsed=30 player_hp=5 allies=0 enemies=28 peak_pressure=12 shots=17",
+    "PLAYER_PRESSURE checks=20 failures=0"
+  ],
+  "local_gate": {
+    "mode": "headless_fixed_work",
+    "fps_measured": false,
+    "gpu_visual_verified": false,
+    "release_certified": false,
+    "tests": [
+      {
+        "label": "owner",
+        "checks": 177
+      },
+      {
+        "label": "boss_eight_patterns",
+        "checks": 21
+      },
+      {
+        "label": "boss_beam_rebalance",
+        "checks": 42
+      },
+      {
+        "label": "boss_beam_trace_cache",
+        "checks": 997
+      },
+      {
+        "label": "campaign",
+        "checks": 693
+      },
+      {
+        "label": "target_recovery",
+        "checks": 45
+      },
+      {
+        "label": "civilian_recovery_natural",
+        "checks": 22
+      },
+      {
+        "label": "sparse_grid",
+        "checks": 488
+      },
+      {
+        "label": "native_operations",
+        "checks": 124
+      },
+      {
+        "label": "row_span_stress",
+        "checks": 159
+      },
+      {
+        "label": "wall_rows",
+        "checks": 167
+      },
+      {
+        "label": "shield_terms",
+        "checks": 81
+      },
+      {
+        "label": "local_raise",
+        "checks": 45
+      },
+      {
+        "label": "recruitment",
+        "checks": 103
+      },
+      {
+        "label": "recruitment_full_override",
+        "checks": 104
+      },
+      {
+        "label": "prob_recruitment",
+        "checks": 42547
+      },
+      {
+        "label": "run_progression",
+        "checks": 445
+      },
+      {
+        "label": "practice_exchange",
+        "checks": 27
+      },
+      {
+        "label": "practice_max_weapon",
+        "checks": 86
+      },
+      {
+        "label": "fast_deployment",
+        "checks": 339
+      },
+      {
+        "label": "portal_release_safety",
+        "checks": 309
+      },
+      {
+        "label": "run_item_icon_ui",
+        "checks": 255
+      },
+      {
+        "label": "status_dashboard",
+        "checks": 536
+      },
+      {
+        "label": "stage_exit_zone",
+        "checks": 322
+      },
+      {
+        "label": "dual_portal_walk",
+        "checks": 25
+      },
+      {
+        "label": "portal_animation",
+        "checks": 576
+      },
+      {
+        "label": "health_style",
+        "checks": 63
+      },
+      {
+        "label": "village",
+        "checks": 9385
+      },
+      {
+        "label": "unit_fx",
+        "checks": 143
+      },
+      {
+        "label": "compact_buffer",
+        "checks": 430
+      }
+    ],
+    "complete": false,
+    "work_reference": "report/engine6_evidence/engine6_work_cost_reference_v1.json",
+    "accepted_reference": "report/engine6_evidence/engine6_work_cost_accepted_wall_rows_v1.json",
+    "error": "fixed-work comparison incomplete or failed"
+  },
+  "historical_issues_candidate": [
+    "boss1: workload or sampled output mismatch",
+    "boss2: workload or sampled output mismatch"
+  ],
+  "historical_issues_previous_dll": [
+    "boss1: workload or sampled output mismatch",
+    "boss2: workload or sampled output mismatch"
+  ],
+  "historical_counter_equality": {
+    "forest": true,
+    "entrance": true,
+    "village": true,
+    "gate": true,
+    "courtyard": true,
+    "hall": true,
+    "boss1": true,
+    "boss2": true
+  },
+  "live_checks": {
+    "dynamic_pursuit": 21,
+    "strict_route": 177,
+    "native_maps": 7
+  },
+  "release_certified": false
+}

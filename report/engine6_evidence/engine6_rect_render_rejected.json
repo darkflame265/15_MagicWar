@@ -1,0 +1,672 @@
+{
+  "checks": 2912,
+  "complete": true,
+  "failed": false,
+  "pixels": [],
+  "rows": [
+    {
+      "label": "village",
+      "modes": [
+        {
+          "canvas_draw_calls": {
+            "mean": 295.358333333333,
+            "p99": 314.0,
+            "samples": 600
+          },
+          "cycles": 25822876,
+          "draw_commands": 2544,
+          "frame": {
+            "fps": 439.43327754972,
+            "mean_ms": 2.27565833333333,
+            "p99_ms": 3.732,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 231392.209795605,
+            "mean_ms": 0.00432166666666663,
+            "p99_ms": 0.008,
+            "samples": 600
+          },
+          "mode": 0,
+          "present": {
+            "fps": 35458.8972282962,
+            "mean_ms": 0.0282016666666667,
+            "p99_ms": 0.06,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.02409333229065,
+            "p99": 1.56700003147125,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.642318333710233,
+            "p99": 1.59800004959106,
+            "samples": 600
+          },
+          "triangle_vertices": 0
+        },
+        {
+          "canvas_draw_calls": {
+            "mean": 295.358333333333,
+            "p99": 314.0,
+            "samples": 600
+          },
+          "cycles": 61766520,
+          "draw_commands": 684,
+          "frame": {
+            "fps": 432.711550874258,
+            "mean_ms": 2.31100833333333,
+            "p99_ms": 3.601,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 228310.502283107,
+            "mean_ms": 0.00437999999999996,
+            "p99_ms": 0.008,
+            "samples": 600
+          },
+          "mode": 1,
+          "present": {
+            "fps": 18974.1319334641,
+            "mean_ms": 0.0527033333333333,
+            "p99_ms": 0.107,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.02880499889453,
+            "p99": 1.59800004959106,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.638031666229169,
+            "p99": 1.58800005912781,
+            "samples": 600
+          },
+          "triangle_vertices": 9840
+        }
+      ]
+    },
+    {
+      "label": "courtyard",
+      "modes": [
+        {
+          "canvas_draw_calls": {
+            "mean": 317.3,
+            "p99": 339.0,
+            "samples": 600
+          },
+          "cycles": 192123350,
+          "draw_commands": 14084,
+          "frame": {
+            "fps": 505.874893766272,
+            "mean_ms": 1.97677333333333,
+            "p99_ms": 3.378,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 244897.959183675,
+            "mean_ms": 0.00408333333333331,
+            "p99_ms": 0.008,
+            "samples": 600
+          },
+          "mode": 0,
+          "present": {
+            "fps": 7053.3468130628,
+            "mean_ms": 0.141776666666667,
+            "p99_ms": 0.42,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.07288333336512,
+            "p99": 1.692999958992,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.633990000486374,
+            "p99": 1.58899998664856,
+            "samples": 600
+          },
+          "triangle_vertices": 0
+        },
+        {
+          "canvas_draw_calls": {
+            "mean": 320.92,
+            "p99": 343.0,
+            "samples": 600
+          },
+          "cycles": 244479459,
+          "draw_commands": 7308,
+          "frame": {
+            "fps": 491.663033823139,
+            "mean_ms": 2.03391333333333,
+            "p99_ms": 3.311,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 241157.556270098,
+            "mean_ms": 0.00414666666666664,
+            "p99_ms": 0.007,
+            "samples": 600
+          },
+          "mode": 1,
+          "present": {
+            "fps": 5630.8948430388,
+            "mean_ms": 0.177591666666667,
+            "p99_ms": 0.472,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.08258166700602,
+            "p99": 1.63900005817413,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.64529333392779,
+            "p99": 1.5900000333786,
+            "samples": 600
+          },
+          "triangle_vertices": 38736
+        }
+      ]
+    },
+    {
+      "label": "hall",
+      "modes": [
+        {
+          "canvas_draw_calls": {
+            "mean": 318.126666666667,
+            "p99": 337.0,
+            "samples": 600
+          },
+          "cycles": 225684075,
+          "draw_commands": 20360,
+          "frame": {
+            "fps": 534.978690015515,
+            "mean_ms": 1.86923333333333,
+            "p99_ms": 3.291,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 257842.715943276,
+            "mean_ms": 0.00387833333333332,
+            "p99_ms": 0.008,
+            "samples": 600
+          },
+          "mode": 0,
+          "present": {
+            "fps": 6093.10260784791,
+            "mean_ms": 0.16412,
+            "p99_ms": 0.441,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.04972333361705,
+            "p99": 1.59700000286102,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.614956668068965,
+            "p99": 1.51499998569489,
+            "samples": 600
+          },
+          "triangle_vertices": 0
+        },
+        {
+          "canvas_draw_calls": {
+            "mean": 321.953333333333,
+            "p99": 337.0,
+            "samples": 600
+          },
+          "cycles": 262873748,
+          "draw_commands": 11748,
+          "frame": {
+            "fps": 526.881031141304,
+            "mean_ms": 1.89796166666667,
+            "p99_ms": 3.025,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 254885.301614275,
+            "mean_ms": 0.00392333333333331,
+            "p99_ms": 0.008,
+            "samples": 600
+          },
+          "mode": 1,
+          "present": {
+            "fps": 5280.94634558512,
+            "mean_ms": 0.18936,
+            "p99_ms": 0.433,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.04722666680813,
+            "p99": 1.65499997138977,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.62271166789035,
+            "p99": 1.557000041008,
+            "samples": 600
+          },
+          "triangle_vertices": 44880
+        }
+      ]
+    },
+    {
+      "label": "boss1",
+      "modes": [
+        {
+          "canvas_draw_calls": {
+            "mean": 453.193333333333,
+            "p99": 504.0,
+            "samples": 600
+          },
+          "cycles": 256482714,
+          "draw_commands": 19124,
+          "frame": {
+            "fps": 349.433684475361,
+            "mean_ms": 2.86177333333333,
+            "p99_ms": 4.153,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 14428.9733785441,
+            "mean_ms": 0.069305,
+            "p99_ms": 0.152,
+            "samples": 600
+          },
+          "mode": 0,
+          "present": {
+            "fps": 5377.11499856611,
+            "mean_ms": 0.185973333333333,
+            "p99_ms": 0.579,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.41498333474,
+            "p99": 2.16700005531311,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.658429998954137,
+            "p99": 1.58700001239777,
+            "samples": 600
+          },
+          "triangle_vertices": 0
+        },
+        {
+          "canvas_draw_calls": {
+            "mean": 458.946666666667,
+            "p99": 504.0,
+            "samples": 600
+          },
+          "cycles": 316758365,
+          "draw_commands": 11476,
+          "frame": {
+            "fps": 344.409544277291,
+            "mean_ms": 2.90352,
+            "p99_ms": 4.291,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 14602.0929666585,
+            "mean_ms": 0.0684833333333334,
+            "p99_ms": 0.129,
+            "samples": 600
+          },
+          "mode": 1,
+          "present": {
+            "fps": 4410.88901468091,
+            "mean_ms": 0.226711666666667,
+            "p99_ms": 0.556,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.41528166343768,
+            "p99": 2.07200002670288,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.652961666509509,
+            "p99": 1.58399999141693,
+            "samples": 600
+          },
+          "triangle_vertices": 45888
+        }
+      ]
+    },
+    {
+      "label": "boss2",
+      "modes": [
+        {
+          "canvas_draw_calls": {
+            "mean": 367.58,
+            "p99": 473.0,
+            "samples": 600
+          },
+          "cycles": 242972863,
+          "draw_commands": 42340,
+          "frame": {
+            "fps": 385.67128336619,
+            "mean_ms": 2.59288166666667,
+            "p99_ms": 4.157,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 14681.7725793428,
+            "mean_ms": 0.0681116666666666,
+            "p99_ms": 0.139,
+            "samples": 600
+          },
+          "mode": 0,
+          "present": {
+            "fps": 5656.74850096164,
+            "mean_ms": 0.17678,
+            "p99_ms": 0.585,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.25692333221436,
+            "p99": 1.91199994087219,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.660914999047915,
+            "p99": 1.70700001716614,
+            "samples": 600
+          },
+          "triangle_vertices": 0
+        },
+        {
+          "canvas_draw_calls": {
+            "mean": 385.5,
+            "p99": 517.0,
+            "samples": 600
+          },
+          "cycles": 420509104,
+          "draw_commands": 17948,
+          "frame": {
+            "fps": 358.385473442143,
+            "mean_ms": 2.79029166666667,
+            "p99_ms": 4.478,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 14134.9415755748,
+            "mean_ms": 0.0707466666666667,
+            "p99_ms": 0.149,
+            "samples": 600
+          },
+          "mode": 1,
+          "present": {
+            "fps": 3372.16948523833,
+            "mean_ms": 0.296545,
+            "p99_ms": 0.897,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.24575999955336,
+            "p99": 1.9539999961853,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.651805000404517,
+            "p99": 1.7039999961853,
+            "samples": 600
+          },
+          "triangle_vertices": 143520
+        }
+      ]
+    },
+    {
+      "label": "hall_repeat",
+      "modes": [
+        {
+          "canvas_draw_calls": {
+            "mean": 318.126666666667,
+            "p99": 337.0,
+            "samples": 600
+          },
+          "cycles": 251290273,
+          "draw_commands": 20360,
+          "frame": {
+            "fps": 487.546834967834,
+            "mean_ms": 2.051085,
+            "p99_ms": 3.4,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 239234.449760766,
+            "mean_ms": 0.00417999999999998,
+            "p99_ms": 0.008,
+            "samples": 600
+          },
+          "mode": 0,
+          "present": {
+            "fps": 5465.82492962751,
+            "mean_ms": 0.182955,
+            "p99_ms": 0.518,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.15109499981006,
+            "p99": 1.85399997234344,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.678756666655342,
+            "p99": 1.59700000286102,
+            "samples": 600
+          },
+          "triangle_vertices": 0
+        },
+        {
+          "canvas_draw_calls": {
+            "mean": 321.953333333333,
+            "p99": 337.0,
+            "samples": 600
+          },
+          "cycles": 297011772,
+          "draw_commands": 11748,
+          "frame": {
+            "fps": 479.731734014339,
+            "mean_ms": 2.08449833333333,
+            "p99_ms": 3.695,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 239234.449760767,
+            "mean_ms": 0.00417999999999997,
+            "p99_ms": 0.008,
+            "samples": 600
+          },
+          "mode": 1,
+          "present": {
+            "fps": 4685.15742128935,
+            "mean_ms": 0.21344,
+            "p99_ms": 0.503,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.14612833350897,
+            "p99": 1.77799999713898,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.666131667445103,
+            "p99": 1.56200003623962,
+            "samples": 600
+          },
+          "triangle_vertices": 44880
+        }
+      ]
+    },
+    {
+      "label": "boss1_repeat",
+      "modes": [
+        {
+          "canvas_draw_calls": {
+            "mean": 453.226666666667,
+            "p99": 506.0,
+            "samples": 600
+          },
+          "cycles": 264093262,
+          "draw_commands": 31640,
+          "frame": {
+            "fps": 343.675876989239,
+            "mean_ms": 2.90971833333334,
+            "p99_ms": 4.265,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 14959.60905555,
+            "mean_ms": 0.0668466666666666,
+            "p99_ms": 0.119,
+            "samples": 600
+          },
+          "mode": 0,
+          "present": {
+            "fps": 5241.63958486215,
+            "mean_ms": 0.19078,
+            "p99_ms": 0.67,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.45304833292961,
+            "p99": 2.16499996185303,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.650825000405312,
+            "p99": 1.7389999628067,
+            "samples": 600
+          },
+          "triangle_vertices": 0
+        },
+        {
+          "canvas_draw_calls": {
+            "mean": 462.973333333333,
+            "p99": 517.0,
+            "samples": 600
+          },
+          "cycles": 382705686,
+          "draw_commands": 14476,
+          "frame": {
+            "fps": 327.21870643901,
+            "mean_ms": 3.05606,
+            "p99_ms": 4.611,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 14584.3461351483,
+            "mean_ms": 0.0685666666666666,
+            "p99_ms": 0.119,
+            "samples": 600
+          },
+          "mode": 1,
+          "present": {
+            "fps": 3687.22499446917,
+            "mean_ms": 0.271206666666666,
+            "p99_ms": 0.707,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.45328499962886,
+            "p99": 2.21900010108948,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.636398333360751,
+            "p99": 1.58899998664856,
+            "samples": 600
+          },
+          "triangle_vertices": 95952
+        }
+      ]
+    },
+    {
+      "label": "boss2_repeat",
+      "modes": [
+        {
+          "canvas_draw_calls": {
+            "mean": 369.816666666667,
+            "p99": 475.0,
+            "samples": 600
+          },
+          "cycles": 234308004,
+          "draw_commands": 57540,
+          "frame": {
+            "fps": 399.115028942491,
+            "mean_ms": 2.50554333333333,
+            "p99_ms": 4.134,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 15501.4726399008,
+            "mean_ms": 0.06451,
+            "p99_ms": 0.119,
+            "samples": 600
+          },
+          "mode": 0,
+          "present": {
+            "fps": 5897.7912771667,
+            "mean_ms": 0.169555,
+            "p99_ms": 0.576,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.22540999740362,
+            "p99": 2.05999994277954,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.606493333031734,
+            "p99": 1.70099997520447,
+            "samples": 600
+          },
+          "triangle_vertices": 0
+        },
+        {
+          "canvas_draw_calls": {
+            "mean": 394.776666666667,
+            "p99": 519.0,
+            "samples": 600
+          },
+          "cycles": 477864947,
+          "draw_commands": 22452,
+          "frame": {
+            "fps": 360.711105874121,
+            "mean_ms": 2.77230166666666,
+            "p99_ms": 4.519,
+            "samples": 600
+          },
+          "lord_sync": {
+            "fps": 14972.301242701,
+            "mean_ms": 0.0667899999999999,
+            "p99_ms": 0.123,
+            "samples": 600
+          },
+          "mode": 1,
+          "present": {
+            "fps": 2998.275991305,
+            "mean_ms": 0.333525,
+            "p99_ms": 0.974,
+            "samples": 600
+          },
+          "render_cpu": {
+            "mean": 1.2286866697669,
+            "p99": 2.01399993896484,
+            "samples": 600
+          },
+          "render_gpu": {
+            "mean": 0.635906664580107,
+            "p99": 1.70799994468689,
+            "samples": 600
+          },
+          "triangle_vertices": 204720
+        }
+      ]
+    }
+  ]
+}

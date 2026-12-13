@@ -1,0 +1,9 @@
+# Engine 6 common independent recruitment rate
+2026-12-12. User approved removal of class-specific recruitment probabilities.
+
+Single BattalionBattle.RECRUIT_CHANCE = 40, no role-specific probability lookup. All eligible current and future roles share this rate. Eligibility/role conversion remain separate. Per-role deterministic RNG streams and independent per-corpse trials retained. Opening forest 5 guaranteed; first previously unowned role gets one random corpse only if no successful roll. No army cap or changes to existing allied restoration, E, native combat, souls, boss rules. Run-local absolute override retained; 100% recruits all eligible corpses. No actual artifact implemented. Army tab shows one common effective probability, or 100% for opening guarantee. Existing victory count and actual percentage retained. No changes to authored enemies, HP or damage. F10 historical workload unchanged.
+
+Actual native forced-defeat route sample (not natural balance test): forest=5, entrance=8, village=19, gate=25, courtyard=33, hall=40. Higher elite rates can increase army strength; rarity should be tuned through authored encounters, not per-class rates.
+
+Validation: all 15 local fixture groups passed. Probability42547/42547 including 128 mixed-role plans replayed with literal40 across all seven roles. Normal route HUD99/99, full override100/100, strict native owners7/7 (129/129), campaign662/662, fixed work310/310 twice, accepted ceiling unchanged and no auxiliary regression. Existing references preserved. No FPS/GPU measurement, rendered HUD and natural balance unverified. Older exhaustive legacy full-recruitment fixtures remain outside this run. Script-only change; no native rebuild, no commit/push/export.
+Evidence: engine6_common_recruitment_gate.json, engine6_common_recruitment_work.json, engine6_common_recruitment_route.json. Logs: performance_reports/local_common_recruit_20261212.

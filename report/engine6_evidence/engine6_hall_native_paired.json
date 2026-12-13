@@ -1,0 +1,82 @@
+{
+  "checks": 573,
+  "failed": false,
+  "pixels": [
+    {
+      "exact": true,
+      "label": "actual"
+    },
+    {
+      "exact": true,
+      "label": "opening"
+    },
+    {
+      "exact": true,
+      "label": "closing"
+    },
+    {
+      "exact": true,
+      "label": "closed"
+    },
+    {
+      "exact": true,
+      "label": "reopen"
+    }
+  ],
+  "rows": [
+    {
+      "active_ticks": 180,
+      "label": "hall_0",
+      "redraws": 180,
+      "reference": {
+        "fps": 574.158350553251,
+        "mean_ms": 1.7416797979798,
+        "p99_ms": 2.863,
+        "samples": 990
+      },
+      "retained": {
+        "fps": 820.93976872717,
+        "mean_ms": 1.21811616161616,
+        "p99_ms": 2.087,
+        "samples": 990
+      },
+      "retained_frames": 1440
+    },
+    {
+      "active_ticks": 180,
+      "label": "hall_1",
+      "redraws": 180,
+      "reference": {
+        "fps": 552.49697940414,
+        "mean_ms": 1.80996464646465,
+        "p99_ms": 3.064,
+        "samples": 990
+      },
+      "retained": {
+        "fps": 773.028036711805,
+        "mean_ms": 1.29361414141414,
+        "p99_ms": 2.384,
+        "samples": 990
+      },
+      "retained_frames": 1440
+    },
+    {
+      "active_ticks": 0,
+      "label": "courtyard",
+      "redraws": 0,
+      "reference": {
+        "fps": 938.194761651146,
+        "mean_ms": 1.06587676767677,
+        "p99_ms": 2.286,
+        "samples": 990
+      },
+      "retained": {
+        "fps": 960.507613720706,
+        "mean_ms": 1.04111616161616,
+        "p99_ms": 2.135,
+        "samples": 990
+      },
+      "retained_frames": 0
+    }
+  ]
+}

@@ -1,0 +1,237 @@
+{
+  "initial_local_scan": {
+    "RECOVERY_CLOSE": {
+      "new": {
+        "anchors": 25,
+        "attachments": 30,
+        "first_hit_tick": 15,
+        "hp": 97.0,
+        "incoming": 98.0,
+        "queries": 0,
+        "target": 2
+      },
+      "old": {
+        "anchors": 0,
+        "attachments": 0,
+        "first_hit_tick": -1,
+        "hp": 100.0,
+        "incoming": 98.0,
+        "queries": 0,
+        "target": -1
+      }
+    },
+    "RECOVERY_THREAT": {
+      "anchors": 0,
+      "queries": 1,
+      "target": 3,
+      "threats": 1
+    },
+    "RECOVERY_BLOCKED": {
+      "hp": 100.0,
+      "position": "(268.4025, 144.0)",
+      "replans": 5,
+      "target": 2
+    },
+    "RECOVERY_DENSE": {
+      "candidates": 638816,
+      "checksum": "9690818230327738484",
+      "damage": 260,
+      "director_commands": 10240,
+      "los_checks": 206217,
+      "queries": 4322,
+      "replans": 2,
+      "targets": 2508
+    },
+    "RECOVERY_STRESS": {
+      "anchors": 0,
+      "candidates": 0,
+      "checksum": "9641662487156140442",
+      "crossings": 0,
+      "damage": 5190,
+      "director_commands": 20480,
+      "geometry_checks": 0,
+      "projection_rays": 0,
+      "queries": 0,
+      "replans": 0,
+      "shots": 275,
+      "targets": 0
+    }
+  },
+  "ring_pruned": {
+    "RECOVERY_CLOSE": {
+      "new": {
+        "anchors": 25,
+        "attachments": 30,
+        "first_hit_tick": 15,
+        "hp": 97.0,
+        "incoming": 98.0,
+        "queries": 0,
+        "target": 2
+      },
+      "old": {
+        "anchors": 0,
+        "attachments": 0,
+        "first_hit_tick": -1,
+        "hp": 100.0,
+        "incoming": 98.0,
+        "queries": 0,
+        "target": -1
+      }
+    },
+    "RECOVERY_THREAT": {
+      "anchors": 0,
+      "queries": 1,
+      "target": 3,
+      "threats": 1
+    },
+    "RECOVERY_BLOCKED": {
+      "hp": 100.0,
+      "position": "(268.4025, 144.0)",
+      "replans": 5,
+      "target": 2
+    },
+    "RECOVERY_DENSE": {
+      "candidates": 391543,
+      "cells": 113327,
+      "checksum": "9690818230327738484",
+      "damage": 260,
+      "director_commands": 10240,
+      "los_checks": 163769,
+      "pruned_cells": 17582,
+      "queries": 4322,
+      "replans": 2,
+      "targets": 2508
+    },
+    "RECOVERY_STRESS": {
+      "anchors": 0,
+      "candidates": 0,
+      "checksum": "9641662487156140442",
+      "crossings": 0,
+      "damage": 5190,
+      "director_commands": 20480,
+      "geometry_checks": 0,
+      "projection_rays": 0,
+      "queries": 0,
+      "replans": 0,
+      "shots": 275,
+      "targets": 0
+    }
+  },
+  "natural_samples": 20,
+  "previous_targetless_samples": 12,
+  "current_targetless_samples": 0,
+  "current_recovery_work": {
+    "forest": {
+      "anchors": 18,
+      "attachments": 33,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 658,
+      "los_checks": 0,
+      "projection_rays": 253,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "entrance": {
+      "anchors": 15,
+      "attachments": 54,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 676,
+      "los_checks": 0,
+      "projection_rays": 344,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "village": {
+      "anchors": 25,
+      "attachments": 233,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 1199,
+      "los_checks": 0,
+      "projection_rays": 1785,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "gate": {
+      "anchors": 9,
+      "attachments": 0,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 332,
+      "los_checks": 0,
+      "projection_rays": 0,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "courtyard": {
+      "anchors": 13,
+      "attachments": 71,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 497,
+      "los_checks": 0,
+      "projection_rays": 1129,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "hall": {
+      "anchors": 3,
+      "attachments": 0,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 136,
+      "los_checks": 0,
+      "projection_rays": 0,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "boss1": {
+      "anchors": 24,
+      "attachments": 20,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 598,
+      "los_checks": 0,
+      "projection_rays": 125,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "boss2": {
+      "anchors": 24,
+      "attachments": 0,
+      "candidates": 116,
+      "cells": 2560,
+      "geometry_checks": 598,
+      "los_checks": 0,
+      "projection_rays": 0,
+      "pruned_cells": 560,
+      "queries": 40,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    }
+  }
+}

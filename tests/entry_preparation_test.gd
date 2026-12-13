@@ -28,7 +28,8 @@ func eliminate_enemies() -> void:
 func enter_village() -> void:
 	arena._reset_forest()
 	eliminate_enemies()
-	arena._handle_resurrection_input(true, arena.bodies[0])
+	arena._entry_map().combat_started = true
+	arena._auto_civilian_victory()
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
 	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)

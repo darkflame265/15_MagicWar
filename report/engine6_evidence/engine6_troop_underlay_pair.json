@@ -1,0 +1,132 @@
+{
+  "checks": 1205,
+  "complete": true,
+  "failed": false,
+  "rows": [
+    {
+      "builds": [
+        500,
+        201
+      ],
+      "label": "hall_a",
+      "nonempty_frames": 500,
+      "nonempty_reused": 299,
+      "reference": {
+        "fps": 735.511526201127,
+        "mean_ms": 1.359598,
+        "p99_ms": 2.38,
+        "samples": 500
+      },
+      "retained": {
+        "fps": 750.139150812475,
+        "mean_ms": 1.333086,
+        "p99_ms": 2.138,
+        "samples": 500
+      },
+      "reused": [
+        0,
+        299
+      ]
+    },
+    {
+      "builds": [
+        500,
+        0
+      ],
+      "label": "courtyard",
+      "nonempty_frames": 500,
+      "nonempty_reused": 500,
+      "reference": {
+        "fps": 744.377715117716,
+        "mean_ms": 1.343404,
+        "p99_ms": 2.223,
+        "samples": 500
+      },
+      "retained": {
+        "fps": 779.254378240725,
+        "mean_ms": 1.283278,
+        "p99_ms": 2.203,
+        "samples": 500
+      },
+      "reused": [
+        0,
+        500
+      ]
+    },
+    {
+      "builds": [
+        500,
+        88
+      ],
+      "label": "boss1",
+      "nonempty_frames": 90,
+      "nonempty_reused": 2,
+      "reference": {
+        "fps": 499.439129857171,
+        "mean_ms": 2.002246,
+        "p99_ms": 3.155,
+        "samples": 500
+      },
+      "retained": {
+        "fps": 494.299246786808,
+        "mean_ms": 2.023066,
+        "p99_ms": 3.818,
+        "samples": 500
+      },
+      "reused": [
+        0,
+        412
+      ]
+    },
+    {
+      "builds": [
+        500,
+        0
+      ],
+      "label": "village",
+      "nonempty_frames": 0,
+      "nonempty_reused": 0,
+      "reference": {
+        "fps": 588.885146196626,
+        "mean_ms": 1.698124,
+        "p99_ms": 2.789,
+        "samples": 500
+      },
+      "retained": {
+        "fps": 584.381128697088,
+        "mean_ms": 1.711212,
+        "p99_ms": 2.576,
+        "samples": 500
+      },
+      "reused": [
+        0,
+        500
+      ]
+    },
+    {
+      "builds": [
+        500,
+        201
+      ],
+      "label": "hall_b",
+      "nonempty_frames": 500,
+      "nonempty_reused": 299,
+      "reference": {
+        "fps": 738.096714288666,
+        "mean_ms": 1.354836,
+        "p99_ms": 2.301,
+        "samples": 500
+      },
+      "retained": {
+        "fps": 756.7273057481,
+        "mean_ms": 1.32148,
+        "p99_ms": 2.212,
+        "samples": 500
+      },
+      "reused": [
+        0,
+        299
+      ]
+    }
+  ]
+}

@@ -43,6 +43,8 @@ const VICTORY_GATHER_ACCEL := 720.0
 const VICTORY_GATHER_GAP := 10.0
 const VICTORY_GATHER_ARRIVAL := 3.0
 enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, RETIRED_SLOT_5, SKELETON, GIANT_SKELETON, TRAVELER }
+const CIVILIAN_HEALTH := 1.0
+const CIVILIAN_ATTACK := 1.0
 const RECRUITED_ROLES := {
 	Role.SHIELD: Role.SHIELD,
 	Role.RANGED: Role.RANGED,
@@ -58,42 +60,19 @@ enum State { ADVANCE, AIM, FIRE, FALL_BACK, WATCH }
 
 class Soldier extends CombatTarget:
 	var field_role: Role
-	const IRON_WILL_THRESHOLD := 0.5
-	const IRON_WILL_DURATION := 3.0
-	var iron_will_used := false
-	var iron_will_started := -INF
-	var iron_will_until := -INF
-	var iron_will_sound_pending := false
-
-	func iron_will_active(now: float) -> bool:
-		return field_role == Role.KNIGHT and hp > 0.0 and now < iron_will_until
-
-	func check_iron_will(now: float) -> void:
-		if field_role != Role.KNIGHT or iron_will_used or not active or hp <= 0.0 or max_hp <= 0.0 or hp > max_hp * IRON_WILL_THRESHOLD:
-			return
-		iron_will_used = true
-		iron_will_started = now
-		iron_will_until = now + IRON_WILL_DURATION
-		iron_will_sound_pending = true
-		stun_until = 0.0
-		push = Vector2.ZERO
-
 	func take_damage(amount: float, now: float) -> void:
 		if amount <= 0.0 or hp <= 0.0:
 			return
-		check_iron_will(now)
 		super.take_damage(amount, now)
 		if team == 1 and hp <= 0.0 and not soul_paid:
 			soul_paid = true
 			if soul_defeated.is_valid():
-				var value := 2
+				var value := 1
 				match field_role:
 					Role.TRAVELER: value = 1
 					Role.SHIELD, Role.MAGE, Role.CLERIC: value = 3
-					Role.KNIGHT, Role.GIANT_SKELETON: value = 5
+					Role.KNIGHT, Role.GIANT_SKELETON: value = 3
 				soul_defeated.call(value, Vector2i(squad_index,formation_index))
-		# The threshold-crossing hit is normal; the protection begins immediately afterward.
-		check_iron_will(now)
 
 	var soul_paid := false
 	var soul_defeated: Callable
@@ -420,7 +399,7 @@ static func role_health(role: Role, rank := 0) -> float:
 	if role == Role.GIANT_SKELETON:
 		return GiantSkeleton.MAX_HEALTH + rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.GIANT])
 	if role == Role.TRAVELER:
-		return 6.0
+		return CIVILIAN_HEALTH
 	var base: float = [14.4, 8.6, 7.6, 7.6, BattleKnight.MAX_HP, 0.0, SkeletonInfantry.MAX_HP][role]
 	return base + rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.SHIELD]) if role == Role.SHIELD else base
 
@@ -517,23 +496,71 @@ func setup_prologue(bounds: Rect2, system: BarrierSystem, battle_spells: BattleS
 	_local_allies = false
 	cover = FormationCover.new(system, false, false, false, true)
 
-func setup_gate_room(bounds: Rect2, system: BarrierSystem, battle_spells: BattleSpells, elite := false) -> void:
+func setup_gate_room(bounds: Rect2, system: BarrierSystem, battle_spells: BattleSpells) -> void:
 	setup_prologue(bounds, system, battle_spells)
 	_prologue = false
 	individual.active = true
-	if elite:
-		var center := bounds.get_center()
-		cover.ruins.append(system.add_ruin(center + Vector2(-30, -115), center + Vector2(36, -71)))
-		cover.ruins.append(system.add_ruin(center + Vector2(30, 105), center + Vector2(96, 142)))
-		_add_squad(1, Role.KNIGHT, center + Vector2(242, -20), Vector2.ZERO, 1)
-		_add_squad(1, Role.SHIELD, center + Vector2(258, 55), Vector2.ZERO, 2)
-		_add_squad(1, Role.RANGED, center + Vector2(386, -18), Vector2.ZERO, 2)
 
 func spawn_traveler(point: Vector2) -> Soldier:
 	_add_squad(1, Role.TRAVELER, point, Vector2.ZERO, 1)
 	return squads[-1].soldiers[0]
 
-func raise_fallen_enemies(player: Vector2, limits := PackedInt32Array()) -> PackedVector2Array:
+# One common victory-only rate for every eligible corpse, including future
+# recruitable roles. Eligibility and role conversion are separate policies.
+const RECRUIT_CHANCE := 40
+
+# -1 selects the common base rate; future effects can override it.
+static func recruitment_percent(override_percent := -1) -> int:
+	return clampi(RECRUIT_CHANCE if override_percent < 0 else override_percent,0,100)
+
+# One independent Bernoulli trial per eligible corpse. Only the explicit
+# first-role guarantee can add a success after the trials.
+static func recruitment_rolls(count: int, percent: int, first_role: bool, random: RandomNumberGenerator) -> PackedInt32Array:
+	var selected := PackedInt32Array()
+	for i in count:
+		if percent >= 100 or (percent > 0 and random.randi_range(0,99) < percent):
+			selected.append(i)
+	if first_role and count > 0 and selected.is_empty():
+		selected.append(random.randi_range(0,count-1))
+	return selected
+
+func victory_recruitment_plan(stage_seed: int, acquired: Dictionary, guaranteed: bool, override_percent := -1) -> Dictionary:
+	var groups: Dictionary = {}
+	# Authored/previously carried allies also count as acquired. A role
+	# already owned by the player is not a first discovery.
+	var known := acquired.duplicate()
+	for squad in squads:
+		if squad.team == 0 and squad.soldiers.size() > 0:
+			known[squad.role] = true
+	for squad in squads:
+		if squad.team != 1:
+			continue
+		for soldier in squad.soldiers:
+			if soldier.hp > 0.0 or not soldier.recruitable_after_defeat or soldier.recruitment_claimed:
+				continue
+			var role := recruited_role(soldier.field_role)
+			if not groups.has(role):
+				groups[role] = []
+			groups[role].append(soldier)
+	var roles := groups.keys()
+	roles.sort()
+	var chosen: Dictionary = {}
+	var counts_by_role: Dictionary = {}
+	var eligible: Array[Soldier] = []
+	var percent := 100 if guaranteed else recruitment_percent(override_percent)
+	for role in roles:
+		var group: Array = groups[role]
+		eligible.append_array(group)
+		var random := RandomNumberGenerator.new()
+		random.seed = hash([stage_seed, int(role)])
+		var successes := recruitment_rolls(group.size(),percent,not known.has(role),random)
+		for i in successes:
+			chosen[group[i]] = true
+		if not successes.is_empty():
+			counts_by_role[role] = successes.size()
+	return {"selected": chosen, "eligible": eligible, "roles": counts_by_role}
+
+func raise_fallen_enemies(player: Vector2, limits := PackedInt32Array(), selected: Variant = null) -> PackedVector2Array:
 	var remaining := limits.duplicate()
 	var occupied := blink_obstacles()
 	occupied.append(Vector3(player.x, player.y, CombatTarget.DEFAULT_HIT_RADIUS))
@@ -545,6 +572,8 @@ func raise_fallen_enemies(player: Vector2, limits := PackedInt32Array()) -> Pack
 			continue
 		for soldier in squad.soldiers:
 			if soldier.hp > 0.0 or not soldier.recruitable_after_defeat or soldier.recruitment_claimed:
+				continue
+			if selected != null and not selected.has(soldier):
 				continue
 			var role := recruited_role(soldier.field_role)
 			if not remaining.is_empty():
@@ -2511,9 +2540,6 @@ func hit_lightning(body: int, now: float) -> void:
 
 func stun_lightning(soldier: Soldier, now: float, duration := BattleSpells.LIGHTNING_STUN) -> void:
 	if not soldier.can_be_targeted_by(0):
-		return
-	soldier.check_iron_will(now)
-	if soldier.iron_will_active(now):
 		return
 	soldier.stun_until = maxf(soldier.stun_until, now + duration)
 	SoldierFire.cancel_mobile(soldier)

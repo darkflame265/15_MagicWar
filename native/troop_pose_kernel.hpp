@@ -14,14 +14,24 @@ template<class V> struct Frame {
  V point; double rotation=0,mirror=1,brightness=1;
  int atlas=0,column=0,row=0;
 };
-template<class V> Frame<V> evaluate(const Input<V>&s,double clock,double now,double fraction){
+// Record the two translation operands separately. Combining them first
+// would change float addition order and can move subpixel rasterization.
+template<class V> struct PositionTerms {V hit{},pose{};bool subtract=false;};
+template<class V> V place(const Input<V>&s,const PositionTerms<V>&t,double fraction){
+ const V point=s.previous+(s.current-s.previous)*fraction+t.hit;
+ return t.subtract?point-t.pose:point+t.pose;
+}
+template<class V> Frame<V> evaluate(const Input<V>&s,double clock,double now,double fraction,PositionTerms<V>* terms=nullptr){
  constexpr double pi=3.14159265358979323846;
  const auto has=[&](int bit){return (s.flags&bit)!=0;};
  const double hit=std::clamp(1.0-(now-s.hit_at)/0.12,0.0,1.0);
- auto point=s.previous+(s.current-s.previous)*fraction+s.hit_direction*(hit*(has(SHIELD_HIT)?2.0:5.0));
+ const V hit_offset=s.hit_direction*(hit*(has(SHIELD_HIT)?2.0:5.0));
+ auto point=s.previous+(s.current-s.previous)*fraction+hit_offset;
+ if(terms){terms->hit=hit_offset;terms->subtract=false;}
  Frame<V> f;f.point=point;f.brightness=1.0+hit*0.55;
  if(s.role==6){
   const auto p=SkeletonRenderKernel::pose(s.front,s.velocity.length_squared()>38.0*38.0,s.formation,s.swing,s.strike,clock);
+  if(terms)terms->pose=p.offset;
   f.point=point+p.offset;f.rotation=p.rotation;f.mirror=p.mirror;f.column=p.column;f.row=p.row;return f;
  }
  V front=s.front;
@@ -60,6 +70,7 @@ template<class V> Frame<V> evaluate(const Input<V>&s,double clock,double now,dou
  // Godot angle_difference, wrapping the shortest difference.
  double diff=std::fmod(angle-sector*pi/4.0,2*pi);
  if(diff>pi)diff-=2*pi;else if(diff< -pi)diff+=2*pi;
+ if(terms){terms->pose=V(0,stride);terms->subtract=true;}
  f.rotation=diff*0.40;f.point=point-V(0,stride);return f;
 }
 }

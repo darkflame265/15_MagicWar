@@ -1,5 +1,6 @@
 class_name UpgradeMenu
 extends Control
+const Icons=preload("res://ui/upgrades/run_item_icons.gd")
 
 signal close_requested
 signal arcane_rank_changed(rank: int)
@@ -65,6 +66,12 @@ const NODES := {
 	&"lightning_field": {"slot": BattleSkillBar.LIGHTNING_SLOT, "row": 1, "independent": &"lightning_field", "name": "뇌전 결계", "hint": "Q로 조준하고 떼면 원 안의 적을 마비시킨다.", "detail": "Q를 누른 채 지면을 조준하고 떼면 범위 안의 적을 동시에 마비시킨다. 피해 없이 준비 중인 공격을 끊는다."},
 }
 
+var read_only := false
+var run_items
+var status_player_rows := PackedStringArray()
+var status_weapon_rows := PackedStringArray()
+var status_army_rows := PackedStringArray()
+var dashboard=preload("res://ui/upgrades/status_dashboard.gd").new()
 var active_tab: int = Tab.ARMY
 var arcane_rank := 0
 var arcane_beam_rank := 0
@@ -80,6 +87,8 @@ var lightning_field := false
 var flight_inertia := Vector3.ZERO
 var run_xp := 0
 var army_location := ""
+var recruitment_override_percent := -1
+var recruitment_opening_guarantee := false
 var army_live_by_role := PackedInt32Array([0, 0, 0, 0, 0])
 var army_total_by_role := PackedInt32Array([0,0,0,0,0])
 var souls: SoulEconomy
@@ -105,6 +114,11 @@ func _ready() -> void:
 	var korean := SystemFont.new()
 	korean.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo"])
 	_font = korean
+	if read_only:
+		hide()
+		visibility_changed.connect(_on_visibility_changed)
+		set_process(false)
+		return
 	var backdrop := ColorRect.new()
 	backdrop.name = "Backdrop"
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -128,6 +142,12 @@ func _ready() -> void:
 	set_process(false)
 
 func _on_visibility_changed() -> void:
+	if read_only:
+		set_process(false)
+		self_modulate.a=1.0
+		if visible:
+			_fit_layout()
+		return
 	set_process(visible)
 	if not visible:
 		_preview_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -184,6 +204,7 @@ func _advance_preview(step: float) -> void:
 		_preview_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _sync_preview() -> void:
+	if read_only:return
 	_preview_debt = 0.0
 	if not visible:
 		return
@@ -223,6 +244,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			close_requested.emit()
 			return
+	if read_only:
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_select_at(get_global_transform_with_canvas().affine_inverse()*event.position)
@@ -242,13 +266,14 @@ func _tab_at(point: Vector2, panel: Rect2) -> int:
 	return -1
 
 func _select_at(point: Vector2) -> void:
+	if read_only:return
 	var panel := _panel_rect()
 	var tab := _tab_at(point,panel)
 	if tab>=0:
 		active_tab=tab
 		_army_hover_tab=-1
 		return
-	if active_tab == Tab.ARMY:
+	if read_only or active_tab == Tab.ARMY:
 		return
 	var focused: Dictionary = NODES[selected[active_tab]]
 	if _action_rect(_detail_rect(panel)).has_point(point) and _can_apply(focused):
@@ -266,6 +291,7 @@ func _select_at(point: Vector2) -> void:
 		selected[active_tab] = id
 
 func _cancel_at(point: Vector2) -> void:
+	if read_only:return
 	var id := _node_at(point, _panel_rect())
 	if id == &"":
 		return
@@ -277,6 +303,7 @@ func _cancel_at(point: Vector2) -> void:
 
 # Purchased ranks are kept when the player swaps projectile types.
 func _can_apply(node: Dictionary) -> bool:
+	if read_only:return false
 	return _unlock_steps(node) > 0 or _can_equip(node)
 
 func _can_equip(node: Dictionary) -> bool:
@@ -286,6 +313,7 @@ func _can_equip(node: Dictionary) -> bool:
 	return type != ArcaneVolley.Projectile.BOLT and type != arcane_projectile and _arcane_rank_for(node) == _applied_rank(node)
 
 func _apply_node(node: Dictionary) -> void:
+	if read_only:return
 	var rank := _arcane_rank_for(node)
 	if _unlock_steps(node) > 0:
 		_update_rank(node, rank)
@@ -461,6 +489,9 @@ func _is_visible_node(node: Dictionary) -> bool:
 	return active_tab not in [Tab.ARMY] and _root_id(node) == _root_id(NODES[selected[active_tab]])
 
 func _draw() -> void:
+	if read_only:
+		_draw_status()
+		return
 	var panel := _panel_rect()
 	var cursor := get_local_mouse_position()
 	if active_tab == Tab.ARMY:
@@ -577,7 +608,15 @@ func _draw_army_roster(box: Rect2) -> void:
 		draw_rect(track,Color("#100d17"))
 		draw_rect(Rect2(track.position,Vector2(track.size.x*clampf(share,0.0,1.0),5)),Color("#91c9c2"))
 		draw_rect(track,Color(STROKE,0.5),false,1.0)
+	var chances := recruitment_probability_lines()
+	_draw_army_center(chances[0],Vector2(box.get_center().x,box.end.y-72),18,GOLD,box.size.x-32.0)
+	_draw_army_center(chances[1],Vector2(box.get_center().x,box.end.y-48),16,MUTED,box.size.x-32.0)
 	_draw_army_center("언데드 기본 체력·공격 50% · 최소 1",Vector2(box.get_center().x,box.end.y-18),17,MUTED,box.size.x-48.0)
+
+func recruitment_probability_lines() -> PackedStringArray:
+	var percent := 100 if recruitment_opening_guarantee else BattalionBattle.recruitment_percent(recruitment_override_percent)
+	var detail := "숯길 초기 모집 보장" if recruitment_opening_guarantee else "모든 편입 가능 병종 공통"
+	return PackedStringArray(["아군 편입 확률 %d%%" % percent, detail])
 
 func _draw_army_center(label: String, origin: Vector2, size: int, ink: Color, available: float) -> void:
 	draw_string(_font,origin-Vector2(available*0.5,0),label,HORIZONTAL_ALIGNMENT_CENTER,available,size,ink)
@@ -1059,3 +1098,6 @@ func tooltip_rect(frame: Rect2,panel: Rect2,width: float,height: float) -> Rect2
 	x=clampf(x,tree.position.x+12.0,maxf(tree.position.x+12.0,tree.end.x-width-12.0))
 	var y:=clampf(frame.position.y+4.0,tree.position.y+12.0,maxf(tree.position.y+12.0,tree.end.y-height-12.0))
 	return Rect2(Vector2(x,y),Vector2(width,height))
+
+func _draw_status() -> void:
+	dashboard.draw(self,_font,_panel_rect())

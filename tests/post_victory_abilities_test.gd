@@ -116,15 +116,17 @@ func _run() -> void:
 	arena.set_physics_process(false)
 	arena._reset_forest()
 	eliminate_enemies()
+	arena._entry_map().combat_started = true
+	arena._auto_civilian_victory()
 	weapons_test("forest")
-	arena._handle_resurrection_input(true, arena.bodies[0])
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
 	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
 	check(arena.battle.counts.y == 28 and arena.bullets.count == 0, "forest to village no old bullets")
 	eliminate_enemies()
+	arena._entry_map().combat_started = true
+	arena._auto_civilian_victory()
 	weapons_test("village")
-	arena._handle_resurrection_input(true, arena.bodies[0])
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
 	check(arena.battle.counts.x == 33 and not arena._resurrection_available(), "village one-time resurrection")
@@ -153,31 +155,13 @@ func _run() -> void:
 	check(map_a.victory_recruits == 7 and undead_roster() == roster, "Map A uses common recruitment for all seven defenders")
 	map_a.recruit_fallen_enemies(arena.bodies[0])
 	check(undead_roster() == roster, "repeating recruitment leaves the cleared roster intact")
-	arena._route_choice = CampaignGates.Kind.ELITE
-	arena._enter_side_room()
-	check(undead_roster() == roster, "transition to the elite stage carries every recruited role")
-	eliminate_enemies()
-	arena._clear_current_map()
-	weapons_test("elite")
-	arena._reset_forest()
-	eliminate_enemies()
-	arena._handle_resurrection_input(true, arena.bodies[0])
-	arena.battle.clock += 2.0
-	arena.battle._finish_resurrections()
-	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
-	eliminate_enemies()
-	arena._handle_resurrection_input(true, arena.bodies[0])
-	arena.battle.clock += 2.0
-	arena.battle._finish_resurrections()
-	arena._leave_village()
-	_enter_legacy_battlefield()
-	arena._practice = true
-	eliminate_enemies()
-	arena._clear_current_map()
-	arena._route_choice = CampaignGates.Kind.TREASURE
-	arena._enter_side_room()
-	weapons_test("treasure")
-	check(not arena._chest_opened, "treasure chest remains unopened")
+	arena.barriers.clock = maxf(arena.barriers.clock, map_a.cleared_at + StageExitZone.OPEN_TIME + .01)
+	var zones: Array[Rect2] = arena._stage_exit_regions()
+	check(zones.size() == 1, "only direct boss route remains")
+	if zones.size() == 1:
+		arena.bodies[0] = zones[0].get_center()
+		arena._advance_stage_exit(.26)
+		check(arena.stage == BattleStage.Stage.MAP_B and undead_roster() == roster, "direct boss transition carries every recruited role")
 	arena._reset(false, true, false, false, BattleStage.Stage.MAP_B)
 	arena._practice = true
 	eliminate_enemies()

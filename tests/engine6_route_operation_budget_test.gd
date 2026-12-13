@@ -98,6 +98,7 @@ func village_case(limit: int,ticks: int=360,fair: bool=false) -> Dictionary:
 	village.setup(map)
 	var battle:=map.battle
 	village.use_escape_operation_budget=true
+	village.legacy_shelter_fixture=true # Historical fixed-shelter assertions only.
 	village.escape_operation_limit=limit
 	battle.cover.use_route_operation_budget=true
 	battle.cover.route_operation_limit=limit

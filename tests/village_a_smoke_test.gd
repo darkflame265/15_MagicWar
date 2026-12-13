@@ -15,7 +15,8 @@ func _run() -> void:
 		if squad.team == 1:
 			squad.count = 0
 	arena.battle.counts.y = 0
-	forest.raise_party(arena.bodies[0])
+	arena._entry_map().combat_started = true
+	arena._auto_civilian_victory()
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
 	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
@@ -40,7 +41,8 @@ func _run() -> void:
 			for unit in squad.soldiers:
 				unit.hp = 0.0
 	arena.battle.counts.y = 0
-	arena._handle_resurrection_input(true, arena.bodies[0])
+	arena._entry_map().combat_started = true
+	arena._auto_civilian_victory()
 	if not arena.village.raised or arena.battle.counts.x != 33:
 		printerr("FAIL raise: ", arena.battle.counts)
 		quit(1)

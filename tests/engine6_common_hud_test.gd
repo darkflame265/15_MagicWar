@@ -74,12 +74,12 @@ func run() -> void:
 	menu._fit_layout()
 	check(menu.size.x>=1920 and menu.size.y>=1080,"actual menu logical layout")
 	a._open_upgrade_menu()
-	for tab in UpgradeMenu.TAB_ORDER:
-		var frame:=menu._tab_rect(menu._panel_rect(),tab)
-		var pixel:=menu.get_global_transform_with_canvas()*frame.get_center()
-		menu._select_at(menu.get_global_transform_with_canvas().affine_inverse()*pixel)
-		check(menu.active_tab==tab,"scaled tab hit test")
-		check(menu._panel_rect().encloses(frame),"tab inside logical panel")
+	var sections:Dictionary=menu.dashboard.layout(menu._panel_rect())
+	for id in sections:
+		check(menu._panel_rect().encloses(sections[id]),"dashboard section fits "+id)
+		var old_tab:=menu.active_tab
+		menu._select_at(sections[id].get_center())
+		check(menu.active_tab==old_tab,"read-only section has no tab hit action")
 	a._close_upgrade_menu()
 	a.free()
 	print("COMMON_HUD_TEST checks=",checks," failures=",failures)

@@ -20,7 +20,7 @@ INVARIANTS={"native.completed","map.shield_samples","map.bullet_samples","map.we
 FIELDS={"label","location","phase","ticks","warmup_ticks","deployment_ticks","seed","civilian_budget_fixture","input_sha256","trace_sha256","visual_sha256","start_units","min_units","end_units","peak_bullets","peak_escape","peak_move","counts"}
 
 
-def validate(data):
+def validate(data, production=False):
     if data.get("schema")!=1 or data.get("failures")!=0 or type(data.get("checks")) is not int or data["checks"]<=0:
         raise ValueError("failed map operation fixture")
     result={}
@@ -33,11 +33,11 @@ def validate(data):
             raise ValueError("invalid workload specification")
         if row["warmup_ticks"]!=(165 if phase==2 else 60) or not 1<=row["deployment_ticks"]<=720:
             raise ValueError("invalid warmup")
-        if row["civilian_budget_fixture"] is not (label in ("entrance","village")):
+        if row["civilian_budget_fixture"] is not (not production and label in ("entrance","village")):
             raise ValueError("invalid civilian test policy")
         if any(type(row[k]) is not int or row[k]<0 for k in ("location","phase","ticks","warmup_ticks","deployment_ticks","seed","start_units","min_units","end_units","peak_bullets","peak_escape","peak_move")):
             raise ValueError("invalid workload integer")
-        if not 0<row["min_units"]<=min(row["start_units"],row["end_units"]) or max(row["peak_escape"],row["peak_move"])>512:
+        if not 0<row["min_units"]<=min(row["start_units"],row["end_units"]) or (not production and max(row["peak_escape"],row["peak_move"])>512):
             raise ValueError("invalid workload coverage")
         if any(not isinstance(row[k],str) or not SHA.fullmatch(row[k]) for k in ("input_sha256","trace_sha256","visual_sha256")):
             raise ValueError("invalid digest")
@@ -57,8 +57,8 @@ def validate(data):
     return result
 
 
-def compare(reference,candidate,exact=False):
-    a,b=validate(reference),validate(candidate)
+def compare(reference,candidate,exact=False,production=False):
+    a,b=validate(reference,production),validate(candidate,production)
     issues=[]
     changes=[]
     for label in SCENARIOS:

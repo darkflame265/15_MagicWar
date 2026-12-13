@@ -134,7 +134,7 @@ func _run() -> void:
 	_test_knight_boss_targeting()
 	_test_knight_common_targets()
 	_test_knight_weapon_contact()
-	_test_knight_iron_will(field)
+	_test_knight_no_retired_passive(field)
 	_test_flight_dash(arena)
 	_test_responsive_flight(arena)
 	_test_player_pose()
@@ -233,7 +233,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.maps[BattleStage.Stage.MAP_A] = legacy
 	arena._move_village_army(village_map, legacy, BattleStage.MAP_A_ALLY_START)
 	arena._activate_area(legacy, BattleStage.STARTS[BattleStage.Stage.MAP_A], Vector2.RIGHT)
-	_test_treasure_gate(arena)
+	_test_direct_boss_gate(arena)
 	_stage_key(arena, KEY_R)
 	_check(arena.forest_start and arena.bodies[0] == ForestPath.START
 		and arena.battle.counts == Vector2i(0, 5) and not arena.forest.recruited, "a new run resets prologue progress")
@@ -247,34 +247,22 @@ func _test_forest_start(arena: Node2D) -> void:
 		return traveler.body.hp > 0 and traveler.notice_at == arena.battle.clock),
 		"a fatal long-range hit alerts a living witness")
 
-func _test_treasure_gate(arena: Node2D) -> void:
-	var original_profile: BattleUnlocks = arena.unlocks
-	var profile := BattleUnlocks.new()
-	profile.path = "user://treasure_gate_test_%d.cfg" % Time.get_ticks_usec()
-	arena.unlocks = profile
-	var exit := BattleStage.link_center(BattleStage.Stage.MAP_A, arena.battle.field)
-	arena.bodies[0] = CampaignGates.choice_point(exit, CampaignGates.Kind.TREASURE)
-	arena._advance_stage_exit(0.26)
-	_check(arena._route_choice == -1, "campaign gates wait until the field is clear")
+func _test_direct_boss_gate(arena: Node2D) -> void:
+	var zones: Array[Rect2] = arena._stage_exit_regions(true)
+	_check(zones.size() == 1, "only direct boss route remains")
+	if zones.size() != 1:
+		return
+	arena.bodies[0] = zones[0].get_center()
+	arena._advance_stage_exit(.26)
+	_check(arena.stage == BattleStage.Stage.MAP_A, "campaign exit waits until clear")
 	_kill_enemy_army(arena.battle)
-	arena._physics_process(1.0 / 120.0)
+	arena._clear_current_map()
+	arena.barriers.clock = maxf(arena.barriers.clock, arena._active_map().cleared_at + StageExitZone.OPEN_TIME + .01)
 	var army_count: int = arena.battle.counts.x
-	arena._advance_stage_exit(0.26)
-	_check(arena._route_choice == CampaignGates.Kind.TREASURE and arena.battle.counts == Vector2i(army_count, 0),
-		"the treasure gate transfers the legion into a safe room")
-	arena.bodies[0] = BattleStage.link_center(BattleStage.Stage.MAP_A, arena.battle.field)
-	arena._advance_stage_exit(0.26)
-	_check(arena.maps[1] == null, "the boss gate waits for the chest to be claimed")
-	arena.bodies[0] = CampaignGates.CHEST
-	_stage_key(arena, KEY_G)
-	_stage_key(arena, KEY_G)
-	_check(profile.gold == CampaignGates.TREASURE_GOLD, "the treasure chest only pays out once")
-	arena.bodies[0] = BattleStage.link_center(BattleStage.Stage.MAP_A, arena.battle.field)
-	arena._advance_stage_exit(0.26)
+	arena._advance_stage_exit(.26)
 	_check(arena.stage == BattleStage.Stage.MAP_B and arena.field_boss != null and arena.battle.counts == Vector2i(army_count, 0),
-		"the boss gate transfers the surviving legion and starts the boss encounter")
-	arena.unlocks = original_profile
-	DirAccess.remove_absolute(profile.path)
+		"the sole boss route transfers the surviving legion")
+
 
 func _test_forest_obstacles(arena: Node2D) -> void:
 	var battle: BattalionBattle = arena.battle
@@ -405,7 +393,8 @@ func _test_army_formation(arena: Node2D) -> void:
 	_check(profile.army_ranks[ArmyFormation.WEAK] == 1 and menu.army_live_by_role == PackedInt32Array([6, 1, 4, 2, 3]),
 		"unit upgrades still consume their own mastery and keep the roster size fixed")
 	arena._close_upgrade_menu()
-	arena.bodies[0] = CampaignGates.choice_point(exit, CampaignGates.Kind.BOSS)
+	arena.barriers.clock = maxf(arena.barriers.clock, map_a.cleared_at + StageExitZone.OPEN_TIME + .01)
+	arena.bodies[0] = arena._stage_exit_regions()[0].get_center()
 	arena._advance_stage_exit(0.26)
 	var map_b: BattleStage = arena.maps[1]
 	_check(skeleton.army_rank == 1, "buying a rank updates the current soldier before travel")
@@ -4246,38 +4235,19 @@ func _test_knight_common_targets() -> void:
 	hostile.knight.advance(battle, hostile, 0.01, null)
 	_check(spells.hp == BattleSpells.GOLEM_HP - BattleKnight.WHIRL_POWER, "hostile knight can strike the golem")
 
-func _test_knight_iron_will(field: BulletField) -> void:
+func _test_knight_no_retired_passive(field: BulletField) -> void:
 	for team in [0, 1]:
 		field.clear()
 		var battle := BattalionBattle.new()
-		battle.setup_gate_room(Rect2(0, 0, 1600, 960), BarrierSystem.new(), BattleSpells.new())
-		battle._add_squad(team, BattalionBattle.Role.KNIGHT, Vector2(800, 480), Vector2.ZERO, 1)
-		var squad := battle.squads[0]
-		var unit := squad.soldiers[0]
-		var knight := squad.knight
-		battle.clock = 1.0
-		unit.take_damage(47.0, battle.clock)
-		_check(not unit.iron_will_used and is_equal_approx(unit.hp, 49.0), "iron will does not trigger above half health")
-		knight._begin(BattleKnight.Attack.WHIRL, unit.position, Vector2.RIGHT, battle.clock)
-		unit.stun_until = 2.0
-		unit.take_damage(1.0, battle.clock)
-		_check(unit.iron_will_used and unit.iron_will_active(battle.clock) and unit.hp == 48.0
-			and unit.stun_until == 0.0 and knight.attack == BattleKnight.Attack.WHIRL,
-			"iron will triggers immediately at half health, clears stun and preserves attack")
-		unit.take_damage(10.0, battle.clock + 0.1)
-		_check(is_equal_approx(unit.hp, 43.0), "iron will halves subsequent damage")
-		if team == 1:
-			battle.stun_lightning(unit, battle.clock + 0.2)
-			_check(unit.stun_until == 0.0 and knight.attack == BattleKnight.Attack.WHIRL, "iron will blocks lightning stun")
-		battle.clock = unit.iron_will_until
-		unit.take_damage(10.0, battle.clock)
-		_check(not unit.iron_will_active(battle.clock) and unit.hp == 33.0, "damage returns to normal after three seconds")
-		unit.hp = unit.max_hp
-		unit.take_damage(50.0, battle.clock + 1.0)
-		_check(not unit.iron_will_active(battle.clock + 1.0), "healing does not reset the once-per-battle skill")
-		if team == 1:
-			battle.stun_lightning(unit, battle.clock + 1.0)
-			_check(unit.stun_until > battle.clock + 1.0, "stun works again after iron will expires")
+		battle.setup_gate_room(Rect2(0,0,1600,960), BarrierSystem.new(), BattleSpells.new())
+		battle._add_squad(team,BattalionBattle.Role.KNIGHT,Vector2(800,480),Vector2.ZERO,1)
+		var unit := battle.squads[0].soldiers[0]
+		unit.take_damage(48.0,1.0)
+		unit.take_damage(10.0,1.1)
+		_check(unit.hp==38.0,"knight receives full damage after half HP")
+		if team==1:
+			battle.stun_lightning(unit,1.2)
+			_check(unit.stun_until>1.2,"knight remains vulnerable to stun")
 	field.clear()
 
 func _test_knight_weapon_contact() -> void:

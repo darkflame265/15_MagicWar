@@ -37,8 +37,8 @@ var duel_finalized:=false
 var live_portal_release:=false
 var _portal_wave: Array=[]
 
-func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: FieldBoss=null,ring_assets: Array[RID]=[],allow_pending:=false) -> bool:
-	if not host.has_method("campaign_sync") or battle.cover==null or hp<=0.0:
+func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: FieldBoss=null,ring_assets: Array[RID]=[],allow_pending:=false, director_recovery:=true) -> bool:
+	if not host.has_method("campaign_sync") or not host.has_method("campaign_presentation_revision") or host.campaign_presentation_revision()<4 or battle.cover==null or hp<=0.0:
 		return false
 	live_portal_release=allow_pending and boss==null and host.has_method("campaign_portal_release") and host.has_method("campaign_portal_pending") and host.has_method("campaign_portal_clearance")
 	if allow_pending and not live_portal_release:return false
@@ -72,6 +72,7 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 		meta.append_array(PackedFloat64Array([1,9,0,0,0,boss.max_hp,boss.hit_radius,boss.hp,int(boss.active),1.0,-1,0,0,0,1,-1,100]))
 	if ids.is_empty() or not host.setup(ids,points,facings,meta,battle.field,false,false,true,true):
 		return false
+	if not director_recovery and not host.configure_director_recovery(false):return false
 	# Import ordinary support state once, never scan the dormant roster per tick.
 	for i in records.size():
 		var status := records[i].support
@@ -99,8 +100,25 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 		return false
 	if not host.campaign_player_init(point,hp,radius):
 		return false
-	if not host.campaign_set_pursuit(battle.pursuit_enabled):
+	# Single native policy: ordinary stages cannot accidentally omit the
+	# shared feature through a map-local default. Legacy switches exist
+	# exclusively for explicit diagnostic comparison.
+	var args:=OS.get_cmdline_user_args()
+	if duel_boss_id==0 and "--legacy-pursuit" not in args and "--historical-director-fixture" not in args:
+		battle.pursuit_enabled=true
+		if not host.has_method("campaign_set_dynamic_pursuit"):
+			push_error("Individual threat response requires the matching native DLL")
+			return false
+		if not host.call("campaign_set_dynamic_pursuit",true):
+			return false
+	elif not host.campaign_set_pursuit(battle.pursuit_enabled):
 		return false
+	# New mage projectiles are shared by ordinary campaign and boss support.
+	# Keep the legacy path only for explicitly requested historical diagnostics.
+	if "--legacy-mage-projectiles" not in args and "--historical-director-fixture" not in args:
+		if not host.has_method("campaign_set_mage_projectiles") or not host.call("campaign_set_mage_projectiles",true):
+			push_error("Mage projectiles require the matching native DLL")
+			return false
 	clock_offset=battle.clock
 	current_clock=battle.clock
 	player_hp=hp
@@ -188,12 +206,6 @@ func mirror_specialist(battle: BattalionBattle) -> bool:
 		unit.attack_direction=row[3]
 		if unit.skeleton!=null:
 			unit.skeleton.facing=row[3]
-		if unit.field_role==BattalionBattle.Role.KNIGHT:
-			if bool(row[13]) and not unit.iron_will_used:
-				unit.iron_will_started=battle.clock
-				unit.iron_will_sound_pending=true
-			unit.iron_will_until=clock_offset+float(row[12])
-			unit.iron_will_used=bool(row[13])
 		if unit.field_role==BattalionBattle.Role.SHIELD:
 			unit.guard_facing=row[3]
 	specialist_mirror_count+=1
@@ -228,13 +240,12 @@ func submit_duel(battle: BattalionBattle,boss: FieldBoss,player: Vector2,hp: flo
 		var id: int=ids_by_unit[unit]
 		var status:=Vector3(maxf(0.0,maxf(unit.stun_until,unit.blink_until)-battle.clock),maxf(0.0,unit.slowed_until-battle.clock),float(is_finite(unit.last_damage_at)))
 		var support:=Vector3(unit.support.shield,maxf(0.0,unit.support.shield_until-battle.clock),maxf(0.0,unit.support.power_until-battle.clock))
-		var iron:=Vector2(float(unit.iron_will_used),maxf(0.0,unit.iron_will_until-battle.clock))
 		var facing:=unit.guard_facing if unit.field_role==BattalionBattle.Role.SHIELD else unit.attack_direction
 		var row: Array=[]
 		if batch:
-			row=[id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,iron]
+			row=[id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,Vector2.ZERO]
 			rows.append(row)
-		elif not host.campaign_duel_state(id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,iron):
+		elif not host.campaign_duel_state(id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,Vector2.ZERO):
 			return false
 		if unit.team==0 and unit.hp>0.0 and unit.active and boss.hp>0.0:
 			var hazard := Vector2.INF
@@ -267,7 +278,10 @@ func apply_duel_events(battle: BattalionBattle,boss: FieldBoss,bullets: BulletFi
 		elif kind==19 and unit!=null:
 			var mage:=unit.field_role==BattalionBattle.Role.MAGE
 			var contribution:=1 << (ArmyFormation.MAGE if mage else ArmyFormation.ARCHER) if unit.team==0 and unit.undead else 0
-			bullets.spawn(event[4],event[5],unit.team,event[3],event[6],CounterEncounter.CHARGE_KIND if mage else CounterEncounter.ARROW_KIND,false,Vector3.ZERO,contribution)
+			var projectile_kind:=CounterEncounter.CHARGE_KIND if mage else CounterEncounter.ARROW_KIND
+			if mage and int(event[2]) in [BulletField.MAGE_ORB_HUMAN,BulletField.MAGE_ORB_UNDEAD]:
+				projectile_kind=int(event[2])
+			bullets.spawn(event[4],event[5],unit.team,event[3],event[6],projectile_kind,false,Vector3.ZERO,contribution)
 			duel_shots+=1
 		elif kind==4 and unit!=null:
 			unit.rise_until=battle.clock+SkeletonInfantry.RISE_TIME
@@ -305,8 +319,11 @@ func take_events() -> Array:
 func record_for(id: int) -> BattalionBattle.Soldier:
 	return records[id-1] if id>0 and id<=records.size() else null
 
-func present(fraction: float, view: Rect2=Rect2(),batch:=false) -> void:
+func present(fraction: float, view: Rect2=Rect2(),batch:=false, shield_center:=Vector2.ZERO,shield_radius:=0.0,warning_limit:=4) -> void:
 	if valid:
+		host.set_campaign_shield_visual(shield_center,shield_radius)
+		if host.has_method("set_ranged_warning_limit"):
+			host.call("set_ranged_warning_limit",warning_limit)
 		host.present(fraction,true,view,batch)
 
 func handoff(battle: BattalionBattle,allow_portal_reserve:=false) -> bool:
@@ -401,7 +418,7 @@ func propose_portal_release(deployment,battle: BattalionBattle,point: Vector2,cl
 		if id==0 or not host.call("campaign_portal_release",id,row[2],deployment.forward):return false
 	return true
 
-func confirm_portal_release(deployment) -> bool:
+func confirm_portal_release(deployment,battle:BattalionBattle) -> bool:
 	if not live_portal_release or _portal_wave.is_empty():return true
 	var accepted:=0
 	var rejected:=false
@@ -411,6 +428,6 @@ func confirm_portal_release(deployment) -> bool:
 		else:
 			if rejected:return false
 			accepted+=1
-	var ok: bool=deployment.commit_live_wave(_portal_wave,accepted,current_clock)
+	var ok: bool=deployment.commit_live_wave(_portal_wave,accepted,current_clock,battle)
 	_portal_wave.clear()
 	return ok

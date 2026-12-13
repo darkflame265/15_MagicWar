@@ -1,0 +1,10 @@
+{
+  "forward_rift_idle.png": {
+    "bytes": 1424405,
+    "sha256": "fd88f5b4827b8f8a1ce16f406efc125b9f2909edec22c0f9a4b357f7c7ee1445"
+  },
+  "exchange_rift_idle.png": {
+    "bytes": 1325869,
+    "sha256": "4e9dba46d74a03c55dee4caa152791e41d57d810a42d164020a96c037afe3b43"
+  }
+}

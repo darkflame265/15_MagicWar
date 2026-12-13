@@ -1,0 +1,49 @@
+{
+  "checks": 436,
+  "failures": 0,
+  "rendered": true,
+  "rows": [
+    {
+      "compact_capacity": 128,
+      "label": "shrink",
+      "live": 90,
+      "reference_capacity": 512
+    },
+    {
+      "compact_capacity": 640,
+      "label": "grow",
+      "live": 560,
+      "reference_capacity": 1024
+    },
+    {
+      "compact_capacity": 640,
+      "label": "expiry",
+      "live": 90,
+      "reference_capacity": 1024
+    },
+    {
+      "compact_capacity": 128,
+      "label": "shrink_again",
+      "live": 90,
+      "reference_capacity": 1024
+    },
+    {
+      "compact_capacity": 128,
+      "label": "empty",
+      "live": 0,
+      "reference_capacity": 1024
+    },
+    {
+      "compact_capacity": 256,
+      "label": "regrow",
+      "live": 180,
+      "reference_capacity": 1024
+    },
+    {
+      "compact_capacity": 256,
+      "label": "phase_two",
+      "live": 180,
+      "reference_capacity": 1024
+    }
+  ]
+}

@@ -3,7 +3,6 @@ extends RefCounted
 
 const KILL_CAP := 30
 const CLEAR_REWARD := 10
-const ELITE_CLEAR_REWARD := 20
 const BOSS_REWARD := 50
 var balance := 0
 var earned := 0
@@ -36,10 +35,10 @@ func award_enemy(value: int, slot: Vector2i, ledger: StageLedger) -> int:
 	ledger.claimed_slots[slot] = true
 	return award_kill(ledger,value)
 
-func award_clear(ledger: StageLedger, elite := false) -> int:
+func award_clear(ledger: StageLedger) -> int:
 	if ledger.clear_reward > 0:
 		return 0
-	ledger.clear_reward = (ELITE_CLEAR_REWARD if elite else CLEAR_REWARD)
+	ledger.clear_reward = CLEAR_REWARD
 	return grant(ledger.clear_reward)
 
 func award_boss(ledger: StageLedger) -> int:

@@ -31,8 +31,8 @@ func _run() -> void:
 	if farmer==null or cook==null:
 		quit(1)
 		return
-	check(farmer.body.hp==7.0 and farmer.melee.power==2.0 and farmer.melee.interval==1.8,"farmer combat stats")
-	check(cook.body.hp==4.0 and cook.melee.power==0.0 and VillageA.is_evacuating_job(cook.job),"cook evacuates")
+	check(farmer.body.hp==1.0 and farmer.melee.power==1.0 and farmer.melee.interval==1.8,"farmer combat stats")
+	check(cook.body.hp==1.0 and cook.melee.power==1.0 and not cook.melee.attack_enabled and VillageA.is_evacuating_job(cook.job),"cook evacuates")
 	check(v.shelter_owners.size()==12,"additional shelter capacity")
 	check(farmer.station.kind==Workstation.Kind.TILL_SOIL and cook.station.kind==Workstation.Kind.COOK,"independent workstations")
 	check(is_equal_approx(farmer.station.period,3.2) and is_equal_approx(cook.station.period,5.6),"work cycle durations")

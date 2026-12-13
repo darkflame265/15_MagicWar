@@ -11,6 +11,8 @@ var windup := 0.32
 var recovery := 0.20
 var hand_reach := 12.0
 var power := 1.5
+# Attack permission is independent of the civilian base stat.
+var attack_enabled := true
 var interval := 1.6
 var legacy_windup := 0.48
 var target_player := true
@@ -41,7 +43,7 @@ func can_touch(battle: BattalionBattle, unit: BattalionBattle.Soldier, point: Ve
 	return unit.position.distance_squared_to(point) <= reach(unit, target) ** 2 and not battle.cover.screened(unit.position, point, 1 - unit.team) and battle.cover.firing_obstacle(unit.position, point) < 0
 
 func begin(battle: BattalionBattle, unit: BattalionBattle.Soldier, point: Vector2, target: CombatTarget, player: bool) -> bool:
-	if power <= 0.0 or busy(battle.clock) or battle.clock < unit.shot_ready_at or unit.hp <= 0.0 or not unit.active:
+	if not attack_enabled or power <= 0.0 or busy(battle.clock) or battle.clock < unit.shot_ready_at or unit.hp <= 0.0 or not unit.active:
 		return false
 	if battle.clock < maxf(unit.stun_until, unit.blink_until) or not can_touch(battle, unit, point, target):
 		return false

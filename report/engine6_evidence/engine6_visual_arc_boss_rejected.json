@@ -1,0 +1,410 @@
+{
+  "checks": 1711,
+  "complete": false,
+  "failed": true,
+  "pixels": [
+    {
+      "changed_channels": 5728,
+      "exact": false,
+      "label": "boss1",
+      "max_channel": 3
+    }
+  ],
+  "rows": [
+    {
+      "label": "forest",
+      "modes": [
+        {
+          "arc_calls": 0,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 878.010918943789,
+            "mean_ms": 1.138938,
+            "p99_ms": 1.98,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 405515.004055151,
+            "mean_ms": 0.00246599999999999,
+            "p99_ms": 0.004,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 147232.037691401,
+            "mean_ms": 0.00679200000000001,
+            "p99_ms": 0.013,
+            "samples": 500
+          }
+        },
+        {
+          "arc_calls": 0,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 861.14101184069,
+            "mean_ms": 1.16125,
+            "p99_ms": 1.948,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 399361.022364218,
+            "mean_ms": 0.00250399999999999,
+            "p99_ms": 0.006,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 146541.617819461,
+            "mean_ms": 0.006824,
+            "p99_ms": 0.014,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "entrance",
+      "modes": [
+        {
+          "arc_calls": 0,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 873.461615729297,
+            "mean_ms": 1.14487,
+            "p99_ms": 2.073,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 396196.513470683,
+            "mean_ms": 0.00252399999999999,
+            "p99_ms": 0.005,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 69803.1551026109,
+            "mean_ms": 0.0143259999999999,
+            "p99_ms": 0.025,
+            "samples": 500
+          }
+        },
+        {
+          "arc_calls": 0,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 929.145242125959,
+            "mean_ms": 1.076258,
+            "p99_ms": 1.689,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 426985.482493596,
+            "mean_ms": 0.00234199999999999,
+            "p99_ms": 0.004,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 74593.4656124125,
+            "mean_ms": 0.013406,
+            "p99_ms": 0.022,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "village",
+      "modes": [
+        {
+          "arc_calls": 0,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 560.392992397708,
+            "mean_ms": 1.784462,
+            "p99_ms": 2.984,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 347947.112038971,
+            "mean_ms": 0.00287399999999999,
+            "p99_ms": 0.006,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 66085.1176315097,
+            "mean_ms": 0.0151319999999999,
+            "p99_ms": 0.028,
+            "samples": 500
+          }
+        },
+        {
+          "arc_calls": 0,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 556.75009381239,
+            "mean_ms": 1.796138,
+            "p99_ms": 2.971,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 349650.349650351,
+            "mean_ms": 0.00285999999999999,
+            "p99_ms": 0.006,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 65172.0542231494,
+            "mean_ms": 0.0153439999999999,
+            "p99_ms": 0.03,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "gate",
+      "modes": [
+        {
+          "arc_calls": 950,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 657.80645229193,
+            "mean_ms": 1.520204,
+            "p99_ms": 2.731,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 349162.011173185,
+            "mean_ms": 0.002864,
+            "p99_ms": 0.006,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 11557.7540972238,
+            "mean_ms": 0.086522,
+            "p99_ms": 0.215,
+            "samples": 500
+          }
+        },
+        {
+          "arc_calls": 950,
+          "arc_hits": 930,
+          "frame": {
+            "fps": 667.257411895332,
+            "mean_ms": 1.498672,
+            "p99_ms": 2.708,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 357398.141529665,
+            "mean_ms": 0.00279799999999999,
+            "p99_ms": 0.006,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 11927.7654524201,
+            "mean_ms": 0.083838,
+            "p99_ms": 0.201,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "courtyard",
+      "modes": [
+        {
+          "arc_calls": 1000,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 761.154336220139,
+            "mean_ms": 1.313794,
+            "p99_ms": 2.059,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 416666.666666668,
+            "mean_ms": 0.00239999999999999,
+            "p99_ms": 0.004,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 16363.9338897071,
+            "mean_ms": 0.0611099999999999,
+            "p99_ms": 0.125,
+            "samples": 500
+          }
+        },
+        {
+          "arc_calls": 1000,
+          "arc_hits": 1000,
+          "frame": {
+            "fps": 756.870491890133,
+            "mean_ms": 1.32123,
+            "p99_ms": 2.136,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 409165.302782325,
+            "mean_ms": 0.00244399999999999,
+            "p99_ms": 0.004,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 16397.743670471,
+            "mean_ms": 0.060984,
+            "p99_ms": 0.11,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "hall",
+      "modes": [
+        {
+          "arc_calls": 1880,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 721.0969904296,
+            "mean_ms": 1.386776,
+            "p99_ms": 2.389,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 394632.991318075,
+            "mean_ms": 0.00253399999999999,
+            "p99_ms": 0.005,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 7703.5667514059,
+            "mean_ms": 0.12981,
+            "p99_ms": 0.299,
+            "samples": 500
+          }
+        },
+        {
+          "arc_calls": 1880,
+          "arc_hits": 1840,
+          "frame": {
+            "fps": 707.97562864696,
+            "mean_ms": 1.412478,
+            "p99_ms": 2.522,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 396825.396825398,
+            "mean_ms": 0.00251999999999999,
+            "p99_ms": 0.005,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 7666.83022571148,
+            "mean_ms": 0.130432,
+            "p99_ms": 0.302,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "boss1",
+      "modes": [
+        {
+          "arc_calls": 0,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 475.002968768555,
+            "mean_ms": 2.10525,
+            "p99_ms": 3.577,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 21300.1618812303,
+            "mean_ms": 0.046948,
+            "p99_ms": 0.086,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 17095.1859956236,
+            "mean_ms": 0.058496,
+            "p99_ms": 0.133,
+            "samples": 500
+          }
+        },
+        {
+          "arc_calls": 0,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 472.660378392992,
+            "mean_ms": 2.115684,
+            "p99_ms": 3.742,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 20933.6403600586,
+            "mean_ms": 0.04777,
+            "p99_ms": 0.098,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "present": {
+            "fps": 16687.24760538,
+            "mean_ms": 0.059926,
+            "p99_ms": 0.137,
+            "samples": 500
+          }
+        },
+        {
+          "arc_calls": 0,
+          "arc_hits": 0,
+          "frame": {
+            "fps": 466.10137891432,
+            "mean_ms": 2.145456,
+            "p99_ms": 4.2,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 37017.8426001334,
+            "mean_ms": 0.0270139999999999,
+            "p99_ms": 0.062,
+            "samples": 500
+          },
+          "mode": 2,
+          "plan_reuses": 500,
+          "present": {
+            "fps": 15996.4168026362,
+            "mean_ms": 0.0625140000000001,
+            "p99_ms": 0.171,
+            "samples": 500
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+extends RefCounted
+# Hand-authored geometric placeholders. No generated art or external images.
+const PATHS = {
+	"hp": '<path d="M32 54L9 31C-1 13 20 4 32 19C44 4 65 13 55 31Z"/>',
+	"mana": '<path d="M32 6C25 19 12 30 12 41a20 20 0 0 0 40 0C52 30 39 19 32 6Z"/>',
+	"sword": '<path d="M12 53l9-9M12 36l16 16M20 44L48 8l9-1-1 9-28 36"/>',
+	"shield": '<path d="M10 12L32 5l22 7v20c0 12-12 22-22 27-10-5-22-15-22-27Z"/>',
+	"gem": '<path d="M7 23L18 9h28l11 14-25 32Z M7 23h50M18 9l14 46L46 9"/>',
+	"bolt": '<path d="M12 50L42 20M20 55L50 25M42 8l13 13-13 13-13-13Z"/>',
+	"flame": '<path d="M32 5C46 24 55 31 53 44a21 21 0 0 1-42 0C9 31 22 27 22 15l10 12Z"/>',
+
+	"beam": '<path d="M13 47 L49 11 M17 51 L53 15 M27 36 L44 19"/><path d="M12 15v12m-6-6h12M46 43v14m-7-7h14"/>',
+	"shell": '<circle cx="32" cy="33" r="13"/><path d="M32 20l6-9 8 3 M20 46l-9 9 M44 46l9 9 M16 33H6 M48 33h10 M32 49v10"/><circle cx="29" cy="30" r="3" fill="currentColor"/>',
+	"circles": '<circle cx="22" cy="32" r="15"/><circle cx="42" cy="32" r="15"/><path d="M32 8v48M8 32h48"/>',
+	"speed": '<path d="M7 20h22M7 32h15M7 44h22M30 15l17 17-17 17M42 15l17 17-17 17"/>',
+	"tracking": '<circle cx="32" cy="32" r="20"/><circle cx="32" cy="32" r="7"/><path d="M32 4v16m0 24v16M4 32h16m24 0h16"/>',
+	"ricochet": '<path d="M9 49l16-31 14 24 16-29 M45 13h10v10"/><circle cx="9" cy="49" r="4"/><circle cx="25" cy="18" r="4"/><circle cx="39" cy="42" r="4"/>',
+	"slow": '<path d="M32 5v54M8 18l48 28M8 46l48-28M23 12l9 8 9-8M23 52l9-8 9 8M11 28l12-1-4-11M45 48l-4-11 12-1M11 36l12 1-4 11M45 16l-4 11 12 1"/>',
+	"health": '<circle cx="32" cy="38" r="18"/><path d="M21 21l11-14 11 14-11 11zM26 20l6-7 6 7"/>',
+	"flight": '<path d="M11 54C13 24 29 9 56 8c-2 27-18 43-45 46zM11 54L45 19M22 40l-2-12m13 1 12 2"/>',
+	"lightning": '<path d="M35 5L13 36h18l-2 23 23-34H34z"/>',
+	"crown": '<path d="M8 19l13 14 11-22 11 22 13-14-6 34H14zM14 45h36"/><circle cx="8" cy="15" r="3"/><circle cx="32" cy="7" r="3"/><circle cx="56" cy="15" r="3"/>',
+	"soul": '<path d="M32 5C39 19 50 25 50 40a18 18 0 0 1-36 0C14 28 23 24 22 15c6 2 10 8 10 12z"/><path d="M32 35c-8 8-5 16 0 16s8-8 0-16z"/>',
+	"book": '<path d="M8 12h17l7 5 7-5h17v40H39l-7 4-7-4H8zM32 17v39M14 23h10m-10 10h10m16-10h10m-10 10h10"/>',
+	"army": '<path d="M32 7c-14 0-23 10-23 23 0 9 5 15 12 17v10h22V47c7-2 12-8 12-17C55 17 46 7 32 7zM26 48v9m12-9v9M28 41l4-5 4 5z"/><circle cx="22" cy="29" r="6"/><circle cx="42" cy="29" r="6"/>',
+}
+static var _cache: Dictionary={}
+static func accent(kind: String) -> Color:
+	match kind:
+		"마법서":return Color("#91b9fa")
+		"보물":return Color("#78d4b9")
+		"유물":return Color("#e7be75")
+	return Color("#b9b6d3")
+static func texture(series: String) -> Texture2D:
+	var key:=series if PATHS.has(series) else "book"
+	if not _cache.has(key):
+		var path: String=PATHS[key].replace("currentColor","#ffffff")
+		var svg: String='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96"><g fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">'+path+'</g></svg>'
+		var image:=Image.new()
+		if image.load_svg_from_string(svg)==OK:
+			_cache[key]=ImageTexture.create_from_image(image)
+		else:return null
+	return _cache[key]
+static func draw(canvas: CanvasItem,frame: Rect2,series: String,ink: Color) -> void:
+	canvas.draw_rect(frame,Color(ink.r*.13,ink.g*.13,ink.b*.13))
+	canvas.draw_rect(frame,Color(ink,.55),false,1.5)
+	var tex:=texture(series)
+	if tex!=null:canvas.draw_texture_rect(tex,frame.grow(-frame.size.x*.17),false,ink)
+static func plate(canvas: CanvasItem,frame: Rect2,fill: Color,border: Color,radius:=10) -> void:
+	var style:=StyleBoxFlat.new()
+	style.bg_color=fill
+	style.border_color=border
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(radius)
+	canvas.draw_style_box(style,frame)

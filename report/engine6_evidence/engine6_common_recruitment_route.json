@@ -1,0 +1,32 @@
+[
+  {
+    "label": "forest",
+    "allies": 5,
+    "log": "ROUTE forest allies=5 cleared=true"
+  },
+  {
+    "label": "entrance",
+    "allies": 8,
+    "log": "ROUTE entrance allies=8 cleared=true"
+  },
+  {
+    "label": "village",
+    "allies": 19,
+    "log": "ROUTE village allies=19 cleared=true"
+  },
+  {
+    "label": "gate",
+    "allies": 25,
+    "log": "RECRUIT_ROUTE gate allies=25 recruits=6 eligible=9 roles={ 0: 2, 1: 3, 2: 1 }"
+  },
+  {
+    "label": "courtyard",
+    "allies": 33,
+    "log": "RECRUIT_ROUTE courtyard allies=33 recruits=8 eligible=12 roles={ 0: 2, 1: 5, 3: 1 }"
+  },
+  {
+    "label": "hall",
+    "allies": 40,
+    "log": "RECRUIT_ROUTE hall allies=40 recruits=7 eligible=15 roles={ 0: 1, 1: 3, 2: 2, 4: 1 }"
+  }
+]

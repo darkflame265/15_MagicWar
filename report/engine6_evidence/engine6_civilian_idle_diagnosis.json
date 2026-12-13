@@ -1,0 +1,639 @@
+{
+  "graph_samples": [
+    {
+      "tick": 480,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    },
+    {
+      "tick": 540,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    },
+    {
+      "tick": 600,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    },
+    {
+      "tick": 660,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    },
+    {
+      "tick": 720,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    },
+    {
+      "tick": 780,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    },
+    {
+      "tick": 840,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    },
+    {
+      "tick": 900,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    },
+    {
+      "tick": 960,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    },
+    {
+      "tick": 1020,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    },
+    {
+      "tick": 1080,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    },
+    {
+      "tick": 1140,
+      "id": 38,
+      "point": [
+        486.660003662109,
+        383.000793457031
+      ],
+      "cell": [
+        5,
+        3
+      ],
+      "center": [
+        528.0,
+        336.0
+      ],
+      "degree": 0,
+      "component_size": 1,
+      "foes_in_component": 0,
+      "center_clearance": 5.915755935578818,
+      "body_clearance": 53.5552101856744,
+      "edges": [
+        {
+          "to": [
+            4,
+            3
+          ],
+          "clearance": 2.2999877929689774
+        },
+        {
+          "to": [
+            6,
+            3
+          ],
+          "clearance": 5.915755935578818
+        },
+        {
+          "to": [
+            5,
+            2
+          ],
+          "clearance": 0
+        },
+        {
+          "to": [
+            5,
+            4
+          ],
+          "clearance": 5.915755935578818
+        }
+      ]
+    }
+  ],
+  "close_hit_control": {
+    "actual_geometry": {
+      "ally_damage_events": 1,
+      "ally_hp": 98.0,
+      "ally_moved": 0.0,
+      "civilian_damage_events": 0,
+      "civilian_hp": 100.0,
+      "input_accepted": true,
+      "target": -1,
+      "terrain": true
+    },
+    "no_terrain_control": {
+      "ally_damage_events": 1,
+      "ally_hp": 98.0,
+      "ally_moved": 0.0,
+      "civilian_damage_events": 3,
+      "civilian_hp": 97.0,
+      "input_accepted": true,
+      "target": 2,
+      "terrain": false
+    },
+    "script_clear": true
+  }
+}

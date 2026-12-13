@@ -10,6 +10,8 @@ const BOSS_BLADE := 27
 const BOSS_SANCTUARY := 28
 const BOSS_RING := 29
 const BOSS_WALL := 30
+const MAGE_ORB_HUMAN := 31
+const MAGE_ORB_UNDEAD := 32
 const BULLET_SHADER := preload("res://combat/bullet_atlas.gdshader")
 
 static var _bullet_atlas: Texture2D
@@ -37,6 +39,16 @@ var _mesh: MultiMesh
 var _local_material: ShaderMaterial
 var _lord_phase_two := false
 var _capacity := 512
+# Compact capacity policy; explicit current/previous buffers
+# keep interpolation independent of slot history on a resize.
+var use_compact_render_capacity:=true
+var _capacity_low_ticks:=0
+var render_capacity_resizes:=0
+const RENDER_BLOCK:=64
+const RENDER_SLACK:=32
+const RENDER_SHRINK_GAP:=128
+const RENDER_SHRINK_TICKS:=30
+
 
 static func projectile_atlas() -> Texture2D:
 	if _bullet_atlas == null:
@@ -75,6 +87,7 @@ func set_lord_phase_two(enabled: bool) -> void:
 		_local_material.set_shader_parameter("lord_phase_two",enabled)
 
 func clear() -> void:
+	_capacity_low_ticks=0
 	_simulation.clear()
 	_guided_targets.clear()
 	_guided_until.clear()
@@ -223,17 +236,37 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 	if stress:
 		_simulation.replenish_stress(visible)
 	count = _simulation.get_count()
-	if count > _capacity:
+	_sync_render_instances()
+	return Vector2(results[0], results[1] if hit_count > 1 else 0.0)
+
+func _sync_render_instances() -> void:
+	if use_compact_render_capacity:
+		var target:=mini(CAPACITY,maxi(RENDER_BLOCK,ceili(float(count+RENDER_SLACK)/RENDER_BLOCK)*RENDER_BLOCK))
+		if count>_capacity:
+			_capacity=target
+			_mesh.instance_count=_capacity
+			render_capacity_resizes+=1
+			_capacity_low_ticks=0
+		elif _capacity-target>=RENDER_SHRINK_GAP:
+			_capacity_low_ticks+=1
+			if _capacity_low_ticks>=RENDER_SHRINK_TICKS:
+				_capacity=target
+				_mesh.instance_count=_capacity
+				render_capacity_resizes+=1
+				_capacity_low_ticks=0
+		else:
+			_capacity_low_ticks=0
+	elif count > _capacity:
 		while _capacity < count:
 			_capacity = mini(CAPACITY, _capacity * 2)
 			if _capacity == CAPACITY:
 				break
 		_mesh.instance_count = _capacity
+		render_capacity_resizes+=1
 	if count > 0:
 		var buffers := _simulation.render_buffers(_capacity)
 		_mesh.set_buffer_interpolated(buffers[0], buffers[1])
 	_mesh.visible_instance_count = count
-	return Vector2(results[0], results[1] if hit_count > 1 else 0.0)
 
 static func _make_bullet_atlas() -> ImageTexture:
 	const SIZE := 64

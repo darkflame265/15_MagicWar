@@ -30,7 +30,7 @@ static func _range(values: Array[float]) -> Vector2:
 static func attack_label(value: Vector2) -> String:
 	return str(roundi(value.x)) if value.x == value.y else "%d ~ %d" % [roundi(value.x),roundi(value.y)]
 
-static func describe(target: CombatTarget, battle: BattalionBattle, forest: ForestPath = null, village: VillageA = null) -> Dictionary:
+static func describe(target: CombatTarget, battle: BattalionBattle, forest: ForestPath = null, village: VillageA = null, native_row: Array = [], native_mode := false) -> Dictionary:
 	var info := {"name":"유닛","hp":target.hp,"max_hp":target.max_hp,"attack":Vector2.ZERO,"projectile":false,"skills":[]}
 	var attacks: Array[float] = []
 	var skills: Array = info.skills
@@ -66,8 +66,12 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 				skills.append(skill("정면 방어","상시"))
 			BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE:
 				attacks.append(SoldierFire.power(unit,role==BattalionBattle.Role.MAGE,battle.clock))
-				if role==BattalionBattle.Role.MAGE and battle.wards.enabled:
-					skills.append(skill("마법 방벽",cooldown(WardPlanner.COOLDOWN)))
+				if role==BattalionBattle.Role.MAGE:
+					if ((native_mode or not native_row.is_empty()) and "--legacy-mage-projectiles" not in OS.get_cmdline_user_args() and "--historical-director-fixture" not in OS.get_cmdline_user_args()) or "--mage-barrage-preview" in OS.get_cmdline_user_args():
+						skills.append(skill("마력탄 · 최대 3기 관통","기본 공격"))
+						skills.append(skill("조준 탄막 · 5발 × 3회",cooldown(10.0)))
+					elif battle.wards.enabled:
+						skills.append(skill("마법 방벽",cooldown(WardPlanner.COOLDOWN)))
 			BattalionBattle.Role.CLERIC:
 				if unit.undead:
 					skills.append(skill("소생",cooldown(GravePriest.COOLDOWN)))
@@ -77,7 +81,6 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 				attacks.assign([BattleMelee.attack_power(battle,unit,BattleKnight.WHIRL_POWER),BattleMelee.attack_power(battle,unit,Thrust.POWER)])
 				skills.append(skill("찌르기",cooldown(Thrust.COOLDOWN)))
 				skills.append(skill("추격 대시",cooldown(PursuitDash.COOLDOWN)))
-				skills.append(skill("불굴의 의지","1회 발동"))
 			BattalionBattle.Role.TRAVELER:
 				# Only inspect the civilian roster for a civilian hover, not for soldiers.
 				if forest != null and forest.area != null and forest.area.battle == battle:
@@ -94,5 +97,20 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 							if person.melee.power > 0.0:
 								attacks.append(BattleMelee.attack_power(battle,unit,person.melee.power))
 							break
+	if not native_row.is_empty() and target is BattalionBattle.Soldier:
+		info.hp = native_row[2]
+		info.max_hp = native_row[3]
+		var unit := target as BattalionBattle.Soldier
+		var base: Array[float]=[]
+		match unit.field_role:
+			BattalionBattle.Role.SKELETON:base.assign([2.0+unit.army_rank])
+			BattalionBattle.Role.GIANT_SKELETON:base.assign([4.0])
+			BattalionBattle.Role.RANGED:base.assign([1.0+unit.army_rank])
+			BattalionBattle.Role.MAGE:base.assign([2.0+unit.army_rank])
+			BattalionBattle.Role.KNIGHT:base.assign([7.0,10.0])
+		if not base.is_empty():
+			attacks.clear()
+			for value in base:
+				attacks.append(BattalionBattle.unit_base_power(value,unit.team,unit.undead)+float(native_row[5]))
 	info.attack = _range(attacks)
 	return info

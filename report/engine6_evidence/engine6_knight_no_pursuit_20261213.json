@@ -1,0 +1,277 @@
+{
+  "dll_sha256": "50c407caccd0342e349cd75d8c513f01835e43520deeed31e6d17f9830dd5432",
+  "native_fixture": [
+    "SAFE pressure=0 detach=0 local=0 knights=0 enemies=40 allies=16 hp=200 shots=0",
+    "FRONT pressure=1 detach=4 local=0 knights=0 enemies=40 allies=16 hp=200 shots=0",
+    "REAR pressure=3 detach=9 local=6 knights=0 enemies=40 allies=16 hp=200 shots=0",
+    "PASS knights never detached",
+    "SMALL pressure=3 detach=0 local=1 knights=0 enemies=3 allies=16 hp=200 shots=0",
+    "PASS knight excluded from both pressure pools",
+    "PASS knight-only setup",
+    "PASS no knight chase, attack or damage with no allied target",
+    "PASS knight resumes attack on revived ally",
+    "PASS knight-only setup",
+    "PASS no knight chase, attack or damage with no allied target",
+    "PASS knight resumes attack on revived ally",
+    "PASS knight-only setup",
+    "PASS no knight chase, attack or damage with no allied target",
+    "PASS knight resumes attack on revived ally",
+    "PASS ally-targeted sweep retains incidental player damage",
+    "PLAYER_PRESSURE checks=32 failures=0"
+  ],
+  "gate": {
+    "mode": "headless_fixed_work",
+    "fps_measured": false,
+    "gpu_visual_verified": false,
+    "release_certified": false,
+    "tests": [
+      {
+        "label": "owner",
+        "checks": 177
+      },
+      {
+        "label": "dynamic_pursuit",
+        "checks": 21
+      },
+      {
+        "label": "practice_pressure",
+        "checks": 40
+      },
+      {
+        "label": "campaign_practice_parity",
+        "checks": 93
+      },
+      {
+        "label": "boss_eight_patterns",
+        "checks": 21
+      },
+      {
+        "label": "boss_beam_rebalance",
+        "checks": 42
+      },
+      {
+        "label": "boss_beam_trace_cache",
+        "checks": 997
+      },
+      {
+        "label": "campaign",
+        "checks": 693
+      },
+      {
+        "label": "target_recovery",
+        "checks": 45
+      },
+      {
+        "label": "civilian_recovery_natural",
+        "checks": 22
+      },
+      {
+        "label": "sparse_grid",
+        "checks": 488
+      },
+      {
+        "label": "native_operations",
+        "checks": 124
+      },
+      {
+        "label": "row_span_stress",
+        "checks": 159
+      },
+      {
+        "label": "wall_rows",
+        "checks": 167
+      },
+      {
+        "label": "shield_terms",
+        "checks": 81
+      },
+      {
+        "label": "local_raise",
+        "checks": 45
+      },
+      {
+        "label": "recruitment",
+        "checks": 103
+      },
+      {
+        "label": "recruitment_full_override",
+        "checks": 104
+      },
+      {
+        "label": "prob_recruitment",
+        "checks": 42547
+      },
+      {
+        "label": "run_progression",
+        "checks": 445
+      },
+      {
+        "label": "practice_exchange",
+        "checks": 27
+      },
+      {
+        "label": "practice_max_weapon",
+        "checks": 86
+      },
+      {
+        "label": "fast_deployment",
+        "checks": 339
+      },
+      {
+        "label": "portal_release_safety",
+        "checks": 309
+      },
+      {
+        "label": "run_item_icon_ui",
+        "checks": 255
+      },
+      {
+        "label": "status_dashboard",
+        "checks": 536
+      },
+      {
+        "label": "stage_exit_zone",
+        "checks": 322
+      },
+      {
+        "label": "dual_portal_walk",
+        "checks": 25
+      },
+      {
+        "label": "portal_animation",
+        "checks": 576
+      },
+      {
+        "label": "health_style",
+        "checks": 63
+      },
+      {
+        "label": "village",
+        "checks": 9385
+      },
+      {
+        "label": "unit_fx",
+        "checks": 143
+      },
+      {
+        "label": "compact_buffer",
+        "checks": 430
+      }
+    ],
+    "complete": false,
+    "work_reference": "report/engine6_evidence/engine6_work_cost_reference_v1.json",
+    "accepted_reference": "report/engine6_evidence/engine6_work_cost_accepted_wall_rows_v1.json",
+    "error": "fixed-work comparison incomplete or failed"
+  },
+  "historical_issues": [
+    "hall: workload or sampled output mismatch",
+    "boss1: workload or sampled output mismatch",
+    "boss2: workload or sampled output mismatch"
+  ],
+  "previous_dll_issues": [
+    "boss1: workload or sampled output mismatch",
+    "boss2: workload or sampled output mismatch"
+  ],
+  "matched_old_policy_issues": [
+    "boss1: workload or sampled output mismatch",
+    "boss2: workload or sampled output mismatch"
+  ],
+  "matched_trace_equal": {
+    "forest": true,
+    "entrance": true,
+    "village": true,
+    "gate": true,
+    "courtyard": true,
+    "hall": false,
+    "boss1": true,
+    "boss2": true
+  },
+  "matched_work_differences": {
+    "forest": {},
+    "entrance": {},
+    "village": {},
+    "gate": {},
+    "courtyard": {},
+    "hall": {
+      "native.command_updates": [
+        1894,
+        1795
+      ],
+      "native.fx_arc_calls": [
+        4268,
+        4908
+      ],
+      "native.fx_arc_points": [
+        73544,
+        81224
+      ],
+      "native.render_circles": [
+        3568,
+        3616
+      ],
+      "native.render_clears": [
+        3814,
+        3715
+      ],
+      "native.render_draw_commands": [
+        58455,
+        54332
+      ],
+      "native.render_lines": [
+        10268,
+        9016
+      ],
+      "native.render_polygon_points": [
+        592,
+        576
+      ],
+      "native.render_polygons": [
+        148,
+        144
+      ],
+      "native.render_polyline_points": [
+        88120,
+        94160
+      ],
+      "native.render_polylines": [
+        5164,
+        5732
+      ],
+      "native.render_rects": [
+        37332,
+        33936
+      ],
+      "native.render_texture_rects": [
+        1975,
+        1888
+      ],
+      "native.render_transforms": [
+        39058,
+        39425
+      ],
+      "native.transforms": [
+        38896,
+        39239
+      ]
+    },
+    "boss1": {},
+    "boss2": {}
+  },
+  "live_practice": [
+    "PRACTICE_PRESSURE map=4 point=(1307.681, 480.0) allies=41 enemy=9 enabled=true level=3 responders=3 hunters=2 local=1 player_damage=1.0",
+    "PRACTICE_PRESSURE map=5 point=(1101.681, 335.5095) allies=47 enemy=12 enabled=true level=3 responders=4 hunters=3 local=1 player_damage=1.0",
+    "PRACTICE_PRESSURE map=6 point=(1519.681, 414.517) allies=62 enemy=15 enabled=true level=3 responders=6 hunters=4 local=2 player_damage=1.0",
+    "PRACTICE_PRESSURE map=2 point=(790.0, 300.0) allies=3 enemy=8 enabled=true level=3 responders=1 hunters=0 local=1 player_damage=0.0",
+    "ENGINE6_PRACTICE_PRESSURE checks=40 failures=0"
+  ],
+  "live_owner": [
+    "NATIVE_OWNERSHIP_GATE maps=7 failures=0",
+    "ENGINE6_DEFAULT_ROUTE checks=177 failures=0"
+  ],
+  "live_pursuit": [
+    "DYNAMIC_PURSUIT_REAR {\"allies\":16,\"bullets\":0,\"clock\":0.0333333350718021,\"enemies\":40,\"melee_intercepts\":0,\"melee_lunges\":0,\"melee_plans\":0,\"melee_reuses\":0,\"player_hp\":200.0,\"pressure_level\":3,\"pressure_local\":6,\"pursuing\":9,\"pursuit_shots\":0,\"raising\":false,\"rear_retreats\":0,\"shield_mana\":0.0,\"tick\":2,\"volley_cycles\":0,\"volley_shots\":0,\"ward_blocks\":0,\"ward_breaks\":0,\"wards\":0}",
+    "ENGINE6_DYNAMIC_PURSUIT checks=21 failures=0"
+  ],
+  "fps_measured": false,
+  "release_certified": false
+}

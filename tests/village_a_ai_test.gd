@@ -16,6 +16,7 @@ func check(ok: bool, label: String) -> void:
 
 func create_village() -> void:
 	village = VillageA.new()
+	village.legacy_shelter_fixture=true # Historical fixed-shelter assertions only.
 	var map := BattleStage.new()
 	map.battle = BattalionBattle.new()
 	map.barriers = BarrierSystem.new()

@@ -1,0 +1,189 @@
+{
+  "dll_sha256": "50c407caccd0342e349cd75d8c513f01835e43520deeed31e6d17f9830dd5432",
+  "focused": [
+    "WARNING_FIRST state=6 target=2 moved=83.9911499023438",
+    "VILLAGE_WARNING mode=false ticks=420 warn=8 flee=11 plans=21 deliveries=18 runner=1 budget=512 hp=14.0",
+    "VILLAGE_WARNING mode=true ticks=420 warn=8 flee=11 plans=21 deliveries=18 runner=1 budget=512 hp=14.0",
+    "ENGINE6_VILLAGE_WARNING checks=31 failures=0"
+  ],
+  "local_gate": {
+    "mode": "headless_fixed_work",
+    "fps_measured": false,
+    "gpu_visual_verified": false,
+    "release_certified": false,
+    "tests": [
+      {
+        "label": "owner",
+        "checks": 177
+      },
+      {
+        "label": "dynamic_pursuit",
+        "checks": 21
+      },
+      {
+        "label": "practice_pressure",
+        "checks": 40
+      },
+      {
+        "label": "campaign_practice_parity",
+        "checks": 93
+      },
+      {
+        "label": "village_warning",
+        "checks": 31
+      },
+      {
+        "label": "boss_eight_patterns",
+        "checks": 21
+      },
+      {
+        "label": "boss_beam_rebalance",
+        "checks": 42
+      },
+      {
+        "label": "boss_beam_trace_cache",
+        "checks": 997
+      },
+      {
+        "label": "campaign",
+        "checks": 693
+      },
+      {
+        "label": "target_recovery",
+        "checks": 45
+      },
+      {
+        "label": "civilian_recovery_natural",
+        "checks": 22
+      },
+      {
+        "label": "sparse_grid",
+        "checks": 488
+      },
+      {
+        "label": "native_operations",
+        "checks": 124
+      },
+      {
+        "label": "row_span_stress",
+        "checks": 159
+      },
+      {
+        "label": "wall_rows",
+        "checks": 167
+      },
+      {
+        "label": "shield_terms",
+        "checks": 81
+      },
+      {
+        "label": "local_raise",
+        "checks": 45
+      },
+      {
+        "label": "recruitment",
+        "checks": 103
+      },
+      {
+        "label": "recruitment_full_override",
+        "checks": 104
+      },
+      {
+        "label": "prob_recruitment",
+        "checks": 42547
+      },
+      {
+        "label": "run_progression",
+        "checks": 445
+      },
+      {
+        "label": "practice_exchange",
+        "checks": 27
+      },
+      {
+        "label": "practice_max_weapon",
+        "checks": 86
+      },
+      {
+        "label": "fast_deployment",
+        "checks": 339
+      },
+      {
+        "label": "portal_release_safety",
+        "checks": 309
+      },
+      {
+        "label": "run_item_icon_ui",
+        "checks": 255
+      },
+      {
+        "label": "status_dashboard",
+        "checks": 536
+      },
+      {
+        "label": "stage_exit_zone",
+        "checks": 322
+      },
+      {
+        "label": "dual_portal_walk",
+        "checks": 25
+      },
+      {
+        "label": "portal_animation",
+        "checks": 576
+      },
+      {
+        "label": "health_style",
+        "checks": 63
+      },
+      {
+        "label": "village",
+        "checks": 9385
+      },
+      {
+        "label": "unit_fx",
+        "checks": 143
+      },
+      {
+        "label": "compact_buffer",
+        "checks": 430
+      }
+    ],
+    "complete": false,
+    "work_reference": "report/engine6_evidence/engine6_work_cost_reference_v1.json",
+    "accepted_reference": "report/engine6_evidence/engine6_work_cost_accepted_wall_rows_v1.json",
+    "error": "fixed-work comparison incomplete or failed"
+  },
+  "historical_issues": [
+    "hall: workload or sampled output mismatch",
+    "boss1: workload or sampled output mismatch",
+    "boss2: workload or sampled output mismatch"
+  ],
+  "prior_issues": [
+    "hall: workload or sampled output mismatch",
+    "boss1: workload or sampled output mismatch",
+    "boss2: workload or sampled output mismatch"
+  ],
+  "same_historical_work": {
+    "forest": true,
+    "entrance": true,
+    "village": true,
+    "gate": true,
+    "courtyard": true,
+    "hall": true,
+    "boss1": true,
+    "boss2": true
+  },
+  "same_historical_trace": {
+    "forest": true,
+    "entrance": true,
+    "village": true,
+    "gate": true,
+    "courtyard": true,
+    "hall": true,
+    "boss1": true,
+    "boss2": true
+  },
+  "fps_measured": false,
+  "native_rebuilt": false
+}

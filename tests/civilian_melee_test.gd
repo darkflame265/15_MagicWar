@@ -120,17 +120,18 @@ func _run() -> void:
 	var correct := true
 	for person in village.civilians:
 		var job := person.job
-		resist += int(person.melee.power > 0.0)
-		correct = correct and person.melee.power==VillageA.ATTACK[job] and person.melee.interval==VillageA.INTERVAL[job] and person.body.hp==VillageA.HEALTH[job]
-	check(resist==17 and correct,"village professions retain HP, damage and cooldowns")
+		resist += int(person.melee.attack_enabled)
+		correct = correct and person.melee.power==1.0 and person.melee.interval==VillageA.INTERVAL[job] and person.body.hp==1.0 and person.body.max_hp==1.0
+	check(resist==17 and correct,"village professions have fixed HP and damage; retain cooldowns and resistance roles")
 	var forest := ForestPath.new()
 	var field := BattalionBattle.new()
 	field.setup_gate_room(ForestPath.FIELD,BarrierSystem.new(),BattleSpells.new())
 	forest.deploy_travelers(field)
 	var attackers := 0
 	for traveler in forest.travelers:
-		attackers += int(traveler.melee.power > 0.0)
-	check(attackers==4 and forest.travelers[0].melee.power==0.0,"forest merchant remains noncombatant")
+		attackers += int(traveler.melee.attack_enabled)
+		check(traveler.body.hp==1.0 and traveler.body.max_hp==1.0 and traveler.melee.power==1.0,"forest civilian fixed stats")
+	check(attackers==4 and not forest.travelers[0].melee.attack_enabled,"forest merchant remains noncombatant")
 	var image := CivilianPose.ATLAS.get_image()
 	check(image.get_size()==Vector2i(1152,1152),"36 frame atlas dimensions")
 	var all_frames := true

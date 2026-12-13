@@ -3,11 +3,11 @@ class_name LordGate
 
 const APPROACH_FIELD := Rect2(0, 0, 1600, 960)
 const APPROACH_START := Vector2(200, 480)
+# A single shield line with two supporting archer groups; both flanks remain open.
 const APPROACH_FORMATION := [
-	[BattalionBattle.Role.SHIELD, Vector2(1008, 480), 2],
-	[BattalionBattle.Role.RANGED, Vector2(1108, 468), 3],
-	[BattalionBattle.Role.RANGED, Vector2(1166, 492), 3],
-	[BattalionBattle.Role.MAGE, Vector2(1218, 480), 1],
+	[BattalionBattle.Role.SHIELD, Vector2(1008, 480), 8],
+	[BattalionBattle.Role.RANGED, Vector2(1140, 400), 3],
+	[BattalionBattle.Role.RANGED, Vector2(1150, 560), 3],
 ]
 const INTERIOR_FIELD := Rect2(0, 0, 1280, 720)
 const INTERIOR_START := Vector2(185, 360)

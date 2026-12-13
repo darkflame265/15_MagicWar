@@ -73,9 +73,10 @@ func deploy_travelers(battle: BattalionBattle) -> void:
 	for index in stations.size():
 		var traveler := Traveler.new()
 		traveler.trade = trades[index]
-		traveler.melee.configure(0.0 if traveler.trade == Trade.MERCHANT else 2.0, 1.10,
+		traveler.melee.configure(BattalionBattle.CIVILIAN_ATTACK, 1.10,
 			0.35 if traveler.trade == Trade.WOODCUTTER else 0.32, 0.24 if traveler.trade == Trade.WOODCUTTER else 0.20,
 			14.0 if traveler.trade in [Trade.GUIDE, Trade.WOODCUTTER] else 12.0, 0.50)
+		traveler.melee.attack_enabled = traveler.trade != Trade.MERCHANT
 		traveler.station = stations[index]
 		traveler.work_offset = index * 0.46
 		traveler.body = battle.spawn_traveler(traveler.station)

@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from run_engine6_gate import evidence_from_log, verify_native_ownership_log
+from run_engine6_gate import evidence_from_log, verify_native_ownership_log, verify_unit_fx_log, verify_compact_buffer_log
 
 
 class GateEvidence(unittest.TestCase):
@@ -60,6 +60,31 @@ class GateEvidence(unittest.TestCase):
                 log.write_text(good+suffix)
                 with self.assertRaises(ValueError):
                     verify_native_ownership_log(log)
+
+    def test_unit_fx_rendered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log=Path(tmp)/"fx.log"
+            log.write_text("UNIT_FX checks=314 failures=0 rendered=true\n")
+            verify_unit_fx_log(log)
+
+    def test_unit_fx_rejects_missing_headless_incomplete_error(self):
+        good="UNIT_FX checks=314 failures=0 rendered=true\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            log=Path(tmp)/"fx.log"
+            for content in ("", "UNIT_FX checks=27 failures=0 rendered=false", "UNIT_FX checks=313 failures=0 rendered=true", "UNIT_FX checks=314 failures=1 rendered=true", good+good, good+"SCRIPT ERROR: missing"):
+                log.write_text(content)
+                with self.assertRaises(ValueError):
+                    verify_unit_fx_log(log)
+
+    def test_compact_buffer_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log=Path(tmp)/"buffer.log"
+            good="COMPACT_BUFFER_TEST checks=437 failures=0 rendered=true"
+            log.write_text(good)
+            verify_compact_buffer_log(log)
+            for value in ("",good.replace("437","436"),good.replace("true","false"),good.replace("failures=0","failures=1"),good+"\nFAIL pixel",good+"\n"+good):
+                log.write_text(value)
+                with self.assertRaises(ValueError):verify_compact_buffer_log(log)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,8 @@ func _run() -> void:
 	var desktop := Vector2i(2560,1440)
 	var baseline := Settings.defaults(desktop)
 	_check(baseline["mode"] == "fullscreen" and baseline["size"] == desktop and baseline["max_fps"] == 120,"desktop and 120 FPS defaults")
+	_check(baseline["vsync"] and Settings.sanitize({},desktop)["vsync"],"VSync on by default")
+	_check(not Settings.sanitize({"vsync":false},desktop)["vsync"],"explicit off retained")
 	var invalid := Settings.sanitize({"mode":"broken","size":Vector2i(-1,0),"max_fps":17,"vsync":"true","show_fps":1,"dash_direction":"invalid","inspection_mode":"invalid"},desktop)
 	_check(invalid == baseline,"invalid settings fallback")
 	for cap in Settings.FPS_LIMITS:
@@ -34,6 +36,7 @@ func _run() -> void:
 	legacy.set_value("performance","max_fps",144)
 	_check(legacy.save(path) == OK,"write old settings without controls")
 	var old := Settings.read_preferences(path,desktop)
+	_check(old["vsync"],"legacy config without VSync defaults on")
 	_check(old["dash_direction"] == "last_move" and old["max_fps"] == 144 and old["inspection_mode"] == "toggle","old config preserves existing settings and defaults last movement")
 	legacy.set_value("controls","dash_direction","facing")
 	_check(legacy.save(path)==OK,"write previous facing preference")
@@ -43,6 +46,8 @@ func _run() -> void:
 	var sample := Settings.sanitize({"mode":"windowed","size":Vector2i(1600,900),"max_fps":0,"vsync":true,"show_fps":true,"dash_direction":"mouse","inspection_mode":"hold"},desktop)
 	_check(Settings.write_preferences(path,sample) == OK,"write temporary config")
 	_check(Settings.read_preferences(path,desktop) == sample,"settings roundtrip")
+	sample["vsync"]=false
+	_check(Settings.write_preferences(path,sample)==OK and Settings.read_preferences(path,desktop)==sample,"saved explicit off preserved")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	_check(Settings.read_preferences(path,desktop) == baseline,"missing config defaults")
 	# Does not modify real settings.cfg or change display mode.

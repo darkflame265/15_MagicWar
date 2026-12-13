@@ -69,7 +69,7 @@ func _run() -> void:
 			smiths += 1
 			check(person.station!=null and person.station.kind==Workstation.Kind.ANVIL,"every smith has an anvil")
 		if person.job==VillageA.Job.CARPENTER and person.home.x>1650 and person.home.y<440:
-			shed_worker = person.body.max_hp==8.0 and person.melee.power==2.0
+			shed_worker = person.body.max_hp==1.0 and person.melee.power==1.0 and person.melee.attack_enabled
 	check(smiths==2 and shed_worker,"former idle smith relocated by shed with carpenter stats")
 	check(is_equal_approx(wood[0].firewood_start_delay,0.0) and is_equal_approx(wood[1].firewood_start_delay,1.8) and is_equal_approx(wood[2].firewood_start_delay,3.6),"three independently staggered starts")
 	var states := {}

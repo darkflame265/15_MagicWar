@@ -68,6 +68,9 @@ func run() -> void:
 	var row: Array=[1,Vector2(200,150),Vector2(2,0),Vector2.RIGHT,75.0,true,Vector3.ZERO,Vector3.ZERO,Vector2.ZERO,Vector2(300,200)]
 	check(not h.call("campaign_duel_batch",[row,[0]]),"malformed row rejected")
 	check(not h.call("campaign_duel_batch",[row,[0,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,0.0,false,Vector3.ZERO,Vector3.ZERO,Vector2.ZERO]]),"invalid id rejected")
+	var retired: Array=row.duplicate()
+	retired[8]=Vector2(1,3)
+	check(not h.call("campaign_duel_batch",[row,retired]),"nonzero retired slot rejected atomically")
 	check(h.call("campaign_duel_batch",[row]),"valid batch accepted")
 	h.shutdown()
 	print("DUEL_BUFFER_TEST checks=",checks," failures=",failures)

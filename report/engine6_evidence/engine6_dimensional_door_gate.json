@@ -1,0 +1,331 @@
+{
+  "mode": "headless_fixed_work",
+  "fps_measured": false,
+  "gpu_visual_verified": false,
+  "release_certified": false,
+  "tests": [
+    {
+      "label": "owner",
+      "checks": 171
+    },
+    {
+      "label": "campaign",
+      "checks": 662
+    },
+    {
+      "label": "target_recovery",
+      "checks": 45
+    },
+    {
+      "label": "civilian_recovery_natural",
+      "checks": 22
+    },
+    {
+      "label": "sparse_grid",
+      "checks": 488
+    },
+    {
+      "label": "native_operations",
+      "checks": 124
+    },
+    {
+      "label": "row_span_stress",
+      "checks": 159
+    },
+    {
+      "label": "wall_rows",
+      "checks": 167
+    },
+    {
+      "label": "shield_terms",
+      "checks": 81
+    },
+    {
+      "label": "local_raise",
+      "checks": 23
+    },
+    {
+      "label": "recruitment",
+      "checks": 103
+    },
+    {
+      "label": "recruitment_full_override",
+      "checks": 104
+    },
+    {
+      "label": "prob_recruitment",
+      "checks": 42547
+    },
+    {
+      "label": "run_progression",
+      "checks": 423
+    },
+    {
+      "label": "practice_exchange",
+      "checks": 27
+    },
+    {
+      "label": "run_item_icon_ui",
+      "checks": 136
+    },
+    {
+      "label": "stage_exit_zone",
+      "checks": 215
+    },
+    {
+      "label": "dual_portal_walk",
+      "checks": 13
+    },
+    {
+      "label": "portal_animation",
+      "checks": 570
+    },
+    {
+      "label": "health_style",
+      "checks": 63
+    },
+    {
+      "label": "village",
+      "checks": 9385
+    },
+    {
+      "label": "unit_fx",
+      "checks": 143
+    },
+    {
+      "label": "compact_buffer",
+      "checks": 430
+    }
+  ],
+  "complete": true,
+  "work_reference": "report/engine6_evidence/engine6_work_cost_reference_v1.json",
+  "accepted_reference": "report/engine6_evidence/engine6_work_cost_accepted_wall_rows_v1.json",
+  "accepted_reference_changes": [],
+  "aux_reference": "report/engine6_evidence/engine6_wall_rows_sprite_aux.json",
+  "aux_work": [
+    {
+      "label": "forest",
+      "sprite_lookups": 0,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "entrance",
+      "sprite_lookups": 6727,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "village",
+      "sprite_lookups": 12493,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "gate",
+      "sprite_lookups": 48050,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "courtyard",
+      "sprite_lookups": 59580,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "hall",
+      "sprite_lookups": 73986,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "boss1",
+      "sprite_lookups": 73997,
+      "wall_work_proxy": 45327
+    },
+    {
+      "label": "boss2",
+      "sprite_lookups": 73997,
+      "wall_work_proxy": 38439
+    }
+  ],
+  "shield_term_reuses": {
+    "forest": 0,
+    "entrance": 0,
+    "village": 0,
+    "gate": 0,
+    "courtyard": 0,
+    "hall": 0,
+    "boss1": 2575,
+    "boss2": 5969
+  },
+  "work_checks": [
+    310,
+    310
+  ],
+  "work_changes": [
+    {
+      "label": "boss1",
+      "metric": "boss.buffer_bytes",
+      "before": 15679488,
+      "after": 9707520
+    },
+    {
+      "label": "boss1",
+      "metric": "boss.buffer_capacity_rows",
+      "before": 163328,
+      "after": 101120
+    },
+    {
+      "label": "boss1",
+      "metric": "projectile.grid_row_queries",
+      "before": 246476,
+      "after": 121422
+    },
+    {
+      "label": "boss1",
+      "metric": "projectile.wall_candidates",
+      "before": 112750,
+      "after": 11630
+    },
+    {
+      "label": "boss2",
+      "metric": "boss.buffer_bytes",
+      "before": 18432000,
+      "after": 13854720
+    },
+    {
+      "label": "boss2",
+      "metric": "boss.buffer_capacity_rows",
+      "before": 192000,
+      "after": 144320
+    },
+    {
+      "label": "boss2",
+      "metric": "projectile.grid_row_queries",
+      "before": 351071,
+      "after": 235012
+    },
+    {
+      "label": "boss2",
+      "metric": "projectile.wall_candidates",
+      "before": 117425,
+      "after": 2732
+    }
+  ],
+  "historical_director_fixture": true,
+  "current_director_work_checks": [
+    310,
+    310
+  ],
+  "current_director_recovery": {
+    "forest": {
+      "anchors": 18,
+      "attachments": 33,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 658,
+      "los_checks": 0,
+      "projection_rays": 253,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "entrance": {
+      "anchors": 15,
+      "attachments": 54,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 676,
+      "los_checks": 0,
+      "projection_rays": 344,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "village": {
+      "anchors": 25,
+      "attachments": 233,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 1199,
+      "los_checks": 0,
+      "projection_rays": 1785,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "gate": {
+      "anchors": 9,
+      "attachments": 0,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 332,
+      "los_checks": 0,
+      "projection_rays": 0,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "courtyard": {
+      "anchors": 13,
+      "attachments": 71,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 497,
+      "los_checks": 0,
+      "projection_rays": 1129,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "hall": {
+      "anchors": 3,
+      "attachments": 0,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 136,
+      "los_checks": 0,
+      "projection_rays": 0,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "boss1": {
+      "anchors": 24,
+      "attachments": 20,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 598,
+      "los_checks": 0,
+      "projection_rays": 125,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "boss2": {
+      "anchors": 24,
+      "attachments": 0,
+      "candidates": 116,
+      "cells": 2560,
+      "geometry_checks": 598,
+      "los_checks": 0,
+      "projection_rays": 0,
+      "pruned_cells": 560,
+      "queries": 40,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    }
+  },
+  "current_director_reference_rebaselined": false
+}

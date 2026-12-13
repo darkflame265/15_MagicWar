@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "reference": {
+    "forest": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 0
+    },
+    "entrance": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 13440
+    },
+    "village": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 23304
+    },
+    "gate": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 92672
+    },
+    "courtyard": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 107944
+    },
+    "hall": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 128364
+    },
+    "boss1": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 147840
+    },
+    "boss2": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 147840
+    }
+  },
+  "accepted": {
+    "forest": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 0
+    },
+    "entrance": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 6727
+    },
+    "village": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 12493
+    },
+    "gate": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 48050
+    },
+    "courtyard": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 59580
+    },
+    "hall": {
+      "wall": {
+        "build_entries": 0,
+        "queries": 0,
+        "rejected": 0,
+        "skipped_walls": 0
+      },
+      "sprite": 73986
+    },
+    "boss1": {
+      "wall": {
+        "build_entries": 31464,
+        "queries": 2233,
+        "rejected": 1448,
+        "skipped_walls": 101120
+      },
+      "sprite": 73997
+    },
+    "boss2": {
+      "wall": {
+        "build_entries": 33304,
+        "queries": 2403,
+        "rejected": 1884,
+        "skipped_walls": 114693
+      },
+      "sprite": 73997
+    }
+  },
+  "wall_candidates_reference": {
+    "forest": 0,
+    "entrance": 0,
+    "village": 0,
+    "gate": 0,
+    "courtyard": 0,
+    "hall": 0,
+    "boss1": 112750,
+    "boss2": 117425
+  },
+  "wall_candidates_accepted": {
+    "forest": 0,
+    "entrance": 0,
+    "village": 0,
+    "gate": 0,
+    "courtyard": 0,
+    "hall": 0,
+    "boss1": 11630,
+    "boss2": 2732
+  }
+}

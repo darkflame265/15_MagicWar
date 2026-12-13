@@ -54,7 +54,8 @@ func _run() -> void:
 			for soldier in squad.soldiers:
 				soldier.hp = 0.0
 	arena.battle.counts.y = 0
-	arena._handle_resurrection_input(true, arena.bodies[0])
+	arena._entry_map().combat_started = true
+	arena._auto_civilian_victory()
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
 	var found := 0

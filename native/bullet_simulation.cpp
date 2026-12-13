@@ -14,6 +14,7 @@
 #include "projectile_contact_kernel.hpp"
 #include "shield_impact_render.hpp"
 #include "village_actor_packet.hpp"
+#include "scenery_candidate_index.hpp"
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/geometry2d.hpp>
@@ -176,9 +177,26 @@ int cell_x(float x) {
 int cell_y(float y) {
 	return std::clamp(static_cast<int>(std::floor(y / cell_size)) + 4, 0, rows - 1);
 }
+// The new wall index also accepts off-field authored bounds. Clamp before
+// integer conversion, so very remote finite coordinates cannot overflow.
+int wall_row(float y){
+ if(y<=-4.f*cell_size)return 0;
+ if(y>=float(rows-5)*cell_size)return rows-1;
+ return cell_y(y);
+}
 
 float circle_contact(Vector2 from, Vector2 travel, Vector2 center, float radius) {
 	return ProjectileContact::circle(from,travel,center,radius);
+}
+
+float shield_circle_terms(Vector2 travel,float c,float b){
+ const float a=travel.length_squared();
+ const float inf=std::numeric_limits<float>::infinity();
+ if(a==0||b>=0)return inf;
+ const float discriminant=b*b-a*c;
+ if(discriminant<0)return inf;
+ const float t=(-b-std::sqrt(discriminant))/a;
+ return t<=1?t:inf;
 }
 
 float wall_contact(Vector2 from, Vector2 travel, const WallSegment &wall, float radius) {
@@ -193,6 +211,13 @@ class BulletSimulation : public RefCounted {
 	bool use_wall_filtering=true;
 	bool use_touched_grid=true;
 	bool use_sparse_grid=true;
+	bool use_row_span=true;
+	bool use_wall_rows=true;
+	bool reuse_shield_terms=true;
+	uint64_t shield_term_reuses=0;
+	uint64_t wall_row_build_writes=0,wall_row_queries=0,wall_row_rejected=0,wall_row_skipped=0;
+
+	uint64_t span_prepass_reads=0,span_queries=0,span_skipped_rows=0;
 	std::array<std::vector<int>,4> eligible_walls;
 	struct OperationCounts {
 		int64_t ticks=0;
@@ -226,6 +251,11 @@ class BulletSimulation : public RefCounted {
 		int64_t removal_visits=0;
 		int64_t removed=0;
 	} operation_counts;
+	bool work_profiling=false;
+	ThreadWork::Totals projectile_work;
+	mutable ThreadWork::Totals buffer_work;
+	mutable uint64_t buffer_calls=0,buffer_live_rows=0,buffer_capacity_rows=0,buffer_bytes=0;
+
 	std::vector<Bullet> bullets;
 	std::vector<Wall> walls;
 	std::vector<WallSegment> segments;
@@ -286,10 +316,18 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidates", "points", "bounds", "depth"), &BulletSimulation::scenery_candidates);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("trace_shield_impacts", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::trace);
 		ClassDB::bind_method(D_METHOD("set_sparse_grid","enabled"), &BulletSimulation::set_sparse_grid);
+		ClassDB::bind_method(D_METHOD("set_row_span","enabled"), &BulletSimulation::set_row_span);
+		ClassDB::bind_method(D_METHOD("set_wall_rows","enabled"), &BulletSimulation::set_wall_rows);
+		ClassDB::bind_method(D_METHOD("wall_row_statistics"), &BulletSimulation::wall_row_statistics);
+		ClassDB::bind_method(D_METHOD("set_shield_term_reuse","enabled"), &BulletSimulation::set_shield_term_reuse);
+		ClassDB::bind_method(D_METHOD("shield_term_reuse_count"), &BulletSimulation::shield_term_reuse_count);
+		ClassDB::bind_method(D_METHOD("row_span_statistics"), &BulletSimulation::row_span_statistics);
 		ClassDB::bind_method(D_METHOD("set_touched_grid","enabled"), &BulletSimulation::set_touched_grid);
 		ClassDB::bind_method(D_METHOD("set_wall_filtering","enabled"), &BulletSimulation::set_wall_filtering);
 		ClassDB::bind_method(D_METHOD("set_operation_counting","enabled"), &BulletSimulation::set_operation_counting);
 		ClassDB::bind_method(D_METHOD("operation_statistics"), &BulletSimulation::operation_statistics);
+		ClassDB::bind_method(D_METHOD("set_work_profiling","enabled"), &BulletSimulation::set_work_profiling);
+		ClassDB::bind_method(D_METHOD("work_statistics"), &BulletSimulation::work_statistics);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("trace_shield_impact_meshes","ripples","center","radius","now","life","ink","enhanced","hexagon","edge","offsets"), &ShieldImpactRender::trace_mesh);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impact_meshes","canvas","item","ripples","center","radius","now","life","ink","enhanced","hexagon","edge","offsets","fill","rim"), &ShieldImpactRender::submit_mesh);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impacts", "canvas", "item", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::submit);
@@ -877,6 +915,22 @@ public:
 	// Diagnostic switch only. A mode transition must discard the previous
 	// grid regardless of which bookkeeping policy built it.
 	void set_sparse_grid(bool enabled){use_sparse_grid=enabled;}
+	void set_row_span(bool enabled){use_row_span=enabled;}
+	void set_wall_rows(bool enabled){use_wall_rows=enabled;}
+	void set_shield_term_reuse(bool enabled){reuse_shield_terms=enabled;}
+	int64_t shield_term_reuse_count()const{return int64_t(shield_term_reuses);}
+	Dictionary wall_row_statistics()const{
+		Dictionary d;
+		d["build_entries"]=int64_t(wall_row_build_writes);d["queries"]=int64_t(wall_row_queries);
+		d["rejected"]=int64_t(wall_row_rejected);d["skipped_walls"]=int64_t(wall_row_skipped);return d;
+	}
+	Dictionary row_span_statistics() const {
+		Dictionary d;
+		d["prepass_reads"]=int64_t(span_prepass_reads);
+		d["queries"]=int64_t(span_queries);
+		d["skipped_rows"]=int64_t(span_skipped_rows);
+		return d;
+	}
 	void set_touched_grid(bool enabled){
 		if(use_touched_grid==enabled)return;
 		for(auto &cell:grid)cell.clear();
@@ -884,7 +938,16 @@ public:
 		use_touched_grid=enabled;
 	}
 	void set_wall_filtering(bool enabled){use_wall_filtering=enabled;}
-	void set_operation_counting(bool enabled){count_operations=enabled;operation_counts={};}
+	void set_work_profiling(bool enabled){work_profiling=enabled;projectile_work={};buffer_work={};buffer_calls=buffer_live_rows=buffer_capacity_rows=buffer_bytes=0;}
+	Dictionary work_statistics()const{
+		Dictionary d;
+		auto put=[&](const char* prefix,const ThreadWork::Totals& t){
+			String p(prefix);d[p+"_samples"]=int64_t(t.samples);d[p+"_cpu_samples"]=int64_t(t.cpu_samples);d[p+"_cycle_samples"]=int64_t(t.cycle_samples);d[p+"_cpu_ns"]=int64_t(t.cpu_ns);d[p+"_cycles"]=int64_t(t.cycles);
+		};
+		put("projectile",projectile_work);put("buffer",buffer_work);
+		d["buffer_calls"]=int64_t(buffer_calls);d["buffer_live_rows"]=int64_t(buffer_live_rows);d["buffer_capacity_rows"]=int64_t(buffer_capacity_rows);d["buffer_bytes"]=int64_t(buffer_bytes);return d;
+	}
+	void set_operation_counting(bool enabled){count_operations=enabled;operation_counts={};span_prepass_reads=span_queries=span_skipped_rows=0;wall_row_build_writes=wall_row_queries=wall_row_rejected=wall_row_skipped=0;shield_term_reuses=0;}
 	Dictionary operation_statistics() const {
 		Dictionary d;
 		d["ticks"]=operation_counts.ticks;
@@ -923,6 +986,7 @@ public:
 	PackedFloat32Array advance(float delta, const PackedVector2Array &bodies, const PackedVector4Array &endpoints,
 			const PackedVector4Array &wall_data, float wall_half_width, Rect2 bounds, const PackedVector4Array &units, bool collect_impacts, const PackedFloat32Array &body_radii,
 			const PackedVector4Array &moving_shield, const Dictionary &guidance, const Dictionary &retargets, const PackedInt64Array &body_ids, const PackedInt32Array &defensive_contributions, float player_dash_time, const PackedVector4Array &boss_shield) {
+		ThreadWork::Scope scope(work_profiling?&projectile_work:nullptr);
 		if(count_operations)return advance_impl<true>(delta,bodies,endpoints,wall_data,wall_half_width,bounds,units,collect_impacts,body_radii,moving_shield,guidance,retargets,body_ids,defensive_contributions,player_dash_time,boss_shield);
 		return advance_impl<false>(delta,bodies,endpoints,wall_data,wall_half_width,bounds,units,collect_impacts,body_radii,moving_shield,guidance,retargets,body_ids,defensive_contributions,player_dash_time,boss_shield);
 	}
@@ -998,6 +1062,11 @@ public:
 				reach = std::max(reach, radii[i] + bullet_radius);
 			}
 		}
+		// Derive the occupied y extent from the existing exact row masks.
+		// Clipping cannot remove an occupied cell and never changes traversal
+		// order. Count the preprocessing row-mask reads as query work too.
+		const bool clip_rows=use_sparse_grid&&use_row_span&&bullets.size()>=128;
+		int first_row[2]={rows,rows},last_row[2]={-1,-1};
 		if (bodies.size() > 2 || mixed_teams) {
 			if(use_touched_grid){
 				if constexpr(Count)operation_counts.grid_clears+=touched_count;
@@ -1032,10 +1101,32 @@ public:
 				cell.push_back(i);
 			}
 		}
+		if(clip_rows&&(bodies.size()>2||mixed_teams)&&!bullets.empty()){
+			for(int team=0;team<2;++team){
+				const int offset=team*rows;
+				for(int y=0;y<rows;++y){
+					if constexpr(Count){++operation_counts.grid_row_queries;++span_prepass_reads;}
+					if(occupied_rows[offset+y]){first_row[team]=y;break;}
+				}
+				if(first_row[team]==rows)continue;
+				for(int y=rows-1;y>first_row[team];--y){
+					if constexpr(Count){++operation_counts.grid_row_queries;++span_prepass_reads;}
+					if(occupied_rows[offset+y]){last_row[team]=y;break;}
+				}
+				if(last_row[team]<0)last_row[team]=first_row[team];
+			}
+		}
 		// Build only categories encountered in this tick. Retain vector capacity,
 		// never indices across ticks (walls can move, reorder, appear or expire).
 		// Tiny workloads use the original scan to avoid setup overhead.
 		const bool filter_walls=use_wall_filtering && bullets.size()>4 && !walls.empty();
+		// One 64-bit mask per y row and category; each bit is an original
+		// eligible-list slot. OR the swept rows, then visit in original order.
+		const bool wall_rows_enabled=use_wall_rows&&filter_walls&&bullets.size()>=128&&walls.size()>=4
+			&&std::isfinite(wall_half_width)&&wall_half_width+bullet_radius>=0;
+		const float wall_width=wall_half_width+bullet_radius;
+		std::array<std::array<uint64_t,rows>,4> wall_row_masks;
+		std::array<bool,4> wall_rows_ready{};
 		std::array<bool,4> wall_list_ready{};
 		for (int i = 0; i < get_count(); ++i) {
 			if constexpr(Count)++operation_counts.bullet_visits;
@@ -1080,8 +1171,10 @@ public:
 			bullet.life -= delta;
 			bullet.target = -1;
 			bullet.blocked = false;
-			const Vector2 low = bullet.previous.min(bullet.position) - Vector2(reach, reach);
-			const Vector2 high = bullet.previous.max(bullet.position) + Vector2(reach, reach);
+			const Vector2 sweep_low=bullet.previous.min(bullet.position);
+			const Vector2 sweep_high=bullet.previous.max(bullet.position);
+			const Vector2 low = sweep_low - Vector2(reach, reach);
+			const Vector2 high = sweep_high + Vector2(reach, reach);
 			float body_time = infinity;
 			const auto try_body = [&](int target) {
 				if constexpr(Count)++operation_counts.body_candidates;
@@ -1125,13 +1218,23 @@ public:
 			} else {
 				const int x_min = cell_x(low.x);
 				const int x_max = cell_x(high.x);
-				const int y_max = cell_y(high.y);
-				const int team_offset = (1 - bullet.team) * columns * rows;
+				int y_min=cell_y(low.y),y_max=cell_y(high.y);
+				const int team=1-bullet.team;
+				const int team_offset=team*columns*rows;
+				if(clip_rows){
+					const int original=y_max-y_min+1;
+					y_min=std::max(y_min,first_row[team]);
+					y_max=std::min(y_max,last_row[team]);
+					if constexpr(Count){
+						++span_queries;
+						span_skipped_rows+=original-std::max(0,y_max-y_min+1);
+					}
+				}
 				if(use_sparse_grid && x_max>x_min){
 					// Range inclusive, no shift by 64 (columns<64).
 					const uint64_t range=((uint64_t(1)<<(x_max+1))-1) & ~((uint64_t(1)<<x_min)-1);
 					const int row_offset=(1-bullet.team)*rows;
-					for(int y=cell_y(low.y);y<=y_max;++y){
+					for(int y=y_min;y<=y_max;++y){
 						if constexpr(Count)++operation_counts.grid_row_queries;
 						uint64_t bits=occupied_rows[row_offset+y]&range;
 						while(bits){
@@ -1142,7 +1245,7 @@ public:
 						}
 					}
 				}else{
-					for (int y = cell_y(low.y); y <= y_max; ++y) {
+					for (int y = y_min; y <= y_max; ++y) {
 						for (int x = x_min; x <= x_max; ++x) {
 							if constexpr(Count)++operation_counts.grid_cell_visits;
 							for (const int candidate : grid[team_offset + y * columns + x]) {
@@ -1155,10 +1258,8 @@ public:
 			const auto visit_wall = [&](int wall_index) {
 				const Wall &wall=walls[wall_index];
 				const float width = wall_half_width + bullet_radius;
-				const Vector2 from = bullet.previous;
-				const Vector2 to = bullet.position;
-				if (std::max(from.x, to.x) < wall.low.x - width || std::min(from.x, to.x) > wall.high.x + width ||
-						std::max(from.y, to.y) < wall.low.y - width || std::min(from.y, to.y) > wall.high.y + width) {
+				if (sweep_high.x < wall.low.x - width || sweep_low.x > wall.high.x + width ||
+						sweep_high.y < wall.low.y - width || sweep_low.y > wall.high.y + width) {
 					return;
 				}
 				float hit = infinity;
@@ -1191,10 +1292,38 @@ public:
 							if constexpr(Count)++operation_counts.wall_filter_entries;
 						}
 					}
+					if(wall_rows_enabled&&list.size()>=4&&list.size()<=64&&std::all_of(list.begin(),list.end(),[&](int w){if constexpr(Count)++wall_row_build_writes;return walls[w].low.is_finite()&&walls[w].high.is_finite();})){
+						auto& masks=wall_row_masks[category];
+						masks.fill(0);
+						if constexpr(Count)wall_row_build_writes+=rows;
+						for(size_t slot=0;slot<list.size();++slot){
+							const auto& w=walls[list[slot]];
+							const int first=wall_row(w.low.y-wall_width),last=wall_row(w.high.y+wall_width);
+							for(int row=first;row<=last;++row){
+								masks[row]|=uint64_t(1)<<slot;
+								if constexpr(Count)++wall_row_build_writes;
+							}
+						}
+						wall_rows_ready[category]=true;
+					}
 				}
-				// Ascending original indices; preserve tie resolution and HP ownership.
-				if constexpr(Count)operation_counts.wall_candidates+=list.size();
-				for(int w:list)visit_wall(w);
+				if(wall_rows_ready[category]&&sweep_low.is_finite()&&sweep_high.is_finite()){
+					uint64_t bits=0;
+					const int first=wall_row(sweep_low.y),last=wall_row(sweep_high.y);
+					for(int row=first;row<=last;++row){
+						bits|=wall_row_masks[category][row];
+						if constexpr(Count)++wall_row_queries;
+					}
+					if constexpr(Count){if(!bits)++wall_row_rejected;wall_row_skipped+=list.size();}
+					while(bits){
+						const int slot=first_set_column(bits);bits&=bits-1;
+						if constexpr(Count){++operation_counts.wall_candidates;--wall_row_skipped;}
+						visit_wall(list[slot]);
+					}
+				}else{
+					if constexpr(Count)operation_counts.wall_candidates+=list.size();
+					for(int w:list)visit_wall(w);
+				}
 			}else{
 				for(int w=0;w<static_cast<int>(walls.size());++w){
 					if constexpr(Count)++operation_counts.wall_candidates;
@@ -1205,11 +1334,17 @@ public:
 				if constexpr(Count)++operation_counts.boss_shield_candidates;
 				const Vector2 relative_start = bullet.previous - boss_start;
 				const Vector2 relative_travel = travel - boss_motion * (delta > 0.0f ? duration / delta : 0.0f);
-				if (relative_start.length_squared() <= boss_radius * boss_radius) {
+				const float distance_squared=relative_start.length_squared();
+				const float radius_squared=boss_radius*boss_radius;
+				if (distance_squared <= radius_squared) {
 					contacts.push_back({0.0f, i, boss_shield_index, -1});
-				} else if (relative_start.dot(relative_travel) < 0.0f) {
+				} else if (const float dot=relative_start.dot(relative_travel);dot < 0.0f) {
 					if constexpr(Count)++operation_counts.boss_shield_circle_tests;
-					const float hit = circle_contact(relative_start, relative_travel, Vector2(), boss_radius);
+					float hit;
+					if(reuse_shield_terms){
+						if constexpr(Count)++shield_term_reuses;
+						hit=shield_circle_terms(relative_travel,distance_squared-radius_squared,dot);
+					}else hit=circle_contact(relative_start,relative_travel,Vector2(),boss_radius);
 					if (hit < infinity && hit <= body_time + 1e-6f)
 						contacts.push_back({hit * duration, i, boss_shield_index, -1});
 				}
@@ -1220,11 +1355,17 @@ public:
 				const Vector2 relative_travel = travel - shield_motion * (delta > 0.0f ? duration / delta : 0.0f);
 				// Filled shield: existing and newly spawned interior hostile shots
 				// are contacts at time zero, before occupant damage is resolved.
-				if (relative_start.length_squared() <= shield_radius * shield_radius) {
+				const float distance_squared=relative_start.length_squared();
+				const float radius_squared=shield_radius*shield_radius;
+				if (distance_squared <= radius_squared) {
 					contacts.push_back({0.0f, i, shield_index, -1});
-				} else if (relative_start.dot(relative_travel) < 0.0f) {
+				} else if (const float dot=relative_start.dot(relative_travel);dot < 0.0f) {
 					if constexpr(Count)++operation_counts.player_shield_circle_tests;
-					const float hit = circle_contact(relative_start, relative_travel, Vector2(), shield_radius);
+					float hit;
+					if(reuse_shield_terms){
+						if constexpr(Count)++shield_term_reuses;
+						hit=shield_circle_terms(relative_travel,distance_squared-radius_squared,dot);
+					}else hit=circle_contact(relative_start,relative_travel,Vector2(),shield_radius);
 					if (hit < infinity && hit <= body_time + 1e-6f) {
 						contacts.push_back({hit * duration, i, shield_index, -1});
 					}
@@ -1503,6 +1644,7 @@ public:
 	}
 
 	Array render_buffers(int instance_capacity) const {
+		ThreadWork::Scope scope(work_profiling?&buffer_work:nullptr);
 		PackedFloat32Array current;
 		PackedFloat32Array previous;
 		current.resize(instance_capacity * stride);
@@ -1510,15 +1652,17 @@ public:
 		float *out = current.ptrw();
 		float *old = previous.ptrw();
 		const int live = std::min(instance_capacity, get_count());
+		if(work_profiling){++buffer_calls;buffer_live_rows+=live;buffer_capacity_rows+=instance_capacity;buffer_bytes+=uint64_t(instance_capacity)*stride*2*sizeof(float);}
 		for (int i = 0; i < live; ++i) {
 			const bool friendly = bullets[i].team == 0;
 			const Vector2 point = bullets[i].position;
 			const Vector2 before = bullets[i].previous;
 			const int kind = bullets[i].kind;
 			const bool arcane = kind == arcane_bolt || kind == arcane_chain_source || kind == arcane_chain_bolt;
+			const bool mage_orb=kind==31||kind==32;
 			const float red = friendly && kind != 2 ? 0.28f : 1.0f;
 			const float blue = friendly ? 1.0f : 0.40f;
-			const float size = kind == 2 ? 1.7f : (kind == 1 ? 1.3f : 1.0f);
+			const float size = mage_orb ? 1.15f : kind == 2 ? 1.7f : (kind == 1 ? 1.3f : 1.0f);
 			const bool streak = kind == 3 || kind == 4;
 			const bool shell = is_arcane_shell(kind);
 			const float shell_rank = shell ? static_cast<float>((kind - arcane_shell) % 4) : 0.0f;
@@ -1534,7 +1678,8 @@ public:
 				boss_bullet ? (kind == boss_wall ? 0.851f : kind == boss_sanctuary ? 0.267f : kind == boss_crystal ? 0.541f : kind == boss_ring ? 0.514f : kind == boss_orb ? 0.090f : 0.26f) : (shell ? 1.0f : (arcane ? 0.82f : (kind == 1 ? 0.50f : 0.85f))),
 				boss_bullet ? (kind == boss_wall ? 0.694f : kind == boss_sanctuary ? 0.961f : kind == boss_ring ? 0.110f : kind == boss_orb ? 0.235f : 1.0f) : (shell ? 1.0f : (kind == 4 ? 0.18f : blue)), blade ? 0.0625f : 1.0f - atlas_tile * 0.125f};
 			std::copy_n(values, stride, out);
-			std::copy_n(values, stride, old);
+			if(mage_orb){out[8]=kind==32?.25f:.72f;out[9]=kind==32?.82f:.48f;out[10]=kind==32?.65f:.96f;}
+			std::copy_n(out, stride, old);
 			old[3] = before.x;
 			old[7] = before.y;
 			out += stride;
@@ -1567,6 +1712,7 @@ void initialize_magicwar(ModuleInitializationLevel level) {
 		GDREGISTER_CLASS(BattleWorld);
 		GDREGISTER_CLASS(RetainedTroopRenderer);
 		GDREGISTER_CLASS(VillageActorPacket);
+		GDREGISTER_CLASS(SceneryCandidateIndex);
 		GDREGISTER_CLASS(SkeletonRuntime);
 		GDREGISTER_CLASS(UnifiedTroopRenderer);
 		GDREGISTER_CLASS(IndependentBattleHost);

@@ -1,0 +1,13 @@
+[
+  "FAST_SCHEDULE {\"new\":{\"finish_ticks\":32,\"first_ticks\":8,\"n\":30,\"probes\":5,\"waves\":5},\"old\":{\"finish_ticks\":63,\"first_ticks\":15,\"n\":30,\"probes\":5,\"waves\":5}}",
+  "FAST_SCHEDULE {\"new\":{\"finish_ticks\":74,\"first_ticks\":8,\"n\":70,\"probes\":12,\"waves\":12},\"old\":{\"finish_ticks\":147,\"first_ticks\":15,\"n\":70,\"probes\":12,\"waves\":12}}",
+  "FAST_SCHEDULE {\"new\":{\"finish_ticks\":104,\"first_ticks\":8,\"n\":100,\"probes\":17,\"waves\":17},\"old\":{\"finish_ticks\":207,\"first_ticks\":15,\"n\":100,\"probes\":17,\"waves\":17}}",
+  "FAST_SCHEDULE {\"new\":{\"finish_ticks\":206,\"first_ticks\":8,\"n\":200,\"probes\":34,\"waves\":34},\"old\":{\"finish_ticks\":411,\"first_ticks\":15,\"n\":200,\"probes\":34,\"waves\":34}}",
+  "FAST_ACTUAL {\"loc\":4,\"new\":{\"blocked\":4,\"finish_ticks\":122,\"first_ticks\":8,\"per_second\":[20,40,41,41,41],\"probes\":22,\"staged\":41,\"yields\":0},\"old\":{\"blocked\":2,\"finish_ticks\":145,\"first_ticks\":15,\"per_second\":[20,33,41,41,41],\"probes\":13,\"staged\":41,\"yields\":0}}",
+  "FAST_EARLY_CLEAR 4 ticks=30 staged=41 emerged=6 carried=35 total=45",
+  "FAST_ACTUAL {\"loc\":5,\"new\":{\"blocked\":25,\"finish_ticks\":185,\"first_ticks\":8,\"per_second\":[19,40,49,50,50],\"probes\":43,\"staged\":50,\"yields\":17},\"old\":{\"blocked\":17,\"finish_ticks\":-1,\"first_ticks\":15,\"per_second\":[12,28,42,47,48],\"probes\":34,\"staged\":50,\"yields\":28}}",
+  "FAST_EARLY_CLEAR 5 ticks=30 staged=50 emerged=6 carried=44 total=54",
+  "FAST_ACTUAL {\"loc\":6,\"new\":{\"blocked\":47,\"finish_ticks\":-1,\"first_ticks\":8,\"per_second\":[19,40,51,53,55],\"probes\":73,\"staged\":62,\"yields\":77},\"old\":{\"blocked\":19,\"finish_ticks\":-1,\"first_ticks\":15,\"per_second\":[19,32,49,50,51],\"probes\":35,\"staged\":62,\"yields\":34}}",
+  "FAST_EARLY_CLEAR 6 ticks=30 staged=62 emerged=6 carried=56 total=66",
+  "FAST_BEAM_CLEAR {\"carried\":6,\"clear_tick\":289,\"emerged\":56,\"pending_at_zero\":7,\"staged\":62,\"zero_tick\":259}"
+]

@@ -98,7 +98,6 @@ func advance(battle: BattalionBattle, squad: BattalionBattle.Squad, delta: float
 	var unit := squad.soldiers[0]
 	var clock := battle.clock
 	_movement_clock = clock
-	unit.check_iron_will(clock)
 	if unit.hp <= 0.0 or clock < unit.stun_until or clock < unit.blink_until:
 		interrupt()
 		_flank_travel.progress_at = -INF
@@ -722,9 +721,6 @@ func _move_ai_impl(battle: BattalionBattle, squad: BattalionBattle.Squad, goal: 
 		squad.side = squad.facing.orthogonal()
 
 func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, clock: float, unit: BattalionBattle.Soldier, hit: float, batch: RefCounted = null) -> void:
-	var empowered := unit.iron_will_active(clock)
-	if empowered:
-		KnightPose.draw_iron_will_ground(canvas, point, clock, unit.iron_will_started)
 	var pose := KnightPose.Pose.IDLE
 	var rotation := 0.0
 	var forward := heading
@@ -739,7 +735,7 @@ func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, cl
 		hand = KnightPose.grip_point(point,forward,pose,rotation)
 		tip = hand+forward*48.0
 		if thrust.launched:
-			KnightPose.draw_pursuit_dash(canvas,point,forward,thrust.origin,unit.team,empowered)
+			KnightPose.draw_pursuit_dash(canvas,point,forward,thrust.origin,unit.team)
 		else:
 			KnightPose.draw_thrust_warning(canvas,thrust.origin,thrust.endpoint,color,thrust.locked,clampf((clock-attack_started)/Thrust.WINDUP,0.0,1.0),Thrust.HALF_WIDTH)
 	elif attack != Attack.NONE:
@@ -782,10 +778,10 @@ func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, cl
 		hand = point + sword_axis * BLADE_ROOT
 		tip = hand + sword_axis * 34.0
 		rotation = forward.x * 0.15
-		KnightPose.draw_pursuit_dash(canvas, point, pursuit_dash.axis, pursuit_dash.origin, unit.team, empowered)
+		KnightPose.draw_pursuit_dash(canvas, point, pursuit_dash.axis, pursuit_dash.origin, unit.team)
 	if pose == KnightPose.Pose.IDLE and unit.velocity.length_squared()>25.0:
 		pose = KnightPose.Pose.STEP if fposmod(clock,0.24)<0.12 else KnightPose.Pose.IDLE
-	KnightPose.draw_body(canvas, point, forward, pose, unit.team, rotation, hit, empowered,batch)
+	KnightPose.draw_body(canvas, point, forward, pose, unit.team, rotation, hit,batch)
 	hand = KnightPose.grip_point(point, forward, pose, rotation)
 	if not hand.is_equal_approx(tip):
 		sword_axis = hand.direction_to(tip)
@@ -797,8 +793,6 @@ func draw(canvas: CanvasItem, point: Vector2, heading: Vector2, color: Color, cl
 		canvas.draw_colored_polygon(blade, Color("#e1e6ef"))
 		canvas.draw_line(hand, tip, Color("#fff9e6"), 1.8, true)
 	canvas.draw_line(hand - crossguard * 5.0, hand + crossguard * 5.0, Color("#ffc86c"), 2.5, true)
-	if empowered:
-		KnightPose.draw_iron_will_status(canvas, point, clock, unit.iron_will_until)
 
 func _draw_sword_trail(canvas: CanvasItem, color: Color, clock: float, phase: float) -> void:
 	var duration := _active_time(last_swing)

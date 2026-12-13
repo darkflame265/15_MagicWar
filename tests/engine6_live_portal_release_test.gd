@@ -19,6 +19,7 @@ func test_queue() -> void:
 	for role in [ROLE.CLERIC,ROLE.MAGE,ROLE.RANGED,ROLE.KNIGHT,ROLE.SKELETON,ROLE.GIANT_SKELETON,ROLE.SHIELD]:
 		b._add_squad(0,role,Vector2(200,480),Vector2.ZERO,2,true)
 	var d:=Deployment.new()
+	d.use_reference_timing=true
 	d.use_live_portal_release=true
 	var player:=Vector2(200,480)
 	var portals:=PackedVector2Array([Vector2(225,340),Vector2(225,620)])
@@ -85,6 +86,7 @@ func test_dense_and_reserve() -> void:
 	b.counts=Vector2i.ZERO
 	b._add_squad(0,ROLE.SKELETON,Vector2(200,480),Vector2.ZERO,5,true)
 	var d:=Deployment.new()
+	d.use_reference_timing=true
 	d.use_live_portal_release=true
 	var player:=Vector2(200,480)
 	var portal:=Vector2(225,340)
@@ -118,6 +120,26 @@ func test_dense_and_reserve() -> void:
 	for group in roster:transferred+=group.health.size()
 	check(transferred==5,"all reserves transfer with surviving unit")
 
+func test_post_clear_absolute_deadline() -> void:
+	var b:=BattalionBattle.new()
+	b.setup_gate_room(Rect2(0,0,1600,960),BarrierSystem.new(),BattleSpells.new())
+	b.squads.clear()
+	b.counts=Vector2i.ZERO
+	b._add_squad(0,ROLE.SKELETON,Vector2(200,480),Vector2.ZERO,4,true)
+	var d:=Deployment.new()
+	d.use_reference_timing=true
+	d.use_live_portal_release=true
+	d.stage(b,Vector2(200,480),PackedVector2Array([Vector2(225,340)]))
+	d.start(0.0)
+	check(not d.should_carry_live_reserve(1.0,0),"post-clear clock starts")
+	for t in [2.0,4.0,6.0,8.0]:
+		d.live_blocked_since=INF
+		check(not d.should_carry_live_reserve(t,0),"ongoing progress inside absolute grace")
+	check(d.should_carry_live_reserve(9.01,0),"post-clear trickle cannot postpone forever")
+	check(not d.should_carry_live_reserve(9.02,1),"new enemy resets the absolute deadline")
+	check(not d.should_carry_live_reserve(10.0,0),"new clear starts new deadline")
+	check(d.should_carry_live_reserve(18.01,0),"absolute deadline applies after second clear")
+
 func test_retry_budget() -> void:
 	var b:=BattalionBattle.new()
 	b.setup_gate_room(Rect2(0,0,1600,960),BarrierSystem.new(),BattleSpells.new())
@@ -125,6 +147,7 @@ func test_retry_budget() -> void:
 	b.counts=Vector2i.ZERO
 	b._add_squad(0,ROLE.SKELETON,Vector2(200,480),Vector2.ZERO,1,true)
 	var d:=Deployment.new()
+	d.use_reference_timing=true
 	d.use_live_portal_release=true
 	d.stage(b,Vector2(200,480),PackedVector2Array([Vector2(225,340)]))
 	d.start(0.0)
@@ -219,9 +242,30 @@ func test_native_clearance(h: IndependentBattleHost) -> void:
 	check(not h.call("campaign_portal_pending",2) and h.campaign_unit(2)[5],"post-clear reserve can emerge")
 	h.shutdown()
 
+func test_rift_key() -> void:
+	var d:=Deployment.new()
+	d.use_reference_timing=true
+	d.portals=PackedVector2Array([Vector2(100,100),Vector2(1000,100)])
+	d.started=0.0
+	var left:=Rect2(0,0,400,400)
+	var right:=Rect2(800,0,400,400)
+	check(d.rift_render_key(0.0,left).is_empty(),"initial invisible rift")
+	var a:=d.rift_render_key(1.0,left)
+	var b:=d.rift_render_key(1.0,right)
+	check(a==[1.0,1.0,[Vector2(100,100),0]],"left portal exact draw key")
+	check(a==d.rift_render_key(1.0,left.grow(20.0)),"same visible set retains commands")
+	check(b==[1.0,1.0,[Vector2(1000,100),1]],"camera changes visible portal and preserves phase")
+	check(a!=d.rift_render_key(1.01,left),"new physics clock changes draw key")
+	check(d.rift_render_key(1.0,Rect2(2000,0,100,100)).is_empty(),"fully culled portal empty")
+	d.finished=1.0
+	check(d.rift_render_key(1.14,left)[1]<1.0,"closing opacity is retained exactly")
+	check(d.rift_render_key(1.5,left).is_empty(),"finished portal clears")
+
 func run() -> void:
+	test_rift_key()
 	test_queue()
 	test_dense_and_reserve()
+	test_post_clear_absolute_deadline()
 	test_retry_budget()
 	var h:=IndependentBattleHost.new()
 	var native_available:=h.has_method("campaign_portal_release") and h.has_method("campaign_portal_pending") and h.has_method("campaign_portal_clearance")

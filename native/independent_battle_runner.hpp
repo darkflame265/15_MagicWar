@@ -1,5 +1,6 @@
 #pragma once
 #include "independent_battle_core.hpp"
+#include "thread_work_clock.hpp"
 #include <thread>
 #include <mutex>
 #include <condition_variable>
@@ -28,17 +29,24 @@ class Runner {
  bool stop=false,async=false;
  uint64_t accepted=0,completed=0,rejected=0,max_backlog=0;
  uint64_t compute_us=0,compute_max_us=0,publish_us=0;
+ std::atomic<bool> work_profiling{false};
+ ThreadWork::Totals compute_work,publish_work;
  void run(std::vector<Command> commands){
   using C=std::chrono::steady_clock;
+  const bool profile=work_profiling.load(std::memory_order_relaxed);
+  auto cpu_start=profile?ThreadWork::now():ThreadWork::Stamp{};
   auto start=C::now();core.step(commands);
   auto mid=C::now();
+  auto cpu_mid=profile?ThreadWork::now():ThreadWork::Stamp{};
   auto &next= buffers[write_index];
   bool allocated=false;
   if(!next||next.use_count()!=1){next=std::make_shared<Snapshot>();allocated=true;}
   core.snapshot_into(*next);
   auto end=C::now();
+  auto cpu_end=profile?ThreadWork::now():ThreadWork::Stamp{};
   uint64_t elapsed=std::chrono::duration_cast<std::chrono::microseconds>(mid-start).count();
   std::lock_guard<std::mutex> guard(lock);
+  if(profile){compute_work.add(cpu_start,cpu_mid);publish_work.add(cpu_mid,cpu_end);}
   compute_us+=elapsed;compute_max_us=std::max(compute_max_us,elapsed);
   publish_us+=std::chrono::duration_cast<std::chrono::microseconds>(end-mid).count();
   // Consumers drain ordered gameplay events independently of rendering.
@@ -54,12 +62,17 @@ class Runner {
   }
  }
 public:
- struct Stats{uint64_t accepted,completed,rejected,max_backlog,compute_us,compute_max_us,publish_us,buffer_reallocations;};
+ struct Stats{uint64_t accepted,completed,rejected,max_backlog,compute_us,compute_max_us,publish_us,buffer_reallocations;ThreadWork::Totals compute_work,publish_work;};
  ~Runner(){shutdown();}
  bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill,bool threaded,bool director=false,bool campaign=false){
   shutdown();if(!core.setup(units,lo,hi,refill,director,campaign))return false;
-  {std::lock_guard<std::mutex> guard(lock);stop=false;async=threaded;accepted=completed=rejected=max_backlog=compute_us=compute_max_us=publish_us=0;pending_events.clear();buffers[0]=std::make_shared<Snapshot>();buffers[1]=std::make_shared<Snapshot>();core.snapshot_into(*buffers[0]);published=buffers[0];write_index=1;buffer_reallocations=0;}
+  {std::lock_guard<std::mutex> guard(lock);stop=false;async=threaded;accepted=completed=rejected=max_backlog=compute_us=compute_max_us=publish_us=0;work_profiling=false;compute_work={};publish_work={};pending_events.clear();buffers[0]=std::make_shared<Snapshot>();buffers[1]=std::make_shared<Snapshot>();core.snapshot_into(*buffers[0]);published=buffers[0];write_index=1;buffer_reallocations=0;}
   if(async)worker=std::thread([this]{loop();});return true;
+ }
+ bool configure_director_recovery(bool enabled){
+  std::lock_guard<std::mutex> guard(lock);
+  if(stop||!published||accepted!=0)return false;
+  core.set_director_recovery(enabled);return true;
  }
  bool configure_terrain(const std::vector<Vec>& endpoints,bool enable_detours,bool block_attacks,bool improve_motion){
   std::lock_guard<std::mutex> guard(lock);
@@ -91,6 +104,7 @@ public:
  }
  std::shared_ptr<const Snapshot> read(){std::lock_guard<std::mutex> guard(lock);return published;}
  std::vector<Event> take_events(){std::lock_guard<std::mutex> guard(lock);std::vector<Event> result;result.swap(pending_events);return result;}
- Stats stats(){std::lock_guard<std::mutex> guard(lock);return {accepted,completed,rejected,max_backlog,compute_us,compute_max_us,publish_us,buffer_reallocations};}
+ void set_work_profiling(bool enabled){drain();work_profiling=enabled;}
+ Stats stats(){std::lock_guard<std::mutex> guard(lock);return {accepted,completed,rejected,max_backlog,compute_us,compute_max_us,publish_us,buffer_reallocations,compute_work,publish_work};}
 };
 }

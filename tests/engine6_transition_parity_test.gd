@@ -89,13 +89,8 @@ func fixture(loc: int,control: bool) -> Dictionary:
 			ticks(1)
 			check(not is_instance_valid(a._engine6) and a.battle.counts.y==0,"civilian handoff")
 			trace_step(trace,30)
-			var e:=InputEventKey.new()
-			e.keycode=KEY_E
-			e.physical_keycode=KEY_E
-			e.pressed=true
-			a._input(e)
 			trace_step(trace,90)
-			check(a._entry_map().cleared,"civilian E recruitment")
+			check(a._entry_map().cleared,"civilian automatic recruitment")
 			a.test_move=Vector2.RIGHT
 			trace_step(trace,30)
 			a.test_move=Vector2.ZERO

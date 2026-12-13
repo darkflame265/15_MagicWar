@@ -17,7 +17,7 @@ const CHOICES := [
 	["숲길", "첫 전투  ·  아군 없음"],
 	["마을 입구", "첫 경비 병력"],
 	["마을 A", "마을 전투"],
-	["영주성 성문 앞", "수비대 9기"],
+	["영주성 성문 앞", "수비대 14기"],
 	["영주성 안뜰", "내부 입장"],
 	["영주성 알현실", "수비대 15기"],
 	["영주 결투장", "보스전"],
@@ -42,6 +42,7 @@ var _menu_scroll: ScrollContainer
 var _menu_content: VBoxContainer
 var _performance_button: Button
 var _performance_result: Label
+var _native_version: Label
 
 
 func _ready() -> void:
@@ -90,6 +91,9 @@ func _ready() -> void:
 	column.add_child(_label("개발용 맵 선택", 33, Color("#edf3fb")))
 	column.add_child(_label("개별 맵 테스트는 임시 프로필로 실행돼요.", 18, Color("#aebfd4")))
 
+	_native_version = _label("", 15, Color("#aebfd4"))
+	column.add_child(_native_version)
+	_refresh_native_version()
 	for index in Location.WAR_TEST:
 		var choice: Array = CHOICES[index]
 		var button := Button.new()
@@ -196,7 +200,19 @@ func _toggle_optimizations(expanded: bool) -> void:
 	_optimization_toggle.text=("▾" if expanded else "▸")+" 최적화 비교 설정"
 	_resize_menu.call_deferred()
 
+func _refresh_native_version() -> void:
+	var loaded := "legacy / unknown"
+	if ClassDB.class_exists("IndependentBattleHost"):
+		var host = ClassDB.instantiate("IndependentBattleHost")
+		if host != null and host.has_method("native_build_id"):
+			loaded = str(host.call("native_build_id"))
+	var expected := ""
+	if FileAccess.file_exists("res://native/.objects/deployed_build_id.txt"):
+		expected = FileAccess.get_file_as_string("res://native/.objects/deployed_build_id.txt").strip_edges()
+	_native_version.text = "DLL: " + loaded + (" / restart required" if not expected.is_empty() and loaded != expected else "")
+
 func open() -> void:
+	_refresh_native_version()
 	var config := ConfigFile.new()
 	var last := Location.CAMPAIGN
 	if config.load(preferences_path) == OK:

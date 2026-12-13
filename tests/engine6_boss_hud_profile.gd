@@ -124,16 +124,12 @@ func run() -> void:
 			await process_frame
 			await process_frame
 			a.upgrade_menu._fit_layout()
-			for tab in UpgradeMenu.TAB_ORDER:
-				a.upgrade_menu.active_tab=tab
-				a.upgrade_menu._sync_preview()
-				a.upgrade_menu.self_modulate.a=1.0
-				a.upgrade_menu.queue_redraw()
-				await process_frame
-				await RenderingServer.frame_post_draw
-				var shot:=root.get_texture().get_image()
-				shot.resize(960,540,Image.INTERPOLATE_LANCZOS)
-				shot.save_jpg("user://engine6_tab_%d_%d.jpg"%[resolution.x,tab],0.88)
+			a.upgrade_menu.queue_redraw()
+			await process_frame
+			await RenderingServer.frame_post_draw
+			var shot:=root.get_texture().get_image()
+			shot.resize(960,540,Image.INTERPOLATE_LANCZOS)
+			shot.save_jpg("user://engine6_dashboard_%d.jpg"%resolution.x,0.88)
 		a._close_upgrade_menu()
 	a.free()
 	var f:=FileAccess.open("user://engine6_boss_hud_profile.json",FileAccess.WRITE)

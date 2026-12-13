@@ -1,0 +1,119 @@
+{
+  "mode": "headless_fixed_work",
+  "fps_measured": false,
+  "gpu_visual_verified": false,
+  "release_certified": false,
+  "tests": [
+    {
+      "label": "owner",
+      "checks": 129
+    },
+    {
+      "label": "campaign",
+      "checks": 662
+    },
+    {
+      "label": "sparse_grid",
+      "checks": 488
+    },
+    {
+      "label": "native_operations",
+      "checks": 124
+    },
+    {
+      "label": "row_span_stress",
+      "checks": 159
+    },
+    {
+      "label": "wall_rows",
+      "checks": 167
+    },
+    {
+      "label": "health_style",
+      "checks": 63
+    },
+    {
+      "label": "village",
+      "checks": 9385
+    },
+    {
+      "label": "unit_fx",
+      "checks": 143
+    },
+    {
+      "label": "compact_buffer",
+      "checks": 430
+    }
+  ],
+  "complete": true,
+  "work_reference": "report/engine6_evidence/engine6_work_cost_reference_v1.json",
+  "accepted_reference": "report/engine6_evidence/engine6_work_cost_accepted_row_span_v1.json",
+  "accepted_reference_changes": [
+    {
+      "label": "boss1",
+      "metric": "projectile.wall_candidates",
+      "before": 112750,
+      "after": 11630
+    },
+    {
+      "label": "boss2",
+      "metric": "projectile.wall_candidates",
+      "before": 117425,
+      "after": 2732
+    }
+  ],
+  "work_checks": [
+    310,
+    310
+  ],
+  "work_changes": [
+    {
+      "label": "boss1",
+      "metric": "boss.buffer_bytes",
+      "before": 15679488,
+      "after": 9707520
+    },
+    {
+      "label": "boss1",
+      "metric": "boss.buffer_capacity_rows",
+      "before": 163328,
+      "after": 101120
+    },
+    {
+      "label": "boss1",
+      "metric": "projectile.grid_row_queries",
+      "before": 246476,
+      "after": 121422
+    },
+    {
+      "label": "boss1",
+      "metric": "projectile.wall_candidates",
+      "before": 112750,
+      "after": 11630
+    },
+    {
+      "label": "boss2",
+      "metric": "boss.buffer_bytes",
+      "before": 18432000,
+      "after": 13854720
+    },
+    {
+      "label": "boss2",
+      "metric": "boss.buffer_capacity_rows",
+      "before": 192000,
+      "after": 144320
+    },
+    {
+      "label": "boss2",
+      "metric": "projectile.grid_row_queries",
+      "before": 351071,
+      "after": 235012
+    },
+    {
+      "label": "boss2",
+      "metric": "projectile.wall_candidates",
+      "before": 117425,
+      "after": 2732
+    }
+  ]
+}

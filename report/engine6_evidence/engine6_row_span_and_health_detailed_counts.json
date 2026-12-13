@@ -1,0 +1,174 @@
+{
+  "row_span": [
+    {
+      "forest": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      },
+      "entrance": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      },
+      "village": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      },
+      "gate": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      },
+      "courtyard": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      },
+      "hall": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      },
+      "boss1": {
+        "prepass_reads": 15653,
+        "queries": 81247,
+        "skipped_rows": 140707
+      },
+      "boss2": {
+        "prepass_reads": 14280,
+        "queries": 115804,
+        "skipped_rows": 130339
+      }
+    },
+    {
+      "boss2": {
+        "prepass_reads": 14280,
+        "queries": 115804,
+        "skipped_rows": 130339
+      },
+      "boss1": {
+        "prepass_reads": 15653,
+        "queries": 81247,
+        "skipped_rows": 140707
+      },
+      "hall": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      },
+      "courtyard": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      },
+      "gate": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      },
+      "village": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      },
+      "entrance": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      },
+      "forest": {
+        "prepass_reads": 0,
+        "queries": 0,
+        "skipped_rows": 0
+      }
+    }
+  ],
+  "health_style_candidate": [
+    {
+      "forest": {
+        "evaluations": 0,
+        "requests": 0,
+        "reuses": 0
+      },
+      "entrance": {
+        "evaluations": 1680,
+        "requests": 6720,
+        "reuses": 5040
+      },
+      "village": {
+        "evaluations": 2706,
+        "requests": 10824,
+        "reuses": 8118
+      },
+      "gate": {
+        "evaluations": 11168,
+        "requests": 44672,
+        "reuses": 33504
+      },
+      "courtyard": {
+        "evaluations": 12106,
+        "requests": 48424,
+        "reuses": 36318
+      },
+      "hall": {
+        "evaluations": 13611,
+        "requests": 54444,
+        "reuses": 40833
+      },
+      "boss1": {
+        "evaluations": 18480,
+        "requests": 73920,
+        "reuses": 55440
+      },
+      "boss2": {
+        "evaluations": 18480,
+        "requests": 73920,
+        "reuses": 55440
+      }
+    },
+    {
+      "boss2": {
+        "evaluations": 18480,
+        "requests": 73920,
+        "reuses": 55440
+      },
+      "boss1": {
+        "evaluations": 18480,
+        "requests": 73920,
+        "reuses": 55440
+      },
+      "hall": {
+        "evaluations": 13611,
+        "requests": 54444,
+        "reuses": 40833
+      },
+      "courtyard": {
+        "evaluations": 12106,
+        "requests": 48424,
+        "reuses": 36318
+      },
+      "gate": {
+        "evaluations": 11168,
+        "requests": 44672,
+        "reuses": 33504
+      },
+      "village": {
+        "evaluations": 2706,
+        "requests": 10824,
+        "reuses": 8118
+      },
+      "entrance": {
+        "evaluations": 1680,
+        "requests": 6720,
+        "reuses": 5040
+      },
+      "forest": {
+        "evaluations": 0,
+        "requests": 0,
+        "reuses": 0
+      }
+    }
+  ]
+}

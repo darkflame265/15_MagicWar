@@ -246,14 +246,17 @@ func update_prop_alpha(item: Array, actors: Variant, delta: float, player := Vec
 	return alpha
 
 enum Job { FARMER, RESIDENT, SMITH, CARPENTER, MERCHANT, PORTER, GATEKEEPER, STONEMASON, STABLEHAND, SHEPHERD, ELDER, ELDER_WOMAN, SHOPPER, WATER_CARRIER, FIELD_WORKER, COOK }
-enum State { WORK, STARTLED, RETREAT, EVACUATE, SHELTER, RESIST }
+enum State { WORK, STARTLED, RETREAT, EVACUATE, SHELTER, RESIST, WARN, FLEE, CAUTIOUS }
+const WARN_REVIEW := 0.5
+const FLEE_DISTANCE := 220.0
+const FLEE_SAFE := 350.0
+const FLEE_RESUME := 300.0
+const FLEE_DANGER := 90.0
 const NOTICE_RANGE := 250.0
 const ALERT_RANGE := 200.0
 const SPACING := 45.0
 const SAFE_FIELD := Rect2(100, 100, 1720, 880)
 const SHELTERS := [Vector2(397, 389), Vector2(1530, 410), Vector2(665, 920)]
-const HEALTH := [6.0, 4.0, 12.0, 8.0, 5.0, 7.0, 10.0, 9.0, 5.0, 6.0, 3.0, 3.0, 4.0, 5.0, 7.0, 4.0]
-const ATTACK := [1.5, 0.0, 3.0, 2.0, 0.5, 1.0, 2.0, 2.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0]
 const INTERVAL := [1.6, 0.0, 2.0, 1.8, 2.0, 1.7, 1.8, 1.9, 0.0, 1.8, 0.0, 0.0, 0.0, 0.0, 1.8, 0.0]
 const WINDUP := [0.32, 0.0, 0.42, 0.35, 0.30, 0.30, 0.33, 0.38, 0.0, 0.35, 0.0, 0.0, 0.0, 0.0, 0.42, 0.0]
 const RECOVERY := [0.20, 0.0, 0.28, 0.24, 0.22, 0.20, 0.23, 0.26, 0.0, 0.22, 0.0, 0.0, 0.0, 0.0, 0.26, 0.0]
@@ -280,6 +283,15 @@ class Civilian:
 	var shelter_search: FormationCover.RouteQuery
 	var retreat_candidates: Array[Vector3] = []
 	var retreat_search: FormationCover.RouteQuery
+	var warn_target: int = -1
+	var escape_review := -INF
+	var escape_origin := Vector2.INF
+	var escape_candidates := PackedVector2Array()
+	var escape_query: FormationCover.RouteQuery
+	var escape_kind := -1
+	var escape_target := -1
+	var escape_started := -INF
+	var warning_rejected: Dictionary[int,float] = {}
 
 var area: BattleStage
 var map_field := FIELD
@@ -293,6 +305,23 @@ var compact_camera := false
 var civilians: Array[Civilian] = []
 var bodies_to_raise: Array[BattalionBattle.Soldier] = []
 var alerted := false
+# Historical fixtures and the entrance's authored behavior retain the old
+# shelter policy. Both ordinary campaign and Practice use the new Village A policy.
+var legacy_shelter_fixture := false
+var _warning_active := false
+var _warning_rng := RandomNumberGenerator.new()
+var _warning_seeded := false
+var _unaware: Dictionary[int,bool] = {}
+var _warn_reserved: Dictionary[int,int] = {}
+var _threat_points := PackedVector2Array()
+var warning_deliveries := 0
+var warning_runner_deliveries := 0
+var warning_plans := 0
+var warning_flee_plans := 0
+var _escape_cursor := 0
+
+func _uses_warning_evacuation() -> bool:
+	return not legacy_shelter_fixture and "--historical-director-fixture" not in OS.get_cmdline_user_args()
 var raised := false
 var cleared_at := -INF
 var scenery: Array = []
@@ -599,12 +628,11 @@ func _spawn(point: Vector2, job: Job, appearance_variant := 0) -> void:
 	person.body = area.battle.spawn_traveler(point)
 	person.job = job
 	person.appearance_variant = appearance_variant
-	person.melee.configure(ATTACK[job], INTERVAL[job], WINDUP[job], RECOVERY[job], HAND_REACH[job])
+	person.melee.configure(BattalionBattle.CIVILIAN_ATTACK, INTERVAL[job], WINDUP[job], RECOVERY[job], HAND_REACH[job])
+	person.melee.attack_enabled = not is_evacuating_job(job)
 	person.home = point
 	person.offset = civilians.size() * 0.69
 	person.body.attack_direction = Vector2.RIGHT
-	person.body.max_hp = HEALTH[job]
-	person.body.hp = person.body.max_hp
 	civilians.append(person)
 	bodies_to_raise.append(person.body)
 
@@ -768,12 +796,23 @@ func advance(player: Vector2, delta: float) -> float:
 			return 0.0
 	_civilian_record("civilian_setup",phase_started)
 	phase_started=_civilian_stamp()
-	_update_alerts(player, allies)
+	_warning_active=_uses_warning_evacuation()
+	if _warning_active:
+		# Same deterministic movement allowance for all villagers in this
+		# encounter; avoid CPU contention changing normal/Practice outcomes.
+		battle.cover.use_route_operation_budget=true
+		battle.cover.use_fair_route_queue=true
+		_update_warning_alerts(player,allies)
+	else:
+		_update_alerts(player, allies)
 	_civilian_record("civilian_alerts",phase_started)
 	var damage := 0.0
 	var escape_budget_usec := 1400
-	var escape_work: FormationCover.RouteWorkBudget=FormationCover.RouteWorkBudget.new(escape_operation_limit) if use_escape_operation_budget else null
-	for person in civilians:
+	var escape_work: FormationCover.RouteWorkBudget=FormationCover.RouteWorkBudget.new(escape_operation_limit) if use_escape_operation_budget or _warning_active else null
+	# Rotate the first planner each tick so long incremental searches cannot
+	# permanently starve the residents later in the authored roster.
+	for index in civilians.size():
+		var person:=civilians[(index+_escape_cursor)%civilians.size()] if _warning_active else civilians[index]
 		var unit := person.body
 		if unit.hp <= 0.0 or not unit.active:
 			person.melee.cancel()
@@ -791,6 +830,11 @@ func advance(player: Vector2, delta: float) -> float:
 		phase_started=_civilian_stamp()
 		var threat := _nearest_threat(unit.position, player, allies)
 		_civilian_record("civilian_nearest_threat",phase_started)
+		if _warning_active and is_evacuating_job(person.job) and person.state in [State.STARTLED,State.WARN,State.FLEE,State.CAUTIOUS]:
+			phase_started=_civilian_stamp()
+			_advance_warning(person,threat,delta,escape_work)
+			_civilian_record("civilian_escape_plan",phase_started)
+			continue
 		if person.state == State.STARTLED:
 			unit.velocity = Vector2.ZERO
 			unit.attack_direction = unit.position.direction_to(threat)
@@ -837,6 +881,9 @@ func advance(player: Vector2, delta: float) -> float:
 		phase_started=_civilian_stamp()
 		damage += _resist(person, player, allies, delta)
 		_civilian_record("civilian_resist",phase_started)
+	if _warning_active:
+		_escape_cursor=(_escape_cursor+1)%maxi(1,civilians.size())
+		last_escape_work=escape_work.spent
 	phase_started=_civilian_stamp()
 	_separate_civilians(delta)
 	_civilian_record("civilian_separate",phase_started)
@@ -944,6 +991,275 @@ func _update_alerts(player: Vector2, allies: Array[BattalionBattle.Soldier]) -> 
 			person.state = State.STARTLED
 			alerted = true
 			battle._prologue = false
+
+# Direct awareness is evaluated before deliveries, so a warning cannot
+# cascade through an entire row of residents in a single tick.
+func _mark_warning(index: int) -> void:
+	var p:=civilians[index]
+	if p.state!=State.WORK or p.body.hp<=0.0 or not p.body.active:return
+	p.notice_at=area.battle.clock
+	p.state=State.STARTLED
+	_unaware.erase(index)
+	alerted=true
+	area.battle._prologue=false
+
+func _update_warning_alerts(player: Vector2, allies: Array[BattalionBattle.Soldier]) -> void:
+	if not _warning_seeded:
+		_warning_rng.seed=hash([area.recruitment_seed,61731])
+		_warning_seeded=true
+	_threat_points=PackedVector2Array([player])
+	for ally in allies:
+		_threat_points.append(ally.position)
+	_unaware.clear()
+	for i in civilians.size():
+		var p:=civilians[i]
+		if p.body.hp<=0.0 or not p.body.active:
+			_release_warning(p)
+			continue
+		if p.state!=State.WORK:continue
+		if p.body.hp<p.body.max_hp or _danger_distance(p.body.position)<=NOTICE_RANGE:
+			_mark_warning(i)
+		else:
+			_unaware[i]=true
+	# Existing local alerts are retained only across a clear communication
+	# path, and only once the witness has reacted; distant news needs runners.
+	var delivered: Array[int]=[]
+	for i in _unaware:
+		var p:=civilians[i]
+		for other in civilians:
+			if other.state==State.WORK or area.battle.clock<other.notice_at+0.35:continue
+			if other.body.hp<=0.0 or not other.body.active:continue
+			if other.body.position.distance_squared_to(p.body.position)<=ALERT_RANGE**2 and area.battle.cover.clear_travel(other.body.position,p.body.position,1.0):
+				delivered.append(i)
+				if other.state==State.WARN and other.warn_target==i:
+					warning_runner_deliveries+=1
+				break
+	for i in delivered:
+		_mark_warning(i)
+		warning_deliveries+=1
+
+func _danger_distance(point: Vector2) -> float:
+	var best:=INF
+	for enemy in _threat_points:
+		best=minf(best,point.distance_squared_to(enemy))
+	return sqrt(best)
+
+func _warning_path_safe(origin: Vector2,path: PackedVector2Array) -> bool:
+	# If already in danger, permit an outward escape, never a route that
+	# passes closer to a threat than the initial distance (up to 90 px).
+	var previous:=origin
+	var minimum:=minf(FLEE_DANGER,_danger_distance(origin))
+	for point in path:
+		for enemy in _threat_points:
+			if Geometry2D.get_closest_point_to_segment(enemy,previous,point).distance_squared_to(enemy)<maxf(0.0,minimum-2.0)**2:
+				return false
+		previous=point
+	return true
+
+func _release_warning(person: Civilian) -> void:
+	if person.warn_target>=0:
+		_warn_reserved.erase(person.warn_target)
+	person.warn_target=-1
+
+func _clear_escape_plan(person: Civilian) -> void:
+	person.escape_candidates.clear()
+	person.escape_query=null
+	person.escape_kind=-1
+	person.escape_target=-1
+
+func _reset_escape_travel(person: Civilian) -> void:
+	var travel:=person.body.travel
+	travel.search=null
+	travel.path.clear()
+	travel.path_goal=Vector2.INF
+	travel.plan_at=-INF
+	travel.progress_at=-INF
+
+func _warning_goal(person: Civilian,target: Civilian) -> Vector2:
+	var direction:=target.body.position.direction_to(person.body.position)
+	if direction==Vector2.ZERO:direction=Vector2.RIGHT.rotated(person.offset)
+	return (target.body.position+direction*minf(110.0,target.body.position.distance_to(person.body.position)*0.5)).clamp(safe_field.position+Vector2.ONE,safe_field.end-Vector2.ONE)
+
+func _warning_target_valid(person: Civilian) -> bool:
+	return person.warn_target>=0 and _unaware.has(person.warn_target) and _warn_reserved.has(person.warn_target)
+
+func _pick_warning(person: Civilian,budget: FormationCover.RouteWorkBudget) -> bool:
+	if not budget.take():return false
+	var candidates: Array[int]=[]
+	var origin:=person.body.position
+	var danger:=_danger_distance(origin)
+	for i in _unaware:
+		if _warn_reserved.has(i) or area.battle.clock<person.warning_rejected.get(i,-INF):continue
+		var target:=civilians[i]
+		if _danger_distance(target.body.position)<maxf(FLEE_DANGER,danger-20.0):continue
+		candidates.append(i)
+	if candidates.is_empty():return false
+	# Randomized once per attempt, not once per frame.
+	var index:=candidates[_warning_rng.randi_range(0,candidates.size()-1)]
+	person.warn_target=index
+	_warn_reserved[index]=civilians.find(person)
+	person.escape_target=index
+	person.escape_kind=State.WARN
+	person.escape_origin=origin
+	person.escape_candidates=PackedVector2Array([_warning_goal(person,civilians[index])])
+	person.escape_started=area.battle.clock
+	warning_plans+=1
+	return true
+
+func _prepare_flee(person: Civilian,threat: Vector2,budget: FormationCover.RouteWorkBudget) -> bool:
+	if not budget.take():return false
+	var origin:=person.body.position
+	var away:=threat.direction_to(origin)
+	if away==Vector2.ZERO:away=Vector2.RIGHT.rotated(person.offset)
+	var candidates: Array[Vector3]=[]
+	var initial:=_danger_distance(origin)
+	for i in 8:
+		var point: Vector2=(origin+away.rotated(i*TAU/8.0)*FLEE_DISTANCE).clamp(safe_field.position+Vector2.ONE,safe_field.end-Vector2.ONE)
+		if point.distance_squared_to(origin)<24.0**2:continue
+		var distance:=_danger_distance(point)
+		if distance<initial+4.0:continue
+		var score:=distance-origin.distance_to(point)*0.15
+		for other in civilians:
+			if other!=person and other.body.hp>0.0 and other.goal.is_finite() and other.state in [State.WARN,State.FLEE,State.CAUTIOUS]:
+				score-=maxf(0.0,95.0-point.distance_to(other.goal))*1.5
+		candidates.append(Vector3(point.x,point.y,score))
+	candidates.sort_custom(func(a: Vector3,b: Vector3)->bool:return a.z>b.z)
+	for p in candidates:person.escape_candidates.append(Vector2(p.x,p.y))
+	person.escape_kind=State.FLEE
+	person.escape_origin=origin
+	person.escape_started=area.battle.clock
+	warning_flee_plans+=1
+	return true
+
+# 0: pending work, 1: accepted, -1: candidates exhausted.
+func _advance_escape_plan(person: Civilian,budget: FormationCover.RouteWorkBudget) -> int:
+	var cover:=area.battle.cover
+	while not person.escape_candidates.is_empty():
+		if budget.remaining==0:return 0
+		if person.escape_query==null:
+			if not budget.take():return 0
+			person.escape_query=cover.begin_route(person.body.position,PackedVector2Array([person.escape_candidates[0]]),person.body.movement_clearance,safe_field)
+		if not cover.advance_route(person.escape_query,-1,budget):return 0
+		var path:=person.escape_query.result
+		if not path.is_empty() and _warning_path_safe(person.body.position,path):
+			_store_escape_route(person.body,path)
+			person.goal=path[-1]
+			_clear_escape_plan(person)
+			return 1
+		person.escape_query=null
+		person.escape_candidates.remove_at(0)
+	_clear_escape_plan(person)
+	return -1
+
+func _advance_warning(person: Civilian,threat: Vector2,delta: float,budget: FormationCover.RouteWorkBudget) -> void:
+	var unit:=person.body
+	var clock:=area.battle.clock
+	var distance:=_danger_distance(unit.position)
+	var speed:=72.0 if person.job in [Job.ELDER,Job.ELDER_WOMAN] else 108.0
+	if person.state==State.STARTLED:
+		unit.velocity=Vector2.ZERO
+		unit.attack_direction=unit.position.direction_to(threat)
+		if clock<person.notice_at+0.35+fposmod(person.offset,0.45):return
+		person.state=State.FLEE
+		person.escape_review=-INF
+	# Revoke a dead/informed target without resetting every other resident.
+	if person.warn_target>=0 and not _warning_target_valid(person):
+		_release_warning(person)
+		_clear_escape_plan(person)
+		_reset_escape_travel(person)
+		person.state=State.FLEE
+		person.goal=Vector2.INF
+		person.escape_review=-INF
+	if person.warn_target>=0 and clock>=person.escape_review:
+		var target:=civilians[person.warn_target]
+		var gap:=unit.position.distance_squared_to(target.body.position)
+		if gap<=ALERT_RANGE**2 and area.battle.cover.clear_travel(unit.position,target.body.position,1.0):
+			_mark_warning(person.warn_target)
+			warning_deliveries+=1
+			warning_runner_deliveries+=1
+			_release_warning(person)
+			_clear_escape_plan(person)
+			_reset_escape_travel(person)
+			person.goal=Vector2.INF
+			person.state=State.FLEE
+			person.escape_review=-INF
+		elif distance<FLEE_DANGER or _danger_distance(target.body.position)<FLEE_DANGER:
+			_release_warning(person)
+			_clear_escape_plan(person)
+			_reset_escape_travel(person)
+			person.state=State.FLEE
+			person.goal=Vector2.INF
+			person.escape_review=clock+WARN_REVIEW
+		elif person.state==State.WARN:
+			var next:=_warning_goal(person,target)
+			var path:=unit.travel.path if not unit.travel.path.is_empty() else PackedVector2Array([person.goal])
+			if not _warning_path_safe(unit.position,path):
+				person.warning_rejected[person.warn_target]=clock+3.0
+				_release_warning(person)
+				_clear_escape_plan(person)
+				_reset_escape_travel(person)
+				person.state=State.FLEE
+				person.goal=Vector2.INF
+			elif next.distance_squared_to(person.goal)>44.0**2 or unit.travel.route_state==FormationCover.RouteState.NO_ROUTE:
+				_clear_escape_plan(person)
+				person.escape_kind=State.WARN
+				person.escape_candidates=PackedVector2Array([next])
+			person.escape_review=clock+WARN_REVIEW
+	if person.escape_kind>=0:
+		var kind:=person.escape_kind
+		var result:=_advance_escape_plan(person,budget)
+		if result==0:
+			unit.velocity=Vector2.ZERO
+			return
+		if result>0:
+			person.state=kind
+			person.escape_review=clock+WARN_REVIEW
+		else:
+			if person.warn_target>=0:
+				person.warning_rejected[person.warn_target]=clock+3.0
+			_release_warning(person)
+			person.state=State.FLEE
+			person.goal=Vector2.INF
+			person.escape_review=clock+WARN_REVIEW
+			if kind==State.WARN and distance<FLEE_SAFE:
+				_prepare_flee(person,threat,budget)
+			unit.velocity=Vector2.ZERO
+			return
+	if person.state==State.WARN:
+		_move_person(person,person.goal,speed,delta)
+		return
+	if clock>=person.escape_review:
+		person.escape_review=clock+WARN_REVIEW
+		# Danger takes precedence; an unreserved safe recipient can be
+		# attempted again after another villager releases a reservation.
+		if distance>=FLEE_DANGER and not _unaware.is_empty() and _pick_warning(person,budget):
+			person.state=State.FLEE
+			person.goal=Vector2.INF
+			_reset_escape_travel(person)
+			unit.velocity=Vector2.ZERO
+			return
+		if distance>=FLEE_SAFE or (person.state==State.CAUTIOUS and distance>=FLEE_RESUME):
+			person.state=State.CAUTIOUS
+			person.goal=unit.position
+			unit.velocity=Vector2.ZERO
+			unit.attack_direction=unit.position.direction_to(threat)
+			return
+		var replan:=not person.goal.is_finite() or unit.position.distance_squared_to(person.goal)<=18.0**2 or unit.travel.route_state==FormationCover.RouteState.NO_ROUTE
+		if not replan:
+			var path:=unit.travel.path if not unit.travel.path.is_empty() else PackedVector2Array([person.goal])
+			replan=_danger_distance(person.goal)<distance+5.0 or not _warning_path_safe(unit.position,path)
+		if replan:
+			person.state=State.FLEE
+			person.goal=Vector2.INF
+			_reset_escape_travel(person)
+			_prepare_flee(person,threat,budget)
+	if person.state==State.CAUTIOUS:
+		unit.velocity=Vector2.ZERO
+		return
+	if person.goal.is_finite():
+		_move_person(person,person.goal,speed,delta)
+	else:
+		unit.velocity=Vector2.ZERO
 
 func _nearest_threat(point: Vector2, player: Vector2, allies: Array[BattalionBattle.Soldier]) -> Vector2:
 	var nearest := player
@@ -1105,10 +1421,14 @@ func _move_person(person: Civilian, goal: Vector2, speed: float, delta: float) -
 	_civilian_record("civilian_move_neighbors",started)
 	started=_civilian_stamp()
 	var walkable := battle.field.grow(-maxf(24.0, unit.movement_clearance))
+	if person.state in [State.WARN,State.FLEE,State.CAUTIOUS]:
+		walkable=walkable.intersection(safe_field)
 	var waypoint := battle.cover.routed_step(unit.travel, unit.position, goal, battle.clock, unit.movement_clearance, walkable, true)
 	_civilian_record("civilian_move_route",started)
 	started=_civilian_stamp()
 	battle._steer_toward(unit, waypoint, speed, delta, separation.limit_length(85.0))
+	if person.state in [State.WARN,State.FLEE,State.CAUTIOUS] and safe_field.has_point(unit.previous) and not safe_field.has_point(unit.position):
+		battle._constrain_soldier_step(unit,unit.position.clamp(safe_field.position+Vector2.ONE,safe_field.end-Vector2.ONE))
 	_civilian_record("civilian_move_steer",started)
 	if unit.position.distance_squared_to(unit.previous) > 0.03:
 		unit.attack_direction = unit.previous.direction_to(unit.position)
@@ -1131,17 +1451,22 @@ func _separate_civilians(delta: float) -> void:
 				continue
 			var axis := offset / gap if gap > 0.01 else Vector2.RIGHT.rotated(float(i + j))
 			var push := axis * minf((SPACING - gap) * 0.5, 85.0 * delta)
-			var a_locked := a.state == State.SHELTER or a.melee.busy(battle.clock)
-			var b_locked := b.state == State.SHELTER or b.melee.busy(battle.clock)
+			var a_locked := a.state in [State.SHELTER,State.CAUTIOUS] or a.melee.busy(battle.clock)
+			var b_locked := b.state in [State.SHELTER,State.CAUTIOUS] or b.melee.busy(battle.clock)
 			if a_locked and b_locked:
 				continue
 			if a_locked:
-				battle._constrain_soldier_step(b.body, b.body.position - push * 2.0)
+				_separate_step(b,b.body.position-push*2.0)
 			elif b_locked:
-				battle._constrain_soldier_step(a.body, a.body.position + push * 2.0)
+				_separate_step(a,a.body.position+push*2.0)
 			else:
-				battle._constrain_soldier_step(a.body, a.body.position + push)
-				battle._constrain_soldier_step(b.body, b.body.position - push)
+				_separate_step(a,a.body.position+push)
+				_separate_step(b,b.body.position-push)
+
+func _separate_step(person: Civilian,point: Vector2) -> void:
+	if person.state in [State.WARN,State.FLEE,State.CAUTIOUS] and safe_field.has_point(person.body.position):
+		point=point.clamp(safe_field.position+Vector2.ONE,safe_field.end-Vector2.ONE)
+	area.battle._constrain_soldier_step(person.body,point)
 func _move(unit: BattalionBattle.Soldier, goal: Vector2, speed: float, delta: float) -> void:
 	var battle := area.battle
 	battle._steer_soldier(unit, goal, speed, delta)
@@ -1454,7 +1779,7 @@ func draw_people_entries(canvas: CanvasItem, entries: Array, mode:=0, render_atl
 			var frame := -1
 			if work_ready(person,point) and person.melee.pose(clock)<0:
 				frame = person.station.frame(clock)
-			CivilianPose.draw_farmcook(canvas,person.job==Job.COOK,point,facing,clock,person.offset,moving,person.state==State.SHELTER,tint,frame,person.melee,atlas_map)
+			CivilianPose.draw_farmcook(canvas,person.job==Job.COOK,point,facing,clock,person.offset,moving,person.state in [State.SHELTER,State.CAUTIOUS],tint,frame,person.melee,atlas_map)
 			if person.job == Job.FIELD_WORKER and frame >= 0:
 				person.station.draw_impact(canvas,clock)
 			if noticed and clock-person.notice_at<0.55:
@@ -1472,7 +1797,7 @@ func draw_people_entries(canvas: CanvasItem, entries: Array, mode:=0, render_atl
 			elif living and person.job == Job.SHOPPER:
 				CivilianPose.draw_shopper_basket(canvas,point,facing,tint)
 			else:
-				CivilianPose.draw_resident(canvas,int(person.job)-int(Job.ELDER),point,facing,clock,person.offset,moving,person.state == State.SHELTER,tint,life_pose,atlas_map)
+				CivilianPose.draw_resident(canvas,int(person.job)-int(Job.ELDER),point,facing,clock,person.offset,moving,person.state in [State.SHELTER,State.CAUTIOUS],tint,life_pose,atlas_map)
 			if noticed and clock-person.notice_at < 0.55:
 				ForestPath._draw_notice(canvas,point,clock-person.notice_at)
 			continue
@@ -1492,7 +1817,7 @@ func draw_people_entries(canvas: CanvasItem, entries: Array, mode:=0, render_atl
 					person.station.draw_impact(canvas,clock)
 			else:
 				CivilianPose.draw_entrance(canvas,person.melee,style,
-					point,facing,clock,person.offset,moving,false,person.state == State.SHELTER,tint,variant,atlas_map)
+					point,facing,clock,person.offset,moving,false,person.state in [State.SHELTER,State.CAUTIOUS],tint,variant,atlas_map)
 			if noticed and clock-person.notice_at < 0.55:
 				ForestPath._draw_notice(canvas,point,clock-person.notice_at)
 			continue
@@ -1513,7 +1838,7 @@ func draw_people_entries(canvas: CanvasItem, entries: Array, mode:=0, render_atl
 				cell = WORK_CELL
 				row = 2 + int(facing.y < -0.24)
 				column = (1 + int(sin(clock * 11.0 + person.offset) < 0.0) if moving else 0)
-			canvas.draw_set_transform(point, 0.0, Vector2(-1.0 if facing.x < 0.0 else 1.0, 0.83 if person.state == State.SHELTER else 1.0))
+			canvas.draw_set_transform(point, 0.0, Vector2(-1.0 if facing.x < 0.0 else 1.0, 0.83 if person.state in [State.SHELTER,State.CAUTIOUS] else 1.0))
 			canvas.draw_texture_rect_region(atlas_map.get(atlas,atlas), Rect2(-24,-30,48,48), Rect2(Vector2(column,row)*cell,cell), tint)
 			canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 		if noticed and clock - person.notice_at < 0.55:

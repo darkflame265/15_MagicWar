@@ -1,0 +1,52 @@
+{
+  "route": [
+    {
+      "label": "forest",
+      "allies": 5,
+      "log": "ROUTE forest allies=5 cleared=true"
+    },
+    {
+      "label": "entrance",
+      "allies": 7,
+      "log": "ROUTE entrance allies=7 cleared=true"
+    },
+    {
+      "label": "village",
+      "allies": 21,
+      "log": "ROUTE village allies=21 cleared=true"
+    },
+    {
+      "label": "gate",
+      "allies": 26,
+      "log": "RECRUIT_ROUTE gate allies=26 recruits=5 eligible=9 roles={ 0: 1, 1: 3, 2: 1 }"
+    },
+    {
+      "label": "courtyard",
+      "allies": 32,
+      "log": "RECRUIT_ROUTE courtyard allies=32 recruits=6 eligible=12 roles={ 0: 1, 1: 2, 2: 2, 3: 1 }"
+    },
+    {
+      "label": "hall",
+      "allies": 36,
+      "log": "RECRUIT_ROUTE hall allies=36 recruits=4 eligible=15 roles={ 0: 2, 2: 1, 4: 1 }"
+    }
+  ],
+  "extra": {
+    "independent_recruit_hud_route": {
+      "checks": 96,
+      "rows": [
+        "PROB_ROUTE forest eligible=5 new=(5, 0) army=(5, 0)",
+        "PROB_ROUTE entrance eligible=8 new=(3, 1) army=(8, 1)",
+        "PROB_ROUTE village eligible=28 new=(10, 0) army=(18, 1)"
+      ]
+    },
+    "independent_recruit_override_route": {
+      "checks": 100,
+      "rows": [
+        "PROB_ROUTE forest eligible=5 new=(5, 0) army=(5, 0)",
+        "PROB_ROUTE entrance eligible=8 new=(6, 2) army=(11, 2)",
+        "PROB_ROUTE village eligible=28 new=(28, 0) army=(39, 2)"
+      ]
+    }
+  }
+}

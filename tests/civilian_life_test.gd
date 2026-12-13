@@ -29,7 +29,7 @@ func _run() -> void:
 	for person in village.civilians:
 		if person.job in [VillageA.Job.ELDER,VillageA.Job.ELDER_WOMAN,VillageA.Job.SHOPPER,VillageA.Job.WATER_CARRIER]:
 			jobs[person.job]=true
-			check(VillageA.is_evacuating_job(person.job) and person.melee.power==0.0 and person.body.hp>0,"new civilian has peaceful combat behavior")
+			check(VillageA.is_evacuating_job(person.job) and not person.melee.attack_enabled and person.melee.power==1.0 and person.body.hp==1.0,"new civilian has peaceful combat behavior")
 			check(village.area.battle.cover.outside_ruins(person.home,person.home,18.0).is_equal_approx(person.home),"new civilian stands outside collision footprints")
 	check(jobs.size()==4 and village.shelter_owners.size()==12,"four unique roles and twelve shelter slots")
 	var rest := village.daily_life[0]

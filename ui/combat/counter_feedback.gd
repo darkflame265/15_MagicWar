@@ -17,7 +17,6 @@ var _shield := AudioStreamPlayer.new()
 var _personal_shield := AudioStreamPlayer.new()
 var _ambient := AudioStreamPlayer.new()
 var _weapon := AudioStreamPlayer.new()
-var _iron_will := AudioStreamPlayer.new()
 
 var _laser: AudioStreamWAV
 var _flame: AudioStreamWAV
@@ -48,9 +47,6 @@ func _ready() -> void:
 	_laser = _tone(0.10, 1120.0, 440.0, 0.12)
 	_flame = _tone(0.20, 200.0, 65.0, 0.72)
 	add_child(_weapon)
-	_iron_will.volume_db = -16.0
-	_iron_will.stream = _tone(0.42, 720.0, 260.0, 0.12)
-	add_child(_iron_will)
 	_vitality.volume_db=-23.0
 	_vitality.stream=_tone(0.40,124.0,72.0,0.10)
 	add_child(_vitality)
@@ -68,7 +64,6 @@ func stop() -> void:
 	_ambient.stop()
 	_last_cue.clear()
 	_weapon.stop()
-	_iron_will.stop()
 	_vitality.stop()
 	_critical_hp=false
 
@@ -85,10 +80,6 @@ func vitality_warning(hp: float,maximum: float,active: bool) -> bool:
 	if DisplayServer.get_name()!="headless" and not _vitality.playing:
 		_vitality.play()
 	return true
-
-func iron_will() -> void:
-	if DisplayServer.get_name() != "headless" and not _iron_will.playing:
-		_iron_will.play()
 
 func weapon(slot: BattleWeapons.Weapon) -> bool:
 	if DisplayServer.get_name()=="headless":

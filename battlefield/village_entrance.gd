@@ -240,6 +240,9 @@ func end_preparation() -> void:
 		alerted = true
 		area.battle._prologue = false
 
+func _uses_warning_evacuation() -> bool:
+	return false
+
 func advance(player: Vector2, delta: float) -> float:
 	if area.combat_started and not raised and (conversation.active or area.battle._prologue):
 		end_preparation()

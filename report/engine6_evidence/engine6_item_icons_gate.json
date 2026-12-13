@@ -1,0 +1,187 @@
+{
+  "mode": "headless_fixed_work",
+  "fps_measured": false,
+  "gpu_visual_verified": false,
+  "release_certified": false,
+  "tests": [
+    {
+      "label": "owner",
+      "checks": 137
+    },
+    {
+      "label": "campaign",
+      "checks": 662
+    },
+    {
+      "label": "sparse_grid",
+      "checks": 488
+    },
+    {
+      "label": "native_operations",
+      "checks": 124
+    },
+    {
+      "label": "row_span_stress",
+      "checks": 159
+    },
+    {
+      "label": "wall_rows",
+      "checks": 167
+    },
+    {
+      "label": "shield_terms",
+      "checks": 81
+    },
+    {
+      "label": "local_raise",
+      "checks": 23
+    },
+    {
+      "label": "recruitment",
+      "checks": 101
+    },
+    {
+      "label": "recruitment_full_override",
+      "checks": 102
+    },
+    {
+      "label": "prob_recruitment",
+      "checks": 42547
+    },
+    {
+      "label": "run_progression",
+      "checks": 295
+    },
+    {
+      "label": "run_item_icon_ui",
+      "checks": 136
+    },
+    {
+      "label": "health_style",
+      "checks": 63
+    },
+    {
+      "label": "village",
+      "checks": 9385
+    },
+    {
+      "label": "unit_fx",
+      "checks": 143
+    },
+    {
+      "label": "compact_buffer",
+      "checks": 430
+    }
+  ],
+  "complete": true,
+  "work_reference": "report/engine6_evidence/engine6_work_cost_reference_v1.json",
+  "accepted_reference": "report/engine6_evidence/engine6_work_cost_accepted_wall_rows_v1.json",
+  "accepted_reference_changes": [],
+  "aux_reference": "report/engine6_evidence/engine6_wall_rows_sprite_aux.json",
+  "aux_work": [
+    {
+      "label": "forest",
+      "sprite_lookups": 0,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "entrance",
+      "sprite_lookups": 6727,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "village",
+      "sprite_lookups": 12493,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "gate",
+      "sprite_lookups": 48050,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "courtyard",
+      "sprite_lookups": 59580,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "hall",
+      "sprite_lookups": 73986,
+      "wall_work_proxy": 0
+    },
+    {
+      "label": "boss1",
+      "sprite_lookups": 73997,
+      "wall_work_proxy": 45327
+    },
+    {
+      "label": "boss2",
+      "sprite_lookups": 73997,
+      "wall_work_proxy": 38439
+    }
+  ],
+  "shield_term_reuses": {
+    "forest": 0,
+    "entrance": 0,
+    "village": 0,
+    "gate": 0,
+    "courtyard": 0,
+    "hall": 0,
+    "boss1": 2575,
+    "boss2": 5969
+  },
+  "work_checks": [
+    310,
+    310
+  ],
+  "work_changes": [
+    {
+      "label": "boss1",
+      "metric": "boss.buffer_bytes",
+      "before": 15679488,
+      "after": 9707520
+    },
+    {
+      "label": "boss1",
+      "metric": "boss.buffer_capacity_rows",
+      "before": 163328,
+      "after": 101120
+    },
+    {
+      "label": "boss1",
+      "metric": "projectile.grid_row_queries",
+      "before": 246476,
+      "after": 121422
+    },
+    {
+      "label": "boss1",
+      "metric": "projectile.wall_candidates",
+      "before": 112750,
+      "after": 11630
+    },
+    {
+      "label": "boss2",
+      "metric": "boss.buffer_bytes",
+      "before": 18432000,
+      "after": 13854720
+    },
+    {
+      "label": "boss2",
+      "metric": "boss.buffer_capacity_rows",
+      "before": 192000,
+      "after": 144320
+    },
+    {
+      "label": "boss2",
+      "metric": "projectile.grid_row_queries",
+      "before": 351071,
+      "after": 235012
+    },
+    {
+      "label": "boss2",
+      "metric": "projectile.wall_candidates",
+      "before": 117425,
+      "after": 2732
+    }
+  ]
+}

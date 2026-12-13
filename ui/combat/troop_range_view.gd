@@ -37,6 +37,17 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 			var forward := soldier.guard_facing if soldier.guard_facing != Vector2.ZERO else squad.facing
 			_draw_guard(canvas, center, forward)
 
+static func draw_native(canvas: CanvasItem, soldier: BattalionBattle.Soldier, center: Vector2, facing: Vector2) -> void:
+	match soldier.field_role:
+		BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE:
+			_draw_attack(canvas,center,BattalionBattle.RANGED_ATTACK_REACH)
+		BattalionBattle.Role.CLERIC:
+			_draw_support(canvas,center,GravePriest.CAST_RANGE if soldier.undead else ClericAi.HEAL_RANGE)
+		BattalionBattle.Role.KNIGHT:
+			_draw_attack(canvas,center,BattleKnight.WHIRL_RANGE)
+		BattalionBattle.Role.SHIELD:
+			_draw_guard(canvas,center,facing)
+
 static func _draw_attack(canvas: CanvasItem, center: Vector2, reach: float) -> void:
 	canvas.draw_arc(center, reach, 0.0, TAU, 96, Color(ATTACK_COLOR, 0.72), 2.0, true)
 

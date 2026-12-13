@@ -1,0 +1,19 @@
+# Engine 6 local E and automatic victory recruitment
+2026-12-12. User approved previous design, including short cast-range display. Applied to current local project, not release-certified.
+
+## Gameplay
+Native PlayerRaise radius360 uses explicit input origin, grave maturity at accepted displayed clock, exact squared distance inclusive. Filter in host and authoritative core. Ally undead only, no pending/reserved, existing landing clearance, max20/tick and soft time budget unchanged. Queue membership fixed at cast, even if player moves. Legacy queue and preview plan use same radius. 30s cooldown/full HP/no mana unchanged; no eligible or zero successful landings refunds/no cooldown. Native presentation ABI bumped to4 to reject stale DLL. Duel stores original pressed origin. Priest range unchanged.
+Forest, entrance and village A auto-settle after native handoff: player alive, combat started, no enemies, pending deployment resolved, no raise queue/active owner. Reuse Hall _finish_cleared_battle, one-shot recruitment and soul ledger; restore/heal allied undead, recruit eligible dead enemy roles, preserve existing reserve and exit dwell/rise rules. No manual E gate; boss finale unchanged. HUD/skill descriptions updated. Strict route 129/129, 7 native owners, no E after early victories; 5/13/41 allies. Recruitment84/84, native cast and range/fade state23/23, including inclusive360 and 361 excluded, new deaths excluded, movement, cooldown-free empty host rejection.
+
+## Visual choice
+Riot Games Clarity in League (https://www.leagueoflegends.com/en-us/news/dev/clarity-in-league/): match effect area to mechanics, reduce teamfight clutter. Local cast at fixed world origin uses two thin jade arcs (96 segments, 6px low-alpha halo and 2px edge), no fill, 0.48s hold + 0.62s smooth fade, 1.1s total. Empty ready cast while combat input is available: gray lower-alpha range, no cooldown, no false 0-unit notification. Existing actual landing visuals and count remain; no long-lived zone or effect on new graves. Headless tests verify effect state/lifetime, not GPU pixels. No claim of aesthetic or rendered parity. Balance radius is initial tuning choice, no natural full campaign playtest.
+
+## Shield collision CPU optimization
+Reuse squared distance and dot product already computed in both moving player/boss shield branches. Identical quadratic, same contact order, no damage or mana changes. Reference switch; three deterministic fixtures with high-speed shots, mixed walls and moving shields, full outputs/operation counters exact81/81. Each reuse avoids source-level repeated squared-length and dot evaluations (compiler may already optimize some; no cycles/FPS claim).
+- boss1: 2575 reused quadratic input pairs; 5150 duplicate vector calculation calls avoided at source level.
+- boss2: 5969 reused quadratic input pairs; 11938 duplicate vector calculation calls avoided at source level.
+
+## Validation
+Final full local gate passes, exact previous work reference, unchanged all 8 fixed combat traces/counters; shield reuse counts independently validated against circle tests in both orders. Initial FX fixture failed because grave was outside new radius; moved caster into range without weakening checks, reran143/143. Visual feedback104/104. New design intentionally changes actual victory progression; fixed workload fixtures still comparable. Other historical script-only setup fixtures updated, not all rerun. No GPU/FPS benchmark, no release certification, no commit/push/export. Retained health overlay, Hall/courtyard submissions, village alpha/outline, large-unit stress remain open.
+Native DLL SHA256: 4d73091d9415a5d1790857e7c08f1c752bdb56aaba1037c77e3f49b0dde7bc3a
+Evidence: engine6_local_raise_shield_gate.json, engine6_local_raise_shield_work.json, engine6_shield_term_test.json; logs performance_reports/local_raise_shield_final_20261212 and quiet/local_raise_*.

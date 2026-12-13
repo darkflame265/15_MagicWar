@@ -81,10 +81,18 @@ var survival_gold := 0
 var army_rewards := 0
 var victory_revived := 0
 var victory_recruits := 0
+var victory_recruit_roles: Dictionary = {}
+var victory_recruit_notice := ""
+var victory_eligible := 0
+var recruitment_seed := 0
+var recruitment_history: Dictionary = {}
+var recruitment_guaranteed := false
+var recruitment_override_percent := -1
+var victory_recruit_rate := -1.0
+
 var _recruited_at_victory := false
 var souls: SoulEconomy
 var soul_ledger := SoulEconomy.StageLedger.new()
-var soul_elite := false
 
 func bind_souls(economy: SoulEconomy) -> void:
 	souls = economy
@@ -98,7 +106,7 @@ func bind_souls(economy: SoulEconomy) -> void:
 
 func award_soul_clear() -> void:
 	if souls != null and cleared:
-		souls.award_clear(soul_ledger, soul_elite)
+		souls.award_clear(soul_ledger)
 
 func award_soul_boss() -> void:
 	if souls != null:
@@ -117,8 +125,34 @@ func recruit_fallen_enemies(player: Vector2) -> Vector2:
 		return player
 	_recruited_at_victory = true
 	award_soul_clear()
-	var landings := battle.raise_fallen_enemies(player)
+	var plan := battle.victory_recruitment_plan(recruitment_seed, recruitment_history, recruitment_guaranteed, recruitment_override_percent)
+	victory_eligible = plan.eligible.size()
+	var landings := battle.raise_fallen_enemies(player, PackedInt32Array(), plan.selected)
 	victory_recruits = landings.size()
+	victory_recruit_rate = 100.0 * victory_recruits / victory_eligible if victory_eligible > 0 else -1.0
+	victory_recruit_roles = plan.roles
+	# Consume every eligible corpse's one opportunity, not just successes.
+	for soldier in plan.eligible:
+		soldier.recruitment_claimed = true
+	for role in victory_recruit_roles:
+		recruitment_history[role] = true
+	assert(victory_recruits == plan.selected.size(), "Victory recruitment selection/arrival mismatch.")
+	var names := {
+		BattalionBattle.Role.SKELETON: "스켈레톤", BattalionBattle.Role.RANGED: "궁수",
+		BattalionBattle.Role.SHIELD: "방패병", BattalionBattle.Role.MAGE: "마법병",
+		BattalionBattle.Role.CLERIC: "사제", BattalionBattle.Role.KNIGHT: "기사",
+		BattalionBattle.Role.GIANT_SKELETON: "거대 스켈레톤",
+	}
+	var detail := PackedStringArray()
+	for role in victory_recruit_roles:
+		detail.append("%s +%d" % [names.get(role, str(role)), victory_recruit_roles[role]])
+	if victory_eligible > 0:
+		victory_recruit_notice = "승리 / 신규 아군 +%d / %d기 중 %.1f%% 편입" % [victory_recruits, victory_eligible, victory_recruit_rate]
+		if not detail.is_empty():
+			victory_recruit_notice += " / " + ", ".join(detail)
+	else:
+		victory_recruit_notice = "승리 / 아군 정비 완료"
+
 	if landings.is_empty():
 		return player
 	var center := Vector2.ZERO

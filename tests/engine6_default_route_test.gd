@@ -37,8 +37,14 @@ func walk_exit(a,label: String) -> bool:
 	check(zones.size()==1,label+" exactly one forward exit")
 	if zones.size()!=1:
 		return false
+	check(a._exchange_portal_available()==(label=="hall"),label+" only preboss portal")
+	check(a._forward_destination(0)==(StageExitZone.Destination.BOSS if label=="hall" else StageExitZone.Destination.BATTLE),label+" correct next room color type")
+	check(not a.exchange_room.visible,label+" no forced room")
 	var previous_id: int=a._entry_map().get_instance_id()
 	var center: Vector2=zones[0].get_center()
+	check(zones[0].size.x<=130.0 and zones[0].size.y<=500.0,label+" bounded passage")
+	check(a.battle.cover.clear_travel(center,center+Vector2(.1,0),14),label+" portal ground clearance")
+	check(a._exit_zone.index_at(zones[0].position+Vector2(.1,.1),zones)==0 and a._exit_zone.index_at(zones[0].position-Vector2.ONE,zones)==-1,label+" passage boundary")
 	a.bodies[0]=center
 	check(not a._advance_stage_exit(0.15) and a._entry_map().get_instance_id()==previous_id,label+" short dwell does not leave")
 	a.bodies[0]=zones[0].position-Vector2.ONE*40.0
@@ -50,21 +56,36 @@ func walk_exit(a,label: String) -> bool:
 	a._close_pause_menu()
 	check(not a._advance_stage_exit(0.15),label+" resume starts new dwell")
 	var changed: bool=a._advance_stage_exit(0.11)
+	if a.run_exchange.visible:
+		check(not changed and a._entry_map().get_instance_id()==previous_id and paused,label+" progression blocks exit")
+		a._close_run_exchange()
+		if a.run_exchange.visible:a._close_run_exchange()
+		check(not paused and not a.run_exchange.visible,label+" progression closes")
+		changed=a._advance_stage_exit(0.26)
 	check(changed and a._entry_map().get_instance_id()!=previous_id,label+" sustained dwell advances once")
 	check(a._exit_zone.active_index==-1 and a._stage_exit_regions().is_empty(),label+" destination starts with exit closed")
+	check(not a.exchange_room.visible and not a.run_exchange.visible,label+" direct exit never requires shop")
 	return changed
 
 func clear_special(a,label: String) -> bool:
 	check(a._stage_exit_regions().is_empty(),label+" uncleared exit blocked")
+	var map: BattleStage=a._entry_map()
+	var dep=map.deployment
+	var staged: int=dep.pending()
+	check(dep.use_live_portal_release or "--historical-hall-march" in OS.get_cmdline_user_args(),label+" common native entry policy")
 	a._begin_entry_combat()
 	for i in 720:
-		if is_instance_valid(a._engine6) or a._engine6_failed:
-			break
+		if is_instance_valid(a._engine6) or a._engine6_failed:break
 		ticks(a,1)
 	var started: bool=is_instance_valid(a._engine6)
 	check(started,label+" auto native start")
-	if not started:
-		return false
+	if not started:return false
+	if staged>0 and dep.use_live_portal_release:
+		check(dep.pending()==staged and dep.arrival_count==0,label+" import before first allied release")
+		for i in 180:
+			if dep.arrival_count>0:break
+			ticks(a,1)
+		check(dep.arrival_count>0,label+" live portal releases")
 	ticks(a,45)
 	verify_native_owner(a,label)
 	var stats: Dictionary=a._engine6.statistics()
@@ -72,25 +93,25 @@ func clear_special(a,label: String) -> bool:
 	for unit in a._engine6.records:
 		if unit.team==1:
 			a._engine6.host.queue_command(1,a._engine6.ids_by_unit[unit],100000,Vector2.RIGHT)
-	ticks(a,1)
+	for i in 720:
+		ticks(a,1)
+		if not is_instance_valid(a._engine6):break
+	check(dep.arrival_count+dep.live_carried_reserve==staged and dep.pending()==0,label+" reserve accounting")
 	check(a.battle.counts.y==0 and not is_instance_valid(a._engine6),label+" native defeat and handoff")
-	check(not a._entry_map().cleared and a._engine6_last_stats.get("exports",0)==1,label+" requires E after native export")
-	a._handle_resurrection_input(true,a.bodies[0])
+	check(a._entry_map().cleared and a._engine6_last_stats.get("exports",0)==1,label+" automatic clear after native export")
 	ticks(a,90)
 	var cleared: bool=a._entry_map().cleared
-	check(cleared,label+" E recruits and clears")
+	check(cleared,label+" recruits and clears without E")
 	print("ROUTE ",label," allies=",a.battle.counts.x," cleared=",cleared)
 	return cleared
 
 func clear_native(a,label: String) -> bool:
-	if label=="hall" and require_native_owner():
+	if require_native_owner() or not "--historical-hall-march" in OS.get_cmdline_user_args():
 		var dep=a._entry_map().deployment
-		if dep.script_live_portal or not dep.use_live_portal_release or dep.march_enabled or dep.use_portal_march:
-			check(false,"hall release requires native immediate portal owner; compatibility/muster forbidden")
+		if not dep.use_live_portal_release or dep.march_enabled or dep.use_portal_march:
+			check(false,label+" requires native immediate portal owner; compatibility/muster forbidden")
 			return false
-		return clear_native_live_hall(a)
-	if label=="hall" and a._entry_map().deployment.script_live_portal:
-		return clear_live_script_hall(a)
+		return clear_native_live_hall(a,label)
 	check(a._stage_exit_regions().is_empty(),label+" uncleared exit blocked")
 	if label=="gate":
 		a._engine6_lightning_input(true,a.bodies[0]+Vector2.RIGHT*300)
@@ -127,67 +148,7 @@ func clear_native(a,label: String) -> bool:
 	print("ROUTE ",label," allies=",a.battle.counts.x," recruits=",map.victory_recruits," cleared=",map.cleared)
 	return map.cleared and a.village.ready_to_leave()
 
-# Current DLL compatibility path: exercise actual boundary exit, never
-# manually call begin_combat or run a second army owner.
-func clear_live_script_hall(a) -> bool:
-	var map: BattleStage=a._entry_map()
-	var dep=map.deployment
-	var staged: int=dep.pending()
-	check(staged>0 and not dep.march_enabled and dep.use_live_portal_release,"hall no muster plan")
-	check(a._entry_preparing() and not map.combat_started,"hall starts peaceful")
-	var enemies: Array[BattalionBattle.Soldier]=[]
-	var initial:=PackedVector2Array()
-	for squad in a.battle.squads:
-		if squad.team==1:
-			for u in squad.soldiers:
-				if u.active and u.hp>0.0:
-					enemies.append(u)
-					initial.append(u.position)
-	# Stand inside the actual field but outside the authored safe zone.
-	a.bodies[0]=Vector2(map.entry_safe_zone.end.x+32.0,map.entry_safe_zone.get_center().y)
-	var before_clock: float=a.battle.clock
-	ticks(a,1)
-	check(is_equal_approx(a.battle.clock-before_clock,1.0/60.0),"army simulation advances on boundary tick")
-	check(map.combat_started and not a._entry_preparing(),"actual boundary exit begins combat")
-	check(a._combat_active() and dep.pending()==staged and not is_instance_valid(a._engine6),"combat live with entire reserve pending")
-	check(a._campaign_transition_phase()=="portal_live_compatibility","shared role solver, no legacy experimental owner")
-	var enemy_moved:=false
-	for j in enemies.size():enemy_moved=enemy_moved or enemies[j].position!=initial[j]
-	var enemy_first_tick:=enemy_moved
-	for i in 12:
-		ticks(a,1)
-		for j in enemies.size():
-			enemy_moved=enemy_moved or enemies[j].position!=initial[j]
-		if enemy_moved:break
-	check(enemy_moved and dep.arrival_count==0,"enemy moves before first ally emerges")
-	var acted:=false
-	for i in 180:
-		ticks(a,1)
-		for j in range(dep.index):
-			var u: BattalionBattle.Soldier=dep.queue[j]
-			if u.active and not u.deployment_pending and u.velocity.length_squared()>0.01:
-				acted=true
-		if acted:break
-	check(acted and dep.pending()>0,"first ally moves under class AI before last release")
-	check(dep.march_targets.is_empty() and dep.march_steps==0 and not is_instance_valid(a._engine6),"no muster and no dual owner")
-	var first_count: int=dep.arrival_count
-	for i in 120:
-		if map.cleared or dep.arrival_count>first_count:break
-		ticks(a,1)
-	check(dep.arrival_count>first_count,"additional wave during active battle")
-	# Forced kills solely to test the terminal route, with reserves remaining.
-	for u in enemies:u.take_damage(100000.0,a.battle.clock)
-	for i in 720:
-		ticks(a,1)
-		if map.cleared:break
-	check(map.cleared and dep.pending()==0,"hall early victory clears without indefinite reserve wait")
-	check(dep.arrival_count+dep.live_carried_reserve==staged,"all original reserves released or carried")
-	ticks(a,180)
-	check(a.village.ready_to_leave(),"hall exit ready")
-	print("ROUTE hall immediate_script allies=",a.battle.counts.x," released=",dep.arrival_count," carried=",dep.live_carried_reserve," yields=",dep.live_yield_requests," enemy_first_tick=",enemy_first_tick," enemy_before_first=true")
-	return map.cleared and a.village.ready_to_leave()
-
-func clear_native_live_hall(a) -> bool:
+func clear_native_live_hall(a,label: String="hall") -> bool:
 	var map: BattleStage=a._entry_map()
 	var dep=map.deployment
 	var staged: int=dep.pending()
@@ -196,13 +157,18 @@ func clear_native_live_hall(a) -> bool:
 		if squad.team==1:
 			for u in squad.soldiers:
 				if u.active and u.hp>0.0:enemy_initial[u]=u.position
-	check(dep.use_live_portal_release and not dep.march_enabled and staged>0,"hall uses immediate portal scheduler")
-	a.bodies[0]=Vector2(map.entry_safe_zone.end.x+32.0,map.entry_safe_zone.get_center().y)
+	check(dep.use_live_portal_release and not dep.march_enabled and staged>0,label+" uses immediate portal scheduler")
+	if label=="gate":
+		a._engine6_lightning_input(true,a.bodies[0]+Vector2.RIGHT*300)
+		check(map.combat_started,"Q begins native entry combat")
+	else:
+		a.bodies[0]=Vector2(map.entry_safe_zone.end.x+32.0,map.entry_safe_zone.get_center().y)
 	ticks(a,1)
 	# The boundary transition runs in the common movement tick; the native
 	# host is advanced at the next physics tick, before any portal release.
 	ticks(a,1)
-	check(map.combat_started and is_instance_valid(a._engine6) and dep.arrival_count==0 and dep.pending()==staged,"native combat starts before first release")
+	check(map.combat_started and is_instance_valid(a._engine6) and dep.arrival_count==0 and dep.pending()==staged,label+" native combat starts before first release")
+	if label=="gate":check(not a._engine6_pending_q.is_finite() and a.spells.ready[1]>a.barriers.clock,"entry Q transferred to native owner")
 	var enemy_acted:=false
 	for i in 12:
 		if not is_instance_valid(a._engine6):break
@@ -216,11 +182,11 @@ func clear_native_live_hall(a) -> bool:
 		ticks(a,1)
 		if is_instance_valid(a._engine6) and dep.arrival_count>0:break
 	if not is_instance_valid(a._engine6):
-		check(false,"hall native ownership")
+		check(false,label+" native ownership")
 		return false
 	check(dep.arrival_count>0 and dep.pending()>0,"first release precedes queue drain")
 	check(a._engine6.statistics().legacy_ai_ticks==0 and a._engine6.import_count==1,"single native owner")
-	verify_native_owner(a,"hall")
+	verify_native_owner(a,label)
 	var acted:=false
 	for i in 20:
 		ticks(a,1)
@@ -241,8 +207,9 @@ func clear_native_live_hall(a) -> bool:
 	check(dep.arrival_count+dep.live_carried_reserve==staged and dep.pending()==0,"all reserves released or preserved")
 	check(a._engine6_last_stats.get("exports",0)==1,"single export")
 	ticks(a,180)
-	check(a.village.ready_to_leave(),"hall exit ready")
-	print("LIVE_PORTAL_HALL staged=",staged," released=",dep.arrival_count," carried=",dep.live_carried_reserve," probes=",dep.live_probes," yields=",dep.live_yield_requests)
+	check(a.village.ready_to_leave(),label+" exit ready")
+	print("RECRUIT_ROUTE ",label," allies=",a.battle.counts.x," recruits=",map.victory_recruits," eligible=",map.victory_eligible," roles=",map.victory_recruit_roles)
+	print("LIVE_PORTAL ",label," staged=",staged," released=",dep.arrival_count," carried=",dep.live_carried_reserve," probes=",dep.live_probes," yields=",dep.live_yield_requests)
 	return map.cleared and a.village.ready_to_leave()
 
 func finish_route_checks() -> void:

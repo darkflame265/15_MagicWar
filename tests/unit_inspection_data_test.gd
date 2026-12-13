@@ -42,8 +42,8 @@ func run() -> void:
 			elif kind==role.CLERIC:
 				check(has_skill(info,"소생","6초") if team==0 else has_skill(info,"치료","3초"),"cleric skill by allegiance")
 			elif kind==role.KNIGHT:
-				check(has_skill(info,"찌르기","4초") and has_skill(info,"추격 대시","0.8초") and has_skill(info,"불굴의 의지","1회 발동"),"active knight skills")
-				check(info.skills.size()==3,"unused dodge excluded")
+				check(has_skill(info,"찌르기","4초") and has_skill(info,"추격 대시","0.8초"),"active knight skills")
+				check(info.skills.size()==2,"unused dodge excluded")
 			elif kind==role.GIANT_SKELETON:
 				check(has_skill(info,"휩쓸기","1.85초"),"giant actual cadence")
 			elif kind==role.SHIELD:

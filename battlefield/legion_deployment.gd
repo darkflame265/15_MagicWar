@@ -1,7 +1,7 @@
 extends RefCounted
 const FX = preload("res://ui/combat/legion_arrival_fx.gd")
-const FIRST_WAVE_DELAY := 0.24
-const WAVE_INTERVAL := 0.19
+const FIRST_WAVE_DELAY := 0.12
+const WAVE_INTERVAL := 0.10
 const LANES := 5
 const FADE := 0.28
 const ARRIVAL_LIFE := 0.28
@@ -22,22 +22,34 @@ var _alternate_center_index:=-1
 # Ordinary pre-import battles can opt into a collision-safe straight-lane
 # muster. Never run alongside the legacy/boss combat loop.
 var use_portal_march:=false
-# Diagnostic until the new native ABI is built and verified.
+# Native immediate per-wave release for ordinary combat.
 var use_live_portal_release:=false
-# Temporary, stage-long compatibility owner for older native DLLs.
-var script_live_portal:=false
 var live_next_release:=INF
-const LIVE_RETRY_INTERVAL:=0.08
-const LIVE_YIELD_DELAY:=0.45
+const LIVE_RETRY_INTERVAL:=0.05
+const LIVE_YIELD_DELAY:=0.15
 const LIVE_CLEARANCE_LIMIT:=32
 var live_blocked_since:=INF
 var live_clearance_points:=PackedVector2Array()
 var live_probes:=0
 var live_blocked_probes:=0
 var live_yield_requests:=0
-const LIVE_POST_CLEAR_GRACE:=3.0
+const LIVE_POST_CLEAR_GRACE:=0.5
+# Successful but slow trickle must not stall an already-won stage.
+const LIVE_POST_CLEAR_MAX:=0.5
 var live_post_clear_since:=INF
 var live_carried_reserve:=0
+# Explicit historical measurement input only. Never selected by ordinary
+# gameplay or interactive Practice. Keep accepted fixed traces comparable.
+var use_reference_timing:=false
+func first_wave_delay()->float:
+	return .24 if use_reference_timing else FIRST_WAVE_DELAY
+func wave_interval()->float:
+	return .19 if use_reference_timing else WAVE_INTERVAL
+func live_retry_interval()->float:
+	return .08 if use_reference_timing else LIVE_RETRY_INTERVAL
+func live_yield_delay()->float:
+	return .45 if use_reference_timing else LIVE_YIELD_DELAY
+
 var march_enabled:=false
 const MARCH_SPEED:=300.0
 const MARCH_DEPTH:=660.0
@@ -144,10 +156,10 @@ func advance(battle: BattalionBattle, player: Vector2, clock: float) -> void:
 		_advance_march(battle,player,clock)
 		return
 	var age := clock - started
-	if pending() <= 0 or age < FIRST_WAVE_DELAY or portals.is_empty():
+	if pending() <= 0 or age < first_wave_delay() or portals.is_empty():
 		return
 	var capacity := portals.size() * LANES
-	var due := mini(queue.size(), (1 + floori((age - FIRST_WAVE_DELAY) / WAVE_INTERVAL)) * capacity)
+	var due := mini(queue.size(), (1 + floori((age - first_wave_delay()) / wave_interval())) * capacity)
 	# Never release more than one wave per tick, even after congestion.
 	due = mini(due, index + capacity)
 	if due <= index:
@@ -247,7 +259,7 @@ func _alternate_landing(centers: PackedVector2Array, grid: BattleSpells.LandingG
 func visual_opacity(clock: float) -> float:
 	if started==INF:return 0.0
 	var age:=clock-started
-	return smoothstep(0.0,FIRST_WAVE_DELAY,age)*(1.0-smoothstep(0.0,FADE,clock-finished))
+	return smoothstep(0.0,first_wave_delay(),age)*(1.0-smoothstep(0.0,FADE,clock-finished))
 
 func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
 	if started == INF:return
@@ -258,6 +270,21 @@ func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
 	for i in portals.size():
 		if visible_view.has_point(portals[i]):
 			FX.draw_rift(canvas,portals[i],age,opacity,i)
+
+# Immutable draw arguments; the same simulation clock and visible portal
+# set produce identical geometry, even across multiple rendered frames.
+func rift_render_key(clock: float,view: Rect2) -> Array:
+	var opacity:=visual_opacity(clock)
+	if opacity<=0.01:return []
+	var visible_view:=view.grow(100.0)
+	var key: Array=[clock-started,opacity]
+	for i in portals.size():
+		if visible_view.has_point(portals[i]):key.append([portals[i],i])
+	return key if key.size()>2 else []
+
+static func draw_rift_key(canvas: CanvasItem,key: Array) -> void:
+	for i in range(2,key.size()):
+		FX.draw_rift(canvas,key[i][0],key[0],key[1],key[i][1])
 
 # Allocate straight parallel lanes entirely within the original portal height.
 # Far-to-near parking means an earlier parked unit cannot block a later one.
@@ -347,7 +374,7 @@ func _advance_march(battle: BattalionBattle,player: Vector2,clock: float) -> voi
 			unit.velocity=forward*MARCH_SPEED
 			next_moving.append(i)
 	march_moving=next_moving
-	if march_next_release==INF:march_next_release=started+FIRST_WAVE_DELAY
+	if march_next_release==INF:march_next_release=started+first_wave_delay()
 	if clock>=march_next_release and index<queue.size():
 		var released:=0
 		var used:=PackedByteArray()
@@ -401,7 +428,7 @@ func _advance_march(battle: BattalionBattle,player: Vector2,clock: float) -> voi
 			used[lane]=1
 			index+=1
 			released+=1
-		if released>0:march_next_release=clock+maxf(WAVE_INTERVAL,march_spacing/MARCH_SPEED)
+		if released>0:march_next_release=clock+maxf(wave_interval(),march_spacing/MARCH_SPEED)
 	if index==queue.size() and march_moving.is_empty():
 		queue.clear()
 		index=0
@@ -410,12 +437,16 @@ func _advance_march(battle: BattalionBattle,player: Vector2,clock: float) -> voi
 # Only query a native occupant snapshot when a release attempt is due.
 func live_wave_due(clock: float) -> bool:
 	if not use_live_portal_release or started==INF or index>=queue.size() or portals.is_empty():return false
-	if live_next_release==INF:live_next_release=started+FIRST_WAVE_DELAY
+	if live_next_release==INF:live_next_release=started+first_wave_delay()
 	return clock+0.000001>=live_next_release
+
+func _live_radius(unit:BattalionBattle.Soldier)->float:
+	var r:=maxf(unit.hit_radius,unit.movement_clearance)
+	return r if use_reference_timing else maxf(r,18.0)
 
 func _live_mouth_points(unit: BattalionBattle.Soldier, dense: bool=false,queue_index: int=-1) -> Array:
 	var result: Array=[]
-	var r:=maxf(unit.hit_radius,unit.movement_clearance)
+	var r:=_live_radius(unit)
 	var spacing:=12.0 if dense else 2.0*r+4.0
 	var offsets: Array[float]=[0.0]
 	for k in range(1,1+floori(MARCH_MOUTH_HALF/spacing)):
@@ -429,14 +460,14 @@ func _live_mouth_points(unit: BattalionBattle.Soldier, dense: bool=false,queue_i
 
 func _record_live_block(battle: BattalionBattle,clock: float) -> void:
 	if live_blocked_since==INF:live_blocked_since=clock
-	live_next_release=clock+LIVE_RETRY_INTERVAL
+	live_next_release=clock+live_retry_interval()
 	live_blocked_probes+=1
 	live_clearance_points.clear()
 	if index>=queue.size():return
 	# The native side revalidates dynamic blockers, so these points contain
 	# only terrain-valid candidates, never a distant landing fallback.
 	var unit:=queue[index]
-	var r:=maxf(unit.hit_radius,unit.movement_clearance)
+	var r:=_live_radius(unit)
 	var playable:=battle.field.grow(-(r+3.0))
 	var empty:=BattleSpells.LandingGrid.new(PackedVector3Array())
 	for row in _live_mouth_points(unit,true):
@@ -446,7 +477,7 @@ func _record_live_block(battle: BattalionBattle,clock: float) -> void:
 			if live_clearance_points.size()>=LIVE_CLEARANCE_LIMIT:break
 
 func live_clearance_due(clock: float) -> bool:
-	return use_live_portal_release and index<queue.size() and live_blocked_since!=INF and clock-live_blocked_since>=LIVE_YIELD_DELAY and not live_clearance_points.is_empty()
+	return use_live_portal_release and index<queue.size() and live_blocked_since!=INF and clock-live_blocked_since>=live_yield_delay() and not live_clearance_points.is_empty()
 
 # Proposal only: preserve class order and original mouths. On congestion
 # also sample lateral offsets between the ordinary lanes, within the rift.
@@ -460,7 +491,7 @@ func propose_live_wave(battle: BattalionBattle,player: Vector2,clock: float,occu
 	var max_units:=mini(queue.size(),index+portals.size()*LANES)
 	for i in range(index,max_units):
 		var unit:=queue[i]
-		var r:=maxf(unit.hit_radius,unit.movement_clearance)
+		var r:=_live_radius(unit)
 		var playable:=battle.field.grow(-(r+3.0))
 		var landing:=Vector2.INF
 		var source:=Vector2.INF
@@ -483,7 +514,7 @@ func propose_live_wave(battle: BattalionBattle,player: Vector2,clock: float,occu
 
 # Accepted prefix only: native authority may reject a wave suffix. Do not
 # remove it from the queue or retry a unit whose release was acknowledged.
-func commit_live_wave(wave: Array,accepted: int,clock: float) -> bool:
+func commit_live_wave(wave: Array,accepted: int,clock: float,battle:BattalionBattle=null) -> bool:
 	if accepted<0 or accepted>wave.size() or index+accepted>queue.size():return false
 	for j in accepted:
 		if wave[j][0]!=queue[index+j]:return false
@@ -499,12 +530,16 @@ func commit_live_wave(wave: Array,accepted: int,clock: float) -> bool:
 		arrival_count+=1
 		index+=1
 	if accepted>0:
-		live_next_release=clock+WAVE_INTERVAL
+		live_next_release=clock+wave_interval()
 		live_blocked_since=INF
 		live_clearance_points.clear()
 	else:
-		live_next_release=clock+LIVE_RETRY_INTERVAL
-		if live_blocked_since==INF:live_blocked_since=clock
+		# A native-rejected prefix is congestion too. Generate safe mouth
+		# candidates even if the script proposal itself was nonempty.
+		if battle!=null and not use_reference_timing:_record_live_block(battle,clock)
+		else:
+			live_next_release=clock+live_retry_interval()
+			if live_blocked_since==INF:live_blocked_since=clock
 	if index==queue.size():
 		queue.clear()
 		index=0
@@ -512,13 +547,16 @@ func commit_live_wave(wave: Array,accepted: int,clock: float) -> bool:
 	return true
 
 # Only an already-won encounter can carry an unreleased reserve onward.
-# Successful waves reset the blocked timer, so normal completion wins.
+# Successful waves reset the blocked timer, but a bounded post-clear
+# window prevents repeated small releases from delaying progression.
 func should_carry_live_reserve(clock: float,enemies: int) -> bool:
 	if not use_live_portal_release or pending()==0 or enemies!=0:
 		live_post_clear_since=INF
 		return false
 	if live_post_clear_since==INF:live_post_clear_since=clock
-	return live_blocked_since!=INF and clock-maxf(live_post_clear_since,live_blocked_since)>=LIVE_POST_CLEAR_GRACE
+	var absolute_limit:=8.0 if use_reference_timing else LIVE_POST_CLEAR_MAX
+	var blocked_limit:=3.0 if use_reference_timing else LIVE_POST_CLEAR_GRACE
+	return clock-live_post_clear_since+0.000001>=absolute_limit or (live_blocked_since!=INF and clock-maxf(live_post_clear_since,live_blocked_since)+0.000001>=blocked_limit)
 
 func carry_live_reserve(clock: float) -> bool:
 	if not use_live_portal_release or not march_moving.is_empty():return false
@@ -531,104 +569,3 @@ func carry_live_reserve(clock: float) -> bool:
 	live_clearance_points.clear()
 	live_blocked_since=INF
 	return true
-
-func advance_live_script(battle: BattalionBattle,player: Vector2,clock: float) -> void:
-	if not script_live_portal or not live_wave_due(clock):return
-	var wave:=propose_live_wave(battle,player,clock,battle.blink_obstacles())
-	if wave.is_empty():return
-	if not commit_live_wave(wave,wave.size(),clock):
-		push_error("Script portal release acknowledgement rejected")
-		return
-	for row in wave:
-		var unit: BattalionBattle.Soldier=row[0]
-		unit.attack_direction=forward
-		unit.velocity=Vector2.ZERO
-		unit.personal_plan_at=clock
-		if unit.skeleton!=null:unit.skeleton.facing=forward
-
-# Compatibility owner uses the existing shared role AI, then applies a
-# single local avoidance step only when a mouth has stayed blocked.
-# No standing orders or destination slots are created.
-func _script_portal_idle(u: BattalionBattle.Soldier,clock: float) -> bool:
-	if u.team!=0 or not u.active or u.deployment_pending or u.hp<=0.0 or u.resurrection_pending or clock<u.rise_until or clock<u.stun_until:return false
-	if u.position.distance_squared_to(u.previous)>0.000001 or u.velocity.length_squared()>0.01:return false
-	if u.field_role in [BattalionBattle.Role.KNIGHT,BattalionBattle.Role.TRAVELER]:return false
-	if u.skeleton!=null and (u.skeleton.swing_at!=-INF or clock<u.skeleton.strike_until):return false
-	if u.mobile_warning!=null or clock<u.shot_flash_until or clock<u.aim_lock_until or clock<u.close_escape_until:return false
-	if u.heal_patient!=null or u.grave_target!=null:return false
-	return true
-
-func _script_portal_swept_free(start: Vector2,end: Vector2,other: Vector2,radius: float) -> bool:
-	var relative:=start-other
-	var travel:=end-start
-	var before:=relative.length_squared()
-	if before<radius*radius:
-		return relative.dot(travel)>=0.0 and end.distance_squared_to(other)>before
-	return Geometry2D.get_closest_point_to_segment(other,start,end).distance_squared_to(other)>=radius*radius
-
-# The mouth list is small and fixed for one blocked attempt. Avoid
-# testing distant soldiers against every mouth. Keep exact narrow-phase
-# predicate and encounter order; all bodies still participate in sweeps.
-func _script_portal_candidates(occupied: Array[BattalionBattle.Soldier],player: Vector2,radius: float,clock: float,broadphase:=true,ledger: RefCounted=null) -> Array:
-	var nearby: Array[BattalionBattle.Soldier]=occupied
-	if broadphase and not live_clearance_points.is_empty():
-		var bounds:=Rect2(live_clearance_points[0],Vector2.ZERO)
-		for point in live_clearance_points:bounds=bounds.expand(point)
-		nearby=[]
-		for u in occupied:
-			if ledger!=null:ledger.add("mouth.bounds")
-			var reach:=radius+u.hit_radius+0.01
-			var p:=u.position
-			if p.x<bounds.position.x-reach or p.y<bounds.position.y-reach or p.x>bounds.end.x+reach or p.y>bounds.end.y+reach:continue
-			nearby.append(u)
-	var candidates: Array=[]
-	for point in live_clearance_points:
-		if point.distance_squared_to(player)<pow(radius+CombatTarget.DEFAULT_HIT_RADIUS,2):continue
-		var blockers: Array[BattalionBattle.Soldier]=[]
-		var blocked:=false
-		for u in nearby:
-			if ledger!=null:ledger.add("mouth.distance")
-			if point.distance_squared_to(u.position)>=pow(radius+u.hit_radius,2):continue
-			if not _script_portal_idle(u,clock):
-				blocked=true
-				break
-			blockers.append(u)
-		if blocked:continue
-		if blockers.is_empty():return []
-		candidates.append([point,blockers,candidates.size()])
-	return candidates
-
-func yield_live_script(battle: BattalionBattle,player: Vector2,delta: float) -> void:
-	if not script_live_portal or not live_clearance_due(battle.clock) or delta<=0.0:return
-	var radius:=maxf(queue[index].hit_radius,queue[index].movement_clearance)
-	var occupied: Array[BattalionBattle.Soldier]=[]
-	for squad in battle.squads:
-		for u in squad.soldiers:
-			if u.hp>0.0 and not u.deployment_pending:occupied.append(u)
-	var candidates:=_script_portal_candidates(occupied,player,radius,battle.clock)
-	candidates.sort_custom(func(a:Array,b:Array)->bool:
-		return a[1].size()<b[1].size() if a[1].size()!=b[1].size() else a[2]<b[2])
-	for row in candidates:
-		var point: Vector2=row[0]
-		var blockers: Array=row[1]
-		var unit: BattalionBattle.Soldier=blockers[posmod(floori(battle.clock*60.0),blockers.size())]
-		var start:=unit.position
-		var away:=point.direction_to(start) if point!=start else forward
-		var r:=maxf(unit.hit_radius,unit.movement_clearance)
-		var playable:=battle.field.grow(-maxf(24.0,r+3.0))
-		var speed:=132.0 if unit.field_role==BattalionBattle.Role.GIANT_SKELETON else 145.0
-		for angle in [0.0,PI/4.0,-PI/4.0,PI/2.0,-PI/2.0]:
-			var end:=start+away.rotated(angle)*speed*minf(delta,1.0/60.0)*unit.movement_factor(battle.clock)
-			if not playable.has_point(end) or end.distance_squared_to(point)<=start.distance_squared_to(point)+0.001:continue
-			if not battle.cover.clear_travel(start,end,r):continue
-			if not _script_portal_swept_free(start,end,player,r+CombatTarget.DEFAULT_HIT_RADIUS):continue
-			var clear:=true
-			for other in occupied:
-				if other!=unit and not _script_portal_swept_free(start,end,other.position,r+other.hit_radius):
-					clear=false
-					break
-			if not clear:continue
-			unit.position=end
-			unit.velocity=(end-start)/delta
-			live_yield_requests+=1
-			return

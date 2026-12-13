@@ -1,0 +1,538 @@
+{
+  "checks": 2443,
+  "complete": true,
+  "failed": false,
+  "pixels": [],
+  "rows": [
+    {
+      "label": "forest",
+      "modes": [
+        {
+          "frame": {
+            "fps": 790.022958067161,
+            "mean_ms": 1.265786,
+            "p99_ms": 3.961,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 369822.485207101,
+            "mean_ms": 0.002704,
+            "p99_ms": 0.01,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "pose_builds": 0,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 122040.517451794,
+            "mean_ms": 0.00819399999999997,
+            "p99_ms": 0.041,
+            "samples": 500
+          }
+        },
+        {
+          "frame": {
+            "fps": 783.172443607669,
+            "mean_ms": 1.276858,
+            "p99_ms": 3.905,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 364963.503649636,
+            "mean_ms": 0.00273999999999999,
+            "p99_ms": 0.009,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "pose_builds": 0,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 121624.908781319,
+            "mean_ms": 0.00822199999999998,
+            "p99_ms": 0.039,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "entrance",
+      "modes": [
+        {
+          "frame": {
+            "fps": 777.530004882888,
+            "mean_ms": 1.286124,
+            "p99_ms": 2.407,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 350877.192982457,
+            "mean_ms": 0.00284999999999999,
+            "p99_ms": 0.006,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "pose_builds": 3500,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 58892.8150765608,
+            "mean_ms": 0.01698,
+            "p99_ms": 0.042,
+            "samples": 500
+          }
+        },
+        {
+          "frame": {
+            "fps": 770.131230361654,
+            "mean_ms": 1.29848,
+            "p99_ms": 2.356,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 346500.346500347,
+            "mean_ms": 0.00288599999999999,
+            "p99_ms": 0.006,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "pose_builds": 3500,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 57234.4322344323,
+            "mean_ms": 0.017472,
+            "p99_ms": 0.043,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "village",
+      "modes": [
+        {
+          "frame": {
+            "fps": 498.768540473571,
+            "mean_ms": 2.004938,
+            "p99_ms": 3.298,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 302480.33877798,
+            "mean_ms": 0.00330599999999999,
+            "p99_ms": 0.008,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "pose_builds": 5070,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 55145.031432668,
+            "mean_ms": 0.018134,
+            "p99_ms": 0.044,
+            "samples": 500
+          }
+        },
+        {
+          "frame": {
+            "fps": 487.429676083483,
+            "mean_ms": 2.051578,
+            "p99_ms": 5.808,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 291545.189504374,
+            "mean_ms": 0.00342999999999999,
+            "p99_ms": 0.011,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "pose_builds": 5070,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 52273.9153162572,
+            "mean_ms": 0.01913,
+            "p99_ms": 0.081,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "gate",
+      "modes": [
+        {
+          "frame": {
+            "fps": 740.547649797979,
+            "mean_ms": 1.350352,
+            "p99_ms": 2.296,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 406834.825061026,
+            "mean_ms": 0.00245799999999999,
+            "p99_ms": 0.004,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "pose_builds": 22615,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 12999.1680532446,
+            "mean_ms": 0.076928,
+            "p99_ms": 0.192,
+            "samples": 500
+          }
+        },
+        {
+          "frame": {
+            "fps": 721.460119848955,
+            "mean_ms": 1.386078,
+            "p99_ms": 2.486,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 391542.67815192,
+            "mean_ms": 0.00255399999999999,
+            "p99_ms": 0.005,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "pose_builds": 22615,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 12693.2548043969,
+            "mean_ms": 0.078782,
+            "p99_ms": 0.19,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "courtyard",
+      "modes": [
+        {
+          "frame": {
+            "fps": 706.854652305266,
+            "mean_ms": 1.414718,
+            "p99_ms": 2.607,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 379075.056861259,
+            "mean_ms": 0.00263799999999999,
+            "p99_ms": 0.006,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "pose_builds": 21965,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 14882.7241338254,
+            "mean_ms": 0.0671920000000001,
+            "p99_ms": 0.148,
+            "samples": 500
+          }
+        },
+        {
+          "frame": {
+            "fps": 690.405571849127,
+            "mean_ms": 1.448424,
+            "p99_ms": 3.143,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 372578.241430701,
+            "mean_ms": 0.00268399999999999,
+            "p99_ms": 0.007,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "pose_builds": 21965,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 14586.1897955016,
+            "mean_ms": 0.068558,
+            "p99_ms": 0.164,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "hall",
+      "modes": [
+        {
+          "frame": {
+            "fps": 730.828540316157,
+            "mean_ms": 1.36831,
+            "p99_ms": 2.383,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 407166.123778503,
+            "mean_ms": 0.00245599999999999,
+            "p99_ms": 0.005,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "pose_builds": 25280,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 7634.98656242364,
+            "mean_ms": 0.130976,
+            "p99_ms": 0.356,
+            "samples": 500
+          }
+        },
+        {
+          "frame": {
+            "fps": 747.844711541338,
+            "mean_ms": 1.337176,
+            "p99_ms": 2.286,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 415973.377703828,
+            "mean_ms": 0.00240399999999999,
+            "p99_ms": 0.005,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "pose_builds": 23360,
+          "pose_reuses": 1920,
+          "present": {
+            "fps": 7908.26413602214,
+            "mean_ms": 0.12645,
+            "p99_ms": 0.303,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "boss1",
+      "modes": [
+        {
+          "frame": {
+            "fps": 493.855938271959,
+            "mean_ms": 2.024882,
+            "p99_ms": 3.34,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 21884.7113406574,
+            "mean_ms": 0.045694,
+            "p99_ms": 0.089,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "pose_builds": 38500,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 16962.3774468229,
+            "mean_ms": 0.058954,
+            "p99_ms": 0.152,
+            "samples": 500
+          }
+        },
+        {
+          "frame": {
+            "fps": 482.791850087337,
+            "mean_ms": 2.071286,
+            "p99_ms": 3.46,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 21219.7088655944,
+            "mean_ms": 0.047126,
+            "p99_ms": 0.095,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "pose_builds": 0,
+          "pose_reuses": 38500,
+          "present": {
+            "fps": 18562.5185625186,
+            "mean_ms": 0.053872,
+            "p99_ms": 0.132,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "boss2",
+      "modes": [
+        {
+          "frame": {
+            "fps": 429.009999365065,
+            "mean_ms": 2.330948,
+            "p99_ms": 6.026,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 17167.3819742489,
+            "mean_ms": 0.05825,
+            "p99_ms": 0.187,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "pose_builds": 38500,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 5342.90782415421,
+            "mean_ms": 0.187164,
+            "p99_ms": 0.507,
+            "samples": 500
+          }
+        },
+        {
+          "frame": {
+            "fps": 438.920291197278,
+            "mean_ms": 2.278318,
+            "p99_ms": 5.003,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 17389.4897923695,
+            "mean_ms": 0.057506,
+            "p99_ms": 0.17,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "pose_builds": 0,
+          "pose_reuses": 38500,
+          "present": {
+            "fps": 5780.54730221857,
+            "mean_ms": 0.172994,
+            "p99_ms": 0.472,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "hall_repeat",
+      "modes": [
+        {
+          "frame": {
+            "fps": 594.568497858364,
+            "mean_ms": 1.681892,
+            "p99_ms": 3.259,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 302114.803625378,
+            "mean_ms": 0.00330999999999999,
+            "p99_ms": 0.009,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "pose_builds": 25280,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 6168.65091604466,
+            "mean_ms": 0.16211,
+            "p99_ms": 0.419,
+            "samples": 500
+          }
+        },
+        {
+          "frame": {
+            "fps": 591.627757281162,
+            "mean_ms": 1.690252,
+            "p99_ms": 3.897,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 301932.367149759,
+            "mean_ms": 0.00331199999999999,
+            "p99_ms": 0.009,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "pose_builds": 23360,
+          "pose_reuses": 1920,
+          "present": {
+            "fps": 6280.77580142699,
+            "mean_ms": 0.159216,
+            "p99_ms": 0.427,
+            "samples": 500
+          }
+        }
+      ]
+    },
+    {
+      "label": "boss1_repeat",
+      "modes": [
+        {
+          "frame": {
+            "fps": 460.958646477907,
+            "mean_ms": 2.169392,
+            "p99_ms": 5.222,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 20864.6302787515,
+            "mean_ms": 0.047928,
+            "p99_ms": 0.135,
+            "samples": 500
+          },
+          "mode": 0,
+          "plan_reuses": 0,
+          "pose_builds": 38500,
+          "pose_reuses": 0,
+          "present": {
+            "fps": 16190.1369685588,
+            "mean_ms": 0.061766,
+            "p99_ms": 0.208,
+            "samples": 500
+          }
+        },
+        {
+          "frame": {
+            "fps": 455.475452605957,
+            "mean_ms": 2.195508,
+            "p99_ms": 5.842,
+            "samples": 500
+          },
+          "lord_sync": {
+            "fps": 20380.7116944524,
+            "mean_ms": 0.049066,
+            "p99_ms": 0.138,
+            "samples": 500
+          },
+          "mode": 1,
+          "plan_reuses": 0,
+          "pose_builds": 0,
+          "pose_reuses": 38500,
+          "present": {
+            "fps": 17867.9912804202,
+            "mean_ms": 0.0559660000000001,
+            "p99_ms": 0.225,
+            "samples": 500
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -30,7 +30,7 @@ func _ready() -> void:
 	# Explicit CLI benchmarks retain their specified window and FPS options.
 
 static func defaults(desktop: Vector2i) -> Dictionary:
-	return {"mode":"fullscreen","size":desktop,"max_fps":120,"vsync":false,"show_fps":false,"dash_direction":"last_move","inspection_mode":"toggle"}
+	return {"mode":"fullscreen","size":desktop,"max_fps":120,"vsync":true,"show_fps":false,"dash_direction":"last_move","inspection_mode":"toggle"}
 
 static func valid_window_sizes(usable: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
@@ -54,7 +54,7 @@ static func sanitize(raw: Dictionary, desktop: Vector2i) -> Dictionary:
 	if cap is int and cap in FPS_LIMITS:
 		result["max_fps"] = cap
 	for key in ["vsync","show_fps"]:
-		var flag = raw.get(key,false)
+		var flag = raw.get(key,result[key])
 		if flag is bool:
 			result[key] = flag
 	var dash_direction = raw.get("dash_direction","last_move")
@@ -81,7 +81,7 @@ static func read_preferences(path: String, desktop: Vector2i) -> Dictionary:
 		"mode":config.get_value("display","mode","fullscreen"),
 		"size":window_size,
 		"max_fps":config.get_value("performance","max_fps",120),
-		"vsync":config.get_value("performance","vsync",false),
+		"vsync":config.get_value("performance","vsync",true),
 		"show_fps":config.get_value("performance","show_fps",false),
 		"dash_direction":config.get_value("controls","dash_direction","last_move"),
 		"inspection_mode":config.get_value("controls","inspection_mode","toggle")

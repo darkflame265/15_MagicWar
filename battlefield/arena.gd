@@ -3,6 +3,8 @@ extends Node2D
 const ARENA := Rect2(48, 130, 1824, 902)
 const LegacyProfileCatalog = preload("res://battlefield/diagnostics/legacy_profile_catalog.gd")
 const LegacyWarOptions = preload("res://battlefield/diagnostics/legacy_war_options.gd")
+const CampaignRoute = preload("res://battlefield/campaign_route.gd")
+const PracticeStart = preload("res://battlefield/diagnostics/practice_start.gd")
 const BODY_RADIUS := CombatTarget.DEFAULT_HIT_RADIUS
 const DUEL_OPPONENT_HP := 52.0
 const FLIGHT_SPEED := 380.0
@@ -46,12 +48,10 @@ const OCCLUSION := preload("res://battlefield/scenery_occlusion.gd")
 var village: VillageA
 var _village_active := false
 var _gate_campaign := false
-var _route_choice := -1
-var _side_room: BattleStage
-var _chest_opened := false
 const ExitZone = preload("res://battlefield/stage_exit_zone.gd")
 var _exit_zone := ExitZone.new()
 var _practice := false
+var _practice_power_notice_until := -INF
 var field_counter_point := Vector2.ZERO
 var field_counter_until := 0.0
 var field_next_counter := 0.0
@@ -128,6 +128,7 @@ var boss_hp := DUEL_OPPONENT_HP
 var stroke: BarrierStroke
 var pending_path := PackedVector2Array()
 var _inspected_target: CombatTarget
+var _inspection_native_row: Array=[]
 var _inspection_mode := "toggle"
 var _inspection_toggled := false
 var _inspection_alt_pending := false
@@ -230,9 +231,24 @@ var rng := RandomNumberGenerator.new()
 var _font: Font
 var _battle_skill_bar := BattleSkillBar.new()
 var upgrade_menu := UpgradeMenu.new()
+const RunItems = preload("res://player/run_items.gd")
+const RunExchange = preload("res://ui/upgrades/run_exchange.gd")
+var run_items := RunItems.new()
+var run_exchange := RunExchange.new()
+var _exchange_visit: Dictionary = {}
+const ExchangeRoom=preload("res://ui/upgrades/dimensional_exchange_room.gd")
+var exchange_room:=ExchangeRoom.new()
+var _room_visit:Dictionary={}
+var _room_source:BattleStage
+# Current campaign's only predecessor of a boss: Hall.
+const EXCHANGE_PORTAL_CENTER:=Vector2(1380,720)
+const EXCHANGE_PORTAL_RADIUS:=ExitZone.EXCHANGE_RADIUS
+
 var pause_menu := preload("res://ui/pause/pause_menu.gd").new()
 var _development_maps: DevelopmentMapMenu
 var _development_location := DevelopmentMapMenu.Location.CAMPAIGN
+# Explicit measurement fixtures only. Interactive Practice tests real progression.
+var _fixed_work_progression_disabled := false
 var _campaign_unlocks: BattleUnlocks
 @onready var _forest_scenery: Node2D = $ForestScenery
 @onready var _chopping_tree: Sprite2D = $ForestScenery/ChoppingTree
@@ -312,16 +328,21 @@ func _ready() -> void:
 	menu_layer.name = "UpgradeLayer"
 	menu_layer.layer = 10
 	add_child(menu_layer)
-	upgrade_menu.name = "UpgradeMenu"
+	upgrade_menu.read_only = true
+	upgrade_menu.name = "StatusMenu"
 	menu_layer.add_child(upgrade_menu)
 	upgrade_menu.close_requested.connect(_close_upgrade_menu)
-	upgrade_menu.arcane_rank_changed.connect(_set_arcane_rank)
-	upgrade_menu.arcane_projectile_changed.connect(_equip_arcane_projectile)
-	upgrade_menu.arcane_slow_changed.connect(_set_arcane_slow)
-	upgrade_menu.arcane_tracking_changed.connect(_set_arcane_tracking)
-	upgrade_menu.arcane_ricochet_changed.connect(_set_arcane_ricochet)
-	upgrade_menu.responsive_flight_changed.connect(_set_responsive_flight)
-	upgrade_menu.lightning_field_changed.connect(_set_lightning_field)
+	exchange_room.name="DimensionalExchangeRoom"
+	menu_layer.add_child(exchange_room)
+	exchange_room.interaction.connect(_room_interaction)
+	exchange_room.status_requested.connect(_open_upgrade_menu)
+	exchange_room.z_index=0
+	upgrade_menu.z_index=2
+	run_exchange.name="RunExchange"
+	menu_layer.add_child(run_exchange)
+	run_exchange.option_requested.connect(_exchange_option)
+	run_exchange.refresh_requested.connect(_exchange_refresh)
+	run_exchange.close_requested.connect(_close_run_exchange)
 
 	pause_menu.name = "PauseMenu"
 	menu_layer.add_child(pause_menu)
@@ -333,6 +354,7 @@ func _ready() -> void:
 	_inspection_preference_changed()
 	rng.randomize()
 	unlocks.load_profile()
+	_campaign_unlocks=unlocks
 	var args := OS.get_cmdline_user_args()
 	_crowd_spacing_preview = "--crowd-spacing" in args
 	_group_ai_preview = "--no-group-ai" not in args
@@ -347,7 +369,6 @@ func _ready() -> void:
 			_start_campaign_profile(arg.get_slice("=",1),args)
 			return
 	if (OS.has_feature("editor") and "--dev-maps" in args) or "--engine5-playtest" in args:
-		_campaign_unlocks = unlocks
 		_development_maps = DevelopmentMapMenu.new()
 		_development_maps.name = "DevelopmentMapMenu"
 		menu_layer.add_child(_development_maps)
@@ -404,8 +425,8 @@ func _ready() -> void:
 	# F5 selects Engine 6 for all supported campaign encounters. Shared
 	# preparation, civilian routines and authored boss patterns remain in script.
 	if start_campaign:
-		_engine6_selected = "--legacy-campaign" not in args
-		_reset_forest()
+		_select_campaign_engine(0 if "--legacy-campaign" in args else 5,false)
+		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN)
 		if _development_maps != null:
 			_open_development_maps()
 	else:
@@ -449,7 +470,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_practice = true
 	seed(seed_value)
 	rng.seed = seed_value
-	var destination: VillageA = LORD_DUEL.new() if location == "duel" else LordGate.new(true)
+	var destination: VillageA = CampaignRoute.create(DevelopmentMapMenu.Location.LORD_DUEL if location=="duel" else DevelopmentMapMenu.Location.LORD_COURTYARD)
 	var map := _new_area()
 	destination.setup(map)
 	var roster := map.battle
@@ -880,7 +901,7 @@ func _close_development_maps() -> void:
 
 const LORD_DUEL = preload("res://battlefield/lord_duel_arena.gd")
 
-func _start_development_map(location: int) -> void:
+func _start_development_map(location: int, fixed_work_fixture := false) -> void:
 	_health_feedback.reset()
 	_battle_skill_bar.reset_feedback()
 	_resource_last_hp=Vector2.INF
@@ -890,13 +911,12 @@ func _start_development_map(location: int) -> void:
 	var locations := DevelopmentMapMenu.Location
 	# F10 uses Engine 6.0; only explicit historical script fixtures can override it.
 	var diagnostic_ai: OptionButton = _development_maps._campaign_ai
-	var selected_engine := diagnostic_ai.selected if is_instance_valid(diagnostic_ai) else 5
-	_campaign_director_selected = selected_engine in [1,2,3,4]
-	_director_execution_selected = selected_engine in [1,3,4]
-	_director_resident_selected = selected_engine == 3
-	_director_melee_selected = selected_engine == 4
-	_engine6_selected = selected_engine == 5
-	_campaign_render_batch_selected = is_instance_valid(_development_maps._campaign_render_batch) and _development_maps._campaign_render_batch.button_pressed
+	var args:=OS.get_cmdline_user_args()
+	var diagnostic_allowed:=DisplayServer.get_name()=="headless" or "--script" in OS.get_cmdline_args() or "--engine5-playtest" in args
+	var selected_engine:=0 if "--legacy-campaign" in args else 5
+	if diagnostic_allowed and is_instance_valid(diagnostic_ai):
+		selected_engine=diagnostic_ai.selected
+	_select_campaign_engine(selected_engine,diagnostic_allowed and is_instance_valid(_development_maps._campaign_render_batch) and _development_maps._campaign_render_batch.button_pressed)
 	if choice in [locations.WAR_TEST,locations.WAR_TEST_BASELINE]:
 		_close_development_maps()
 		_war_auto.clear()
@@ -911,60 +931,60 @@ func _start_development_map(location: int) -> void:
 			_start_combat_profile(100,true,choice == locations.WAR_TEST_BASELINE,true)
 		_development_location = choice
 		return
-	if choice == locations.CAMPAIGN:
-		unlocks = _campaign_unlocks
-	else:
-		unlocks = BattleUnlocks.new()
-		unlocks.saves_enabled = false
 	_close_development_maps()
-	_reset_forest()
+	_start_campaign_run(choice,fixed_work_fixture)
 	_live_profile_requested = is_instance_valid(_development_maps._campaign_record) and _development_maps._campaign_record.button_pressed
-	_development_location = choice
-	if choice == locations.CAMPAIGN:
+
+# F5 and F10 use the same run loader. Practice supplies only start data;
+# its mode flag must never decide combat mechanics.
+func _select_campaign_engine(selected_engine: int,render_batch: bool) -> void:
+	_campaign_director_selected = selected_engine in [1,2,3,4]
+	_director_execution_selected = selected_engine in [1,3,4]
+	_director_resident_selected = selected_engine == 3
+	_director_melee_selected = selected_engine == 4
+	_engine6_selected = selected_engine == 5
+	_campaign_render_batch_selected = render_batch
+
+func _start_campaign_run(location: int,fixed_work_fixture:=false) -> void:
+	var practice:=location!=DevelopmentMapMenu.Location.CAMPAIGN
+	unlocks=_campaign_unlocks if not practice else BattleUnlocks.new()
+	if practice:unlocks.saves_enabled=false
+	_reset_forest()
+	_development_location=location
+	_fixed_work_progression_disabled=fixed_work_fixture
+	_practice=practice
+	if location in [DevelopmentMapMenu.Location.CAMPAIGN,DevelopmentMapMenu.Location.FOREST_PATH]:
 		return
-	_practice = true
-	if choice == locations.FOREST_PATH:
-		return
+	# The snapshot contains starting resources, not a second scenario.
+	var snapshot:=PracticeStart.build(location)
+	_souls.grant(snapshot.souls)
+	# Preserve the historical fixture's old seed order, but interactive
+	# Practice uses the same stage ordinal as the canonical route.
+	if not fixed_work_fixture and "--historical-director-fixture" not in OS.get_cmdline_user_args():
+		_recruitment_stage_index=CampaignRoute.ordinal(location)
+	_enter_campaign_stage(forest.area,location,snapshot.roster)
 
-	# Roster at the end of the previous scene, using the normal transfer pipeline.
-	var skeletons := 5 if choice == locations.VILLAGE_ENTRANCE else (11 if choice == locations.VILLAGE_A else 39)
-	_credit_debug_recruit(BattalionBattle.Role.SKELETON, skeletons)
-	if choice != locations.VILLAGE_ENTRANCE:
-		_credit_debug_recruit(BattalionBattle.Role.RANGED, 2)
-	var completed := maxi(0,int(choice)-int(locations.VILLAGE_ENTRANCE))
-	_souls.grant(15 + completed * 25)
-	match choice:
-		locations.VILLAGE_ENTRANCE:
-			_activate_village_from(forest.area, ENTRANCE.new(), ENTRANCE.START)
-		locations.VILLAGE_A:
-			_activate_village_from(forest.area, VILLAGE.new(), VILLAGE.ENTRY)
-		locations.LORD_GATE:
-			_activate_village_from(forest.area, LordGate.new(), LordGate.APPROACH_START)
-		locations.LORD_COURTYARD, locations.LORD_HALL, locations.LORD_DUEL:
-			_add_development_recruits(LordGate.APPROACH_FORMATION)
-			if choice == locations.LORD_COURTYARD:
-				_activate_village_from(forest.area, LordGate.new(true), LordGate.INTERIOR_START)
-			else:
-				_add_development_recruits(LordGate.COURTYARD_FORMATION)
-				if choice == locations.LORD_HALL:
-					_activate_village_from(forest.area, LordGate.new(true, true), LordGate.HALL_START)
-				else:
-					_add_development_recruits(LordGate.HALL_FORMATION)
-					_activate_village_from(forest.area, LORD_DUEL.new(), Vector2.ZERO)
-
-# Development-only reconstruction of the preceding stage's complete recruitable roster.
-# Campaign transitions still send the actual surviving units through _move_village_army.
-func _credit_debug_recruit(role: int, count: int) -> void:
-	_debug_recruits[role] = _debug_recruits.get(role,0)+count
-
-func _add_development_recruits(formation: Array) -> void:
-	for group: Array in formation:
-		var role := BattalionBattle.recruited_role(group[0])
-		_credit_debug_recruit(role, group[2])
 var _souls: SoulEconomy
 var _soul_flash_at := -INF
 var _soul_display_balance := 0
-var _debug_recruits: Dictionary[int,int] = {}
+# Isolated session seed: restarting the same route within this instance
+# cannot reroll the same eligible pool. New game launches vary the seed.
+var _recruitment_session_seed := _new_recruitment_seed()
+
+static func _new_recruitment_seed() -> int:
+	var random := RandomNumberGenerator.new()
+	random.randomize()
+	return random.randi()
+var _recruitment_history: Dictionary = {}
+var _recruitment_stage_index := 0
+# Run-local hook for future effects, never saved as an acquired item.
+var _recruitment_override_percent := -1
+
+func _bind_recruitment(map: BattleStage) -> void:
+	map.recruitment_seed = hash([_recruitment_session_seed, _recruitment_stage_index])
+	_recruitment_stage_index += 1
+	map.recruitment_history = _recruitment_history
+
 
 func _reset_forest() -> void:
 	_reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
@@ -980,7 +1000,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(_engine2_layer):
 		_engine2_layer.release_native()
 		_engine2_layer = null
-	if get_tree().paused and (upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible)):
+	if get_tree().paused and (exchange_room.visible or upgrade_menu.visible or run_exchange.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible)):
 		CombatEffects.resume_clock()
 		get_tree().paused = false
 	Engine.time_scale = 1.0
@@ -1030,7 +1050,20 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_troop_bodies.prepare_shared_atlas(false)
 
 
-	_debug_recruits.clear()
+	_recruitment_history = {}
+	_recruitment_stage_index = 0
+	_recruitment_override_percent = -1
+	run_items.reset(hash([_recruitment_session_seed,"items"]))
+	_practice_power_notice_until = -INF
+	if exchange_room.visible:
+		exchange_room.leave()
+		_resume_combat()
+	_room_visit={}
+	_room_source=null
+	if run_exchange.visible:
+		run_exchange.hide()
+		_resume_combat()
+	_exchange_visit={}
 	_souls = SoulEconomy.new() if start_in_forest else null
 	_soul_flash_at = -INF
 	_soul_display_balance = 0
@@ -1042,14 +1075,10 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	village = null
 	_village_active = false
 	_development_location = DevelopmentMapMenu.Location.CAMPAIGN
+	_fixed_work_progression_disabled = false
 	forest = FOREST.new() if start_in_forest else null
 	forest_start = start_in_forest
 	_gate_campaign = start_in_forest
-	_route_choice = -1
-	_chest_opened = false
-	if _side_room != null and _side_room.bullets != bullets:
-		_side_room.bullets.queue_free()
-	_side_room = null
 	_close_upgrade_menu()
 	_inspection_toggled = false
 	_clear_inspection_input()
@@ -1099,10 +1128,12 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		battle.collect_bodies(bodies[0])
 		if forest_start:
 			forest.area = _map_from_current()
+			forest.area.recruitment_guaranteed = true
 			forest.setup_obstacles(forest.area)
 			if forest.area.background_obstacles.floor != null:
 				# Keep the existing static scene and its shadows/ferns; replace only its ground texture.
 				_forest_ground.texture = forest.area.background_obstacles.floor
+			_configure_native_entry_release(forest.area)
 			forest.area.prepare_entry(bodies[0])
 		elif not stress:
 			maps[stage] = _map_from_current()
@@ -1148,7 +1179,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_battle_rewarded = false
 	_wait_for_attack_release = false
 	if battle != null and not stress:
-		weapons.selected = unlocks.starting_weapon as BattleWeapons.Weapon
+		weapons.selected = BattleWeapons.Weapon.VOLLEY if start_in_forest else unlocks.starting_weapon as BattleWeapons.Weapon
 	support_ready_at.fill(0.0)
 	support_cast_at.fill(-10.0)
 	player_velocity = Vector2.ZERO
@@ -1189,7 +1220,8 @@ func _input(event: InputEvent) -> void:
 		_clear_inspection_input()
 		get_viewport().set_input_as_handled()
 		return
-	if upgrade_menu.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible):
+	if exchange_room.visible:return
+	if upgrade_menu.visible or run_exchange.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible):
 		return
 	if _development_maps != null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F10:
 		get_viewport().set_input_as_handled()
@@ -1206,16 +1238,22 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_open_upgrade_menu()
 		return
-	# Shared progression input precedes either combat owner. Chest interaction
-	# keeps its existing priority; the arsenal is still available only after
-	# a normal non-practice defeat/win.
+	# Number 4 is a Practice-only loadout shortcut, not a fourth weapon.
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_4:
+		if _grant_practice_max_weapon():
+			get_viewport().set_input_as_handled()
+			return
+	# Shared progression input precedes either combat owner.
+	# The arsenal remains available only after a normal non-practice defeat/win.
 	if battle != null and not stress and not shop_open and _playing() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
-		# G remains a chest interaction, not a stage transition.
-		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened:
-			if _interact_with_gate():
-				get_viewport().set_input_as_handled()
-				return
-	if battle != null and not stress and _arsenal_input(event):
+		if _open_run_exchange():
+			get_viewport().set_input_as_handled()
+			return
+	if battle != null and not stress and not _run_progression_active() and _arsenal_input(event):
+		return
+	# Inspection is shared read-only UI, before either combat input owner.
+	if event is InputEventKey and _handle_inspection_key(event,get_window().has_focus()):
+		get_viewport().set_input_as_handled()
 		return
 	# Native combat is the only owner. Reuse input/UI, never legacy soldier AI.
 	if _engine6_wants_map() and not _engine6_duel_map():
@@ -1236,8 +1274,7 @@ func _input(event: InputEvent) -> void:
 				KEY_F:
 					_try_blink(get_global_mouse_position())
 				KEY_E:
-					if not _engine6_civilian_map():
-						_engine6_raise()
+					_engine6_raise()
 				KEY_SHIFT:
 					if _playing():
 						_try_player_dash(_move_direction(),get_global_mouse_position())
@@ -1254,9 +1291,6 @@ func _input(event: InputEvent) -> void:
 				player_shield.release()
 			elif _can_use_abilities():
 				player_shield.press(barriers.mana[0])
-		return
-	if event is InputEventKey and _handle_inspection_key(event,get_window().has_focus()):
-		get_viewport().set_input_as_handled()
 		return
 	if battle != null and not stress and _camera_zoom_input(event):
 		get_viewport().set_input_as_handled()
@@ -1405,13 +1439,7 @@ func _try_lightning_field(center: Vector2) -> bool:
 	return true
 
 func _resurrection_available() -> bool:
-	if not _can_use_abilities():
-		return false
-	if _village_active and not village is LordGate and not village is LORD_DUEL:
-		return _playing() and village.can_raise()
-	if forest_start:
-		return _playing() and forest.can_raise()
-	if battle == null or stress or battle.resurrection_sealed:
+	if not _can_use_abilities() or battle == null or stress or battle.resurrection_sealed:
 		return false
 	if _combat_active():
 		return true
@@ -1424,29 +1452,18 @@ func _resurrection_available() -> bool:
 	return false
 
 func _handle_resurrection_input(pressed: bool, _cursor: Vector2) -> void:
+	if not pressed:
+		return
 	if _engine6_duel_map() and is_instance_valid(_engine6):
-		if pressed and _can_use_abilities():
+		if _can_use_abilities() and barriers.clock >= spells.ready[2]:
 			_engine6_duel_raise_requested=true
 			_engine6_duel_raise_origin=bodies[0]
 		return
-	if _village_active and not village is LordGate and not village is LORD_DUEL:
-		if pressed and _resurrection_available():
-			var center := village.raise_party(bodies[0])
-			battle.finish_battle(Vector2.RIGHT)
-			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
-			player_pose.resurrect(barriers.clock)
+	if is_instance_valid(_engine6):
+		_engine6_raise()
 		return
-	if forest_start:
-		if pressed and _resurrection_available():
-			var center := forest.raise_party(bodies[0])
-			battle.finish_battle(Vector2.RIGHT)
-			spells.resurrection_fx.cast(bodies[0], center, barriers.clock)
-			player_pose.resurrect(barriers.clock)
-		return
-	if pressed:
-		if _try_resurrection():
-			spells.ready[2] = barriers.clock + BattleSpells.COOLDOWNS[2]
-			lightning_aiming = false
+	if _try_resurrection():
+		lightning_aiming=false
 
 func _resurrection_plan() -> Dictionary[BattalionBattle.Soldier, Vector2]:
 	if not _resurrection_available():
@@ -1478,6 +1495,7 @@ func _advance_resurrection_queue() -> void:
 		spells.resurrection_fx.add_player_landing(battle.resurrection_queue.landed_graves[i], raised[i], barriers.clock)
 	if not battle.resurrection_queue.running() and battle.resurrection_queue.raised == 0:
 		spells.ready[2] = barriers.clock
+
 
 func _spell_occupants() -> PackedVector3Array:
 	var occupied: PackedVector3Array
@@ -1657,7 +1675,7 @@ func _playing() -> bool:
 
 # Victory controls the encounter lifecycle, not the player's ability to act.
 func _can_use_abilities() -> bool:
-	return _playing() and not shop_open and not upgrade_menu.visible and not pause_menu.visible
+	return _playing() and not shop_open and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and not pause_menu.visible
 
 func _entry_map() -> BattleStage:
 	if battle == null or stress:
@@ -1698,7 +1716,7 @@ func _combat_active() -> bool:
 func _active_map() -> BattleStage:
 	if _village_active:
 		return village.area
-	return _side_room if stage == BattleStage.Stage.MAP_A and _side_room != null else maps[stage]
+	return maps[stage]
 
 func _run_won() -> bool:
 	return maps[0] != null and maps[1] != null and maps[0].cleared and maps[1].cleared
@@ -1728,11 +1746,14 @@ func _open_upgrade_menu() -> void:
 
 func _sync_army_menu() -> void:
 	var army := battle
-	upgrade_menu.army_location = village.map_title if _village_active else ("숲길" if forest_start else BattleStage.TITLES[stage])
+	upgrade_menu.army_location = "차원의 교역소" if exchange_room.visible else village.map_title if _village_active else ("숲길" if forest_start else BattleStage.TITLES[stage])
 	var living := army.legion_counts() if army != null else PackedInt32Array([0,0,0,0,0])
+	upgrade_menu.recruitment_override_percent = _recruitment_override_percent
+	upgrade_menu.recruitment_opening_guarantee = _entry_map() != null and _entry_map().recruitment_guaranteed
 	upgrade_menu.army_live_by_role = living
 	upgrade_menu.army_total_by_role = army.legion_total_counts() if army != null else living.duplicate()
 	upgrade_menu.souls = _souls
+	_sync_run_status()
 
 
 	upgrade_menu.queue_redraw()
@@ -1784,7 +1805,7 @@ func _restart_from_keyboard() -> void:
 	elif _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
 		_start_development_map(_development_location)
 	elif forest_start or _village_active:
-		_reset_forest()
+		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN)
 	else:
 		_reset(stress,battle!=null,encounter!=null,tactics!=null,BattleStage.Stage.MAP_A,battle!=null and not stress)
 
@@ -1810,6 +1831,7 @@ func _can_restart_current_map() -> bool:
 	return not forest_start and not _village_active and battle != null and not stress and player_hp > 0.0 and map != null and not map.cleared
 
 func _pause_combat() -> void:
+	if exchange_room.visible:exchange_room.blocked=true
 	_finish_live_profile("pause")
 	lightning_aiming = false
 	_clear_inspection_input()
@@ -1827,6 +1849,10 @@ func _pause_combat() -> void:
 	_damage_visual.queue_redraw()
 
 func _resume_combat() -> void:
+	if exchange_room.visible:
+		exchange_room.blocked=false
+		exchange_room.queue_redraw()
+		return
 	CombatEffects.resume_clock()
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		player_shield.release()
@@ -1896,6 +1922,7 @@ func _map_from_current() -> BattleStage:
 	map.bullets = bullets
 	map.standalone_allies = stage == BattleStage.Stage.MAP_B
 	map.bind_souls(_souls)
+	_bind_recruitment(map)
 	return map
 
 func _new_area() -> BattleStage:
@@ -1906,6 +1933,7 @@ func _new_area() -> BattleStage:
 	add_child(map.bullets)
 	map.battle = BattalionBattle.new()
 	map.bind_souls(_souls)
+	_bind_recruitment(map)
 	return map
 
 func _new_map(index: BattleStage.Stage, standalone_allies := false, opening_allies := true) -> BattleStage:
@@ -1930,27 +1958,28 @@ func _can_switch_map(index: BattleStage.Stage) -> bool:
 func _enter_village_entrance() -> void:
 	if not forest_start or not forest.recruited:
 		return
-	_activate_village_from(forest.area, ENTRANCE.new(), ENTRANCE.START)
+	_enter_campaign_stage(forest.area,CampaignRoute.next(DevelopmentMapMenu.Location.FOREST_PATH))
 
-func _activate_village_from(source: BattleStage, destination: VillageA, entry: Vector2) -> void:
+# The only ordinary destination factory. Direct low-level activation is
+# retained for authored diagnostic fixtures and boss retry state transfer.
+func _enter_campaign_stage(source: BattleStage,location: int,extra_roster: Array[BattalionBattle.SurvivorSquad]=[]) -> void:
+	var destination:=CampaignRoute.create(location)
+	if destination==null:
+		push_error("Invalid campaign stage: "+str(location))
+		return
+	_activate_village_from(source,destination,CampaignRoute.entry(location),extra_roster)
+
+func _activate_village_from(source: BattleStage, destination: VillageA, entry: Vector2,extra_roster: Array[BattalionBattle.SurvivorSquad]=[]) -> void:
 	if battle == source.battle:
 		_store_current_battle(source)
 	destination.setup(_new_area())
 	if destination is LORD_DUEL:
 		entry = destination.entry_point
-	_move_village_army(source, destination.area, entry - Vector2(60, 0))
+	_move_village_army(source, destination.area, entry - Vector2(60, 0),extra_roster)
 	var gate := destination as LordGate
 	if gate != null:
 		gate.stage_legion()
-		# New native ABI is deliberately opt-in until compiled regression checks.
-		var live_portals:=gate.hall and _engine6_selected and "--live-portal-release" in OS.get_cmdline_user_args() and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_release") and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_pending") and ClassDB.class_has_method("IndependentBattleHost","campaign_portal_clearance")
-		# Until the new ABI passes its native gate, use the already shared
-		# campaign transition role solver for this entire room. Never switch
-		# army owners mid-combat or wait for an artificial muster.
-		var script_portals:=gate.hall and _engine6_selected and not live_portals and not "--historical-hall-march" in OS.get_cmdline_user_args() and not _campaign_profile and not _profile_fixture
-		gate.area.deployment.script_live_portal=script_portals
-		gate.area.deployment.use_live_portal_release=live_portals or script_portals
-		gate.area.deployment.use_portal_march=gate.hall and _engine6_selected and not gate.area.deployment.use_live_portal_release
+
 	var previous := village
 	village = destination
 	forest_start = false
@@ -1969,19 +1998,9 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 		source.bullets.queue_free()
 		forest = null
 
-func _move_village_army(source: BattleStage, target: BattleStage, entry: Vector2) -> void:
+func _move_village_army(source: BattleStage, target: BattleStage, entry: Vector2,extra_roster: Array[BattalionBattle.SurvivorSquad]=[]) -> void:
 	var roster := source.battle.send_survivors(entry)
-	if forest != null and source == forest.area and not forest.recruited and _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
-		for role: int in _debug_recruits:
-			var group := BattalionBattle.SurvivorSquad.new()
-			group.role = role as BattalionBattle.Role
-			group.undead = true
-			group.rank = 0
-			group.entry = entry
-			group.health.resize(_debug_recruits[role])
-			group.health.fill(BattalionBattle.role_health(group.role))
-			roster.append(group)
-		_debug_recruits.clear()
+	roster.append_array(extra_roster)
 	for i in roster.size():
 		roster[i].entry = target.battle._within_field(entry + Vector2(0, (i % 5 - 2) * 45))
 	target.battle.resurrection_sealed = false
@@ -1990,58 +2009,54 @@ func _move_village_army(source: BattleStage, target: BattleStage, entry: Vector2
 	target.deployed_roster = roster
 	target.deployment_ranks = PackedInt32Array([0,0,0,0,0]).duplicate()
 
+# Campaign route policy shared by the forward dispatcher and exchange portal.
+# Future boss predecessors extend this predicate instead of spawning a shop
+# on an arbitrary number of clears.
+func _campaign_location() -> int:
+	return DevelopmentMapMenu.Location.FOREST_PATH if forest_start else CampaignRoute.identify(village)
+
+func _next_village_is_boss() -> bool:
+	return _village_active and CampaignRoute.next(_campaign_location())==DevelopmentMapMenu.Location.LORD_DUEL
+
 func _leave_village() -> void:
 	if not _village_active or not village.ready_to_leave():
 		return
-	if village is VillageEntrance:
-		_activate_village_from(village.area, VILLAGE.new(), VILLAGE.ENTRY)
+	var location:=_campaign_location()
+	if location==DevelopmentMapMenu.Location.LORD_GATE and not (village as LordGate).can_enter_interior(bodies[0]):
 		return
-	if village is LordGate:
-		var gate := village as LordGate
-		if gate.hall:
-			_activate_village_from(gate.area, LORD_DUEL.new(), Vector2.ZERO)
-			return
-		if gate.inside:
-			_activate_village_from(gate.area, LordGate.new(true, true), LordGate.HALL_START)
-			return
-		if not gate.can_enter_interior(bodies[0]):
-			return
-		_activate_village_from(village.area, LordGate.new(true), LordGate.INTERIOR_START)
-		return
-	_activate_village_from(village.area, LordGate.new(), LordGate.APPROACH_START)
+	var destination:=CampaignRoute.next(location)
+	if destination>=0:
+		_enter_campaign_stage(village.area,destination)
 
-# Only explicit treasure interactions use G. Routes use the same floor zones as the campaign.
-func _interact_with_gate() -> bool:
-	if not _gate_campaign or stage != BattleStage.Stage.MAP_A:
-		return false
-	if _side_room == null or _route_choice != CampaignGates.Kind.TREASURE or _chest_opened:
-		return false
-	if bodies[0].distance_squared_to(CampaignGates.CHEST) > CampaignGates.REACH ** 2:
-		return false
-	_chest_opened = true
-	_side_room.cleared_at = barriers.clock
-	unlocks.gold += CampaignGates.TREASURE_GOLD
-	if not unlocks.save_profile():
-		push_warning("Treasure gold could not be saved.")
-	return true
+func _exit_clear_age() -> float:
+	var map:=_entry_map()
+	if map==null or not map.cleared:return -1.0
+	return maxf(0.0,barriers.clock-map.cleared_at)
 
-func _stage_exit_regions() -> Array[Rect2]:
+func _stage_exit_regions(include_locked:=false) -> Array[Rect2]:
+	var zones:=_stage_exit_candidates(include_locked)
+	for i in zones.size():
+		zones[i]=ExitZone.compact_region(zones[i])
+	return zones
+
+func _stage_exit_candidates(include_locked:=false) -> Array[Rect2]:
 	var zones: Array[Rect2] = []
 	if battle == null or stress or not _playing() or tactics != null or encounter != null:
 		return zones
+	if not include_locked and _exit_clear_age()<ExitZone.OPEN_TIME:return zones
 	var field := battle.field
 	if forest_start:
-		if forest.recruited and battle.clock >= forest.area.cleared_at + SkeletonInfantry.RISE_TIME:
+		if include_locked or (forest.recruited and battle.clock >= forest.area.cleared_at + SkeletonInfantry.RISE_TIME):
 			# The forest's lower-right terrain narrows the walkable exit.
 			zones.append(Rect2(1090, 465, 130, 125))
 		return zones
 	if _village_active:
-		if not village.ready_to_leave():
+		if village is LORD_DUEL or (not include_locked and not village.ready_to_leave()):
 			return zones
 		if village is LordGate:
 			var gate := village as LordGate
 			if gate.hall:
-				zones.append(Rect2(1490,290,110,545))
+				zones.append(Rect2(1490,290,110,500).intersection(field))
 			elif gate.inside:
 				zones.append(Rect2(gate.exit_point-Vector2(65,65),Vector2(130,130)).intersection(field))
 			elif gate.door_hinges.size() == 2:
@@ -2050,45 +2065,51 @@ func _stage_exit_regions() -> Array[Rect2]:
 		else:
 			zones.append(Rect2(village.exit_point-Vector2(65,90),Vector2(130,180)).intersection(field))
 		return zones
-	if not _can_switch_map(BattleStage.Stage.MAP_B):
+	if stage!=BattleStage.Stage.MAP_A or (not include_locked and not _can_switch_map(BattleStage.Stage.MAP_B)):
 		return zones
-	if _gate_campaign and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened:
-		return zones
-	if _gate_campaign and _route_choice < 0:
-		var center := BattleStage.link_center(stage,field)
-		for kind in CampaignGates.CHOICES:
-			zones.append(ExitZone.east(field,CampaignGates.choice_point(center,kind).y,180.0,180.0))
-	else:
-		zones.append(ExitZone.east(field,BattleStage.link_center(stage,field).y,270.0,180.0))
+	zones.append(ExitZone.east(field,BattleStage.link_center(stage,field).y,270.0,180.0))
 	return zones
 
 func _advance_stage_exit(delta: float) -> bool:
 	if not _can_use_abilities() or (_development_maps != null and _development_maps.visible):
 		_exit_zone.reset()
 		return false
-	var index := _exit_zone.advance(delta,bodies[0],_stage_exit_regions())
+	var zones:=_stage_exit_regions()
+	var portal:=_exchange_portal_available()
+	var index:=_exit_zone.advance(delta,bodies[0],zones,EXCHANGE_PORTAL_CENTER if portal else Vector2.INF,EXCHANGE_PORTAL_RADIUS if portal else 0.0)
 	if index < 0:
 		return false
+	if _exit_progression_pending():
+		_open_run_exchange()
+		return false
+	if portal and index==zones.size():
+		return _try_enter_exchange_room()
 	if forest_start:
 		_enter_village_entrance()
 	elif _village_active:
 		var previous := village
 		_leave_village()
 		return village != previous
-	elif _gate_campaign and _route_choice < 0:
-		_route_choice = CampaignGates.CHOICES[index]
-		if _route_choice == CampaignGates.Kind.BOSS:
-			_switch_map(BattleStage.Stage.MAP_B)
-		else:
-			_enter_side_room()
 	else:
 		_switch_map(BattleStage.Stage.MAP_B)
 	return true
 
+# Use actual route data, never the translated destination name.
+func _forward_destination(_index:int)->ExitZone.Destination:
+	if _next_village_is_boss() or (_gate_campaign and not _village_active and not forest_start and stage==BattleStage.Stage.MAP_A):
+		return ExitZone.Destination.BOSS
+	return ExitZone.Destination.BATTLE
+
 func _draw_stage_exit_zones(canvas: CanvasItem = null) -> void:
 	if canvas == null:
 		canvas = self
-	var zones := _stage_exit_regions()
+	var zones:=_stage_exit_regions(true)
+	var unlocked:=_stage_exit_regions()
+	var age:=_exit_clear_age()
+	var ready:=not unlocked.is_empty()
+	var state:=ExitZone.phase(ready,age)
+	var openness:=ExitZone.opening_fraction(age,ready)
+	var portal_view:=_view_bounds()
 	for i in zones.size():
 		var label := "다음 스테이지"
 		if forest_start:
@@ -2096,25 +2117,16 @@ func _draw_stage_exit_zones(canvas: CanvasItem = null) -> void:
 		elif _village_active:
 			label = village.exit_label
 		elif _gate_campaign:
-			label = CampaignGates.TITLES[CampaignGates.CHOICES[i]] if _route_choice < 0 else "보스 방"
+			label = "보스방 이동"
 		var progress := clampf(_exit_zone.elapsed/ExitZone.DWELL,0.0,1.0) if _exit_zone.active_index == i else 0.0
-		ExitZone.draw_zone(canvas,_font,zones[i],label,barriers.clock,progress)
+		var destination:=_forward_destination(i)
+		var boss_exit:bool=destination==ExitZone.Destination.BOSS
+		_exit_zone.draw_forward(canvas,_font,zones[i],label,barriers.clock,progress,boss_exit,bodies[0],1.0,state,openness,portal_view,destination)
+	if _exchange_portal_present():
+		var available:=_exchange_portal_available()
+		var progress:=clampf(_exit_zone.elapsed/ExitZone.DWELL,0.0,1.0) if available and _exit_zone.active_index==zones.size() else 0.0
+		_exit_zone.draw_portal(canvas,_font,EXCHANGE_PORTAL_CENTER,EXCHANGE_PORTAL_RADIUS,barriers.clock,progress,1.0,bodies[0],ExitZone.phase(available,age),ExitZone.opening_fraction(age,available),portal_view)
 
-func _new_side_room() -> BattleStage:
-	var room := _new_area()
-	var elite := _route_choice == CampaignGates.Kind.ELITE
-	room.soul_elite = elite
-	room.battle.setup_gate_room(CampaignGates.ROOM_FIELD, room.barriers, room.spells, elite)
-	return room
-
-func _enter_side_room() -> void:
-	var source := maps[BattleStage.Stage.MAP_A]
-	_store_current_battle(source)
-	_side_room = _new_side_room()
-	_transfer_survivors(source, _side_room, Vector2.RIGHT)
-	_side_room.cleared = _route_choice == CampaignGates.Kind.TREASURE
-	var entry := BattleStage.arrival(Vector2.RIGHT, _side_room.battle.field, 0.0)
-	_activate_area(_side_room, entry, Vector2.RIGHT)
 
 func _store_current_battle(map: BattleStage) -> void:
 	if not _combat_active():
@@ -2130,8 +2142,6 @@ func _store_current_battle(map: BattleStage) -> void:
 
 func _switch_map(index: BattleStage.Stage) -> void:
 	if not _can_switch_map(index):
-		return
-	if _gate_campaign and (_route_choice < 0 or (_route_choice == CampaignGates.Kind.TREASURE and not _chest_opened)):
 		return
 	var from := _active_map()
 	_store_current_battle(from)
@@ -2180,7 +2190,19 @@ func _invalidate_stage_render_cache() -> void:
 	_campaign_snapshot_poses.clear()
 	_campaign_snapshot_tick=-1
 
+# Common ordinary campaign policy: configure before stage() creates reserves.
+# The historical flag is only for old whole-route evidence; boss keeps its
+# specialized introduction and deployment.
+func _configure_native_entry_release(map: BattleStage) -> void:
+	if map.entry_initialized:return
+	var ordinary:=_engine6_selected and (forest_start or (_village_active and village!=null and not village is LORD_DUEL)) and map.boss==null
+	var historical: bool="--historical-hall-march" in OS.get_cmdline_user_args()
+	map.deployment.use_reference_timing=historical
+	map.deployment.use_live_portal_release=ordinary and not historical
+	map.deployment.use_portal_march=ordinary and historical and village is LordGate and village.hall
+
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
+	_practice_power_notice_until = -INF
 	_finish_live_profile("transition")
 	_stop_engine6()
 	_engine6_failed=false
@@ -2250,6 +2272,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	field_next_counter = map.next_counter
 	bodies[0] = inside_point
 	if not stress:
+		_configure_native_entry_release(map)
 		map.prepare_entry(inside_point)
 	# Prepare the shared resident render cache at stage entry, never in an
 	# active frame. No rendering resources are needed on headless runs.
@@ -2286,6 +2309,9 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 func _fresh_attempt(index: BattleStage.Stage, previous: BattleStage) -> BattleStage:
 	var replacement := _new_map(index, previous.standalone_allies, not previous.received_survivors)
 	replacement.soul_ledger = previous.soul_ledger
+	replacement.recruitment_seed = previous.recruitment_seed
+	replacement.recruitment_history = previous.recruitment_history
+	_recruitment_stage_index -= 1
 	replacement.received_survivors = previous.received_survivors
 	replacement.deployed_roster = previous.deployed_roster
 	replacement.deployment_ranks = previous.deployment_ranks
@@ -2294,9 +2320,12 @@ func _fresh_attempt(index: BattleStage.Stage, previous: BattleStage) -> BattleSt
 
 func _restart_lord_duel() -> void:
 	var previous := village.area
-	var duel := LORD_DUEL.new()
+	var duel := CampaignRoute.create(DevelopmentMapMenu.Location.LORD_DUEL) as LORD_DUEL
 	duel.setup(_new_area())
 	duel.area.soul_ledger = previous.soul_ledger
+	duel.area.recruitment_seed = previous.recruitment_seed
+	duel.area.recruitment_history = previous.recruitment_history
+	_recruitment_stage_index -= 1
 	duel.area.received_survivors = true
 	duel.area.deployed_roster = previous.deployed_roster
 	duel.area.deployment_ranks = previous.deployment_ranks
@@ -2315,18 +2344,6 @@ func _restart_current_map() -> void:
 	if not _can_restart_current_map():
 		return
 	var old_bullets := bullets
-	if stage == BattleStage.Stage.MAP_A and _side_room != null:
-		var previous := _side_room
-		_side_room = _new_side_room()
-		_side_room.soul_ledger = previous.soul_ledger
-		_side_room.received_survivors = true
-		_side_room.deployed_roster = previous.deployed_roster
-		_side_room.deployment_ranks = previous.deployment_ranks
-		_side_room.battle.deploy_survivors(_side_room.deployed_roster, _side_room.deployment_ranks)
-		_practice = true
-		_activate_area(_side_room, BattleStage.arrival(Vector2.RIGHT, _side_room.battle.field, 0.0), Vector2.RIGHT)
-		old_bullets.queue_free()
-		return
 	var replacement := _fresh_attempt(stage, maps[stage])
 	maps[stage] = replacement
 	_practice = true
@@ -2351,6 +2368,22 @@ func _clear_current_map() -> void:
 	if _run_won():
 		_reward_battle()
 
+# Native handoff is complete before this peaceful settlement. The same
+# one-shot reward/recruit path as the Hall owns all defeated records.
+func _auto_civilian_victory() -> void:
+	var map := _entry_map()
+	if not _engine6_civilian_map() or map == null or map.cleared or not map.combat_started or player_hp <= 0.0 or battle.counts.y != 0 or map.deployment.pending() != 0 or battle.resurrection_queue.running() or is_instance_valid(_engine6):
+		return
+	map.cleared=true
+	map.cleared_at=barriers.clock
+	_finish_cleared_battle(map,Vector2.RIGHT)
+	if forest_start:
+		forest.recruited=true
+	else:
+		village.raised=true
+		village.cleared_at=battle.clock
+		battle._prologue=true
+
 func _finish_cleared_battle(map: BattleStage, direction: Vector2, gather_columns := 0) -> void:
 	battle.finish_battle(direction, gather_columns)
 	var occupied := _spell_occupants()
@@ -2358,6 +2391,7 @@ func _finish_cleared_battle(map: BattleStage, direction: Vector2, gather_columns
 	occupied.append(Vector3(player.x, player.y, BODY_RADIUS))
 	map.victory_revived = battle.revive_victory_losses(occupied)
 	battle.heal_victory_survivors()
+	map.recruitment_override_percent = _recruitment_override_percent
 	map.recruit_fallen_enemies(player)
 	_cancel_focus()
 	pending_path.clear()
@@ -2367,7 +2401,7 @@ func _finish_cleared_battle(map: BattleStage, direction: Vector2, gather_columns
 	field_counter_until = 0.0
 
 func _run_xp() -> float:
-	var total := _side_room.battle.xp if _side_room != null else 0.0
+	var total := 0.0
 	if village != null:
 		total += village.area.battle.xp
 	for map in maps:
@@ -2376,15 +2410,13 @@ func _run_xp() -> float:
 	return total
 
 func _reward_battle() -> void:
-	if _battle_rewarded or _practice:
+	if _battle_rewarded or _practice or _run_progression_active():
 		return
 	_battle_rewarded = true
 	var reward := floori(_run_xp() / 4.0) + (20 if _run_won() else 0)
 	for map in maps:
 		if map != null:
 			reward += map.survival_gold
-	if _side_room != null:
-		reward += _side_room.survival_gold
 	unlocks.gold += reward
 	if reward > 0 and not unlocks.save_profile():
 		# Keep this session's reward available so a later purchase can retry saving it.
@@ -2589,11 +2621,12 @@ func _process(delta: float) -> void:
 		if elapsed >= 12000000:
 			_report_benchmark()
 		last_frame = now
-	_update_inspection(get_viewport().get_mouse_position(),Engine.get_physics_interpolation_fraction(),get_window().has_focus())
+	_update_inspection(get_viewport().get_mouse_position(),_render_fraction(),get_window().has_focus())
 	if is_instance_valid(_engine6):
 		var native_render_started:=_combat_profile.stamp()
 		var batch_bodies: bool=_engine6.records.size()>=1000 if _perf_native_body_batch_override<0 else _perf_native_body_batch_override==1
-		_engine6.present(_render_fraction(),Rect2() if _perf_force_native_full_draw else _view_bounds(),batch_bodies)
+		var native_fraction:=_render_fraction()
+		_engine6.present(native_fraction,Rect2() if _perf_force_native_full_draw else _view_bounds(),batch_bodies,old_player.lerp(bodies[0],native_fraction),player_shield.radius if player_shield.active else 0.0,2 if field_boss != null and field_boss.aiming else 4)
 		_combat_profile.record("engine6_present",native_render_started)
 	if is_instance_valid(_engine5_fixture):
 		var core_render_started := _combat_profile.stamp()
@@ -2612,7 +2645,7 @@ func _process(delta: float) -> void:
 	_sync_native_world_packets()
 	queue_redraw()
 	var lord_started:=_combat_profile.stamp()
-	_refresh_lord_visual(delta)
+	_refresh_lord_visual(delta,true)
 	_combat_profile.record("lord_visual_sync",lord_started)
 	_queue_combat_hud(delta)
 	var damage_active:=not stress and damage_numbers.has_active(CombatEffects.now())
@@ -2740,6 +2773,7 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 
 func _physics_process(delta: float) -> void:
+	_lord_layer_epoch+=1
 	# A native initialization failure is not permission to select a
 	# different army engine. Explicit rollback remains a separate choice.
 	if _engine6_selected and _engine6_failed:return
@@ -2754,7 +2788,7 @@ func _physics_process(delta: float) -> void:
 			_combat_profile.restart_measurement()
 			_combat_profile.initial_metadata["freeze_clock"] = battle.clock
 		return
-	if not _playing() or shop_open or upgrade_menu.visible or pause_menu.visible:
+	if exchange_room.visible or not _playing() or shop_open or upgrade_menu.visible or run_exchange.visible or pause_menu.visible:
 		_exit_zone.reset()
 		return
 	if is_instance_valid(_engine5_fixture) and (_profile_fixture or (_campaign_profile and _campaign_profile_mode in LegacyProfileCatalog.ENGINE5_STAGE_MODES)):
@@ -2796,8 +2830,9 @@ func _physics_process(delta: float) -> void:
 	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
 	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock)
 	combat_fx.record_position(bodies[0])
-	if battle != null and not stress and not _profile_fixture and not _campaign_profile and _advance_stage_exit(delta):
-		return
+	if battle != null and not stress and not _profile_fixture and not _campaign_profile:
+		if _advance_stage_exit(delta) or run_exchange.visible:
+			return
 	if (battle == null or stress) and _attack_held():
 		_fire_player(get_global_mouse_position())
 		fire_at = barriers.clock + (0.13 if encounter != null else 0.075)
@@ -3057,10 +3092,10 @@ func _engine6_wants_map() -> bool:
 	if not _engine6_selected or _engine6_failed or battle==null or (field_boss!=null and not _engine6_duel_map()):
 		return false
 	var map := _entry_map()
-	if map==null or map.cleared or map.deployment.script_live_portal:
+	if map==null or map.cleared:
 		return false
 	if _engine6_civilian_map():
-		# After all opponents die the original E recruitment owns the
+		# After all opponents die automatic victory recruitment owns the
 		# peaceful phase; never re-import an already defeated encounter.
 		return battle.counts.y>0 or is_instance_valid(_engine6)
 	return _village_active and (village is LordGate or _engine6_duel_map())
@@ -3076,12 +3111,15 @@ func _stop_engine6() -> void:
 		_native_arcane_lock_id=0
 		weapons.shell.clear_native_echoes()
 
+# Explicit historical workload fixture only; never selected by normal play.
+var _director_recovery_for_fixture := true
+
 func _start_engine6() -> bool:
 	_engine6=preload("res://battlefield/army/engine6_campaign.gd").new()
 	_engine6.name="Engine6Campaign"
 	_engine6.z_index=1
 	add_child(_engine6)
-	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius(),field_boss if _engine6_duel_map() else null,_troop_rings.native_assets(),_entry_map().deployment.use_live_portal_release):
+	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius(),field_boss if _engine6_duel_map() else null,_troop_rings.native_assets(),_entry_map().deployment.use_live_portal_release,_director_recovery_for_fixture):
 		_stop_engine6()
 		_engine6_failed=true
 		push_error("Engine 6 roster rejected; combat stopped instead of falling back to script AI.")
@@ -3291,7 +3329,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 			get_tree().quit(3)
 		return
 	_combat_profile.record("engine6_native_step",native_started)
-	if _engine6.live_portal_release and not _engine6.confirm_portal_release(map.deployment):
+	if _engine6.live_portal_release and not _engine6.confirm_portal_release(map.deployment,battle):
 		push_error("Engine 6 portal release acknowledgement rejected")
 		set_physics_process(false)
 		return
@@ -3342,9 +3380,6 @@ func _advance_engine6_campaign(delta: float) -> void:
 				unit.player_raised=event.size()>5 and source==0
 				if unit.player_raised:
 					spells.resurrection_fx.add_player_landing(event[5],point,barriers.clock)
-		elif kind==20: # Knight iron-will presentation, one event per activation.
-			if feedback_view.has_point(point):
-				counter_feedback.iron_will()
 		elif kind==12: # Player resurrection queue finished.
 			if event[3]==0:
 				spells.ready[2]=barriers.clock
@@ -3451,8 +3486,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		_finish_live_profile("combat_end")
 		_stop_engine6()
 		if specialist:
-			# E remains the tutorial/initial recruitment action. Hand off
-			# defeated bodies, but do not auto-clear or auto-recruit.
+			_auto_civilian_victory()
 			battle.collect_bodies(bodies[0],null,_player_projectile_radius())
 			return
 		map.cleared=true
@@ -3516,8 +3550,6 @@ func _campaign_transition_phase() -> String:
 		return ""
 	if not battle.can_advance_campaign_transition():
 		return ""
-	if _entry_map()!=null and _entry_map().deployment.script_live_portal:
-		return "portal_live_compatibility"
 	if _engine6_civilian_map() and battle.counts.y==0:
 		return "civilian_follow"
 	if _engine6_duel_map():
@@ -3540,14 +3572,7 @@ func _advance_battle(delta: float) -> void:
 	var map := _active_map()
 	var lord_gate := village as LordGate if _village_active else null
 	if map != null and map.combat_started and not map.cleared:
-		if map.deployment.script_live_portal:
-			if not battle.can_advance_campaign_transition():
-				push_error("Immediate portal compatibility requires shared campaign role rules")
-				set_physics_process(false)
-				return
-			map.deployment.advance_live_script(battle,bodies[0],battle.clock+delta)
-		else:
-			map.deployment.advance(battle, bodies[0], battle.clock + delta)
+		map.deployment.advance(battle, bodies[0], battle.clock + delta)
 	if lord_gate != null:
 		lord_gate.advance(bodies[0], delta)
 	var victory := not stress and (battle.victory_started
@@ -3598,8 +3623,6 @@ func _advance_battle(delta: float) -> void:
 			_advance_script_army_tick(delta, live_boss)
 		else:
 			_advance_campaign_transition(delta, live_boss, transition)
-	if map!=null and map.deployment.script_live_portal and not map.cleared:
-		map.deployment.yield_live_script(battle,bodies[0],delta)
 	_combat_profile.record("battle_ai_total",ai_started)
 	var traveler_damage := forest.advance(battle, bodies[0], delta) if forest_start else 0.0
 	if live_boss is LORD_DUEL.LordMage:
@@ -3620,16 +3643,10 @@ func _advance_battle(delta: float) -> void:
 	# Resolve after the damage batch, before victory recruitment/transition.
 	if _profile_fixture:
 		return
-	if not stress:
-		for order in battle.knights:
-			var knight_unit: BattalionBattle.Soldier = order.soldiers[0]
-			if knight_unit.iron_will_sound_pending:
-				knight_unit.iron_will_sound_pending = false
-				if camera.get_screen_center_position().distance_squared_to(knight_unit.position) < 1000.0 ** 2:
-					counter_feedback.iron_will()
 	if stress:
 		return
-	if forest_start:
+	if _engine6_civilian_map():
+		_auto_civilian_victory()
 		return
 	if _village_active:
 		if village is LORD_DUEL and field_boss != null and field_boss.hp <= 0.0 and not map.cleared and player_hp > 0.0:
@@ -3640,16 +3657,12 @@ func _advance_battle(delta: float) -> void:
 			map.cleared_at = barriers.clock
 			map.award_soul_boss()
 			bullets.clear()
+			if _run_progression_active():_open_run_exchange()
 		elif battle.counts.y > 0:
 			battle.xp += delta * 0.45
 		elif lord_gate != null and not map.cleared and not battle.resurrection_queue.running() and player_hp > 0.0:
 			if map.deployment.pending()>0:
-				if not map.deployment.script_live_portal or not map.deployment.should_carry_live_reserve(battle.clock,battle.counts.y):
-					return
-				if not map.deployment.carry_live_reserve(battle.clock):
-					push_error("Script portal reserve handoff rejected")
-					return
-				battle.victory_portal_reserve=true
+				return
 			map.cleared = true
 			map.cleared_at = barriers.clock
 			_finish_cleared_battle(map, Vector2.RIGHT, LordGate.GATHER_COLUMNS)
@@ -4076,7 +4089,7 @@ func _advance_constellation(target: Vector2) -> void:
 		var portal: ArcaneVolley.Portal = volley.pending.pop_front()
 		var position := bodies[0] + ArcaneVolley.world_offset(forward, portal.offset)
 		_emit_arcane_portals(PackedVector2Array([position]), target)
-		volley.next_fire_at = clock + 0.02
+		volley.next_fire_at = clock + 0.02/volley.cast_speed
 
 func _update_boss(delta: float) -> void:
 	bodies[1].y = move_toward(bodies[1].y, 565.0 + sin(barriers.clock * 0.85) * 175.0, 210.0 * delta)
@@ -4115,6 +4128,11 @@ var _perf_retain_lord_gate_world:=true
 var _native_world_prefix:=Node2D.new()
 var _native_world_floor:=Node2D.new()
 var _native_world_background:=Node2D.new()
+var _native_world_portal:=Node2D.new()
+var _native_world_portal_key: Array=[]
+var _native_world_portal_draws:=0
+# Exact same-clock portal command retention; paired Hall pixel/timing gate passed.
+var _perf_retain_native_portal:=true
 var _native_world_underlay:=Node2D.new()
 var _native_world_before_props:=Node2D.new()
 var _native_world_after_props:=Node2D.new()
@@ -4147,11 +4165,12 @@ func _setup_native_world_packets() -> void:
 	_native_world_prefix.show_behind_parent=true
 	_native_world_prefix.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_native_world_prefix)
-	for node in [_native_world_floor,_native_world_background,_native_world_shield,_native_world_underlay,_native_world_before_props,_native_world_player,_native_world_after_props]:
+	for node in [_native_world_floor,_native_world_background,_native_world_portal,_native_world_shield,_native_world_underlay,_native_world_before_props,_native_world_player,_native_world_after_props]:
 		node.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 		_native_world_prefix.add_child(node)
 	_native_world_floor.draw.connect(_draw_native_world_floor)
 	_native_world_background.draw.connect(_draw_native_world_background)
+	_native_world_portal.draw.connect(_draw_native_world_portal)
 	_native_world_underlay.draw.connect(_draw_native_world_underlay)
 	_native_world_before_props.draw.connect(_draw_native_world_props.bind(false))
 	_native_world_after_props.draw.connect(_draw_native_world_props.bind(true))
@@ -4168,6 +4187,8 @@ func _clear_native_world_packets() -> void:
 	_forest_split_points=null
 	_forest_occlusion_cache.clear()
 	_native_world_floor_key.clear()
+	_native_world_portal_key.clear()
+	_native_world_portal.hide()
 	_native_world_prefix.hide()
 	_native_world_player.clear_packet()
 	_native_world_shield.clear_packet()
@@ -4201,6 +4222,14 @@ func _sync_native_world_packets() -> void:
 			_native_world_floor_key=key
 			_native_world_floor.queue_redraw()
 	_native_world_background.queue_redraw()
+	# All eligible native prefixes are forest/village paths (no inline
+	# terrain wall commands between portal and shield). Preserve layer order.
+	var deployment_map:=_entry_map()
+	var portal_key: Array=deployment_map.deployment.rift_render_key(battle.clock,_view_bounds()) if _perf_retain_native_portal and deployment_map!=null else []
+	if portal_key!=_native_world_portal_key:
+		_native_world_portal_key=portal_key
+		if not portal_key.is_empty():_native_world_portal.queue_redraw()
+	_native_world_portal.visible=not portal_key.is_empty()
 	_native_world_underlay.visible=not forest_prefix
 	if not forest_prefix:_native_world_underlay.queue_redraw()
 	_forest_player_split_active=forest_prefix and _forest_can_split_player()
@@ -4237,8 +4266,16 @@ func _draw_native_world_floor() -> void:
 func _draw_native_world_background() -> void:
 	if _native_world_owner!=null or _native_world_forest_owner!=null:
 		var started:=_combat_profile.stamp()
-		_draw_world_background(_native_world_background,_native_world_point,_native_world_forest_owner!=null,false)
+		_draw_world_background(_native_world_background,_native_world_point,_native_world_forest_owner!=null,false,not _perf_retain_native_portal)
 		_combat_profile.record("native_world_background_draw",started)
+
+func _draw_native_world_portal() -> void:
+	var started:=_combat_profile.stamp()
+	var deployment_map:=_entry_map()
+	if deployment_map!=null:
+		deployment_map.deployment.draw_rift_key(_native_world_portal,_native_world_portal_key)
+		_native_world_portal_draws+=1
+	_combat_profile.record("native_world_portal_draw",started)
 
 func _draw_native_world_underlay() -> void:
 	if _native_world_owner!=null:
@@ -4351,10 +4388,9 @@ func _draw_field(canvas: CanvasItem = null) -> void:
 	if battle != null:
 		canvas.draw_rect(_view_bounds(), Color("#101624"))
 	canvas.draw_rect(field, Color("#151f30"))
-	var special_room := _gate_campaign and (stage == BattleStage.Stage.MAP_B or _side_room != null)
+	var special_room := _gate_campaign and stage == BattleStage.Stage.MAP_B
 	if special_room:
-		var room_kind := CampaignGates.Kind.BOSS if stage == BattleStage.Stage.MAP_B else _route_choice as CampaignGates.Kind
-		PassageView.draw_room_floor(canvas, field, room_kind)
+		PassageView.draw_boss_floor(canvas, field)
 	elif battle != null:
 		var center := field.get_center()
 		var lane_offsets := [0.0] if battle.field == BattleStage.MAP_A_FIELD else [-430.0, 0.0, 430.0]
@@ -4367,9 +4403,6 @@ func _draw_field(canvas: CanvasItem = null) -> void:
 		for y in range(160, int(field.end.y), 80):
 			canvas.draw_line(Vector2(field.position.x, y), Vector2(field.end.x, y), Color("#1d2a40"))
 	canvas.draw_rect(field, Color("#314764"), false, 2.0)
-	if battle != null and not stress and _gate_campaign and stage == BattleStage.Stage.MAP_A:
-		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE:
-			PassageView.draw_chest(canvas, _font, CampaignGates.CHEST, _chest_opened, bodies[0].distance_squared_to(CampaignGates.CHEST) <= CampaignGates.REACH ** 2)
 
 # Render the exact activation rectangle, under units, without tinting the interior.
 func _draw_entry_boundary(player: Vector2, canvas: CanvasItem = null) -> void:
@@ -4617,10 +4650,32 @@ func _sync_lord_beam_segments(layer: Node2D, enabled: bool, dirty: bool) -> bool
 			child.queue_redraw()
 	return changed
 
-func _sync_lord_tick_layers(point: Vector2) -> void:
+# All gameplay writes to the boss's pattern/layer state are completed in
+# physics before _process. Keep only the local interpolation work between
+# those updates; direct diagnostic refreshes always run the complete path.
+var _perf_reuse_lord_layer_plan:=false
+var _lord_layer_epoch:=0
+var _lord_plan_epoch:=-1
+var _lord_plan_flags:=-1
+var _lord_plan_local: Array[Node2D]=[]
+var _lord_plan_rebuilds:=0
+var _lord_plan_reuses:=0
+
+func _sync_lord_tick_layers(point: Vector2,from_process:=false) -> void:
 	var owner := field_boss.get_instance_id()
 	var owner_changed:=owner!=_lord_layer_owner
 	var dirty: bool = owner_changed or barriers.clock!=_lord_layer_clock or field_boss.phase!=_lord_layer_phase or field_boss.hp!=_lord_layer_hp
+	var cache:=from_process and _perf_reuse_lord_layer_plan
+	var flags:=int(_perf_force_full_lord_draw)|int(_perf_retain_lord_sigil)<<1|int(field_boss.split_beam_visuals)<<2
+	if cache and not dirty and _lord_plan_epoch==_lord_layer_epoch and _lord_plan_flags==flags:
+		for layer in _lord_plan_local:
+			if layer.position!=point:layer.position=point
+		_lord_plan_reuses+=1
+		return
+	_lord_plan_epoch=_lord_layer_epoch if cache else -1
+	_lord_plan_flags=flags
+	_lord_plan_local.clear()
+	_lord_plan_rebuilds+=1
 	_lord_layer_owner=owner
 	_lord_layer_clock=barriers.clock
 	_lord_layer_phase=field_boss.phase
@@ -4637,7 +4692,9 @@ func _sync_lord_tick_layers(point: Vector2) -> void:
 			var changed:=_sync_lord_sigil(layer,enabled,owner_changed)
 			if enabled and changed:layer.queue_redraw()
 		if enabled:
-			layer.position=point if field_boss.visual_layer_is_local(index) else Vector2.ZERO
+			var local: bool=field_boss.visual_layer_is_local(index)
+			layer.position=point if local else Vector2.ZERO
+			if cache and local:_lord_plan_local.append(layer)
 			if index==LORD_DUEL.LordMage.VisualLayer.RING and _lord_sigil_enabled:continue
 			if index==LORD_DUEL.LordMage.VisualLayer.CUE and _perf_retain_lord_sigil:
 				var key: Array=field_boss.retained_cue_key(barriers.clock)
@@ -4654,7 +4711,7 @@ var _warning_owner:=0
 var _warning_phase:=0
 var _warning_syncs:=0
 
-func _refresh_lord_visual(delta := 0.0) -> void:
+func _refresh_lord_visual(delta := 0.0,from_process:=false) -> void:
 	if _lord_visual == null:
 		_lord_visual = Node2D.new()
 		_lord_visual.name = "LordVisual"
@@ -4720,7 +4777,7 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 			_warning_syncs+=1
 			_combat_profile.record("lord_warning_sync",warning_started)
 		var point := field_boss.previous.lerp(field_boss.position,_render_fraction())
-		_sync_lord_tick_layers(point)
+		_sync_lord_tick_layers(point,from_process)
 		_sync_lord_overlay(point)
 		if player_hp>0.0:
 			_lord_presentation.sync(field_boss,point,barriers.clock,delta)
@@ -4735,6 +4792,8 @@ func _refresh_lord_visual(delta := 0.0) -> void:
 		_lord_marker.hide()
 		_lord_visual.queue_redraw()
 		_lord_layer_owner=0
+		_lord_plan_epoch=-1
+		_lord_plan_local.clear()
 		_warning_owner=0
 		_warning_clock=-INF
 		_convergence_warning.clear()
@@ -4941,7 +5000,7 @@ func _draw() -> void:
 				_draw_battalions(fraction, player)
 		_draw_field_counter()
 		_draw_field_objectives(fraction)
-		if show_battle_debug and soldier != null:
+		if show_battle_debug and soldier != null and not is_instance_valid(_engine6):
 			_draw_navigation_debug(soldier, soldier.previous.lerp(soldier.position, fraction))
 		if field_boss != null and barriers.clock < field_boss.stun_until:
 			BattleSpells.draw_stun(self, field_boss.position, barriers.clock)
@@ -5008,13 +5067,13 @@ func _draw() -> void:
 	_combat_profile.record("world_draw_cpu",draw_started)
 
 
-func _draw_world_background(canvas: CanvasItem, player: Vector2, draw_floor := true, draw_shield:=true) -> void:
+func _draw_world_background(canvas: CanvasItem, player: Vector2, draw_floor := true, draw_shield:=true, draw_deployment:=true) -> void:
 	if draw_floor:
 		_draw_field(canvas)
 	_draw_stage_exit_zones(canvas)
 	_draw_entry_boundary(player,canvas)
 	var deployment_map := _entry_map()
-	if deployment_map != null:
+	if draw_deployment and deployment_map != null:
 		deployment_map.deployment.draw(canvas,battle.clock,_view_bounds())
 	for wall in barriers.walls:
 		if wall.terrain and not forest_start and not _village_active:
@@ -5026,7 +5085,7 @@ func _draw_battle_underlay(canvas: CanvasItem, fraction: float) -> void:
 		return
 	_draw_graves(canvas)
 	var soldier := _inspected_target as BattalionBattle.Soldier
-	if soldier != null:
+	if soldier != null and _inspection_native_row.is_empty():
 		var center := soldier.previous.lerp(soldier.position,fraction)
 		TroopRangeView.draw(canvas,battle.squads[soldier.squad_index],soldier,center,battle.wards.enabled)
 
@@ -5827,7 +5886,7 @@ func _draw_player_ring(canvas: CanvasItem, center: Vector2, hit: float) -> void:
 func _player_render_inputs() -> Array:
 	var hit_fade := clampf(1.0 - (CombatEffects.now() - combat_fx.player_hit_at) / 0.25, 0.0, 1.0)
 	var direction := combat_fx.player_hit_direction
-	var attack_pose := not shop_open and not upgrade_menu.visible and not pause_menu.visible and _playing() and _attack_requested()
+	var attack_pose := not shop_open and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and not pause_menu.visible and _playing() and _attack_requested()
 	var blink_alpha := 1.0
 	if _player_hit_immune():
 		blink_alpha = 0.35 if int((_player_hit_immune_until-barriers.clock)/0.06)%2==0 else 1.0
@@ -5897,6 +5956,10 @@ func _draw_hud_motion() -> void:
 			_draw_hit_marker(_hud_motion,point,radius,_precision_flight())
 		_draw_threats()
 		if _inspected_target!=null:
+			if not _inspection_native_row.is_empty() and _inspected_target is BattalionBattle.Soldier:
+				_hud_motion.draw_set_transform_matrix(get_canvas_transform())
+				TroopRangeView.draw_native(_hud_motion,_inspected_target,_inspection_native_row[1],_inspection_native_row[4])
+				_hud_motion.draw_set_transform_matrix(Transform2D.IDENTITY)
 			_draw_health_tooltip(get_viewport().get_mouse_position(),_inspected_target)
 	_combat_profile.record("hud_motion_draw_cpu",started)
 
@@ -6051,8 +6114,6 @@ func _draw_campaign_hud() -> void:
 	var stage_text := "숲길" if forest_start else "%d / 2   %s" % [stage + 1, BattleStage.TITLES[stage]]
 	if _village_active:
 		stage_text = village.map_title
-	elif _side_room != null and stage == BattleStage.Stage.MAP_A:
-		stage_text = CampaignGates.TITLES[_route_choice]
 	elif _gate_campaign and stage == BattleStage.Stage.MAP_B:
 		stage_text = "보스 결투장"
 	if _practice:
@@ -6066,8 +6127,6 @@ func _draw_campaign_hud() -> void:
 			stage_text += "  |  Engine 6.0 (cleared)"
 		elif _engine6_failed:
 			stage_text += "  |  Engine 6 (import failed - stopped)"
-		elif _entry_map()!=null and _entry_map().deployment.script_live_portal:
-			stage_text += "  |  Script (temporary compatibility)"
 		else:
 			stage_text += "  |  Legacy (special encounter)"
 	_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN), stage_text, Color("#d6e2f6"))
@@ -6128,6 +6187,18 @@ func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -
 	hud.draw_string(_font, origin + Vector2(14.0, 24.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(ink, opacity))
 
 func _campaign_notice() -> String:
+	if _practice and player_hp>0.0 and barriers.clock<_practice_power_notice_until:
+		return "PRACTICE / MAX BEAM IV  +  TRACKING"
+	var settlement := _entry_map()
+	if player_hp > 0.0 and settlement != null and settlement.cleared and not settlement.victory_recruit_notice.is_empty() and barriers.clock - settlement.cleared_at < 2.5:
+		return settlement.victory_recruit_notice
+	if _run_progression_active() and settlement!=null and settlement.cleared and player_hp>0.0:
+		if _village_active and village is LORD_DUEL:
+			return "VICTORY / [G] reward / [R] new run"
+		if _exchange_portal_available():
+			return "오른쪽 통로: 보스방 / 차원문: 교역소"
+		if _village_active and (village is VillageEntrance or (village is LordGate and (not village.inside or village.hall))):
+			return "[G] 전리품 / 다음 스테이지"
 	if _village_active and village is LORD_DUEL:
 		if player_hp <= 0.0:
 			return "DEFEAT / R"
@@ -6147,7 +6218,7 @@ func _campaign_notice() -> String:
 		if village.ready_to_leave():
 			return village.exit_label
 		if village.can_raise():
-			return "[E] 마을의 쓰러진 유닛 소생"
+			return "격파 완료 / 아군 편입 준비 중"
 		if village.raised:
 			return "해골 군대 소생 중"
 		return "마을 탐색" if not village.alerted else "마을 전투  /  남은 유닛 %d" % battle.counts.y
@@ -6155,7 +6226,7 @@ func _campaign_notice() -> String:
 		if not _playing():
 			return "쓰러짐   /   [R] 다시 시작"
 		if forest.can_raise():
-			return "[E] 쓰러진 일행을 소생시키기"
+			return "격파 완료 / 아군 편입 준비 중"
 		if forest.recruited:
 			return "해골 군단을 이끌고 마을 입구로 이동"
 		return "[WASD] 숲길의 일행에 접근" if not forest.alerted else "[좌클릭] 숲길의 일행을 쓰러뜨리기"
@@ -6173,9 +6244,7 @@ func _campaign_notice() -> String:
 		var hint := "F7  PRACTICE MAP B  /  R  NEW RUN" if _practice else "G  FIELD ARSENAL  /  R  NEW RUN"
 		return "%s   /   %s%s" % [status, hint, rewards]
 	if map.cleared and _gate_campaign and stage == BattleStage.Stage.MAP_A:
-		if _side_room != null and _route_choice == CampaignGates.Kind.TREASURE:
-			return "금화 +%d  /  보스 방으로 이동" % CampaignGates.TREASURE_GOLD if _chest_opened else "보물상자 열기"
-		return "출구를 선택하세요" if _route_choice < 0 else "보스 방으로 이동"
+		return "보스방으로 이동"
 	if map.cleared and barriers.clock - map.cleared_at < HUD_CLEAR_NOTICE_TIME:
 		return "MAP CLEARED%s" % rewards if _practice else "MAP CLEARED   /   SURVIVORS +%d GOLD%s" % [map.survival_gold, rewards]
 	if field_boss != null and field_boss.hp > 0.0 and not field_boss.active:
@@ -6260,6 +6329,7 @@ func _clear_inspection_input() -> void:
 	_inspection_alt_held = false
 	_inspection_visible = false
 	_inspected_target = null
+	_inspection_native_row.clear()
 
 func _inspection_preference_changed() -> void:
 	var mode := str(GameSettings.values.get("inspection_mode","toggle"))
@@ -6269,7 +6339,7 @@ func _inspection_preference_changed() -> void:
 		_clear_inspection_input()
 
 func _inspection_available() -> bool:
-	return not _engine6_wants_map() and battle != null and not stress and not benchmark and not _profile_fixture and not _campaign_profile and not _war_test and not _courtyard_core_play and tactics == null and not get_tree().paused and not shop_open and not pause_menu.visible and not upgrade_menu.visible and (_development_maps == null or not _development_maps.visible)
+	return battle != null and not stress and not benchmark and not _profile_fixture and not _campaign_profile and not _war_test and not _courtyard_core_play and tactics == null and not get_tree().paused and not shop_open and not pause_menu.visible and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and (_development_maps == null or not _development_maps.visible)
 
 func _handle_inspection_key(event: InputEventKey, focused: bool) -> bool:
 	if not focused or not _inspection_available():
@@ -6299,6 +6369,7 @@ func _handle_inspection_key(event: InputEventKey, focused: bool) -> bool:
 
 func _update_inspection(cursor: Vector2, fraction: float, focused: bool) -> void:
 	_inspected_target = null
+	_inspection_native_row.clear()
 	_inspection_visible = (_inspection_alt_held if _inspection_mode == "hold" else _inspection_toggled) and focused and _inspection_available()
 	if _inspection_visible:
 		_inspected_target = _hovered_target(cursor,fraction)
@@ -6326,20 +6397,35 @@ func _hovered_target(cursor: Vector2, fraction: float) -> CombatTarget:
 	if _over_battle_hud(cursor) or stroke != null:
 		return null
 	var world_cursor := get_canvas_transform().affine_inverse() * cursor
-	var soldier := _troop_at(world_cursor, fraction)
+	var soldier: BattalionBattle.Soldier
+	var center := Vector2.INF
+	if is_instance_valid(_engine6):
+		if _engine6.host.has_method("campaign_inspect_at"):
+			_inspection_native_row = _engine6.host.call("campaign_inspect_at",world_cursor,fraction)
+			if not _inspection_native_row.is_empty():
+				soldier = _engine6.record_for(int(_inspection_native_row[0]))
+				center = _inspection_native_row[1]
+	else:
+		soldier = _troop_at(world_cursor,fraction)
+		if soldier != null:center = soldier.previous.lerp(soldier.position,fraction)
 	if field_boss != null and field_boss.active and field_boss.hp > 0.0:
 		var boss_position := field_boss.previous.lerp(field_boss.position, fraction) + field_boss.attack_center() - field_boss.position
 		var distance := world_cursor.distance_squared_to(boss_position)
-		if distance <= (field_boss.attack_radius() + 4.0) ** 2 and (soldier == null or distance <= world_cursor.distance_squared_to(soldier.previous.lerp(soldier.position, fraction))):
+		if distance <= (field_boss.attack_radius() + 4.0) ** 2 and (soldier == null or distance <= world_cursor.distance_squared_to(center)):
+			_inspection_native_row.clear()
 			return field_boss
 	return soldier
 
 const InspectionData = preload("res://ui/combat/unit_inspection_data.gd")
 const InspectionView = preload("res://ui/combat/unit_inspection_view.gd")
 
+func _inspection_info(target: CombatTarget) -> Dictionary:
+	var native_row: Array=_inspection_native_row if target is BattalionBattle.Soldier else []
+	return InspectionData.describe(target,battle,forest if forest_start else null,village if _village_active else null,native_row,_engine6_wants_map() or is_instance_valid(_engine6))
+
 func _draw_health_tooltip(cursor: Vector2, target: CombatTarget) -> void:
 	var viewport := get_viewport_rect().size
-	var info := InspectionData.describe(target,battle,forest if forest_start else null,village if _village_active else null)
+	var info := _inspection_info(target)
 	var ink := BattalionBattle.ALLY_COLOR if target.team == 0 else BattalionBattle.ENEMY_COLOR
 	# Leave the boss/status/inspection banners and the bottom skill bar unobstructed.
 	var top := _inspection_banner_rect(viewport).end.y+8.0
@@ -6411,14 +6497,15 @@ func _draw_threats() -> void:
 		return
 	var screen := get_viewport_rect()
 	var safe := Rect2(Vector2(35, 80), screen.size - Vector2(70, 115))
-	if stage == BattleStage.Stage.MAP_A and _can_switch_map(BattleStage.Stage.MAP_B) and not (_side_room != null and _route_choice == CampaignGates.Kind.TREASURE and not _chest_opened):
+	if stage == BattleStage.Stage.MAP_A and _can_switch_map(BattleStage.Stage.MAP_B) and _exit_clear_age()>=ExitZone.OPEN_TIME:
 		var link := BattleStage.link_center(stage, battle.field)
+		var exit_ink:=ExitZone.destination_ink(_forward_destination(0))
 		var link_screen := get_canvas_transform() * link
-		_draw_threat_arrow(link_screen, screen, safe, PassageView.OPEN_INK)
+		_draw_threat_arrow(link_screen, screen, safe, exit_ink)
 		if not screen.has_point(link_screen):
 			var label := link_screen.clamp(safe.position + Vector2(65, 0), safe.end - Vector2(65, 0))
-			var title := ("출구 선택" if _route_choice < 0 else "보스") if _gate_campaign else "Map B"
-			_hud_motion.draw_string(_font, label + Vector2(-60, -18), title, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, PassageView.OPEN_INK)
+			var title := "보스" if _gate_campaign else "Map B"
+			_hud_motion.draw_string(_font, label + Vector2(-60, -18), title, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, exit_ink)
 	if _active_map().cleared:
 		return
 	var objective := field_boss.position if field_boss != null and field_boss.hp > 0.0 else battle.nearest_threat(bodies[0])
@@ -6453,3 +6540,233 @@ func _report_benchmark() -> void:
 			over += 1
 	print("MAGICWAR benchmark bodies=%d bullets=%d size=%s avg_fps=%.1f p99_ms=%.2f max_ms=%.2f over_8.33ms=%d/%d max_tick_ms=%.2f" % [battle.counts.x + battle.counts.y, bullets.count, get_window().size, 1000.0 * size / total, frame_times[ceili(size * 0.99) - 1], frame_times[-1], over, size, worst_tick])
 	get_tree().quit()
+
+# Normal campaign and interactive Practice share the same progression.
+# Only explicit measurement fixtures and non-campaign stress modes opt out.
+func _run_progression_active() -> bool:
+	return _souls!=null and not _fixed_work_progression_disabled and not stress and not benchmark and not _war_test and not _campaign_profile and not _profile_fixture and (forest_start or _village_active)
+
+func _run_visit(map: BattleStage) -> Dictionary:
+	if not _run_progression_active() or map==null or not map.cleared or player_hp<=0.0:return {}
+	var reward: bool=CampaignRoute.reward_at(_campaign_location())
+	var shop: bool=_next_village_is_boss()
+	if not reward and not shop:return {}
+	return run_items.visit(map.recruitment_seed,reward,shop)
+
+# Reward remains separate from an optional peaceful exchange visit.
+func _open_run_exchange() -> bool:
+	if exchange_room.visible:return false
+	var v:=_run_visit(_entry_map())
+	if v.is_empty() or v.claimed:return false
+	run_exchange.display("reward",v.reward,[],run_items,_souls)
+	_exchange_visit=v
+	_exit_zone.reset()
+	_pause_combat()
+	return true
+
+func _exit_progression_pending() -> bool:
+	var v:=_run_visit(_entry_map())
+	return not v.is_empty() and not v.claimed
+
+# Pure availability query: never draw loot or create visits from rendering.
+func _exchange_portal_present() -> bool:
+	return _run_progression_active() and _next_village_is_boss() and player_hp>0.0 and not exchange_room.visible
+
+func _exchange_portal_available() -> bool:
+	return _exchange_portal_present() and _exit_clear_age()>=ExitZone.OPEN_TIME and village.ready_to_leave() and not is_instance_valid(_engine6)
+
+func _try_enter_exchange_room() -> bool:
+	if not _can_use_abilities() or not _exchange_portal_available() or not ExitZone.ellipse_contains(bodies[0],EXCHANGE_PORTAL_CENTER,Vector2(EXCHANGE_PORTAL_RADIUS,EXCHANGE_PORTAL_RADIUS*ExitZone.PORTAL_ASPECT)):return false
+	var map:=_entry_map()
+	var v:=_run_visit(map)
+	if v.is_empty() or v.visited:return false
+	if not v.claimed:return _open_run_exchange()
+	run_items.prepare_room(v)
+	_room_visit=v
+	_room_source=map
+	_exit_zone.reset()
+	_pause_combat()
+	exchange_room.enter(v.guests,_souls)
+	return true
+
+func _room_interaction(id:String) -> void:
+	if not exchange_room.visible or exchange_room.blocked or _room_visit.is_empty() or _entry_map()!=_room_source:return
+	var v:=_room_visit
+	var near:=exchange_room.nearby()
+	if id=="exit" and near=="exit":
+		_leave_exchange_room()
+		return
+	if id=="merchant" and near=="merchant":
+		run_items.prepare_shop(v)
+		run_exchange.display("shop",v.stock,v.sold,run_items,_souls)
+	elif id=="librarian" and near=="librarian" and v.guests.has(id):
+		run_items.prepare_library(v)
+		if not v.library_sold.is_empty():
+			exchange_room.feedback("이번 방문에서는 이미 마법서를 구매했습니다.")
+			return
+		run_exchange.display("library",v.library_stock,v.library_sold,run_items,_souls)
+	elif id=="gambler" and near=="gambler" and v.guests.has(id):
+		if v.gambled:
+			exchange_room.feedback("이미 운명을 시험했습니다.")
+		elif run_items.candidates().is_empty() or _souls.balance<run_items.GAMBLE_COST:
+			exchange_room.feedback("영혼 부족 또는 남은 아이템 없음")
+		else:
+			exchange_room.confirm_gamble=true
+			exchange_room.feedback("영혼 30개로 무작위 아이템 획득 / G키로 확정, ESC 취소")
+		return
+	elif id=="gamble_confirm" and near=="gambler" and exchange_room.confirm_gamble:
+		exchange_room.confirm_gamble=false
+		var item:=run_items.gamble(v,_souls)
+		if item.is_empty():exchange_room.feedback("교환 실패");return
+		_apply_run_item(item)
+		exchange_room.feedback("획득: "+String(run_items.definition(item).name))
+		return
+	else:return
+	_exchange_visit=v
+	exchange_room.blocked=true
+
+func _leave_exchange_room() -> void:
+	if not exchange_room.visible or exchange_room.blocked or _entry_map()!=_room_source or not village.ready_to_leave():return
+	_room_visit.visited=true
+	exchange_room.leave()
+	_room_visit={}
+	_room_source=null
+	_resume_combat()
+	# Same production transfer pipeline as the direct boss exit.
+	_leave_village()
+
+func _grant_practice_max_weapon() -> bool:
+	# _practice alone is insufficient: a normal campaign boss retry also
+	# sets that flag. Require an actual development-map session.
+	if not _practice or _development_location==DevelopmentMapMenu.Location.CAMPAIGN:
+		return false
+	if not _run_progression_active() or not _can_use_abilities() or get_tree().paused:
+		return false
+	if _development_maps==null or _development_maps.visible:return false
+	var added:=run_items.grant_practice_beam_max()
+	# Apply each changed family once using the same effects as earned items.
+	# Repeated presses never clear live native beams or duplicate items.
+	for id in ["beam_4","circles_4","speed_4","tracking"]:
+		if added.has(id):_apply_run_item(id)
+	if weapons.selected!=BattleWeapons.Weapon.VOLLEY:
+		weapons.selected=BattleWeapons.Weapon.VOLLEY
+		weapons.volley.cancel_pending()
+	_practice_power_notice_until=barriers.clock+2.0
+	return true
+
+func _apply_run_item(id: String) -> void:
+	var d: Dictionary=run_items.definition(id)
+	match String(d.series):
+		"beam": _equip_arcane_projectile(ArcaneVolley.Projectile.BEAM,int(d.rank))
+		"shell": _equip_arcane_projectile(ArcaneVolley.Projectile.SHELL,int(d.rank))
+		"circles": _set_arcane_rank(int(d.rank))
+		"speed":
+			weapons.volley.cast_speed=1.0+float(d.rank)*.1
+			weapons.volley.cancel_pending()
+		"tracking": _set_arcane_tracking(true)
+		"ricochet": _set_arcane_ricochet(true)
+		"slow": _set_arcane_slow(true)
+		"health":
+			player_target.max_hp+=5.0
+			player_hp=minf(player_target.max_hp,player_hp+5.0)
+		"flight": _set_responsive_flight(true)
+		"lightning": _set_lightning_field(true)
+		"crown": _recruitment_override_percent=100
+	if String(d.series) in ["beam","shell","circles","speed","tracking","ricochet","slow"]:
+		weapons.selected=BattleWeapons.Weapon.VOLLEY
+		weapons.volley.cancel_pending()
+
+func _exchange_option(id: String) -> void:
+	if not run_exchange.visible or _exchange_visit.is_empty():return
+	var v:=_exchange_visit
+	if run_exchange.mode=="reward":
+		if not run_items.choose(v,id):
+			run_exchange.feedback("선택할 수 없는 보상입니다.")
+			return
+		_apply_run_item(id)
+		_close_run_exchange()
+	elif run_exchange.mode=="library":
+		if not exchange_room.visible or not run_items.buy_library(v,id,_souls):
+			run_exchange.feedback("영혼 부족 또는 구매 불가 상품")
+			return
+		_apply_run_item(id)
+		_close_run_exchange()
+		exchange_room.feedback("구매 완료 / "+String(run_items.definition(id).name))
+	else:
+		if not exchange_room.visible or not run_items.buy(v,id,_souls):
+			run_exchange.feedback("영혼 부족 또는 구매 불가 상품")
+			return
+		_apply_run_item(id)
+		run_exchange.display("shop",v.stock,v.sold,run_items,_souls)
+		run_exchange.feedback("구매 완료 / "+String(run_items.definition(id).name))
+
+func _exchange_refresh() -> void:
+	if not exchange_room.visible or not run_exchange.visible or run_exchange.mode!="shop":return
+	if run_items.refresh(_exchange_visit,_souls):
+		run_exchange.display("shop",_exchange_visit.stock,_exchange_visit.sold,run_items,_souls)
+	else:run_exchange.feedback("새로고침 불가 / 영혼 부족 또는 남은 상품 없음")
+
+func _close_run_exchange() -> void:
+	if not run_exchange.visible:return
+	var v:=_exchange_visit
+	if run_exchange.mode=="reward" and not v.is_empty():v.claimed=true
+	run_exchange.hide()
+	_exchange_visit={}
+	_exit_zone.reset()
+	_resume_combat()
+
+func _sync_run_status() -> void:
+	upgrade_menu.run_items=run_items
+	upgrade_menu.status_player_rows=PackedStringArray([
+		"체력 %.0f / %.0f" % [player_hp,player_target.max_hp],
+		"마나 %.0f / %.0f" % [barriers.mana[0],BarrierSystem.MAX_MANA],
+		"이동 속도 %.0f / 즉응 이동 %s" % [FLIGHT_SPEED,"활성" if responsive_flight else "기본"],
+		"영혼 %d" % (_souls.balance if _souls!=null else 0),
+		"Q : %s" % ("뇌전 결계" if lightning_field_enabled else "번개"),
+		"E : 반경 360 / 재사용 30초 / 아군 소생",
+		"F : 순간이동 / 재사용 10초",
+	])
+	var volley:=weapons.volley
+	upgrade_menu.status_weapon_rows=PackedStringArray([
+		"현재 무기 : "+["관통 레이저","비전 연사","부채꼴 화염"][weapons.selected],
+		"공격 형태 : "+["마법탄","광선","포격"][volley.projectile_type()],
+		"광선 마법 %d / 4" % volley.beam_rank,
+		"포격 마법 %d / 4" % volley.shell_rank,
+		"다중 영창 %d / 4" % volley.rank,
+		"신속 영창 %d / 4 (발사 속도 +%.0f%%)" % [run_items.rank_of("speed"),(volley.cast_speed-1.0)*100],
+		"자동 추적 : "+("획득" if volley.auto_tracking else "미획득"),
+		"반향 마법 : "+("획득" if volley.ricochet else "미획득"),
+		"감속 각인 : "+("획득" if volley.slow_sigil else "미획득"),
+	])
+	var role_names: Dictionary={BattalionBattle.Role.SKELETON:"스켈레톤",BattalionBattle.Role.RANGED:"궁수",BattalionBattle.Role.SHIELD:"방패병",BattalionBattle.Role.MAGE:"마법병",BattalionBattle.Role.CLERIC:"사제",BattalionBattle.Role.KNIGHT:"기사",BattalionBattle.Role.GIANT_SKELETON:"거대 스켈레톤"}
+	var living: Dictionary={}
+	var totals: Dictionary={}
+	var reserves: Dictionary={}
+	if battle!=null:
+		for squad in battle.squads:
+			if squad.team!=0:continue
+			for u in squad.soldiers:
+				if not u.undead:continue
+				var hp: float=u.hp
+				if is_instance_valid(_engine6) and _engine6.ids_by_unit.has(u):
+					var row: Array=_engine6.host.campaign_unit(_engine6.ids_by_unit[u])
+					if not row.is_empty():hp=float(row[4])
+				totals[u.field_role]=int(totals.get(u.field_role,0))+1
+				living[u.field_role]=int(living.get(u.field_role,0))+int(hp>0.0)
+				if hp>0.0 and u.deployment_pending:reserves[u.field_role]=int(reserves.get(u.field_role,0))+1
+	var rows:=PackedStringArray(["현재 지역 : "+upgrade_menu.army_location])
+	var total:=0
+	var live:=0
+	for role in totals:
+		total+=int(totals[role])
+		live+=int(living[role])
+	rows.append("군단 전체 %d / 생존 %d / 전사 %d" % [total,live,total-live])
+	for role in role_names:
+		rows.append("%s : 생존 %d / 전체 %d" % [role_names[role],int(living.get(role,0)),int(totals.get(role,0))])
+	upgrade_menu.status_army_rows=rows
+	var army_rows:Array=[]
+	for role in upgrade_menu.dashboard.ROLES:
+		var role_live:=int(living.get(role,0))
+		var reserve:=int(reserves.get(role,0))
+		army_rows.append({"live":role_live-reserve,"dead":int(totals.get(role,0))-role_live,"reserve":reserve})
+	upgrade_menu.dashboard.capture(self,army_rows)

@@ -153,7 +153,7 @@ func walk_exit(label: String) -> bool:
 			var goal: Vector2=zones[0].get_center()
 			if i%60==0 or route.is_empty():
 				route=cover.route_to(a.bodies[0],PackedVector2Array([goal]),18.0,field)
-			if not zones[0].has_point(a.bodies[0]):step_route()
+			if StageExitZone.index_at(a.bodies[0],zones)<0:step_route()
 		ticks(1)
 	a.test_move=Vector2.ZERO
 	print("WALK_EXIT_BLOCKED ",label," point=",a.bodies[0]," zones=",a._stage_exit_regions())

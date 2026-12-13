@@ -1,0 +1,34 @@
+{
+  "before": [
+    "PRACTICE_PRESSURE map=4 point=(1307.681, 480.0) allies=41 enemy=9 enabled=false level=0 responders=0 hunters=0 local=0 player_damage=0.0",
+    "FAIL ordinary battle enables pursuit 4",
+    "FAIL actual rear proximity draws native responders 4",
+    "PRACTICE_PRESSURE map=5 point=(1101.681, 335.5095) allies=45 enemy=12 enabled=false level=0 responders=0 hunters=0 local=0 player_damage=0.0",
+    "FAIL ordinary battle enables pursuit 5",
+    "FAIL actual rear proximity draws native responders 5",
+    "FAIL actual dedicated pursuit in larger map 5",
+    "PRACTICE_PRESSURE map=6 point=(1519.681, 414.517) allies=62 enemy=15 enabled=false level=0 responders=0 hunters=0 local=0 player_damage=0.0",
+    "FAIL ordinary battle enables pursuit 6",
+    "FAIL actual rear proximity draws native responders 6",
+    "FAIL actual dedicated pursuit in larger map 6",
+    "PRACTICE_PRESSURE map=2 point=(790.0, 300.0) allies=3 enemy=8 enabled=false level=0 responders=0 hunters=0 local=0 player_damage=0.0",
+    "FAIL real rear point found 3",
+    "ENGINE6_PRACTICE_PRESSURE checks=30 failures=9"
+  ],
+  "after": [
+    "PRACTICE_PRESSURE map=4 point=(1307.681, 480.0) allies=41 enemy=9 enabled=true level=3 responders=3 hunters=2 local=1 player_damage=1.0",
+    "PRACTICE_PRESSURE map=5 point=(1101.681, 335.5095) allies=47 enemy=12 enabled=true level=3 responders=4 hunters=3 local=1 player_damage=1.0",
+    "PRACTICE_PRESSURE map=6 point=(1519.681, 414.517) allies=62 enemy=15 enabled=true level=3 responders=6 hunters=4 local=2 player_damage=1.0",
+    "PRACTICE_PRESSURE map=2 point=(790.0, 300.0) allies=3 enemy=8 enabled=true level=3 responders=1 hunters=0 local=1 player_damage=0.0",
+    "ENGINE6_PRACTICE_PRESSURE checks=39 failures=0"
+  ],
+  "strict": [
+    "NATIVE_OWNERSHIP_GATE maps=7 failures=0",
+    "ENGINE6_DEFAULT_ROUTE checks=177 failures=0"
+  ],
+  "campaign": [
+    "ENGINE6_CAMPAIGN checks=693 failures=0"
+  ],
+  "full_gate_rerun": false,
+  "fps_measured": false
+}

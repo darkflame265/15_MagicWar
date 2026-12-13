@@ -1,0 +1,388 @@
+{
+  "checks": 24,
+  "failed": false,
+  "pairs": [
+    {
+      "actor": {
+        "fps": 13000.8822027209,
+        "mean_ms": 0.0769178571428574,
+        "p99_ms": 0.148,
+        "samples": 840
+      },
+      "actor_including_snapshot": {
+        "fps": 12039.4435101666,
+        "mean_ms": 0.0830603174603176,
+        "p99_ms": 0.205,
+        "samples": 1260
+      },
+      "enabled": false,
+      "feature": "indexed_props",
+      "frame": {
+        "fps": 485.122617629241,
+        "mean_ms": 2.06133452380952,
+        "p99_ms": 3.352,
+        "samples": 840
+      },
+      "index_work": {},
+      "label": "village",
+      "layout_rebuilds": 0,
+      "layout_reuses": 0,
+      "mean_draw_calls": 287.502380952381,
+      "moving_samples": 1102,
+      "native_frames": 0,
+      "native_snapshots": 0,
+      "prop": {
+        "fps": 5381.78649684141,
+        "mean_ms": 0.185811904761904,
+        "p99_ms": 0.302,
+        "samples": 840
+      },
+      "same_state": true
+    },
+    {
+      "actor": {
+        "fps": 12987.8161914775,
+        "mean_ms": 0.0769952380952383,
+        "p99_ms": 0.15,
+        "samples": 840
+      },
+      "actor_including_snapshot": {
+        "fps": 12029.7880465915,
+        "mean_ms": 0.0831269841269844,
+        "p99_ms": 0.204,
+        "samples": 1260
+      },
+      "enabled": true,
+      "feature": "indexed_props",
+      "frame": {
+        "fps": 482.928200649768,
+        "mean_ms": 2.07070119047619,
+        "p99_ms": 3.528,
+        "samples": 840
+      },
+      "index_work": {
+        "cells": 32,
+        "grid_checks": 162026,
+        "matches": 24735,
+        "queries": 1440,
+        "reference_checks": 1739880
+      },
+      "label": "village",
+      "layout_rebuilds": 0,
+      "layout_reuses": 0,
+      "mean_draw_calls": 287.502380952381,
+      "moving_samples": 1102,
+      "native_frames": 0,
+      "native_snapshots": 0,
+      "prop": {
+        "fps": 5522.46459705732,
+        "mean_ms": 0.181078571428571,
+        "p99_ms": 0.296,
+        "samples": 840
+      },
+      "same_state": true
+    },
+    {
+      "actor": {
+        "fps": 18209.4081942337,
+        "mean_ms": 0.0549166666666666,
+        "p99_ms": 0.106,
+        "samples": 840
+      },
+      "actor_including_snapshot": {
+        "fps": 17679.4959940507,
+        "mean_ms": 0.0565626984126984,
+        "p99_ms": 0.111,
+        "samples": 1260
+      },
+      "enabled": false,
+      "feature": "indexed_props",
+      "frame": {
+        "fps": 702.811244979919,
+        "mean_ms": 1.42285714285714,
+        "p99_ms": 2.603,
+        "samples": 840
+      },
+      "index_work": {},
+      "label": "entrance",
+      "layout_rebuilds": 0,
+      "layout_reuses": 0,
+      "mean_draw_calls": 224.927380952381,
+      "moving_samples": 382,
+      "native_frames": 0,
+      "native_snapshots": 0,
+      "prop": {
+        "fps": 14331.2916929691,
+        "mean_ms": 0.0697773809523811,
+        "p99_ms": 0.125,
+        "samples": 840
+      },
+      "same_state": true
+    },
+    {
+      "actor": {
+        "fps": 18619.9100037683,
+        "mean_ms": 0.0537059523809523,
+        "p99_ms": 0.11,
+        "samples": 840
+      },
+      "actor_including_snapshot": {
+        "fps": 17761.2382120354,
+        "mean_ms": 0.0563023809523809,
+        "p99_ms": 0.115,
+        "samples": 1260
+      },
+      "enabled": true,
+      "feature": "indexed_props",
+      "frame": {
+        "fps": 723.572795730231,
+        "mean_ms": 1.38203095238095,
+        "p99_ms": 2.421,
+        "samples": 840
+      },
+      "index_work": {
+        "cells": 16,
+        "grid_checks": 115485,
+        "matches": 9232,
+        "queries": 1440,
+        "reference_checks": 383040
+      },
+      "label": "entrance",
+      "layout_rebuilds": 0,
+      "layout_reuses": 0,
+      "mean_draw_calls": 224.927380952381,
+      "moving_samples": 382,
+      "native_frames": 0,
+      "native_snapshots": 0,
+      "prop": {
+        "fps": 14773.3867989236,
+        "mean_ms": 0.0676892857142857,
+        "p99_ms": 0.121,
+        "samples": 840
+      },
+      "same_state": true
+    },
+    {
+      "actor": {
+        "fps": 13381.3362220027,
+        "mean_ms": 0.0747309523809525,
+        "p99_ms": 0.145,
+        "samples": 840
+      },
+      "actor_including_snapshot": {
+        "fps": 12303.9665644591,
+        "mean_ms": 0.0812746031746033,
+        "p99_ms": 0.195,
+        "samples": 1260
+      },
+      "enabled": false,
+      "feature": "indexed_props",
+      "frame": {
+        "fps": 484.947293734308,
+        "mean_ms": 2.06207976190476,
+        "p99_ms": 3.524,
+        "samples": 840
+      },
+      "index_work": {},
+      "label": "village_repeat",
+      "layout_rebuilds": 0,
+      "layout_reuses": 0,
+      "mean_draw_calls": 287.502380952381,
+      "moving_samples": 1102,
+      "native_frames": 0,
+      "native_snapshots": 0,
+      "prop": {
+        "fps": 5379.40839315792,
+        "mean_ms": 0.185894047619047,
+        "p99_ms": 0.302,
+        "samples": 840
+      },
+      "same_state": true
+    },
+    {
+      "actor": {
+        "fps": 13308.617329721,
+        "mean_ms": 0.0751392857142858,
+        "p99_ms": 0.147,
+        "samples": 840
+      },
+      "actor_including_snapshot": {
+        "fps": 12352.6989666869,
+        "mean_ms": 0.0809539682539685,
+        "p99_ms": 0.197,
+        "samples": 1260
+      },
+      "enabled": true,
+      "feature": "indexed_props",
+      "frame": {
+        "fps": 489.424355387338,
+        "mean_ms": 2.04321666666667,
+        "p99_ms": 3.522,
+        "samples": 840
+      },
+      "index_work": {
+        "cells": 32,
+        "grid_checks": 162026,
+        "matches": 24735,
+        "queries": 1440,
+        "reference_checks": 1739880
+      },
+      "label": "village_repeat",
+      "layout_rebuilds": 0,
+      "layout_reuses": 0,
+      "mean_draw_calls": 287.502380952381,
+      "moving_samples": 1102,
+      "native_frames": 0,
+      "native_snapshots": 0,
+      "prop": {
+        "fps": 5550.45295660736,
+        "mean_ms": 0.180165476190476,
+        "p99_ms": 0.292,
+        "samples": 840
+      },
+      "same_state": true
+    },
+    {
+      "actor": {
+        "fps": 17596.0450793917,
+        "mean_ms": 0.0568309523809523,
+        "p99_ms": 0.108,
+        "samples": 840
+      },
+      "actor_including_snapshot": {
+        "fps": 16857.540404581,
+        "mean_ms": 0.0593206349206349,
+        "p99_ms": 0.121,
+        "samples": 1260
+      },
+      "enabled": false,
+      "feature": "indexed_props",
+      "frame": {
+        "fps": 687.523735938502,
+        "mean_ms": 1.45449523809524,
+        "p99_ms": 2.613,
+        "samples": 840
+      },
+      "index_work": {},
+      "label": "entrance_repeat",
+      "layout_rebuilds": 0,
+      "layout_reuses": 0,
+      "mean_draw_calls": 224.927380952381,
+      "moving_samples": 382,
+      "native_frames": 0,
+      "native_snapshots": 0,
+      "prop": {
+        "fps": 13892.7939400956,
+        "mean_ms": 0.071979761904762,
+        "p99_ms": 0.125,
+        "samples": 840
+      },
+      "same_state": true
+    },
+    {
+      "actor": {
+        "fps": 17498.5417881843,
+        "mean_ms": 0.057147619047619,
+        "p99_ms": 0.115,
+        "samples": 840
+      },
+      "actor_including_snapshot": {
+        "fps": 16914.7950759152,
+        "mean_ms": 0.0591198412698412,
+        "p99_ms": 0.125,
+        "samples": 1260
+      },
+      "enabled": true,
+      "feature": "indexed_props",
+      "frame": {
+        "fps": 680.740159050076,
+        "mean_ms": 1.46898928571429,
+        "p99_ms": 2.59,
+        "samples": 840
+      },
+      "index_work": {
+        "cells": 16,
+        "grid_checks": 115485,
+        "matches": 9232,
+        "queries": 1440,
+        "reference_checks": 383040
+      },
+      "label": "entrance_repeat",
+      "layout_rebuilds": 0,
+      "layout_reuses": 0,
+      "mean_draw_calls": 224.927380952381,
+      "moving_samples": 382,
+      "native_frames": 0,
+      "native_snapshots": 0,
+      "prop": {
+        "fps": 14106.5041060003,
+        "mean_ms": 0.0708892857142858,
+        "p99_ms": 0.125,
+        "samples": 840
+      },
+      "same_state": true
+    }
+  ],
+  "pixels": [
+    {
+      "changed_channels": 0,
+      "label": "entrance",
+      "max_channel": 0,
+      "scenario": 0
+    },
+    {
+      "changed_channels": 0,
+      "label": "entrance",
+      "max_channel": 0,
+      "scenario": 1
+    },
+    {
+      "changed_channels": 0,
+      "label": "entrance",
+      "max_channel": 0,
+      "scenario": 2
+    },
+    {
+      "changed_channels": 0,
+      "label": "entrance",
+      "max_channel": 0,
+      "scenario": 3
+    },
+    {
+      "changed_channels": 0,
+      "label": "entrance",
+      "max_channel": 0,
+      "scenario": 4
+    },
+    {
+      "changed_channels": 0,
+      "label": "village",
+      "max_channel": 0,
+      "scenario": 0
+    },
+    {
+      "changed_channels": 0,
+      "label": "village",
+      "max_channel": 0,
+      "scenario": 1
+    },
+    {
+      "changed_channels": 0,
+      "label": "village",
+      "max_channel": 0,
+      "scenario": 2
+    },
+    {
+      "changed_channels": 0,
+      "label": "village",
+      "max_channel": 0,
+      "scenario": 3
+    },
+    {
+      "changed_channels": 0,
+      "label": "village",
+      "max_channel": 0,
+      "scenario": 4
+    }
+  ]
+}

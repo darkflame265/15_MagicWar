@@ -29,7 +29,8 @@ func _run() -> void:
 	arena.set_physics_process(false)
 	arena._reset_forest()
 	eliminate()
-	arena._handle_resurrection_input(true, arena.bodies[0])
+	arena._entry_map().combat_started = true
+	arena._auto_civilian_victory()
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
 	arena._activate_village_from(arena.forest.area, VillageA.new(), VillageA.ENTRY)
@@ -63,7 +64,8 @@ func _run() -> void:
 	map.barriers.clock += 0.3
 	check(map.entry_opacity(start) <= 0.001, "boundary disappears")
 	eliminate()
-	arena._handle_resurrection_input(true, arena.bodies[0])
+	arena._entry_map().combat_started = true
+	arena._auto_civilian_victory()
 	arena.battle.clock += 2.0
 	arena.battle._finish_resurrections()
 	var g := InputEventKey.new()
@@ -88,8 +90,9 @@ func _run() -> void:
 	arena._practice = true
 	arena._clear_current_map()
 	var exit := BattleStage.link_center(BattleStage.Stage.MAP_A, legacy.battle.field)
-	arena.bodies[0] = CampaignGates.choice_point(exit, CampaignGates.Kind.BOSS)
-	arena._input(g)
+	arena.barriers.clock = maxf(arena.barriers.clock, legacy.cleared_at + StageExitZone.OPEN_TIME + .01)
+	arena.bodies[0] = arena._stage_exit_regions()[0].get_center()
+	arena._advance_stage_exit(.26)
 	check(arena.stage == BattleStage.Stage.MAP_B and arena._entry_preparing(), "boss gate opens directly into the boss stage")
 	check(arena.battle.counts.x == 40 and not arena._can_switch_map(BattleStage.Stage.MAP_A), "army and seven recruits preserved with no previous stage return")
 	print("ENTRY VISUAL TEST FAILURES: ", failures)

@@ -73,7 +73,7 @@ func test_knight() -> void:
 	tick_host(h,29)
 	check(h.campaign_unit(2)[4]<100.0 and h.campaign_unit(3)[4]<100.0,"whirl contacts front and rear")
 	h.shutdown()
-	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(200,300)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1]),Rect2(0,0,900,700),false,false,true,true),"thrust setup")
+	check(h.setup(PackedInt64Array([1,2]),PackedVector2Array([Vector2(200,300),Vector2(450,300)]),PackedVector2Array([Vector2.RIGHT,Vector2.LEFT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1,0,ROLE.CLERIC,1,0,1,500,14,500,1,1]),Rect2(0,0,900,700),false,false,true,true),"ally-targeted thrust setup")
 	h.campaign_player_init(Vector2(400,300),30.0,14.0)
 	tick_host(h,30)
 	check(h.frame_info().player_hp==30.0,"thrust telegraph")
@@ -777,18 +777,18 @@ func test_native_player_damage_batch() -> void:
 		legacy.free()
 		h.shutdown()
 
-func test_native_lightning_iron_threshold() -> void:
+func test_native_lightning_knight_threshold() -> void:
 	var h := IndependentBattleHost.new()
 	var point := Vector2(500,300)
 	var field := Rect2(0,0,1800,800)
 	for threshold in [false,true]:
-		check(h.setup(PackedInt64Array([1]),PackedVector2Array([point]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1]),field,false,false,true,true),"direct Q knight fixture")
+		check(h.setup(PackedInt64Array([1,2]),PackedVector2Array([point,Vector2(1500,300)]),PackedVector2Array([Vector2.RIGHT,Vector2.LEFT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1,0,ROLE.CLERIC,1,0,1,500,14,500,1,1]),field,false,false,true,true),"direct Q knight fixture with allied target")
 		h.campaign_player_init(Vector2(1500,300),100,14)
 		if threshold:
 			h.queue_command(1,1,46,Vector2.RIGHT)
 		h.campaign_player_weapon(3,point-Vector2(25,0),Vector2.RIGHT,1.6,1920,0.5,0)
 		tick_host(h,1)
-		check(h.campaign_unit(1)[4]==(48.0 if threshold else 94.0),"Q damage can cross iron-will threshold")
+		check(h.campaign_unit(1)[4]==(48.0 if threshold else 94.0),"Q damage unchanged across half health")
 		var hit_pos: Vector2=h.campaign_unit(1)[1]
 		var impact := false
 		for event in h.campaign_events():
@@ -797,12 +797,11 @@ func test_native_lightning_iron_threshold() -> void:
 		check(impact,"Q contact projected onto knight body")
 		tick_host(h,30)
 		var moved: float=h.campaign_unit(1)[1].distance_to(hit_pos)
-		check(moved>10.0 if threshold else moved<0.01,"threshold Q triggers iron immunity; otherwise knight remains stunned")
-		if not threshold:
-			tick_host(h,53)
-			check(h.campaign_unit(1)[1].distance_to(hit_pos)<0.01,"direct Q holds knight for 1.4 seconds")
-			tick_host(h,5)
-			check(h.campaign_unit(1)[1].distance_to(hit_pos)>0.01,"direct Q stun expires")
+		check(moved<0.01,"Q stuns knight at either health")
+		tick_host(h,53)
+		check(h.campaign_unit(1)[1].distance_to(hit_pos)<0.01,"direct Q holds knight for 1.4 seconds")
+		tick_host(h,5)
+		check(h.campaign_unit(1)[1].distance_to(hit_pos)>0.01,"direct Q stun expires")
 		h.shutdown()
 
 func test_native_mixed_player_damage() -> void:
@@ -812,8 +811,8 @@ func test_native_mixed_player_damage() -> void:
 	# Check both orders of damage magnitude, with the melee processed first.
 	var player := Vector2(500,300)
 	for damage in [1.0,9.0]:
-		var meta := PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,damage])
-		check(h.setup(PackedInt64Array([1,2]),PackedVector2Array([Vector2(440,300),Vector2(540,300)]),PackedVector2Array([Vector2.RIGHT,Vector2.LEFT]),meta,field,false,false,true,true),"mixed melee and ranged fixture")
+		var meta := PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,damage,0,ROLE.SKELETON,2,0,1,500,14,500,1,1])
+		check(h.setup(PackedInt64Array([1,2,3]),PackedVector2Array([Vector2(440,300),Vector2(570,300),Vector2(460,295)]),PackedVector2Array([Vector2.RIGHT,Vector2.LEFT,Vector2.RIGHT]),meta,field,false,false,true,true),"mixed incidental sweep and ranged fixture")
 		h.campaign_player_init(player,30,14)
 		tick_host(h,25)
 		check(h.frame_info().player_hp==30.0 and h.frame_info().bullets==1,"one hostile shot in flight, no early damage")
@@ -942,22 +941,32 @@ func test_support_parity() -> void:
 	check(h.campaign_unit(3)[4]==0.0 and h.campaign_unit(4)[4]==0.0,"non-undead and undeployed dead never raised")
 	h.shutdown()
 
-func test_iron_will() -> void:
+func test_knight_no_retired_passive() -> void:
 	var h:=IndependentBattleHost.new()
-	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(180,300)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1]),Rect2(0,0,1600,700),false,false,true,true),"iron will setup")
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(180,300)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1]),Rect2(0,0,1600,700),false,false,true,true),"knight without retired passive")
 	h.campaign_player_init(Vector2(1400,300),100,14)
 	h.queue_command(1,1,48,Vector2.RIGHT)
-	h.campaign_lightning_field(Vector2(180,300))
-	tick_host(h,20)
-	check(h.campaign_unit(1)[1].x>195.0,"iron will prevents lightning stun at half health")
-	tick_host(h,170)
-	h.campaign_blink(Vector2(100,600))
-	tick_host(h,20)
+	tick_host(h,1)
+	h.queue_command(1,1,10,Vector2.RIGHT)
+	h.campaign_lightning_field(h.campaign_unit(1)[1])
+	tick_host(h,1)
 	var pos: Vector2=h.campaign_unit(1)[1]
-	h.campaign_lightning_field(pos)
+	check(h.campaign_unit(1)[4]==38.0,"full damage below half HP")
 	tick_host(h,30)
-	check(h.campaign_unit(1)[1].distance_to(pos)<0.01,"iron will expires and cannot retrigger")
+	check(h.campaign_unit(1)[1].distance_to(pos)<0.01,"no stun immunity")
+	check(h.statistics().event_counts[20]==0,"retired event slot unused")
 	h.shutdown()
+	for team in [0,1]:
+		var battle:=BattalionBattle.new()
+		battle.setup_gate_room(Rect2(0,0,1600,960),BarrierSystem.new(),BattleSpells.new())
+		battle._add_squad(team,ROLE.KNIGHT,Vector2(800,480),Vector2.ZERO,1)
+		var unit: BattalionBattle.Soldier=battle.squads[0].soldiers[0]
+		unit.take_damage(48.0,1.0)
+		unit.take_damage(10.0,1.1)
+		check(unit.hp==38.0,"script/specialist knight also receives full damage")
+		if team==1:
+			battle.stun_lightning(unit,1.2)
+			check(unit.stun_until>1.2,"script/specialist knight also vulnerable to stun")
 
 func test_ranged_mobile_aim() -> void:
 	var h:=IndependentBattleHost.new()
@@ -1383,20 +1392,31 @@ func test_native_rear_safety() -> void:
 	check(not h.campaign_ranged_state(1)[1],"rear safety rejoin after pressure ends")
 	h.shutdown()
 
-func start_map(arena,loc: int) -> void:
+func start_map(arena,loc: int,settled_handoff_fixture:=false) -> void:
 	arena._development_maps._campaign_ai.select(5)
 	arena._start_development_map(loc)
 	arena.set_process(false)
 	arena.set_physics_process(false)
+	# Handoff timer/weapon regression isolates the fully deployed battle.
+	# Normal per-wave entry is checked above and in the strict default route.
+	if settled_handoff_fixture:
+		arena._active_map().deployment.use_live_portal_release=false
 	arena._active_map().begin_combat(arena.bodies[0])
 	for i in 720:
 		if is_instance_valid(arena._engine6) or arena._engine6_failed:
 			break
 		arena._physics_process(1.0/60.0)
 	check(is_instance_valid(arena._engine6) and not arena._engine6_failed,"native actual map starts "+str(loc))
-	check(arena._active_map().deployment.pending()==0,"ordinary deployment before import")
 	if not is_instance_valid(arena._engine6):
 		return
+	var deployment=arena._active_map().deployment
+	if not settled_handoff_fixture and loc in [LOC.LORD_GATE,LOC.LORD_COURTYARD,LOC.LORD_HALL]:
+		check(deployment.use_live_portal_release and deployment.pending()>0 and arena._engine6.live_portal_release and deployment.arrival_count==0 and not deployment.march_enabled,"ordinary native import precedes immediate release")
+		for unit in arena._engine6.records:
+			if unit.deployment_pending:
+				check(arena._engine6.host.campaign_portal_pending(arena._engine6.ids_by_unit[unit]),"native pending reserve is preserved")
+	else:
+		check(deployment.pending()==0,"ordinary deployment before import")
 	var tick: int=arena.battle._tick
 	for i in 60:
 		if paused or not is_instance_valid(arena._engine6):
@@ -1445,12 +1465,12 @@ func run() -> void:
 	test_native_lightning_contacts()
 	test_native_lightning_terrain()
 	test_native_player_damage_batch()
-	test_native_lightning_iron_threshold()
+	test_native_lightning_knight_threshold()
 	test_native_mixed_player_damage()
 	test_retired_aura_profile()
 	test_native_unit_damage_batch()
 	test_support_parity()
-	test_iron_will()
+	test_knight_no_retired_passive()
 	test_ranged_mobile_aim()
 	test_rank_and_dash()
 	test_campaign_wards_disabled()
@@ -1474,13 +1494,13 @@ func run() -> void:
 	arena.set_process(false)
 	arena.set_physics_process(false)
 	arena.unlocks.saves_enabled=false
-	check(arena.upgrade_menu.TABS.size()==4,"only army, weapons, spells and player upgrade tabs remain")
+	check(arena.upgrade_menu.read_only and arena.upgrade_menu.dashboard!=null,"single read-only status dashboard")
 	for path in ["res://player/items/item_catalog.gd","res://player/items/item_inventory.gd","res://player/items/item_effects.gd","res://player/artifacts/artifact_inventory.gd","res://ui/artifacts/artifact_reward.tscn","res://battlefield/loot_carrier.gd","res://battlefield/artifact_drop.gd"]:
 		check(not FileAccess.file_exists(path),"retired item resource deleted: "+path)
 	for loc in [LOC.LORD_GATE,LOC.LORD_COURTYARD,LOC.LORD_HALL]:
 		start_map(arena,loc)
 	# Force a real native death through the same core that owns HP.
-	start_map(arena,LOC.LORD_GATE)
+	start_map(arena,LOC.LORD_GATE,true)
 	if not is_instance_valid(arena._engine6):
 		arena.free()
 		quit(1)
@@ -1605,7 +1625,7 @@ func run() -> void:
 	for i in 25:
 		arena._physics_process(1.0/60.0)
 	check(rising.active,"legacy victory phase finishes transferred rise")
-	check(map.victory_recruits==expected,"native deaths use original recruit rules")
+	check(map.victory_eligible==expected and map.victory_recruits>=0 and map.victory_recruits<=expected and is_equal_approx(map.victory_recruit_rate,100.0*map.victory_recruits/expected),"native defeats use independent recruitment without changing eligibility")
 	check(fallen!=null and fallen.hp>0.0 and map.victory_revived>0,"native fallen ally restored at victory")
 	check(arena._engine6_last_stats.imports==1 and arena._engine6_last_stats.exports==1 and arena._engine6_last_stats.legacy_ai_ticks==0,"single final export and no duplicate AI")
 	var recruits: int=map.victory_recruits

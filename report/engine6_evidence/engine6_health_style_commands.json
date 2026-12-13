@@ -1,0 +1,46 @@
+{
+  "checks": 63,
+  "failures": 0,
+  "rows": [
+    {
+      "candidate_evaluations": 5,
+      "danger_bars": 0,
+      "health_bars": 0,
+      "label": "full_health",
+      "reference_evaluations": 20,
+      "requests": 20
+    },
+    {
+      "candidate_evaluations": 5,
+      "danger_bars": 2,
+      "health_bars": 4,
+      "label": "damage_danger_and_roles",
+      "reference_evaluations": 20,
+      "requests": 20
+    },
+    {
+      "candidate_evaluations": 5,
+      "danger_bars": 1,
+      "health_bars": 5,
+      "label": "after_42_ticks",
+      "reference_evaluations": 21,
+      "requests": 21
+    },
+    {
+      "candidate_evaluations": 4,
+      "danger_bars": 0,
+      "health_bars": 4,
+      "label": "death",
+      "reference_evaluations": 17,
+      "requests": 17
+    },
+    {
+      "candidate_evaluations": 4,
+      "danger_bars": 0,
+      "health_bars": 3,
+      "label": "visibility_expired",
+      "reference_evaluations": 17,
+      "requests": 17
+    }
+  ]
+}

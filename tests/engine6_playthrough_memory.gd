@@ -107,7 +107,6 @@ func play_natural(standalone_boss:=false) -> void:
 				await drawn()
 		a.player_shield.release()
 		if a.player_hp>0.0 and label in ["forest","entrance","village"] and a.battle.counts.y==0:
-			a._handle_resurrection_input(true,a.bodies[0])
 			ticks(120)
 		elif a.player_hp>0.0 and a._entry_map().cleared:
 			ticks(180)
@@ -133,7 +132,7 @@ func play_natural(standalone_boss:=false) -> void:
 func audio_probe() -> void:
 	var feedback: CounterFeedback=a.counter_feedback
 	feedback.stop()
-	var players: Array[AudioStreamPlayer]=[feedback._guard,feedback._impact,feedback._light,feedback._hurt,feedback._shield,feedback._personal_shield,feedback._ambient,feedback._iron_will,feedback._vitality]
+	var players: Array[AudioStreamPlayer]=[feedback._guard,feedback._impact,feedback._light,feedback._hurt,feedback._shield,feedback._personal_shield,feedback._ambient,feedback._vitality]
 	for player in players:
 		var stream:=player.stream as AudioStreamWAV
 		var peak:=0
@@ -152,7 +151,6 @@ func audio_probe() -> void:
 	feedback.shield()
 	feedback.personal_shield()
 	feedback.ambient()
-	feedback.iron_will()
 	feedback.vitality_warning(4,20,true)
 	check(players.all(func(p):return p.playing),"all feedback cue players start")
 	check(feedback.weapon(BattleWeapons.Weapon.LASER) and not feedback.weapon(BattleWeapons.Weapon.LASER),"weapon retrigger guard")

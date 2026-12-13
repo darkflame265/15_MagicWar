@@ -130,6 +130,8 @@ var _candidate_bounds: Array[Rect2]=[]
 var _outline_bounds: Array[Rect2]=[]
 var _outline_polygons: Array[PackedVector2Array]=[]
 var reuse_candidate_batch:=true
+var use_indexed_prop_candidates:=true
+var _prop_candidate_index: SceneryCandidateIndex
 # Pending active matched FPS / pixel acceptance.
 var _candidate_batch_cache:=OCCLUSION.CandidateBatchCache.new()
 var reuse_exact_candidate_batch:=false:
@@ -203,6 +205,7 @@ func clear_stage() -> void:
 	_batch_visible.clear()
 	_batch_view_valid=false
 	_candidate_batch_cache.configure([],PackedFloat64Array())
+	_prop_candidate_index=null
 	_outline_points.clear()
 	_outline_modes.clear()
 	actors.clear()
@@ -389,6 +392,14 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 			batch=BulletSimulation.scenery_resolve_batch(occluders,_candidate_bounds,_prop_depths,_batch_visible,_native_descriptors,player)
 		elif reuse_exact_candidate_batch:
 			batch=_candidate_batch_cache.query(occluders,_batch_visible)
+		elif use_indexed_prop_candidates:
+			if _prop_candidate_index==null:
+				_prop_candidate_index=SceneryCandidateIndex.new()
+				if not _prop_candidate_index.configure(_candidate_bounds,_prop_depths):
+					_prop_candidate_index=null
+			if _prop_candidate_index!=null:batch=_prop_candidate_index.query(occluders,_batch_visible)
+			if batch.size()!=_candidate_bounds.size():
+				batch=BulletSimulation.scenery_candidate_batch(occluders,_candidate_bounds,_prop_depths,_batch_visible)
 		else:
 			batch=BulletSimulation.scenery_candidate_batch(occluders,_candidate_bounds,_prop_depths,_batch_visible)
 	elif reuse_exact_candidate_batch:

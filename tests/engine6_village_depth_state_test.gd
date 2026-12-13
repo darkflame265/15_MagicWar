@@ -73,6 +73,19 @@ func verify_descriptors(v: VillageA) -> void:
 		enabled.append(i%2)
 	var batch:=BulletSimulation.scenery_candidate_batch(all_points,boxes,depth_values,enabled)
 	check(batch.size()==boxes.size(),"batch shape")
+	var index:=SceneryCandidateIndex.new()
+	check(index.configure(boxes,depth_values),"indexed authored bounds")
+	check(index.query(all_points,enabled)==batch,"indexed ordered candidates exact")
+	var retained:=index.query(all_points,enabled)
+	all_points.append(Vector2(-256,-256))
+	check(index.query(all_points,enabled)==BulletSimulation.scenery_candidate_batch(all_points,boxes,depth_values,enabled),"indexed negative coordinates")
+	check(retained==batch,"retained result immutable")
+	for j in boxes.size():
+		var r: Rect2=boxes[j]
+		var edge:=PackedVector2Array([r.position,r.end,Vector2(r.position.x,depth_values[j]),r.get_center(),r.get_center()])
+		check(index.query(edge,enabled)==BulletSimulation.scenery_candidate_batch(edge,boxes,depth_values,enabled),"exact bounds, strict depth, duplicates")
+	all_points.resize(all_points.size()-1)
+
 	for i in boxes.size():
 		var expected:=BulletSimulation.scenery_candidates(all_points,boxes[i],depth_values[i]) if enabled[i]!=0 else PackedVector2Array()
 		check(batch[i]==expected,"exact native batch slot")
@@ -140,6 +153,7 @@ func run() -> void:
 		a._village_depth.skip_settled_static_props="--settled-props" in OS.get_cmdline_user_args()
 		a._village_depth.retain_empty_background="--empty-background" in OS.get_cmdline_user_args()
 		a._village_depth.reuse_exact_candidate_batch=cache_probe
+		a._village_depth.use_indexed_prop_candidates=not "--linear-props" in OS.get_cmdline_user_args()
 		a._village_depth.use_native_actor_packet=not "--reference-actor" in OS.get_cmdline_user_args() and not "--actor-layout" in OS.get_cmdline_user_args() and not "--compact-pose" in OS.get_cmdline_user_args()
 		a._village_depth.reuse_actor_layout="--actor-layout" in OS.get_cmdline_user_args()
 		a._village_depth.use_native_static_occlusion="--native-static-occlusion" in OS.get_cmdline_user_args()
@@ -166,6 +180,10 @@ func run() -> void:
 			check(a._village_depth.native_actor_snapshot_count>0 and a._village_depth.native_actor_frame_count>0,"native packet actually exercised")
 		if a._village_depth.reuse_actor_layout:
 			check(a._village_depth.actor_layout_reuses>0 and a._village_depth.actor_layout_rebuilds>0,"both layout paths exercised")
+		if a._village_depth.use_indexed_prop_candidates:
+			var index: SceneryCandidateIndex=a._village_depth._prop_candidate_index
+			check(index!=null and index.statistics().queries>0,"indexed prop path exercised")
+			if index!=null:print("SCENERY_INDEX_WORK ",JSON.stringify(index.statistics()))
 		if cache_probe:
 			check(a._village_depth._candidate_batch_cache.hits>0,"repeated exact input exercised cache")
 		a._village_depth.reuse_exact_candidate_batch=false

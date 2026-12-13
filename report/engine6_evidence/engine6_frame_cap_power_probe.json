@@ -1,0 +1,310 @@
+{
+  "rows": [
+    {
+      "phase": 1,
+      "cap": 0,
+      "fps": 690.843178598458,
+      "vsync": 0,
+      "samples": 5,
+      "power_w": 58.996,
+      "gpu_percent": 33.4,
+      "temp_c": 45.2,
+      "fan_percent": 0.0,
+      "graphics_mhz": 1065.0
+    },
+    {
+      "phase": 2,
+      "cap": 240,
+      "fps": 240.07252638487,
+      "vsync": 0,
+      "samples": 5,
+      "power_w": 23.946,
+      "gpu_percent": 36.0,
+      "temp_c": 43.2,
+      "fan_percent": 0.0,
+      "graphics_mhz": 738.0
+    },
+    {
+      "phase": 3,
+      "cap": 120,
+      "fps": 120.044543763349,
+      "vsync": 0,
+      "samples": 5,
+      "power_w": 21.657999999999998,
+      "gpu_percent": 26.4,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 498.0
+    },
+    {
+      "phase": 4,
+      "cap": 0,
+      "fps": 705.139469388173,
+      "vsync": 0,
+      "samples": 5,
+      "power_w": 50.562,
+      "gpu_percent": 36.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 837.0
+    }
+  ],
+  "raw": [
+    {
+      "phase": 1,
+      "cap": 0,
+      "power_w": 27.61,
+      "gpu_percent": 81.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 525.0
+    },
+    {
+      "phase": 1,
+      "cap": 0,
+      "power_w": 77.45,
+      "gpu_percent": 21.0,
+      "temp_c": 47.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 1845.0
+    },
+    {
+      "phase": 1,
+      "cap": 0,
+      "power_w": 78.76,
+      "gpu_percent": 29.0,
+      "temp_c": 46.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 1200.0
+    },
+    {
+      "phase": 1,
+      "cap": 0,
+      "power_w": 63.93,
+      "gpu_percent": 35.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 1140.0
+    },
+    {
+      "phase": 1,
+      "cap": 0,
+      "power_w": 51.11,
+      "gpu_percent": 36.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 1035.0
+    },
+    {
+      "phase": 1,
+      "cap": 0,
+      "power_w": 50.66,
+      "gpu_percent": 33.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 975.0
+    },
+    {
+      "phase": 1,
+      "cap": 0,
+      "power_w": 50.52,
+      "gpu_percent": 34.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 975.0
+    },
+    {
+      "phase": 2,
+      "cap": 240,
+      "power_w": 49.67,
+      "gpu_percent": 15.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 975.0
+    },
+    {
+      "phase": 2,
+      "cap": 240,
+      "power_w": 44.11,
+      "gpu_percent": 43.0,
+      "temp_c": 44.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 765.0
+    },
+    {
+      "phase": 2,
+      "cap": 240,
+      "power_w": 24.51,
+      "gpu_percent": 38.0,
+      "temp_c": 44.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 765.0
+    },
+    {
+      "phase": 2,
+      "cap": 240,
+      "power_w": 23.88,
+      "gpu_percent": 35.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 765.0
+    },
+    {
+      "phase": 2,
+      "cap": 240,
+      "power_w": 23.82,
+      "gpu_percent": 35.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 735.0
+    },
+    {
+      "phase": 2,
+      "cap": 240,
+      "power_w": 23.85,
+      "gpu_percent": 35.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 720.0
+    },
+    {
+      "phase": 2,
+      "cap": 240,
+      "power_w": 23.67,
+      "gpu_percent": 37.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 705.0
+    },
+    {
+      "phase": 3,
+      "cap": 120,
+      "power_w": 22.93,
+      "gpu_percent": 26.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 705.0
+    },
+    {
+      "phase": 3,
+      "cap": 120,
+      "power_w": 21.73,
+      "gpu_percent": 26.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 555.0
+    },
+    {
+      "phase": 3,
+      "cap": 120,
+      "power_w": 21.59,
+      "gpu_percent": 28.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 480.0
+    },
+    {
+      "phase": 3,
+      "cap": 120,
+      "power_w": 21.62,
+      "gpu_percent": 28.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 420.0
+    },
+    {
+      "phase": 3,
+      "cap": 120,
+      "power_w": 21.86,
+      "gpu_percent": 24.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 525.0
+    },
+    {
+      "phase": 3,
+      "cap": 120,
+      "power_w": 21.56,
+      "gpu_percent": 27.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 525.0
+    },
+    {
+      "phase": 3,
+      "cap": 120,
+      "power_w": 21.66,
+      "gpu_percent": 25.0,
+      "temp_c": 43.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 540.0
+    },
+    {
+      "phase": 4,
+      "cap": 0,
+      "power_w": 27.58,
+      "gpu_percent": 40.0,
+      "temp_c": 44.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 1065.0
+    },
+    {
+      "phase": 4,
+      "cap": 0,
+      "power_w": 51.07,
+      "gpu_percent": 34.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 1065.0
+    },
+    {
+      "phase": 4,
+      "cap": 0,
+      "power_w": 50.9,
+      "gpu_percent": 35.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 900.0
+    },
+    {
+      "phase": 4,
+      "cap": 0,
+      "power_w": 50.46,
+      "gpu_percent": 38.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 855.0
+    },
+    {
+      "phase": 4,
+      "cap": 0,
+      "power_w": 50.43,
+      "gpu_percent": 36.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 840.0
+    },
+    {
+      "phase": 4,
+      "cap": 0,
+      "power_w": 50.55,
+      "gpu_percent": 35.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 810.0
+    },
+    {
+      "phase": 4,
+      "cap": 0,
+      "power_w": 50.47,
+      "gpu_percent": 36.0,
+      "temp_c": 45.0,
+      "fan_percent": 0.0,
+      "graphics_mhz": 780.0
+    }
+  ],
+  "exit": 0,
+  "refresh": [
+    "CAP_PROBE_REFRESH 143.998992919922"
+  ]
+}

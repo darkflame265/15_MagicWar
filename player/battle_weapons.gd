@@ -59,7 +59,7 @@ func volley_radius() -> float:
 	return 65.0 if growth.evolution == BattleGrowth.Card.PRECISION_CIRCLES else (115.0 if growth.owned[BattleGrowth.Card.TIGHT_CIRCLES] else BarrierSystem.REACH)
 
 func attack_interval() -> float:
-	return ArcaneVolley.regular_interval(volley.rank) if selected == Weapon.VOLLEY else INTERVALS[selected]
+	return ArcaneVolley.regular_interval(volley.rank)/volley.cast_speed if selected == Weapon.VOLLEY else INTERVALS[selected]
 
 func volley_speed() -> float:
 	return 1650.0 if growth.evolution == BattleGrowth.Card.PRECISION_CIRCLES else (1450.0 if growth.owned[BattleGrowth.Card.SWIFT_BOLTS] else 1280.0)
