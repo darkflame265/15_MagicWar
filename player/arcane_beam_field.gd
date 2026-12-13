@@ -36,8 +36,9 @@ func present_native(serial: int, rank: int, pulses: int, origin: Vector2, axis: 
 	if beam == null:
 		beam = ArcaneBeam.new() if _available.is_empty() else _available.pop_back()
 		beam.start(rank, origin, origin + axis, PackedVector2Array([origin]), clock, length)
-		if hidden:
-			beam.hide_native_portal()
+		# Native supplies the actual caster-relative visibility; start() uses
+		# the ray origin as a synthetic caster for presentation only.
+		beam.set_native_portal_hidden(hidden)
 		if relay:
 			beam.relay_source = -1
 		_native_rays[serial] = beam

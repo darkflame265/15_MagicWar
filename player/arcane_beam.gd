@@ -100,8 +100,8 @@ func present_native(length: float, pulses: int, target_contact: bool, clock: flo
 		if target_contact:
 			_last_impact_at[0] = clock
 
-func hide_native_portal() -> void:
-	_hidden_portals[0] = 1
+func set_native_portal_hidden(hidden: bool) -> void:
+	_hidden_portals[0] = int(hidden)
 
 func start_relay(rank: int, origin: Vector2, target: Vector2, clock: float, damage: float, source_id: int) -> void:
 	start(rank, origin, target, PackedVector2Array([origin]), clock, origin.distance_to(target))
