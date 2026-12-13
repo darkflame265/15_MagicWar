@@ -6,10 +6,10 @@ const MUTED:=Color("#a6b1c5")
 const BLUE:=Color("#91b9fa")
 const MINT:=Color("#78d4b9")
 const GOLD:=Color("#e7be75")
-const ROLES=[BattalionBattle.Role.SKELETON,BattalionBattle.Role.RANGED,BattalionBattle.Role.SHIELD,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC,BattalionBattle.Role.KNIGHT,BattalionBattle.Role.GIANT_SKELETON]
-const NAMES=["스켈레톤","궁수","방패병","마법병","사제","기사","거대 스켈레톤"]
-const ATLAS=[SkeletonPose.ATLAS,TroopPose.SKELETON_ARCHER_ATLAS,TroopPose.SKELETON_SHIELD_ATLAS,TroopPose.SKELETON_MAGE_ATLAS,TroopPose.SKELETON_CLERIC_ATLAS,KnightPose.ATLAS,GiantSkeletonPose.ATLAS]
-const REGIONS=[Rect2(Vector2.ZERO,SkeletonPose.CELL),Rect2(Vector2(0,TroopPose.ARCHER_IDLE_ROW)*TroopPose.DIRECTIONAL_CELL,TroopPose.DIRECTIONAL_CELL),Rect2(Vector2.ZERO,TroopPose.DIRECTIONAL_CELL),Rect2(Vector2.ZERO,TroopPose.DIRECTIONAL_CELL),Rect2(Vector2.ZERO,TroopPose.DIRECTIONAL_CELL),Rect2(Vector2.ZERO,KnightPose.CELL),GiantSkeletonPose.PORTRAIT]
+const ROLES=[BattalionBattle.Role.SKELETON,BattalionBattle.Role.RANGED,BattalionBattle.Role.SHIELD,BattalionBattle.Role.MAGE,BattalionBattle.Role.CLERIC,BattalionBattle.Role.KNIGHT,BattalionBattle.Role.GIANT_SKELETON,BattalionBattle.Role.WARRIOR]
+const NAMES=["스켈레톤","궁수","방패병","마법병","사제","기사","거대 스켈레톤","스켈레톤 전사"]
+const ATLAS=[SkeletonPose.ATLAS,TroopPose.SKELETON_ARCHER_ATLAS,TroopPose.SKELETON_SHIELD_ATLAS,TroopPose.SKELETON_MAGE_ATLAS,TroopPose.SKELETON_CLERIC_ATLAS,KnightPose.ATLAS,GiantSkeletonPose.ATLAS,SkeletonPose.ATLAS]
+const REGIONS=[Rect2(Vector2.ZERO,SkeletonPose.CELL),Rect2(Vector2(0,TroopPose.ARCHER_IDLE_ROW)*TroopPose.DIRECTIONAL_CELL,TroopPose.DIRECTIONAL_CELL),Rect2(Vector2.ZERO,TroopPose.DIRECTIONAL_CELL),Rect2(Vector2.ZERO,TroopPose.DIRECTIONAL_CELL),Rect2(Vector2.ZERO,TroopPose.DIRECTIONAL_CELL),Rect2(Vector2.ZERO,KnightPose.CELL),GiantSkeletonPose.PORTRAIT,Rect2(Vector2.ZERO,SkeletonPose.CELL)]
 var snapshot:Dictionary={}
 var refresh_count:=0
 var draw_count:=0
@@ -198,7 +198,7 @@ func draw(c:CanvasItem,f:Font,panel:Rect2)->void:
 	section(c,f,r,"군단 현황","army",MINT)
 	txt(c,f,r.position+Vector2(240,39),"전체 %d   ·   전장 생존 %d   ·   전사 %d   ·   예비 %d"%[s.live+s.dead+s.reserve,s.live,s.dead,s.reserve],r.size.x-660,22)
 	txt(c,f,Vector2(r.end.x-380,r.position.y+39),s.chance,350,22,MINT,HORIZONTAL_ALIGNMENT_RIGHT)
-	var cw:=(r.size.x-32-6*8)/7.0
+	var cw:=(r.size.x-32-(ROLES.size()-1)*8)/float(ROLES.size())
 	for i in ROLES.size():
 		var row:Dictionary=s.army[i]
 		var b:=Rect2(r.position+Vector2(16+i*(cw+8),64),Vector2(cw,100))

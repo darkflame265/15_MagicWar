@@ -459,7 +459,7 @@ func _waypoint(battle: BattalionBattle, unit: BattalionBattle.Soldier, clock: fl
 	return battle.navigation_target(unit, _goal)
 
 func _resolve_swing(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget) -> void:
-	_strike_in_reach(battle, unit, target, (POWER if unit.undead else 3.0) + unit.army_rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.WEAK]))
+	_strike_in_reach(battle, unit, target, (3.0 if unit.field_role==BattalionBattle.Role.WARRIOR or not unit.undead else POWER) + unit.army_rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.WEAK]))
 
 func _strike_in_reach(battle: BattalionBattle, unit: BattalionBattle.Soldier, target: CombatTarget, damage: float) -> void:
 	if target == null or not target.can_be_targeted_by(unit.team):

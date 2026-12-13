@@ -5,7 +5,7 @@ const APPROACH_FIELD := Rect2(0, 0, 1600, 960)
 const APPROACH_START := Vector2(200, 480)
 # Sword infantry with two supporting archer groups.
 const APPROACH_FORMATION := [
-	[BattalionBattle.Role.SKELETON, Vector2(1008, 480), 8],
+	[BattalionBattle.Role.WARRIOR, Vector2(1008, 480), 8],
 	[BattalionBattle.Role.RANGED, Vector2(1140, 400), 3],
 	[BattalionBattle.Role.RANGED, Vector2(1150, 560), 3],
 ]
@@ -31,7 +31,7 @@ const HALL_FOUNDATIONS := [
 ]
 const HALL_FORMATION := [
 	[BattalionBattle.Role.KNIGHT, Vector2(1200, 480), 1],
-	[BattalionBattle.Role.SKELETON, Vector2(1300, 480), 4],
+	[BattalionBattle.Role.WARRIOR, Vector2(1300, 480), 4],
 	[BattalionBattle.Role.RANGED, Vector2(1380, 350), 3],
 	[BattalionBattle.Role.RANGED, Vector2(1400, 625), 3],
 	[BattalionBattle.Role.MAGE, Vector2(1430, 435), 2],
@@ -39,7 +39,7 @@ const HALL_FORMATION := [
 ]
 const HALL_PORTALS := [Vector2(225, 340), Vector2(225, 620)]
 const COURTYARD_FORMATION := [
-	[BattalionBattle.Role.SKELETON, Vector2(864, 366), 3],
+	[BattalionBattle.Role.WARRIOR, Vector2(864, 366), 3],
 	[BattalionBattle.Role.RANGED, Vector2(955, 264), 3],
 	[BattalionBattle.Role.RANGED, Vector2(955, 467), 3],
 	[BattalionBattle.Role.MAGE, Vector2(1012, 356), 2],

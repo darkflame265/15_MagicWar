@@ -41,7 +41,7 @@ inline Vec mage_barrage_direction(Vec axis,int k){
  constexpr float sines[]={-.34202014f,-.17364818f,0.f,.17364818f,.34202014f};
  return axis*cosines[k]+axis.orthogonal()*sines[k];
 }
-enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, RetiredSlot5=5, Skeleton=6, Giant=7, Traveler=8, BossProxy=9 };
+enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, RetiredSlot5=5, Skeleton=6, Giant=7, Traveler=8, BossProxy=9, Warrior=10 };
 enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8, BeamSample=9, RelayLaunch=10, RelayArrival=11, RaiseComplete=12, LightningContact=13, LightningImpact=14, ShieldContact=15, RelayTrail=16, PlayerSupportContact=17, DuelBossHit=18, DuelShot=19, RetiredEvent20=20 };
 enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13, ArcaneBeamCast=14, ClearArcaneBeams=15, PlayerView=16, PlayerSupport=17, TroopSupport=18, ExternalPose=19, ExternalHit=20, DuelState=21, DuelEscape=22, PortalRelease=23, PortalClearance=24, MageProjectilesEnabled=25, InspectNavigation=26 };
 struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f;bool deployment_pending=false; };
@@ -51,7 +51,7 @@ struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origi
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};int16_t impact_style=0;};
 struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{};bool sigil=false;float relay_power=0;int relay_source=-1;Vec relay_origin{}; uint8_t mage_kind=0,mage_hits=0;bool mage_undead=false;std::array<int,3> mage_hit_ids{{-1,-1,-1}}; };
 struct TroopSupportState {float shield=0,shield_until=0,power_until=0,heal_completed=-INF;};
-struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false;float mage_ready=-INF,mage_cooldown_span=10.f;bool targeting_player=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;};
+struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;bool targeting_player=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 // One opt-in presentation record, never a per-unit debug buffer.
@@ -258,7 +258,7 @@ class Core {
  // Visual-only accumulated travel for the painted giant walk cycle.
  std::vector<float> giant_walk;
  std::vector<int> giant_visual_ids;
- struct RangedAction {float review=0,safe_after=0;Vec retreat{},hazard{};bool escaping=false,pursuit=false,imminent=false;float mage_ready=0;uint8_t mage_waves=0;bool mage_cast=false;float mage_cooldown_span=10.f;};
+ struct RangedAction {float review=0,safe_after=0;Vec retreat{},hazard{};bool escaping=false,pursuit=false,imminent=false;float mage_ready=0;uint8_t mage_waves=0;bool mage_cast=false,mage_locked=false;Vec mage_axis{},mage_origin{};float mage_cooldown_span=10.f;};
  std::vector<RangedAction> ranged_actions;
  bool mage_projectiles=false;
  bool pursuit_enabled=false,lone_player=false;int pursuit_last_total=-1;
@@ -289,7 +289,7 @@ class Core {
  std::vector<MeleeAction> melee_actions;
  std::unordered_map<uint64_t,int> melee_posts;
  uint64_t melee_plans=0,melee_reuses=0,melee_intercepts=0,melee_lunges=0;
- bool melee_role(int i)const{return u.role[i]==Skeleton||u.role[i]==Giant;}
+ bool melee_role(int i)const{return u.role[i]==Skeleton||u.role[i]==Giant||u.role[i]==Warrior;}
  bool melee_valid(int i,int k)const{return k==-2?u.team[i]==1&&player_hp>0:alive(k)&&u.team[i]!=u.team[k];}
  Vec melee_point(int k)const{return k==-2?player_position:u.position[k];}
  Vec melee_motion(int k)const{return k==-2?player_motion:u.velocity[k];}
@@ -362,7 +362,7 @@ class Core {
  }
  float attack_power(int i,float base)const{
   if(campaign){
-   if(u.role[i]==Skeleton||u.role[i]==Archer||u.role[i]==Mage)base+=u.rank[i];
+   if(u.role[i]==Skeleton||u.role[i]==Warrior||u.role[i]==Archer||u.role[i]==Mage)base+=u.rank[i];
    if(u.team[i]==0&&u.undead[i]&&base>0)base=std::max(1.f,std::floor(base*.5f));
   }
   const float bonus=campaign?(clock<troop_support[i].power_until?2.f:0.f):0.f;
@@ -1303,7 +1303,7 @@ class Core {
    u.fire[i]=u.swing[i]=-INF;
    if(melee_role(i)){melee_actions[i].lunging=false;release_melee_post(i);}
    if(u.role[i]==Knight){auto& a=knights[i];a.mode=0;a.dash_left=0;a.hits.clear();}
-   move(i,duel_escape[i],u.role[i]==Giant?132.f:u.role[i]==Skeleton?150.f:145.f);
+   move(i,duel_escape[i],u.role[i]==Giant?132.f:u.role[i]==Warrior?180.f:u.role[i]==Skeleton?150.f:145.f);
    return;
   }
   const auto& o=orders[i];const int j=o.target;
@@ -2006,7 +2006,7 @@ public:
   if(units.empty()||!std::isfinite(lo.x)||!std::isfinite(lo.y)||!std::isfinite(hi.x)||!std::isfinite(hi.y)||hi.x-lo.x<=48||hi.y-lo.y<=48)return false;
   Store next;
   for(const auto&v:units){
-   if(v.id<=0||next.index.count(v.id)||v.team<0||v.team>1||!(v.role==0||v.role==1||v.role==2||v.role==3||v.role==6||(campaign&&(v.role==4||v.role==7||v.role==Traveler||v.role==BossProxy)))||!std::isfinite(v.hp)||v.hp<=0||!std::isfinite(v.radius)||v.radius<=0||!std::isfinite(v.position.x)||!std::isfinite(v.position.y))return false;
+   if(v.id<=0||next.index.count(v.id)||v.team<0||v.team>1||!(v.role==0||v.role==1||v.role==2||v.role==3||v.role==6||(campaign&&(v.role==4||v.role==7||v.role==Traveler||v.role==BossProxy||v.role==Warrior)))||!std::isfinite(v.hp)||v.hp<=0||!std::isfinite(v.radius)||v.radius<=0||!std::isfinite(v.position.x)||!std::isfinite(v.position.y))return false;
    if(!std::isfinite(v.current_hp)||v.current_hp>v.hp||!std::isfinite(v.attack_scale)||v.attack_scale<=0.f||v.rank<0||!std::isfinite(v.attack_rate)||v.attack_rate<=0.f)return false;
    projectile_margin=std::max(projectile_margin,v.radius+ProjectileContact::bullet_radius+4.f);
    if(v.deployment_pending&&(!campaign||v.team!=0||!v.undead||v.current_hp<=0.f||v.initially_active||v.role==Traveler||v.role==BossProxy))return false;
@@ -2354,14 +2354,14 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
     const auto& a=ranged_actions[i];auto& pose=s.units.back();
     pose.retreating=a.escaping;pose.volley_group=-1;
     mf(a.review);mf(a.safe_after);mv(a.retreat);mv(a.hazard);mix(a.escaping);mix(a.imminent);
-    if(mage_projectiles&&u.role[i]==Mage){pose.mage_barrage=a.mage_cast&&(u.fire[i]!=-INF||clock<u.flash[i]);pose.mage_ready=a.mage_ready;pose.mage_cooldown_span=a.mage_cooldown_span;mf(a.mage_ready);mix(a.mage_waves);mix(a.mage_cast);}
+    if(mage_projectiles&&u.role[i]==Mage){pose.mage_barrage=a.mage_cast&&(u.fire[i]!=-INF||clock<u.flash[i]);pose.mage_locked=a.mage_locked&&pose.mage_barrage;pose.mage_ready=a.mage_ready;pose.mage_cooldown_span=a.mage_cooldown_span;mf(a.mage_ready);mix(a.mage_waves);mix(a.mage_cast);mix(a.mage_locked);if(a.mage_locked){mv(a.mage_axis);mv(a.mage_origin);}}
     // Presentation only; use the current authoritative aim and launch geometry.
     if(u.team[i]==1&&alive(i)&&!u.deployment_pending[i]&&clock>=u.stun[i]&&std::isfinite(u.fire[i])&&u.fire[i]>clock){
      const bool mage=u.role[i]==Mage,barrage=mage&&mage_projectiles&&a.mage_cast;
-     const Vec axis=(u.aim[i]-u.position[i]).normalized();
+     const Vec axis=barrage&&a.mage_locked?a.mage_axis:(u.aim[i]-u.position[i]).normalized();
      if(axis.length_squared()>0){
       const float speed=barrage?565.f:ranged_speed(i),life=barrage?1.6f:ranged_life(i);
-      pose.aim_origin=ranged_muzzle(u.position[i],u.aim[i],mage);
+      pose.aim_origin=barrage&&a.mage_locked?a.mage_origin:ranged_muzzle(u.position[i],u.aim[i],mage);
       pose.aim_arrival=u.fire[i]+(u.aim[i]-pose.aim_origin).length()/speed;
       pose.aim_ray_count=barrage?5:1;
       for(int k=0;k<pose.aim_ray_count;++k){
@@ -2557,7 +2557,7 @@ inline void Core::plan_melee(int i,int k,float hand,float reach,Vec axis,float f
  a.goal={std::clamp(direct.x,low.x+24,high.x-24),std::clamp(direct.y,low.y+24,high.y-24)};
 }
 inline void Core::execute_melee(int i,int j){
- auto& a=melee_actions[i];const bool giant=u.role[i]==Giant,swordsman=u.role[i]==Skeleton&&!u.undead[i];
+ auto& a=melee_actions[i];const bool giant=u.role[i]==Giant,swordsman=u.role[i]==Warrior||(u.role[i]==Skeleton&&!u.undead[i]);
  if(a.reserved&&!melee_valid(i,a.target))release_melee_post(i);
  const float hand=giant?22.f:8.f,speed=giant?132.f:swordsman?180.f:150.f;
  const float windup=giant?.43f:swordsman?.30f:.23f,recovery=giant?.32f:.18f;
@@ -2827,7 +2827,28 @@ inline void Core::execute_ranged(int i){
  int j=o.target;
  const bool mage=u.role[i]==Mage;
  const bool mage_new=mage&&mage_projectiles;
- if(mage_new&&u.fire[i]==-INF){a.mage_waves=0;a.mage_cast=false;}
+ if(mage_new&&u.fire[i]==-INF){a.mage_waves=0;a.mage_cast=false;a.mage_locked=false;}
+ if(mage_new&&a.mage_cast&&u.fire[i]!=-INF&&clock>=u.fire[i]-.25f){
+  if(!a.mage_locked){
+   a.mage_axis=(u.aim[i]-u.position[i]).normalized();
+   if(a.mage_axis.length_squared()==0){u.fire[i]=-INF;return;}
+   a.mage_origin=ranged_muzzle(u.position[i],u.aim[i],true);
+   a.mage_locked=true;
+  }
+  u.velocity[i]={};u.facing[i]=a.mage_axis;
+  if(clock<u.fire[i])return;
+  const float power=attack_power(i,1.f);
+  for(int k=0;k<5;++k){
+   const Vec direction=mage_barrage_direction(a.mage_axis,k);
+   if(external_duel){++event_counts[DuelShot];events.push_back({tick_,DuelShot,u.id[i],u.undead[i]?32:31,power,a.mage_origin,direction*565.f,1.6f});}
+   else{Bullet b{a.mage_origin,a.mage_origin,direction*565.f,power,1.6f,u.team[i],u.role[i],u.id[i]};b.mage_kind=2;b.mage_undead=u.undead[i];bullets.push_back(b);}
+  }
+  if(a.mage_waves==0){a.mage_waves=3;a.mage_ready=clock+10.f;a.mage_cooldown_span=10.f;}
+  --a.mage_waves;u.flash[i]=clock+.12f;u.ready[i]=clock+2.4f/u.attack_rate[i];
+  if(a.pursuit||(dynamic_pursuit&&local_player_aggro[i]))++pursuit_shots;
+  ++event_counts[Shot];events.push_back({tick_,Shot,u.id[i],0,0,a.mage_origin});
+  u.fire[i]=a.mage_waves>0?clock+.20f:-INF;return;
+ }
  const bool hunting=hunts_player(i);
  const bool active_hunter=dynamic_pursuit&&local_player_aggro[i]&&hunting;
  const float pursuit_move_speed=dynamic_pursuit&&!a.pursuit&&!lone_player?145.f:238.f;
@@ -2881,7 +2902,7 @@ inline void Core::execute_ranged(int i){
  Vec axis=(aim-u.position[i]).normalized();if(axis.length_squared()==0){u.fire[i]=-INF;return;}
  u.aim[i]=aim;u.facing[i]=axis;
  if(u.fire[i]==-INF){a.mage_cast=barrage;u.fire[i]=clock+windup;return;}
- if(clock<u.fire[i])return;
+ if(clock<u.fire[i]||barrage)return;
  Vec origin=ranged_muzzle(u.position[i],aim,mage);
   const float power=attack_power(i,barrage?1.f:mage?2.f:1.f);
   auto emit=[&](Vec direction){

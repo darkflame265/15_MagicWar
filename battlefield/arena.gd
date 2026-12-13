@@ -6836,7 +6836,7 @@ func _sync_run_status() -> void:
 		"반향 마법 : "+("획득" if volley.ricochet else "미획득"),
 		"감속 각인 : "+("획득" if volley.slow_sigil else "미획득"),
 	])
-	var role_names: Dictionary={BattalionBattle.Role.SKELETON:"스켈레톤",BattalionBattle.Role.RANGED:"궁수",BattalionBattle.Role.SHIELD:"방패병",BattalionBattle.Role.MAGE:"마법병",BattalionBattle.Role.CLERIC:"사제",BattalionBattle.Role.KNIGHT:"기사",BattalionBattle.Role.GIANT_SKELETON:"거대 스켈레톤"}
+	var role_names: Dictionary={BattalionBattle.Role.WARRIOR:"스켈레톤 전사",BattalionBattle.Role.SKELETON:"스켈레톤",BattalionBattle.Role.RANGED:"궁수",BattalionBattle.Role.SHIELD:"방패병",BattalionBattle.Role.MAGE:"마법병",BattalionBattle.Role.CLERIC:"사제",BattalionBattle.Role.KNIGHT:"기사",BattalionBattle.Role.GIANT_SKELETON:"거대 스켈레톤"}
 	var living: Dictionary={}
 	var totals: Dictionary={}
 	var reserves: Dictionary={}

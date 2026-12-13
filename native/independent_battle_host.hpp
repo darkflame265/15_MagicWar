@@ -567,7 +567,7 @@ public:
     d=cached->input;f=cached->frame;f.point=TroopPoseKernel::place(d,cached->terms,fraction);++pose_reuses;
    }else{
    d.previous=vec(u.previous);d.current=vec(u.position);d.velocity=vec(u.velocity);d.front=vec(u.facing);d.locked=d.front;
-   d.target=vec(u.aim);d.hit_direction=vec(u.hit_direction);d.role=u.role;d.team=u.team;d.formation=u.formation;d.squad=u.squad;
+   d.target=vec(u.aim);d.hit_direction=vec(u.hit_direction);d.role=u.role==IndependentBattle::Warrior?IndependentBattle::Skeleton:u.role;d.team=u.team;d.formation=u.formation;d.squad=u.squad;
    d.flags=(u.undead?1:0)|(u.guarded?2:0);
    if(s.clock<u.stun_until)d.flags|=TroopPoseKernel::STUNNED;
     if(u.fire!=-IndependentBattle::INF)d.flags|=TroopPoseKernel::AIMING;
@@ -586,10 +586,10 @@ public:
    }
    Rect2 body=f.atlas==0?Rect2(-20.5,-25,41,41):Rect2(-27,-27,54,54);
    Rect2 region(f.column*128,f.row*128,128,128);
-   Transform2D t(f.rotation,V(f.mirror,1),0,f.point);Color color(f.brightness,f.brightness,f.brightness);
+   Transform2D t(f.rotation,V(f.mirror,1)*(u.role==IndependentBattle::Warrior&&u.undead?1.18f:1.f),0,f.point);Color color(f.brightness,f.brightness,f.brightness);
    V blade_axis;
    int knight_row=-1,knight_column=0;
-   if(campaign&&(u.role==4||u.role==7||(u.role==IndependentBattle::Skeleton&&!u.undead))){
+   if(campaign&&(u.role==4||u.role==7||((u.role==IndependentBattle::Skeleton||u.role==IndependentBattle::Warrior)&&!u.undead))){
     constexpr double pi=3.14159265358979323846;
     int sector=(int(std::round(d.front.angle()*4/pi))%8+8)%8;
     double flip=sector>=3&&sector<=5?-1.:1.;
@@ -636,7 +636,7 @@ public:
      const V at=render_point+d.hit_direction*(phase==1?std::clamp(1.f-(s.clock-u.hit)/.12f,0.f,1.f)*5.f:0.f);
      const float lean=sector==5?-.14f:sector==7?.14f:0.f;
      const float rotation=(phase==1&&(u.special_action==4||u.special_action==5))?front.x*.15f:0.f;
-     t=Transform2D(rotation+lean,V(flip,1)*(u.role==IndependentBattle::Skeleton?.73f:1.f),0,at);
+     t=Transform2D(rotation+lean,V(flip,1)*(u.role==IndependentBattle::Knight?1.f:.73f),0,at);
      if(phase==1&&(u.special_action==4||u.special_action==5)){
       const V axis=vec(u.special_axis);
       const float travelled=at.distance_to(vec(u.special_origin));
@@ -670,7 +670,7 @@ public:
      const float p=std::clamp(1.f-(u.rise_until-s.clock)/.4f,0.f,1.f);
      const float rise=std::max(.01f,p*p*(3.f-2.f*p));
      if(!u.player_raised){UnderlayPacket packet;packet.kind=1;packet.point=render_point;packet.progress=p;underlay_current.push_back(packet);++unit_fx.rise_fx;}
-     if(u.role==IndependentBattle::Skeleton){
+     if(u.role==IndependentBattle::Skeleton||(u.role==IndependentBattle::Warrior&&u.undead)){
       region.position.y=(6+std::min(2,int(p*3)))*128;
      }else if(u.role==IndependentBattle::Giant){
       const float expansion=CampaignUnitFx::ease_out(p,.48f);
@@ -700,7 +700,7 @@ public:
     if(!slot->initialized||slot->pose!=t){rs->canvas_item_set_transform(slot->rid,t);slot->pose=t;++transform_updates;}slot->initialized=true;
    }
    V point=render_point;
-   if(campaign&&phase==1&&(u.role==IndependentBattle::Knight||(u.role==IndependentBattle::Skeleton&&!u.undead))){
+   if(campaign&&phase==1&&(u.role==IndependentBattle::Knight||((u.role==IndependentBattle::Skeleton||u.role==IndependentBattle::Warrior)&&!u.undead))){
     // Draw the existing knight sword from the painted glove socket. Telegraphs
     // use the actual native action phase, not a second attack simulation.
     const Color team_color=u.team==0?Color(.44,.86,.66):Color(1,.45,.48);
@@ -714,7 +714,7 @@ public:
       {V(-12.3,-30),V(-8.9,-29),V(-3.3,-27),V(12.5,-30)},
       {V(-8.9,-10.2),V(-2.5,-12.2),V(15.4,-14.9),V(12.3,-16.2)}};
      V hand=t.xform(grip[knight_row][knight_column]);
-     const bool swordsman=u.role==IndependentBattle::Skeleton;
+     const bool swordsman=u.role!=IndependentBattle::Knight;
      if(swordsman)blade_axis=vec(u.facing).rotated(u.swing!=-IndependentBattle::INF?-.8f:s.clock<u.strike?.85f:.42f);
      V tip=u.special_action==3?vec(u.special_origin)+blade_axis*95.f:hand+blade_axis*(swordsman?24.f:u.special_action==2||u.special_action==4?48.f:38.f);
      V direction=hand.direction_to(tip),side=direction.orthogonal();
@@ -795,16 +795,18 @@ public:
    if(ring_visible[team]!=ring_count[team]){ring_visible[team]=ring_count[team];rs->multimesh_set_visible_instances(ring_mesh[team],ring_visible[team]);}
   }
   if(warning_count>0){
-   PackedVector2Array segments;
+   PackedVector2Array segments,locked_segments;
    for(int n=0;n<warning_count;++n){
     const auto& u=*warnings[n];const V start=vec(u.aim_origin);
     for(int k=0;k<u.aim_ray_count;++k){
      const V end=vec(u.aim_ends[k]),delta=end-start;const float length=delta.length();
      if(length<=.01f)continue;const V axis=delta/length;
-     for(float d=0;d<length;d+=24.f){segments.append(start+axis*d);segments.append(start+axis*std::min(d+12.f,length));}
+     auto& lines=u.mage_locked?locked_segments:segments;
+     for(float d=0;d<length;d+=24.f){lines.append(start+axis*d);lines.append(start+axis*std::min(d+12.f,length));}
     }
    }
    if(!segments.is_empty()){PackedColorArray colors;colors.append(Color(1.f,208.f/255.f,151.f/255.f,200.f/255.f));rs->canvas_item_add_multiline(warning_layer,segments,colors,2.f,true);}
+   if(!locked_segments.is_empty()){PackedColorArray colors;colors.append(Color(1.f,.84f,.95f,1.f));rs->canvas_item_add_multiline(warning_layer,locked_segments,colors,2.8f,true);}
   }
   for(const auto&t:s.traces){
    V start=vec(t.start),end=vec(t.end);

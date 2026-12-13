@@ -25,7 +25,7 @@ inline int role_cap(int count){
  return count<=1?count:std::min(count-1,std::max(1,int(std::floor(count*.5f))));
 }
 inline bool hunter_role(int role){return role>=0&&role<=3;}
-inline bool local_role(int role){return (role>=0&&role<=2)||role==6||role==7;}
+inline bool local_role(int role){return (role>=0&&role<=2)||role==6||role==7||role==10;}
 inline int role_priority(int role){
  switch(role){case 1:return 0;case 2:return 1;case 0:return 2;case 3:return 3;default:return 4;}
 }

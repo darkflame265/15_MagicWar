@@ -122,7 +122,7 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 	match squad.role:
 		BattalionBattle.Role.GIANT_SKELETON:
 			GiantSkeletonPose.draw(canvas, soldier, point, clock, hit,body_batch)
-		BattalionBattle.Role.SKELETON:
+		BattalionBattle.Role.SKELETON, BattalionBattle.Role.WARRIOR:
 			if not soldier.undead:
 				_draw_swordsman(canvas,soldier,point,clock,hit)
 			elif retained_skeleton_pose and body_batch == null:

@@ -8,7 +8,7 @@ const ENEMY_COLOR := Color("#ff748a")
 const GRID_SIZE := 72.0
 const STEERING_GROUPS := 8
 # Cosmetic spacing only; never changes hit radius or terrain clearance.
-const PERSONAL_SPACE := [21.0,19.0,20.0,20.0,23.0,21.0,16.0,30.0,16.0]
+const PERSONAL_SPACE := [21.0,19.0,20.0,20.0,23.0,21.0,16.0,30.0,16.0,16.0,19.0]
 const CROWD_BUCKET_BUDGET := 8
 const CROWD_QUERY_BUDGET := 24
 const CROWD_POST_CELL := 40.0
@@ -42,7 +42,7 @@ const VICTORY_GATHER_SPEED := 220.0
 const VICTORY_GATHER_ACCEL := 720.0
 const VICTORY_GATHER_GAP := 10.0
 const VICTORY_GATHER_ARRIVAL := 3.0
-enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, RETIRED_SLOT_5, SKELETON, GIANT_SKELETON, TRAVELER }
+enum Role { SHIELD, RANGED, MAGE, CLERIC, KNIGHT, RETIRED_SLOT_5, SKELETON, GIANT_SKELETON, TRAVELER, RESERVED_BOSS_PROXY, WARRIOR }
 const CIVILIAN_HEALTH := 1.0
 const CIVILIAN_ATTACK := 1.0
 const RECRUITED_ROLES := {
@@ -52,6 +52,7 @@ const RECRUITED_ROLES := {
 	Role.CLERIC: Role.CLERIC,
 	Role.KNIGHT: Role.KNIGHT,
 	Role.SKELETON: Role.SKELETON,
+	Role.WARRIOR: Role.WARRIOR,
 	Role.GIANT_SKELETON: Role.GIANT_SKELETON,
 	Role.TRAVELER: Role.SKELETON,
 }
@@ -396,6 +397,8 @@ func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpel
 					soldier.previous = soldier.position
 
 static func role_health(role: Role, rank := 0) -> float:
+	if role == Role.WARRIOR:
+		return 12.0 + rank
 	if role == Role.GIANT_SKELETON:
 		return GiantSkeleton.MAX_HEALTH + rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.GIANT])
 	if role == Role.TRAVELER:
@@ -468,7 +471,7 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 			soldier.movement_clearance = GiantSkeleton.MOVEMENT_CLEARANCE
 		if is_skeleton_melee(role):
 			soldier.skeleton = _new_skeleton_brain(role)
-			if role == Role.SKELETON and not soldier.undead:
+			if role == Role.WARRIOR or (role == Role.SKELETON and not soldier.undead):
 				soldier.skeleton.speed = 180.0
 				soldier.skeleton.windup_time = 0.30
 				soldier.skeleton.attack_interval = 1.0
@@ -489,7 +492,7 @@ func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size:
 		allied_deployed += size
 
 static func is_skeleton_melee(role: Role) -> bool:
-	return role == Role.SKELETON or role == Role.GIANT_SKELETON
+	return role in [Role.SKELETON, Role.GIANT_SKELETON, Role.WARRIOR]
 
 static func _new_skeleton_brain(role: Role) -> SkeletonInfantry:
 	return GiantSkeleton.new() if role == Role.GIANT_SKELETON else SkeletonInfantry.new()
@@ -1239,7 +1242,7 @@ static func _victory_rank(role: Role) -> int:
 	match role:
 		Role.GIANT_SKELETON:
 			return 0
-		Role.SHIELD, Role.KNIGHT:
+		Role.SHIELD, Role.KNIGHT, Role.WARRIOR:
 			return 1
 		Role.SKELETON:
 			return 2
@@ -1566,7 +1569,7 @@ func apply_damage(hits: PackedFloat32Array, absorbed: float, player: Vector2,
 				_shield_squads += 1
 
 func _pair(squad: Squad) -> void:
-	if squad.role in [Role.SHIELD, Role.KNIGHT, Role.SKELETON, Role.GIANT_SKELETON]:
+	if squad.role in [Role.SHIELD, Role.KNIGHT, Role.SKELETON, Role.GIANT_SKELETON, Role.WARRIOR]:
 		return
 	if _broken_line[squad.team]:
 		squad.escort = -1

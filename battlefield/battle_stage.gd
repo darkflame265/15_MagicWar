@@ -138,7 +138,7 @@ func recruit_fallen_enemies(player: Vector2) -> Vector2:
 		recruitment_history[role] = true
 	assert(victory_recruits == plan.selected.size(), "Victory recruitment selection/arrival mismatch.")
 	var names := {
-		BattalionBattle.Role.SKELETON: "스켈레톤", BattalionBattle.Role.RANGED: "궁수",
+		BattalionBattle.Role.WARRIOR: "스켈레톤 전사", BattalionBattle.Role.SKELETON: "스켈레톤", BattalionBattle.Role.RANGED: "궁수",
 		BattalionBattle.Role.SHIELD: "방패병", BattalionBattle.Role.MAGE: "마법병",
 		BattalionBattle.Role.CLERIC: "사제", BattalionBattle.Role.KNIGHT: "기사",
 		BattalionBattle.Role.GIANT_SKELETON: "거대 스켈레톤",

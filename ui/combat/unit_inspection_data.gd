@@ -5,8 +5,8 @@ const MageShield = preload("res://battlefield/encounters/lord_mage_shield.gd")
 const Thrust = preload("res://battlefield/army/roles/knight_thrust.gd")
 const PursuitDash = preload("res://battlefield/army/roles/knight_dash.gd")
 const LORD_SKILLS := ["조준 사격","진홍의 수렴탄","원형 탄막","심판의 빔","진홍의 성역","마법 검","십자 심판","교차 탄막"]
-const HUMAN_NAMES := ["왕국 방패병","왕국 궁수","왕국 마법사","왕국 사제","왕국 기사","","왕국 검병","자이언트 스켈레톤","민간인"]
-const UNDEAD_NAMES := ["스켈레톤 방패병","스켈레톤 궁수","스켈레톤 마법사","묘지기 사제","스켈레톤 기사","","약골 스켈레톤","자이언트 스켈레톤","민간인"]
+const HUMAN_NAMES := ["왕국 방패병","왕국 궁수","왕국 마법사","왕국 사제","왕국 기사","","왕국 검병","자이언트 스켈레톤","민간인","","왕국 검병"]
+const UNDEAD_NAMES := ["스켈레톤 방패병","스켈레톤 궁수","스켈레톤 마법사","묘지기 사제","스켈레톤 기사","","약골 스켈레톤","자이언트 스켈레톤","민간인","","스켈레톤 전사"]
 const TRADE_NAMES := ["상인","짐꾼","길잡이","나무꾼"]
 const JOB_NAMES := ["농부","주민","대장장이","목수","상인","짐꾼","문지기","석공","마구간지기","목동","노인","노파","장보는 주민","물지게꾼","밭일꾼","요리사"]
 
@@ -56,8 +56,8 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 		var role := unit.field_role
 		info.name = (UNDEAD_NAMES if unit.undead else HUMAN_NAMES)[role]
 		match role:
-			BattalionBattle.Role.SKELETON:
-				attacks.append(BattleMelee.attack_power(battle,unit,(SkeletonInfantry.POWER if unit.undead else 3.0)+unit.army_rank*float(ArmyFormation.UPGRADE_STEP[ArmyFormation.WEAK])))
+			BattalionBattle.Role.SKELETON, BattalionBattle.Role.WARRIOR:
+				attacks.append(BattleMelee.attack_power(battle,unit,(3.0 if role==BattalionBattle.Role.WARRIOR or not unit.undead else SkeletonInfantry.POWER)+unit.army_rank*float(ArmyFormation.UPGRADE_STEP[ArmyFormation.WEAK])))
 			BattalionBattle.Role.GIANT_SKELETON:
 				attacks.append(BattleMelee.attack_power(battle,unit,GiantSkeleton.SWEEP_DAMAGE))
 				if unit.skeleton != null:
@@ -104,6 +104,7 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 		var base: Array[float]=[]
 		match unit.field_role:
 			BattalionBattle.Role.SKELETON:base.assign([(2.0 if unit.undead else 3.0)+unit.army_rank])
+			BattalionBattle.Role.WARRIOR:base.assign([3.0+unit.army_rank])
 			BattalionBattle.Role.GIANT_SKELETON:base.assign([4.0])
 			BattalionBattle.Role.RANGED:base.assign([1.0+unit.army_rank])
 			BattalionBattle.Role.MAGE:base.assign([2.0+unit.army_rank])
