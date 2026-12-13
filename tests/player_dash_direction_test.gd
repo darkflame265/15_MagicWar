@@ -53,6 +53,13 @@ func run() -> void:
 	pose.resurrect(5.0)
 	pose.settle(before_ritual)
 	check(pose.resurrection_progress(5.1) < 0.0,"scene pose reset cancels resurrection")
+	for sector in PlayerPose.DIRECTION_COUNT:
+		var heading := Vector2.RIGHT.rotated(sector * PlayerPose.TURN_STEP)
+		pose.settle(heading)
+		pose.resurrect(6.0)
+		pose.advance(0.016, -heading * 200.0, Vector2.ZERO, false, 6.016)
+		check(pose._resurrection_sector == sector and pose.facing_direction().is_equal_approx(-heading),
+			"resurrection keeps original sprite as ordinary facing changes " + str(sector))
 	var offset := Vector2(37,91)
 	check(FlightDash.resolve_direction(Vector2.ZERO,Vector2.UP,offset,"mouse").is_equal_approx(offset.normalized()),"mouse exact 360 degree direction")
 	check(FlightDash.resolve_direction(Vector2.ZERO,Vector2.UP,Vector2.ZERO,"mouse").is_equal_approx(Vector2.UP),"coincident cursor fallback")

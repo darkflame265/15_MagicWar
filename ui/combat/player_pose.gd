@@ -2,7 +2,15 @@ class_name PlayerPose
 extends RefCounted
 
 const ATLAS := preload("res://art/units/player/archmage_gold_atlas.webp")
-const RESURRECTION_SPRITE := preload("res://art/units/player/archmage_resurrection.webp")
+const RESURRECTION_SPRITES := [
+	preload("res://art/units/player/archmage_resurrection_east.webp"),
+	preload("res://art/units/player/archmage_resurrection_southeast.webp"),
+	preload("res://art/units/player/archmage_resurrection.webp"),
+	preload("res://art/units/player/archmage_resurrection_northeast.webp"),
+	preload("res://art/units/player/archmage_resurrection_north.webp"),
+]
+const RESURRECTION_FRAMES := [0, 1, 2, 1, 0, 3, 4, 3]
+const RESURRECTION_FLIPS := [false, false, false, true, true, true, false, false]
 const CELL := 192.0
 const DISPLAY_SIZE := 54.0
 const PIVOT := Vector2(96.0, 98.0)
@@ -29,6 +37,7 @@ var _phase := 0.0
 var _cast_direction := Vector2.ZERO
 var _cast_at := -INF
 var _resurrection_at := -INF
+var _resurrection_sector := 2
 var _uvs: Array[PackedVector2Array] = []
 var _quad := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _ink := PackedColorArray([Color.WHITE])
@@ -87,6 +96,7 @@ func cast(heading: Vector2, clock: float) -> void:
 
 func resurrect(clock: float) -> void:
 	_resurrection_at = clock
+	_resurrection_sector = _sector
 
 func resurrection_progress(clock: float) -> float:
 	var age := clock - _resurrection_at
@@ -107,7 +117,7 @@ func _face(direction: Vector2, immediate: bool) -> void:
 
 func render_key(clock: float,hit: float,hit_direction: Vector2,attack_pose: bool,opacity: float) -> Array:
 	var age:=clock-_cast_at
-	return [_sector,_motion,_lean,_dash_blend,_phase,resurrection_progress(clock),_cast_direction,age if not attack_pose and age>=0.0 and age<CAST_LIFE else INF,hit,hit_direction,attack_pose,opacity]
+	return [_sector,_motion,_lean,_dash_blend,_phase,resurrection_progress(clock),_resurrection_sector,_cast_direction,age if not attack_pose and age>=0.0 and age<CAST_LIFE else INF,hit,hit_direction,attack_pose,opacity]
 
 func draw(canvas: CanvasItem, center: Vector2, clock: float, hit: float, hit_direction: Vector2, attack_pose: bool, opacity := 1.0) -> void:
 	var speed := _motion.length()
@@ -137,10 +147,13 @@ func draw(canvas: CanvasItem, center: Vector2, clock: float, hit: float, hit_dir
 
 func _draw_resurrection(canvas: CanvasItem, center: Vector2, phase: float, ink: Color) -> void:
 	var lift := smoothstep(0.0, 0.20, phase) * (1.0 - smoothstep(0.64, 1.0, phase))
-	var width := RESURRECTION_HEIGHT * RESURRECTION_SPRITE.get_width() / RESURRECTION_SPRITE.get_height()
-	var size := Vector2(width, RESURRECTION_HEIGHT)
-	var top_left := center + Vector2(-width * 0.5, 21.0 - RESURRECTION_HEIGHT - lift * 4.0)
-	canvas.draw_texture_rect(RESURRECTION_SPRITE, Rect2(top_left, size), false, ink)
+	var sprite: Texture2D = RESURRECTION_SPRITES[RESURRECTION_FRAMES[_resurrection_sector]]
+	var width := RESURRECTION_HEIGHT * sprite.get_width() / sprite.get_height()
+	var top_left := Vector2(-width * 0.5, 21.0 - RESURRECTION_HEIGHT - lift * 4.0)
+	var mirror_x := -1.0 if RESURRECTION_FLIPS[_resurrection_sector] else 1.0
+	canvas.draw_set_transform(center, 0.0, Vector2(mirror_x, 1.0))
+	canvas.draw_texture_rect(sprite, Rect2(top_left, Vector2(width, RESURRECTION_HEIGHT)), false, ink)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 func _draw_cloak(canvas: CanvasItem, drift: Vector2, ink: Color, casting: bool) -> void:
 	var scale := DISPLAY_SIZE / CELL
