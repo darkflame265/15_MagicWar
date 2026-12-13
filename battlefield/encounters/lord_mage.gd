@@ -23,6 +23,14 @@ var beam_warning_segments := PackedVector2Array()
 var beam_live_segments := PackedVector2Array()
 var _beam_draw_segments: Array[Dictionary] = []
 var _beam_path_revision := 0
+# Per-segment canvas culling preserves the original draw order and pixels.
+var split_beam_visuals := true
+# Full, unobstructed rays have immutable geometry until the next cast.
+var reuse_full_beam_trace := true
+var _beam_full_paths: Array[PackedVector2Array] = []
+var _beam_full_ready := false
+var beam_full_trace_builds := 0
+var beam_full_trace_hits := 0
 var wall_queue: Array[Dictionary] = []
 const PatternField = preload("res://battlefield/encounters/boss_pattern_field.gd")
 var pattern_field := PatternField.new()
@@ -652,6 +660,8 @@ func _emit(bullets: BulletField, origin: Vector2, direction: Vector2, speed: flo
 	bullets.spawn(origin + direction * (EMITTER_RADIUS if origin.is_equal_approx(position) else 32.0), direction * speed, 1, power, 12.0, kind)
 
 func _prepare_beam() -> void:
+	_beam_full_ready=false
+	_beam_full_paths.clear()
 	beam_paths = BeamPaths.build(position,aim,arena_field,int(tuning.beam[0]),phase==2)
 	beam_warning_segments = BeamPaths.segments(beam_paths)
 	beam_live_segments.clear()
@@ -659,6 +669,8 @@ func _prepare_beam() -> void:
 	_beam_path_revision += 1
 
 func _clear_beam_paths() -> void:
+	_beam_full_ready=false
+	_beam_full_paths.clear()
 	if beam_paths.is_empty() and beam_warning_segments.is_empty() and beam_live_segments.is_empty():
 		return
 	beam_paths.clear()
@@ -677,8 +689,43 @@ func beam_escape_goal(point: Vector2, radius: float, now: float, cover: Formatio
 	# currently blocks it; no ally depends on a wall surviving the next tick.
 	return BeamPaths.escape_goal(point,radius,float(tuning.beam[1]),beam_warning_segments,arena_field,cover)
 
+func _full_beam_unblocked(barriers: BarrierSystem) -> bool:
+	if beam_paths.is_empty() or barriers.clock-beam_started-0.12*(beam_paths.size()-1)<BeamVisual.EXTENSION:
+		return false
+	for wall in barriers.walls:
+		if not wall.terrain and wall.team==0 and wall.hp>0.0 and wall.deploy_at<=barriers.clock:
+			return false
+	return true
+
+func _reuse_full_trace() -> void:
+	if not _beam_full_ready or _beam_full_paths!=beam_paths:
+		_beam_full_ready=true
+		_beam_full_paths=beam_paths.duplicate()
+		beam_live_segments.clear()
+		_beam_draw_segments.clear()
+		for ray_index in beam_paths.size():
+			var path := beam_paths[ray_index]
+			for i in range(1,path.size()):
+				var a := path[i-1]
+				var b := path[i]
+				if a.distance_to(b)<=BeamPaths.EPS or a.distance_squared_to(b)<=BeamPaths.EPS:
+					continue
+				beam_live_segments.append(a)
+				beam_live_segments.append(b)
+				_beam_draw_segments.append({"a":a,"b":b,"age":0.0,"blocked":i<path.size()-1,"ray_index":ray_index})
+		beam_full_trace_builds+=1
+	else:
+		beam_full_trace_hits+=1
+	for segment in _beam_draw_segments:
+		segment.age=_beam_clock-beam_started-0.12*int(segment.ray_index)
+
 func _trace_beam(player: Vector2, barriers: BarrierSystem, delta: float) -> void:
 	_beam_clock = barriers.clock
+	if reuse_full_beam_trace and _full_beam_unblocked(barriers):
+		_reuse_full_trace()
+		beam_damage=beam_damage_at(player,BattleStage.BULLET_HELL_HIT_RADIUS,delta,0)
+		return
+	_beam_full_ready=false
 	beam_live_segments.clear()
 	_beam_draw_segments.clear()
 	var damaged_walls := {}
@@ -820,6 +867,13 @@ func visual_layer_active(layer: int, now: float) -> bool:
 		VisualLayer.BODY: return true
 	return false
 
+func draw_beam_segment(canvas: CanvasItem, index: int, now: float) -> void:
+	if index<0 or index>=_beam_draw_segments.size() or hp<=0.0 or beam_until<=-INF or now-beam_until>=BeamVisual.FADE_TIME:
+		return
+	var fade_beam := 1.0-clampf((now-beam_until)/BeamVisual.FADE_TIME,0,1)
+	var segment := _beam_draw_segments[index]
+	BeamVisual.draw_boss(canvas,segment.a,segment.b,float(tuning.beam[1])*fade_beam,float(segment.age),fade_beam,segment.blocked,phase==2,SpellPalette.color_for(Spell.BEAM))
+
 func draw_lord(canvas: CanvasItem, point: Vector2, now: float) -> void:
 	draw_lord_layer(canvas,point,now,-1)
 	draw_lord_shield(canvas,point,now)
@@ -923,7 +977,8 @@ func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int)
 		if hp > 0.0:
 			if beam_until>-INF and now-beam_until<BeamVisual.FADE_TIME:
 				var fade_beam := 1.0-clampf((now-beam_until)/BeamVisual.FADE_TIME,0,1)
-				for segment in _beam_draw_segments:
+				for index in _beam_draw_segments.size():
+					var segment := _beam_draw_segments[index]
 					BeamVisual.draw_boss(canvas,segment.a,segment.b,float(tuning.beam[1])*fade_beam,float(segment.age),fade_beam,segment.blocked,phase==2,SpellPalette.color_for(Spell.BEAM))
 	if layer == -1 or layer == VisualLayer.BODY:
 		var action := ""

@@ -1,0 +1,788 @@
+{
+  "geometry_cache_rejected": {
+    "checks": 15,
+    "failed": true,
+    "pixels": [
+      {
+        "active": true,
+        "age": 0.025,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.13,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.28,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.51,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.83,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 1.1,
+        "exact": true,
+        "fade": 0.06
+      }
+    ],
+    "rows": [
+      {
+        "cache": false,
+        "draw_cpu": {
+          "fps": 1501.29657431418,
+          "max_ms": 0.934,
+          "mean_ms": 0.666090909090909,
+          "p50_ms": 0.64,
+          "p95_ms": 0.881,
+          "p99_ms": 0.934,
+          "samples": 44
+        },
+        "frame": {
+          "fps": 626.982646016047,
+          "max_ms": 4.273,
+          "mean_ms": 1.59494047619048,
+          "p50_ms": 1.355,
+          "p95_ms": 2.371,
+          "p99_ms": 3.239,
+          "samples": 336
+        },
+        "kind": "world_matched",
+        "same_state": true
+      },
+      {
+        "cache": true,
+        "draw_cpu": {
+          "fps": 1317.6808816483,
+          "max_ms": 1.235,
+          "mean_ms": 0.758909090909091,
+          "p50_ms": 0.692,
+          "p95_ms": 1.036,
+          "p99_ms": 1.235,
+          "samples": 44
+        },
+        "frame": {
+          "fps": 597.893493103761,
+          "max_ms": 4.372,
+          "mean_ms": 1.67253869047619,
+          "p50_ms": 1.454,
+          "p95_ms": 2.804,
+          "p99_ms": 3.647,
+          "samples": 336
+        },
+        "kind": "world_matched",
+        "same_state": true
+      },
+      {
+        "cpu": {
+          "fps": 2379.39444411397,
+          "max_ms": 0.504,
+          "mean_ms": 0.420275,
+          "p50_ms": 0.413,
+          "p95_ms": 0.452,
+          "p99_ms": 0.504,
+          "samples": 40
+        },
+        "danger": 47,
+        "kind": "escape_full_uncached_scan",
+        "units": 77
+      },
+      {
+        "bullets": 0,
+        "frame": {
+          "fps": 858.636270942676,
+          "max_ms": 3.636,
+          "mean_ms": 1.1646375,
+          "p50_ms": 1.015,
+          "p95_ms": 2.03,
+          "p99_ms": 2.524,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      },
+      {
+        "bullets": 1200,
+        "frame": {
+          "fps": 930.849516540032,
+          "max_ms": 2.215,
+          "mean_ms": 1.0742875,
+          "p50_ms": 0.976,
+          "p95_ms": 1.493,
+          "p99_ms": 1.886,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      },
+      {
+        "bullets": 2400,
+        "frame": {
+          "fps": 936.651159886353,
+          "max_ms": 2.214,
+          "mean_ms": 1.06763333333333,
+          "p50_ms": 1.001,
+          "p95_ms": 1.455,
+          "p99_ms": 1.861,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      }
+    ],
+    "dense_render_invalid": true
+  },
+  "streak_batch_rejected": {
+    "checks": 14,
+    "failed": false,
+    "pixels": [
+      {
+        "active": true,
+        "age": 0.025,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.13,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.28,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.51,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.83,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 1.1,
+        "exact": true,
+        "fade": 0.06
+      }
+    ],
+    "rows": [
+      {
+        "cache": false,
+        "draw_cpu": {
+          "fps": 1450.42194092827,
+          "max_ms": 1.051,
+          "mean_ms": 0.689454545454546,
+          "p50_ms": 0.641,
+          "p95_ms": 0.926,
+          "p99_ms": 1.051,
+          "samples": 44
+        },
+        "frame": {
+          "fps": 632.273021512337,
+          "max_ms": 3.524,
+          "mean_ms": 1.58159523809524,
+          "p50_ms": 1.386,
+          "p95_ms": 2.524,
+          "p99_ms": 3.3,
+          "samples": 336
+        },
+        "kind": "world_matched",
+        "same_state": true
+      },
+      {
+        "cache": true,
+        "draw_cpu": {
+          "fps": 1461.26000464946,
+          "max_ms": 0.938,
+          "mean_ms": 0.684340909090909,
+          "p50_ms": 0.653,
+          "p95_ms": 0.91,
+          "p99_ms": 0.938,
+          "samples": 44
+        },
+        "frame": {
+          "fps": 619.140279497612,
+          "max_ms": 3.737,
+          "mean_ms": 1.61514285714286,
+          "p50_ms": 1.391,
+          "p95_ms": 2.577,
+          "p99_ms": 3.479,
+          "samples": 336
+        },
+        "kind": "world_matched",
+        "same_state": true
+      },
+      {
+        "cpu": {
+          "fps": 2380.24397500744,
+          "max_ms": 0.484,
+          "mean_ms": 0.420125,
+          "p50_ms": 0.414,
+          "p95_ms": 0.452,
+          "p99_ms": 0.484,
+          "samples": 40
+        },
+        "danger": 47,
+        "kind": "escape_full_uncached_scan",
+        "units": 77
+      },
+      {
+        "bullets": 0,
+        "frame": {
+          "fps": 849.277936820798,
+          "max_ms": 2.574,
+          "mean_ms": 1.17747083333333,
+          "p50_ms": 1.022,
+          "p95_ms": 1.807,
+          "p99_ms": 2.237,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      },
+      {
+        "bullets": 1200,
+        "frame": {
+          "fps": 930.373195948225,
+          "max_ms": 1.828,
+          "mean_ms": 1.0748375,
+          "p50_ms": 0.986,
+          "p95_ms": 1.529,
+          "p99_ms": 1.68,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      },
+      {
+        "bullets": 2400,
+        "frame": {
+          "fps": 903.866288047121,
+          "max_ms": 2.6,
+          "mean_ms": 1.10635833333333,
+          "p50_ms": 1.001,
+          "p95_ms": 1.597,
+          "p99_ms": 1.857,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      }
+    ]
+  },
+  "split_first": {
+    "checks": 23,
+    "failed": false,
+    "pixels": [
+      {
+        "active": true,
+        "age": 0.025,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.13,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.28,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.51,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.83,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 1.1,
+        "exact": true,
+        "fade": 0.06
+      }
+    ],
+    "rows": [
+      {
+        "draw_cpu": {
+          "fps": 1374.69928453151,
+          "max_ms": 1.164,
+          "mean_ms": 0.727431818181818,
+          "p50_ms": 0.661,
+          "p95_ms": 0.985,
+          "p99_ms": 1.164,
+          "samples": 44
+        },
+        "frame": {
+          "fps": 596.829344109419,
+          "max_ms": 4.196,
+          "mean_ms": 1.67552083333333,
+          "p50_ms": 1.438,
+          "p95_ms": 2.656,
+          "p99_ms": 3.506,
+          "samples": 336
+        },
+        "kind": "world_matched",
+        "same_state": true,
+        "split": false
+      },
+      {
+        "draw_cpu": {
+          "fps": 1453.48837209302,
+          "max_ms": 1.022,
+          "mean_ms": 0.688,
+          "p50_ms": 0.657,
+          "p95_ms": 0.879,
+          "p99_ms": 1.022,
+          "samples": 44
+        },
+        "frame": {
+          "fps": 629.002637692608,
+          "max_ms": 3.606,
+          "mean_ms": 1.58981845238095,
+          "p50_ms": 1.383,
+          "p95_ms": 2.545,
+          "p99_ms": 3.091,
+          "samples": 336
+        },
+        "kind": "world_matched",
+        "same_state": true,
+        "split": true
+      },
+      {
+        "cpu": {
+          "fps": 23617.8207192699,
+          "max_ms": 0.119,
+          "mean_ms": 0.0423409090909093,
+          "p50_ms": 0.038,
+          "p95_ms": 0.061,
+          "p99_ms": 0.076,
+          "samples": 880
+        },
+        "kind": "trace_cpu",
+        "reuse": false
+      },
+      {
+        "cpu": {
+          "fps": 136986.301369864,
+          "max_ms": 0.078,
+          "mean_ms": 0.00729999999999995,
+          "p50_ms": 0.007,
+          "p95_ms": 0.01,
+          "p99_ms": 0.011,
+          "samples": 880
+        },
+        "kind": "trace_cpu",
+        "reuse": true
+      },
+      {
+        "cpu": {
+          "fps": 1797.42967556394,
+          "max_ms": 0.962,
+          "mean_ms": 0.55635,
+          "p50_ms": 0.523,
+          "p95_ms": 0.795,
+          "p99_ms": 0.962,
+          "samples": 40
+        },
+        "danger": 47,
+        "kind": "escape_full_uncached_scan",
+        "units": 77
+      },
+      {
+        "bullets": 0,
+        "frame": {
+          "fps": 840.206690845948,
+          "max_ms": 2.487,
+          "mean_ms": 1.19018333333333,
+          "p50_ms": 1.072,
+          "p95_ms": 1.7,
+          "p99_ms": 1.938,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      },
+      {
+        "bullets": 1200,
+        "frame": {
+          "fps": 832.223701731025,
+          "max_ms": 2.391,
+          "mean_ms": 1.2016,
+          "p50_ms": 1.099,
+          "p95_ms": 1.77,
+          "p99_ms": 2.179,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      },
+      {
+        "bullets": 2400,
+        "frame": {
+          "fps": 859.752821063944,
+          "max_ms": 2.348,
+          "mean_ms": 1.163125,
+          "p50_ms": 1.041,
+          "p95_ms": 1.696,
+          "p99_ms": 2.289,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      }
+    ]
+  },
+  "split_repeat": {
+    "checks": 24,
+    "failed": false,
+    "pixels": [
+      {
+        "active": true,
+        "age": 0.025,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.13,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.28,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.51,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 0.83,
+        "exact": true,
+        "fade": 0.0
+      },
+      {
+        "active": true,
+        "age": 1.1,
+        "exact": true,
+        "fade": 0.06
+      },
+      {
+        "control_exact": true,
+        "exact": true,
+        "full_world": true
+      }
+    ],
+    "rows": [
+      {
+        "draw_cpu": {
+          "fps": 1491.67711970709,
+          "max_ms": 1.135,
+          "mean_ms": 0.670386363636364,
+          "p50_ms": 0.642,
+          "p95_ms": 0.883,
+          "p99_ms": 1.135,
+          "samples": 44
+        },
+        "frame": {
+          "fps": 529.747030026882,
+          "max_ms": 9.142,
+          "mean_ms": 1.88769345238095,
+          "p50_ms": 1.434,
+          "p95_ms": 3.731,
+          "p99_ms": 8.001,
+          "samples": 336
+        },
+        "kind": "world_matched",
+        "same_state": true,
+        "split": false
+      },
+      {
+        "draw_cpu": {
+          "fps": 1500.93808630394,
+          "max_ms": 0.963,
+          "mean_ms": 0.66625,
+          "p50_ms": 0.627,
+          "p95_ms": 0.831,
+          "p99_ms": 0.963,
+          "samples": 44
+        },
+        "frame": {
+          "fps": 636.554120361775,
+          "max_ms": 3.35,
+          "mean_ms": 1.57095833333333,
+          "p50_ms": 1.373,
+          "p95_ms": 2.488,
+          "p99_ms": 3.038,
+          "samples": 336
+        },
+        "kind": "world_matched",
+        "same_state": true,
+        "split": true
+      },
+      {
+        "cpu": {
+          "fps": 26094.9500341015,
+          "max_ms": 0.13,
+          "mean_ms": 0.0383215909090908,
+          "p50_ms": 0.037,
+          "p95_ms": 0.05,
+          "p99_ms": 0.062,
+          "samples": 880
+        },
+        "kind": "trace_cpu",
+        "reuse": false
+      },
+      {
+        "cpu": {
+          "fps": 150917.509861089,
+          "max_ms": 0.009,
+          "mean_ms": 0.00662613636363631,
+          "p50_ms": 0.007,
+          "p95_ms": 0.007,
+          "p99_ms": 0.007,
+          "samples": 880
+        },
+        "kind": "trace_cpu",
+        "reuse": true
+      },
+      {
+        "cpu": {
+          "fps": 2300.96640589047,
+          "max_ms": 0.68,
+          "mean_ms": 0.4346,
+          "p50_ms": 0.415,
+          "p95_ms": 0.524,
+          "p99_ms": 0.68,
+          "samples": 40
+        },
+        "danger": 47,
+        "kind": "escape_full_uncached_scan",
+        "units": 77
+      },
+      {
+        "bullets": 0,
+        "frame": {
+          "fps": 907.180332330396,
+          "max_ms": 2.385,
+          "mean_ms": 1.10231666666667,
+          "p50_ms": 0.983,
+          "p95_ms": 1.642,
+          "p99_ms": 2.356,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      },
+      {
+        "bullets": 1200,
+        "frame": {
+          "fps": 893.462091148024,
+          "max_ms": 2.37,
+          "mean_ms": 1.11924166666667,
+          "p50_ms": 1.023,
+          "p95_ms": 1.541,
+          "p99_ms": 2.106,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      },
+      {
+        "bullets": 2400,
+        "frame": {
+          "fps": 888.211216627315,
+          "max_ms": 2.476,
+          "mean_ms": 1.12585833333333,
+          "p50_ms": 1.024,
+          "p95_ms": 1.624,
+          "p99_ms": 2.146,
+          "samples": 240
+        },
+        "kind": "dense_render"
+      }
+    ]
+  },
+  "live_after": {
+    "checks": 4,
+    "failed": false,
+    "rows": [
+      {
+        "beam": {
+          "fps": 613.597617134683,
+          "max_ms": 4.397,
+          "mean_ms": 1.62973253493014,
+          "p50_ms": 1.401,
+          "p95_ms": 2.714,
+          "p99_ms": 3.584,
+          "samples": 1002
+        },
+        "end_hp": 556.0,
+        "end_phase": 1,
+        "end_units": 77,
+        "frame": {
+          "fps": 632.772022364695,
+          "max_ms": 6.765,
+          "mean_ms": 1.580348,
+          "p50_ms": 1.39,
+          "p95_ms": 2.707,
+          "p99_ms": 3.544,
+          "samples": 5000
+        },
+        "kind": "live",
+        "legacy": 0,
+        "other": {
+          "fps": 654.866190656403,
+          "max_ms": 4.573,
+          "mean_ms": 1.52702951269732,
+          "p50_ms": 1.367,
+          "p95_ms": 2.621,
+          "p99_ms": 3.407,
+          "samples": 2914
+        },
+        "peak_bullets": 676,
+        "peak_segments": 3,
+        "phase": 1,
+        "seconds": 8.001077,
+        "start_units": 77,
+        "ticks": 480,
+        "warning": {
+          "fps": 595.937072563585,
+          "max_ms": 6.765,
+          "mean_ms": 1.6780295202952,
+          "p50_ms": 1.481,
+          "p95_ms": 3.009,
+          "p99_ms": 3.932,
+          "samples": 1084
+        }
+      },
+      {
+        "beam": {
+          "fps": 510.8481310925,
+          "max_ms": 6.844,
+          "mean_ms": 1.95752893890675,
+          "p50_ms": 1.699,
+          "p95_ms": 3.649,
+          "p99_ms": 5.487,
+          "samples": 622
+        },
+        "end_hp": 286.0,
+        "end_phase": 2,
+        "end_units": 77,
+        "frame": {
+          "fps": 627.617445714697,
+          "max_ms": 7.107,
+          "mean_ms": 1.59332728372656,
+          "p50_ms": 1.384,
+          "p95_ms": 2.895,
+          "p99_ms": 3.858,
+          "samples": 4959
+        },
+        "kind": "live",
+        "legacy": 0,
+        "other": {
+          "fps": 645.342995681468,
+          "max_ms": 7.107,
+          "mean_ms": 1.54956357579123,
+          "p50_ms": 1.357,
+          "p95_ms": 2.745,
+          "p99_ms": 3.684,
+          "samples": 3602
+        },
+        "peak_bullets": 1267,
+        "peak_segments": 6,
+        "phase": 2,
+        "seconds": 8.001775,
+        "start_units": 77,
+        "ticks": 480,
+        "warning": {
+          "fps": 666.848726954025,
+          "max_ms": 4.201,
+          "mean_ms": 1.49959047619048,
+          "p50_ms": 1.324,
+          "p95_ms": 2.676,
+          "p99_ms": 3.302,
+          "samples": 735
+        }
+      },
+      {
+        "bullets": 118,
+        "frame": {
+          "fps": 715.495241956641,
+          "max_ms": 3.393,
+          "mean_ms": 1.39763333333333,
+          "p50_ms": 1.226,
+          "p95_ms": 2.161,
+          "p99_ms": 2.621,
+          "samples": 480
+        },
+        "kind": "matched_render",
+        "reflection": false,
+        "same_state": true,
+        "segments": 3,
+        "trace_cpu": {
+          "fps": 114942.528735633,
+          "max_ms": 0.015,
+          "mean_ms": 0.00869999999999995,
+          "p50_ms": 0.009,
+          "p95_ms": 0.011,
+          "p99_ms": 0.012,
+          "samples": 720
+        },
+        "units": 77
+      },
+      {
+        "bullets": 118,
+        "frame": {
+          "fps": 669.43459275365,
+          "max_ms": 3.286,
+          "mean_ms": 1.49379791666667,
+          "p50_ms": 1.352,
+          "p95_ms": 2.128,
+          "p99_ms": 2.732,
+          "samples": 480
+        },
+        "kind": "matched_render",
+        "reflection": true,
+        "same_state": true,
+        "segments": 6,
+        "trace_cpu": {
+          "fps": 122013.218098628,
+          "max_ms": 0.016,
+          "mean_ms": 0.00819583333333327,
+          "p50_ms": 0.007,
+          "p95_ms": 0.012,
+          "p99_ms": 0.012,
+          "samples": 720
+        },
+        "units": 77
+      }
+    ]
+  }
+}

@@ -4416,6 +4416,8 @@ func _draw_navigation_debug(soldier: BattalionBattle.Soldier, center: Vector2) -
 
 var _lord_visual: Node2D
 var _lord_tick_layers: Array[Node2D] = []
+var _lord_beam_segments: Array[Node2D] = []
+var _lord_beam_split_active := false
 var _lord_layer_owner := 0
 var _lord_layer_clock := -INF
 var _lord_layer_phase := 0
@@ -4579,11 +4581,41 @@ func _draw_lord_tick_layer(index: int) -> void:
 	var started := _combat_profile.stamp()
 	if index==LORD_DUEL.LordMage.VisualLayer.RING and _lord_sigil_enabled:
 		field_boss.draw_retained_ring(_lord_tick_layers[index],barriers.clock,0)
-	else:
+	elif index!=LORD_DUEL.LordMage.VisualLayer.BEAM or not field_boss.split_beam_visuals:
 		field_boss.draw_lord_layer(_lord_tick_layers[index],Vector2.ZERO,barriers.clock,index)
 	if index==LORD_DUEL.LordMage.VisualLayer.CUE:_lord_cue_draws+=1
 	_lord_layer_draws+=1
 	_combat_profile.record("lord_layer_draw_cpu",started)
+
+func _draw_lord_beam_segment(index: int) -> void:
+	if not field_boss is LORD_DUEL.LordMage or not field_boss.split_beam_visuals or _perf_force_full_lord_draw:
+		return
+	var started:=_combat_profile.stamp()
+	field_boss.draw_beam_segment(_lord_beam_segments[index],index,barriers.clock)
+	_combat_profile.record("lord_layer_draw_cpu",started)
+
+func _sync_lord_beam_segments(layer: Node2D, enabled: bool, dirty: bool) -> bool:
+	var changed:=enabled!=_lord_beam_split_active
+	if not changed and (not dirty or not enabled):
+		return false
+	_lord_beam_split_active=enabled
+	var count: int=field_boss._beam_draw_segments.size() if enabled else 0
+	while _lord_beam_segments.size()<count:
+		var index:=_lord_beam_segments.size()
+		var child:=Node2D.new()
+		child.name="BeamSegment%d"%index
+		child.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		layer.add_child(child)
+		child.draw.connect(_draw_lord_beam_segment.bind(index))
+		_lord_beam_segments.append(child)
+	for i in _lord_beam_segments.size():
+		var child:=_lord_beam_segments[i]
+		var live:=i<count
+		var was_visible:=child.visible
+		child.visible=live
+		if live and (dirty or changed or not was_visible):
+			child.queue_redraw()
+	return changed
 
 func _sync_lord_tick_layers(point: Vector2) -> void:
 	var owner := field_boss.get_instance_id()
@@ -4598,6 +4630,9 @@ func _sync_lord_tick_layers(point: Vector2) -> void:
 		var enabled: bool=not _perf_force_full_lord_draw and field_boss.visual_layer_active(index,barriers.clock)
 		var was_visible := layer.visible
 		layer.visible=enabled
+		if index==LORD_DUEL.LordMage.VisualLayer.BEAM and (_lord_beam_split_active or (enabled and field_boss.split_beam_visuals)):
+			var split_changed:=_sync_lord_beam_segments(layer,enabled and field_boss.split_beam_visuals,dirty or not was_visible)
+			if enabled and split_changed:layer.queue_redraw()
 		if index==LORD_DUEL.LordMage.VisualLayer.RING:
 			var changed:=_sync_lord_sigil(layer,enabled,owner_changed)
 			if enabled and changed:layer.queue_redraw()
