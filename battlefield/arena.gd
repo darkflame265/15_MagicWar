@@ -258,9 +258,34 @@ var _campaign_unlocks: BattleUnlocks
 @onready var _forest_ground: Sprite2D = $ForestScenery/ForestGround
 @onready var _forest_roots: Array[Sprite2D] = [$ForestScenery/RoadsideFern, $ForestScenery/NorthFern, $ForestScenery/EastFern]
 
+const WorldLayers = preload("res://ui/combat/world_layers.gd")
+var _world_ground_packet:=Node2D.new()
+var _world_skill_packet:=Node2D.new()
+var _world_attack_packet:=Node2D.new()
+var _world_impact_packet:=Node2D.new()
+
+func _setup_world_layers() -> void:
+	for packet in [_world_ground_packet,_world_skill_packet,_world_attack_packet,_world_impact_packet]:
+		packet.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(packet)
+	_world_ground_packet.name="WorldGround"
+	_world_skill_packet.name="WorldGroundSkills"
+	_world_attack_packet.name="WorldAttacks"
+	_world_impact_packet.name="WorldImpacts"
+	WorldLayers.apply(_world_ground_packet,WorldLayers.GROUND_DETAILS)
+	WorldLayers.apply(_world_skill_packet,WorldLayers.GROUND_SKILLS)
+	WorldLayers.apply(_world_attack_packet,WorldLayers.PROJECTILES)
+	WorldLayers.apply(_world_impact_packet,WorldLayers.IMPACTS)
+	_world_ground_packet.draw.connect(_draw_common_ground)
+	_world_skill_packet.draw.connect(_draw_common_ground_skills)
+	_world_attack_packet.draw.connect(_draw_common_attacks)
+	_world_impact_packet.draw.connect(_draw_common_impacts)
+
 func _ready() -> void:
+	_setup_world_layers()
 	_retained_ground.name = "RetainedGround"
 	_retained_ground.show_behind_parent = true
+	WorldLayers.apply(_retained_ground,WorldLayers.RETAINED_FLOOR)
 	_retained_ground.hide()
 	add_child(_retained_ground)
 	_retained_ground.draw.connect(_draw_retained_ground)
@@ -278,10 +303,11 @@ func _ready() -> void:
 	combat_fx.prepare_batched_sparks()
 	ResurrectionFx.prepare_batches()
 	_font = ThemeDB.fallback_font
+	WorldLayers.apply(bullets,WorldLayers.PROJECTILES)
 	add_child(bullets)
 	add_child(counter_feedback)
 	_damage_visual.name = "DamageNumbers"
-	_damage_visual.z_index = 100
+	WorldLayers.apply(_damage_visual,WorldLayers.DAMAGE)
 	add_child(_damage_visual)
 	_damage_visual.draw.connect(_draw_damage_visual)
 
@@ -2644,6 +2670,10 @@ func _process(delta: float) -> void:
 		_engine2_layer.prepare(frame_fraction,old_player.lerp(bodies[0],frame_fraction))
 	_sync_village_depth(delta)
 	_sync_native_world_packets()
+	_world_ground_packet.queue_redraw()
+	_world_skill_packet.queue_redraw()
+	_world_attack_packet.queue_redraw()
+	_world_impact_packet.queue_redraw()
 	queue_redraw()
 	var lord_started:=_combat_profile.stamp()
 	_refresh_lord_visual(delta,true)
@@ -3119,7 +3149,7 @@ var _director_recovery_for_fixture := true
 func _start_engine6() -> bool:
 	_engine6=preload("res://battlefield/army/engine6_campaign.gd").new()
 	_engine6.name="Engine6Campaign"
-	_engine6.z_index=1
+	WorldLayers.apply(_engine6,WorldLayers.NATIVE_ACTORS)
 	add_child(_engine6)
 	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius(),field_boss if _engine6_duel_map() else null,_troop_rings.native_assets(),_entry_map().deployment.use_live_portal_release,_director_recovery_for_fixture):
 		_stop_engine6()
@@ -4172,6 +4202,11 @@ func _setup_native_world_packets() -> void:
 	for node in [_native_world_floor,_native_world_background,_native_world_portal,_native_world_shield,_native_world_underlay,_native_world_before_props,_native_world_player,_native_world_after_props]:
 		node.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 		_native_world_prefix.add_child(node)
+	WorldLayers.apply(_native_world_floor,WorldLayers.FLOOR)
+	WorldLayers.apply(_native_world_background,WorldLayers.GROUND_DETAILS)
+	WorldLayers.apply(_native_world_portal,WorldLayers.GROUND_DETAILS)
+	WorldLayers.apply(_native_world_shield,WorldLayers.GROUND_SKILLS)
+	WorldLayers.apply(_native_world_underlay,WorldLayers.GRAVES)
 	_native_world_floor.draw.connect(_draw_native_world_floor)
 	_native_world_background.draw.connect(_draw_native_world_background)
 	_native_world_portal.draw.connect(_draw_native_world_portal)
@@ -4373,7 +4408,7 @@ func _draw_field(canvas: CanvasItem = null) -> void:
 		canvas = self
 	if _village_active:
 		var ground_started := _combat_profile.stamp()
-		if canvas==self and village==_retained_ground_map and _retained_ground.visible:
+		if (canvas==self or canvas==_world_ground_packet) and village==_retained_ground_map and _retained_ground.visible:
 			if _peaceful_ground_owner!=village or not _peaceful_ground_details.visible:
 				village.draw_ground_details(canvas)
 		else:
@@ -4739,7 +4774,7 @@ func _refresh_lord_visual(delta := 0.0,from_process:=false) -> void:
 	if _lord_visual == null:
 		_lord_visual = Node2D.new()
 		_lord_visual.name = "LordVisual"
-		_lord_visual.z_index = 2
+		WorldLayers.apply(_lord_visual,WorldLayers.AIR_EFFECTS)
 		add_child(_lord_visual)
 		_lord_visual.draw.connect(_draw_lord_visual)
 		# The original command order is retained behind the shield/marker
@@ -4749,6 +4784,13 @@ func _refresh_lord_visual(delta := 0.0,from_process:=false) -> void:
 			layer.name="TickVisual%d"%index
 			layer.show_behind_parent=true
 			_lord_visual.add_child(layer)
+			match index:
+				LORD_DUEL.LordMage.VisualLayer.PATTERN, LORD_DUEL.LordMage.VisualLayer.RING, LORD_DUEL.LordMage.VisualLayer.CUE:
+					WorldLayers.apply(layer,WorldLayers.WARNINGS)
+				LORD_DUEL.LordMage.VisualLayer.BODY:
+					WorldLayers.apply(layer,WorldLayers.NATIVE_ACTORS)
+				LORD_DUEL.LordMage.VisualLayer.BEAM:
+					WorldLayers.apply(layer,WorldLayers.PROJECTILES)
 			layer.draw.connect(_draw_lord_tick_layer.bind(index))
 			layer.hide()
 			_lord_tick_layers.append(layer)
@@ -4768,6 +4810,7 @@ func _refresh_lord_visual(delta := 0.0,from_process:=false) -> void:
 		_lord_shield_base.name="RetainedShieldBase"
 		_lord_shield_base.show_behind_parent=true
 		_lord_visual.add_child(_lord_shield_base)
+		WorldLayers.apply(_lord_shield_base,WorldLayers.GROUND_SKILLS)
 		_lord_shield_base.draw.connect(_draw_lord_shield_base)
 		_lord_shield_base.hide()
 		_lord_marker=Node2D.new()
@@ -5005,7 +5048,7 @@ func _draw() -> void:
 	var retained_village: bool=_village_depth.visible and _village_depth.village==village
 	var retained_native_world: bool=_native_world_prefix.visible and _native_world_owner!=null and _native_world_owner==village
 	var retained_forest_background: bool=_native_world_prefix.visible and forest_start and _native_world_forest_owner!=null and _native_world_forest_owner==forest
-	if not split_draw and not retained_village and not retained_native_world and not retained_forest_background:
+	if not is_instance_valid(_engine6) and not split_draw and not retained_village and not retained_native_world and not retained_forest_background:
 		_draw_world_background(self,player)
 	var boss := old_boss.lerp(bodies[1], fraction)
 	if tactics != null:
@@ -5041,29 +5084,10 @@ func _draw() -> void:
 	if not (forest_start or _village_active):
 		_draw_player(player)
 	player_support.draw_on(self, player, 36.0, barriers.clock)
-	_draw_support_casts()
+	if not is_instance_valid(_engine6):_draw_support_casts()
 	if spells.hp > 0.0 and player_shield.protects(player, spells.point):
 		PlayerShield.draw_protected(self, spells.point)
-	spells.draw_world(self, barriers.clock)
-	if lightning_aiming:
-		var cursor := get_global_mouse_position()
-		LightningFx.draw_reticle(self, cursor, BattleSpells.FIELD_RADIUS, barriers.clock,
-			BattleSpells.valid_field_target(bodies[0], cursor, _wall_bounds()))
-	weapons.draw(self, barriers.clock)
-	if battle != null and not stress:
-		var arcane_view := _view_bounds().grow(50.0)
-		var beam_time := barriers.clock + (_render_fraction() / Engine.physics_ticks_per_second if not get_tree().paused else 0.0)
-		weapons.beam.draw(self, beam_time, arcane_fx.draw_active_beam_portal.bind(arcane_view))
-		arcane_fx.draw(self, barriers.clock, arcane_view, bodies[0], get_global_mouse_position(), weapons.volley, Vector2.ONE, _arcane_charge_aim, _safe_arcane_origin)
-		if is_instance_valid(_engine6) and weapons.selected == BattleWeapons.Weapon.VOLLEY and _native_arcane_lock_id>0 and barriers.clock<_arcane_lock_until:
-			var pose: Array = _engine6.host.campaign_unit(_native_arcane_lock_id)
-			if not pose.is_empty() and pose[4]>0 and pose[5] and arcane_view.has_point(pose[1]):
-				var lock_fade := clampf((_arcane_lock_until - barriers.clock) / 0.10, 0.0, 1.0)
-				ArcaneVolleyFx.draw_tracking_mark(self,pose[1],_native_arcane_lock_radius+8.0,lock_fade)
-		elif (not is_instance_valid(_engine6) or _engine6_duel_map()) and weapons.selected == BattleWeapons.Weapon.VOLLEY and _arcane_lock_target != null and _arcane_lock_target.can_be_targeted_by(0):
-			var lock_fade := clampf((_arcane_lock_until - barriers.clock) / 0.10, 0.0, 1.0)
-			if lock_fade > 0.0 and arcane_view.has_point(_arcane_lock_target.attack_center()):
-				ArcaneVolleyFx.draw_tracking_mark(self, _arcane_lock_target.attack_center(), _arcane_lock_target.attack_radius() + 8.0, lock_fade)
+	spells.draw_world(self, barriers.clock,not is_instance_valid(_engine6))
 	for circle in circles:
 		var origin := Vector2(circle.x, circle.y)
 		draw_arc(origin, 17, 0, TAU, 20, PLAYER_COLOR, 2.0, true)
@@ -5071,12 +5095,6 @@ func _draw() -> void:
 	for wall in barriers.walls:
 		if not wall.terrain:
 			_draw_wall(wall)
-	var view := _view_bounds()
-	_draw_wall_breaks(view)
-	combat_fx.draw_impacts(self, CombatEffects.now(), view)
-	if not stress:
-		weapons.shell.draw(self, barriers.clock, view.grow(75.0))
-		weapons.chain_fx.draw(self, barriers.clock, view.grow(55.0))
 	if stroke != null:
 		var reserved := 0.0 if focus_paid else BarrierSystem.FOCUS_COST
 		var valid := barriers.can_place_path(stroke.points, _wall_bounds(), reserved)
@@ -5090,6 +5108,50 @@ func _draw() -> void:
 		active_stage.background_obstacles.draw_foreground(self, _view_bounds(), show_battle_debug)
 	_combat_profile.record("world_draw_cpu",draw_started)
 
+
+# These four packets are reused across stages; no per-unit Node allocation.
+func _draw_common_ground() -> void:
+	if not is_instance_valid(_engine6):return
+	if is_instance_valid(_engine2_layer) and _engine2_layer._prepared:return
+	if _village_depth.visible and _village_depth.village==village:return
+	if _native_world_prefix.visible and ((_native_world_owner!=null and _native_world_owner==village) or (forest_start and _native_world_forest_owner!=null and _native_world_forest_owner==forest)):return
+	_draw_world_background(_world_ground_packet,old_player.lerp(bodies[0],_render_fraction()))
+
+func _draw_common_ground_skills() -> void:
+	if not is_instance_valid(_engine6):return
+	_draw_support_casts(_world_skill_packet)
+	spells.draw_ground_effects(_world_skill_packet,barriers.clock)
+
+func _draw_common_attacks() -> void:
+	var canvas:=_world_attack_packet
+	if lightning_aiming:
+		var cursor := get_global_mouse_position()
+		LightningFx.draw_reticle(canvas, cursor, BattleSpells.FIELD_RADIUS, barriers.clock,
+			BattleSpells.valid_field_target(bodies[0], cursor, _wall_bounds()))
+	weapons.draw(canvas, barriers.clock)
+	if battle != null and not stress:
+		var arcane_view := _view_bounds().grow(50.0)
+		var beam_time := barriers.clock + (_render_fraction() / Engine.physics_ticks_per_second if not get_tree().paused else 0.0)
+		weapons.beam.draw(canvas, beam_time, arcane_fx.draw_active_beam_portal.bind(arcane_view))
+		arcane_fx.draw(canvas, barriers.clock, arcane_view, bodies[0], get_global_mouse_position(), weapons.volley, Vector2.ONE, _arcane_charge_aim, _safe_arcane_origin)
+		if is_instance_valid(_engine6) and weapons.selected == BattleWeapons.Weapon.VOLLEY and _native_arcane_lock_id>0 and barriers.clock<_arcane_lock_until:
+			var pose: Array = _engine6.host.campaign_unit(_native_arcane_lock_id)
+			if not pose.is_empty() and pose[4]>0 and pose[5] and arcane_view.has_point(pose[1]):
+				var lock_fade := clampf((_arcane_lock_until - barriers.clock) / 0.10, 0.0, 1.0)
+				ArcaneVolleyFx.draw_tracking_mark(canvas,pose[1],_native_arcane_lock_radius+8.0,lock_fade)
+		elif (not is_instance_valid(_engine6) or _engine6_duel_map()) and weapons.selected == BattleWeapons.Weapon.VOLLEY and _arcane_lock_target != null and _arcane_lock_target.can_be_targeted_by(0):
+			var lock_fade := clampf((_arcane_lock_until - barriers.clock) / 0.10, 0.0, 1.0)
+			if lock_fade > 0.0 and arcane_view.has_point(_arcane_lock_target.attack_center()):
+				ArcaneVolleyFx.draw_tracking_mark(canvas, _arcane_lock_target.attack_center(), _arcane_lock_target.attack_radius() + 8.0, lock_fade)
+
+func _draw_common_impacts() -> void:
+	var canvas:=_world_impact_packet
+	var view := _view_bounds()
+	_draw_wall_breaks(view,canvas)
+	combat_fx.draw_impacts(canvas, CombatEffects.now(), view)
+	if not stress:
+		weapons.shell.draw(canvas, barriers.clock, view.grow(75.0))
+		weapons.chain_fx.draw(canvas, barriers.clock, view.grow(55.0))
 
 func _draw_world_background(canvas: CanvasItem, player: Vector2, draw_floor := true, draw_shield:=true, draw_deployment:=true) -> void:
 	if draw_floor:
@@ -5192,13 +5254,14 @@ func _draw_engine2_troop_overlay(canvas: CanvasItem, layer: TroopDrawSlice, frac
 			var soldier := warnings[index]
 			canvas.draw_dashed_line(soldier.lead_origin,soldier.lead_aim,Color("#ffd097c8"),2.0,12.0)
 
-func _draw_support_casts() -> void:
+func _draw_support_casts(canvas: CanvasItem = null) -> void:
+	if canvas==null:canvas=self
 	for skill in support_cast_at.size():
 		var age := barriers.clock - support_cast_at[skill]
 		if age < 0.35:
 			var progress := age / 0.35
 			var radius := lerpf(48.0, SupportStatus.REACH, sqrt(progress))
-			draw_arc(support_centers[skill], radius, 0.0, TAU, 56, Color(SupportStatus.COLORS[skill], (1.0 - progress) * 0.9), 3.0 - progress, true)
+			canvas.draw_arc(support_centers[skill], radius, 0.0, TAU, 56, Color(SupportStatus.COLORS[skill], (1.0 - progress) * 0.9), 3.0 - progress, true)
 
 func _draw_encounter() -> void:
 	var clock := barriers.clock
@@ -5320,7 +5383,8 @@ func _draw_stone_wall(a: Vector2, b: Vector2, canvas: CanvasItem = null) -> void
 		canvas.draw_line(start - side * 3.8, end - side * 3.8, cap.lightened(0.16), 1.1, true)
 		canvas.draw_line(start + side * 3.0, end + side * 3.0, Color("#62605a"), 1.2, true)
 
-func _draw_wall_breaks(view: Rect2) -> void:
+func _draw_wall_breaks(view: Rect2, canvas: CanvasItem = null) -> void:
+	if canvas==null:canvas=self
 	var now := CombatEffects.now()
 	for effect in barriers.breaks:
 		var age := now - effect.started_at
@@ -5331,8 +5395,8 @@ func _draw_wall_breaks(view: Rect2) -> void:
 			ink = ENEMY_COLOR
 		var flash := 1.0 - clampf(age / 0.11, 0.0, 1.0)
 		if flash > 0.0 and view.grow(25.0).has_point(effect.origin):
-			draw_circle(effect.origin, 5.0 + age * 80.0, Color(Color.WHITE, flash * 0.85), true, -1.0, true)
-			draw_arc(effect.origin, 8.0 + age * 140.0, 0.0, TAU, 24, Color(ink, flash), 2.0, true)
+			canvas.draw_circle(effect.origin, 5.0 + age * 80.0, Color(Color.WHITE, flash * 0.85), true, -1.0, true)
+			canvas.draw_arc(effect.origin, 8.0 + age * 140.0, 0.0, TAU, 24, Color(ink, flash), 2.0, true)
 		for index in effect.fragments.size():
 			var fragment := effect.fragments[index]
 			var a := Vector2(fragment.x, fragment.y)
@@ -5355,14 +5419,14 @@ func _draw_wall_breaks(view: Rect2) -> void:
 					var edge_start := center - glass_axis * size * 0.56
 					var tip := center + across * size * 0.82
 					var edge_end := center + glass_axis * size * 0.78 - across * size * 0.3
-					draw_colored_polygon(PackedVector2Array([edge_start, tip, edge_end]), Color(ink, alpha * 0.38))
-					draw_line(edge_start, tip, Color(ink.lerp(Color.WHITE, 0.55), alpha * 0.95), 1.4, true)
+					canvas.draw_colored_polygon(PackedVector2Array([edge_start, tip, edge_end]), Color(ink, alpha * 0.38))
+					canvas.draw_line(edge_start, tip, Color(ink.lerp(Color.WHITE, 0.55), alpha * 0.95), 1.4, true)
 				continue
 			var shard := (b - a).rotated(spin) * 0.43
-			draw_line(center - shard, center + shard, Color(ink, alpha * 0.24), 8.0, true)
-			draw_line(center - shard, center + shard, Color(ink.lerp(Color.WHITE, flash), alpha), 3.0, true)
+			canvas.draw_line(center - shard, center + shard, Color(ink, alpha * 0.24), 8.0, true)
+			canvas.draw_line(center - shard, center + shard, Color(ink.lerp(Color.WHITE, flash), alpha), 3.0, true)
 			if flight > 0.0:
-				draw_circle(center + shard, 2.0 * alpha, Color(Color.WHITE, alpha), true, -1.0, true)
+				canvas.draw_circle(center + shard, 2.0 * alpha, Color(Color.WHITE, alpha), true, -1.0, true)
 
 func _draw_graves(canvas: CanvasItem = null) -> void:
 	if canvas == null:

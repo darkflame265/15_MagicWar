@@ -237,6 +237,7 @@ func setup(owner: VillageA) -> void:
 	clear_stage()
 	village=owner
 	background=_node(self)
+	preload("res://ui/combat/world_layers.gd").apply(background,-50)
 	background.draw.connect(_draw_background)
 	ground_details=_node(background)
 	ground_details.show_behind_parent=true
@@ -244,8 +245,10 @@ func setup(owner: VillageA) -> void:
 	ground_details.hide()
 	shield_packet=preload("res://ui/combat/shield_render_packet.gd").new()
 	background.add_child(shield_packet)
+	preload("res://ui/combat/world_layers.gd").apply(shield_packet,-20)
 	shield_packet.setup()
 	grave_packet=_node(background)
+	preload("res://ui/combat/world_layers.gd").apply(grave_packet,-40)
 	grave_packet.draw.connect(_draw_graves)
 	grave_packet.hide()
 	var back: float=-INF

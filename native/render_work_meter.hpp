@@ -53,6 +53,8 @@ struct Server {
  MW_FORWARD(canvas_item_clear,++c->clears)
  MW_FORWARD(canvas_item_create,++c->creates)
  MW_FORWARD(canvas_item_set_draw_index,++c->property_sets)
+ MW_FORWARD(canvas_item_set_z_index,++c->property_sets)
+ MW_FORWARD(canvas_item_set_z_as_relative_to_parent,++c->property_sets)
  MW_FORWARD(canvas_item_set_interpolated,++c->property_sets)
  MW_FORWARD(canvas_item_set_parent,++c->property_sets)
  MW_FORWARD(canvas_item_set_visible,++c->property_sets)

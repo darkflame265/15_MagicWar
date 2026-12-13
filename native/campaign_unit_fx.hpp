@@ -151,16 +151,16 @@ inline void draw_prepared_health(RenderWork::Server* rs,RID id,const HealthStyle
  rs->canvas_item_add_rect(id,Rect2(bounds.position,V(p.fill_width,p.size.y)),p.ink);
  ++counts.health_bars;
 }
-inline void draw_live(RenderWork::Server* rs,RID id,const IndependentBattle::Pose& u,const IndependentBattle::Snapshot& s,const TroopPoseKernel::Frame<V>& f,const Transform2D& t,V point,float fraction,Rect2 view,Counts& counts){
+inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBattle::Pose& u,const IndependentBattle::Snapshot& s,const TroopPoseKernel::Frame<V>& f,const Transform2D& t,V point,float fraction,Rect2 view,Counts& counts){
  const float clock=s.clock;
  const Color gold=rgb(255,223,145),jade=rgb(147,245,205);
  if(u.role==IndependentBattle::Cleric){
   const V center=point+V(0,-32);
   if(clock<u.ready){
-   ring(rs,id,center,1-(u.ready-clock)/(u.undead?6.f:3.f),u.undead?jade:gold);++counts.cooldowns;
+   ring(rs,info,center,1-(u.ready-clock)/(u.undead?6.f:3.f),u.undead?jade:gold);++counts.cooldowns;
   }else if(!u.undead&&u.ready>0&&clock-u.ready<.22f&&u.visual_patient<0&&clock>=u.stun_until){
    const float age=clock-u.ready;
-   arc(rs,id,center,5.7f+age*22,0,TAU,14,alpha(gold,1-age/.22f),1.6f);
+   arc(rs,info,center,5.7f+age*22,0,TAU,14,alpha(gold,1-age/.22f),1.6f);
   }
   if(u.visual_patient>=0&&size_t(u.visual_patient)<s.units.size()&&f.row>=3&&f.row<=4){
    const auto& patient=s.units[size_t(u.visual_patient)];
@@ -205,10 +205,10 @@ inline void draw_live(RenderWork::Server* rs,RID id,const IndependentBattle::Pos
   const V center=point+V(0,-32);
   const Color ink=u.team==0?jade:rgb(190,143,245);
   if(clock<u.mage_ready){
-   ring(rs,id,center,1-(u.mage_ready-clock)/std::max(.01f,u.mage_cooldown_span),ink);++counts.cooldowns;
+   ring(rs,info,center,1-(u.mage_ready-clock)/std::max(.01f,u.mage_cooldown_span),ink);++counts.cooldowns;
   }else if(clock-u.mage_ready<.22f&&clock>=u.stun_until){
    const float age=clock-u.mage_ready;
-   arc(rs,id,center,5.7f+age*22,0,TAU,14,alpha(ink,1-age/.22f),1.6f);
+   arc(rs,info,center,5.7f+age*22,0,TAU,14,alpha(ink,1-age/.22f),1.6f);
   }
  }
  if(u.role==IndependentBattle::Mage&&(f.row==3||f.row==4)){

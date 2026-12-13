@@ -238,7 +238,7 @@ static func _landing_is_free(point: Vector2, occupied: PackedVector3Array, playa
 			return false
 	return true
 
-func draw_world(canvas: CanvasItem, clock: float) -> void:
+func draw_world(canvas: CanvasItem, clock: float, include_ground := true) -> void:
 	var cyan := Color("#7ef8e0")
 	if hp > 0:
 		var rise := clampf((clock - born) / 0.24, 0.04, 1)
@@ -267,6 +267,10 @@ func draw_world(canvas: CanvasItem, clock: float) -> void:
 		for i in 6:
 			var fragment := slam_point + Vector2.from_angle(i * TAU / 6) * (7 + slam_age * (65 + i * 12))
 			canvas.draw_rect(Rect2(fragment, Vector2.ONE * 4.0 * fade), Color(Color("#a1aab3"), fade))
+	if include_ground:draw_ground_effects(canvas,clock)
+
+func draw_ground_effects(canvas: CanvasItem, clock: float) -> void:
+	var cyan := Color("#7ef8e0")
 	lightning_fx.draw(canvas, clock)
 	resurrection_fx.draw(canvas, clock)
 	var progress := (clock - blink_at) / 0.42

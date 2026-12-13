@@ -30,11 +30,11 @@ class IndependentBattleHost : public godot::RefCounted {
  IndependentBattle::Runner runner;
  std::vector<IndependentBattle::Command> commands;
  std::shared_ptr<const IndependentBattle::Snapshot> displayed;
- struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;int phase=-1;};
+ struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;int phase=-1,depth_key=0;};
  std::unordered_map<int64_t,Sprite> sprites;
  bool reuse_sprite_lookup=true;
  uint64_t sprite_lookup_calls=0;
- RID textures[11],projectile_atlas,parent,overlay,unit_underlay;
+ RID textures[11],projectile_atlas,parent,overlay,unit_underlay,projectile_layer,warning_layer,info_layer;
  // Two retained team-ring batches share the existing approved ring textures.
  RID ring_mesh[2],ring_item[2];
  godot::PackedFloat32Array ring_buffer[2];
@@ -187,7 +187,7 @@ class IndependentBattleHost : public godot::RefCounted {
  static V vec(IndependentBattle::Vec p){return V(p.x,p.y);}
  static IndependentBattle::Vec pure(V p){return {float(p.x),float(p.y)};}
  void free_render(){
-  auto*rs=godot::RenderingServer::get_singleton();if(rs){for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);}
+  auto*rs=godot::RenderingServer::get_singleton();if(rs){for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);if(projectile_layer.is_valid())rs->free_rid(projectile_layer);if(warning_layer.is_valid())rs->free_rid(warning_layer);if(info_layer.is_valid())rs->free_rid(info_layer);}
   if(rs){
    // Remove retained references before releasing meshes. GL compatibility
    // can still have a queued canvas draw command on a same-frame map switch.
@@ -204,7 +204,7 @@ class IndependentBattleHost : public godot::RefCounted {
   body_batch_item=grave_batch_item=RID();live_quads.clear();grave_quads.clear();live_attributes.clear();grave_attributes.clear();batch_configured=batch_visible=false;
   work_profiling=false;present_work={};render_work={};
   health_styles.clear();health_trace.clear();health_style_requests=health_style_evaluations=health_style_reuses=0;sprite_lookup_calls=0;
-  sprites.clear();overlay=unit_underlay=RID();parent=RID();configured=false;underlay_current.clear();underlay_previous.clear();prepared_poses.clear();pose_builds=pose_reuses=0;underlay_initialized=false;underlay_rebuilds=underlay_reuses=0;visual_shield_radius=0;
+  sprites.clear();overlay=unit_underlay=projectile_layer=warning_layer=info_layer=RID();parent=RID();configured=false;underlay_current.clear();underlay_previous.clear();prepared_poses.clear();pose_builds=pose_reuses=0;underlay_initialized=false;underlay_rebuilds=underlay_reuses=0;visual_shield_radius=0;
  }
 protected:
  static void _bind_methods(){
@@ -307,7 +307,13 @@ public:
   projectile_atlas=atlases.size()>troop_count?RID(atlases[troop_count]):RID();
   for(int i=0;i<(campaign?11:9);++i){RID r=atlases[i];if(!r.is_valid())return false;textures[i]=r;}
   parent=root;overlay=rs->canvas_item_create();rs->canvas_item_set_parent(overlay,parent);rs->canvas_item_set_draw_index(overlay,100000);
-  if(campaign){unit_underlay=rs->canvas_item_create();rs->canvas_item_set_parent(unit_underlay,parent);rs->canvas_item_set_draw_index(unit_underlay,-3);}
+  if(campaign){
+   // Absolute world Z, shared with ui/combat/world_layers.gd. Parent Z must not lift graves over the player.
+   auto layer=[&](int z){RID item=rs->canvas_item_create();rs->canvas_item_set_parent(item,parent);rs->canvas_item_set_z_as_relative_to_parent(item,false);rs->canvas_item_set_z_index(item,z);return item;};
+   rs->canvas_item_set_z_as_relative_to_parent(overlay,false);rs->canvas_item_set_z_index(overlay,20);
+   unit_underlay=layer(-30);rs->canvas_item_set_draw_index(unit_underlay,-3);
+   warning_layer=layer(-10);projectile_layer=layer(30);info_layer=layer(50);
+  }
   configured=true;return true;
  }
  bool configure_body_batch(const godot::PackedVector2Array&sizes){
@@ -315,8 +321,8 @@ public:
   auto*rs=RenderingServer::get_singleton();
   if(!campaign||!configured||!rs||sizes.size()!=11||batch_configured)return false;
   for(int i=0;i<11;++i){if(!sizes[i].is_finite()||sizes[i].x<=0||sizes[i].y<=0)return false;texture_sizes[i]=sizes[i];}
-  body_batch_item=rs->canvas_item_create();rs->canvas_item_set_parent(body_batch_item,parent);rs->canvas_item_set_draw_index(body_batch_item,0);
-  grave_batch_item=rs->canvas_item_create();rs->canvas_item_set_parent(grave_batch_item,parent);rs->canvas_item_set_draw_index(grave_batch_item,-100001);
+  body_batch_item=rs->canvas_item_create();rs->canvas_item_set_parent(body_batch_item,parent);rs->canvas_item_set_draw_index(body_batch_item,0);rs->canvas_item_set_z_as_relative_to_parent(body_batch_item,false);rs->canvas_item_set_z_index(body_batch_item,1);
+  grave_batch_item=rs->canvas_item_create();rs->canvas_item_set_parent(grave_batch_item,parent);rs->canvas_item_set_draw_index(grave_batch_item,-100001);rs->canvas_item_set_z_as_relative_to_parent(grave_batch_item,false);rs->canvas_item_set_z_index(grave_batch_item,-40);
   rs->canvas_item_set_visible(body_batch_item,false);rs->canvas_item_set_visible(grave_batch_item,false);
   batch_configured=true;return true;
  }
@@ -337,7 +343,7 @@ public:
    rs->multimesh_set_custom_aabb(ring_mesh[team],AABB(Vector3(field.position.x-64,field.position.y-64,-1),Vector3(field.size.x+128,field.size.y+128,2)));
    rs->multimesh_set_visible_instances(ring_mesh[team],0);
    ring_item[team]=rs->canvas_item_create();rs->canvas_item_set_parent(ring_item[team],parent);
-   rs->canvas_item_set_draw_index(ring_item[team],-2+team);
+   rs->canvas_item_set_draw_index(ring_item[team],-2+team);rs->canvas_item_set_z_as_relative_to_parent(ring_item[team],false);rs->canvas_item_set_z_index(ring_item[team],-30);
    rs->canvas_item_add_multimesh(ring_item[team],ring_mesh[team],tex[team]);
   }
   return true;
@@ -439,9 +445,9 @@ public:
   ThreadWork::Scope scope(work_profiling?&present_work:nullptr);
   if(work_profiling)++render_work.frames;
   RenderWork::Server server{raw,work_profiling?&render_work:nullptr};auto*rs=&server;
-  if(batch_overlay_rects&&campaign){server.rect_target=overlay;server.pending=&overlay_rects;overlay_rects.clear();}
+  if(batch_overlay_rects&&campaign){server.rect_target=info_layer;server.pending=&overlay_rects;overlay_rects.clear();}
   const auto&s=*displayed;fraction=std::clamp(fraction,0.0,1.0);
-  if(trace_health_rects){health_trace.clear();server.trace_rect_target=overlay;server.trace_rects=&health_trace;}
+  if(trace_health_rects){health_trace.clear();server.trace_rect_target=campaign?info_layer:overlay;server.trace_rects=&health_trace;}
   const bool health_cache=campaign&&use_health_style_cache&&s.units.size()<=10000;
   if(health_cache&&health_styles.size()!=s.units.size())health_styles.resize(s.units.size());
   // Policy 2 chooses the optimization by visible load, not the room name.
@@ -451,6 +457,8 @@ public:
   if(prepare&&prepared_poses.size()!=s.units.size())prepared_poses.resize(s.units.size());
   CampaignUnitFx::fast_arcs=use_exact_arc_cache;CampaignUnitFx::arc_calls=CampaignUnitFx::arc_hits=CampaignUnitFx::arc_points=0;
   rs->canvas_item_clear(overlay);
+  if(campaign){rs->canvas_item_clear(warning_layer);rs->canvas_item_clear(projectile_layer);rs->canvas_item_clear(info_layer);}
+  const RID attack_canvas=campaign?projectile_layer:overlay;
   underlay_current.clear();
   int index=0,ring_count[2]{};
   presented_bodies=culled_bodies=special_visuals=body_batches=batch_sprites=0;unit_fx={};
@@ -509,6 +517,7 @@ public:
     else{if(work_profiling)++sprite_lookup_calls;slot=&sprites[u.id];}
     if(!slot->rid.is_valid()){
      slot->rid=rs->canvas_item_create();rs->canvas_item_set_parent(slot->rid,parent);rs->canvas_item_set_draw_index(slot->rid,index-1);
+     if(campaign)rs->canvas_item_set_z_as_relative_to_parent(slot->rid,false);
      // Native present() already interpolates snapshot positions. Do not let Godot interpolate the same transform a second time.
      rs->canvas_item_set_interpolated(slot->rid,false);
      rs->canvas_item_set_visible(slot->rid,false);
@@ -540,7 +549,14 @@ public:
     const bool visible=phase!=0;
    if(slot){
     if(slot->visible!=visible){rs->canvas_item_set_visible(slot->rid,visible);slot->visible=visible;}
-    if(slot->phase!=phase){rs->canvas_item_set_draw_index(slot->rid,phase==3?index-100001:index-1);slot->phase=phase;}
+    if(slot->phase!=phase){
+     if(campaign)rs->canvas_item_set_z_index(slot->rid,phase==3?-40:1);
+     else rs->canvas_item_set_draw_index(slot->rid,phase==3?index-100001:index-1);
+     slot->phase=phase;slot->depth_key=std::numeric_limits<int>::min();
+    }
+    // Stable foot-depth ordering for existing individual sprite RIDs, no roster sort.
+    if(campaign&&visible){const int y=int(std::clamp(render_point.y+(u.role==IndependentBattle::Giant?33.f:u.role==IndependentBattle::Skeleton?10.f:12.f),-30000.f,30000.f));
+     const int key=y*32768+std::min(index,32767);if(slot->depth_key!=key){rs->canvas_item_set_draw_index(slot->rid,key);slot->depth_key=key;}}
    }
    if(!visible)continue;
    ++presented_bodies;
@@ -747,10 +763,10 @@ public:
        entry.tick=s.tick;entry.id=u.id;entry.style=CampaignUnitFx::prepare_health(u,s.clock);
        if(work_profiling)++health_style_evaluations;
       }else if(work_profiling)++health_style_reuses;
-      CampaignUnitFx::draw_prepared_health(rs,overlay,entry.style,point,unit_fx);
+      CampaignUnitFx::draw_prepared_health(rs,info_layer,entry.style,point,unit_fx);
      }else{
       if(work_profiling)++health_style_evaluations;
-      CampaignUnitFx::draw_health(rs,overlay,u,point,s.clock,unit_fx);
+      CampaignUnitFx::draw_health(rs,info_layer,u,point,s.clock,unit_fx);
      }
      if(u.team==0&&visual_shield_radius>0&&point.distance_squared_to(visual_shield_center)<=visual_shield_radius*visual_shield_radius){
       UnderlayPacket packet;packet.kind=3;packet.point=point;underlay_current.push_back(packet);++unit_fx.protected_marks;
@@ -764,7 +780,7 @@ public:
     if(campaign&&phase==1){
      if(u.role==IndependentBattle::Mage&&!u.undead){UnderlayPacket packet;packet.point=point;underlay_current.push_back(packet);}
      const V hit_point=point+d.hit_direction*float(std::clamp(1.0-(s.clock-d.hit_at)/.12,0.0,1.0)*(u.guarded?2.0:5.0));
-     CampaignUnitFx::draw_live(rs,overlay,u,s,f,t,hit_point,fraction,view,unit_fx);
+     CampaignUnitFx::draw_live(rs,overlay,info_layer,u,s,f,t,hit_point,fraction,view,unit_fx);
     }
     if(!campaign&&s.clock<u.ward)rs->canvas_item_add_line(overlay,point+d.front*26+d.front.orthogonal()*35,point+d.front*26-d.front.orthogonal()*35,Color(.3,.7,1,.8),3,true);
   }
@@ -785,12 +801,12 @@ public:
      for(float d=0;d<length;d+=24.f){segments.append(start+axis*d);segments.append(start+axis*std::min(d+12.f,length));}
     }
    }
-   if(!segments.is_empty()){PackedColorArray colors;colors.append(Color(1.f,208.f/255.f,151.f/255.f,200.f/255.f));rs->canvas_item_add_multiline(overlay,segments,colors,2.f,true);}
+   if(!segments.is_empty()){PackedColorArray colors;colors.append(Color(1.f,208.f/255.f,151.f/255.f,200.f/255.f));rs->canvas_item_add_multiline(warning_layer,segments,colors,2.f,true);}
   }
   for(const auto&t:s.traces){
    V start=vec(t.start),end=vec(t.end);
-   if(t.type==0){rs->canvas_item_add_line(overlay,start,end,Color(.35,.85,1,.45),t.width*2,true);rs->canvas_item_add_line(overlay,start,end,Color(.85,1,1,.95),3,true);}
-   else{V axis=end-start;for(int k=-4;k<=4;++k)rs->canvas_item_add_line(overlay,start,start+axis.rotated(k*t.width/4.f),Color(1,.48,.12,.28),5,true);}
+   if(t.type==0){rs->canvas_item_add_line(attack_canvas,start,end,Color(.35,.85,1,.45),t.width*2,true);rs->canvas_item_add_line(attack_canvas,start,end,Color(.85,1,1,.95),3,true);}
+   else{V axis=end-start;for(int k=-4;k<=4;++k)rs->canvas_item_add_line(attack_canvas,start,start+axis.rotated(k*t.width/4.f),Color(1,.48,.12,.28),5,true);}
   }
   if(campaign)for(const auto&w:s.wards){
    Color color=w.team==0?Color(.3,.85,1,.8):Color(.76,.52,1,.8);
@@ -805,19 +821,19 @@ public:
     const float rank=float(b.shell_rank-1);
     const V size=V(3.f+.44f*rank,1.72f+.39f*rank)*10.5f;
     const godot::Rect2 region(V(1.f+64.f*float(b.shell_rank+1),1),V(62,62));
-    rs->canvas_item_add_set_transform(overlay,godot::Transform2D(axis.angle(),point));
-    rs->canvas_item_add_texture_rect_region(overlay,godot::Rect2(-size*.5f,size),projectile_atlas,region);
-    rs->canvas_item_add_set_transform(overlay,godot::Transform2D());
+    rs->canvas_item_add_set_transform(attack_canvas,godot::Transform2D(axis.angle(),point));
+    rs->canvas_item_add_texture_rect_region(attack_canvas,godot::Rect2(-size*.5f,size),projectile_atlas,region);
+    rs->canvas_item_add_set_transform(attack_canvas,godot::Transform2D());
     continue;
    }
    if(b.mage_kind){
     const Color ink=b.mage_undead?Color(.25,.82,.65):Color(.72,.48,.96);
     const float radius=b.mage_kind==1?6.f:5.25f;
-    rs->canvas_item_add_circle(overlay,point,radius,ink,true);
-    rs->canvas_item_add_circle(overlay,point,radius*.46f,ink.lerp(Color(1,1,1),.72f),true);
+    rs->canvas_item_add_circle(attack_canvas,point,radius,ink,true);
+    rs->canvas_item_add_circle(attack_canvas,point,radius*.46f,ink.lerp(Color(1,1,1),.72f),true);
     continue;
    }
-   rs->canvas_item_add_line(overlay,point-axis*12,point,campaign&&b.role==8?Color(.8,.95,1):campaign&&b.source==0&&b.team==0?Color(.4,.9,1):b.role==2?Color(.8,.5,1):Color(1,.8,.4),campaign&&b.role==8?5:campaign&&b.source==0&&b.team==0?3:b.role==2?4:2,true);
+   rs->canvas_item_add_line(attack_canvas,point-axis*12,point,campaign&&b.role==8?Color(.8,.95,1):campaign&&b.source==0&&b.team==0?Color(.4,.9,1):b.role==2?Color(.8,.5,1):Color(1,.8,.4),campaign&&b.role==8?5:campaign&&b.source==0&&b.team==0?3:b.role==2?4:2,true);
   }
   rs->flush();
   arc_calls_total+=CampaignUnitFx::arc_calls;arc_hits_total+=CampaignUnitFx::arc_hits;arc_points_total+=CampaignUnitFx::arc_points;
