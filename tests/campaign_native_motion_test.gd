@@ -122,7 +122,7 @@ func run() -> void:
 		menu._group_ai.button_pressed=true
 		menu._group_movement.button_pressed=true
 		menu._war_replenish.button_pressed=false
-		menu._run_war()
+		arena._start_war_options(200, "campaign_current", true, false)
 		check(arena._war_mode=="campaign_current" and arena._war_total==200 and arena.battle.use_campaign_native_motion and arena.battle.individual.use_group_ai and arena.battle.individual.use_group_movement,"war uses current campaign flags")
 		arena.free()
 	bullets.free()

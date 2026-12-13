@@ -172,6 +172,7 @@ var _war_last_ms := 0.0
 var _war_peak_ms := 0.0
 var _war_report := false
 var _campaign_profile := false
+var _interactive_engine6_performance := false
 var _campaign_director_selected := false
 var _director_execution_selected := true
 var _director_resident_selected := false
@@ -350,18 +351,19 @@ func _ready() -> void:
 		_development_maps.name = "DevelopmentMapMenu"
 		menu_layer.add_child(_development_maps)
 		_development_maps.map_selected.connect(_start_development_map)
-		_development_maps.war_selected.connect(_start_war_options)
+		_development_maps.performance_requested.connect(_start_engine6_performance)
 		_development_maps.close_requested.connect(_close_development_maps)
-		_development_maps.crowd_spacing_changed.connect(_set_crowd_spacing_preview)
-		_development_maps._crowd_spacing.set_pressed_no_signal(_crowd_spacing_preview)
-		_development_maps.group_ai_changed.connect(_set_group_ai_preview)
-		_development_maps.group_fire_changed.connect(_set_group_fire_preview)
-		_development_maps._group_ai.set_pressed_no_signal(_group_ai_preview)
-		_development_maps._group_fire.set_pressed_no_signal(_group_fire_preview)
-		_development_maps.group_movement_changed.connect(_set_group_movement_preview)
-		_development_maps._group_movement.set_pressed_no_signal(_group_movement_preview)
-		_development_maps.native_motion_changed.connect(_set_native_motion_preview)
-		_development_maps._native_motion.set_pressed_no_signal(_native_motion_preview)
+		if _development_maps._campaign_ai != null:
+			_development_maps.crowd_spacing_changed.connect(_set_crowd_spacing_preview)
+			_development_maps._crowd_spacing.set_pressed_no_signal(_crowd_spacing_preview)
+			_development_maps.group_ai_changed.connect(_set_group_ai_preview)
+			_development_maps.group_fire_changed.connect(_set_group_fire_preview)
+			_development_maps._group_ai.set_pressed_no_signal(_group_ai_preview)
+			_development_maps._group_fire.set_pressed_no_signal(_group_fire_preview)
+			_development_maps.group_movement_changed.connect(_set_group_movement_preview)
+			_development_maps._group_movement.set_pressed_no_signal(_group_movement_preview)
+			_development_maps.native_motion_changed.connect(_set_native_motion_preview)
+			_development_maps._native_motion.set_pressed_no_signal(_native_motion_preview)
 	if "--engine5-playtest" in args:
 		_start_war_options(200,"engine5_playable",true,true)
 		return
@@ -678,7 +680,7 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 				war_seconds = clampf(float(arg.get_slice("=",1)),5.0,120.0)
 	_combat_profile.begin(war_seconds)
 	_combat_profile.detailed = not _engine2_frame_only
-	var deep_war := ("--war-deep-ai" in OS.get_cmdline_user_args()) or (interactive and is_instance_valid(_development_maps) and _development_maps._war_deep_ai.button_pressed)
+	var deep_war := ("--war-deep-ai" in OS.get_cmdline_user_args()) or (interactive and is_instance_valid(_development_maps) and is_instance_valid(_development_maps._war_deep_ai) and _development_maps._war_deep_ai.button_pressed)
 	_combat_profile.deep_ai = deep_war and _combat_profile.detailed
 	_combat_profile.campaign_detail = _combat_profile.deep_ai
 	_combat_profile.initial_metadata["deep_ai"] = _combat_profile.deep_ai
@@ -748,6 +750,29 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 
 func _play_engine5_courtyard() -> void:
 	_start_campaign_profile("courtyard",PackedStringArray(["--campaign-mode=engine5_tactical","--campaign-count=200","--engine5-courtyard-play"]))
+
+# A single public F10 action: native campaign workload, isolated from saves.
+func _start_engine6_performance() -> void:
+	if not is_instance_valid(_development_maps):
+		return
+	_close_development_maps()
+	_development_maps.set_performance_result("")
+	var args := PackedStringArray(["--campaign-mode=engine6", "--campaign-count=200", "--campaign-seconds=20", "--campaign-durable-roster"])
+	if DisplayServer.get_name() == "headless":
+		args.append("--campaign-headless")
+		args.append("--campaign-cap=120")
+	_start_campaign_profile("courtyard", args)
+	_interactive_engine6_performance = true
+	_development_location = DevelopmentMapMenu.Location.WAR_TEST
+	if _engine6_failed:
+		_finish_interactive_engine6_performance("성능 테스트 실패: Engine 6.0 초기화 오류")
+
+func _finish_interactive_engine6_performance(message: String, details := "") -> void:
+	_combat_profile.enabled = false
+	GameSettings.end_benchmark()
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), false)
+	_development_maps.set_performance_result(message, details)
+	_open_development_maps()
 
 func _start_war_options(total: int, mode: String, uncapped: bool, replenish: bool) -> void:
 	_close_development_maps()
@@ -862,12 +887,15 @@ func _start_development_map(location: int) -> void:
 		return
 	var choice := location as DevelopmentMapMenu.Location
 	var locations := DevelopmentMapMenu.Location
-	_campaign_director_selected = _development_maps._campaign_ai.selected in [1,2,3,4]
-	_director_execution_selected = _development_maps._campaign_ai.selected in [1,3,4]
-	_director_resident_selected = _development_maps._campaign_ai.selected==3
-	_director_melee_selected = _development_maps._campaign_ai.selected==4
-	_engine6_selected = _development_maps._campaign_ai.selected==5
-	_campaign_render_batch_selected = _development_maps._campaign_render_batch.button_pressed
+	# F10 uses Engine 6.0; only explicit historical script fixtures can override it.
+	var diagnostic_ai: OptionButton = _development_maps._campaign_ai
+	var selected_engine := diagnostic_ai.selected if is_instance_valid(diagnostic_ai) else 5
+	_campaign_director_selected = selected_engine in [1,2,3,4]
+	_director_execution_selected = selected_engine in [1,3,4]
+	_director_resident_selected = selected_engine == 3
+	_director_melee_selected = selected_engine == 4
+	_engine6_selected = selected_engine == 5
+	_campaign_render_batch_selected = is_instance_valid(_development_maps._campaign_render_batch) and _development_maps._campaign_render_batch.button_pressed
 	if choice in [locations.WAR_TEST,locations.WAR_TEST_BASELINE]:
 		_close_development_maps()
 		_war_auto.clear()
@@ -889,7 +917,7 @@ func _start_development_map(location: int) -> void:
 		unlocks.saves_enabled = false
 	_close_development_maps()
 	_reset_forest()
-	_live_profile_requested = _development_maps._campaign_record.button_pressed
+	_live_profile_requested = is_instance_valid(_development_maps._campaign_record) and _development_maps._campaign_record.button_pressed
 	_development_location = choice
 	if choice == locations.CAMPAIGN:
 		return
@@ -968,10 +996,11 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_invalidate_stage_render_cache()
 	_village_depth.release_resident_atlas()
 	_live_profile_requested=false
-	if _profile_fixture:
+	if _profile_fixture or _interactive_engine6_performance:
 		_combat_profile.enabled = false
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
 		GameSettings.end_benchmark()
+	_interactive_engine6_performance = false
 	if battle!=null:
 		battle.director.clear()
 		battle.director_melee.clear()
@@ -1143,6 +1172,16 @@ func _input(event: InputEvent) -> void:
 				get_tree().quit()
 		return
 	if _campaign_profile:
+		if _interactive_engine6_performance and is_instance_valid(_development_maps) and not _development_maps.visible and event is InputEventKey and event.pressed and not event.echo:
+			if event.physical_keycode == KEY_F10 or event.physical_keycode == KEY_ESCAPE:
+				get_viewport().set_input_as_handled()
+				if _combat_profile.enabled:
+					_finish_interactive_engine6_performance("성능 테스트 중단")
+				else:
+					_open_development_maps()
+			elif event.physical_keycode == KEY_R:
+				get_viewport().set_input_as_handled()
+				_start_engine6_performance()
 		return
 	# OS window switching must never toggle the in-game status panel.
 	if event is InputEventKey and event.physical_keycode==KEY_TAB and event.alt_pressed:
@@ -2641,8 +2680,21 @@ func _process(delta: float) -> void:
 			_combat_profile.initial_metadata["native_motion_stationary_skips"] = battle.campaign_native_stationary_skips
 			_combat_profile.candidate_checks = battle.individual.candidate_checks
 			_combat_profile.query_count = battle.individual.query_count
+			# Read the intervals before report() releases its samples.
+			var average_fps := 0.0
+			if _interactive_engine6_performance:
+				var intervals: PackedFloat64Array = _combat_profile.samples.get("frame_interval", PackedFloat64Array())
+				if not intervals.is_empty():
+					var total_ms := 0.0
+					for ms in intervals:
+						total_ms += ms
+					average_fps = 1000.0 * intervals.size() / maxf(0.001, total_ms)
 			var saved := _combat_profile.report()
-			get_tree().quit(0 if saved and core_ok else 3)
+			if _interactive_engine6_performance:
+				var result := "완료 · 평균 %.1f FPS" % average_fps if saved and core_ok and average_fps > 0.0 else "성능 테스트 실패 또는 측정값 없음"
+				_finish_interactive_engine6_performance(result, _combat_profile.output_path)
+			else:
+				get_tree().quit(0 if saved and core_ok else 3)
 		return
 	if _profile_fixture and _combat_profile.frame(battle.counts.x+battle.counts.y,measured_bullets,battle.counts.x,battle.counts.y,battle.clock):
 		_combat_profile.candidate_checks = battle.individual.candidate_checks
@@ -3225,7 +3277,9 @@ func _advance_engine6_campaign(delta: float) -> void:
 	if not _engine6.advance(bodies[0],_player_projectile_radius(),_campaign_profile and _campaign_durable_roster,dash.protected_time):
 		push_error("Engine 6 failed to advance; refusing to run a second combat engine.")
 		set_physics_process(false)
-		if _campaign_profile:
+		if _interactive_engine6_performance:
+			_finish_interactive_engine6_performance("성능 테스트 실패: 네이티브 전투 오류")
+		elif _campaign_profile:
 			get_tree().quit(3)
 		return
 	_combat_profile.record("engine6_native_step",native_started)

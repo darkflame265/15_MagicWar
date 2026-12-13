@@ -62,22 +62,31 @@ func run() -> void:
 			"R resets map %d with the same deployment" % i)
 
 	var courtyard := arena.village as LordGate
-	check(courtyard.pending_deployment() == 50, "direct courtyard start queues the post-gate roster")
+	var deployment = arena._entry_map().deployment
+	var role := BattalionBattle.Role
+	var queued := {}
+	var initial_units: Array[BattalionBattle.Soldier] = []
+	for squad in arena.battle.squads:
+		if squad.team == 0:
+			for soldier in squad.soldiers:
+				if soldier.deployment_pending and soldier.undead and soldier.hp > 0.0:
+					queued[squad.role] = int(queued.get(squad.role, 0)) + 1
+					initial_units.append(soldier)
+	check(courtyard.pending_deployment() == 50 and initial_units.size() == 50 and queued == {role.SKELETON: 39, role.RANGED: 8, role.SHIELD: 2, role.MAGE: 1},
+		"direct courtyard start queues every post-gate role")
 	arena._begin_entry_combat()
-	# The common deployment queue is advanced by arena physics, not LordGate.advance.
+	# Live portal release allows combat while later waves are still arriving.
+	# Validate actual arrivals, not a survivor count after several seconds of combat.
 	for i in 720:
 		if courtyard.pending_deployment()==0:
 			break
 		arena._physics_process(1.0/60.0)
-	var deployed := {}
-	for squad in arena.battle.squads:
-		if squad.team == 0:
-			for soldier in squad.soldiers:
-				if soldier.active and soldier.undead and soldier.hp > 0.0:
-					deployed[squad.role] = int(deployed.get(squad.role, 0)) + 1
-	var role := BattalionBattle.Role
-	check(courtyard.pending_deployment() == 0 and deployed == {role.SKELETON: 39, role.RANGED: 8, role.SHIELD: 2, role.MAGE: 1},
-		"direct courtyard deployment includes each surviving gate role")
+	var all_released := true
+	for soldier in initial_units:
+		if soldier.deployment_pending:
+			all_released = false
+	check(courtyard.pending_deployment() == 0 and deployment.arrival_count == 50 and all_released,
+		"direct courtyard releases every queued unit, including subsequent casualties")
 
 	arena._input(key(KEY_F10))
 	menu._select(DevelopmentMapMenu.Location.LORD_HALL)

@@ -8,7 +8,7 @@ signal group_ai_changed(enabled: bool)
 signal group_fire_changed(enabled: bool)
 signal group_movement_changed(enabled: bool)
 signal native_motion_changed(enabled: bool)
-signal war_selected(total: int, mode: String, uncapped: bool, replenish: bool)
+signal performance_requested
 
 enum Location { CAMPAIGN, FOREST_PATH, VILLAGE_ENTRANCE, VILLAGE_A, LORD_GATE, LORD_COURTYARD, LORD_HALL, LORD_DUEL, WAR_TEST, WAR_TEST_BASELINE }
 
@@ -26,11 +26,9 @@ const CHOICES := [
 const ConfigPersistence = preload("res://systems/config_persistence.gd")
 var preferences_path := "user://development_map.cfg"
 var _buttons: Array[Button] = []
-var _war_count: OptionButton
 var _campaign_ai: OptionButton
 var _campaign_record: CheckBox
 var _campaign_render_batch: CheckBox
-var _war_uncapped: CheckBox
 var _war_replenish: CheckBox
 var _war_deep_ai: CheckBox
 var _crowd_spacing: CheckBox
@@ -42,8 +40,8 @@ var _optimization_panel: VBoxContainer
 var _optimization_toggle: Button
 var _menu_scroll: ScrollContainer
 var _menu_content: VBoxContainer
-const WAR_COUNTS := [100,200,300,500,1000,2000]
-const WAR_MODES = preload("res://battlefield/diagnostics/legacy_profile_catalog.gd").WAR_MODES
+var _performance_button: Button
+var _performance_result: Label
 
 
 func _ready() -> void:
@@ -92,24 +90,6 @@ func _ready() -> void:
 	column.add_child(_label("개발용 맵 선택", 33, Color("#edf3fb")))
 	column.add_child(_label("개별 맵 테스트는 임시 프로필로 실행돼요.", 18, Color("#aebfd4")))
 
-	_campaign_ai=OptionButton.new()
-	_campaign_ai.add_item("기존 캠페인 AI")
-	_campaign_ai.add_item("중앙 통제 AI + 일괄 실행기 (실험)")
-	_campaign_ai.add_item("중앙 통제 AI (이전 실행기)")
-	_campaign_ai.add_item("데이터 지향 상주형 실행기 (실험)")
-	_campaign_ai.add_item("네이티브 해골병 전투 (실험)")
-	_campaign_ai.add_item("Engine 6.0 (default campaign)")
-	_campaign_ai.select(5 if "--legacy-campaign" not in OS.get_cmdline_user_args() else 0)
-	_campaign_ai.tooltip_text="선택한 실제 캠페인 맵부터 적용. 기존 스킬·보상 사용."
-	column.add_child(_campaign_ai)
-	_campaign_record=CheckBox.new()
-	_campaign_record.text="실제 캠페인 맵 성능 기록 (최대 20초)"
-	_campaign_record.tooltip_text="전투 진입부터 측정. 클리어·일시 정지 시 종료. 기존 FPS 설정 유지."
-	column.add_child(_campaign_record)
-	_campaign_render_batch=CheckBox.new()
-	_campaign_render_batch.text="유닛 렌더링 일괄 처리 (비교 실험)"
-	_campaign_render_batch.tooltip_text="기존 스프라이트와 가림 순서 유지. 실제 화면 검증 전 기본 OFF."
-	column.add_child(_campaign_render_batch)
 	for index in Location.WAR_TEST:
 		var choice: Array = CHOICES[index]
 		var button := Button.new()
@@ -120,54 +100,68 @@ func _ready() -> void:
 		button.pressed.connect(_select.bind(index))
 		column.add_child(button)
 		_buttons.append(button)
-	for index in _buttons.size():
-		var button := _buttons[index]
-		button.focus_neighbor_top = button.get_path_to(_buttons[posmod(index - 1, _buttons.size())])
-		button.focus_neighbor_bottom = button.get_path_to(_buttons[(index + 1) % _buttons.size()])
 	column.add_child(HSeparator.new())
-	column.add_child(_label("성능 테스트",18,Color("#aebfd4")))
-	var war := HBoxContainer.new()
-	column.add_child(war)
-	_war_count = OptionButton.new()
-	for count in WAR_COUNTS:
-		_war_count.add_item("%d vs %d" % [count/2,count/2])
-	_war_count.select(1)
-	war.add_child(_war_count)
-	var run := Button.new()
-	run.text = "전쟁 테스트 실행"
-	run.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	run.pressed.connect(_run_war)
-	war.add_child(run)
-	var director := Button.new()
-	director.text = "중앙 통제 전쟁 테스트 (실험)"
-	director.pressed.connect(func() -> void: war_selected.emit(WAR_COUNTS[_war_count.selected],"director_serial",_war_uncapped.button_pressed,_war_replenish.button_pressed))
-	column.add_child(director)
-	var courtyard := Button.new()
-	courtyard.text = "중앙 통제 안뜰 100 vs 100 (플레이 실험)"
-	courtyard.pressed.connect(func() -> void: war_selected.emit(200,"director_courtyard",true,false))
-	column.add_child(courtyard)
-	var flags := HBoxContainer.new()
-	column.add_child(flags)
-	_war_uncapped = CheckBox.new()
-	_war_uncapped.text = "FPS 제한 해제"
-	_war_uncapped.button_pressed = true
-	flags.add_child(_war_uncapped)
+	_performance_button = Button.new()
+	_performance_button.text = "성능 테스트"
+	_performance_button.custom_minimum_size.y = 42
+	_performance_button.tooltip_text = "Engine 6.0 · 100 vs 100 · 20초 · FPS 제한 해제"
+	_performance_button.pressed.connect(_run_war)
+	column.add_child(_performance_button)
+	column.add_child(_label("100 vs 100  ·  20초  ·  Engine 6.0", 16, Color("#aebfd4")))
+	_performance_result = _label("", 16, Color("#9ee0cb"))
+	_performance_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_performance_result.hide()
+	column.add_child(_performance_result)
+	var focus_buttons: Array[Button] = _buttons.duplicate()
+	focus_buttons.append(_performance_button)
+	for index in focus_buttons.size():
+		var button := focus_buttons[index]
+		button.focus_neighbor_top = button.get_path_to(focus_buttons[posmod(index - 1, focus_buttons.size())])
+		button.focus_neighbor_bottom = button.get_path_to(focus_buttons[(index + 1) % focus_buttons.size()])
+	column.add_child(_label("↑ ↓ 선택    Enter 실행    Esc 닫기", 17, Color("#aebfd4")))
+	# Historical script fixtures may still explicitly exercise old diagnostics.
+	# The real F10 menu never creates or exposes these controls.
+	if DisplayServer.get_name() == "headless" or "--script" in OS.get_cmdline_args() or "--engine5-playtest" in OS.get_cmdline_user_args():
+		_build_diagnostic_controls()
+	_resize_menu.call_deferred()
+	hide()
+
+func _build_diagnostic_controls() -> void:
+	var diagnostics := Control.new()
+	diagnostics.name = "HistoricalDiagnostics"
+	diagnostics.hide()
+	add_child(diagnostics)
+	_campaign_ai=OptionButton.new()
+	_campaign_ai.add_item("기존 캠페인 AI")
+	_campaign_ai.add_item("중앙 통제 AI + 일괄 실행기 (실험)")
+	_campaign_ai.add_item("중앙 통제 AI (이전 실행기)")
+	_campaign_ai.add_item("데이터 지향 상주형 실행기 (실험)")
+	_campaign_ai.add_item("네이티브 해골병 전투 (실험)")
+	_campaign_ai.add_item("Engine 6.0 (default campaign)")
+	_campaign_ai.select(5 if "--legacy-campaign" not in OS.get_cmdline_user_args() else 0)
+	_campaign_ai.tooltip_text="선택한 실제 캠페인 맵부터 적용. 기존 스킬·보상 사용."
+	diagnostics.add_child(_campaign_ai)
+	_campaign_record=CheckBox.new()
+	_campaign_record.text="실제 캠페인 맵 성능 기록 (최대 20초)"
+	_campaign_record.tooltip_text="전투 진입부터 측정. 클리어·일시 정지 시 종료. 기존 FPS 설정 유지."
+	diagnostics.add_child(_campaign_record)
+	_campaign_render_batch=CheckBox.new()
+	_campaign_render_batch.text="유닛 렌더링 일괄 처리 (비교 실험)"
+	_campaign_render_batch.tooltip_text="기존 스프라이트와 가림 순서 유지. 실제 화면 검증 전 기본 OFF."
+	diagnostics.add_child(_campaign_render_batch)
 	_war_replenish = CheckBox.new()
-	_war_replenish.text = "병력 자동 보충"
 	_war_replenish.button_pressed = true
-	flags.add_child(_war_replenish)
+	diagnostics.add_child(_war_replenish)
 	_war_deep_ai = CheckBox.new()
-	_war_deep_ai.text = "정밀 AI 기록 (계측 부하 포함)"
-	column.add_child(_war_deep_ai)
-	column.add_child(HSeparator.new())
+	diagnostics.add_child(_war_deep_ai)
 	_optimization_toggle=Button.new()
 	_optimization_toggle.text="▸ 최적화 비교 설정"
 	_optimization_toggle.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	_optimization_toggle.toggle_mode=true
-	column.add_child(_optimization_toggle)
+	diagnostics.add_child(_optimization_toggle)
 	_optimization_panel=VBoxContainer.new()
 	_optimization_panel.add_theme_constant_override("separation",3)
-	column.add_child(_optimization_panel)
+	diagnostics.add_child(_optimization_panel)
 	_optimization_panel.hide()
 	_optimization_toggle.toggled.connect(_toggle_optimizations)
 	_crowd_spacing = CheckBox.new()
@@ -190,10 +184,6 @@ func _ready() -> void:
 	_native_motion.text="C++ 이동 실행 (실험)"
 	_native_motion.toggled.connect(func(enabled: bool) -> void: native_motion_changed.emit(enabled))
 	_optimization_panel.add_child(_native_motion)
-	_optimization_panel.add_child(_label("전쟁 테스트는 실행할 때 설정을 반영합니다.",15,Color("#aebfd4")))
-	column.add_child(_label("↑ ↓ 선택    Enter 실행    Esc 닫기", 17, Color("#aebfd4")))
-	_resize_menu.call_deferred()
-	hide()
 
 func _resize_menu() -> void:
 	if _menu_scroll==null or _menu_content==null:
@@ -232,7 +222,14 @@ func _select(index: int) -> void:
 	map_selected.emit(index)
 
 func _run_war() -> void:
-	war_selected.emit(WAR_COUNTS[_war_count.selected],"campaign_current",_war_uncapped.button_pressed,_war_replenish.button_pressed)
+	if visible:
+		performance_requested.emit()
+
+func set_performance_result(message: String, details := "") -> void:
+	_performance_result.text = message
+	_performance_result.tooltip_text = details
+	_performance_result.visible = not message.is_empty()
+	_resize_menu.call_deferred()
 
 func _label(content: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
