@@ -43,25 +43,16 @@ func run() -> void:
 	check(pose.facing_direction().is_equal_approx(Vector2.LEFT),"attacking direction is actual facing")
 	pose.cast(Vector2.UP*100,2.0)
 	check(pose.facing_direction().is_equal_approx(Vector2.UP),"spell cast changes facing")
-	pose.settle(Vector2.RIGHT)
-	for tick in 20:
-		pose.advance(1.0/60.0,Vector2.RIGHT*380,Vector2.ZERO,false,3.0)
-	pose.advance(1.0/60.0,Vector2.RIGHT*220,Vector2.ZERO,false,3.1,Vector2.LEFT)
-	check(pose.facing_direction().is_equal_approx(Vector2.LEFT) and pose._carry.x>0.0,
-		"turn changes direction immediately while the cloak carries forward")
-	for tick in 30:
-		pose.advance(1.0/60.0,Vector2.ZERO,Vector2.RIGHT*100,false,3.2)
-	check(is_equal_approx(pose._attack_amount,1.0) and pose._carry.length()<0.05,"aim holds a settled attack pose")
-	pose.advance(1.0/60.0,Vector2.ZERO,Vector2.ZERO,false,3.7)
-	check(pose._attack_amount>0.5 and pose._attack_amount<1.0,"release begins recovery")
-	for tick in 10:
-		pose.advance(1.0/60.0,Vector2.ZERO,Vector2.ZERO,false,3.8)
-	check(is_zero_approx(pose._attack_amount),"recovery returns to idle")
 	var before_ritual := pose.facing_direction()
+	check(pose.resurrection_progress(4.0) < 0.0,"resurrection pose starts inactive")
 	pose.resurrect(4.0)
-	check(pose.resurrection_progress(4.2)>0.0 and pose.facing_direction().is_equal_approx(before_ritual),
-		"resurrection animates without snapping to another direction")
-	check(pose.resurrection_progress(4.5)==0.0,"resurrection pose ends")
+	check(is_zero_approx(pose.resurrection_progress(4.0)),"accepted resurrection starts pose immediately")
+	check(pose.resurrection_progress(4.2) > 0.0 and pose.facing_direction().is_equal_approx(before_ritual),
+		"resurrection pose keeps the stored heading")
+	check(pose.resurrection_progress(4.5) < 0.0,"resurrection pose restores the normal render path")
+	pose.resurrect(5.0)
+	pose.settle(before_ritual)
+	check(pose.resurrection_progress(5.1) < 0.0,"scene pose reset cancels resurrection")
 	var offset := Vector2(37,91)
 	check(FlightDash.resolve_direction(Vector2.ZERO,Vector2.UP,offset,"mouse").is_equal_approx(offset.normalized()),"mouse exact 360 degree direction")
 	check(FlightDash.resolve_direction(Vector2.ZERO,Vector2.UP,Vector2.ZERO,"mouse").is_equal_approx(Vector2.UP),"coincident cursor fallback")

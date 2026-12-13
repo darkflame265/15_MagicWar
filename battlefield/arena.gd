@@ -2739,7 +2739,7 @@ func _physics_process(delta: float) -> void:
 	_check_entry_boundary()
 	var aiming := _attack_requested()
 	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
-	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock, movement)
+	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock)
 	combat_fx.record_position(bodies[0])
 	if battle != null and not stress and not _profile_fixture and not _campaign_profile and _advance_stage_exit(delta):
 		return
@@ -3146,13 +3146,12 @@ func _advance_engine6_campaign(delta: float) -> void:
 	barriers.advance(delta,not player_shield.active)
 	player_shield.drain(barriers,delta,bodies[0])
 	old_player=bodies[0]
-	var movement := _move_direction()
-	var dash_time:=_move_player(movement,delta,_wall_bounds(),false)
+	var dash_time:=_move_player(_move_direction(),delta,_wall_bounds(),false)
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_wait_for_attack_release=false
 	var aiming:=_attack_requested()
 	var aim:=get_global_mouse_position()-bodies[0]
-	player_pose.advance(delta,player_velocity,aim if aiming else Vector2.ZERO,dash_time>0.0,barriers.clock,movement)
+	player_pose.advance(delta,player_velocity,aim if aiming else Vector2.ZERO,dash_time>0.0,barriers.clock)
 	combat_fx.record_position(bodies[0])
 	if not is_instance_valid(_engine6):
 		# Preserve the normal staged entry/deployment positions, but do not
@@ -3777,7 +3776,7 @@ func _advance_engine5_player(delta: float) -> void:
 	player_velocity = (bodies[0] - old_player) / delta
 	var aim := get_global_mouse_position() - bodies[0]
 	var firing := get_window().has_focus() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	player_pose.advance(delta,player_velocity,aim if firing else Vector2.ZERO,false,battle.clock,movement)
+	player_pose.advance(delta,player_velocity,aim if firing else Vector2.ZERO,false,battle.clock)
 	if firing and battle.clock >= fire_at and _engine5_fixture.call("fire_player",bodies[0],aim):
 		fire_at = battle.clock + 0.15
 
