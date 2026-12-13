@@ -2,6 +2,11 @@ class_name SkeletonPose
 extends RefCounted
 
 const ATLAS := preload("res://art/units/troops/skeleton_infantry_atlas.webp")
+const WARRIOR_ATLAS := preload("res://art/units/troops/skeleton_warrior_atlas.webp")
+const WARRIOR_CELL := Vector2(192, 192)
+const WARRIOR_BODY := Rect2(-30, -39, 60, 60)
+const WARRIOR_COLUMNS := [2, 1, 0, 1, 2, 3, 4, 3]
+enum WarriorPose { IDLE, STEP_A, STEP_B, WINDUP, CUT, RECOVER, KNEEL, STAND }
 const CELL := Vector2(128, 128)
 # Match the standing traveler silhouette while keeping the ground/foot anchor aligned.
 const BODY := Rect2(-20.5, -25.0, 41.0, 41.0)
@@ -21,6 +26,11 @@ static func draw_idle(canvas: CanvasItem, point: Vector2, facing: Vector2) -> vo
 
 static func draw(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, clock: float, flash: float, batch: RefCounted = null) -> void:
 	var frame := live_frame(soldier,point,clock,flash)
+	if soldier.field_role == BattalionBattle.Role.WARRIOR and soldier.undead:
+		canvas.draw_set_transform_matrix(frame[0])
+		canvas.draw_texture_rect_region(WARRIOR_ATLAS, WARRIOR_BODY, frame[1], frame[2])
+		canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+		return
 	if batch != null and frame[2] == Color.WHITE:
 		batch.add_sprite(canvas,ATLAS,BODY,frame[1],frame[0])
 		return
@@ -102,13 +112,14 @@ static func live_frame(soldier: BattalionBattle.Soldier, point: Vector2, clock: 
 	var brain := soldier.skeleton
 	var moving := soldier.velocity.length_squared() > 38.0 ** 2
 	var phase := clock * 8.5 + soldier.formation_index * 0.67
+	var warrior := soldier.field_role == BattalionBattle.Role.WARRIOR and soldier.undead
 	var pose := Pose.IDLE
 	var lean := Vector2.ZERO
 	var rotation := 0.0
 	var bob := 0.0
 	if brain.swing_at != -INF:
 		pose = Pose.WINDUP
-		var windup := clampf(1.0 - (brain.swing_at - clock) / SkeletonInfantry.WINDUP, 0.0, 1.0)
+		var windup := clampf(1.0 - (brain.swing_at - clock) / (brain.windup_time if warrior else SkeletonInfantry.WINDUP), 0.0, 1.0)
 		lean = -brain.facing * (2.0 * windup)
 		bob = -1.5 * windup
 	elif clock < brain.strike_until:
@@ -131,6 +142,20 @@ static func live_frame(soldier: BattalionBattle.Soldier, point: Vector2, clock: 
 	var sector := posmod(roundi(brain.facing.angle()*4.0/PI),8)
 	var flip := -1.0 if sector in [3,4,5] else 1.0
 	var tilt := -0.19 if sector == 5 else (0.19 if sector == 7 else 0.0)
+	if warrior:
+		var row := WarriorPose.IDLE
+		if pose == Pose.WINDUP:
+			row = WarriorPose.WINDUP
+		elif pose in [Pose.LEADING_CLAW, Pose.TRAILING_CLAW]:
+			row = WarriorPose.CUT
+		elif pose == Pose.RECOVER:
+			row = WarriorPose.RECOVER
+		elif moving:
+			var wave := sin(phase)
+			if absf(wave) > 0.24:
+				row = WarriorPose.STEP_A if wave > 0 else WarriorPose.STEP_B
+		var at := Transform2D(rotation, Vector2(flip, 1), 0.0, point + (lean - Vector2(0,bob)) * MOTION_SCALE)
+		return [at, Rect2(Vector2(WARRIOR_COLUMNS[sector], row) * WARRIOR_CELL, WARRIOR_CELL), Color(brightness, brightness, brightness)]
 	var transform := Transform2D(rotation+tilt,Vector2(flip,1.0),0.0,point+(lean-Vector2(0,bob))*MOTION_SCALE)
 	return [transform,Rect2(Vector2(COLUMNS[sector],pose)*CELL,CELL),Color(brightness,brightness,brightness)]
 
@@ -142,7 +167,7 @@ static func draw_death(canvas: CanvasItem, soldier: BattalionBattle.Soldier, age
 	var facing := soldier.skeleton.facing
 	var point := soldier.position + (-facing * fall * 13.0 + Vector2(0, fall * 7.0)) * MOTION_SCALE
 	var color := Color(0.84, 0.78, 0.69, 1.0 - progress * progress)
-	_draw_cell(canvas, facing, Pose.IDLE, point, -signf(facing.x) * fall * 1.0, Vector2(1.0, 1.0 - fall * 0.72), color)
+	_draw_cell(canvas, facing, Pose.IDLE, point, -signf(facing.x) * fall * 1.0, Vector2(1.0, 1.0 - fall * 0.72), color, soldier.field_role == BattalionBattle.Role.WARRIOR and soldier.undead)
 	for chip in 5:
 		var axis := Vector2.from_angle(chip * TAU / 5.0 + 0.7)
 		var fleck := soldier.position + (axis * (5.0 + 17.0 * fall) - Vector2(0, sin(progress * PI) * 12.0)) * MOTION_SCALE
@@ -167,13 +192,20 @@ static func draw_rise(canvas: CanvasItem, soldier: BattalionBattle.Soldier, poin
 	if draw_fx:
 		ResurrectionFx.draw_rise(canvas, point, progress)
 	var opacity := ResurrectionFx.player_rise_opacity(progress) if soldier.player_raised else 1.0
+	if soldier.field_role == BattalionBattle.Role.WARRIOR:
+		var row := WarriorPose.KNEEL if progress < 0.38 else (WarriorPose.STAND if progress < 0.75 else WarriorPose.IDLE)
+		_draw_cell(canvas, soldier.skeleton.facing, row, point, 0.0, Vector2.ONE, Color(1, 1, 1, opacity * minf(1.0, progress / 0.24)), true)
+		return
 	_draw_cell(canvas, soldier.skeleton.facing, pose, point, 0.0, Vector2.ONE, Color(1, 1, 1, opacity))
 
-static func _draw_cell(canvas: CanvasItem, facing: Vector2, pose: Pose, point: Vector2, rotation: float, scale: Vector2, color: Color) -> void:
+static func _draw_cell(canvas: CanvasItem, facing: Vector2, pose: int, point: Vector2, rotation: float, scale: Vector2, color: Color, warrior := false) -> void:
 	var sector := posmod(roundi(facing.angle() * 4.0 / PI), 8)
 	var flip := -1.0 if sector in [3, 4, 5] else 1.0
 	var tilt := -0.19 if sector == 5 else (0.19 if sector == 7 else 0.0)
-	var transform := Transform2D(rotation + tilt, scale * Vector2(flip, 1.0), 0.0, point)
+	var transform := Transform2D(rotation if warrior else rotation + tilt, scale * Vector2(flip, 1.0), 0.0, point)
 	canvas.draw_set_transform_matrix(transform)
-	canvas.draw_texture_rect_region(ATLAS, BODY, Rect2(Vector2(COLUMNS[sector], pose) * CELL, CELL), color)
+	if warrior:
+		canvas.draw_texture_rect_region(WARRIOR_ATLAS, WARRIOR_BODY, Rect2(Vector2(WARRIOR_COLUMNS[sector], pose) * WARRIOR_CELL, WARRIOR_CELL), color)
+	else:
+		canvas.draw_texture_rect_region(ATLAS, BODY, Rect2(Vector2(COLUMNS[sector], pose) * CELL, CELL), color)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)

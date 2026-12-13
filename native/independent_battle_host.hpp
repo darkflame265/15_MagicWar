@@ -34,7 +34,8 @@ class IndependentBattleHost : public godot::RefCounted {
  std::unordered_map<int64_t,Sprite> sprites;
  bool reuse_sprite_lookup=true;
  uint64_t sprite_lookup_calls=0;
- RID textures[11],projectile_atlas,parent,overlay,unit_underlay,projectile_layer,warning_layer,info_layer;
+ static constexpr int CAMPAIGN_ATLASES=12;
+ RID textures[CAMPAIGN_ATLASES],projectile_atlas,parent,overlay,unit_underlay,projectile_layer,warning_layer,info_layer;
  // Two retained team-ring batches share the existing approved ring textures.
  RID ring_mesh[2],ring_item[2];
  godot::PackedFloat32Array ring_buffer[2];
@@ -117,7 +118,7 @@ class IndependentBattleHost : public godot::RefCounted {
  std::vector<BatchAttributes> live_attributes,grave_attributes;
  bool reuse_body_attributes=true;
  RID body_batch_item,grave_batch_item;
- V texture_sizes[11];
+ V texture_sizes[CAMPAIGN_ATLASES];
  bool batch_configured=false,batch_visible=false;
  int body_batches=0,batch_sprites=0;
  void emit_body_batches(RID item,const std::vector<BodyQuad>& quads,std::vector<BatchAttributes>& cache){
@@ -302,10 +303,10 @@ public:
   return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);
  }
  bool configure_render(RID root,const godot::Array&atlases){
-  free_render();auto*rs=godot::RenderingServer::get_singleton();const int troop_count=campaign?11:9;
+  free_render();auto*rs=godot::RenderingServer::get_singleton();const int troop_count=campaign?CAMPAIGN_ATLASES:9;
   if(!rs||!root.is_valid()||(atlases.size()!=troop_count&&(!campaign||atlases.size()!=troop_count+1)))return false;
   projectile_atlas=atlases.size()>troop_count?RID(atlases[troop_count]):RID();
-  for(int i=0;i<(campaign?11:9);++i){RID r=atlases[i];if(!r.is_valid())return false;textures[i]=r;}
+  for(int i=0;i<troop_count;++i){RID r=atlases[i];if(!r.is_valid())return false;textures[i]=r;}
   parent=root;overlay=rs->canvas_item_create();rs->canvas_item_set_parent(overlay,parent);rs->canvas_item_set_draw_index(overlay,100000);
   if(campaign){
    // Absolute world Z, shared with ui/combat/world_layers.gd. Parent Z must not lift graves over the player.
@@ -319,8 +320,8 @@ public:
  bool configure_body_batch(const godot::PackedVector2Array&sizes){
   using namespace godot;
   auto*rs=RenderingServer::get_singleton();
-  if(!campaign||!configured||!rs||sizes.size()!=11||batch_configured)return false;
-  for(int i=0;i<11;++i){if(!sizes[i].is_finite()||sizes[i].x<=0||sizes[i].y<=0)return false;texture_sizes[i]=sizes[i];}
+  if(!campaign||!configured||!rs||sizes.size()!=CAMPAIGN_ATLASES||batch_configured)return false;
+  for(int i=0;i<CAMPAIGN_ATLASES;++i){if(!sizes[i].is_finite()||sizes[i].x<=0||sizes[i].y<=0)return false;texture_sizes[i]=sizes[i];}
   body_batch_item=rs->canvas_item_create();rs->canvas_item_set_parent(body_batch_item,parent);rs->canvas_item_set_draw_index(body_batch_item,0);rs->canvas_item_set_z_as_relative_to_parent(body_batch_item,false);rs->canvas_item_set_z_index(body_batch_item,1);
   grave_batch_item=rs->canvas_item_create();rs->canvas_item_set_parent(grave_batch_item,parent);rs->canvas_item_set_draw_index(grave_batch_item,-100001);rs->canvas_item_set_z_as_relative_to_parent(grave_batch_item,false);rs->canvas_item_set_z_index(grave_batch_item,-40);
   rs->canvas_item_set_visible(body_batch_item,false);rs->canvas_item_set_visible(grave_batch_item,false);
@@ -580,13 +581,17 @@ public:
    }
    d.hit_at=u.hit;d.swing=u.swing;d.strike=u.strike;d.pull=std::clamp(1.0-(u.fire-s.clock)/(u.role==IndependentBattle::Mage?.60:.32),0.0,1.0);d.recoil=std::clamp(double(u.flash-s.clock)/.12,0.0,1.0);
     if(phase!=1){d.velocity=V();d.swing=d.strike=-IndependentBattle::INF;d.hit_at=-IndependentBattle::INF;d.flags&=TroopPoseKernel::UNDEAD;d.recoil=0;}
-    f=TroopPoseKernel::evaluate(d,s.clock,s.clock,fraction,cached?&cached->terms:nullptr);
+    f=TroopPoseKernel::evaluate(d,s.clock,s.clock,fraction,cached?&cached->terms:nullptr,u.role==IndependentBattle::Warrior&&u.undead);
     ++pose_builds;
     if(cached){cached->tick=s.tick;cached->input=d;cached->frame=f;}
    }
    Rect2 body=f.atlas==0?Rect2(-20.5,-25,41,41):Rect2(-27,-27,54,54);
    Rect2 region(f.column*128,f.row*128,128,128);
-   Transform2D t(f.rotation,V(f.mirror,1)*(u.role==IndependentBattle::Warrior&&u.undead?1.18f:1.f),0,f.point);Color color(f.brightness,f.brightness,f.brightness);
+   if(f.atlas==11){
+    body=Rect2(-30,-39,60,60);
+    region=Rect2(f.column*192,f.row*192,192,192);
+   }
+   Transform2D t(f.rotation,V(f.mirror,1),0,f.point);Color color(f.brightness,f.brightness,f.brightness);
    V blade_axis;
    int knight_row=-1,knight_column=0;
    if(campaign&&(u.role==4||u.role==7||((u.role==IndependentBattle::Skeleton||u.role==IndependentBattle::Warrior)&&!u.undead))){
@@ -670,7 +675,10 @@ public:
      const float p=std::clamp(1.f-(u.rise_until-s.clock)/.4f,0.f,1.f);
      const float rise=std::max(.01f,p*p*(3.f-2.f*p));
      if(!u.player_raised){UnderlayPacket packet;packet.kind=1;packet.point=render_point;packet.progress=p;underlay_current.push_back(packet);++unit_fx.rise_fx;}
-     if(u.role==IndependentBattle::Skeleton||(u.role==IndependentBattle::Warrior&&u.undead)){
+     if(f.atlas==11){
+      region.position.y=(p<.38f?6:p<.75f?7:0)*192;
+      color.a=std::min(1.f,p/.24f);
+     }else if(u.role==IndependentBattle::Skeleton){
       region.position.y=(6+std::min(2,int(p*3)))*128;
      }else if(u.role==IndependentBattle::Giant){
       const float expansion=CampaignUnitFx::ease_out(p,.48f);

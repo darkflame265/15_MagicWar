@@ -125,6 +125,8 @@ static func draw(canvas: CanvasItem, squad: BattalionBattle.Squad, soldier: Batt
 		BattalionBattle.Role.SKELETON, BattalionBattle.Role.WARRIOR:
 			if not soldier.undead:
 				_draw_swordsman(canvas,soldier,point,clock,hit)
+			elif squad.role == BattalionBattle.Role.WARRIOR:
+				SkeletonPose.draw(canvas, soldier, point, clock, hit)
 			elif retained_skeleton_pose and body_batch == null:
 				SkeletonPose.draw_retained(canvas,soldier,point,clock,hit,retained_skeleton_mesh)
 			else:

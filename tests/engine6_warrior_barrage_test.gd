@@ -16,6 +16,43 @@ func tick(h: IndependentBattleHost) -> void:
 	h.request_tick()
 	h.campaign_sync()
 
+func warrior_art(unit: BattalionBattle.Soldier) -> void:
+	var atlases := preload("res://battlefield/army/engine6_campaign.gd").ATLASES
+	check(atlases[11] == SkeletonPose.WARRIOR_ATLAS and atlases[11].get_size() == Vector2(960,1536), "warrior atlas slot and dimensions")
+	var directions := [2,1,0,1,2,3,4,3]
+	for i in 8:
+		unit.skeleton.facing = Vector2.from_angle(i * PI / 4.0)
+		var frame := SkeletonPose.live_frame(unit,Vector2.ZERO,0.0,0.0)
+		check(frame[1] == Rect2(directions[i]*192,0,192,192) and (frame[0].x.x < 0) == (i in [3,4,5]), "warrior facing "+str(i))
+	unit.velocity = Vector2.RIGHT * 180.0
+	for step in 2:
+		var clock := (PI * (step + 0.5) - unit.formation_index * 0.67) / 8.5
+		check(SkeletonPose.live_frame(unit,Vector2.ZERO,clock,0.0)[1].position.y == 192*(step+1), "opposite strides")
+	unit.skeleton.swing_at = 0.3
+	check(SkeletonPose.live_frame(unit,Vector2.ZERO,0.0,0.0)[1].position.y == 576, "sword raised")
+	unit.skeleton.swing_at = -INF
+	unit.skeleton.strike_until = 0.18
+	check(SkeletonPose.live_frame(unit,Vector2.ZERO,0.03,0.0)[1].position.y == 768, "sword slash")
+	check(SkeletonPose.live_frame(unit,Vector2.ZERO,0.15,0.0)[1].position.y == 960, "sword follow through")
+	var canvas := Node2D.new()
+	root.add_child(canvas)
+	var h := IndependentBattleHost.new()
+	var textures: Array[RID] = []
+	var sizes := PackedVector2Array()
+	for atlas: Texture2D in atlases:
+		textures.append(atlas.get_rid())
+		sizes.append(atlas.get_size())
+	textures.append(BulletField.projectile_atlas().get_rid())
+	var bounds := Rect2(0,0,1600,960)
+	var meta := PackedFloat64Array([0,ROLE.SKELETON,0,0,1,1,14,1,1,1,0,ROLE.WARRIOR,1,0,1,6,14,6,1,1])
+	check(h.setup(PackedInt64Array([1,2]),PackedVector2Array([Vector2(200,300),Vector2(300,300)]),PackedVector2Array([Vector2.RIGHT,Vector2.RIGHT]),meta,bounds,false,false,true,true),"mixed melee roster")
+	check(h.configure_render(canvas.get_canvas_item(),textures) and h.configure_body_batch(sizes),"warrior renderer")
+	tick(h)
+	h.present(1.0,true,bounds,true)
+	check(h.statistics().batch_sprites==2 and h.statistics().body_batches==2,"native warrior and bare skeleton use separate textures")
+	h.shutdown()
+	canvas.free()
+
 func run() -> void:
 	var b:=BattalionBattle.new()
 	b.setup_gate_room(Rect2(0,0,1600,960),BarrierSystem.new(),BattleSpells.new())
@@ -29,6 +66,7 @@ func run() -> void:
 	check(warrior.max_hp==6 and warrior.undead and weak.max_hp==1,"separate undead warrior stats")
 	check(warrior.skeleton.speed==180 and warrior.skeleton.attack_interval==1 and is_equal_approx(warrior.skeleton.windup_time,.30),"warrior melee timing")
 	check(BattalionBattle.recruited_role(ROLE.WARRIOR)==ROLE.WARRIOR and BattalionBattle.recruited_role(ROLE.TRAVELER)==ROLE.SKELETON,"recruitment preserves role")
+	warrior_art(warrior)
 	var h:=IndependentBattleHost.new()
 	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(300,400)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.MAGE,0,0,0,100,14,100,1,1]),Rect2(0,0,1600,1000),false,false,true,true),"mage host")
 	h.configure_terrain(PackedVector2Array(),true,true,true)

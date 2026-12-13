@@ -2,7 +2,7 @@ extends Node2D
 ## Real-map native ownership boundary. The old roster is a dormant stage
 ## transfer record, NOT a second combat simulation. Import once, export once.
 ## Unsupported skills/bosses use the explicitly labeled previous engine.
-const ATLASES := [SkeletonPose.ATLAS,TroopPose.SHIELD_ATLAS,TroopPose.SKELETON_SHIELD_ATLAS,TroopPose.ROYAL_ARCHER_ATLAS,TroopPose.SKELETON_ARCHER_ATLAS,TroopPose.ROYAL_MAGE_ATLAS,TroopPose.SKELETON_MAGE_ATLAS,TroopPose.ROYAL_CLERIC_ATLAS,TroopPose.SKELETON_CLERIC_ATLAS,GiantSkeletonPose.ATLAS,KnightPose.ATLAS]
+const ATLASES := [SkeletonPose.ATLAS,TroopPose.SHIELD_ATLAS,TroopPose.SKELETON_SHIELD_ATLAS,TroopPose.ROYAL_ARCHER_ATLAS,TroopPose.SKELETON_ARCHER_ATLAS,TroopPose.ROYAL_MAGE_ATLAS,TroopPose.SKELETON_MAGE_ATLAS,TroopPose.ROYAL_CLERIC_ATLAS,TroopPose.SKELETON_CLERIC_ATLAS,GiantSkeletonPose.ATLAS,KnightPose.ATLAS,SkeletonPose.WARRIOR_ATLAS]
 var host := IndependentBattleHost.new()
 var records: Array[BattalionBattle.Soldier]=[]
 var ids_by_unit: Dictionary={}
