@@ -2,6 +2,8 @@ extends SceneTree
 const ROLE=BattalionBattle.Role
 var checks:=0
 var failures:=0
+var canvas:Node2D
+var atlases:Array[RID]=[]
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -50,12 +52,46 @@ func responding(h: IndependentBattleHost, id: int) -> bool:
 	var state:=h.campaign_ranged_state(id)
 	return state.size()>6 and state[6]
 
+func verify_target_rings(h:IndependentBattleHost,expect_flash:bool) -> void:
+	var expected:=0
+	var committed:=0
+	for row in h.campaign_roster():
+		var state:=h.campaign_ranged_state(int(row[0]))
+		if state.size()>8 and state[7]:
+			expected+=1
+			if state[8]:committed+=1
+	h.set_target_ring_level(2)
+	var before:String=h.statistics().checksum
+	h.present(1.0,true,Rect2(),false)
+	var stats:=h.statistics()
+	check(stats.target_ring_count==expected,"render count equals authoritative target state")
+	check(stats.target_ring_committed==committed,"attack emphasis follows target state")
+	if expect_flash:check(expected>0 and stats.target_ring_flashes>0,"new target acquisition flash")
+	h.set_target_ring_level(0)
+	h.present(1.0,true,Rect2(),false)
+	check(h.statistics().target_ring_count==0 and h.statistics().checksum==before,"disable only changes presentation")
+	h.set_target_ring_level(1)
+	h.present(1.0,true,Rect2(),false)
+	check(h.statistics().target_ring_count==expected,"low emphasis uses same targets")
+	h.set_target_ring_level(3)
+	h.present(1.0,true,Rect2(),false)
+	check(h.statistics().target_ring_count==expected,"high emphasis uses same targets")
+	h.set_target_ring_level(2)
+
 func run() -> void:
+	canvas=Node2D.new()
+	root.add_child(canvas)
+	for atlas:Texture2D in preload("res://battlefield/army/engine6_campaign.gd").ATLASES:
+		atlases.append(atlas.get_rid())
+	atlases.append(BulletField.projectile_atlas().get_rid())
 	var front:=fixture(Vector2(810,500),2)
 	var front_count:int=front.frame_info().pressure_local
 	check(front.frame_info().pursuing==0,"no fixed detachment at front")
 	front.shutdown()
 	var h:=fixture(Vector2(100,500),2)
+	check(h.configure_render(canvas.get_canvas_item(),atlases),"target ring rendering fixture")
+	verify_target_rings(h,false)
+	check(h.statistics().target_ring_count==0,"safe position no highlighted enemies")
 	check(h.frame_info().pressure_local==0 and h.frame_info().pursuing==0,"safe behind allies")
 	check(h.campaign_blink(Vector2(1410,540)),"rear entry")
 	tick(h,1)
@@ -71,13 +107,17 @@ func run() -> void:
 	for id in range(37,53):
 		if responding(h,id):ranged+=1
 	check(ranged>0,"rear ranged units target player")
+	verify_target_rings(h,true)
 	tick(h,100)
 	check(h.frame_info().pursuit_shots>0 and h.frame_info().player_hp<200,"real independent player-directed shots and damage")
+	verify_target_rings(h,false)
 	check(h.campaign_blink(Vector2(100,2000)),"withdraw")
 	for i in 300:
 		h.campaign_player_body(Vector2(100,2000),14,false)
 		tick(h,1)
 	check(h.frame_info().pressure_local==0 and h.frame_info().pursuing==0,"distant withdrawal restores army combat")
+	verify_target_rings(h,false)
+	check(h.statistics().target_ring_count==0,"withdrawal clears highlight")
 	h.shutdown()
 	# A nearby ally is initially the more credible threat. Player hit changes that.
 	var hit:=IndependentBattleHost.new()
@@ -93,5 +133,6 @@ func run() -> void:
 	var legacy:=fixture(Vector2(100,500),1)
 	check(legacy.frame_info().pressure_local==0,"explicit historical API stays separate")
 	legacy.shutdown()
+	canvas.free()
 	print("ENGINE6_INDIVIDUAL_THREAT checks=",checks," failures=",failures)
 	quit(int(failures>0))

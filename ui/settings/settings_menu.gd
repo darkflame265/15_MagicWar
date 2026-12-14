@@ -8,6 +8,7 @@ var _vsync := CheckButton.new()
 var _show_fps := CheckButton.new()
 var _dash_direction := OptionButton.new()
 var _hud_size := OptionButton.new()
+var _target_ring := OptionButton.new()
 var _apply_button := Button.new()
 var _back := Button.new()
 var _defaults := Button.new()
@@ -59,6 +60,9 @@ func _ready() -> void:
 	_add_row(rows,"전투 HUD 크기","기존 하단 HP·MP 및 스킬 UI 기준. 전장 확대와 별도입니다.",_hud_size)
 	for percent in GameSettings.HUD_SIZE_CHOICES:
 		_hud_size.add_item("%d%%"%percent+(" (기본)" if percent==GameSettings.DEFAULT_HUD_SIZE else ""))
+	_add_row(rows,"적군 타겟 강조","플레이어를 노리는 적의 발밑 원을 강조합니다.",_target_ring)
+	for label in ["끄기","낮음","보통 (기본)","높음"]:
+		_target_ring.add_item(label)
 	_section(rows,"프레임 설정")
 	_add_row(rows,"최대 FPS","전투 및 물리 연산 주기는 변하지 않습니다.",_fps)
 	for cap in GameSettings.FPS_LIMITS:
@@ -146,6 +150,7 @@ func _load_values(data: Dictionary) -> void:
 	_show_fps.set_pressed_no_signal(bool(normalized["show_fps"]))
 	_dash_direction.select(GameSettings.DASH_DIRECTIONS.find(normalized["dash_direction"]))
 	_hud_size.select(GameSettings.HUD_SIZE_CHOICES.find(normalized["hud_size"]))
+	_target_ring.select(GameSettings.TARGET_RING_LEVELS.find(normalized["target_ring_level"]))
 	_rebuild_resolutions()
 
 func _rebuild_resolutions() -> void:
@@ -178,12 +183,13 @@ func _collect() -> Dictionary:
 		"vsync":_vsync.button_pressed,
 		"show_fps":_show_fps.button_pressed,
 		"dash_direction":GameSettings.DASH_DIRECTIONS[_dash_direction.selected],
-		"hud_size":GameSettings.HUD_SIZE_CHOICES[_hud_size.selected]
+		"hud_size":GameSettings.HUD_SIZE_CHOICES[_hud_size.selected],
+		"target_ring_level":GameSettings.TARGET_RING_LEVELS[_target_ring.selected]
 	}
 
 func _update_controls() -> void:
 	var blocked := _locked or _waiting
-	for control in [_mode,_fps,_vsync,_show_fps,_dash_direction,_hud_size,_defaults]:
+	for control in [_mode,_fps,_vsync,_show_fps,_dash_direction,_hud_size,_target_ring,_defaults]:
 		control.disabled = blocked
 	_resolution.disabled = blocked or _mode.selected != 2
 	_apply_button.disabled = _locked

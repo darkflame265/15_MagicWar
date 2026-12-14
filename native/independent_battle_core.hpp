@@ -55,7 +55,7 @@ struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origi
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};int16_t impact_style=0;};
 struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{};bool sigil=false;float relay_power=0;int relay_source=-1;Vec relay_origin{}; uint8_t mage_kind=0,mage_hits=0;bool mage_undead=false;std::array<int,3> mage_hit_ids{{-1,-1,-1}}; };
 struct TroopSupportState {float shield=0,shield_until=0,power_until=0,heal_completed=-INF;};
-struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false,sword_charge_recover=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;float priest_escape_ready=-INF,priest_escape_at=-INF,priest_recover_until=-INF;Vec priest_escape_origin{},priest_escape_end{};bool targeting_player=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;};
+struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false,sword_charge_recover=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;float priest_escape_ready=-INF,priest_escape_at=-INF,priest_recover_until=-INF;Vec priest_escape_origin{},priest_escape_end{};bool targeting_player=false,player_threat=false,player_threat_committed=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 // One opt-in presentation record, never a per-unit debug buffer.
@@ -2555,7 +2555,27 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
     const auto& status=troop_support[i];
     mf(status.shield);mf(status.shield_until);mf(status.power_until);
    }
-   if(campaign)s.units.back().targeting_player=dynamic_pursuit&&alive(i)&&local_player_aggro[i];
+   if(campaign){
+    auto& pose=s.units.back();
+    pose.targeting_player=dynamic_pursuit&&alive(i)&&local_player_aggro[i];
+    // Read the existing action/target ownership; never modify AI or aggro.
+    if(u.team[i]==1&&alive(i)&&!u.deployment_pending[i]&&player_hp>0&&clock>=u.stun[i]&&!external_duel){
+     const int role=u.role[i];
+     const bool no_soldier=!alive(orders[i].target);
+     if(melee_role(i)){
+      const auto& a=melee_actions[i];
+      const bool committed=a.charge!=0||std::isfinite(u.swing[i]);
+      pose.player_threat=committed?a.target==-2:(dynamic_pursuit&&hunts_player(i))||a.target==-2||(no_soldier&&!alive(a.target));
+      pose.player_threat_committed=pose.player_threat&&committed;
+     }else if(role==Archer||role==Mage||role==Shield){
+      pose.player_threat=hunts_player(i)||no_soldier;
+      pose.player_threat_committed=pose.player_threat&&role!=Shield&&std::isfinite(u.fire[i]);
+     }else if(role==Knight){
+      pose.player_threat=lone_player&&no_soldier;
+      pose.player_threat_committed=pose.player_threat&&knights[i].mode!=0;
+     }
+    }
+   }
    if(campaign&&u.role[i]<=Cleric){
     auto& pose=s.units.back();pose.pursuing=ranged_actions[i].pursuit&&alive(i);
     s.pursuing+=pose.pursuing;

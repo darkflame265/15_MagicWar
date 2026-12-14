@@ -2943,6 +2943,7 @@ func _process(delta: float) -> void:
 		var native_render_started:=_combat_profile.stamp()
 		var batch_bodies: bool=_engine6.records.size()>=1000 if _perf_native_body_batch_override<0 else _perf_native_body_batch_override==1
 		var native_fraction:=_render_fraction()
+		_engine6.host.set_target_ring_level(int(GameSettings.values.get("target_ring_level",GameSettings.DEFAULT_TARGET_RING_LEVEL)))
 		_engine6.present(native_fraction,Rect2() if _perf_force_native_full_draw else _view_bounds(),batch_bodies,old_player.lerp(bodies[0],native_fraction),player_shield.radius if player_shield.is_protecting() else 0.0,2 if field_boss != null and field_boss.aiming else 4)
 		_combat_profile.record("engine6_present",native_render_started)
 	if is_instance_valid(_engine5_fixture):

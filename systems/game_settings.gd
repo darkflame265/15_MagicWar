@@ -5,6 +5,8 @@ const SAVE_PATH := "user://settings.cfg"
 const ConfigPersistence = preload("res://systems/config_persistence.gd")
 const HUD_SIZE_CHOICES := [60,70,80,90,100]
 const DEFAULT_HUD_SIZE := 80
+const TARGET_RING_LEVELS := [0,1,2,3]
+const DEFAULT_TARGET_RING_LEVEL := 2
 const FPS_LIMITS := [30,60,90,120,144,165,180,240,0]
 const MODES := ["fullscreen","borderless","windowed"]
 const DASH_DIRECTIONS := ["last_move","mouse"]
@@ -31,7 +33,7 @@ func _ready() -> void:
 	# Explicit CLI benchmarks retain their specified window and FPS options.
 
 static func defaults(desktop: Vector2i) -> Dictionary:
-	return {"mode":"fullscreen","size":desktop,"max_fps":120,"vsync":true,"show_fps":false,"dash_direction":"last_move","hud_size":DEFAULT_HUD_SIZE}
+	return {"mode":"fullscreen","size":desktop,"max_fps":120,"vsync":true,"show_fps":false,"dash_direction":"last_move","hud_size":DEFAULT_HUD_SIZE,"target_ring_level":DEFAULT_TARGET_RING_LEVEL}
 
 static func valid_window_sizes(usable: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
@@ -64,6 +66,9 @@ static func sanitize(raw: Dictionary, desktop: Vector2i) -> Dictionary:
 	var hud_size=raw.get("hud_size",DEFAULT_HUD_SIZE)
 	if hud_size is int and hud_size in HUD_SIZE_CHOICES:
 		result["hud_size"]=hud_size
+	var target_ring=raw.get("target_ring_level",DEFAULT_TARGET_RING_LEVEL)
+	if target_ring is int and target_ring in TARGET_RING_LEVELS:
+		result["target_ring_level"]=target_ring
 	return result
 
 static func read_preferences(path: String, desktop: Vector2i) -> Dictionary:
@@ -85,7 +90,8 @@ static func read_preferences(path: String, desktop: Vector2i) -> Dictionary:
 		"vsync":config.get_value("performance","vsync",true),
 		"show_fps":config.get_value("performance","show_fps",false),
 		"dash_direction":config.get_value("controls","dash_direction","last_move"),
-		"hud_size":config.get_value("interface","hud_size",DEFAULT_HUD_SIZE)
+		"hud_size":config.get_value("interface","hud_size",DEFAULT_HUD_SIZE),
+		"target_ring_level":config.get_value("interface","target_ring_level",DEFAULT_TARGET_RING_LEVEL)
 	},desktop)
 
 static func write_preferences(path: String, data: Dictionary) -> Error:
@@ -101,6 +107,8 @@ static func write_preferences(path: String, data: Dictionary) -> Error:
 	config.set_value("controls","dash_direction",direction if direction is String and direction in DASH_DIRECTIONS else "last_move")
 	var hud_size=data.get("hud_size",DEFAULT_HUD_SIZE)
 	config.set_value("interface","hud_size",hud_size if hud_size is int and hud_size in HUD_SIZE_CHOICES else DEFAULT_HUD_SIZE)
+	var target_ring=data.get("target_ring_level",DEFAULT_TARGET_RING_LEVEL)
+	config.set_value("interface","target_ring_level",target_ring if target_ring is int and target_ring in TARGET_RING_LEVELS else DEFAULT_TARGET_RING_LEVEL)
 	return ConfigPersistence.replace(config,path)
 
 func desktop_size() -> Vector2i:

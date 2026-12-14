@@ -48,6 +48,11 @@ class IndependentBattleHost : public godot::RefCounted {
  // Presentation-only query, populated during the existing render traversal.
  godot::Rect2 hud_occlusion_rect;
  bool hud_occluded=false;
+ // Presentation-only, common across campaign maps. Slots follow the
+ // immutable imported roster, so no per-frame hash lookup is required.
+ int target_ring_level=2,target_ring_count=0,target_ring_committed=0,target_ring_flashes=0;
+ struct TargetRingState {bool active=false;float acquired=-IndependentBattle::INF;};
+ std::vector<TargetRingState> target_ring_states;
  CampaignUnitFx::Counts unit_fx{};
  // Exact ordered underlay packets. No per-unit CanvasItem allocation.
  // Only rebuild commands when the actual visual inputs change.
@@ -157,6 +162,11 @@ class IndependentBattleHost : public godot::RefCounted {
    if(p.kind==3)CampaignUnitFx::arc(rs,unit_underlay,p.point,23,.15f,CampaignUnitFx::PI-.15f,15,CampaignUnitFx::rgb(131,255,242,.75f),2.f);
    else if(p.kind==0)CampaignUnitFx::arc(rs,unit_underlay,p.point,18,0,CampaignUnitFx::TAU,18,CampaignUnitFx::rgb(217,169,255,128/255.f),1.6f);
    else if(p.kind==1){CampaignUnitFx::Counts ignored;CampaignUnitFx::draw_rise(rs,unit_underlay,p.point,p.progress,ignored);}
+   else if(p.kind==4){
+    rs->canvas_item_add_set_transform(unit_underlay,godot::Transform2D(0,V(1,.49f),0,p.point));
+    rs->canvas_item_add_circle(unit_underlay,V(),p.progress,p.ink,true);
+    rs->canvas_item_add_set_transform(unit_underlay,godot::Transform2D());
+   }
    else{
     rs->canvas_item_add_set_transform(unit_underlay,p.transform);
     rs->canvas_item_add_texture_rect_region(unit_underlay,p.body,textures[10],p.region,p.ink,false,true);
@@ -269,7 +279,7 @@ class IndependentBattleHost : public godot::RefCounted {
   combat_layers={};
   info_slots.clear();info_active.clear();info_next.clear();local_info_active=false;info_rebuilds=info_reuses=info_moves=info_created=0;
   health_styles.clear();health_trace.clear();health_style_requests=health_style_evaluations=health_style_reuses=0;sprite_lookup_calls=0;
-  sprites.clear();overlay=unit_underlay=projectile_layer=warning_layer=info_layer=RID();parent=RID();configured=false;underlay_current.clear();underlay_previous.clear();prepared_poses.clear();pose_builds=pose_reuses=0;underlay_initialized=false;underlay_rebuilds=underlay_reuses=0;visual_shield_radius=0;
+  sprites.clear();overlay=unit_underlay=projectile_layer=warning_layer=info_layer=RID();parent=RID();configured=false;underlay_current.clear();underlay_previous.clear();target_ring_states.clear();target_ring_count=target_ring_committed=target_ring_flashes=0;prepared_poses.clear();pose_builds=pose_reuses=0;underlay_initialized=false;underlay_rebuilds=underlay_reuses=0;visual_shield_radius=0;
  }
 protected:
  static void _bind_methods(){
@@ -286,6 +296,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_inspect_at","cursor","fraction"),&IndependentBattleHost::campaign_inspect_at);
   ClassDB::bind_method(D_METHOD("set_hud_occlusion_rect","world_rect"),&IndependentBattleHost::set_hud_occlusion_rect);
   ClassDB::bind_method(D_METHOD("is_hud_occluded"),&IndependentBattleHost::is_hud_occluded);
+  ClassDB::bind_method(D_METHOD("set_target_ring_level","level"),&IndependentBattleHost::set_target_ring_level);
   ClassDB::bind_method(D_METHOD("campaign_navigation_select","id"),&IndependentBattleHost::campaign_navigation_select);
   ClassDB::bind_method(D_METHOD("campaign_navigation_debug","id"),&IndependentBattleHost::campaign_navigation_debug);
   ClassDB::bind_method(D_METHOD("campaign_visual_state","id"),&IndependentBattleHost::campaign_visual_state);
@@ -579,6 +590,8 @@ public:
   if(campaign)rs->canvas_item_clear(projectile_layer);
   const RID attack_canvas=campaign?projectile_layer:overlay;
   underlay_current.clear();
+  target_ring_count=target_ring_committed=target_ring_flashes=0;
+  if(campaign&&target_ring_level>0&&target_ring_states.size()<s.units.size())target_ring_states.resize(s.units.size());
   int index=0,ring_count[2]{};
   presented_bodies=culled_bodies=special_visuals=body_batches=batch_sprites=0;unit_fx={};
   batch=batch&&batch_configured;
@@ -628,6 +641,23 @@ public:
    ++index;
    const int phase=visual_phase(u,s.clock,campaign);
    const V render_point=vec(u.previous).lerp(vec(u.position),fraction);
+   float threat_alpha=0.f;bool threat_flash=false;
+   if(campaign&&target_ring_level>0){
+    auto& state=target_ring_states[size_t(&u-s.units.data())];
+    const bool active=phase==1&&u.player_threat;
+    if(active&&!state.active)state.acquired=s.clock;
+    state.active=active;
+    if(active){
+     const float age=std::max(0.f,s.clock-state.acquired);
+     // Eight discrete pulse steps limit retained command changes.
+     const float pulse=std::round((.5f+.5f*std::cos(age*CampaignUnitFx::TAU/.8f))*7.f)/7.f;
+     const float base=u.player_threat_committed?.40f:.28f;
+     threat_flash=age<.16f;
+     threat_alpha=base+.06f*pulse+(threat_flash?.10f*(1.f-age/.16f):0.f);
+     const float gain=target_ring_level==1?.65f:target_ring_level==3?1.30f:1.f;
+     threat_alpha=std::min(.60f,threat_alpha*gain);
+    }
+   }
    const bool long_effect=phase==1&&(u.visual_patient>=0||u.healing_active||u.special_action!=0||s.clock-u.priest_escape_at<.35f);
    if(use_view&&phase!=0&&!(long_effect?effect_view:body_view).has_point(render_point)){
     if(work_profiling)++sprite_lookup_calls;
@@ -651,6 +681,15 @@ public:
      rs->canvas_item_set_interpolated(slot->rid,false);
      rs->canvas_item_set_visible(slot->rid,false);
     }
+   }
+   if(threat_alpha>0.f){
+    UnderlayPacket packet;packet.kind=4;
+    packet.point=render_point+V(0,u.role==IndependentBattle::Giant?33:u.role==IndependentBattle::Skeleton?10:12);
+    packet.progress=std::max(1.f,u.radius+.2f);
+    packet.ink=Color(.93f,.24f,.29f,threat_alpha);
+    underlay_current.push_back(packet);++target_ring_count;
+    if(u.player_threat_committed)++target_ring_committed;
+    if(threat_flash)++target_ring_flashes;
    }
    if(phase==1&&ring_read[u.team]&&ring_count[u.team]<ring_capacity[u.team]){
     const int team=u.team,offset=ring_count[team]++*8;
@@ -1051,6 +1090,7 @@ public:
  // Read-only pick from the same published snapshot as the rendered bodies.
  void set_hud_occlusion_rect(godot::Rect2 rect){hud_occlusion_rect=rect;hud_occluded=false;}
  bool is_hud_occluded()const{return hud_occluded;}
+ void set_target_ring_level(int level){const int next=std::clamp(level,0,3);if(next==0&&target_ring_level!=0)target_ring_states.clear();target_ring_level=next;}
  godot::Array campaign_inspect_at(V cursor,double fraction)const{
   if(!campaign||!displayed||!cursor.is_finite())return {};
   const IndependentBattle::Pose* best=nullptr;V center;
@@ -1076,7 +1116,7 @@ public:
  }
  godot::Array campaign_ranged_state(int64_t id)const{
   if(campaign&&displayed)for(const auto& u:displayed->units)if(u.id==id){
-   godot::Array row;row.append(u.pursuing);row.append(u.retreating);row.append(u.volley_group);row.append(u.fire);row.append(vec(u.aim));row.append(u.ready);row.append(u.targeting_player);return row;
+   godot::Array row;row.append(u.pursuing);row.append(u.retreating);row.append(u.volley_group);row.append(u.fire);row.append(vec(u.aim));row.append(u.ready);row.append(u.targeting_player);row.append(u.player_threat);row.append(u.player_threat_committed);return row;
   }return {};
  }
  bool campaign_set_mage_projectiles(bool enabled){
@@ -1293,7 +1333,7 @@ public:
   d["fx_info_rebuilds"]=int64_t(info_rebuilds);d["fx_info_reuses"]=int64_t(info_reuses);d["fx_info_moves"]=int64_t(info_moves);d["fx_info_created"]=int64_t(info_created);d["fx_info_visible"]=int64_t(info_active.size());
   d["fx_layer_rebuilds"]=int64_t(layer_rebuilds);d["fx_layer_reuses"]=int64_t(layer_reuses);d["fx_layer_commands_reused"]=int64_t(layer_commands_reused);
   d["fx_cooldown_rings"]=unit_fx.cooldowns;d["fx_heal_beams"]=unit_fx.beams;d["fx_priest_casts"]=unit_fx.priest;d["fx_mage_charges"]=unit_fx.mage;d["fx_status_marks"]=unit_fx.status;d["fx_heal_bursts"]=unit_fx.heal_bursts;d["fx_giant_walk"]=unit_fx.giant_walk;d["fx_giant_sweep"]=unit_fx.giant_sweep;d["fx_dash_ghosts"]=unit_fx.dash_ghosts;d["fx_fall_dust"]=unit_fx.fall_dust;d["fx_rise"]=unit_fx.rise_fx;d["fx_health_bars"]=unit_fx.health_bars;d["fx_protected_marks"]=unit_fx.protected_marks;d["fx_danger_bars"]=unit_fx.danger_bars;d["fx_arc_calls"]=int64_t(arc_calls_total);d["fx_arc_hits"]=int64_t(arc_hits_total);d["fx_arc_points"]=int64_t(arc_points_total);d["fx_pose_builds"]=int64_t(pose_builds);d["fx_pose_reuses"]=int64_t(pose_reuses);d["fx_underlay_rebuilds"]=int64_t(underlay_rebuilds);d["fx_underlay_reuses"]=int64_t(underlay_reuses);d["fx_underlay_packets"]=int64_t(underlay_current.size());
-  d["render_frames"]=int64_t(frames);d["command_updates"]=int64_t(draw_updates);d["transforms"]=int64_t(transform_updates);d["events_drained"]=int64_t(events_drained);d["ring_uploads"]=int64_t(ring_uploads);d["ring_component_tests"]=int64_t(ring_component_tests);d["ring_write_acquires"]=int64_t(ring_write_acquires);d["ring_instances"]=ring_visible[0]+ring_visible[1];d["presented_bodies"]=presented_bodies;d["culled_bodies"]=culled_bodies;d["special_visuals"]=special_visuals;d["body_batches"]=body_batches;d["batch_sprites"]=batch_sprites;
+  d["render_frames"]=int64_t(frames);d["command_updates"]=int64_t(draw_updates);d["transforms"]=int64_t(transform_updates);d["events_drained"]=int64_t(events_drained);d["ring_uploads"]=int64_t(ring_uploads);d["ring_component_tests"]=int64_t(ring_component_tests);d["ring_write_acquires"]=int64_t(ring_write_acquires);d["ring_instances"]=ring_visible[0]+ring_visible[1];d["target_ring_count"]=target_ring_count;d["target_ring_committed"]=target_ring_committed;d["target_ring_flashes"]=target_ring_flashes;d["presented_bodies"]=presented_bodies;d["culled_bodies"]=culled_bodies;d["special_visuals"]=special_visuals;d["body_batches"]=body_batches;d["batch_sprites"]=batch_sprites;
   if(s){d["snapshot_tick"]=int64_t(s->tick);d["checksum"]=godot::String::num_uint64(s->hash);d["candidate_checks"]=int64_t(s->checks);
    d["campaign"]=s->campaign;d["projectile_candidates"]=int64_t(s->projectile_candidates);d["centralized"]=s->centralized;d["director_updates"]=int64_t(s->director_updates);d["director_cells"]=int64_t(s->director_cells);d["director_commands"]=int64_t(s->director_commands);d["director_us"]=int64_t(s->director_us);
    d["detour_requests"]=int64_t(s->detour_requests);d["detour_found"]=int64_t(s->detour_found);d["detour_us"]=int64_t(s->detour_us);

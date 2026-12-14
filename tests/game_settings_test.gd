@@ -31,6 +31,10 @@ func _run() -> void:
 	_check(baseline["dash_direction"] == "last_move","last movement is default")
 	_check(not baseline.has("inspection_mode"),"retired inspection setting absent")
 	_check(baseline["hud_size"]==80,"HUD defaults to 80 percent of original")
+	_check(baseline["target_ring_level"]==2,"target ring defaults to normal")
+	for level in Settings.TARGET_RING_LEVELS:
+		_check(Settings.sanitize({"target_ring_level":level},desktop)["target_ring_level"]==level,"target ring setting %d"%level)
+	_check(Settings.sanitize({"target_ring_level":5},desktop)==baseline and Settings.sanitize({"target_ring_level":"off"},desktop)==baseline,"invalid target ring setting defaults")
 	for percent in Settings.HUD_SIZE_CHOICES:
 		_check(Settings.sanitize({"hud_size":percent},desktop)["hud_size"]==percent,"valid HUD size %d"%percent)
 	_check(Settings.sanitize({"hud_size":55},desktop)==baseline and Settings.sanitize({"hud_size":"80"},desktop)==baseline,"invalid HUD size defaults")
@@ -46,10 +50,11 @@ func _run() -> void:
 	legacy.set_value("controls","inspection_mode","hold")
 	_check(legacy.save(path)==OK,"write previous facing preference")
 	_check(old["hud_size"]==80,"legacy config gets smaller HUD")
+	_check(old["target_ring_level"]==2,"legacy config defaults target ring to normal")
 	var migrated := Settings.read_preferences(path,desktop)
 	_check(migrated["dash_direction"]=="last_move" and migrated["max_fps"]==144 and not migrated.has("inspection_mode"),"previous facing preference migrates to last movement")
 	_check(Settings.sanitize({"dash_direction":"mouse"},desktop)["dash_direction"]=="mouse","explicit mouse preference retained")
-	var sample := Settings.sanitize({"mode":"windowed","size":Vector2i(1600,900),"max_fps":0,"vsync":true,"show_fps":true,"dash_direction":"mouse","inspection_mode":"hold","hud_size":60},desktop)
+	var sample := Settings.sanitize({"mode":"windowed","size":Vector2i(1600,900),"max_fps":0,"vsync":true,"show_fps":true,"dash_direction":"mouse","inspection_mode":"hold","hud_size":60,"target_ring_level":0},desktop)
 	_check(Settings.write_preferences(path,sample) == OK,"write temporary config")
 	_check(Settings.read_preferences(path,desktop) == sample,"settings roundtrip")
 	var saved:=ConfigFile.new()
