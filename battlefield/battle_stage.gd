@@ -116,6 +116,13 @@ var deployment_ranks := PackedInt32Array()
 var standalone_allies := false
 var received_survivors := false
 var deployed_roster: Array[BattalionBattle.SurvivorSquad] = []
+# Immutable stage-entry checkpoint. Attempts never inherit combat casualties
+# or earnings; the transferred roster above is not mutated by deployment.
+var retry_entry := Vector2.INF
+var retry_souls := Vector3i.ZERO
+var retry_soul_ledger: SoulEconomy.StageLedger
+var retry_rng_state := 0
+
 var counter_point := Vector2.ZERO
 var counter_until := 0.0
 var next_counter := 0.0

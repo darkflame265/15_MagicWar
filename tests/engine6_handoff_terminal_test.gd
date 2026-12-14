@@ -54,11 +54,10 @@ func run() -> void:
 		a.lightning_aiming=true
 		check(a._engine6.host.campaign_external_hit(enemy_id,0,1000,a.bodies[0],Vector2.RIGHT),"native lethal external contact queued")
 		tick(1)
-		check(a.player_hp==0.0,"native lethal contact resolves")
+		check(a.player_hp==a.player_target.max_hp and a._entry_preparing(),"native lethal contact automatically retries")
 		check(not a.player_shield.active and not a.lightning_aiming,"native defeat cancels held shield and targeting")
-		var frozen: float=a.barriers.clock
 		tick(5)
-		check(a.barriers.clock==frozen and not a._can_use_abilities(),"defeat freezes combat")
+		check(a._entry_preparing() and not is_instance_valid(a._engine6) and a._can_use_abilities(),"retry waits in preparation")
 	a._input(key(KEY_R))
 	check(a.forest_start and a.player_hp==a.player_target.max_hp,"fresh run after native defeat")
 	var forest_ref: WeakRef=weakref(a.forest)
@@ -120,6 +119,8 @@ func run() -> void:
 		tick(3)
 		check(a._souls.balance==before+SoulEconomy.BOSS_REWARD and a._stage_exit_regions().is_empty(),"no repeated reward or forward exit")
 		boss=null
+		# Dismiss the existing victory reward modal before the manual R replay.
+		if a.run_exchange.visible:a._close_run_exchange()
 		a._input(key(KEY_R))
 		check(a._practice and a.player_hp==a.player_target.max_hp and a.barriers.mana[0]==100.0,"duel retry restores HP mana")
 		check(roster()==initial and a.field_boss.phase==1 and a.field_boss.hp==a.field_boss.max_hp,"duel retry restores entry roster and phase")
@@ -135,11 +136,10 @@ func run() -> void:
 		a.player_hp=0.0
 		a._handle_resurrection_input(true,a.bodies[0])
 		check(not a._engine6_duel_raise_requested,"defeated duel E cannot queue a resurrection")
-		var frozen_clock: float=a.barriers.clock
 		tick(3)
-		check(a.barriers.clock==frozen_clock and not a._active_map().cleared,"defeated duel remains frozen")
-		a._input(key(KEY_R))
-		check(a.player_hp==a.player_target.max_hp and roster()==initial,"defeated duel R restores roster and HP")
+		check(a._entry_preparing() and not a._active_map().cleared,"defeated duel automatically returns to preparation")
+		check(a.player_hp==a.player_target.max_hp and roster()==initial,"defeated duel restores roster and HP")
+		a._begin_entry_combat()
 		check(wait_native(),"defeat retry native owner")
 		a.field_boss.hp=0.0
 		tick(1)

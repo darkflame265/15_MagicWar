@@ -15,6 +15,16 @@ class StageLedger:
 	var boss_paid := false
 	var claimed_slots: Dictionary[Vector2i, bool] = {}
 
+	func copy() -> StageLedger:
+		var result:=StageLedger.new()
+		result.kill_fraction=kill_fraction
+		result.kill_earned=kill_earned
+		result.clear_reward=clear_reward
+		result.boss_paid=boss_paid
+		result.claimed_slots.assign(claimed_slots)
+		return result
+
+
 func grant(amount: int) -> int:
 	var gain := maxi(0, amount)
 	balance += gain

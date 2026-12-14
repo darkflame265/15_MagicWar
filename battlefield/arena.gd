@@ -1004,6 +1004,7 @@ static func _new_recruitment_seed() -> int:
 	return random.randi()
 var _recruitment_history: Dictionary = {}
 var _recruitment_stage_index := 0
+var _retry_notice_until := -INF
 # Run-local hook for future effects, never saved as an acquired item.
 var _recruitment_override_percent := -1
 
@@ -1015,6 +1016,7 @@ func _bind_recruitment(map: BattleStage) -> void:
 
 func _reset_forest() -> void:
 	_reset(false, true, false, false, BattleStage.Stage.MAP_A, true)
+	_capture_stage_retry(forest.area,bodies[0])
 
 func _exit_tree() -> void:
 	_finish_live_profile("exit")
@@ -1078,6 +1080,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 
 
 	_recruitment_history = {}
+	_retry_notice_until = -INF
 	_recruitment_stage_index = 0
 	_recruitment_override_percent = -1
 	run_items.reset(hash([_recruitment_session_seed,"items"]))
@@ -1827,6 +1830,7 @@ func _handle_f9(event: InputEventKey) -> void:
 # R is a fresh run in the ordinary campaign, a map reset for development
 # maps, and a practice retry for the Lord duel. Both owners share this path.
 func _restart_from_keyboard() -> void:
+	if player_hp<=0.0 and _retry_campaign_stage():return
 	if _village_active and village is LORD_DUEL:
 		_restart_lord_duel()
 	elif _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
@@ -2301,6 +2305,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	if not stress:
 		_configure_native_entry_release(map)
 		map.prepare_entry(inside_point)
+	_capture_stage_retry(map,inside_point)
 	# Prepare the shared resident render cache at stage entry, never in an
 	# active frame. No rendering resources are needed on headless runs.
 	if _engine6_selected and _village_active and village!=null and _engine6_civilian_map() and not village.civilians.is_empty() and DisplayServer.get_name()!="headless":
@@ -2345,7 +2350,100 @@ func _fresh_attempt(index: BattleStage.Stage, previous: BattleStage) -> BattleSt
 	replacement.battle.deploy_survivors(replacement.deployed_roster, replacement.deployment_ranks)
 	return replacement
 
+# Capture only on first entry, after all transfer resources were granted.
+func _capture_stage_retry(map: BattleStage, entry: Vector2) -> void:
+	if _souls==null or map.retry_entry.is_finite():return
+	map.retry_entry=entry
+	map.retry_souls=Vector3i(_souls.balance,_souls.earned,_souls.spent)
+	map.retry_soul_ledger=map.soul_ledger.copy()
+	map.retry_rng_state=rng.state
+	_retry_notice_until=-INF
+
+func _can_retry_campaign_stage() -> bool:
+	if not _run_progression_active():return false
+	var map:=_entry_map()
+	return map!=null and not map.cleared and map.retry_entry.is_finite()
+
+# Use the canonical map factories, not the current defeated roster or the
+# synthetic Practice roster. Reconstruct all encounter-owned state.
+func _retry_campaign_stage(prepare:=true) -> bool:
+	if not _can_retry_campaign_stage():return false
+	var previous:=_entry_map()
+	var location:=_campaign_location()
+	var entry:=previous.retry_entry
+	var replacement: BattleStage
+	if forest_start:
+		var fresh:=FOREST.new()
+		replacement=_new_area()
+		replacement.battle.setup_prologue(FOREST.FIELD,replacement.barriers,replacement.spells)
+		fresh.deploy_travelers(replacement.battle)
+		fresh.setup_obstacles(replacement)
+		forest=fresh
+		_chopping_tree.rotation=0.0
+		_forest_prop_alpha.clear()
+	else:
+		var destination:=CampaignRoute.create(location)
+		if destination==null:return false
+		destination.setup(_new_area())
+		replacement=destination.area
+		var gate:=destination as LordGate
+		if gate!=null:gate.stage_legion()
+		village=destination
+	replacement.recruitment_seed=previous.recruitment_seed
+	replacement.recruitment_history=previous.recruitment_history
+	replacement.recruitment_guaranteed=previous.recruitment_guaranteed
+	# _new_area reserves a stage seed; a retry is not a new ordinal.
+	_recruitment_stage_index-=1
+	replacement.received_survivors=previous.received_survivors
+	replacement.deployed_roster=previous.deployed_roster
+	replacement.deployment_ranks=previous.deployment_ranks
+	replacement.battle.deploy_survivors(replacement.deployed_roster,replacement.deployment_ranks)
+	replacement.retry_entry=entry
+	replacement.retry_souls=previous.retry_souls
+	replacement.retry_soul_ledger=previous.retry_soul_ledger
+	replacement.soul_ledger=previous.retry_soul_ledger.copy()
+	replacement.retry_rng_state=previous.retry_rng_state
+	# Roll back attempt rewards, including the claim slots. A previously
+	# rewarded boss replay keeps the claims that existed at its entry.
+	_souls.balance=previous.retry_souls.x
+	_souls.earned=previous.retry_souls.y
+	_souls.spent=previous.retry_souls.z
+	_soul_display_balance=_souls.balance
+	_soul_flash_at=-INF
+	rng.state=previous.retry_rng_state
+	weapons.seed_chain(43120+CampaignRoute.ordinal(location))
+	# Keep the earned spellbook/loadout and max HP; reset transient effects.
+	player_hp=player_target.max_hp
+	player_target.hp=player_hp
+	_player_hit_immune_until=-INF
+	_ignored_player_hit=false
+	_blocked_player_hit=false
+	_player_damaged_targets.clear()
+	_clear_inspection_input()
+	_inspection_toggled=false
+	_activate_area(replacement,entry,Vector2.UP if location==DevelopmentMapMenu.Location.LORD_DUEL else Vector2.RIGHT)
+	barriers.mana[0]=BarrierSystem.MAX_MANA
+	barriers.ready_at[0]=0.0
+	spells.ready.fill(0.0)
+	spells.lightning_cooldown_used=BattleSpells.COOLDOWNS[1]
+	dash=FlightDash.new()
+	player_support=SupportStatus.new()
+	fire_at=0.0
+	focus_ready_at=0
+	support_ready_at.fill(0.0)
+	support_cast_at.fill(-10.0)
+	_health_feedback.reset()
+	_battle_skill_bar.reset_feedback()
+	_resource_last_hp=Vector2.INF
+	_retry_notice_until=barriers.clock+2.0 if prepare else -INF
+	# The boss's manual R retry retains the existing immediate-start behavior.
+	# Death always returns to preparation, including the boss.
+	if not prepare:_begin_entry_combat()
+	previous.bullets.queue_free()
+	return true
+
 func _restart_lord_duel() -> void:
+	if _retry_campaign_stage(false):return
 	var previous := village.area
 	var duel := CampaignRoute.create(DevelopmentMapMenu.Location.LORD_DUEL) as LORD_DUEL
 	duel.setup(_new_area())
@@ -2808,6 +2906,7 @@ func _physics_process(delta: float) -> void:
 	# A native initialization failure is not permission to select a
 	# different army engine. Explicit rollback remains a separate choice.
 	if _engine6_selected and _engine6_failed:return
+	if player_hp<=0.0 and _retry_campaign_stage():return
 	if _village_depth.use_native_actor_packet and _village_depth.village!=null:_village_depth.invalidate_native_actor_packet()
 	if _campaign_profile and _campaign_profile_frozen:
 		return
@@ -2841,6 +2940,7 @@ func _physics_process(delta: float) -> void:
 			_begin_entry_combat()
 	if _engine6_wants_map() and not _engine6_duel_map() and (_combat_active() or is_instance_valid(_engine6)):
 		_advance_engine6_campaign(delta)
+		if player_hp<=0.0:_retry_campaign_stage()
 		return
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_wait_for_attack_release = false
@@ -2887,6 +2987,7 @@ func _physics_process(delta: float) -> void:
 		_play_impact_feedback()
 	dash.finish_tick()
 	if not _playing():
+		if player_hp<=0.0 and _retry_campaign_stage():return
 		_cancel_focus()
 		if battle != null and not stress:
 			_reward_battle()
@@ -6276,6 +6377,8 @@ func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -
 	hud.draw_string(_font, origin + Vector2(14.0, 24.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(ink, opacity))
 
 func _campaign_notice() -> String:
+	if player_hp>0.0 and _entry_preparing() and barriers.clock<_retry_notice_until:
+		return "재도전 / 안전구역 이탈 또는 공격 시 전투 시작"
 	if _practice and player_hp>0.0 and barriers.clock<_practice_power_notice_until:
 		return "PRACTICE / MAX BEAM IV  +  TRACKING"
 	var settlement := _entry_map()
@@ -6288,16 +6391,16 @@ func _campaign_notice() -> String:
 			return "오른쪽 통로: 보스방 / 차원문: 교역소"
 		if _village_active and (village is VillageEntrance or (village is LordGate and (not village.inside or village.hall))):
 			return "[G] 전리품 / 다음 스테이지"
+	if _playing() and _entry_preparing():
+		if _entry_map().entry_edge_distance(bodies[0]) <= 20.0:
+			return "경계 이탈 시 전투 시작"
+		return "전투 준비 중  /  안전구역 이탈 또는 공격 시 전투 시작"
 	if _village_active and village is LORD_DUEL:
 		if player_hp <= 0.0:
 			return "DEFEAT / R"
 		if field_boss != null and field_boss.hp <= 0.0:
 			return "VICTORY / R"
 		return ""
-	if _playing() and _entry_preparing():
-		if _entry_map().entry_edge_distance(bodies[0]) <= 20.0:
-			return "경계 이탈 시 전투 시작"
-		return "전투 준비 중  /  안전구역 이탈 또는 공격 시 전투 시작"
 	if _village_active:
 		if not _playing():
 			return "패배  /  [R] 다시 시작"

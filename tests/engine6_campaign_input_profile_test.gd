@@ -66,7 +66,7 @@ func run() -> void:
 	a._physics_process(DT)
 	check(a._stage_exit_regions().is_empty(),"defeat blocks exits")
 	a._input(key(KEY_R,false,true))
-	check(a.forest.area.get_instance_id()==old_id and a.player_hp==0.0,"repeat R ignored")
+	check(a.forest.area.get_instance_id()!=old_id and a.player_hp==a.player_target.max_hp and a._entry_preparing(),"automatic retry and repeat R ignored")
 	a._input(key(KEY_R))
 	check(a.forest.area.get_instance_id()!=old_id and a.forest_start and a.player_hp==a.player_target.max_hp,"R after native defeat starts fresh forest")
 	check(not is_instance_valid(a._engine6) and a._engine6_selected and not a._practice,"native owner released and default preserved")
@@ -80,10 +80,10 @@ func run() -> void:
 	check(a._stage_exit_regions().is_empty(),"uncleared gate cannot leave")
 	a.player_hp=0.0
 	a._input(key(KEY_R))
-	check(a.forest_start and a._entry_map().get_instance_id()!=gate_id and a.player_hp==a.player_target.max_hp,"R from ordinary gate returns to fresh forest")
+	check(a._village_active and a.village is LordGate and a._entry_map().get_instance_id()!=gate_id and a.player_hp==a.player_target.max_hp and a._entry_preparing(),"dead gate retries its own checkpoint")
 	# Legacy input path still uses the same full-run shortcut.
 	a._engine6_selected=false
-	old_id=a.forest.area.get_instance_id()
+	old_id=a._entry_map().get_instance_id()
 	a._input(key(KEY_R))
 	check(a.forest.area.get_instance_id()!=old_id and not a._engine6_selected,"legacy rollback restart unchanged")
 	a._input(key(KEY_TAB,true))
