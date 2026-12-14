@@ -95,6 +95,8 @@ func underlay_pair(label: String) -> void:
 	h.set_unit_underlay_retention(false)
 # Compare the unchanged exact command path with its direct reference.
 func combat_layer_pair(label: String) -> void:
+	# This historical test exercises the whole-layer candidate independently.
+	h.set_local_info_retention(false)
 	h.set_work_profiling(true)
 	h.set_health_rect_trace(true)
 	h.set_combat_layer_retention(false)
@@ -145,6 +147,57 @@ func combat_layer_pair(label: String) -> void:
 		present(view)
 	h.set_health_rect_trace(false)
 	h.set_work_profiling(false)
+	present()
+	await local_info_pair(label)
+
+# Compare native local-coordinate HP/cooldown packets with the unchanged
+# world-coordinate reference, including culling and toggling.
+func local_info_pair(label: String) -> void:
+	h.set_health_rect_trace(true)
+	h.set_work_profiling(true)
+	var views: Array=[FIELD,FIELD,Rect2(0,0,1,1),FIELD]
+	var fractions: Array=[.17,.83,.37,1.0]
+	var refs: Array=[]
+	var images: Array=[]
+	h.set_local_info_retention(false)
+	for i in views.size():
+		h.present(fractions[i],true,views[i])
+		var st: Dictionary=h.statistics()
+		refs.append([h.health_rect_trace(),st.fx_health_bars,st.fx_danger_bars,st.fx_cooldown_rings,st.fx_status_marks,st.checksum])
+		if rendered:
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			images.append(viewport.get_texture().get_image().get_data())
+	h.set_local_info_retention(true)
+	for i in views.size():
+		h.present(fractions[i],true,views[i])
+		var st: Dictionary=h.statistics()
+		var actual: Array=h.health_rect_trace()
+		var expected: Array=refs[i][0]
+		var exact:=actual==expected
+		if not exact:
+			print("LOCAL_INFO_RECT_DIFF ",label," ",i," actual=",actual.slice(0,3)," expected=",expected.slice(0,3))
+		check(exact,label+" local HP rectangle inputs exact "+str(i))
+		check([st.fx_health_bars,st.fx_danger_bars,st.fx_cooldown_rings,st.fx_status_marks,st.checksum]==refs[i].slice(1),label+" local counts and checksum exact "+str(i))
+		if rendered:
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			check(images[i]==viewport.get_texture().get_image().get_data(),label+" local actual pixels exact "+str(i))
+	var warm: Dictionary=h.statistics()
+	h.present(1.0,true,FIELD)
+	var after: Dictionary=h.statistics()
+	check(after.fx_info_rebuilds==warm.fx_info_rebuilds and (after.fx_info_reuses>warm.fx_info_reuses if warm.fx_info_visible>0 else after.fx_info_visible==0),label+" local geometry retained or correctly absent")
+	print("LOCAL_INFO_PAIR ",label," ",JSON.stringify({"created":after.fx_info_created,"visible":after.fx_info_visible,"rebuilds":after.fx_info_rebuilds,"reuses":after.fx_info_reuses,"moves":after.fx_info_moves}))
+	h.set_local_info_retention(false)
+	h.present(1.0,true,FIELD)
+	check(h.statistics().fx_info_visible==0,label+" local items hidden on reference switch")
+	if rendered:
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		check(images[-1]==viewport.get_texture().get_image().get_data(),label+" no stale local items")
+	h.set_health_rect_trace(false)
+	h.set_work_profiling(false)
+	h.set_local_info_retention(true)
 	present()
 
 func palette_count(im: Image,center: Vector2,radius: int,jade: bool) -> int:
@@ -211,6 +264,10 @@ func mage() -> void:
 	# isolated host must do the same to exercise the current spell, not ward.
 	h.configure_terrain(PackedVector2Array(),true,true,true)
 	check(h.campaign_set_mage_projectiles(true),"current mage projectiles enabled")
+	tick(1)
+	check(present().fx_cooldown_rings>0,"actual initial mage cooldown")
+	check(h.statistics().fx_info_visible>0,"default native local info path active")
+	await local_info_pair("mage initial cooldown")
 	var windup:=false
 	# Initial special cooldown is deterministically staggered by unit ID (2-10s).
 	for i in 900:
@@ -389,6 +446,7 @@ func rectangle_batch_pair() -> void:
 	h.queue_command(1,2,55,Vector2.RIGHT)
 	h.queue_command(1,3,75,Vector2.RIGHT)
 	tick(1)
+	h.set_local_info_retention(false)
 	h.set_work_profiling(true)
 	for fraction in [0.0,.37,.83,1.0]:
 		h.set_overlay_rect_batch(false)

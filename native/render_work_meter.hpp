@@ -102,6 +102,8 @@ struct Server {
  std::vector<Quad>* pending=nullptr;
  RID trace_rect_target;
  std::vector<Quad>* trace_rects=nullptr;
+ bool trace_only=false;
+ Vector2 trace_offset;
  void flush(){
   if(!pending||pending->empty())return;
   const int n=int(pending->size());
@@ -124,7 +126,8 @@ struct Server {
   pending->clear();
  }
  void canvas_item_add_rect(RID id,const Rect2& rect,const Color& color){
-  if(trace_rects&&id==trace_rect_target)trace_rects->push_back({rect,color});
+  if(trace_rects&&id==trace_rect_target){Rect2 world=rect;world.position+=trace_offset;trace_rects->push_back({world,color});}
+  if(trace_only)return;
   if(auto* l=layer(id)){LayerCommand cmd;cmd.rect=rect;cmd.color=color;l->submit(rs,c,std::move(cmd));return;}
   if(pending&&id==rect_target&&rect.size.x>0&&rect.size.y>0){pending->push_back({rect,color});return;}
   flush();if(c){++c->draw_commands;++c->rects;}rs->canvas_item_add_rect(id,rect,color);

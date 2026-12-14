@@ -18,6 +18,7 @@ func tick(n: int) -> void:
 func pair(label: String) -> void:
 	var fractions: Array=[0.0,.17,.51,.83,1.0]
 	var views: Array=[FIELD,FIELD,Rect2(0,0,120,100),FIELD,FIELD]
+	h.set_local_info_retention(false)
 	h.set_health_style_cache(false)
 	var ref: Array=[]
 	var checksum: String=h.statistics().checksum
@@ -39,6 +40,13 @@ func pair(label: String) -> void:
 	check(reference_requests==candidate_requests and candidate_evaluations+end.reuses-middle.reuses==candidate_requests,"coverage exact "+label)
 	check(candidate_evaluations<reference_evaluations,"style eval reduction "+label)
 	rows.append({"label":label,"requests":reference_requests,"reference_evaluations":reference_evaluations,"candidate_evaluations":candidate_evaluations,"health_bars":ref[0][1],"danger_bars":ref[0][2]})
+	h.set_health_style_cache(false)
+	h.set_local_info_retention(true)
+	for i in fractions.size():
+		h.present(fractions[i],true,views[i])
+		check(ref[i]==[var_to_bytes(h.health_rect_trace()),h.statistics().fx_health_bars,h.statistics().fx_danger_bars],"local retained ordered geometry/color exact "+label+" "+str(i))
+		check(h.statistics().checksum==checksum,"local retained simulation unchanged "+label)
+	h.set_local_info_retention(false)
 func run() -> void:
 	if DisplayServer.get_name()!="headless":quit(2);return
 	var canvas:=Node2D.new()

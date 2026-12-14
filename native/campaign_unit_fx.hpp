@@ -174,14 +174,40 @@ inline void draw_cast_warning(RenderWork::Server* rs,RID id,const IndependentBat
   }
  }
 }
-inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBattle::Pose& u,const IndependentBattle::Snapshot& s,const TroopPoseKernel::Frame<V>& f,const Transform2D& t,V point,float fraction,Rect2 view,Counts& counts){
+// Independent of interpolation: preserve the original cooldown ring and
+// expiry pulse parameters. Geometry can live in the unit's local canvas.
+struct CooldownStyle {
+ int kind=0;float value=0;Color ink;
+ bool operator==(const CooldownStyle& o)const{return kind==o.kind&&(kind==0||(value==o.value&&ink==o.ink));}
+};
+inline CooldownStyle prepare_cooldown(const IndependentBattle::Pose& u,float clock){
+ const Color gold=rgb(255,223,145),jade=rgb(147,245,205);
+ if(u.role==IndependentBattle::Cleric){
+  if(clock<u.ready)return {1,1-(u.ready-clock)/(u.undead?6.f:3.f),u.undead?jade:gold};
+  if(!u.undead&&u.ready>0&&clock-u.ready<.22f&&u.visual_patient<0&&clock>=u.stun_until)return {2,clock-u.ready,gold};
+ }else if(u.role==IndependentBattle::Mage&&std::isfinite(u.mage_ready)&&u.active&&u.hp>0&&!u.deployment_pending){
+  const Color ink=u.team==0?jade:rgb(190,143,245);
+  if(clock<u.mage_ready)return {1,1-(u.mage_ready-clock)/std::max(.01f,u.mage_cooldown_span),ink};
+  if(clock-u.mage_ready<.22f&&clock>=u.stun_until)return {2,clock-u.mage_ready,ink};
+ }
+ return {};
+}
+inline void draw_prepared_cooldown(RenderWork::Server* rs,RID id,const CooldownStyle& p,V point,Counts& counts){
+ const V center=point+V(0,-32);
+ if(p.kind==1){ring(rs,id,center,p.value,p.ink);++counts.cooldowns;}
+ else if(p.kind==2)arc(rs,id,center,5.7f+p.value*22,0,TAU,14,alpha(p.ink,1-p.value/.22f),1.6f);
+}
+inline bool same_health(const HealthStyle& a,const HealthStyle& b){
+ return a.visible==b.visible&&(!a.visible||(a.size==b.size&&a.offset==b.offset&&a.fill_width==b.fill_width&&a.danger==b.danger&&a.ink==b.ink&&(a.danger<=0||a.warning==b.warning)));
+}
+inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBattle::Pose& u,const IndependentBattle::Snapshot& s,const TroopPoseKernel::Frame<V>& f,const Transform2D& t,V point,float fraction,Rect2 view,Counts& counts,bool draw_info=true){
  const float clock=s.clock;
  const Color gold=rgb(255,223,145),jade=rgb(147,245,205);
  if(u.role==IndependentBattle::Cleric){
   const V center=point+V(0,-32);
-  if(clock<u.ready){
+  if(draw_info&&clock<u.ready){
    ring(rs,info,center,1-(u.ready-clock)/(u.undead?6.f:3.f),u.undead?jade:gold);++counts.cooldowns;
-  }else if(!u.undead&&u.ready>0&&clock-u.ready<.22f&&u.visual_patient<0&&clock>=u.stun_until){
+  }else if(draw_info&&!u.undead&&u.ready>0&&clock-u.ready<.22f&&u.visual_patient<0&&clock>=u.stun_until){
    const float age=clock-u.ready;
    arc(rs,info,center,5.7f+age*22,0,TAU,14,alpha(gold,1-age/.22f),1.6f);
   }
@@ -224,7 +250,7 @@ inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBa
   }
  }
  // Match the priest timer: use the actual special-skill cooldown, not normal fire.
- if(u.role==IndependentBattle::Mage&&std::isfinite(u.mage_ready)&&u.active&&u.hp>0&&!u.deployment_pending){
+ if(draw_info&&u.role==IndependentBattle::Mage&&std::isfinite(u.mage_ready)&&u.active&&u.hp>0&&!u.deployment_pending){
   const V center=point+V(0,-32);
   const Color ink=u.team==0?jade:rgb(190,143,245);
   if(clock<u.mage_ready){
