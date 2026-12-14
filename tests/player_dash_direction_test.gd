@@ -152,6 +152,55 @@ func run() -> void:
 	arena._move_player(Vector2(-1,1).normalized(),0.01,arena.battle.field)
 	arena._move_player(Vector2.ZERO,0.01,arena.battle.field)
 	check(arena.dash.last_move_direction.is_equal_approx(Vector2(-1,1).normalized()),"diagonal input remembered after release")
+	# Exercise real movement against a controlled terrain fixture.
+	arena._reset_forest()
+	arena._set_responsive_flight(true)
+	var field:Rect2=arena._wall_bounds()
+	var start:=field.get_center()
+	var cover:=FormationCover.new(BarrierSystem.new(),true,false,false,true)
+	arena.battle.cover=cover
+	arena.bodies[0]=start
+	arena.player_target.position=start
+	cover.ruins.append(cover.barriers.add_ruin(start+Vector2(60,-100),start+Vector2(60,-14)))
+	arena.dash.try_start(Vector2.RIGHT,start,arena.barriers.clock)
+	var moved:float=arena._move_player(Vector2.ZERO,FlightDash.DURATION,field)
+	var end:Vector2=arena.bodies[0]
+	check(is_equal_approx(moved,.18) and end.x>start.x+150 and end.y>start.y,"grazing corner continues dash")
+	check(end.y-start.y<=FlightDash.CORNER_LIMIT+.001 and start.distance_to(end)<=180.001,"correction within original travel and lateral budget")
+	check(cover.outside_ruins(end,end).is_equal_approx(end),"corner landing legal")
+	check(is_equal_approx(arena.dash.grace_remaining,.08),"corrected dash gets normal end grace")
+	arena.dash.finish_tick()
+	arena._move_player(Vector2.ZERO,.06,field)
+	check(is_equal_approx(arena.dash.protected_time,.06) and arena.bodies[0].is_equal_approx(end),"grace protects without dash movement")
+	arena.dash.cancel()
+	cover.ruins.clear()
+	cover.ruins.append(cover.barriers.add_ruin(start+Vector2(60,-100),start+Vector2(60,100)))
+	arena.bodies[0]=start
+	arena.dash.ready_at=arena.barriers.clock
+	arena.dash.try_start(Vector2.RIGHT,start,arena.barriers.clock)
+	arena._move_player(Vector2.ZERO,FlightDash.DURATION,field)
+	check(arena.bodies[0].x<start.x+43 and arena.dash.remaining==0.0 and arena.dash.grace_remaining==0.0,"head-on wall stops dash without grace")
+	cover.ruins.clear()
+	arena.bodies[0]=start
+	arena.dash.ready_at=arena.barriers.clock+.08
+	var deadline:float=arena.dash.ready_at
+	arena._try_player_dash(Vector2.UP,start)
+	check(arena.dash.buffered_direction==Vector2.UP,"arena queues near-ready press")
+	arena.barriers.clock=deadline-.01
+	arena._move_player(Vector2.ZERO,.01,field)
+	check(arena.dash.remaining==0.0,"buffer never starts early")
+	arena.barriers.clock=deadline
+	arena._move_player(Vector2.ZERO,.01,field)
+	check(arena.dash.remaining>0.0 and arena.dash.direction==Vector2.UP and arena.dash.buffered_direction==Vector2.ZERO,"arena consumes buffered direction once")
+	arena.dash.cancel()
+	arena.dash.ready_at=arena.barriers.clock+.08
+	arena._try_player_dash(Vector2.LEFT,start)
+	arena._lose_focus()
+	check(arena.dash.buffered_direction==Vector2.ZERO,"focus loss clears buffer")
+	arena._try_player_dash(Vector2.LEFT,start)
+	arena._pause_combat()
+	check(arena.dash.buffered_direction==Vector2.ZERO,"pause clears buffer")
+	arena._resume_combat()
 	settings.values = saved
 	arena.free()
 	print("PLAYER_DASH_DIRECTION checks=",checks," failures=",failures)

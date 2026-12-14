@@ -1702,6 +1702,7 @@ func _cancel_focus() -> void:
 	stroke = null
 
 func _lose_focus() -> void:
+	dash.clear_buffer()
 	_clear_inspection_input()
 	if pause_menu.visible:
 		return
@@ -1881,6 +1882,7 @@ func _can_restart_current_map() -> bool:
 	return not forest_start and not _village_active and battle != null and not stress and player_hp > 0.0 and map != null and not map.cleared
 
 func _pause_combat() -> void:
+	dash.clear_buffer()
 	if exchange_room.visible:exchange_room.blocked=true
 	_finish_live_profile("pause")
 	lightning_aiming = false
@@ -2374,6 +2376,7 @@ func _freeze_campaign_defeat() -> bool:
 	if player_hp>0.0 or not _can_retry_campaign_stage():return false
 	if not _campaign_defeat_frozen:
 		_campaign_defeat_frozen=true
+		dash.clear_buffer()
 		_cancel_focus()
 		weapons.volley.cancel_pending()
 		pending_path.clear()
@@ -3004,6 +3007,7 @@ func _physics_process(delta: float) -> void:
 			_combat_profile.initial_metadata["freeze_clock"] = battle.clock
 		return
 	if exchange_room.visible or not _playing() or shop_open or upgrade_menu.visible or run_exchange.visible or pause_menu.visible:
+		dash.clear_buffer()
 		_exit_zone.reset()
 		return
 	if is_instance_valid(_engine5_fixture) and (_profile_fixture or (_campaign_profile and _campaign_profile_mode in LegacyProfileCatalog.ENGINE5_STAGE_MODES)):
@@ -4023,40 +4027,94 @@ func _player_projectile_radius() -> float:
 func _precision_flight() -> bool:
 	return _bullet_hell_mode() and get_window().has_focus() and Input.is_physical_key_pressed(KEY_CTRL)
 
+# A corner nudge spends the existing movement budget, not extra distance.
+# Test both sides, small offsets first, and require a clear continuation.
+static func _dash_corner_step(cover: FormationCover, point: Vector2, step: Vector2, safe: Rect2, budget: float) -> Vector2:
+	var length:=step.length()
+	if length<0.001 or budget<0.001:return Vector2.INF
+	var axis:=step/length
+	var side:=axis.orthogonal()
+	for amount in [4.0,8.0]:
+		var offset:=minf(float(amount),minf(budget,length*0.95))
+		if offset<0.001:continue
+		var forward:=sqrt(maxf(0.0,length*length-offset*offset))
+		for sign_value in [-1.0,1.0]:
+			var candidate: Vector2=point+axis*forward+side*(offset*float(sign_value))
+			var probe:=candidate+axis*minf(4.0,length)
+			if candidate!=candidate.clamp(safe.position,safe.end) or probe!=probe.clamp(safe.position,safe.end):continue
+			if not cover.outside_ruins(candidate,point).is_equal_approx(candidate):continue
+			if not cover.clear_travel(point,candidate,FormationCover.BODY_CLEARANCE):continue
+			if not cover.clear_travel(candidate,probe,FormationCover.BODY_CLEARANCE):continue
+			return candidate
+	return Vector2.INF
+
 func _move_player(movement: Vector2, delta: float, bounds: Rect2, precision := false) -> float:
 	dash.remember_movement(movement)
+	if _can_use_abilities() and not stress:
+		dash.try_buffered(bodies[0],barriers.clock,delta)
+	else:
+		dash.clear_buffer()
 	var speed := BattleStage.BULLET_HELL_FOCUS_SPEED if precision and _bullet_hell_mode() else FLIGHT_SPEED
 	var dash_time := dash.consume(delta)
 	var normal_time := delta - dash_time
 	var destination := bodies[0]
+	var safe:=bounds.grow(-BODY_RADIUS)
+	var terrain:FormationCover=battle.cover if (forest_start or _village_active) and battle!=null else null
 	if dash_time > 0.0:
-		destination += dash.direction * FlightDash.SPEED * dash_time
-		player_velocity = dash.direction * (FlightDash.SPEED if dash.remaining > 0.0 else speed)
+		var travel:=dash.direction*FlightDash.SPEED*dash_time
+		var step_count:=maxi(1,ceili(travel.length()/8.0)) if terrain!=null else 1
+		var step:=travel/step_count
+		var elapsed:=0.0
+		for index in step_count:
+			var proposed:=destination+step
+			var bounded:=proposed.clamp(safe.position,safe.end)
+			if not bounded.is_equal_approx(proposed):
+				# Clip on the dash axis; do not slide along or through the border.
+				var limit:=1.0
+				if step.x>0.0:limit=minf(limit,(safe.end.x-destination.x)/step.x)
+				elif step.x<0.0:limit=minf(limit,(safe.position.x-destination.x)/step.x)
+				if step.y>0.0:limit=minf(limit,(safe.end.y-destination.y)/step.y)
+				elif step.y<0.0:limit=minf(limit,(safe.position.y-destination.y)/step.y)
+				var edge:=destination+step*clampf(limit,0.0,1.0)
+				if terrain==null or (terrain.outside_ruins(edge,destination).is_equal_approx(edge) and terrain.clear_travel(destination,edge,FormationCover.BODY_CLEARANCE)):
+					elapsed+=destination.distance_to(edge)/FlightDash.SPEED
+					destination=edge
+				dash.interrupt(elapsed)
+				dash_time=elapsed
+				normal_time=0.0
+				break
+			if terrain!=null and not terrain.outside_ruins(proposed,destination).is_equal_approx(proposed):
+				var corrected:=_dash_corner_step(terrain,destination,step,safe,dash.corner_remaining)
+				if not corrected.is_finite():
+					dash.interrupt(elapsed)
+					dash_time=elapsed
+					normal_time=0.0
+					break
+				dash.corner_remaining=maxf(0.0,dash.corner_remaining-absf((corrected-destination).dot(dash.direction.orthogonal())))
+				proposed=corrected
+			destination=proposed
+			elapsed+=step.length()/FlightDash.SPEED
+		player_velocity = Vector2.ZERO if dash.started_at==-INF else dash.direction * (FlightDash.SPEED if dash.remaining > 0.0 else speed)
 	if (responsive_flight or (precision and _bullet_hell_mode())) and dash.remaining <= 0.0:
 		player_velocity = movement * speed
 	elif normal_time > 0.0:
 		var acceleration := FLIGHT_BRAKING if movement == Vector2.ZERO else FLIGHT_ACCELERATION
 		player_velocity = player_velocity.move_toward(movement * speed, acceleration * normal_time)
+	# Normal movement after the last dash tick is not a dash collision.
+	var normal_origin:=destination
 	destination += player_velocity * normal_time
-	if (forest_start or _village_active):
-		var origin := bodies[0]
-		var step_count := maxi(1, ceili(origin.distance_to(destination) / 8.0))
-		var step := (destination - origin) / step_count
-		var result := origin
+	if terrain!=null and normal_time>0.0:
+		var step_count := maxi(1, ceili(normal_origin.distance_to(destination) / 8.0))
+		var step := (destination - normal_origin) / step_count
+		var result := normal_origin
 		for index in step_count:
-			var proposed := result + step
-			result = battle.cover.outside_ruins(proposed, result)
-			if dash_time > 0.0 and not result.is_equal_approx(proposed):
-				var travelled := minf(dash_time,origin.distance_to(result)/FlightDash.SPEED)
-				dash.cancel()
-				dash.protected_time = travelled
-				break
+			result = terrain.outside_ruins(result+step,result)
 		var correction := result - destination
 		if correction.length_squared() > 0.01:
 			var normal := correction.normalized()
 			player_velocity -= normal * minf(0.0, player_velocity.dot(normal))
 		destination = result
-	bodies[0] = destination.clamp(bounds.position + Vector2.ONE * BODY_RADIUS, bounds.end - Vector2.ONE * BODY_RADIUS)
+	bodies[0] = destination.clamp(safe.position,safe.end)
 	player_target.position = bodies[0]
 	if bodies[0].x != destination.x:
 		player_velocity.x = 0.0
@@ -4082,7 +4140,7 @@ func _advance_engine5_player(delta: float) -> void:
 func _try_player_dash(movement: Vector2, cursor: Vector2) -> bool:
 	dash.remember_movement(movement)
 	var direction := FlightDash.resolve_direction(movement,dash.last_move_direction,cursor-bodies[0],str(GameSettings.values.get("dash_direction","last_move")))
-	return dash.try_start(direction,bodies[0],barriers.clock)
+	return dash.request(direction,bodies[0],barriers.clock)
 
 func _move_direction() -> Vector2:
 	if _campaign_profile and not _courtyard_core_play:
@@ -5266,9 +5324,10 @@ func _draw() -> void:
 		draw_circle(boss, BODY_RADIUS, ENEMY_COLOR, true, -1.0, true)
 	combat_fx.draw_trail(self, player, player_velocity.length(), PLAYER_COLOR)
 	dash.draw(self, barriers.clock)
-	if dash.remaining > 0.0:
-		draw_circle(player, 32.0, Color("#a2f3ff",0.13),true,-1,true)
-		draw_arc(player, 30.0,0.0,TAU,32,Color("#c5f8ff",0.85),2.0,true)
+	if dash.remaining > 0.0 or dash.grace_remaining>0.0:
+		var protection_alpha:=1.0 if dash.remaining>0.0 else clampf(dash.grace_remaining/FlightDash.END_GRACE,0.0,1.0)
+		draw_circle(player, 32.0, Color("#a2f3ff",0.13*protection_alpha),true,-1,true)
+		draw_arc(player, 30.0,0.0,TAU,32,Color("#c5f8ff",0.85*protection_alpha),2.0,true)
 	player_pose.draw_dash_echoes(self, player, dash, barriers.clock)
 	if not (forest_start or _village_active):
 		_draw_player(player)
