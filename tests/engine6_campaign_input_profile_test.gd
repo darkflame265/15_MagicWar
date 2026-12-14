@@ -60,6 +60,24 @@ func run() -> void:
 			break
 		a._physics_process(DT)
 	check(is_instance_valid(a._engine6),"forest native owner before restart")
+	if is_instance_valid(a._engine6):
+		var rhs:=InputEventMouseButton.new()
+		rhs.button_index=MOUSE_BUTTON_RIGHT
+		rhs.pressed=true
+		a.barriers.mana[0]=80.0
+		a._input(rhs)
+		check(a.player_shield.active,"native shield pressed")
+		rhs.pressed=false
+		a._input(rhs)
+		check(not a.player_shield.active and a.player_shield.is_protecting(),"native RMB release grace")
+		for i in 3:
+			a._physics_process(DT)
+			check(a.player_shield.is_protecting() and is_equal_approx(a._engine6.shield_mana,a.barriers.mana[0]),"native grace and mana mirror "+str(i))
+		check(a.barriers.mana[0]<=79.41,"native grace pays upkeep")
+		a._physics_process(DT)
+		check(not a.player_shield.is_protecting(),"native grace expires")
+		a._input(rhs)
+		check(not a.player_shield.is_protecting(),"extra release cannot restart grace")
 	var old_id: int=a.forest.area.get_instance_id()
 	var old_host: WeakRef=weakref(a._engine6) if is_instance_valid(a._engine6) else null
 	a.player_hp=0.0

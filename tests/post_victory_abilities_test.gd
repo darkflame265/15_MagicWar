@@ -97,6 +97,8 @@ func weapons_test(label: String) -> void:
 	arena.dash.try_start(Vector2.RIGHT, arena.bodies[0], arena.barriers.clock)
 	check(arena.dash.remaining > 0.0, label + " dash")
 	arena.dash.cancel()
+	# Regeneration resumes only after the paid shield release grace.
+	for i in 3:step()
 	arena.barriers.mana[0] = 15.0
 	step()
 	check(arena.barriers.mana[0] > 15.0, label + " mana regen")

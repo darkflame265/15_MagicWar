@@ -1334,7 +1334,7 @@ func _input(event: InputEvent) -> void:
 					_handle_f9(event)
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT:
 			if not event.pressed:
-				player_shield.release()
+				player_shield.release(_can_use_abilities())
 			elif _can_use_abilities():
 				player_shield.press(barriers.mana[0])
 		return
@@ -1418,7 +1418,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		if battle != null and not stress:
 			if not event.pressed:
-				player_shield.release()
+				player_shield.release(_can_use_abilities())
 			elif _can_use_abilities():
 				player_shield.press(barriers.mana[0])
 			return
@@ -1882,6 +1882,7 @@ func _can_restart_current_map() -> bool:
 	return not forest_start and not _village_active and battle != null and not stress and player_hp > 0.0 and map != null and not map.cleared
 
 func _pause_combat() -> void:
+	player_shield.clear_release_grace()
 	dash.clear_buffer()
 	if exchange_room.visible:exchange_room.blocked=true
 	_finish_live_profile("pause")
@@ -2839,7 +2840,7 @@ func _process(delta: float) -> void:
 		var native_render_started:=_combat_profile.stamp()
 		var batch_bodies: bool=_engine6.records.size()>=1000 if _perf_native_body_batch_override<0 else _perf_native_body_batch_override==1
 		var native_fraction:=_render_fraction()
-		_engine6.present(native_fraction,Rect2() if _perf_force_native_full_draw else _view_bounds(),batch_bodies,old_player.lerp(bodies[0],native_fraction),player_shield.radius if player_shield.active else 0.0,2 if field_boss != null and field_boss.aiming else 4)
+		_engine6.present(native_fraction,Rect2() if _perf_force_native_full_draw else _view_bounds(),batch_bodies,old_player.lerp(bodies[0],native_fraction),player_shield.radius if player_shield.is_protecting() else 0.0,2 if field_boss != null and field_boss.aiming else 4)
 		_combat_profile.record("engine6_present",native_render_started)
 	if is_instance_valid(_engine5_fixture):
 		var core_render_started := _combat_profile.stamp()
@@ -3035,7 +3036,8 @@ func _physics_process(delta: float) -> void:
 		_wait_for_attack_release = false
 	var started := Time.get_ticks_usec()
 	var profile_started := _combat_profile.stamp()
-	barriers.advance(delta, not player_shield.active)
+	player_shield.begin_protection_tick(delta)
+	barriers.advance(delta, not player_shield.is_protecting())
 	player_shield.drain(barriers, delta, bodies[0])
 	old_player = bodies[0]
 	old_boss = bodies[1]
@@ -3463,7 +3465,8 @@ func _advance_engine6_campaign(delta: float) -> void:
 	var map:=_entry_map()
 	var gate:=village as LordGate
 	var specialist:=_engine6_civilian_map()
-	barriers.advance(delta,not player_shield.active)
+	player_shield.begin_protection_tick(delta)
+	barriers.advance(delta,not player_shield.is_protecting())
 	player_shield.drain(barriers,delta,bodies[0])
 	old_player=bodies[0]
 	var dash_time:=_move_player(_move_direction(),delta,_wall_bounds(),false)
@@ -3511,7 +3514,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		push_error("Engine 6 view state rejected")
 		set_physics_process(false)
 		return
-	if not _engine6.configure_shield(player_shield.radius if player_shield.active else 0.0,barriers.mana[0]):
+	if not _engine6.configure_shield(player_shield.radius if player_shield.is_protecting() else 0.0,barriers.mana[0]):
 		push_error("Engine 6 shield state rejected")
 		set_physics_process(false)
 		return
@@ -3558,7 +3561,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 	battle.clock=_engine6.current_clock
 	battle.counts=_engine6.counts
 	player_hp=_engine6.player_hp
-	if player_shield.active:
+	if player_shield.is_protecting():
 		barriers.mana[0]=_engine6.shield_mana
 		if barriers.mana[0]<=0.0:
 			player_shield.deplete(bodies[0])

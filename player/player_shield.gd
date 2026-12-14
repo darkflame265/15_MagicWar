@@ -10,12 +10,15 @@ const MAX_PURGE_EFFECTS := 20
 const PURGE_LIFE := 0.28
 const RAISE_TIME := 0.18
 const RELEASE_TIME := 0.12
+const RELEASE_GRACE := 0.04
 const SHATTER_TIME := 0.28
 
 var enhanced := false
 var ink := INK
 var radius := RADIUS
 var active := false
+var _release_grace_remaining := 0.0
+var _release_grace_tick := false
 var _ripples: Array[Vector3] = []
 var _purges: Array[Vector4] = []
 var _raised_at := -INF
@@ -27,19 +30,41 @@ var _shatter_direction := Vector2.UP
 func press(mana: float) -> void:
 	if active or mana <= 0.0:
 		return
+	clear_release_grace()
 	active = true
 	_raised_at = CombatEffects.now()
 	_ripples.clear()
 
-func release() -> void:
+# Manual input alone gets grace; forced release and boss use keep their
+# immediate shutdown behavior. The visual fade still begins on key-up.
+func release(manual := false) -> void:
 	if active:
 		active = false
 		_released_at = CombatEffects.now()
+		if manual:
+			_release_grace_remaining = RELEASE_GRACE
+			_release_grace_tick = false
+	if not manual:
+		clear_release_grace()
+
+func clear_release_grace() -> void:
+	_release_grace_remaining = 0.0
+	_release_grace_tick = false
+
+func is_protecting() -> bool:
+	return active or _release_grace_tick or _release_grace_remaining > 0.0
+
+# Existing native shield collision is whole-tick; round the last partial
+# interval up to one physics tick and charge normal upkeep for that tick.
+func begin_protection_tick(delta: float) -> void:
+	_release_grace_tick = not active and _release_grace_remaining > 0.000001
+	_release_grace_remaining = maxf(0.0,_release_grace_remaining-delta)
 
 func deplete(center: Vector2) -> void:
-	if not active:
+	if not is_protecting():
 		return
 	release()
+	_released_at = CombatEffects.now()
 	_shattered_at = _released_at
 	_shatter_center = center
 	_shatter_direction = Vector2.UP
@@ -48,6 +73,7 @@ func deplete(center: Vector2) -> void:
 		_shatter_direction = Vector2(last.x, last.y)
 
 func reset() -> void:
+	clear_release_grace()
 	active = false
 	_raised_at = -INF
 	_released_at = -INF
@@ -56,7 +82,7 @@ func reset() -> void:
 	_purges.clear()
 
 func drain(barriers: BarrierSystem, delta: float, center: Vector2) -> void:
-	if not active:
+	if not is_protecting():
 		return
 	barriers.mana[0] = maxf(0.0, barriers.mana[0] - DRAIN_PER_SECOND * delta)
 	if barriers.mana[0] <= 0.0:
@@ -79,7 +105,7 @@ func record_purge(point: Vector2, outward: Vector2, now: float) -> void:
 	_purges.append(Vector4(point.x, point.y, outward.angle(), now))
 
 func protects(center: Vector2, point: Vector2) -> bool:
-	return active and center.distance_squared_to(point) <= radius ** 2
+	return is_protecting() and center.distance_squared_to(point) <= radius ** 2
 
 func base_fade(now: float) -> float:
 	return 1.0 if active else maxf(0.0, 1.0 - (now - _released_at) / RELEASE_TIME)
