@@ -260,6 +260,11 @@ inline CooldownStyle prepare_cooldown(const IndependentBattle::Pose& u,float clo
   if(clock<u.mage_ready)return {1,1-(u.mage_ready-clock)/std::max(.01f,u.mage_cooldown_span),ink};
   if(clock-u.mage_ready<.22f&&clock>=u.stun_until)return {2,clock-u.mage_ready,ink};
  }
+ if(u.role==IndependentBattle::Warrior&&u.team==1&&!u.undead&&u.active&&u.hp>0&&!u.deployment_pending&&std::isfinite(u.sword_charge_ready)){
+  const Color ink=rgb(255,185,120);
+  if(clock<u.sword_charge_ready)return {1,clamp01(1-(u.sword_charge_ready-clock)/IndependentBattle::SWORD_CHARGE_COOLDOWN),ink};
+  if(clock-u.sword_charge_ready<.22f&&clock>=u.stun_until)return {2,clock-u.sword_charge_ready,ink};
+ }
  return {};
 }
 inline void draw_prepared_cooldown(RenderWork::Server* rs,RID id,const CooldownStyle& p,V point,Counts& counts){
@@ -319,6 +324,9 @@ inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBa
    }
   }
  }
+ // Both direct and retained info paths share the sword timer style.
+ if(draw_info&&u.role==IndependentBattle::Warrior)
+  draw_prepared_cooldown(rs,info,prepare_cooldown(u,clock),point,counts);
  // Match the priest timer: use the actual special-skill cooldown, not normal fire.
  if(draw_info&&u.role==IndependentBattle::Mage&&std::isfinite(u.mage_ready)&&u.active&&u.hp>0&&!u.deployment_pending){
   const V center=point+V(0,-32);

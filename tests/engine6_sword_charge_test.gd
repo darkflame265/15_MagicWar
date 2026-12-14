@@ -161,6 +161,45 @@ func army_contact() -> void:
 		check(h.campaign_special_visual(1)[0]==0,"undead warrior unchanged")
 	h.shutdown()
 
+func cooldown_display() -> void:
+	for retained in [false,true]:
+		var h:=setup()
+		h.set_local_info_retention(retained)
+		h.present(1.0,true,FIELD)
+		check(h.statistics().fx_cooldown_rings==0,"ready sword has no initial ring")
+		tick(h)
+		var started:float=h.frame_info().clock
+		h.present(1.0,true,FIELD)
+		check(h.campaign_special_visual(1)[0]==6 and h.statistics().fx_cooldown_rings==1,"ring begins with windup")
+		var at:Vector2=h.campaign_unit(1)[1]
+		h.campaign_lightning_field(at)
+		tick(h)
+		h.present(1.0,true,FIELD)
+		check(h.campaign_special_visual(1)[0]==0 and h.statistics().fx_cooldown_rings==1,"stun cancels charge but retains ring")
+		h.campaign_player_body(Vector2(2100,900),14,false)
+		for i in 118:tick(h)
+		var checksum:String=h.statistics().checksum
+		h.present(1.0,true,FIELD)
+		check(h.statistics().fx_cooldown_rings==1 and h.statistics().checksum==checksum,"mid cooldown rendering only")
+		h.present(1.0,true,Rect2(2000,800,350,300))
+		check(h.statistics().fx_cooldown_rings==0,"offscreen ring culled")
+		while h.frame_info().clock<started+4.25:tick(h)
+		h.present(1.0,true,FIELD)
+		check(h.statistics().fx_cooldown_rings==0,"ring expires after four seconds")
+		h.shutdown()
+	var h:=setup(true)
+	tick(h)
+	h.present(1.0,true,FIELD)
+	check(h.statistics().fx_cooldown_rings==0,"undead sword has no charge ring")
+	h.shutdown()
+	h=setup()
+	tick(h)
+	h.queue_command(1,1,1000,Vector2.RIGHT)
+	tick(h)
+	h.present(1.0,true,FIELD)
+	check(h.campaign_unit(1)[4]==0 and h.statistics().fx_cooldown_rings==0,"dead sword has no ring")
+	h.shutdown()
+
 func run() -> void:
 	canvas=Node2D.new()
 	root.add_child(canvas)
@@ -173,6 +212,7 @@ func run() -> void:
 	dodge_and_wall(true)
 	interruptions()
 	army_contact()
+	cooldown_display()
 	canvas.free()
 	print("SWORD_CHARGE_TEST checks=",checks," failures=",failures)
 	quit(int(failures>0))
