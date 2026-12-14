@@ -42,7 +42,7 @@ inline Vec mage_barrage_direction(Vec axis,int k){
  return axis*cosines[k]+axis.orthogonal()*sines[k];
 }
 enum Role { Shield=0, Archer=1, Mage=2, Cleric=3, Knight=4, RetiredSlot5=5, Skeleton=6, Giant=7, Traveler=8, BossProxy=9, Warrior=10 };
-enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8, BeamSample=9, RelayLaunch=10, RelayArrival=11, RaiseComplete=12, LightningContact=13, LightningImpact=14, ShieldContact=15, RelayTrail=16, PlayerSupportContact=17, DuelBossHit=18, DuelShot=19, RetiredEvent20=20 };
+enum EventKind { Damage=1, Death=2, Heal=3, Revive=4, Shot=5, Ward=6, Replenish=7, ShellFlash=8, BeamSample=9, RelayLaunch=10, RelayArrival=11, RaiseComplete=12, LightningContact=13, LightningImpact=14, ShieldContact=15, RelayTrail=16, PlayerSupportContact=17, DuelBossHit=18, DuelShot=19, RetiredEvent20=20, ArrowTerrainImpact=21 };
 enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, PlayerInit=6, UnitStats=7, PlayerWeapon=8, PlayerShield=9, PlayerBlink=10, PlayerRaise=11, LightningField=12, PursuitEnabled=13, ArcaneBeamCast=14, ClearArcaneBeams=15, PlayerView=16, PlayerSupport=17, TroopSupport=18, ExternalPose=19, ExternalHit=20, DuelState=21, DuelEscape=22, PortalRelease=23, PortalClearance=24, MageProjectilesEnabled=25, InspectNavigation=26 };
 struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f;bool deployment_pending=false; };
 constexpr float PLAYER_RAISE_RADIUS=360.f;
@@ -60,7 +60,7 @@ struct Snapshot {
  NavigationInspection navigation{};
  uint64_t tick=0,hash=0;float clock=0;int allies=0,enemies=0;
  std::vector<Pose> units;std::vector<Bullet> bullets;std::vector<Event> events;
- std::array<uint64_t,21> event_counts{};uint64_t checks=0;
+ std::array<uint64_t,22> event_counts{};uint64_t checks=0;
  uint64_t detour_requests=0,detour_found=0,detour_us=0;
  bool centralized=false;
  uint64_t director_updates=0,director_cells=0,director_commands=0,director_us=0;
@@ -448,7 +448,7 @@ class Core {
  float clock=0;bool replenish=false;
  std::vector<Bullet> bullets;
  std::vector<Event> events;
- std::array<uint64_t,21> event_counts{};
+ std::array<uint64_t,22> event_counts{};
  std::array<std::vector<int>,2> teams;
  bool alive(int i)const{return i>=0&&size_t(i)<u.size()&&u.hp[i]>0&&u.active[i];}
  void event(EventKind kind,int64_t source,int i,float value,Vec point){
@@ -2013,6 +2013,11 @@ class Core {
       const Vec point=edge->a+edge->axis*std::clamp((center-edge->a).dot(edge->axis),0.f,edge->length);
       ++event_counts[LightningImpact];events.push_back({tick_,LightningImpact,0,-1,0,point,edge->axis});
      }
+     if(campaign&&b.source!=0&&b.role==Archer&&edge){
+      const Vec center=b.position+travel*wall;
+      const Vec point=edge->a+edge->axis*std::clamp((center-edge->a).dot(edge->axis),0.f,edge->length);
+      ++event_counts[ArrowTerrainImpact];events.push_back({tick_,ArrowTerrainImpact,b.source,-1,0,point,edge->axis});
+     }
      shell_impact(b,b.position+travel*wall,-1);continue;
     }
    }
@@ -2026,7 +2031,7 @@ class Core {
     relay_trail(b.position+travel*best);
     float dealt=0.f;
     if(!ward){
-     dealt=queue_unit_damage(hit,b.damage,b.velocity.normalized(),b.source,true,b.sigil,b.role==8,b.mage_kind?2:0);
+     dealt=queue_unit_damage(hit,b.damage,b.velocity.normalized(),b.source,true,b.sigil,b.role==8,b.mage_kind?2:(b.source!=0&&b.role==Archer?3:0));
      if(campaign&&b.role==8){
       Vec point=b.position+travel*best;
       const bool guarded=u.role[hit]==Shield&&u.facing[hit].dot(b.velocity.normalized()*(-1.f))>.58f;
@@ -2051,7 +2056,7 @@ class Core {
    }
    b.position=b.position+travel;b.life-=DT;
    relay_trail(b.position);
-   const float margin=campaign?180.f:120.f;
+   const float margin=campaign?(b.source!=0&&b.role==Archer?0.f:180.f):120.f;
    const bool upper=campaign?(b.position.x<high.x+margin&&b.position.y<high.y+margin):(b.position.x<=high.x+margin&&b.position.y<=high.y+margin);
    if(!at_relay_limit&&b.life>0&&b.position.x>=low.x-margin&&b.position.y>=low.y-margin&&upper)bullets[out++]=b;
   }bullets.resize(out);
@@ -3056,11 +3061,12 @@ inline void Core::execute_ranged(int i){
  if(clock<u.fire[i]||barrage)return;
  Vec origin=ranged_muzzle(u.position[i],aim,mage);
   const float power=mage&&!barrage?attack_power(i,2.f,1.f):attack_power(i,1.f,1.f,-1);
+  const float flight_life=mage?life:INF; // arrows end at collision or field exit, never range timeout
   auto emit=[&](Vec direction){
    if(external_duel){
-    ++event_counts[DuelShot];events.push_back({tick_,DuelShot,u.id[i],mage_new?(u.undead[i]?32:31):0,power,origin,direction*speed,life});
+    ++event_counts[DuelShot];events.push_back({tick_,DuelShot,u.id[i],mage_new?(u.undead[i]?32:31):0,power,origin,direction*speed,flight_life});
    }else{
-    Bullet b{origin,origin,direction*speed,power,life,u.team[i],u.role[i],u.id[i]};
+    Bullet b{origin,origin,direction*speed,power,flight_life,u.team[i],u.role[i],u.id[i]};
     b.mage_kind=mage_new?(barrage?2:1):0;b.mage_undead=u.undead[i];
     bullets.push_back(b);
    }

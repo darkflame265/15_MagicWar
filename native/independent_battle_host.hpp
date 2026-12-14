@@ -945,6 +945,16 @@ public:
   for(const auto& b:s.bullets){
    const V point=vec(b.previous).lerp(vec(b.position),fraction);
    const V axis=vec(b.velocity).normalized();
+   if(campaign&&b.source!=0&&b.role==IndependentBattle::Archer&&projectile_atlas.is_valid()){
+    // Arrow tip is the simulated contact point. The shared atlas includes
+    // the short non-emissive wake, shaft, feathers and steel head.
+    const V size(34.f,10.f);
+    const godot::Rect2 region(V(1.f+64.f*float(b.team==0?8:9),1),V(62,62));
+    rs->canvas_item_add_set_transform(attack_canvas,godot::Transform2D(axis.angle(),point));
+    rs->canvas_item_add_texture_rect_region(attack_canvas,godot::Rect2(V(-size.x*.94f,-size.y*.5f),size),projectile_atlas,region);
+    rs->canvas_item_add_set_transform(attack_canvas,godot::Transform2D());
+    continue;
+   }
    if(b.shell_rank>0&&projectile_atlas.is_valid()){
     const float rank=float(b.shell_rank-1);
     const V size=V(3.f+.44f*rank,1.72f+.39f*rank)*10.5f;
@@ -975,7 +985,7 @@ public:
  godot::Array campaign_events(){
   using namespace godot;Array out;if(!campaign)return out;
   auto events=runner.take_events();events_drained+=events.size();
-  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::DuelShot){row.append(vec(e.axis));row.append(e.length);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail||e.kind==IndependentBattle::PlayerSupportContact||(e.kind==IndependentBattle::Damage&&e.target==0)){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Revive&&e.length>0.f){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Damage&&e.target>0){row.append(e.length);row.append(vec(e.axis));row.append(e.hidden);if(e.impact_style)row.append(int(e.impact_style));}out.append(row);}
+  for(auto&e:events){Array row;row.append(int(e.kind));row.append(e.source);row.append(e.target);row.append(e.value);row.append(vec(e.point));if(e.kind==IndependentBattle::BeamSample){row.append(vec(e.axis));row.append(e.length);row.append(e.hidden);}else if(e.kind==IndependentBattle::DuelShot){row.append(vec(e.axis));row.append(e.length);}else if(e.kind==IndependentBattle::RelayLaunch){row.append(vec(e.axis));row.append(vec(e.outgoing));}else if(e.kind==IndependentBattle::LightningImpact||e.kind==IndependentBattle::ArrowTerrainImpact||e.kind==IndependentBattle::ShieldContact||e.kind==IndependentBattle::RelayTrail||e.kind==IndependentBattle::PlayerSupportContact||(e.kind==IndependentBattle::Damage&&e.target==0)){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Revive&&e.length>0.f){row.append(vec(e.axis));}else if(e.kind==IndependentBattle::Damage&&e.target>0){row.append(e.length);row.append(vec(e.axis));row.append(e.hidden);if(e.impact_style)row.append(int(e.impact_style));}out.append(row);}
   return out;
  }
  godot::Array unit_row(const IndependentBattle::Pose&u)const{

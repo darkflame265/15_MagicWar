@@ -191,6 +191,12 @@ func emit_native_impact(point: Vector2, axis: Vector2, kind: int, guarded: bool,
 	if style==1:
 		emit_melee_impact(point,axis,guarded,time)
 		return true
+	if style==3 and not guarded:
+		if time-_last_regular_at<0.045 and point.distance_squared_to(_last_regular_point)<52.0*52.0:return false
+		_last_regular_at=time
+		_last_regular_point=point
+		_burst(point,axis,time,4,Color("#fff0c7"),145.0,false,false)
+		return true
 	if style==2 and not guarded:
 		if time-_last_regular_at<0.045 and point.distance_squared_to(_last_regular_point)<52.0*52.0:return false
 		_last_regular_at=time

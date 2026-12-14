@@ -130,8 +130,8 @@ inline ProjectileRenderStyle projectile_style(bool friendly,int kind,Vector2 vel
 	const bool blade = !friendly && kind == boss_blade;
 	style.oriented=streak||arcane||shell||blade;
 	const Vector2 axis = (streak || arcane || shell || blade) ? velocity.normalized() : Vector2(1, 0);
-	const float length = blade ? 4.6f : shell ? 3.0f + 0.44f * shell_rank : (arcane ? 2.65f : (streak ? 1.8f : size));
-	const float width = blade ? 3.1f : shell ? 1.72f + 0.39f * shell_rank : (arcane ? 1.02f : (streak ? 0.38f : size));
+	const float length = kind==3 ? 34.0f/10.5f : blade ? 4.6f : shell ? 3.0f + 0.44f * shell_rank : (arcane ? 2.65f : (streak ? 1.8f : size));
+	const float width = kind==3 ? 10.0f/10.5f : blade ? 3.1f : shell ? 1.72f + 0.39f * shell_rank : (arcane ? 1.02f : (streak ? 0.38f : size));
 	style.length=length;style.width=width;
 	const bool crystal = kind == boss_crystal || kind == boss_sanctuary || kind == boss_wall;
 	const bool boss_bullet = !friendly && ((kind >= boss_rain && kind <= boss_crystal) || kind == boss_sanctuary || kind == boss_ring || kind == boss_wall);
@@ -139,7 +139,7 @@ inline ProjectileRenderStyle projectile_style(bool friendly,int kind,Vector2 vel
 	style.row = {axis.x * length, -axis.y * width, 0, 0, axis.y * length, axis.x * width, 0, 0,
 		boss_bullet ? (kind == boss_wall ? 0.075f : kind == boss_sanctuary ? 0.627f : kind == boss_crystal ? 0.196f : kind == boss_rain ? 0.76f : 1.0f) : (shell ? 1.0f : (arcane ? 0.94f : (kind == 4 ? 1.0f : red))),
 		boss_bullet ? (kind == boss_wall ? 0.851f : kind == boss_sanctuary ? 0.267f : kind == boss_crystal ? 0.541f : kind == boss_ring ? 0.514f : kind == boss_orb ? 0.090f : 0.26f) : (shell ? 1.0f : (arcane ? 0.82f : (kind == 1 ? 0.50f : 0.85f))),
-		boss_bullet ? (kind == boss_wall ? 0.694f : kind == boss_sanctuary ? 0.961f : kind == boss_ring ? 0.110f : kind == boss_orb ? 0.235f : 1.0f) : (shell ? 1.0f : (kind == 4 ? 0.18f : blue)), blade ? 0.0625f : 1.0f - atlas_tile * 0.125f};
+		boss_bullet ? (kind == boss_wall ? 0.694f : kind == boss_sanctuary ? 0.961f : kind == boss_ring ? 0.110f : kind == boss_orb ? 0.235f : 1.0f) : (shell ? 1.0f : (kind == 4 ? 0.18f : blue)), kind==3 ? (friendly?0.9375f:0.8125f) : blade ? 0.0625f : 1.0f - atlas_tile * 0.125f};
  if(mage_orb){style.row[8]=kind==32?.25f:.72f;style.row[9]=kind==32?.82f:.48f;style.row[10]=kind==32?.65f:.96f;}
  return style;
 }
@@ -288,6 +288,7 @@ class BulletSimulation : public RefCounted {
 	Ref<BulletSimulation> collision_probe;
 	uint64_t collision_probe_ticks=0,collision_probe_mismatches=0;
 	bool collision_probe_reverse=false;
+	Rect2 arrow_field;
 	bool use_wall_rows=true;
 	bool reuse_shield_terms=true;
 	bool use_shield_bounds=true;
@@ -462,6 +463,7 @@ protected:
 		ClassDB::bind_method(D_METHOD("replenish_stress", "visible"), &BulletSimulation::replenish_stress);
 		ClassDB::bind_method(D_METHOD("render_buffers", "instance_capacity", "pool_policy"), &BulletSimulation::render_buffers, DEFVAL(-1));
 		ClassDB::bind_method(D_METHOD("set_projectile_style_table","enabled"), &BulletSimulation::set_projectile_style_table);
+		ClassDB::bind_method(D_METHOD("set_arrow_field","field"), &BulletSimulation::set_arrow_field);
 		ClassDB::bind_method(D_METHOD("projectile_style_table_enabled"), &BulletSimulation::projectile_style_table_enabled);
 		ClassDB::bind_method(D_METHOD("set_render_buffer_pool","enabled"), &BulletSimulation::set_render_buffer_pool);
 		ClassDB::bind_method(D_METHOD("render_buffer_pool_enabled"), &BulletSimulation::render_buffer_pool_enabled);
@@ -1142,7 +1144,7 @@ public:
 			auto& peer=*collision_probe.ptr();
 			// Copy only pre-tick bullet state, not a running scene. Both
 			// scratch grids persist, and both receive identical inputs.
-			peer.bullets=bullets;peer.next_serial=next_serial;
+			peer.bullets=bullets;peer.next_serial=next_serial;peer.arrow_field=arrow_field;
 			PackedFloat32Array actual,reference;
 			if((collision_probe_ticks+int(collision_probe_reverse))%2==0){
 				actual=advance_timed(delta,bodies,endpoints,wall_data,wall_half_width,bounds,units,collect_impacts,body_radii,moving_shield,guidance,retargets,body_ids,defensive_contributions,player_dash_time,boss_shield);
@@ -1741,7 +1743,7 @@ public:
 				}
 			}
 			if (bullet.blocked || bullet.target >= 0 || bullet.life <= 0.0f ||
-					!bounds.has_point(point)) {
+					!(bullet.kind==3&&std::isinf(bullet.life)&&arrow_field.has_area()?arrow_field:bounds).has_point(point)) {
 				bullets[slot] = bullets.back();
 				if constexpr(Count)++operation_counts.removed;
 				bullets.pop_back();
@@ -1854,6 +1856,7 @@ public:
 		}
 	}
 
+	void set_arrow_field(Rect2 field){arrow_field=field;}
 	void set_projectile_style_table(bool enabled){use_projectile_style_table=enabled;}
 	bool projectile_style_table_enabled()const{return use_projectile_style_table;}
 	void release_render_buffer_pool()const{
@@ -1937,15 +1940,15 @@ public:
 				const float shell_rank = shell ? static_cast<float>((kind - arcane_shell) % 4) : 0.0f;
 				const bool blade = !friendly && kind == boss_blade;
 				const Vector2 axis = (streak || arcane || shell || blade) ? bullets[i].velocity.normalized() : Vector2(1, 0);
-				const float length = blade ? 4.6f : shell ? 3.0f + 0.44f * shell_rank : (arcane ? 2.65f : (streak ? 1.8f : size));
-				const float width = blade ? 3.1f : shell ? 1.72f + 0.39f * shell_rank : (arcane ? 1.02f : (streak ? 0.38f : size));
+				const float length = kind==3 ? 34.0f/10.5f : blade ? 4.6f : shell ? 3.0f + 0.44f * shell_rank : (arcane ? 2.65f : (streak ? 1.8f : size));
+				const float width = kind==3 ? 10.0f/10.5f : blade ? 3.1f : shell ? 1.72f + 0.39f * shell_rank : (arcane ? 1.02f : (streak ? 0.38f : size));
 				const bool crystal = kind == boss_crystal || kind == boss_sanctuary || kind == boss_wall;
 				const bool boss_bullet = !friendly && ((kind >= boss_rain && kind <= boss_crystal) || kind == boss_sanctuary || kind == boss_ring || kind == boss_wall);
 				const float atlas_tile = boss_bullet ? (crystal ? 7.0f : 6.0f) : (shell ? 2.0f + shell_rank : (arcane ? 1.0f : 0.0f));
 				const float values[stride] = {axis.x * length, -axis.y * width, 0, point.x, axis.y * length, axis.x * width, 0, point.y,
 					boss_bullet ? (kind == boss_wall ? 0.075f : kind == boss_sanctuary ? 0.627f : kind == boss_crystal ? 0.196f : kind == boss_rain ? 0.76f : 1.0f) : (shell ? 1.0f : (arcane ? 0.94f : (kind == 4 ? 1.0f : red))),
 					boss_bullet ? (kind == boss_wall ? 0.851f : kind == boss_sanctuary ? 0.267f : kind == boss_crystal ? 0.541f : kind == boss_ring ? 0.514f : kind == boss_orb ? 0.090f : 0.26f) : (shell ? 1.0f : (arcane ? 0.82f : (kind == 1 ? 0.50f : 0.85f))),
-					boss_bullet ? (kind == boss_wall ? 0.694f : kind == boss_sanctuary ? 0.961f : kind == boss_ring ? 0.110f : kind == boss_orb ? 0.235f : 1.0f) : (shell ? 1.0f : (kind == 4 ? 0.18f : blue)), blade ? 0.0625f : 1.0f - atlas_tile * 0.125f};
+					boss_bullet ? (kind == boss_wall ? 0.694f : kind == boss_sanctuary ? 0.961f : kind == boss_ring ? 0.110f : kind == boss_orb ? 0.235f : 1.0f) : (shell ? 1.0f : (kind == 4 ? 0.18f : blue)), kind==3 ? (friendly?0.9375f:0.8125f) : blade ? 0.0625f : 1.0f - atlas_tile * 0.125f};
 				std::copy_n(values, stride, out);
 				if(mage_orb){out[8]=kind==32?.25f:.72f;out[9]=kind==32?.82f:.48f;out[10]=kind==32?.65f:.96f;}
 				std::copy_n(out, stride, old);

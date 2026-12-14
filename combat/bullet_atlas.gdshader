@@ -7,16 +7,20 @@ varying vec2 bolt_uv;
 varying float is_lightning;
 varying float is_boss;
 varying float is_blade;
+varying float is_arrow;
 uniform sampler2D blade_texture : source_color, filter_linear;
 uniform bool lord_phase_two = false;
 
 void vertex() {
 	// Native instance alpha selects the sprite without changing the buffer layout.
 	is_blade = (COLOR.a > 0.035 && COLOR.a < 0.09) ? 1.0 : 0.0;
-	float tile = floor((1.0 - COLOR.a) * 8.0 + 0.5);
-	atlas_uv = (UV * 62.0 + vec2(1.0 + tile * 64.0, 1.0)) / vec2(512.0, 64.0);
+	// Half-step selectors do not overlap existing tile codes or blade.
+	is_arrow = ((COLOR.a > 0.92 && COLOR.a < 0.95) || (COLOR.a > 0.80 && COLOR.a < 0.83)) ? 1.0 : 0.0;
+	float tile = is_arrow > 0.5 ? (COLOR.a > 0.9 ? 8.0 : 9.0) : floor((1.0 - COLOR.a) * 8.0 + 0.5);
+	atlas_uv = (UV * 62.0 + vec2(1.0 + tile * 64.0, 1.0)) / vec2(640.0, 64.0);
 	bullet_tint = COLOR.rgb;
-	is_boss = tile >= 5.5 ? 1.0 : 0.0;
+	is_boss = tile >= 5.5 && is_arrow < 0.5 ? 1.0 : 0.0;
+	if (is_arrow > 0.5) { VERTEX.x -= 4.62; }
 	bolt_uv = UV;
 	// Visual-only scaling: native collision radii remain unchanged.
 	if (is_blade > 0.5) {
@@ -39,6 +43,8 @@ void fragment() {
 		float value = max(blade.r,max(blade.g,blade.b));
 		blade.rgb = mix(vec3(0.733,0.804,0.863)*value,vec3(1.0),smoothstep(0.70,1.0,value)*0.70);
 		COLOR = blade;
+	} else if (is_arrow > 0.5) {
+		COLOR = texture(TEXTURE, atlas_uv);
 	} else if (is_lightning > 0.5) {
 		float x = bolt_uv.x;
 		float spine = 0.5 + 0.20 * sin(x * 25.0) * sin(x * 3.14159);

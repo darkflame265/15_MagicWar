@@ -174,7 +174,7 @@ func count_incoming(center: Vector2, radius: float, team: int, seconds: float, b
 var player_dash_time := 0.0
 var largest_player_hit := 0.0
 
-func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), body_radii := PackedFloat32Array(), shield: PlayerShield = null, previous_player := Vector2.ZERO, retarget := Callable(), body_ids := PackedInt64Array(), defensive_contributions := PackedInt32Array(), boss_guard: RefCounted = null, boss_previous := Vector2.ZERO, boss_center := Vector2.ZERO) -> Vector2:
+func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), body_radii := PackedFloat32Array(), shield: PlayerShield = null, previous_player := Vector2.ZERO, retarget := Callable(), body_ids := PackedInt64Array(), defensive_contributions := PackedInt32Array(), boss_guard: RefCounted = null, boss_previous := Vector2.ZERO, boss_center := Vector2.ZERO, arrow_field := Rect2()) -> Vector2:
 	var active: Array[BarrierSystem.Wall] = []
 	var endpoints := PackedVector4Array()
 	var wall_data := PackedVector4Array()
@@ -199,6 +199,7 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 		boss_sweep.append(Vector4(boss_previous.x,boss_previous.y,boss_center.x,boss_center.y))
 		boss_sweep.append(Vector4(boss_guard.shield.radius,boss_guard.mana,0,0))
 	_update_guidance(barriers.clock, retarget)
+	_simulation.set_arrow_field(arrow_field)
 	var results := _simulation.advance(delta, bodies, endpoints, wall_data, BarrierSystem.HALF_WIDTH, visible if stress else bounds, units, not stress, body_radii, moving_shield, _guidance_points, _retargets, body_ids, defensive_contributions, player_dash_time, boss_sweep)
 	player_dash_time = 0.0
 	largest_player_hit = _simulation.get_largest_player_hit()
@@ -273,7 +274,7 @@ func _sync_render_instances() -> void:
 
 static func _make_bullet_atlas() -> ImageTexture:
 	const SIZE := 64
-	var image := Image.create_empty(SIZE * 8, SIZE, false, Image.FORMAT_RGBA8)
+	var image := Image.create_empty(SIZE * 10, SIZE, false, Image.FORMAT_RGBA8)
 	const CORE := 7.0 / DISPLAY_DIAMETER
 	for y in SIZE:
 		for x in SIZE:
@@ -297,9 +298,33 @@ static func _make_bullet_atlas() -> ImageTexture:
 				var band := 1.0 - smoothstep(0.72, 0.88, d)
 				var core := 1.0 - smoothstep(0.28, 0.44, d)
 				image.set_pixel(x + SIZE * (6 + shape), y, Color(core, band, 0.0, opacity))
+			image.set_pixel(x + SIZE * 8, y, _arrow_pixel(uv, Color("#82c9ae")))
+			image.set_pixel(x + SIZE * 9, y, _arrow_pixel(uv, Color("#d98278")))
 			for rank in range(1, 5):
 				image.set_pixel(x + SIZE * (rank + 1), y, _shell_pixel(uv, rank))
 	return ImageTexture.create_from_image(image)
+
+# Generated once with the existing atlas: no per-arrow image work.
+# Tip at x=.94, the physics point; muted trail behind the physical shaft.
+static func _arrow_pixel(uv: Vector2, feather: Color) -> Color:
+	var x:=uv.x
+	var y:=absf(uv.y-0.5)
+	var wake:=smoothstep(0.02,0.27,x)*(1.0-smoothstep(0.31,0.48,x))
+	var ink:=Color(feather,wake*(1.0-smoothstep(0.025,0.10,y))*0.28)
+	var fletch_width:=0.28*(1.0-smoothstep(0.33,0.49,x))
+	var fletch:=smoothstep(0.24,0.29,x)*(1.0-smoothstep(0.46,0.50,x))*(1.0-smoothstep(fletch_width,fletch_width+0.035,y))
+	ink=ink.blend(Color(feather.darkened(0.38),fletch))
+	var vane:=smoothstep(0.29,0.33,x)*(1.0-smoothstep(0.41,0.46,x))*(1.0-smoothstep(fletch_width*0.62,fletch_width*0.62+0.035,y))
+	ink=ink.blend(Color(feather,vane))
+	var shaft:=smoothstep(0.28,0.32,x)*(1.0-smoothstep(0.80,0.85,x))*(1.0-smoothstep(0.075,0.13,y))
+	ink=ink.blend(Color("#513b2c",shaft))
+	ink=ink.blend(Color("#c5a475",shaft*(1.0-smoothstep(0.025,0.067,absf(uv.y-0.465)))))
+	var head_width:=0.29*clampf((0.94-x)/0.22,0.0,1.0)
+	var head:=smoothstep(0.70,0.74,x)*(1.0-smoothstep(0.92,0.945,x))*(1.0-smoothstep(head_width,head_width+0.035,y))
+	ink=ink.blend(Color("#35414b",head))
+	var steel:=smoothstep(0.735,0.77,x)*(1.0-smoothstep(0.91,0.935,x))*(1.0-smoothstep(head_width*0.72,head_width*0.72+0.03,y))
+	ink=ink.blend(Color("#e5e7e1" if uv.y<0.5 else "#9eaeb8",steel))
+	return ink
 
 static func _shell_pixel(uv: Vector2, rank: int) -> Color:
 	var tail := smoothstep(0.015, 0.56, uv.x) * (1.0 - smoothstep(0.63, 0.92, uv.x))

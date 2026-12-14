@@ -3559,6 +3559,9 @@ func _advance_engine6_campaign(delta: float) -> void:
 		elif kind==14:
 			spells.lightning_fx.impact(point,event[5],barriers.clock)
 			combat_fx.emit_impact(point,event[5],CombatEffects.GUARD,effect_time)
+		elif kind==21: # Arrow strikes terrain, presentation only.
+			if impact_budget>0 and feedback_view.has_point(point):
+				if combat_fx.emit_terrain_impact(point,event[5],effect_time):impact_budget-=1
 		elif kind==15:
 			var outward: Vector2=event[5]
 			if event[3]>0:
@@ -3874,7 +3877,7 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		boss_center = live_boss.attack_center()
 		boss_previous = live_boss.previous+live_boss.BODY_OFFSET
 	var bullet_started := _combat_profile.stamp()
-	var hits := bullets.advance(delta, barriers, battle.collision_positions, stress, battle.collision_units, battle.field.grow(180), _view_bounds(), battle.collision_radii, player_shield, old_player, _retarget_arcane_bolts, battle.collision_ids, battle.collision_defensive_contributions,boss_guard,boss_previous,boss_center)
+	var hits := bullets.advance(delta, barriers, battle.collision_positions, stress, battle.collision_units, battle.field.grow(180), _view_bounds(), battle.collision_radii, player_shield, old_player, _retarget_arcane_bolts, battle.collision_ids, battle.collision_defensive_contributions,boss_guard,boss_previous,boss_center,battle.field)
 	_combat_profile.record("bullet_update",bullet_started)
 	if stress:
 		return

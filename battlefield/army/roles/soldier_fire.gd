@@ -99,7 +99,7 @@ static func launch(shot: Shot, mage: bool, clock: float, bullets: BulletField, w
 	var contribution := 0
 	if unit.team == 0 and unit.undead:
 		contribution = 1 << (ArmyFormation.MAGE if mage else ArmyFormation.ARCHER)
-	bullets.spawn(muzzle, velocity, unit.team, power(unit, mage, clock), lifetime(mage, unit.pursuit_assigned), CounterEncounter.CHARGE_KIND if mage else CounterEncounter.ARROW_KIND, false, Vector3.ZERO, contribution)
+	bullets.spawn(muzzle, velocity, unit.team, power(unit, mage, clock), lifetime(mage, unit.pursuit_assigned) if mage else INF, CounterEncounter.CHARGE_KIND if mage else CounterEncounter.ARROW_KIND, false, Vector3.ZERO, contribution)
 
 static func cancel_mobile(unit: BattalionBattle.Soldier) -> void:
 	if unit.mobile_warning != null:

@@ -134,8 +134,63 @@ func test_render_buffer_pool() -> void:
 	guarded.release_render_buffer_pool()
 	check(guarded.render_buffer_pool_active(),"pool resets at empty or clear")
 
+func test_arrow_flight() -> void:
+	var sim:=BulletSimulation.new()
+	var field:=Rect2(0,0,2200,1000)
+	var bodies:=PackedVector2Array([Vector2(50,50),Vector2(50,90)])
+	sim.set_arrow_field(field)
+	sim.spawn(Vector2(100,500),Vector2(710,0),0,1,INF,3)
+	sim.spawn(Vector2(100,600),Vector2(710,0),1,1,INF,3)
+	var data: PackedFloat32Array=sim.render_buffers(2)[0]
+	check(is_equal_approx(data[0],34.0/10.5) and is_equal_approx(data[5],10.0/10.5),"arrow dimensions")
+	check(data[11]==.9375 and data[23]==.8125,"two faction arrow tiles")
+	for i in 120:
+		sim.advance(1.0/60.0,bodies,PackedVector4Array(),PackedVector4Array(),4,field.grow(180),PackedVector4Array(),true,PackedFloat32Array())
+	check(sim.get_count()==2,"arrows survive old 1.15s lifetime")
+	for i in 60:
+		sim.advance(1.0/60.0,bodies,PackedVector4Array(),PackedVector4Array(),4,field.grow(180),PackedVector4Array(),true,PackedFloat32Array())
+	check(sim.get_count()==0,"arrows leave actual field, not padded bounds")
+	sim.spawn(Vector2(100,500),Vector2(710,0),0,1,INF,3)
+	sim.advance(.5,bodies,PackedVector4Array([Vector4(300,400,300,600)]),PackedVector4Array([Vector4(-2,1000,0,1)]),4,field.grow(180),PackedVector4Array(),true,PackedFloat32Array())
+	check(sim.get_count()==0 and sim.get_impacts().size()>=6,"arrow terrain contact consumes shot")
+	var atlas:=BulletField.projectile_atlas().get_image()
+	check(atlas.get_size()==Vector2i(640,64),"shared arrow atlas extended")
+	check(atlas.get_pixel(512+56,32).a>0.5 and atlas.get_pixel(576+56,32).a>0.5,"both arrowheads present")
+	check(atlas.get_pixel(512+20,23)!=atlas.get_pixel(576+20,23),"faction feathers distinct")
+
+func test_native_archer_flight() -> void:
+	var h:=IndependentBattleHost.new()
+	var field:=Rect2(0,0,2400,1100)
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(500,500)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1]),field,false,false,true,true),"native archer setup")
+	check(h.configure_terrain(PackedVector2Array(),true,true,true),"native arrow empty terrain")
+	check(h.campaign_player_init(Vector2(900,500),100,14),"native arrow target")
+	var fired:=false
+	for i in 120:
+		h.request_tick()
+		h.campaign_sync()
+		if h.frame_info().bullets>0:
+			fired=true
+			break
+	check(fired,"native archer fires within attack reach")
+	if fired:
+		# Dodge and remove the source so the only survivor is the actual
+		# launched arrow, rather than a subsequent shot.
+		h.campaign_player_body(Vector2(900,100),14,false)
+		h.queue_command(1,1,1000,Vector2.RIGHT)
+		for i in 90:
+			h.request_tick()
+			h.campaign_sync()
+		check(h.frame_info().bullets==1,"native launched arrow outlives finite flight cap")
+		for i in 120:
+			h.request_tick()
+			h.campaign_sync()
+		check(h.frame_info().bullets==0,"native launched arrow removed at map edge")
+	h.shutdown()
+
 func run() -> void:
 	test_duel_parity()
+	test_arrow_flight()
+	test_native_archer_flight()
 	test_projectile_style_table()
 	test_render_buffer_pool()
 	var sim:=BulletSimulation.new()
