@@ -20,21 +20,23 @@ func make_battle() -> BattalionBattle:
 func _run() -> void:
 	var role := BattalionBattle.Role
 	var battle := make_battle()
-	for kind in [role.SKELETON,role.GIANT_SKELETON,role.SHIELD,role.RANGED,role.MAGE,role.CLERIC,role.KNIGHT]:
+	var kingdom := {role.SKELETON:12,role.WARRIOR:12,role.GIANT_SKELETON:80,role.SHIELD:14,role.RANGED:9,role.MAGE:8,role.CLERIC:8,role.KNIGHT:96}
+	var raised := {role.SKELETON:1,role.WARRIOR:6,role.GIANT_SKELETON:40,role.SHIELD:7,role.RANGED:4,role.MAGE:4,role.CLERIC:4,role.KNIGHT:48}
+	for kind in kingdom:
 		battle._add_squad(1,kind,Vector2(1200,100),Vector2.ZERO,1)
 		var enemy := battle.squads[-1].soldiers[0]
-		check(enemy.max_hp == BattalionBattle.role_health(kind),"enemy unchanged "+str(kind))
+		check(enemy.max_hp == kingdom[kind],"kingdom HP "+str(kind))
 		enemy.take_damage(enemy.hp,0.0)
 		battle.squads[-1].count = 0
 		battle.counts.y -= 1
 	var recruited := battle.raise_fallen_enemies(Vector2(-500,-500))
-	check(recruited.size() == 7 and battle.counts.x == 7,"one recruit per fallen enemy")
+	check(recruited.size() == kingdom.size() and battle.counts.x == kingdom.size(),"one recruit per fallen enemy")
 	check(battle.raise_fallen_enemies(Vector2.ZERO).is_empty(),"no duplicate recruits")
 	for squad in battle.squads:
 		if squad.team != 0:
 			continue
 		var soldier := squad.soldiers[0]
-		var expected := maxf(1.0,roundf(BattalionBattle.role_health(squad.role)*0.5))
+		var expected: int = raised[squad.role]
 		check(soldier.undead and soldier.max_hp == expected and soldier.hp == expected,"raised stats "+str(squad.role))
 		check(soldier.rise_until > 0.0,"original rise animation retained")
 		battle.advance_victory(SkeletonInfantry.RISE_TIME+0.1)
@@ -79,8 +81,13 @@ func _run() -> void:
 	var human := make_battle()
 	human._add_squad(0,role.RANGED,Vector2.ZERO,Vector2.ZERO,1,false)
 	human._add_squad(1,role.MAGE,Vector2(100,0),Vector2.ZERO,1,false)
-	check(human.squads[0].soldiers[0].max_hp == 8.6 and SoldierFire.power(human.squads[0].soldiers[0],false,0.0) == 1,"human ally unchanged")
-	check(human.squads[1].soldiers[0].max_hp == 7.6 and SoldierFire.power(human.squads[1].soldiers[0],true,0.0) == 2,"enemy mage unchanged")
-	check(BattalionBattle.unit_base_power(0.0,0,true) == 0.0,"no artificial damage on zero-power action")
+	check(human.squads[0].soldiers[0].max_hp == 9 and SoldierFire.power(human.squads[0].soldiers[0],false,0.0) == 1,"human ally unchanged")
+	check(human.squads[1].soldiers[0].max_hp == 8 and SoldierFire.power(human.squads[1].soldiers[0],true,0.0) == 2,"enemy mage unchanged")
+	check(BattalionBattle.unit_base_power(0.0,0,true,role.SHIELD) == 0.0,"no artificial damage on zero-power action")
+	for rank in 7:
+		check(BattalionBattle.unit_max_health(role.SHIELD,0,true,rank)==roundf((14.4+rank)*0.5),"shield rank "+str(rank))
+		for kind in [role.RANGED,role.MAGE,role.SKELETON]:
+			var raw := (1 if kind==role.RANGED else 2)+rank
+			check(BattalionBattle.unit_base_power(raw,0,true,kind,rank)==maxf(1,floorf(raw*0.5)),"unchanged rank thresholds")
 	print("UNDEAD_STATS_TEST checks=",checks," failures=",failures)
 	quit(int(failures>0))

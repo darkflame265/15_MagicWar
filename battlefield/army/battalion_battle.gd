@@ -19,8 +19,7 @@ const TARGET_GROUPS := 12
 const RANGED_ATTACK_REACH := 690.0
 const SHIELD_FACING_DOT := 0.58
 const SHIELD_REDUCTION := 0.82
-const UNDEAD_HEALTH_FACTOR := 0.5
-const UNDEAD_ATTACK_FACTOR := 0.5
+const WARRIOR_POWER := 3.0
 const INFANTRY_HIT_RADIUS := 16.0
 const SHIELD_HIT_RADIUS := 17.0
 const SHIELD_SLOT_SPACING := 31.0
@@ -398,29 +397,38 @@ func setup(stress: bool, system: BarrierSystem = null, battle_spells: BattleSpel
 					soldier.position = squad.center + _slot_offset(squad, soldier) if squad.role == Role.CLERIC else _rear_slot(squad, soldier)
 					soldier.previous = soldier.position
 
-static func role_health(role: Role, rank := 0) -> float:
-	if role == Role.WARRIOR:
-		return 12.0 + rank
-	if role == Role.GIANT_SKELETON:
-		return GiantSkeleton.MAX_HEALTH + rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.GIANT])
-	if role == Role.TRAVELER:
-		return CIVILIAN_HEALTH
-	var base: float = [14.4, 8.6, 7.6, 7.6, BattleKnight.MAX_HP, 0.0, SkeletonInfantry.MAX_HP][role]
-	return base + rank * float(ArmyFormation.UPGRADE_STEP[ArmyFormation.SHIELD]) if role == Role.SHIELD else base
+# Role order follows Role. Transfer records use the unconverted HP scale.
+const BASE_HP := [14.0, 9.0, 8.0, 8.0, BattleKnight.MAX_HP, 0.0, SkeletonInfantry.MAX_HP, GiantSkeleton.MAX_HEALTH, CIVILIAN_HEALTH, 0.0, 12.0]
+const UNDEAD_HP := [7.0, 4.0, 4.0, 4.0, 48.0, 0.0, 1.0, 40.0, 1.0, 0.0, 6.0]
 
-# Apply the conversion penalty from the original role stats, never from
-# already-scaled health. Human allies, enemies and non-soldier summons stay unchanged.
+static func role_health(role: Role, rank := 0) -> float:
+	var hp: float = BASE_HP[role]
+	match role:
+		Role.WARRIOR: return hp + rank
+		Role.GIANT_SKELETON: return hp + rank * ArmyFormation.UPGRADE_STEP[ArmyFormation.GIANT]
+		Role.SHIELD: return hp + rank * ArmyFormation.UPGRADE_STEP[ArmyFormation.SHIELD]
+	return hp
+
 static func unit_max_health(role: Role, team: int, undead: bool, rank := 0) -> float:
 	if role == Role.SKELETON and not undead:
-		return 12.0 + rank
-	var base := role_health(role,rank)
-	if team == 0 and undead:
-		return maxf(1.0,roundf(base * UNDEAD_HEALTH_FACTOR))
-	return base
+		return role_health(Role.WARRIOR,rank)
+	if team != 0 or not undead:
+		return role_health(role,rank)
+	var growth := role_health(role,rank) - role_health(role)
+	return UNDEAD_HP[role] + roundf(growth * 0.5)
 
-static func unit_base_power(power: float, team: int, undead: bool) -> float:
-	if team == 0 and undead and power > 0.0:
-		return maxf(1.0,floorf(power * UNDEAD_ATTACK_FACTOR))
+# Match Core::attack_power. Only rank increments retain the old half-step
+# thresholds. Changes to human base damage do not rebalance recruited units.
+static func unit_base_power(power: float, team: int, undead: bool, role: Role, rank := 0) -> float:
+	if team != 0 or not undead or power <= 0.0:
+		return power
+	match role:
+		Role.WARRIOR: return 2.0 + floorf((rank+1)*0.5)
+		Role.SKELETON: return 1.0 + floorf(rank*0.5)
+		Role.RANGED: return 1.0 + floorf(maxi(0,rank-1)*0.5)
+		Role.MAGE: return 1.0 + floorf(rank*0.5)
+		Role.GIANT_SKELETON: return maxf(1.0,2.0 + floorf((power-GiantSkeleton.SWEEP_DAMAGE)*0.5))
+		Role.KNIGHT: return 3.0 if power == BattleKnight.WHIRL_POWER else 5.0
 	return power
 
 func _add_squad(team: int, role: Role, center: Vector2, waypoint: Vector2, size: int = 10, undead := false) -> void:
@@ -693,7 +701,7 @@ func deploy_survivors(roster: Array[SurvivorSquad], ranks := PackedInt32Array())
 			var soldier := squad.soldiers[index]
 			soldier.army_rank = rank
 			soldier.max_hp = unit_max_health(group.role,soldier.team,soldier.undead,rank)
-			# PackedFloat32Array can round a full-health value (e.g. 14.4)
+			# PackedFloat32Array can round a full-health value
 			# slightly below the original. Keep full units exactly full.
 			var health_ratio := 1.0 if is_equal_approx(group.health[index],original_hp) else clampf(group.health[index] / original_hp,0.0,1.0)
 			soldier.hp = soldier.max_hp * health_ratio

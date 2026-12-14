@@ -63,7 +63,19 @@ func warrior_art(unit: BattalionBattle.Soldier) -> void:
 	h.shutdown()
 	canvas.free()
 
+func check_sword_contact() -> void:
+	var host := IndependentBattleHost.new()
+	var meta := PackedFloat64Array([0,ROLE.WARRIOR,0,0,1,6,16,6,1,1, 1,ROLE.WARRIOR,1,0,0,12,16,12,1,1])
+	check(host.setup(PackedInt64Array([1,2]),PackedVector2Array([Vector2(400,400),Vector2(435,400)]),PackedVector2Array([Vector2.RIGHT,Vector2.LEFT]),meta,Rect2(0,0,1600,960),false,false,true,true),"warrior duel setup")
+	host.configure_terrain(PackedVector2Array(),true,true,true)
+	host.campaign_player_init(Vector2(100,100),20,14)
+	for i in 40:
+		tick(host)
+	check(host.campaign_unit(1)[4]==3 and host.campaign_unit(2)[4]==10,"native first contact: kingdom 3, undead 2")
+	host.shutdown()
+
 func run() -> void:
+	check_sword_contact()
 	var b:=BattalionBattle.new()
 	b.setup_gate_room(Rect2(0,0,1600,960),BarrierSystem.new(),BattleSpells.new())
 	b._add_squad(1,ROLE.WARRIOR,Vector2(800,480),Vector2.ZERO,1)
@@ -76,6 +88,7 @@ func run() -> void:
 	check(warrior.max_hp==6 and warrior.undead and weak.max_hp==1,"separate undead warrior stats")
 	check(warrior.skeleton.speed==180 and warrior.skeleton.attack_interval==1 and is_equal_approx(warrior.skeleton.windup_time,.30),"warrior melee timing")
 	check(BattalionBattle.recruited_role(ROLE.WARRIOR)==ROLE.WARRIOR and BattalionBattle.recruited_role(ROLE.TRAVELER)==ROLE.SKELETON,"recruitment preserves role")
+	check(BattleMelee.attack_power(b,human,3)==3 and BattleMelee.attack_power(b,warrior,3)==2 and BattleMelee.attack_power(b,weak,2)==1,"script kingdom, undead and weak power")
 	warrior_art(warrior)
 	var h:=IndependentBattleHost.new()
 	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(300,400)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.MAGE,0,0,0,100,14,100,1,1]),Rect2(0,0,1600,1000),false,false,true,true),"mage host")

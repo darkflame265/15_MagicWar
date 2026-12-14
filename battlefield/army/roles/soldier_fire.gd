@@ -48,7 +48,7 @@ static func interval(mage: bool) -> float:
 
 static func power(unit: BattalionBattle.Soldier, mage: bool, clock: float) -> float:
 	var role := ArmyFormation.MAGE if mage else ArmyFormation.ARCHER
-	var power := BattalionBattle.unit_base_power(base_power(mage) + unit.army_rank * float(ArmyFormation.UPGRADE_STEP[role]),unit.team,unit.undead)
+	var power := BattalionBattle.unit_base_power(base_power(mage) + unit.army_rank * float(ArmyFormation.UPGRADE_STEP[role]),unit.team,unit.undead,unit.field_role,unit.army_rank)
 	return (power + unit.support.attack_bonus(clock))
 
 static func base_power(mage: bool) -> float:

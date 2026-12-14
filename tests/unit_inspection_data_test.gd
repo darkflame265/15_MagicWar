@@ -25,15 +25,18 @@ func run() -> void:
 	battle.setup_gate_room(Rect2(0,0,4000,3000),BarrierSystem.new(),BattleSpells.new())
 	battle.wards.enabled = true
 	var role := BattalionBattle.Role
-	var enemy_expected := [Vector2.ZERO,Vector2.ONE,Vector2(2,2),Vector2.ZERO,Vector2(7,10),Vector2(4,4),Vector2(2,2),Vector2(4,4),Vector2.ZERO]
-	var ally_expected := [Vector2.ZERO,Vector2.ONE,Vector2.ONE,Vector2.ZERO,Vector2(3,5),Vector2(4,4),Vector2.ONE,Vector2(2,2),Vector2.ZERO]
+	var enemy_expected := [Vector2.ZERO,Vector2.ONE,Vector2(2,2),Vector2.ZERO,Vector2(7,10),Vector2(4,4),Vector2(3,3),Vector2(4,4),Vector2.ZERO,Vector2.ZERO,Vector2(3,3)]
+	var ally_expected := [Vector2.ZERO,Vector2.ONE,Vector2.ONE,Vector2.ZERO,Vector2(3,5),Vector2(4,4),Vector2.ONE,Vector2(2,2),Vector2.ZERO,Vector2.ZERO,Vector2(2,2)]
 	for team in [0,1]:
-		for kind in [0,1,2,3,4,6,7,8]:
+		for kind in [0,1,2,3,4,6,7,8,10]:
 			battle._add_squad(team,kind,Vector2(300,300),Vector2.ZERO,1,team==0 and kind!=role.TRAVELER)
 			var soldier := battle.squads[-1].soldiers[0]
 			var info := Data.describe(soldier,battle)
 			check(not str(info.name).is_empty() and info.hp==soldier.hp and info.max_hp==soldier.max_hp,"name/live health "+str(team)+"/"+str(kind))
 			check(info.attack==(ally_expected if team==0 else enemy_expected)[kind],"actual damage "+str(team)+"/"+str(kind))
+			if kind==role.WARRIOR:
+				var snapshot := [0,0,soldier.hp,soldier.max_hp,0,2.0]
+				check(Data.describe(soldier,battle,null,null,snapshot).attack==info.attack+Vector2.ONE*2,"native warrior support once")
 			if kind==role.MAGE:
 				check(has_skill(info,"마법 방벽","4초"),"enabled ward")
 				battle.wards.enabled = false

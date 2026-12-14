@@ -10,7 +10,7 @@ static func is_guarding(battle: BattalionBattle, target: CombatTarget, direction
 
 # Shared outgoing damage, before target-dependent absorption and guard.
 static func attack_power(battle: BattalionBattle, attacker: BattalionBattle.Soldier, power: float) -> float:
-	return (BattalionBattle.unit_base_power(power,attacker.team,attacker.undead) + attacker.support.attack_bonus(battle.clock))
+	return (BattalionBattle.unit_base_power(power,attacker.team,attacker.undead,attacker.field_role,attacker.army_rank) + attacker.support.attack_bonus(battle.clock))
 
 static func apply_contact(battle: BattalionBattle, attacker: BattalionBattle.Soldier, target: CombatTarget,
 		power: float, contact: Vector2, direction: Vector2, guarded: bool) -> void:

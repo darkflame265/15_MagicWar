@@ -600,7 +600,7 @@ func _draw_army_roster(box: Rect2) -> void:
 		draw_string(_font,row.position+Vector2(side+18,54),"생존 %d / 전체 %d · 전사 %d" % [army_live_by_role[role],army_total_by_role[role],maxi(0,army_total_by_role[role]-army_live_by_role[role])],HORIZONTAL_ALIGNMENT_LEFT,-1,21,MUTED)
 		var base_hp := BattalionBattle.unit_max_health(ArmyFormation.BATTLE_ROLES[role],0,true)
 		var attacks := [SkeletonInfantry.POWER,GiantSkeleton.SWEEP_DAMAGE,SoldierFire.base_power(false),SoldierFire.base_power(true),0.0]
-		var base_attack := BattalionBattle.unit_base_power(attacks[role],0,true)
+		var base_attack := BattalionBattle.unit_base_power(attacks[role],0,true,ArmyFormation.BATTLE_ROLES[role])
 		var stats := "기본 HP %d · 공격 %d" % [int(base_hp),int(base_attack)] if role != ArmyFormation.SHIELD else "기본 HP %d · 방어" % int(base_hp)
 		draw_string(_font,row.position+Vector2(side+18,79),stats,HORIZONTAL_ALIGNMENT_LEFT,row.size.x-side-30.0,20,GOLD)
 		var track:=Rect2(row.position+Vector2(side+18,row.size.y-13),Vector2(maxf(1.0,row.size.x-side-30),5))

@@ -363,10 +363,14 @@ class Core {
   if(guard<0)return false;
   post=u.position[guard]-u.facing[guard]*100.f;return true;
  }
- float attack_power(int i,float base)const{
+ // Independent kingdom/undead bases. Preserve the original upgrade thresholds.
+ float attack_power(int i,float kingdom,float undead,int rank_offset=0)const{
+  float base=kingdom;
   if(campaign){
-   if(u.role[i]==Skeleton||u.role[i]==Warrior||u.role[i]==Archer||u.role[i]==Mage)base+=u.rank[i];
-   if(u.team[i]==0&&u.undead[i]&&base>0)base=std::max(1.f,std::floor(base*.5f));
+   const int rank=(u.role[i]==Skeleton||u.role[i]==Warrior||u.role[i]==Archer||u.role[i]==Mage)?u.rank[i]:0;
+   if(u.team[i]==0&&u.undead[i])
+    base=undead+std::max(0,rank+rank_offset)/2;
+   else base+=rank;
   }
   const float bonus=campaign?(clock<troop_support[i].power_until?2.f:0.f):0.f;
   return (base+bonus)*u.attack_scale[i];
@@ -2579,7 +2583,7 @@ inline void Core::execute_melee(int i,int j){
  const float hand=giant?22.f:8.f,speed=giant?132.f:swordsman?180.f:150.f;
  const float windup=giant?.43f:swordsman?.30f:.23f,recovery=giant?.32f:.18f;
  const float interval=giant?1.85f:swordsman?1.f:1.25f,dot=giant?.56f:.72f,lunge=giant?.19f:.16f;
- const float power=attack_power(i,giant?4.f:swordsman?3.f:2.f);
+ const float power=giant?attack_power(i,4.f,2.f):swordsman?attack_power(i,3.f,2.f,1):attack_power(i,2.f,1.f);
  auto strike=[&](int k){
   if(!melee_valid(i,k))return;
   Vec point=melee_point(k),d=point-u.position[i];float r=u.radius[i]+melee_radius(k)+hand;
@@ -2854,7 +2858,7 @@ inline void Core::execute_ranged(int i){
   }
   u.velocity[i]={};u.facing[i]=a.mage_axis;
   if(clock<u.fire[i])return;
-  const float power=attack_power(i,1.f);
+  const float power=attack_power(i,1.f,1.f,-1);
   for(int k=0;k<5;++k){
    const Vec direction=mage_barrage_direction(a.mage_axis,k);
    if(external_duel){++event_counts[DuelShot];events.push_back({tick_,DuelShot,u.id[i],u.undead[i]?32:31,power,a.mage_origin,direction*565.f,1.6f});}
@@ -2921,7 +2925,7 @@ inline void Core::execute_ranged(int i){
  if(u.fire[i]==-INF){a.mage_cast=barrage;u.fire[i]=clock+windup;return;}
  if(clock<u.fire[i]||barrage)return;
  Vec origin=ranged_muzzle(u.position[i],aim,mage);
-  const float power=attack_power(i,barrage?1.f:mage?2.f:1.f);
+  const float power=mage&&!barrage?attack_power(i,2.f,1.f):attack_power(i,1.f,1.f,-1);
   auto emit=[&](Vec direction){
    if(external_duel){
     ++event_counts[DuelShot];events.push_back({tick_,DuelShot,u.id[i],mage_new?(u.undead[i]?32:31):0,power,origin,direction*speed,life});
@@ -3040,12 +3044,12 @@ inline void Core::execute_knight(int i,int j){
   std::sort(contacts.begin(),contacts.end());
   float stop=1.f;
   for(auto [t,k]:contacts){if(t>stop)break;Vec dir=(u.position[k]-start).normalized();if(dir.length_squared()==0)dir=a.axis;
-   a.hits.push_back(k);damage(k,attack_power(i,power),dir,u.id[i],1);
+   a.hits.push_back(k);damage(k,power,dir,u.id[i],1);
    if(u.role[k]==Shield&&u.facing[k].dot(dir*(-1))>.58f)stop=t;
   }
   if(!a.player_hit&&u.team[i]==1&&player_hp>0){
    float t=ProjectileContact::circle(start,step,player_position,width+player_radius);
-   if(t<=stop&&!line_blocked(start,player_position,0)){a.player_hit=true;hurt_player(attack_power(i,power),u.id[i],player_position,(player_position-start).normalized(),true);}
+   if(t<=stop&&!line_blocked(start,player_position,0)){a.player_hit=true;hurt_player(power,u.id[i],player_position,(player_position-start).normalized(),true);}
   }
   return stop;
  };
@@ -3079,7 +3083,7 @@ inline void Core::execute_knight(int i,int j){
   for(int n=0;n<=5;++n){float angle=(prev+(phase-prev)*n/5.f)*6.2831853f;
    Vec axis=a.axis*std::cos(angle)+a.axis.orthogonal()*std::sin(angle);
    Vec travel=axis*95.f;float wall=terrain_contact(a.origin,travel,2.f,nullptr,false);
-   if(wall>11.f/95.f)hit(a.origin+axis*11.f,a.origin+travel*std::min(1.f,wall),2.f,7.f);
+   if(wall>11.f/95.f)hit(a.origin+axis*11.f,a.origin+travel*std::min(1.f,wall),2.f,attack_power(i,7.f,3.f));
   }
   if(clock>=a.until){a.mode=0;u.strike[i]=clock+.20f;u.ready[i]=clock+.20f;}
   return;
@@ -3089,7 +3093,7 @@ inline void Core::execute_knight(int i,int j){
   Vec end=start+step;end={std::clamp(end.x,low.x+24,high.x-24),std::clamp(end.y,low.y+24,high.y-24)};
   step=end-start;float wall=terrain_contact(start,step,u.radius[i]);
   step=step*std::max(0.f,std::min(1.f,wall-.005f));
-  float stop=hit(start,start+step,35.f,10.f);u.position[i]=start+step*stop;u.velocity[i]=(u.position[i]-start)/DT;
+  float stop=hit(start,start+step,35.f,attack_power(i,10.f,5.f));u.position[i]=start+step*stop;u.velocity[i]=(u.position[i]-start)/DT;
   if(clock>=a.until||wall<=1||stop<1||step.length_squared()<1){a.mode=0;u.velocity[i]={};u.strike[i]=clock+.35f;u.ready[i]=clock+.35f;}
   return;
  }

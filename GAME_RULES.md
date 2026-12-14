@@ -16,5 +16,6 @@
 - 기본 VSync ON, 저장된 사용자 설정 존중, 기존 FPS cap120. 800FPS 목표는 명시적 성능 검사 기준이지 무조건 보장 아님.
 - 아트: art/units/{player,troops,civilians}, 환경 art/environment. 신규 맵 공통 가림 40% 불투명/접근40px/전환.1초/복귀.2초, 실제 충돌 외곽선 및 원래 접지 유지. 관련 가이드 확인.
 - 상세 현재 설정은 실제 활성 코드와 관련 report를 확인한다. 과거 수치·진단 설정·폐기 기능을 최신 규칙으로 오인하지 않는다.
-- Campaign gate/courtyard/hall: replace ordinary shield infantry with human sword infantry (role 10, undead=false; 8/3/4), HP 12, power 3, speed 180, attack interval 1s, windup .30s. Recruited form is distinct skeleton warrior (role 10, undead=true), HP 6, power 1, same movement/attack timing. Civilians remain weak skeletons (role 6). Keep shield role/assets for historical fixtures, not normal map deployment.
+- 왕국 병사와 편입된 언데드의 기본 HP·공격력은 병과별로 독립 관리한다. 일괄 50% 환산 금지. 기존 등급별 증가 시점과 전투 중 강화 효과는 유지한다.
+- Campaign gate/courtyard/hall: replace ordinary shield infantry with human sword infantry (role 10, undead=false; 8/3/4), HP 12, power 3, speed 180, attack interval 1s, windup .30s. Recruited form is distinct skeleton warrior (role 10, undead=true), HP 6, power 2, same movement/attack timing. Civilians remain weak skeletons (role 6). Keep shield role/assets for historical fixtures, not normal map deployment.
 - Mage barrage and priest heal/raise windups show cast sigils only while actual native cast is pending; target marker for priest; keep existing timing, cooldowns and projectiles. Mage barrage locks aim and muzzle 0.25s before first wave, stands still and fires all three waves along the locked rays; normal attacks still track.

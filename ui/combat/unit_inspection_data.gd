@@ -57,7 +57,7 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 		info.name = (UNDEAD_NAMES if unit.undead else HUMAN_NAMES)[role]
 		match role:
 			BattalionBattle.Role.SKELETON, BattalionBattle.Role.WARRIOR:
-				attacks.append(BattleMelee.attack_power(battle,unit,(3.0 if role==BattalionBattle.Role.WARRIOR or not unit.undead else SkeletonInfantry.POWER)+unit.army_rank*float(ArmyFormation.UPGRADE_STEP[ArmyFormation.WEAK])))
+				attacks.append(BattleMelee.attack_power(battle,unit,SkeletonInfantry.strike_power(unit)))
 			BattalionBattle.Role.GIANT_SKELETON:
 				attacks.append(BattleMelee.attack_power(battle,unit,GiantSkeleton.SWEEP_DAMAGE))
 				if unit.skeleton != null:
@@ -101,17 +101,11 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 		info.hp = native_row[2]
 		info.max_hp = native_row[3]
 		var unit := target as BattalionBattle.Soldier
-		var base: Array[float]=[]
-		match unit.field_role:
-			BattalionBattle.Role.SKELETON:base.assign([(2.0 if unit.undead else 3.0)+unit.army_rank])
-			BattalionBattle.Role.WARRIOR:base.assign([3.0+unit.army_rank])
-			BattalionBattle.Role.GIANT_SKELETON:base.assign([4.0])
-			BattalionBattle.Role.RANGED:base.assign([1.0+unit.army_rank])
-			BattalionBattle.Role.MAGE:base.assign([2.0+unit.army_rank])
-			BattalionBattle.Role.KNIGHT:base.assign([7.0,10.0])
-		if not base.is_empty():
-			attacks.clear()
-			for value in base:
-				attacks.append(BattalionBattle.unit_base_power(value,unit.team,unit.undead)+float(native_row[5]))
+		# Use the same class values as the script path, replacing only the
+		# mirrored support bonus with the current native snapshot.
+		if unit.field_role != BattalionBattle.Role.TRAVELER:
+			var adjustment := float(native_row[5]) - unit.support.attack_bonus(battle.clock)
+			for i in attacks.size():
+				attacks[i] += adjustment
 	info.attack = _range(attacks)
 	return info
