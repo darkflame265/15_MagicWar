@@ -1005,6 +1005,7 @@ static func _new_recruitment_seed() -> int:
 var _recruitment_history: Dictionary = {}
 var _recruitment_stage_index := 0
 var _retry_notice_until := -INF
+var _campaign_defeat_frozen := false
 # Run-local hook for future effects, never saved as an acquired item.
 var _recruitment_override_percent := -1
 
@@ -1019,6 +1020,7 @@ func _reset_forest() -> void:
 	_capture_stage_retry(forest.area,bodies[0])
 
 func _exit_tree() -> void:
+	_release_campaign_defeat()
 	_finish_live_profile("exit")
 	_stop_engine6()
 	GameSettings.cancel_preview()
@@ -1036,6 +1038,7 @@ func _exit_tree() -> void:
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
+	_release_campaign_defeat()
 	_finish_live_profile("reset")
 	_health_feedback.reset()
 	_battle_skill_bar.reset_feedback()
@@ -1256,6 +1259,14 @@ func _input(event: InputEvent) -> void:
 	if _development_maps != null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F10:
 		get_viewport().set_input_as_handled()
 		_open_development_maps()
+		return
+	if player_hp<=0.0 and _can_retry_campaign_stage():
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.physical_keycode==KEY_R:
+				_restart_from_keyboard()
+			elif event.physical_keycode==KEY_ESCAPE:
+				_open_pause_menu()
+		get_viewport().set_input_as_handled()
 		return
 	if _profile_fixture and _war_mode == "engine5_playable":
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -1841,6 +1852,9 @@ func _restart_from_keyboard() -> void:
 		_reset(stress,battle!=null,encounter!=null,tactics!=null,BattleStage.Stage.MAP_A,battle!=null and not stress)
 
 func _restart_from_pause() -> void:
+	if player_hp<=0.0 and _retry_campaign_stage():
+		_close_pause_menu()
+		return
 	if _village_active and village is LORD_DUEL:
 		_restart_lord_duel()
 		_close_pause_menu()
@@ -1884,7 +1898,7 @@ func _resume_combat() -> void:
 		exchange_room.blocked=false
 		exchange_room.queue_redraw()
 		return
-	CombatEffects.resume_clock()
+	if not _campaign_defeat_frozen:CombatEffects.resume_clock()
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		player_shield.release()
 	_wait_for_attack_release = true
@@ -2233,6 +2247,7 @@ func _configure_native_entry_release(map: BattleStage) -> void:
 	map.deployment.use_portal_march=ordinary and historical and village is LordGate and village.hall
 
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
+	_release_campaign_defeat()
 	_practice_power_notice_until = -INF
 	_finish_live_profile("transition")
 	_stop_engine6()
@@ -2358,6 +2373,28 @@ func _capture_stage_retry(map: BattleStage, entry: Vector2) -> void:
 	map.retry_soul_ledger=map.soul_ledger.copy()
 	map.retry_rng_state=rng.state
 	_retry_notice_until=-INF
+
+# Keep the final battlefield snapshot visible and the input loop alive.
+# Only explicit R starts a new attempt.
+func _freeze_campaign_defeat() -> bool:
+	if player_hp>0.0 or not _can_retry_campaign_stage():return false
+	if not _campaign_defeat_frozen:
+		_campaign_defeat_frozen=true
+		_cancel_focus()
+		weapons.volley.cancel_pending()
+		pending_path.clear()
+		_engine6_duel_raise_requested=false
+		_exit_zone.reset()
+		_finish_live_profile("defeat")
+		CombatEffects.pause_clock()
+		hud.queue_redraw()
+		skill_hud.queue_redraw()
+	return true
+
+func _release_campaign_defeat() -> void:
+	if _campaign_defeat_frozen:
+		_campaign_defeat_frozen=false
+		CombatEffects.resume_clock()
 
 func _can_retry_campaign_stage() -> bool:
 	if not _run_progression_active():return false
@@ -2576,7 +2613,7 @@ var _perf_render_fraction_override := -1.0
 func _render_fraction() -> float:
 	if _perf_render_fraction_override>=0.0:
 		return _perf_render_fraction_override
-	return 1.0 if shop_open or get_tree().paused else Engine.get_physics_interpolation_fraction()
+	return 1.0 if _campaign_defeat_frozen or shop_open or get_tree().paused else Engine.get_physics_interpolation_fraction()
 
 func _compact_map_camera() -> bool:
 	return (_profile_fixture or forest_start or (_village_active and village.compact_camera))
@@ -2715,6 +2752,7 @@ var _perf_force_native_full_draw:=false
 var _perf_native_body_batch_override:=-1
 
 func _process(delta: float) -> void:
+	if _campaign_defeat_frozen:delta=0.0
 	var profile_started := _combat_profile.stamp()
 	_sync_retained_ground()
 	var active_stage := _entry_map()
@@ -2906,7 +2944,7 @@ func _physics_process(delta: float) -> void:
 	# A native initialization failure is not permission to select a
 	# different army engine. Explicit rollback remains a separate choice.
 	if _engine6_selected and _engine6_failed:return
-	if player_hp<=0.0 and _retry_campaign_stage():return
+	if _freeze_campaign_defeat():return
 	if _village_depth.use_native_actor_packet and _village_depth.village!=null:_village_depth.invalidate_native_actor_packet()
 	if _campaign_profile and _campaign_profile_frozen:
 		return
@@ -2940,7 +2978,7 @@ func _physics_process(delta: float) -> void:
 			_begin_entry_combat()
 	if _engine6_wants_map() and not _engine6_duel_map() and (_combat_active() or is_instance_valid(_engine6)):
 		_advance_engine6_campaign(delta)
-		if player_hp<=0.0:_retry_campaign_stage()
+		_freeze_campaign_defeat()
 		return
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_wait_for_attack_release = false
@@ -2987,7 +3025,7 @@ func _physics_process(delta: float) -> void:
 		_play_impact_feedback()
 	dash.finish_tick()
 	if not _playing():
-		if player_hp<=0.0 and _retry_campaign_stage():return
+		if _freeze_campaign_defeat():return
 		_cancel_focus()
 		if battle != null and not stress:
 			_reward_battle()
@@ -6377,6 +6415,8 @@ func _draw_hud_tag(origin: Vector2, label: String, ink: Color, opacity := 1.0) -
 	hud.draw_string(_font, origin + Vector2(14.0, 24.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(ink, opacity))
 
 func _campaign_notice() -> String:
+	if player_hp<=0.0 and _can_retry_campaign_stage():
+		return "패배  /  [R] 다시 시작"
 	if player_hp>0.0 and _entry_preparing() and barriers.clock<_retry_notice_until:
 		return "재도전 / 안전구역 이탈 또는 공격 시 전투 시작"
 	if _practice and player_hp>0.0 and barriers.clock<_practice_power_notice_until:

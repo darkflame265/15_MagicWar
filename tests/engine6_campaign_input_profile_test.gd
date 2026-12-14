@@ -66,7 +66,7 @@ func run() -> void:
 	a._physics_process(DT)
 	check(a._stage_exit_regions().is_empty(),"defeat blocks exits")
 	a._input(key(KEY_R,false,true))
-	check(a.forest.area.get_instance_id()!=old_id and a.player_hp==a.player_target.max_hp and a._entry_preparing(),"automatic retry and repeat R ignored")
+	check(a.forest.area.get_instance_id()==old_id and a.player_hp==0.0 and a._campaign_defeat_frozen,"defeat frozen and repeat R ignored")
 	a._input(key(KEY_R))
 	check(a.forest.area.get_instance_id()!=old_id and a.forest_start and a.player_hp==a.player_target.max_hp,"R after native defeat starts fresh forest")
 	check(not is_instance_valid(a._engine6) and a._engine6_selected and not a._practice,"native owner released and default preserved")

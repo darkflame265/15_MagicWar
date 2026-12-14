@@ -56,8 +56,24 @@ func exercise_retry(a,loc:int,practice:bool) -> void:
 				break
 		check(enemy_id>0 and a._engine6.host.campaign_external_hit(enemy_id,0,1000.0,a.bodies[0],Vector2.RIGHT),label+" native lethal contact queued")
 	a._physics_process(1.0/60.0)
+	check(a.player_hp==0.0 and a._entry_map()==start and a._campaign_defeat_frozen,label+" death freezes same stage")
+	var frozen_clock: float=a.barriers.clock
+	var frozen_pos: Vector2=a.bodies[0]
+	var frozen_bullets: int=a.bullets.count
+	var frozen_state: Dictionary=a._engine6.statistics()
+	ticks(a,5)
+	check(a.barriers.clock==frozen_clock and a.bodies[0]==frozen_pos and a.bullets.count==frozen_bullets and a._engine6.statistics().checksum==frozen_state.checksum,label+" combat snapshot frozen")
+	check("[R]" in a._campaign_notice() and not a._can_use_abilities(),label+" retry HUD and input lock")
+	var restart:=InputEventKey.new()
+	restart.physical_keycode=KEY_R
+	restart.pressed=true
+	restart.echo=true
+	a._input(restart)
+	check(a.player_hp==0.0 and a._entry_map()==start,label+" repeat R ignored")
+	restart.echo=false
+	a._input(restart)
 	var retry: BattleStage=a._entry_map()
-	check(retry!=start and a._campaign_location()==loc,label+" same stage rebuilt automatically")
+	check(retry!=start and a._campaign_location()==loc and not a._campaign_defeat_frozen,label+" same stage rebuilt by R")
 	check(a._practice==practice and a.unlocks==profile,label+" same mode and profile")
 	check(a._entry_preparing() and retry.entry_safe_zone.has_point(a.bodies[0]) and a.bodies[0]==entry,label+" safe preparation at entry")
 	check(not is_instance_valid(a._engine6) and a.bullets.count==0,label+" old owner and bullets cleared")
@@ -84,6 +100,8 @@ func exercise_retry(a,loc:int,practice:bool) -> void:
 		a._souls.award_enemy(5,Vector2i(-99,0),retry.soul_ledger)
 		a.player_hp=0.0
 		a._physics_process(1.0/60.0)
+		check(a._entry_map()==retry and a.player_hp==0.0,label+" second defeat waits")
+		a._input(restart)
 		check(a._entry_map()!=retry and a._entry_preparing() and roster_state(a)==start_roster,label+" repeat restores same checkpoint")
 		check(Vector3i(a._souls.balance,a._souls.earned,a._souls.spent)==souls and a._entry_map().recruitment_seed==seed_value,label+" no repeated reward or seed advancement")
 
