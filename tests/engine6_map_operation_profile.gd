@@ -16,6 +16,8 @@ var rows: Array=[]
 var native_probe:=false
 # Companion schema keeps historical operation evidence unchanged.
 var work_cost:=false
+var projectile_style_pair:=false
+var projectile_style_rows: Array=[]
 var fixed_route_budget:=false
 var work_rows: Array=[]
 const PRESENT_FRACTIONS=[0.0,0.25,0.5,0.75]
@@ -95,6 +97,23 @@ func snapshot(a,phase: int) -> Array:
 func step(a) -> void:
 	CombatEffects._profile_clock_usec+=16667
 	a._physics_process(1.0/60.0)
+# On each real boss physics snapshot compare both render-buffer policies.
+# Alternate call order; compare raw bytes, not just float equality.
+func measure_projectile_style(sim: BulletSimulation,capacity: int,tick: int,totals: Array) -> void:
+	var outputs: Array=[[],[]]
+	for k in 2:
+		var mode: int=(tick+k+int("--reverse-order" in OS.get_cmdline_user_args()))%2
+		sim.set_projectile_style_table(mode==1)
+		var before: Dictionary=sim.work_statistics()
+		outputs[mode]=sim.render_buffers(capacity)
+		var after: Dictionary=sim.work_statistics()
+		var total: Dictionary=totals[mode]
+		for key in ["buffer_calls","buffer_live_rows","buffer_capacity_rows","buffer_bytes","buffer_cycles","buffer_cycle_samples"]:
+			total[key]=int(total.get(key,0))+int(after[key])-int(before[key])
+	check(outputs[0][0].to_byte_array()==outputs[1][0].to_byte_array() and outputs[0][1].to_byte_array()==outputs[1][1].to_byte_array(),"exact current/previous projectile bytes tick "+str(tick))
+	# Leave the production policy selected outside the timed comparison.
+	sim.set_projectile_style_table(true)
+
 func visit(spec: Array) -> void:
 	var label: String=spec[0]
 	var phase: int=spec[2]
@@ -112,7 +131,7 @@ func visit(spec: Array) -> void:
 	a._development_maps._campaign_record.button_pressed=false
 	a._start_development_map(spec[1],true)
 	# Freeze the authored measurement input, not the production scheduler.
-	a._entry_map().deployment.use_reference_timing=true
+	a._entry_map().deployment.use_reference_timing=not projectile_style_pair
 	a.set_process(false)
 	a.set_physics_process(false)
 	a.combat_fx._rng.seed=SEED
@@ -208,6 +227,10 @@ func visit(spec: Array) -> void:
 	var peak_move:=0
 	var min_units: int=a.battle.counts.x+a.battle.counts.y
 	var processed:=0
+	var style_totals: Array=[{},{}]
+	if projectile_style_pair:
+		a.bullets._simulation.set_work_profiling(true)
+		check(a.bullets._simulation.projectile_style_table_enabled(),"default projectile style policy active "+label)
 	var previous_route_clock: float=a.battle.cover._route_tick
 	var window_start:=host.work_thread_stamp() if work_cost else PackedInt64Array()
 	var window_wall:=Time.get_ticks_usec() if work_cost else 0
@@ -232,6 +255,8 @@ func visit(spec: Array) -> void:
 			counter_add(bullet_work,counter_delta(bullet_before,a.bullets._simulation.work_statistics()))
 		if not is_instance_valid(a._engine6) or a.player_hp<=0:break
 		processed+=1
+		if projectile_style_pair:
+			measure_projectile_style(a.bullets._simulation,a.bullets._capacity,tick,style_totals)
 		if work_cost:
 			# Real native renderer command generation, fixed full-field view,
 			# four authored fractions per tick. No GPU draw or wall-rate scheduling.
@@ -286,6 +311,15 @@ func visit(spec: Array) -> void:
 	if phase>0:check(peak>0 and counts["map.bullet_samples"]>0,"boss projectile coverage "+label)
 	var row={"label":label,"location":spec[1],"phase":phase,"ticks":processed,"warmup_ticks":warmup,"deployment_ticks":deployment_ticks,"seed":SEED,"civilian_budget_fixture":budget_fixture,"input_sha256":digest([spec,SEED,deployment_ticks,warmup,TICKS,start_state,target,90,150,36,12]),"trace_sha256":trace.finish().hex_encode(),"visual_sha256":visuals.finish().hex_encode(),"start_units":int(start_state[5].x+start_state[5].y),"min_units":min_units,"end_units":int(a.battle.counts.x+a.battle.counts.y),"peak_bullets":peak,"peak_escape":peak_escape,"peak_move":peak_move,"counts":counts}
 	rows.append(row)
+	if projectile_style_pair:
+		for total: Dictionary in style_totals:
+			check(total.buffer_calls==TICKS and total.buffer_cycle_samples==TICKS,"paired buffer sample coverage "+label)
+		for key in ["buffer_live_rows","buffer_capacity_rows","buffer_bytes"]:
+			check(style_totals[0][key]==style_totals[1][key],"exact paired "+key+" "+label)
+		var style_row: Dictionary={"label":label,"ticks":processed,"peak_bullets":peak,"reference":style_totals[0],"candidate":style_totals[1],"input":row.input_sha256,"trace":row.trace_sha256,"visual":row.visual_sha256}
+		projectile_style_rows.append(style_row)
+		print("PROJECTILE_STYLE_PAIR ",JSON.stringify(style_row))
+		a.bullets._simulation.set_work_profiling(false)
 	if work_cost:
 		var native:=counter_delta(native_before,host.work_statistics())
 		var timings: Dictionary={"main_physics":main_step,"main_present_group":main_present,"main_fixture_window":window}
@@ -355,17 +389,19 @@ func run() -> void:
 	if DisplayServer.get_name()!="headless":
 		quit(2)
 		return
-	work_cost="--work-cost" in OS.get_cmdline_user_args()
+	projectile_style_pair="--projectile-style-pair" in OS.get_cmdline_user_args()
+	work_cost="--work-cost" in OS.get_cmdline_user_args() and not projectile_style_pair
 	fixed_route_budget="--fixed-route-budget" in OS.get_cmdline_user_args()
 	native_probe="--native-operation-probe" in OS.get_cmdline_user_args()
 	route_detail_probe="--route-detail-probe" in OS.get_cmdline_user_args()
 	var order:=CASES.duplicate()
+	if projectile_style_pair:order=order.filter(func(spec):return spec[2]>0)
 	if "--reverse-order" in OS.get_cmdline_user_args():order.reverse()
 	for spec in order:
 		await visit(spec)
 		if failures>0:break
 	CombatEffects._profile_clock_usec=-1
-	var file:=FileAccess.open("user://engine6_work_cost.json" if work_cost else "user://engine6_map_operation_profile.json",FileAccess.WRITE)
+	var file:=FileAccess.open("user://engine6_projectile_style_pair.json" if projectile_style_pair else "user://engine6_work_cost.json" if work_cost else "user://engine6_map_operation_profile.json",FileAccess.WRITE)
 	if file==null:check(false,"write evidence")
 	else:
 		var data: Dictionary={"schema":1,"checks":checks,"failures":failures,"rows":rows}
@@ -381,7 +417,8 @@ func run() -> void:
 			data["native_rows"]=native_rows
 			data["probe_checks"]=probe_checks
 		if route_detail_probe:data["route_detail_rows"]=route_detail_rows
+		if projectile_style_pair:data["projectile_style_rows"]=projectile_style_rows
 		file.store_string(JSON.stringify(data,"  "))
 		file.close()
 	print("MAP_OPERATION_PROFILE checks=",checks," failures=",failures," rows=",rows.size())
-	quit(int(failures>0 or rows.size()!=CASES.size()))
+	quit(int(failures>0 or rows.size()!=order.size()))

@@ -61,6 +61,8 @@ func run() -> void:
 		fields.append(field)
 		bars.append(BarrierSystem.new())
 	fields[0].use_compact_render_capacity=false
+	fields[0]._simulation.set_projectile_style_table(false)
+	check(fields[1]._simulation.projectile_style_table_enabled(),"production style table default")
 	check(fields[1].use_compact_render_capacity,"compact production default")
 	fields[1].use_compact_render_capacity=true
 	add_wave(90,5.0,0)

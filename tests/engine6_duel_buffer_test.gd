@@ -48,8 +48,39 @@ func test_duel_parity() -> void:
 	old.shutdown()
 	batch.shutdown()
 
+func style_pair(sim: BulletSimulation,capacity: int,label: String) -> void:
+	sim.set_projectile_style_table(false)
+	var old: Array=sim.render_buffers(capacity)
+	sim.set_projectile_style_table(true)
+	var fresh: Array=sim.render_buffers(capacity)
+	for i in 2:
+		check(old[i].to_byte_array()==fresh[i].to_byte_array(),"byte exact "+label+" "+str(i))
+
+func test_projectile_style_table() -> void:
+	var sim:=BulletSimulation.new()
+	check(sim.projectile_style_table_enabled(),"default style table active")
+	# Both teams, all authored kinds plus unknown signed kinds, zero/axis/
+	# arbitrary velocities. Guidance changes direction after spawning.
+	for team in [0,1,3]:
+		for kind in range(-1,35):
+			for velocity: Vector2 in [Vector2.ZERO,Vector2(-100,0),Vector2(0,-90),Vector2(50,100)]:
+				sim.spawn(Vector2(400+kind*2,300+team*20),velocity,team,1.0,1.0,kind,77)
+	style_pair(sim,0,"empty output")
+	style_pair(sim,17,"truncated output")
+	style_pair(sim,sim.get_count(),"all kinds and teams")
+	style_pair(sim,sim.get_count()+64,"neutral tail")
+	var bounds:=Rect2(-1000,-1000,3000,3000)
+	for tick in 8:
+		sim.advance(1.0/60.0,PackedVector2Array([Vector2(-900,-900),Vector2(-800,-800)]),PackedVector4Array(),PackedVector4Array(),4.0,bounds,PackedVector4Array(),false,PackedFloat32Array(),PackedVector4Array(),{77:Vector2(100,700+tick*20)})
+		style_pair(sim,sim.get_count()+32,"guided moving "+str(tick))
+	sim.clear()
+	style_pair(sim,64,"cleared tail")
+	sim.spawn(Vector2(99,100),Vector2(-10,20),1,1.0,3.0,27)
+	style_pair(sim,128,"blade after regrow")
+
 func run() -> void:
 	test_duel_parity()
+	test_projectile_style_table()
 	var sim:=BulletSimulation.new()
 	for kind in range(31):
 		sim.spawn(Vector2(100+kind,150),Vector2(50,100),kind%2,1.0,2.0,kind)

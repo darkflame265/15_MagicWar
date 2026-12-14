@@ -1,0 +1,120 @@
+{
+  "baseline_commit": "eb5c09a",
+  "final_build": "ea9ea320d4d9c7bb",
+  "scope": "headless, paired native render_buffers CPU cycles; no GPU timing or FPS",
+  "checks": {
+    "duel_buffer": 1937,
+    "compact_buffer": 431,
+    "boss_projectile_contact": 123,
+    "campaign_practice_parity": 93,
+    "default_route": 177,
+    "paired_profile_initial": 538,
+    "paired_profile_final": 540
+  },
+  "rows": [
+    {
+      "candidate": {
+        "buffer_bytes": 12238848,
+        "buffer_calls": 240,
+        "buffer_capacity_rows": 127488,
+        "buffer_cycle_samples": 240,
+        "buffer_cycles": 4086445,
+        "buffer_live_rows": 110675
+      },
+      "input": "3e701213daba30068472c075da7d038c028eaf374839488047e79c9d60be1980",
+      "label": "boss1",
+      "peak_bullets": 557,
+      "reference": {
+        "buffer_bytes": 12238848,
+        "buffer_calls": 240,
+        "buffer_capacity_rows": 127488,
+        "buffer_cycle_samples": 240,
+        "buffer_cycles": 5375379,
+        "buffer_live_rows": 110675
+      },
+      "ticks": 240,
+      "trace": "718bbb8f5fbdd39e6f2c77bae15a479316d9f4c14db6c7f42486103b45e054e6",
+      "visual": "b382ff480bc65a8c26557433da3279ffd7574cca40b877a3373a32c296ac76f7",
+      "run": 1,
+      "cycle_reduction_pct": 23.978476680435
+    },
+    {
+      "candidate": {
+        "buffer_bytes": 15022080,
+        "buffer_calls": 240,
+        "buffer_capacity_rows": 156480,
+        "buffer_cycle_samples": 240,
+        "buffer_cycles": 4620585,
+        "buffer_live_rows": 137081
+      },
+      "input": "7d01e275a581c72e8efd3e40496f0020be15e54c3b168b7e1461d63028907ad0",
+      "label": "boss2",
+      "peak_bullets": 954,
+      "reference": {
+        "buffer_bytes": 15022080,
+        "buffer_calls": 240,
+        "buffer_capacity_rows": 156480,
+        "buffer_cycle_samples": 240,
+        "buffer_cycles": 6836796,
+        "buffer_live_rows": 137081
+      },
+      "ticks": 240,
+      "trace": "763397c690c48c8a9e59b22bb1271f1af8927e8820527d4c0423a7b5b54a85e0",
+      "visual": "d2637d7c19c823e5994f2880a9d447dba4bf5f21128f58bc79374d3244170da5",
+      "run": 1,
+      "cycle_reduction_pct": 32.415929918049336
+    },
+    {
+      "candidate": {
+        "buffer_bytes": 15022080,
+        "buffer_calls": 240,
+        "buffer_capacity_rows": 156480,
+        "buffer_cycle_samples": 240,
+        "buffer_cycles": 4747650,
+        "buffer_live_rows": 137081
+      },
+      "input": "2f5b6e04dc95bc3d037f9e97f4494818aa353c506b0e21c4dbf3ee41ac097655",
+      "label": "boss2",
+      "peak_bullets": 954,
+      "reference": {
+        "buffer_bytes": 15022080,
+        "buffer_calls": 240,
+        "buffer_capacity_rows": 156480,
+        "buffer_cycle_samples": 240,
+        "buffer_cycles": 6527273,
+        "buffer_live_rows": 137081
+      },
+      "ticks": 240,
+      "trace": "e1a3adb18011d499386144f5c78c09b2a1560cd906ef4617a3b5595a6846c95f",
+      "visual": "d2637d7c19c823e5994f2880a9d447dba4bf5f21128f58bc79374d3244170da5",
+      "run": 2,
+      "cycle_reduction_pct": 27.2644180808739
+    },
+    {
+      "candidate": {
+        "buffer_bytes": 10616832,
+        "buffer_calls": 240,
+        "buffer_capacity_rows": 110592,
+        "buffer_cycle_samples": 240,
+        "buffer_cycles": 3670875,
+        "buffer_live_rows": 94159
+      },
+      "input": "b4fc362b8d743460e10c486f49d55f901ec1a3ff69544a2d7136ca0d73eb6eb6",
+      "label": "boss1",
+      "peak_bullets": 484,
+      "reference": {
+        "buffer_bytes": 10616832,
+        "buffer_calls": 240,
+        "buffer_capacity_rows": 110592,
+        "buffer_cycle_samples": 240,
+        "buffer_cycles": 4253429,
+        "buffer_live_rows": 94159
+      },
+      "ticks": 240,
+      "trace": "d615925ae02ef88a167e117e534d4e137ebbe03a70d2b2ef00b777ffbaa2bb0b",
+      "visual": "6f44d8d6041788362c31cf8358e651dc90afd316e1682011dee5972ab08e6215",
+      "run": 2,
+      "cycle_reduction_pct": 13.69610260333486
+    }
+  ]
+}
