@@ -58,6 +58,42 @@ func collision_case(enabled: bool) -> Dictionary:
 	for value in sim.operation_statistics().values():check(value==0,"explicit reset")
 	return {"trace":trace,"counts":counters}
 
+# High-velocity sweeps, empty hostile team, clamped border cells, ties,
+# mixed radii and facing shields, moving mana shields, and excluded bodies.
+# Bounded deterministic correctness fixture, not a stress benchmark.
+func body_bounds_case() -> void:
+	var sim:=BulletSimulation.new()
+	var peer:=BulletSimulation.new()
+	check(sim.body_bounds_enabled(),"default body bounds")
+	peer.set_body_bounds(false)
+	for b in [sim,peer]:b.set_operation_counting(true)
+	sim.set_collision_probe(peer,false)
+	var field:=Rect2(-2000,-2000,9000,9000)
+	for tick in 24:
+		sim.clear()
+		var points:=PackedVector2Array([Vector2(500,500),Vector2(1700,500),Vector2(1700,500),Vector2(-700,-700),Vector2(5400,3200)])
+		var units:=PackedVector4Array([Vector4.ZERO,Vector4(1,-1,0,.8),Vector4(1,-1,0,0),Vector4(0,1,0,.8),Vector4(0,0,-1,0)])
+		if tick%4==1:
+			for i in units.size():units[i].x=0
+		elif tick%4==2:units.clear()
+		if tick%3==1:
+			for i in points.size():points[i]+=Vector2(80,-100)
+		for i in 200:
+			var origin:=Vector2(-1000+(i%20)*320,-900+(i/20)*340)
+			var velocity:=Vector2(43000,0) if i%11==0 else Vector2(120+i%7*50,(-1 if i%2==0 else 1)*320)
+			if i%19==0:velocity=Vector2.ZERO
+			sim.spawn(origin,velocity,i%2,3,1.0,i%33,0,false,1002 if i%9==0 else 0)
+		var radii:=PackedFloat32Array([14,14,38,90,17])
+		var keys:=PackedInt64Array([1000,1001,1002,1003,1004])
+		var shield:=PackedVector4Array([Vector4(500,500,510,500),Vector4(96,120,0,0)])
+		var boss:=PackedVector4Array([Vector4(1700,500,1690,500),Vector4(120,120,0,0)])
+		sim.advance(.05,points,PackedVector4Array(),PackedVector4Array(),4.0,field,units,true,radii,shield,{}, {},keys,PackedInt32Array(),.01,boss)
+		check(sim.collision_probe_statistics().mismatches==0,"bounds exact edge state "+str(tick))
+	check(sim.collision_probe_statistics().ticks==24,"edge pair coverage")
+	check(sim.body_bounds_statistics().rejected>0,"bounds rejects exercised")
+	check(sim.operation_statistics().body_tests==peer.operation_statistics().body_tests,"identical exact body tests")
+	sim.set_collision_probe(null,false)
+
 func run() -> void:
 	if DisplayServer.get_name()!="headless":
 		quit(2)
@@ -71,6 +107,7 @@ func run() -> void:
 	shield_case("expired",true,[1.1,2.0],Vector2(12,30))
 	shield_case("empty",false,[],Vector2.ZERO)
 	BarrierCastFx.use_shared_impact_transform=shared
+	body_bounds_case()
 	var off:=collision_case(false)
 	var on:=collision_case(true)
 	check(off.trace==on.trace,"enabled and disabled collision outputs exact")

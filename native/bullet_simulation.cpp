@@ -262,6 +262,12 @@ class BulletSimulation : public RefCounted {
 	bool use_touched_grid=true;
 	bool use_sparse_grid=true;
 	bool use_row_span=true;
+	bool use_body_bounds=true;
+	uint64_t body_bounds_builds=0,body_bounds_queries=0,body_bounds_rejected=0;
+	// Explicit test-only peer; production never runs a duplicate simulation.
+	Ref<BulletSimulation> collision_probe;
+	uint64_t collision_probe_ticks=0,collision_probe_mismatches=0;
+	bool collision_probe_reverse=false;
 	bool use_wall_rows=true;
 	bool reuse_shield_terms=true;
 	uint64_t shield_term_reuses=0;
@@ -380,6 +386,11 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("trace_shield_impacts", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::trace);
 		ClassDB::bind_method(D_METHOD("set_sparse_grid","enabled"), &BulletSimulation::set_sparse_grid);
 		ClassDB::bind_method(D_METHOD("set_row_span","enabled"), &BulletSimulation::set_row_span);
+		ClassDB::bind_method(D_METHOD("set_body_bounds","enabled"), &BulletSimulation::set_body_bounds);
+		ClassDB::bind_method(D_METHOD("body_bounds_enabled"), &BulletSimulation::body_bounds_enabled);
+		ClassDB::bind_method(D_METHOD("body_bounds_statistics"), &BulletSimulation::body_bounds_statistics);
+		ClassDB::bind_method(D_METHOD("set_collision_probe","peer","reverse"), &BulletSimulation::set_collision_probe);
+		ClassDB::bind_method(D_METHOD("collision_probe_statistics"), &BulletSimulation::collision_probe_statistics);
 		ClassDB::bind_method(D_METHOD("set_wall_rows","enabled"), &BulletSimulation::set_wall_rows);
 		ClassDB::bind_method(D_METHOD("wall_row_statistics"), &BulletSimulation::wall_row_statistics);
 		ClassDB::bind_method(D_METHOD("set_shield_term_reuse","enabled"), &BulletSimulation::set_shield_term_reuse);
@@ -986,6 +997,44 @@ public:
 	// grid regardless of which bookkeeping policy built it.
 	void set_sparse_grid(bool enabled){use_sparse_grid=enabled;}
 	void set_row_span(bool enabled){use_row_span=enabled;}
+	void set_body_bounds(bool enabled){use_body_bounds=enabled;}
+	bool body_bounds_enabled()const{return use_body_bounds;}
+	Dictionary body_bounds_statistics()const{
+		Dictionary d;d["builds"]=int64_t(body_bounds_builds);d["queries"]=int64_t(body_bounds_queries);d["rejected"]=int64_t(body_bounds_rejected);return d;
+	}
+	void set_collision_probe(const Ref<BulletSimulation>& peer,bool reverse){
+		collision_probe.unref();
+		collision_probe_ticks=collision_probe_mismatches=0;collision_probe_reverse=reverse;
+		if(peer.is_valid()&&peer.ptr()!=this&&peer->collision_probe.is_null()){
+			// Mirror the previous grid as well as its bookkeeping so the
+			// first measured tick starts with the same clear workload.
+			peer->grid=grid;std::copy_n(touched_cells.begin(),touched_count,peer->touched_cells.begin());
+			peer->touched_count=touched_count;peer->occupied_rows=occupied_rows;
+			peer->eligible_walls=eligible_walls;
+			collision_probe=peer;
+		}
+	}
+	Dictionary collision_probe_statistics()const{
+		Dictionary d;d["ticks"]=int64_t(collision_probe_ticks);d["mismatches"]=int64_t(collision_probe_mismatches);return d;
+	}
+	// Compare simulation fields explicitly; padding is not part of state.
+	bool same_collision_state(const BulletSimulation& peer)const{
+		if(bullets.size()!=peer.bullets.size()||impact_count!=peer.impact_count||army_participation!=peer.army_participation||largest_player_hit!=peer.largest_player_hit||
+			!(player_damage==peer.player_damage)||!(arcane_direct_damage==peer.arcane_direct_damage)||!(shell_hits==peer.shell_hits)||!(shell_profiles==peer.shell_profiles)||
+			!(chain_hits==peer.chain_hits)||!(chain_velocities==peer.chain_velocities)||!(chain_trails==peer.chain_trails)||!(chain_arrivals==peer.chain_arrivals))return false;
+		for(size_t i=0;i<impact_count;++i){
+			const auto& a=impacts[i];const auto& b=peer.impacts[i];
+			if(a.point!=b.point||a.axis!=b.axis||a.kind!=b.kind||a.target!=b.target)return false;
+		}
+		for(size_t i=0;i<bullets.size();++i){
+			const auto& a=bullets[i];const auto& b=peer.bullets[i];
+			if(a.position!=b.position||a.previous!=b.previous||a.velocity!=b.velocity||a.life!=b.life||a.damage!=b.damage||a.team!=b.team||a.serial!=b.serial||
+				a.kind!=b.kind||a.guidance_target!=b.guidance_target||a.retarget_available!=b.retarget_available||a.excluded_body!=b.excluded_body||
+				a.player_owned!=b.player_owned||a.range_circle!=b.range_circle||a.army_contribution!=b.army_contribution||a.target!=b.target||
+				a.hit_fraction!=b.hit_fraction||a.blocked!=b.blocked)return false;
+		}
+		return true;
+	}
 	void set_wall_rows(bool enabled){use_wall_rows=enabled;}
 	void set_shield_term_reuse(bool enabled){reuse_shield_terms=enabled;}
 	int64_t shield_term_reuse_count()const{return int64_t(shield_term_reuses);}
@@ -1019,7 +1068,7 @@ public:
 		d["buffer_resize_calls"]=int64_t(buffer_resize_calls);d["buffer_storage_reuses"]=int64_t(buffer_storage_reuses);
 		d["buffer_cow_relocations"]=int64_t(buffer_cow_relocations);d["buffer_tail_rows_written"]=int64_t(buffer_tail_rows_written);return d;
 	}
-	void set_operation_counting(bool enabled){count_operations=enabled;operation_counts={};span_prepass_reads=span_queries=span_skipped_rows=0;wall_row_build_writes=wall_row_queries=wall_row_rejected=wall_row_skipped=0;shield_term_reuses=0;}
+	void set_operation_counting(bool enabled){count_operations=enabled;operation_counts={};span_prepass_reads=span_queries=span_skipped_rows=0;wall_row_build_writes=wall_row_queries=wall_row_rejected=wall_row_skipped=0;shield_term_reuses=0;body_bounds_builds=body_bounds_queries=body_bounds_rejected=0;}
 	Dictionary operation_statistics() const {
 		Dictionary d;
 		d["ticks"]=operation_counts.ticks;
@@ -1056,6 +1105,28 @@ public:
 	}
 
 	PackedFloat32Array advance(float delta, const PackedVector2Array &bodies, const PackedVector4Array &endpoints,
+			const PackedVector4Array &wall_data, float wall_half_width, Rect2 bounds, const PackedVector4Array &units, bool collect_impacts, const PackedFloat32Array &body_radii,
+			const PackedVector4Array &moving_shield, const Dictionary &guidance, const Dictionary &retargets, const PackedInt64Array &body_ids, const PackedInt32Array &defensive_contributions, float player_dash_time, const PackedVector4Array &boss_shield) {
+		if(collision_probe.is_valid()){
+			auto& peer=*collision_probe.ptr();
+			// Copy only pre-tick bullet state, not a running scene. Both
+			// scratch grids persist, and both receive identical inputs.
+			peer.bullets=bullets;peer.next_serial=next_serial;
+			PackedFloat32Array actual,reference;
+			if((collision_probe_ticks+int(collision_probe_reverse))%2==0){
+				actual=advance_timed(delta,bodies,endpoints,wall_data,wall_half_width,bounds,units,collect_impacts,body_radii,moving_shield,guidance,retargets,body_ids,defensive_contributions,player_dash_time,boss_shield);
+				reference=peer.advance_timed(delta,bodies,endpoints,wall_data,wall_half_width,bounds,units,collect_impacts,body_radii,moving_shield,guidance,retargets,body_ids,defensive_contributions,player_dash_time,boss_shield);
+			}else{
+				reference=peer.advance_timed(delta,bodies,endpoints,wall_data,wall_half_width,bounds,units,collect_impacts,body_radii,moving_shield,guidance,retargets,body_ids,defensive_contributions,player_dash_time,boss_shield);
+				actual=advance_timed(delta,bodies,endpoints,wall_data,wall_half_width,bounds,units,collect_impacts,body_radii,moving_shield,guidance,retargets,body_ids,defensive_contributions,player_dash_time,boss_shield);
+			}
+			++collision_probe_ticks;
+			if(!(actual==reference)||!same_collision_state(peer))++collision_probe_mismatches;
+			return actual;
+		}
+		return advance_timed(delta,bodies,endpoints,wall_data,wall_half_width,bounds,units,collect_impacts,body_radii,moving_shield,guidance,retargets,body_ids,defensive_contributions,player_dash_time,boss_shield);
+	}
+	PackedFloat32Array advance_timed(float delta, const PackedVector2Array &bodies, const PackedVector4Array &endpoints,
 			const PackedVector4Array &wall_data, float wall_half_width, Rect2 bounds, const PackedVector4Array &units, bool collect_impacts, const PackedFloat32Array &body_radii,
 			const PackedVector4Array &moving_shield, const Dictionary &guidance, const Dictionary &retargets, const PackedInt64Array &body_ids, const PackedInt32Array &defensive_contributions, float player_dash_time, const PackedVector4Array &boss_shield) {
 		ThreadWork::Scope scope(work_profiling?&projectile_work:nullptr);
@@ -1139,6 +1210,13 @@ public:
 		// order. Count the preprocessing row-mask reads as query work too.
 		const bool clip_rows=use_sparse_grid&&use_row_span&&bullets.size()>=128;
 		int first_row[2]={rows,rows},last_row[2]={-1,-1};
+		// Exact union of body centres. Reject only when the original
+		// expanded swept rectangle cannot contain ANY eligible centre.
+		// Preserve the original grid and narrow-phase ordering otherwise.
+		const bool bound_teams=use_body_bounds&&clip_rows&&(bodies.size()>2||mixed_teams);
+		Vector2 team_low[2]={Vector2(infinity,infinity),Vector2(infinity,infinity)};
+		Vector2 team_high[2]={Vector2(-infinity,-infinity),Vector2(-infinity,-infinity)};
+		bool team_finite[2]={true,true};
 		if (bodies.size() > 2 || mixed_teams) {
 			if(use_touched_grid){
 				if constexpr(Count)operation_counts.grid_clears+=touched_count;
@@ -1156,6 +1234,13 @@ public:
 				if constexpr(Count)++operation_counts.grid_inserts;
 				const Vector2 position = body_positions[i];
 				const int team = mixed_teams ? static_cast<int>(unit_data[i].x) : 1;
+				if(bound_teams){
+					if constexpr(Count)++body_bounds_builds;
+					if(position.is_finite()){
+						team_low[team]=team_low[team].min(position);
+						team_high[team]=team_high[team].max(position);
+					}else team_finite[team]=false;
+				}
 				const int x=cell_x(position.x),y=cell_y(position.y);
 				const int index=team*columns*rows+y*columns+x;
 				auto &cell=grid[index];
@@ -1288,40 +1373,49 @@ public:
 			if (!mixed_teams && (bullet.team == 1 || bodies.size() == 2)) {
 				try_body(1 - bullet.team);
 			} else {
-				const int x_min = cell_x(low.x);
-				const int x_max = cell_x(high.x);
-				int y_min=cell_y(low.y),y_max=cell_y(high.y);
 				const int team=1-bullet.team;
-				const int team_offset=team*columns*rows;
-				if(clip_rows){
-					const int original=y_max-y_min+1;
-					y_min=std::max(y_min,first_row[team]);
-					y_max=std::min(y_max,last_row[team]);
-					if constexpr(Count){
-						++span_queries;
-						span_skipped_rows+=original-std::max(0,y_max-y_min+1);
-					}
+				bool skip_grid=false;
+				if(bound_teams&&team_finite[team]){
+					if constexpr(Count)++body_bounds_queries;
+					skip_grid=high.x<team_low[team].x||low.x>team_high[team].x||
+						high.y<team_low[team].y||low.y>team_high[team].y;
+					if constexpr(Count)if(skip_grid)++body_bounds_rejected;
 				}
-				if(use_sparse_grid && x_max>x_min){
-					// Range inclusive, no shift by 64 (columns<64).
-					const uint64_t range=((uint64_t(1)<<(x_max+1))-1) & ~((uint64_t(1)<<x_min)-1);
-					const int row_offset=(1-bullet.team)*rows;
-					for(int y=y_min;y<=y_max;++y){
-						if constexpr(Count)++operation_counts.grid_row_queries;
-						uint64_t bits=occupied_rows[row_offset+y]&range;
-						while(bits){
-							const int x=first_set_column(bits);
-							bits&=bits-1;
-							if constexpr(Count)++operation_counts.grid_cell_visits;
-							for(int candidate:grid[team_offset+y*columns+x])try_body(candidate);
+				if(!skip_grid){
+					const int x_min = cell_x(low.x);
+					const int x_max = cell_x(high.x);
+					int y_min=cell_y(low.y),y_max=cell_y(high.y);
+					const int team_offset=team*columns*rows;
+					if(clip_rows){
+						const int original=y_max-y_min+1;
+						y_min=std::max(y_min,first_row[team]);
+						y_max=std::min(y_max,last_row[team]);
+						if constexpr(Count){
+							++span_queries;
+							span_skipped_rows+=original-std::max(0,y_max-y_min+1);
 						}
 					}
-				}else{
-					for (int y = y_min; y <= y_max; ++y) {
-						for (int x = x_min; x <= x_max; ++x) {
-							if constexpr(Count)++operation_counts.grid_cell_visits;
-							for (const int candidate : grid[team_offset + y * columns + x]) {
-								try_body(candidate);
+					if(use_sparse_grid && x_max>x_min){
+						// Range inclusive, no shift by 64 (columns<64).
+						const uint64_t range=((uint64_t(1)<<(x_max+1))-1) & ~((uint64_t(1)<<x_min)-1);
+						const int row_offset=(1-bullet.team)*rows;
+						for(int y=y_min;y<=y_max;++y){
+							if constexpr(Count)++operation_counts.grid_row_queries;
+							uint64_t bits=occupied_rows[row_offset+y]&range;
+							while(bits){
+								const int x=first_set_column(bits);
+								bits&=bits-1;
+								if constexpr(Count)++operation_counts.grid_cell_visits;
+								for(int candidate:grid[team_offset+y*columns+x])try_body(candidate);
+							}
+						}
+					}else{
+						for (int y = y_min; y <= y_max; ++y) {
+							for (int x = x_min; x <= x_max; ++x) {
+								if constexpr(Count)++operation_counts.grid_cell_visits;
+								for (const int candidate : grid[team_offset + y * columns + x]) {
+									try_body(candidate);
+								}
 							}
 						}
 					}

@@ -18,7 +18,9 @@ func compare_case(label: String,stress: bool) -> void:
 	var candidate:=BulletSimulation.new()
 	reference.set_row_span(false)
 	candidate.set_row_span(true)
-	for sim in [reference,candidate]:sim.set_operation_counting(true)
+	for sim in [reference,candidate]:
+		sim.set_body_bounds(false) # isolate historical row-span policy
+		sim.set_operation_counting(true)
 	var visits:=0
 	var peak:=0
 	var rng:=RandomNumberGenerator.new()

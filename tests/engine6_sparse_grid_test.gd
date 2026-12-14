@@ -15,6 +15,7 @@ func sample(sim: BulletSimulation,points: PackedVector2Array,units: PackedVector
 func scenario(sparse: bool,touched: bool,switch_modes: bool=false) -> Dictionary:
 	var sim:=BulletSimulation.new()
 	sim.set_sparse_grid(sparse)
+	sim.set_body_bounds(false) # isolate historical sparse-grid policy
 	sim.set_touched_grid(touched)
 	sim.set_operation_counting(true)
 	var trace: Array=[]

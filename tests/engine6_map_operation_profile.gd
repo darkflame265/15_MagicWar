@@ -18,6 +18,8 @@ var native_probe:=false
 var work_cost:=false
 var projectile_style_pair:=false
 var projectile_pool_pair:=false
+var collision_bounds_pair:=false
+var collision_bounds_rows: Array=[]
 var projectile_style_rows: Array=[]
 var fixed_route_budget:=false
 var work_rows: Array=[]
@@ -152,7 +154,7 @@ func visit(spec: Array) -> void:
 	a._development_maps._campaign_record.button_pressed=false
 	a._start_development_map(spec[1],true)
 	# Freeze the authored measurement input, not the production scheduler.
-	a._entry_map().deployment.use_reference_timing=not (projectile_style_pair or projectile_pool_pair)
+	a._entry_map().deployment.use_reference_timing=not (projectile_style_pair or projectile_pool_pair or collision_bounds_pair)
 	a.set_process(false)
 	a.set_physics_process(false)
 	a.combat_fx._rng.seed=SEED
@@ -250,6 +252,16 @@ func visit(spec: Array) -> void:
 	var processed:=0
 	var style_totals: Array=[{},{}]
 	var pool_meshes: Array=[]
+	var collision_peer: BulletSimulation
+	if collision_bounds_pair:
+		var sim: BulletSimulation=a.bullets._simulation
+		collision_peer=BulletSimulation.new()
+		check(sim.body_bounds_enabled(),"production bounds default "+label)
+		collision_peer.set_body_bounds(false)
+		for b in [sim,collision_peer]:
+			b.set_operation_counting(not "--uncounted" in OS.get_cmdline_user_args())
+			b.set_work_profiling(true)
+		sim.set_collision_probe(collision_peer,"--reverse-order" in OS.get_cmdline_user_args())
 	if projectile_pool_pair:
 		check(a.bullets._simulation.render_buffer_pool_enabled(),"default projectile pool policy active "+label)
 		a.bullets._simulation.set_work_profiling(true)
@@ -347,6 +359,23 @@ func visit(spec: Array) -> void:
 	if phase>0:check(peak>0 and counts["map.bullet_samples"]>0,"boss projectile coverage "+label)
 	var row={"label":label,"location":spec[1],"phase":phase,"ticks":processed,"warmup_ticks":warmup,"deployment_ticks":deployment_ticks,"seed":SEED,"civilian_budget_fixture":budget_fixture,"input_sha256":digest([spec,SEED,deployment_ticks,warmup,TICKS,start_state,target,90,150,36,12]),"trace_sha256":trace.finish().hex_encode(),"visual_sha256":visuals.finish().hex_encode(),"start_units":int(start_state[5].x+start_state[5].y),"min_units":min_units,"end_units":int(a.battle.counts.x+a.battle.counts.y),"peak_bullets":peak,"peak_escape":peak_escape,"peak_move":peak_move,"counts":counts}
 	rows.append(row)
+	if collision_bounds_pair:
+		var sim: BulletSimulation=a.bullets._simulation
+		var parity: Dictionary=sim.collision_probe_statistics()
+		check(parity.ticks==TICKS and parity.mismatches==0,"paired full collision state exact "+label)
+		check(sim.work_statistics().projectile_cycle_samples==TICKS and collision_peer.work_statistics().projectile_cycle_samples==TICKS,"paired CPU samples "+label)
+		var old: Dictionary=collision_peer.operation_statistics()
+		var fresh: Dictionary=sim.operation_statistics()
+		for key in old:
+			if key not in ["grid_row_queries","grid_cell_visits","body_candidates"]:
+				check(old[key]==fresh[key],"identical narrow phase/count "+label+" "+key)
+		check(fresh.grid_cell_visits<=old.grid_cell_visits and fresh.body_candidates<=old.body_candidates,"no added candidates "+label)
+		var bound_row: Dictionary={"label":label,"peak_bullets":peak,"input":row.input_sha256,"trace":row.trace_sha256,"visual":row.visual_sha256,"parity":parity,"bounds":sim.body_bounds_statistics(),"reference":old,"candidate":fresh,"old_work":collision_peer.work_statistics(),"new_work":sim.work_statistics(),"counted":not "--uncounted" in OS.get_cmdline_user_args()}
+		collision_bounds_rows.append(bound_row)
+		print("COLLISION_BOUNDS_PAIR ",JSON.stringify(bound_row))
+		sim.set_collision_probe(null,false)
+		sim.set_work_profiling(false)
+		sim.set_operation_counting(false)
 	if projectile_style_pair or projectile_pool_pair:
 		for total: Dictionary in style_totals:
 			check(total.buffer_calls==TICKS and total.buffer_cycle_samples==TICKS,"paired buffer sample coverage "+label)
@@ -427,18 +456,19 @@ func run() -> void:
 		return
 	projectile_style_pair="--projectile-style-pair" in OS.get_cmdline_user_args()
 	projectile_pool_pair="--projectile-pool-pair" in OS.get_cmdline_user_args()
-	work_cost="--work-cost" in OS.get_cmdline_user_args() and not (projectile_style_pair or projectile_pool_pair)
+	collision_bounds_pair="--collision-bounds-pair" in OS.get_cmdline_user_args()
+	work_cost="--work-cost" in OS.get_cmdline_user_args() and not (projectile_style_pair or projectile_pool_pair or collision_bounds_pair)
 	fixed_route_budget="--fixed-route-budget" in OS.get_cmdline_user_args()
 	native_probe="--native-operation-probe" in OS.get_cmdline_user_args()
 	route_detail_probe="--route-detail-probe" in OS.get_cmdline_user_args()
 	var order:=CASES.duplicate()
-	if projectile_style_pair or projectile_pool_pair:order=order.filter(func(spec):return spec[2]>0)
+	if projectile_style_pair or projectile_pool_pair or collision_bounds_pair:order=order.filter(func(spec):return spec[2]>0)
 	if "--reverse-order" in OS.get_cmdline_user_args():order.reverse()
 	for spec in order:
 		await visit(spec)
 		if failures>0:break
 	CombatEffects._profile_clock_usec=-1
-	var file:=FileAccess.open("user://engine6_projectile_pool_pair.json" if projectile_pool_pair else "user://engine6_projectile_style_pair.json" if projectile_style_pair else "user://engine6_work_cost.json" if work_cost else "user://engine6_map_operation_profile.json",FileAccess.WRITE)
+	var file:=FileAccess.open("user://engine6_collision_bounds_pair.json" if collision_bounds_pair else "user://engine6_projectile_pool_pair.json" if projectile_pool_pair else "user://engine6_projectile_style_pair.json" if projectile_style_pair else "user://engine6_work_cost.json" if work_cost else "user://engine6_map_operation_profile.json",FileAccess.WRITE)
 	if file==null:check(false,"write evidence")
 	else:
 		var data: Dictionary={"schema":1,"checks":checks,"failures":failures,"rows":rows}
@@ -455,6 +485,7 @@ func run() -> void:
 			data["probe_checks"]=probe_checks
 		if route_detail_probe:data["route_detail_rows"]=route_detail_rows
 		if projectile_style_pair or projectile_pool_pair:data["projectile_style_rows"]=projectile_style_rows
+		if collision_bounds_pair:data["collision_bounds_rows"]=collision_bounds_rows
 		file.store_string(JSON.stringify(data,"  "))
 		file.close()
 	print("MAP_OPERATION_PROFILE checks=",checks," failures=",failures," rows=",rows.size())
