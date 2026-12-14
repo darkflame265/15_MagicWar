@@ -742,8 +742,8 @@ public:
        blade_axis=axis.rotated(.42*(1-u.special_progress));row=2;
       }else if(u.special_action==3){
        blade_axis=axis.rotated(u.special_progress*2*pi);front=blade_axis;row=2;
-      }else if(u.special_action==2||u.special_action==4||u.special_action==5){
-       blade_axis=axis;front=axis;row=u.special_action==2?2:3;
+      }else if(u.special_action==2||u.special_action==4||u.special_action==5||u.special_action==6||u.special_action==7){
+       blade_axis=axis;front=axis;row=(u.special_action==2||u.special_action==6)?2:3;
       }
      }
      sector=(int(std::round(front.angle()*4/pi))%8+8)%8;flip=sector>=3&&sector<=5?-1.:1.;
@@ -835,7 +835,7 @@ public:
       {V(-8.9,-10.2),V(-2.5,-12.2),V(15.4,-14.9),V(12.3,-16.2)}};
      V hand=t.xform(grip[knight_row][knight_column]);
      const bool swordsman=u.role!=IndependentBattle::Knight;
-     if(swordsman)blade_axis=vec(u.facing).rotated(u.swing!=-IndependentBattle::INF?-.8f:s.clock<u.strike?.85f:.42f);
+     if(swordsman)blade_axis=vec(u.facing).rotated(u.special_action==6?-.95f:u.special_action==7?(-.9f+1.8f*u.special_progress):u.swing!=-IndependentBattle::INF?-.8f:s.clock<u.strike?.85f:.42f);
      V tip=u.special_action==3?vec(u.special_origin)+blade_axis*95.f:hand+blade_axis*(swordsman?24.f:u.special_action==2||u.special_action==4?48.f:38.f);
      V direction=hand.direction_to(tip),side=direction.orthogonal();
      line(hand-direction*6,hand+direction*3,Color(.49,.31,.25),4.5f);
@@ -858,8 +858,8 @@ public:
        poly(points,Color(team_color.r,team_color.g,team_color.b,.42f+.26f*u.special_progress),2.f);
       }else poly(points,Color(1,.85,.65,.65),4.5f);
      }
-     if(u.special_action==2){
-      V origin=vec(u.special_origin),end=vec(u.special_end),side=vec(u.special_axis).orthogonal()*35.f;
+     if(u.special_action==2||u.special_action==6){
+      V origin=vec(u.special_origin),end=vec(u.special_end),side=vec(u.special_axis).orthogonal()*(u.special_action==6?28.f:35.f);
       if(origin.distance_squared_to(end)>.01f){
        PackedVector2Array outline;outline.append(origin+side);outline.append(end+side);outline.append(end-side);outline.append(origin-side);
        PackedColorArray colors;colors.append(Color(warning.r,warning.g,warning.b,.10f+.12f*u.special_progress));
@@ -871,6 +871,12 @@ public:
        line(origin,end,Color(warning.r,warning.g,warning.b,.75f),1.8f);
       }
      }
+    }
+    if(u.special_action==7){
+     const V axis=vec(u.special_axis),side=axis.orthogonal();
+     for(int n=-1;n<=1;++n)line(point-axis*8+side*(n*7),point-axis*34+side*(n*7),Color(1,.85,.62,.58),1.6f);
+     PackedVector2Array slash;for(int n=0;n<=8;++n)slash.append(point+axis.rotated(-.9f+1.8f*float(n)/8.f)*28.f);
+     poly(slash,Color(1,.9,.72,.80),3.f);
     }
     if(u.special_action==4||u.special_action==5){
      V axis=vec(u.special_axis),side=axis.orthogonal();
