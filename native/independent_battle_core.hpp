@@ -196,6 +196,19 @@ class Core {
  std::vector<DirectorEnemyCandidate> director_enemy_candidates;
  std::vector<int> crowd_shield_heads,crowd_shield_next;
  std::vector<Vec> crowd_positions;
+ // Cache only the capped occupancy of excluded cells, not candidate data.
+ mutable std::vector<int8_t> crowd_skip_counts;
+ bool crowd_skip_active=false;
+#ifdef MAGICWAR_CROWD_TEST
+ bool crowd_skip_enabled=true;
+#else
+ static constexpr bool crowd_skip_enabled=true;
+#endif
+#ifdef MAGICWAR_CROWD_TEST
+ mutable bool count_crowd_work=false;
+ mutable uint64_t crowd_count_builds=0,crowd_count_hits=0,crowd_candidate_links=0,crowd_reference_links=0,crowd_skipped_entries=0;
+#endif
+
  struct FiringPost { Vec point{};float retry_at=0.f;bool valid=false; };
  std::vector<FiringPost> firing_posts;
  uint64_t terrain_projectile_blocks=0,terrain_melee_blocks=0;
@@ -603,12 +616,16 @@ class Core {
   crowd_positions[i]=p;
   const int cell=crowd_y(p.y)*crowd_columns+crowd_x(p.x);
   crowd_next[i]=crowd_heads[cell];crowd_heads[cell]=i;
+  if(crowd_skip_active)crowd_skip_counts[cell]=-1;
   // Identical insertion and traversal order, restricted to shield units.
   if(campaign&&u.role[i]==Shield){
    crowd_shield_next[i]=crowd_shield_heads[cell];crowd_shield_heads[cell]=i;
   }
  }
- void rebuild_crowd(){
+ void rebuild_crowd(bool for_movement=true){
+  crowd_skip_active=for_movement&&campaign&&crowd_skip_enabled&&u.size()>=128&&crowd_heads.size()<=16384&&
+   std::abs(low.x)<=1000000.f&&std::abs(low.y)<=1000000.f&&std::abs(high.x)<=1000000.f&&std::abs(high.y)<=1000000.f;
+  if(crowd_skip_active&&crowd_skip_counts.size()!=crowd_heads.size())crowd_skip_counts.resize(crowd_heads.size());
   std::fill(crowd_heads.begin(),crowd_heads.end(),-1);
   if(campaign){
    crowd_shield_heads.resize(crowd_heads.size());
@@ -620,7 +637,75 @@ class Core {
    insert_crowd(i,u.position[i]);
   }
  }
+ // Exact for nonnegative finite movement limits: a strictly smaller
+ // squared length cannot round to a sqrt greater than the original limit.
+ // Boundary/equal/exceptional inputs still execute the original sqrt path.
+ static Vec movement_limit(Vec v,float limit){
+  const float squared=v.length_squared();
+  if(limit>=0.f&&squared<limit*limit)return v;
+  const float length=std::sqrt(squared);
+  return length>limit?v*(limit/length):v;
+ }
  Vec crowd_push(int i)const{
+  if(crowd_skip_active)return crowd_push_skip(i);
+  return crowd_push_reference(i);
+ }
+ Vec crowd_push_skip(int i)const{
+  const Vec p=crowd_positions[i];
+  // One-unit conservative margin protects the original 42-unit maximum
+  // spacing at floating-point cell boundaries. Monotonic clamped cell
+  // indexing also covers occupants outside the field.
+  if(!(std::abs(p.x)<=1000000.f&&std::abs(p.y)<=1000000.f))return crowd_push_reference(i);
+  const int cx=crowd_x(p.x),cy=crowd_y(p.y);
+  const int left=crowd_x(p.x-43.f),right=crowd_x(p.x+43.f);
+  const int top=crowd_y(p.y-43.f),bottom=crowd_y(p.y+43.f);
+  const float radius=u.radius[i];
+  Vec push{};int budget=48;
+  for(int y=std::max(0,cy-1);y<=std::min(crowd_rows-1,cy+1)&&budget>0;++y)
+   for(int x=std::max(0,cx-1);x<=std::min(crowd_columns-1,cx+1)&&budget>0;++x){
+    const int cell=y*crowd_columns+x,head=crowd_heads[cell];
+    if(head<0)continue;
+    if(x<left||x>right||y<top||y>bottom){
+     auto& count=crowd_skip_counts[cell];
+     if(count<0){
+      count=0;
+      for(int j=head;j>=0&&count<16;j=crowd_next[j]){
+       ++count;
+#ifdef MAGICWAR_CROWD_TEST
+       if(count_crowd_work)++crowd_candidate_links;
+#endif
+      }
+#ifdef MAGICWAR_CROWD_TEST
+      if(count_crowd_work)++crowd_count_builds;
+#endif
+     }else{
+#ifdef MAGICWAR_CROWD_TEST
+      if(count_crowd_work)++crowd_count_hits;
+#endif
+     }
+     const int skipped=std::min(budget,int(count));budget-=skipped;
+#ifdef MAGICWAR_CROWD_TEST
+     if(count_crowd_work)crowd_skipped_entries+=skipped;
+#endif
+     continue;
+    }
+    for(int j=head,local=0;j!=-1&&budget>0&&local<16;j=crowd_next[j],++local,--budget){
+#ifdef MAGICWAR_CROWD_TEST
+     if(count_crowd_work)++crowd_candidate_links;
+#endif
+     if(i==j||!alive(j))continue;
+     const float spacing=std::clamp(radius+u.radius[j],20.f,42.f);
+     const Vec delta=p-crowd_positions[j];
+     const float squared=delta.length_squared();
+     if(squared>=spacing*spacing)continue;
+     const float gap=std::sqrt(squared);
+     const Vec normal=gap>0.001f?delta/gap:Vec{i<j?-1.f:1.f,0};
+     push=push+normal*((spacing-gap)*5.f);
+    }
+   }
+  return movement_limit(push,62.f);
+ }
+ Vec crowd_push_reference(int i)const{
   const Vec p=crowd_positions[i];
   Vec push{};
   const int cx=crowd_x(p.x),cy=crowd_y(p.y);
@@ -628,6 +713,9 @@ class Core {
   for(int y=std::max(0,cy-1);y<=std::min(crowd_rows-1,cy+1);++y)
    for(int x=std::max(0,cx-1);x<=std::min(crowd_columns-1,cx+1);++x)
     for(int j=crowd_heads[y*crowd_columns+x],local=0;j!=-1&&budget>0&&(!campaign||local<16);j=crowd_next[j],++local,--budget){
+#ifdef MAGICWAR_CROWD_TEST
+     if(count_crowd_work)++crowd_reference_links;
+#endif
      if(i==j||!alive(j))continue;
      const float spacing=std::clamp(u.radius[i]+u.radius[j],20.f,42.f);
      const Vec delta=p-crowd_positions[j];
@@ -721,7 +809,12 @@ class Core {
    }
   }
   if(i==navigation_unit){navigation.goal=requested;navigation.next=goal;navigation.moved_at=clock;}
-  Vec off=goal-u.position[i];Vec desired=off.normalized()*(speed*std::clamp(off.length()/21.f,0.f,1.f))+push;
+  Vec off=goal-u.position[i];Vec desired;
+  if(crowd_skip_active){
+   const float length=off.length();
+   const Vec heading=length>0?off*(1/length):Vec{};
+   desired=heading*(speed*std::clamp(length/21.f,0.f,1.f))+push;
+  }else desired=off.normalized()*(speed*std::clamp(off.length()/21.f,0.f,1.f))+push;
   // Fan out only during forward travel. Preserve speed, steering and terrain checks.
   if(campaign&&clock<exit_fans[i].until&&off.length_squared()>80.f*80.f&&
      u.fire[i]==-INF&&u.swing[i]==-INF&&u.heal[i]==-INF){
@@ -732,7 +825,12 @@ class Core {
     desired=(heading*(1-blend)+fan.axis*blend).normalized()*speed+push;
    }
   }
-  desired=desired.limit(speed+25);u.velocity[i]=u.velocity[i]+(desired-u.velocity[i]).limit(1150*DT);
+  if(crowd_skip_active){
+   desired=movement_limit(desired,speed+25);
+   u.velocity[i]=u.velocity[i]+movement_limit(desired-u.velocity[i],1150*DT);
+  }else{
+   desired=desired.limit(speed+25);u.velocity[i]=u.velocity[i]+(desired-u.velocity[i]).limit(1150*DT);
+  }
   Vec p=u.position[i]+u.velocity[i]*DT;
   Vec clamped{std::clamp(p.x,low.x+24,high.x-24),std::clamp(p.y,low.y+24,high.y-24)};
   if(!terrain.empty()){
@@ -1959,6 +2057,37 @@ class Core {
   }bullets.resize(out);
  }
 public:
+#ifdef MAGICWAR_CROWD_TEST
+ void test_crowd_policy(bool enabled){crowd_skip_enabled=enabled;}
+ void test_crowd_counting(bool enabled){count_crowd_work=enabled;}
+ bool test_crowd_active()const{return crowd_skip_active;}
+ // Includes grid reconstruction and queries; used on an isolated test
+ // Core, never a published production snapshot.
+ uint64_t test_crowd_kernel(bool enabled){
+  test_crowd_policy(enabled);rebuild_crowd();
+  uint64_t hash=1469598103934665603ULL;
+  for(int i=0;i<int(u.size());++i)if(alive(i)&&!u.deployment_pending[i]){
+   const Vec push=crowd_push(i);uint32_t bits[2];std::memcpy(bits,&push,sizeof(bits));
+   for(uint32_t v:bits){hash^=v;hash*=1099511628211ULL;}
+  }
+  return hash;
+ }
+ static bool test_movement_limit(Vec v,float m){
+  const Vec a=v.limit(m),b=movement_limit(v,m);
+  return std::memcmp(&a,&b,sizeof(Vec))==0;
+ }
+
+ std::array<uint64_t,5> test_crowd_counts()const{return {crowd_count_builds,crowd_count_hits,crowd_candidate_links,crowd_reference_links,crowd_skipped_entries};}
+ bool test_crowd_oracle(){
+  rebuild_crowd();
+  if(!crowd_skip_active)return false;
+  for(int i=0;i<int(u.size());++i)if(alive(i)&&!u.deployment_pending[i]){
+   const Vec a=crowd_push_reference(i),b=crowd_push_skip(i);
+   if(a.x!=b.x||a.y!=b.y)return false;
+  }
+  return true;
+ }
+#endif
 #ifdef MAGICWAR_MAGE_TEST
  void test_mage_orb(Vec p,Vec velocity,int team,int kind=1){
   Bullet b{p,p,velocity,2.f,1.6f,team,Mage,999};
@@ -2013,6 +2142,7 @@ public:
   if(centralized)director_geometry();
  }
  bool setup(const std::vector<UnitInit>&units,Vec lo,Vec hi,bool refill,bool director=false,bool campaign_mode=false){
+  crowd_skip_active=false;crowd_skip_counts.clear();
   director_recovery=true;recovery_work={};
   terrain.clear();terrain_x_ranges.clear();terrain_y_ranges.clear();terrain_columns=terrain_rows=0;terrain_words=0;landing_footprints.clear();
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
@@ -2290,7 +2420,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    for(int i=0;i<int(u.size());++i)execute_order(i);
   }else for(int i=0;i<int(u.size());++i)step_unit(i);
   if(!released_portal&&!portal_clearance.empty())yield_portal_mouths(portal_clearance);
-  if(campaign)rebuild_crowd();
+  if(campaign)rebuild_crowd(false);
   if(!arcane_rays.empty())step_arcane_rays();
   step_bullets();
   if(!relay_requests.empty())resolve_relays();
