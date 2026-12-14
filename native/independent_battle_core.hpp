@@ -339,7 +339,7 @@ class Core {
   return line_blocked(from,to,4.f+ProjectileContact::bullet_radius);
  }
  void plan_melee(int i,int k,float hand,float reach,Vec axis,float flee);
- static constexpr float SWORD_CHARGE_RANGE=280.f,SWORD_CHARGE_SPEED=1000.f,SWORD_CHARGE_WINDUP=.25f,SWORD_CHARGE_WIDTH=28.f;
+ static constexpr float SWORD_CHARGE_RANGE=280.f,SWORD_CHARGE_SPEED=1000.f,SWORD_CHARGE_AIM=.30f,SWORD_CHARGE_LOCK=.20f,SWORD_CHARGE_WINDUP=SWORD_CHARGE_AIM+SWORD_CHARGE_LOCK,SWORD_CHARGE_WIDTH=28.f;
  bool royal_charge(int i)const{return u.role[i]==Warrior&&u.team[i]==1&&!u.undead[i];}
  Vec sword_charge_travel(int i,Vec axis,float length)const{
   const Vec start=u.position[i],end=start+axis*length;
@@ -2553,10 +2553,11 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
     if(royal_charge(i)){
      mix(a.charge);mf(a.charge_ready);mf(a.charge_left);mv(a.charge_axis);mv(a.charge_origin);mix(a.charge_player_hit);mix(a.charge_hits.size());for(int k:a.charge_hits)mix(k);
      if(a.charge&&alive(i)){
-      pose.special_action=a.charge==1?6:7;pose.special_axis=a.charge_axis;pose.special_locked=a.charge==2;
-      pose.special_origin=a.charge==1?u.position[i]:a.charge_origin;
-      pose.special_end=u.position[i]+sword_charge_travel(i,a.charge_axis,a.charge==1?SWORD_CHARGE_RANGE:a.charge_left);
-      pose.special_progress=a.charge==1?std::clamp(1.f-(u.swing[i]-clock)/SWORD_CHARGE_WINDUP,0.f,1.f):1.f-a.charge_left/SWORD_CHARGE_RANGE;
+      const bool preparing=a.charge!=2;
+      pose.special_action=preparing?6:7;pose.special_axis=a.charge_axis;pose.special_locked=a.charge!=1;
+      pose.special_origin=preparing?u.position[i]:a.charge_origin;
+      pose.special_end=u.position[i]+sword_charge_travel(i,a.charge_axis,preparing?SWORD_CHARGE_RANGE:a.charge_left);
+      pose.special_progress=preparing?std::clamp(1.f-(u.swing[i]-clock)/SWORD_CHARGE_WINDUP,0.f,1.f):1.f-a.charge_left/SWORD_CHARGE_RANGE;
      }
     }
     mix(a.target);mv(a.goal);mv(a.planned);mf(a.review);mf(a.lease);mix(a.key);mix(a.reserved);mix(a.lunging);mix(a.cutoff);
@@ -2748,16 +2749,22 @@ inline void Core::execute_melee(int i,int j){
  const float power=giant?attack_power(i,4.f,2.f):swordsman?attack_power(i,3.f,2.f,1):attack_power(i,2.f,1.f);
  if(a.charge){
   auto finish=[&](){a.charge=0;a.charge_left=0;a.charge_hits.clear();a.charge_player_hit=false;u.swing[i]=-INF;u.strike[i]=clock+.40f;u.ready[i]=std::max(u.ready[i],u.strike[i]);u.velocity[i]={};};
-  if(a.charge==1){
+  // 1 = tracking aim, 3 = stationary locked warning, 2 = dash.
+  if(a.charge!=2){
    if(!melee_valid(i,a.target)){finish();return;}
-   const Vec off=melee_point(a.target)-u.position[i];const Vec axis=off.normalized();
-   if(axis.length_squared()>0){a.charge_axis=axis;u.facing[i]=axis;}
-   if(clock<u.swing[i]){
-    // Advance at normal speed while aiming, but never through the target or a wall.
-    const float distance=std::min(speed*DT,std::max(0.f,off.length()-u.radius[i]-melee_radius(a.target)));
-    const Vec step=sword_charge_travel(i,a.charge_axis,distance);
-    u.position[i]=u.position[i]+step;u.velocity[i]=step/DT;return;
+   if(a.charge==1){
+    const Vec off=melee_point(a.target)-u.position[i];const Vec axis=off.normalized();
+    if(axis.length_squared()>0){a.charge_axis=axis;u.facing[i]=axis;}
+    if(clock<u.swing[i]-SWORD_CHARGE_LOCK){
+     // Advance only during the first 0.30 seconds.
+     const float distance=std::min(speed*DT,std::max(0.f,off.length()-u.radius[i]-melee_radius(a.target)));
+     const Vec step=sword_charge_travel(i,a.charge_axis,distance);
+     u.position[i]=u.position[i]+step;u.velocity[i]=step/DT;return;
+    }
+    a.charge=3;
    }
+   u.velocity[i]={};
+   if(clock<u.swing[i])return;
    a.charge=2;a.charge_origin=u.position[i];a.charge_left=SWORD_CHARGE_RANGE;
    u.swing[i]=-INF;u.strike[i]=clock+.28f;
   }
