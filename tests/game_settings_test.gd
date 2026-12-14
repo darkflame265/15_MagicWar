@@ -30,6 +30,10 @@ func _run() -> void:
 	var path := "user://settings_test_%d.cfg" % Time.get_ticks_usec()
 	_check(baseline["dash_direction"] == "last_move","last movement is default")
 	_check(baseline["inspection_mode"] == "toggle","inspection toggle is default")
+	_check(baseline["hud_size"]==80,"HUD defaults to 80 percent of original")
+	for percent in Settings.HUD_SIZE_CHOICES:
+		_check(Settings.sanitize({"hud_size":percent},desktop)["hud_size"]==percent,"valid HUD size %d"%percent)
+	_check(Settings.sanitize({"hud_size":55},desktop)==baseline and Settings.sanitize({"hud_size":"80"},desktop)==baseline,"invalid HUD size defaults")
 	_check(Settings.sanitize({"inspection_mode":123},desktop) == baseline,"invalid inspection mode type")
 	_check(Settings.sanitize({"dash_direction":123},desktop) == baseline,"invalid direction type")
 	var legacy := ConfigFile.new()
@@ -40,10 +44,11 @@ func _run() -> void:
 	_check(old["dash_direction"] == "last_move" and old["max_fps"] == 144 and old["inspection_mode"] == "toggle","old config preserves existing settings and defaults last movement")
 	legacy.set_value("controls","dash_direction","facing")
 	_check(legacy.save(path)==OK,"write previous facing preference")
+	_check(old["hud_size"]==80,"legacy config gets smaller HUD")
 	var migrated := Settings.read_preferences(path,desktop)
 	_check(migrated["dash_direction"]=="last_move" and migrated["max_fps"]==144,"previous facing preference migrates to last movement")
 	_check(Settings.sanitize({"dash_direction":"mouse"},desktop)["dash_direction"]=="mouse","explicit mouse preference retained")
-	var sample := Settings.sanitize({"mode":"windowed","size":Vector2i(1600,900),"max_fps":0,"vsync":true,"show_fps":true,"dash_direction":"mouse","inspection_mode":"hold"},desktop)
+	var sample := Settings.sanitize({"mode":"windowed","size":Vector2i(1600,900),"max_fps":0,"vsync":true,"show_fps":true,"dash_direction":"mouse","inspection_mode":"hold","hud_size":60},desktop)
 	_check(Settings.write_preferences(path,sample) == OK,"write temporary config")
 	_check(Settings.read_preferences(path,desktop) == sample,"settings roundtrip")
 	sample["vsync"]=false

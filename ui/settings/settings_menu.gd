@@ -8,6 +8,7 @@ var _vsync := CheckButton.new()
 var _show_fps := CheckButton.new()
 var _dash_direction := OptionButton.new()
 var _inspection_mode := OptionButton.new()
+var _hud_size := OptionButton.new()
 var _apply_button := Button.new()
 var _back := Button.new()
 var _defaults := Button.new()
@@ -56,6 +57,9 @@ func _ready() -> void:
 	for name in ["전체 화면","테두리 없는 창","창 모드"]:
 		_mode.add_item(name)
 	_add_row(rows,"해상도","전체 화면에서는 모니터 기본 해상도를 사용합니다.",_resolution)
+	_add_row(rows,"전투 HUD 크기","기존 하단 HP·MP 및 스킬 UI 기준. 전장 확대와 별도입니다.",_hud_size)
+	for percent in GameSettings.HUD_SIZE_CHOICES:
+		_hud_size.add_item("%d%%"%percent+(" (기본)" if percent==GameSettings.DEFAULT_HUD_SIZE else ""))
 	_section(rows,"프레임 설정")
 	_add_row(rows,"최대 FPS","전투 및 물리 연산 주기는 변하지 않습니다.",_fps)
 	for cap in GameSettings.FPS_LIMITS:
@@ -146,6 +150,7 @@ func _load_values(data: Dictionary) -> void:
 	_show_fps.set_pressed_no_signal(bool(normalized["show_fps"]))
 	_dash_direction.select(GameSettings.DASH_DIRECTIONS.find(normalized["dash_direction"]))
 	_inspection_mode.select(GameSettings.INSPECTION_MODES.find(normalized["inspection_mode"]))
+	_hud_size.select(GameSettings.HUD_SIZE_CHOICES.find(normalized["hud_size"]))
 	_rebuild_resolutions()
 
 func _rebuild_resolutions() -> void:
@@ -178,12 +183,13 @@ func _collect() -> Dictionary:
 		"vsync":_vsync.button_pressed,
 		"show_fps":_show_fps.button_pressed,
 		"dash_direction":GameSettings.DASH_DIRECTIONS[_dash_direction.selected],
-		"inspection_mode":GameSettings.INSPECTION_MODES[_inspection_mode.selected]
+		"inspection_mode":GameSettings.INSPECTION_MODES[_inspection_mode.selected],
+		"hud_size":GameSettings.HUD_SIZE_CHOICES[_hud_size.selected]
 	}
 
 func _update_controls() -> void:
 	var blocked := _locked or _waiting
-	for control in [_mode,_fps,_vsync,_show_fps,_dash_direction,_inspection_mode,_defaults]:
+	for control in [_mode,_fps,_vsync,_show_fps,_dash_direction,_inspection_mode,_hud_size,_defaults]:
 		control.disabled = blocked
 	_resolution.disabled = blocked or _mode.selected != 2
 	_apply_button.disabled = _locked

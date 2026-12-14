@@ -3,6 +3,8 @@ extends Node
 signal changed
 const SAVE_PATH := "user://settings.cfg"
 const ConfigPersistence = preload("res://systems/config_persistence.gd")
+const HUD_SIZE_CHOICES := [60,70,80,90,100]
+const DEFAULT_HUD_SIZE := 80
 const FPS_LIMITS := [30,60,90,120,144,165,180,240,0]
 const MODES := ["fullscreen","borderless","windowed"]
 const DASH_DIRECTIONS := ["last_move","mouse"]
@@ -30,7 +32,7 @@ func _ready() -> void:
 	# Explicit CLI benchmarks retain their specified window and FPS options.
 
 static func defaults(desktop: Vector2i) -> Dictionary:
-	return {"mode":"fullscreen","size":desktop,"max_fps":120,"vsync":true,"show_fps":false,"dash_direction":"last_move","inspection_mode":"toggle"}
+	return {"mode":"fullscreen","size":desktop,"max_fps":120,"vsync":true,"show_fps":false,"dash_direction":"last_move","inspection_mode":"toggle","hud_size":DEFAULT_HUD_SIZE}
 
 static func valid_window_sizes(usable: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
@@ -63,6 +65,9 @@ static func sanitize(raw: Dictionary, desktop: Vector2i) -> Dictionary:
 	var inspection_mode = raw.get("inspection_mode","toggle")
 	if inspection_mode is String and inspection_mode in INSPECTION_MODES:
 		result["inspection_mode"] = inspection_mode
+	var hud_size=raw.get("hud_size",DEFAULT_HUD_SIZE)
+	if hud_size is int and hud_size in HUD_SIZE_CHOICES:
+		result["hud_size"]=hud_size
 	return result
 
 static func read_preferences(path: String, desktop: Vector2i) -> Dictionary:
@@ -84,7 +89,8 @@ static func read_preferences(path: String, desktop: Vector2i) -> Dictionary:
 		"vsync":config.get_value("performance","vsync",true),
 		"show_fps":config.get_value("performance","show_fps",false),
 		"dash_direction":config.get_value("controls","dash_direction","last_move"),
-		"inspection_mode":config.get_value("controls","inspection_mode","toggle")
+		"inspection_mode":config.get_value("controls","inspection_mode","toggle"),
+		"hud_size":config.get_value("interface","hud_size",DEFAULT_HUD_SIZE)
 	},desktop)
 
 static func write_preferences(path: String, data: Dictionary) -> Error:
@@ -100,6 +106,8 @@ static func write_preferences(path: String, data: Dictionary) -> Error:
 	config.set_value("controls","dash_direction",direction if direction is String and direction in DASH_DIRECTIONS else "last_move")
 	var inspection = data.get("inspection_mode","toggle")
 	config.set_value("controls","inspection_mode",inspection if inspection is String and inspection in INSPECTION_MODES else "toggle")
+	var hud_size=data.get("hud_size",DEFAULT_HUD_SIZE)
+	config.set_value("interface","hud_size",hud_size if hud_size is int and hud_size in HUD_SIZE_CHOICES else DEFAULT_HUD_SIZE)
 	return ConfigPersistence.replace(config,path)
 
 func desktop_size() -> Vector2i:

@@ -231,6 +231,7 @@ var worst_tick := 0.0
 var rng := RandomNumberGenerator.new()
 var _font: Font
 var _battle_skill_bar := BattleSkillBar.new()
+var _combat_hud_scale := BattleSkillBar.HUD_SCALE
 var upgrade_menu := UpgradeMenu.new()
 const RunItems = preload("res://player/run_items.gd")
 const RunExchange = preload("res://ui/upgrades/run_exchange.gd")
@@ -335,20 +336,20 @@ func _ready() -> void:
 	_hud_hit_marker.draw.connect(_draw_retained_hit_marker)
 	_hud_hit_marker.hide()
 	_hud_backdrop.name="CombatHudBackdrop"
-	_hud_backdrop.scale=Vector2.ONE*BattleSkillBar.HUD_SCALE
+	_hud_backdrop.scale=Vector2.ONE*_combat_hud_scale
 	hud_layer.add_child(_hud_backdrop)
 	_hud_backdrop.draw.connect(_draw_hud_backdrop)
 	_resource_hud.name="CombatResources"
-	_resource_hud.scale=Vector2.ONE*BattleSkillBar.HUD_SCALE
+	_resource_hud.scale=Vector2.ONE*_combat_hud_scale
 	hud_layer.add_child(_resource_hud)
 	_resource_hud.draw.connect(_draw_resource_hud)
 	_hud_icon_base.visible=false
 	_hud_icon_base.name="RetainedSkillIcons"
-	_hud_icon_base.scale=Vector2.ONE*BattleSkillBar.HUD_SCALE
+	_hud_icon_base.scale=Vector2.ONE*_combat_hud_scale
 	hud_layer.add_child(_hud_icon_base)
 	_hud_icon_base.draw.connect(_draw_hud_icon_base)
 	skill_hud.name = "SkillHud"
-	skill_hud.scale = Vector2.ONE * BattleSkillBar.HUD_SCALE
+	skill_hud.scale = Vector2.ONE * _combat_hud_scale
 	hud_layer.add_child(skill_hud)
 	skill_hud.draw.connect(_draw_skill_hud)
 	var menu_layer := CanvasLayer.new()
@@ -378,6 +379,8 @@ func _ready() -> void:
 	pause_menu.quit_requested.connect(get_tree().quit)
 	GameSettings.changed.connect(hud.queue_redraw)
 	GameSettings.changed.connect(_inspection_preference_changed)
+	GameSettings.changed.connect(_refresh_combat_hud_scale)
+	_refresh_combat_hud_scale()
 	_inspection_preference_changed()
 	rng.randomize()
 	unlocks.load_profile()
@@ -2716,12 +2719,29 @@ var _hud_bullets := 0
 var _hud_info_draws := 0
 var _hud_motion_draws := 0
 
+# Settings changes are infrequent; invalidate every retained HUD layer
+# together so drawing, hover tests and world exclusion stay in sync.
+func _refresh_combat_hud_scale() -> void:
+	var next:=BattleSkillBar.scale_for_percent(int(GameSettings.values.get("hud_size",GameSettings.DEFAULT_HUD_SIZE)))
+	if is_equal_approx(next,_combat_hud_scale):return
+	_combat_hud_scale=next
+	for layer in [_hud_backdrop,_resource_hud,_hud_icon_base,skill_hud]:
+		layer.scale=Vector2.ONE*next
+		layer.queue_redraw()
+	_resource_last_size=Vector2.ZERO
+	_hud_icon_size=Vector2.ZERO
+	_hud_last_size=Vector2.ZERO
+	_hud_last_hover=-2
+	_hud_redraw_at=0
+	hud.queue_redraw()
+	_hud_motion.queue_redraw()
+
 func _queue_combat_hud(delta: float) -> void:
 	_update_resource_hud(delta)
 	var now := Time.get_ticks_usec()
 	var cursor := get_viewport().get_mouse_position()
 	var size := get_viewport_rect().size
-	var hover := BattleSkillBar.hovered_slot(size / BattleSkillBar.HUD_SCALE,cursor / BattleSkillBar.HUD_SCALE)
+	var hover := BattleSkillBar.hovered_slot(size / _combat_hud_scale,cursor / _combat_hud_scale)
 	var map := _entry_map()
 	var available := _can_use_abilities()
 	var changed := hover!=_hud_last_hover or size!=_hud_last_size or weapons.selected!=_hud_last_weapon or available!=_hud_last_available or player_shield.active!=_hud_last_shield or lightning_field_enabled!=_hud_last_field or map!=_hud_last_map or _inspection_visible!=_hud_last_inspection or shop_open!=_hud_last_shop or show_battle_debug!=_hud_last_debug
@@ -6328,13 +6348,13 @@ func _update_resource_hud(delta: float) -> void:
 
 func _draw_hud_backdrop() -> void:
 	if _combat_skill_hud_visible() and not _perf_legacy_hud:
-		_battle_skill_bar.draw_backdrop(_hud_backdrop,get_viewport_rect().size/BattleSkillBar.HUD_SCALE)
+		_battle_skill_bar.draw_backdrop(_hud_backdrop,get_viewport_rect().size/_combat_hud_scale)
 
 func _draw_resource_hud() -> void:
 	if not _combat_skill_hud_visible() or _perf_legacy_hud:
 		return
 	var started:=_combat_profile.stamp()
-	_battle_skill_bar.draw_live_resources(_resource_hud,_font,get_viewport_rect().size/BattleSkillBar.HUD_SCALE,_health_feedback,barriers.mana[0],player_shield.active,maxf(0.0,dash.ready_at-barriers.clock))
+	_battle_skill_bar.draw_live_resources(_resource_hud,_font,get_viewport_rect().size/_combat_hud_scale,_health_feedback,barriers.mana[0],player_shield.active,maxf(0.0,dash.ready_at-barriers.clock))
 	_combat_profile.record("resource_hud_draw_cpu",started)
 
 func _update_hud_icons(size: Vector2,available: bool) -> void:
@@ -6354,15 +6374,15 @@ func _draw_hud_icon_base() -> void:
 		return
 	var started:=_combat_profile.stamp()
 	_battle_skill_bar.modern=true
-	_battle_skill_bar.draw_retained_bases(_hud_icon_base,get_viewport_rect().size/BattleSkillBar.HUD_SCALE,_hud_icon_signature)
+	_battle_skill_bar.draw_retained_bases(_hud_icon_base,get_viewport_rect().size/_combat_hud_scale,_hud_icon_signature)
 	_combat_profile.record("skill_icon_draw_cpu",started)
 
 func _draw_skill_hud_impl() -> void:
 	_battle_skill_bar.modern=not _perf_legacy_hud
 	if battle == null or stress or tactics != null:
 		return
-	var size := get_viewport_rect().size / BattleSkillBar.HUD_SCALE
-	var cursor := get_viewport().get_mouse_position() / BattleSkillBar.HUD_SCALE
+	var size := get_viewport_rect().size / _combat_hud_scale
+	var cursor := get_viewport().get_mouse_position() / _combat_hud_scale
 	var dash_seconds := maxf(0.0, dash.ready_at - barriers.clock)
 	_battle_skill_bar.draw(skill_hud, _font, size, cursor, weapons, spells, barriers, player_shield, _can_use_abilities(),
 		Vector2(player_hp, player_target.max_hp), dash_seconds, lightning_field_enabled, _resurrection_available(), _hud_icon_base.visible and not _perf_force_full_hud and not _perf_legacy_hud)
@@ -6583,7 +6603,7 @@ func _troop_at(cursor: Vector2, fraction: float) -> BattalionBattle.Soldier:
 
 func _over_battle_hud(cursor: Vector2) -> bool:
 	var viewport := get_viewport_rect()
-	return not viewport.has_point(cursor) or BattleSkillBar.screen_rect(viewport.size).has_point(cursor)
+	return not viewport.has_point(cursor) or BattleSkillBar.screen_rect(viewport.size,_combat_hud_scale).has_point(cursor)
 
 func _clear_inspection_input() -> void:
 	# Cancel unfinished key chords on focus loss or pause, not the saved toggle.
@@ -6700,7 +6720,7 @@ func _draw_health_tooltip(cursor: Vector2, target: CombatTarget) -> void:
 	var ink := BattalionBattle.ALLY_COLOR if target.team == 0 else BattalionBattle.ENEMY_COLOR
 	# Leave the boss/status/inspection banners and the bottom skill bar unobstructed.
 	var top := _inspection_banner_rect(viewport).end.y+8.0
-	var bottom := BattleSkillBar.screen_rect(viewport).position.y-8.0
+	var bottom := BattleSkillBar.screen_rect(viewport,_combat_hud_scale).position.y-8.0
 	var safe := Rect2(Vector2(6.0,top),Vector2(maxf(0.0,viewport.x-12.0),maxf(0.0,bottom-top)))
 	InspectionView.draw(_hud_motion,_font,cursor,safe,info,ink)
 

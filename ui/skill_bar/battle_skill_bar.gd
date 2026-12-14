@@ -17,7 +17,8 @@ const SLOT := 86.0
 const GAP := 9.0
 const WIDTH := SLOT * 7.0 + GAP * 6.0
 const FOOTPRINT := 180.0
-const HUD_SCALE := 0.8
+const ORIGINAL_HUD_SCALE := 0.8
+const HUD_SCALE := ORIGINAL_HUD_SCALE * 0.8
 const WALL := 3
 const LIGHTNING_SLOT := WALL + 1
 const RESURRECTION_SLOT := WALL + 2
@@ -26,7 +27,7 @@ const ALERT := Color("#ff777b")
 const MANA_INK := Color("#72ccff")
 const HEALTH_INK := Color("#e88b9b")
 const FRAME_INK := Color("#a58a64")
-const PANEL_INK := Color("#16121fe8")
+const PANEL_INK := Color("#16121fcc")
 const TEXT_INK := Color("#eee5d9")
 const HealthFeedback = preload("res://ui/skill_bar/health_feedback.gd")
 var modern := true
@@ -39,9 +40,12 @@ func reset_feedback() -> void:
 
 const ICONS := preload("res://ui/skill_bar/spell_icon_atlas.webp")
 
-static func screen_rect(size: Vector2) -> Rect2:
-	var width := (WIDTH + 20.0) * HUD_SCALE
-	var height := FOOTPRINT * HUD_SCALE
+static func scale_for_percent(percent: int) -> float:
+	return ORIGINAL_HUD_SCALE*float(clampi(percent,60,100))/100.0
+
+static func screen_rect(size: Vector2, scale_value := HUD_SCALE) -> Rect2:
+	var width := (WIDTH + 20.0) * scale_value
+	var height := FOOTPRINT * scale_value
 	return Rect2(Vector2((size.x - width) * 0.5, size.y - height), Vector2(width, height))
 
 # Same slot rectangles as draw(), with a constant-time hit test.
@@ -214,8 +218,7 @@ func draw_backdrop(canvas: CanvasItem, size: Vector2) -> void:
 	var frame:=Rect2(row-Vector2(10,66),Vector2(WIDTH+20,178))
 	var shape:=_bevel(frame,12.0)
 	canvas.draw_colored_polygon(shape.slice(0,-1),PANEL_INK)
-	canvas.draw_polyline(shape,Color(FRAME_INK,0.75),1.5,true)
-	canvas.draw_line(row+Vector2(9,-4),row+Vector2(WIDTH-9,-4),Color(FRAME_INK,0.35),1.0)
+	canvas.draw_polyline(shape,Color(FRAME_INK,0.65),1.0,true)
 
 # Independently retained resource layer. No slot/icon redraw for HP feedback.
 func draw_live_resources(canvas: CanvasItem,font: Font,size: Vector2,feedback: HealthFeedback,mana: float,shielding: bool,dash_seconds: float) -> void:
