@@ -55,7 +55,7 @@ struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origi
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};int16_t impact_style=0;};
 struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{};bool sigil=false;float relay_power=0;int relay_source=-1;Vec relay_origin{}; uint8_t mage_kind=0,mage_hits=0;bool mage_undead=false;std::array<int,3> mage_hit_ids{{-1,-1,-1}}; };
 struct TroopSupportState {float shield=0,shield_until=0,power_until=0,heal_completed=-INF;};
-struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;float priest_escape_ready=-INF,priest_escape_at=-INF,priest_recover_until=-INF;Vec priest_escape_origin{},priest_escape_end{};bool targeting_player=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;};
+struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false,sword_charge_recover=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;float priest_escape_ready=-INF,priest_escape_at=-INF,priest_recover_until=-INF;Vec priest_escape_origin{},priest_escape_end{};bool targeting_player=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 // One opt-in presentation record, never a per-unit debug buffer.
@@ -257,7 +257,7 @@ class Core {
   // Interrupt current actions, not the entire unit's targeting/navigation state.
   u.fire[i]=-INF;
   if(u.role[i]==Cleric&&u.patient[i]>=0)clear_support(i);
-  if(melee_role(i)){u.swing[i]=u.strike[i]=-INF;melee_actions[i].lunging=false;melee_actions[i].charge=0;melee_actions[i].charge_left=0;melee_actions[i].charge_hits.clear();melee_actions[i].charge_player_hit=false;}
+  if(melee_role(i)){u.swing[i]=u.strike[i]=-INF;melee_actions[i].lunging=false;melee_actions[i].charge=0;melee_actions[i].charge_recover=false;melee_actions[i].charge_left=0;melee_actions[i].charge_hits.clear();melee_actions[i].charge_player_hit=false;}
   if(u.role[i]==Knight){
    auto& a=knights[i];
    if(a.mode==4)u.strike[i]=std::max(u.strike[i],clock+.35f);
@@ -307,7 +307,7 @@ class Core {
  // No full-roster approach scans or bridge calls are needed.
  struct MeleeAction {int target=-1;Vec goal{},planned{};float review=0,lease=0;uint64_t key=0;bool reserved=false,lunging=false,cutoff=false;
   int charge=0;float charge_ready=0,charge_left=0;Vec charge_axis{},charge_origin{};
-  std::vector<int> charge_hits;bool charge_player_hit=false;
+  std::vector<int> charge_hits;bool charge_player_hit=false,charge_recover=false;
  };
  std::vector<MeleeAction> melee_actions;
  std::unordered_map<uint64_t,int> melee_posts;
@@ -344,7 +344,7 @@ class Core {
  }
  void plan_melee(int i,int k,float hand,float reach,Vec axis,float flee);
  static constexpr float SWORD_CHARGE_RANGE=280.f,SWORD_CHARGE_SPEED=1000.f,SWORD_CHARGE_AIM=.30f,SWORD_CHARGE_LOCK=.20f,SWORD_CHARGE_WINDUP=SWORD_CHARGE_AIM+SWORD_CHARGE_LOCK,SWORD_CHARGE_WIDTH=28.f;
- bool royal_charge(int i)const{return u.role[i]==Warrior&&u.team[i]==1&&!u.undead[i];}
+ bool warrior_charge(int i)const{return u.role[i]==Warrior&&((u.team[i]==1&&!u.undead[i])||(u.team[i]==0&&u.undead[i]));}
  Vec sword_charge_travel(int i,Vec axis,float length)const{
   const Vec start=u.position[i],end=start+axis*length;
   Vec step={std::clamp(end.x,low.x+24,high.x-24)-start.x,std::clamp(end.y,low.y+24,high.y-24)-start.y};
@@ -1448,7 +1448,7 @@ class Core {
   if(campaign&&u.role[i]==Cleric&&clock<support_actions[i].recover_until){u.velocity[i]={};return;}
   if(external_duel&&duel_escaping[i]){
    u.fire[i]=u.swing[i]=-INF;
-   if(melee_role(i)){melee_actions[i].lunging=false;melee_actions[i].charge=0;melee_actions[i].charge_left=0;melee_actions[i].charge_hits.clear();melee_actions[i].charge_player_hit=false;release_melee_post(i);}
+   if(melee_role(i)){melee_actions[i].lunging=false;melee_actions[i].charge=0;melee_actions[i].charge_recover=false;melee_actions[i].charge_left=0;melee_actions[i].charge_hits.clear();melee_actions[i].charge_player_hit=false;release_melee_post(i);}
    if(u.role[i]==Knight){auto& a=knights[i];a.mode=0;a.dash_left=0;a.hits.clear();}
    move(i,duel_escape[i],u.role[i]==Giant?132.f:u.role[i]==Warrior?180.f:u.role[i]==Skeleton?150.f:145.f);
    return;
@@ -2587,8 +2587,9 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
     const auto& a=melee_actions[i];auto& pose=s.units.back();
     pose.melee_target=a.target==-2?0:a.target>=0?u.id[a.target]:-1;pose.melee_goal=a.goal;
     pose.melee_reserved=a.reserved;pose.melee_lunging=a.lunging;pose.melee_intercept=a.cutoff;
-    if(royal_charge(i)){
+    if(warrior_charge(i)){
      if(a.charge_ready>0.f)pose.sword_charge_ready=a.charge_ready;
+     pose.sword_charge_recover=a.charge_recover&&clock<u.strike[i];
      mix(a.charge);mf(a.charge_ready);mf(a.charge_left);mv(a.charge_axis);mv(a.charge_origin);mix(a.charge_player_hit);mix(a.charge_hits.size());for(int k:a.charge_hits)mix(k);
      if(a.charge&&alive(i)){
       const bool preparing=a.charge!=2;
@@ -2875,7 +2876,7 @@ inline void Core::execute_melee(int i,int j){
  const float interval=giant?1.85f:swordsman?1.f:1.25f,dot=giant?.56f:.72f,lunge=giant?.19f:.16f;
  const float power=giant?attack_power(i,4.f,2.f):swordsman?attack_power(i,3.f,2.f,1):attack_power(i,2.f,1.f);
  if(a.charge){
-  auto finish=[&](){a.charge=0;a.charge_left=0;a.charge_hits.clear();a.charge_player_hit=false;u.swing[i]=-INF;u.strike[i]=clock+.40f;u.ready[i]=std::max(u.ready[i],u.strike[i]);u.velocity[i]={};};
+  auto finish=[&](){a.charge=0;a.charge_recover=true;a.charge_left=0;a.charge_hits.clear();a.charge_player_hit=false;u.swing[i]=-INF;u.strike[i]=clock+.40f;u.ready[i]=std::max(u.ready[i],u.strike[i]);u.velocity[i]={};};
   // 1 = tracking aim, 3 = stationary locked warning, 2 = dash.
   if(a.charge!=2){
    if(!melee_valid(i,a.target)){finish();return;}
@@ -2909,7 +2910,7 @@ inline void Core::execute_melee(int i,int j){
     a.charge_hits.push_back(k);damage(k,power,a.charge_axis,u.id[i],1);
    }
   });
-  if(!a.charge_player_hit&&player_hp>0){
+  if(u.team[i]==1&&!a.charge_player_hit&&player_hp>0){
    const Vec motion=player_position-player_previous;
    const float t=ProjectileContact::circle(start-player_previous,step-motion,{},SWORD_CHARGE_WIDTH+player_radius);
    if(t<=1.f&&!melee_screened(u.team[i],start,player_previous+motion*t)){
@@ -2947,6 +2948,7 @@ inline void Core::execute_melee(int i,int j){
   u.swing[i]=-INF;u.strike[i]=clock+recovery;a.lunging=false;u.velocity[i]={};return;
  }
  if(clock<u.strike[i]){u.velocity[i]={};return;}
+ a.charge_recover=false;
  int k=alive(j)?j:u.team[i]==1&&player_hp>0?-2:-1;
  // Director reviews in batches; a killed target can be replaced immediately
  // by a local reachable enemy instead of waiting for the next director tick.
@@ -2968,7 +2970,7 @@ inline void Core::execute_melee(int i,int j){
  Vec point=melee_point(k),off=point-u.position[i],axis=off.normalized();
  float distance=off.length(),reach=u.radius[i]+melee_radius(k)+hand;
  float flee=melee_motion(k).dot(axis);
- if(royal_charge(i)&&distance>=90.f&&distance<=140.f&&distance>reach&&clock>=a.charge_ready&&clock>=u.ready[i]&&
+ if(warrior_charge(i)&&distance>=90.f&&distance<=140.f&&distance>reach&&clock>=a.charge_ready&&clock>=u.ready[i]&&
     !melee_screened(u.team[i],u.position[i],point)&&sword_charge_travel(i,axis,SWORD_CHARGE_RANGE).length()>=distance-reach){
   release_melee_post(i);a.cutoff=a.lunging=false;a.charge=1;a.charge_ready=clock+SWORD_CHARGE_COOLDOWN;a.charge_axis=axis;
   a.charge_origin=u.position[i];a.charge_left=SWORD_CHARGE_RANGE;a.charge_hits.clear();a.charge_player_hit=false;u.facing[i]=axis;

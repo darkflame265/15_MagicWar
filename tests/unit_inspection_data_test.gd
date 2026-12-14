@@ -38,7 +38,7 @@ func run() -> void:
 			if kind!=role.TRAVELER:
 				check(not modern.actions.is_empty(),"categorized actions "+str(team)+"/"+str(kind))
 			if kind==role.WARRIOR:
-				check(modern.actions[0].metric==Data.damage(2.0 if team==0 else 3.0) and modern.actions.size()==(1 if team==0 else 2),"warrior separate basic and charge")
+				check(modern.actions[0].metric==Data.damage(2.0 if team==0 else 3.0) and modern.actions.size()==2 and modern.actions[1].metric==modern.actions[0].metric,"warrior separate basic and charge")
 			elif kind==role.MAGE:
 				check(modern.actions[0].metric==Data.damage(1.0 if team==0 else 2.0) and modern.actions[1].metric==Data.damage(1.0)+" / "+String.chr(48156),"mage basic and barrage distinct damage")
 			elif kind==role.CLERIC:

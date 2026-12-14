@@ -30,7 +30,7 @@ func setup(undead:=false,wall:=false,army:=false) -> IndependentBattleHost:
 			points.append(Vector2(320+i*28,500))
 			ids.append(i+2)
 			faces.append(Vector2.LEFT)
-			meta.append_array(PackedFloat64Array([0,ROLE.WARRIOR,i+1,0,1,100,14,100,1,1]))
+			meta.append_array(PackedFloat64Array([0,ROLE.SKELETON,i+1,0,1,100,14,100,1,1]))
 	check(h.setup(ids,points,faces,meta,FIELD,false,false,true,true),"sword fixture setup")
 	check(h.configure_terrain(PackedVector2Array([Vector2(470,0),Vector2(470,1200)]) if wall else PackedVector2Array(),true,true,true),"sword terrain")
 	check(h.configure_render(canvas.get_canvas_item(),atlases),"sword render")
@@ -158,7 +158,53 @@ func army_contact() -> void:
 	h=setup(true)
 	for i in 25:
 		tick(h)
-		check(h.campaign_special_visual(1)[0]==0,"undead warrior unchanged")
+		check(h.campaign_special_visual(1)[0]==0,"unsupported enemy undead fixture cannot charge")
+	h.shutdown()
+
+func allied_charge(boss:=false,wall:=false) -> void:
+	var h:=IndependentBattleHost.new()
+	var points:=PackedVector2Array([Vector2(200,500),Vector2(320,500),Vector2(348,500),Vector2(280,518)])
+	var ids:=PackedInt64Array([1,2,3,4])
+	var faces:=PackedVector2Array([Vector2.RIGHT,Vector2.LEFT,Vector2.LEFT,Vector2.RIGHT])
+	var meta:=PackedFloat64Array([0,ROLE.WARRIOR,0,0,1,6,14,6,1,1,
+		1,9 if boss else ROLE.TRAVELER,1,0,0,100,14,100,1,1,
+		1,ROLE.TRAVELER,2,0,0,100,14,100,1,1,
+		0,ROLE.TRAVELER,3,0,1,100,14,100,1,1])
+	check(h.setup(ids,points,faces,meta,FIELD,false,false,true,true),"allied fixture setup")
+	check(h.configure_terrain(PackedVector2Array([Vector2(470,0),Vector2(470,1200)]) if wall else PackedVector2Array(),true,true,true),"allied terrain")
+	check(h.configure_render(canvas.get_canvas_item(),atlases),"allied render")
+	check(h.campaign_player_init(Vector2(350,500),100,14),"player in allied charge lane")
+	var began:=false
+	var dashed:=false
+	var finished:=false
+	var boss_hits:=0
+	var origin:=Vector2.ZERO
+	for i in 100:
+		tick(h)
+		for event in h.campaign_events():
+			if int(event[0])==18 and int(event[1])==1 and int(event[2])==2:
+				boss_hits+=1
+				check(float(event[3])==2.0,"boss hit uses ally sword damage")
+		var pose:=h.campaign_special_visual(1)
+		if pose[0]==6 and not began:
+			began=true
+			h.present(1.0,true,FIELD)
+			check(h.statistics().special_visuals==1 and h.statistics().fx_cooldown_rings==1,"allied warning and ring render")
+		if pose[0]==7 and not dashed:
+			dashed=true
+			origin=pose[1]
+			h.present(1.0,true,FIELD)
+			check(h.statistics().special_visuals==1,"allied dash visual")
+		elif pose[0]==0 and dashed:
+			finished=true
+			break
+	check(began and dashed and finished,"allied charge complete")
+	check(h.frame_info().player_hp==100.0 and h.campaign_unit(4)[4]==100.0,"player and friendly body unharmed")
+	check(h.campaign_unit(3)[4]==98.0,"second enemy hit exactly once")
+	if boss:check(boss_hits==1,"one boss event per charge")
+	else:check(h.campaign_unit(2)[4]==98.0,"first enemy hit exactly once")
+	if wall:check(h.campaign_unit(1)[1].x<=456.01,"ally stops at wall")
+	else:check(h.campaign_unit(1)[1].distance_to(origin)<=280.01,"ally bounded charge")
 	h.shutdown()
 
 func cooldown_display() -> void:
@@ -190,7 +236,7 @@ func cooldown_display() -> void:
 	var h:=setup(true)
 	tick(h)
 	h.present(1.0,true,FIELD)
-	check(h.statistics().fx_cooldown_rings==0,"undead sword has no charge ring")
+	check(h.statistics().fx_cooldown_rings==0,"unsupported enemy undead fixture has no charge ring")
 	h.shutdown()
 	h=setup()
 	tick(h)
@@ -212,6 +258,9 @@ func run() -> void:
 	dodge_and_wall(true)
 	interruptions()
 	army_contact()
+	allied_charge()
+	allied_charge(false,true)
+	allied_charge(true)
 	cooldown_display()
 	canvas.free()
 	print("SWORD_CHARGE_TEST checks=",checks," failures=",failures)

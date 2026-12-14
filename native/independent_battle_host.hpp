@@ -701,7 +701,17 @@ public:
    Rect2 region(f.column*128,f.row*128,128,128);
    if(f.atlas==11){
     body=Rect2(-30,-39,60,60);
-    region=Rect2(f.column*192,f.row*192,192,192);
+    // The existing five directional sword cells already include a
+    // committed forward cut. Hold it through the entire charge, with
+    // the original anchor/scale; no new art or extra sword overlay.
+    int row=f.row;
+    if(campaign&&phase==1){
+     if(u.special_action==6)row=3;
+     else if(u.special_action==7)row=4;
+     else if(u.sword_charge_recover)row=5;
+     if(u.special_action==7||u.sword_charge_recover){f.point=render_point;f.rotation=0;}
+    }
+    region=Rect2(f.column*192,row*192,192,192);
    }
    Transform2D t(f.rotation,V(f.mirror,1),0,f.point);Color color(f.brightness,f.brightness,f.brightness);
    V blade_axis;
@@ -820,6 +830,26 @@ public:
     if(!slot->initialized||slot->pose!=t){rs->canvas_item_set_transform(slot->rid,t);slot->pose=t;++transform_updates;}slot->initialized=true;
    }
    V point=render_point;
+   if(campaign&&phase==1&&u.role==IndependentBattle::Warrior&&u.team==0&&u.undead&&(u.special_action==6||u.special_action==7)){
+    ++special_visuals;
+    const V axis=vec(u.special_axis),side=axis.orthogonal();
+    const Color jade(.44,.86,.66);
+    auto line=[&](V a,V b,Color c,float w){rs->canvas_item_add_line(overlay,a,b,c,w,true);};
+    if(u.special_action==6){
+     const V origin=vec(u.special_origin),end=vec(u.special_end);
+     // Ally cue is intentionally quieter than the hostile filled warning.
+     if(origin.distance_squared_to(end)>.01f){
+      line(origin,end,Color(jade.r,jade.g,jade.b,.22f+.15f*u.special_progress),1.4f);
+      line(end,end-axis*12+side*7,Color(jade.r,jade.g,jade.b,.4f),1.4f);
+      line(end,end-axis*12-side*7,Color(jade.r,jade.g,jade.b,.4f),1.4f);
+     }
+    }else{
+     for(int n=-1;n<=1;++n)line(point-axis*8+side*(n*7),point-axis*34+side*(n*7),Color(jade.r,jade.g,jade.b,.40f),1.5f);
+     PackedVector2Array slash;for(int n=0;n<=8;++n)slash.append(point+axis.rotated(-.9f+1.8f*float(n)/8.f)*28.f);
+     PackedColorArray colors;colors.append(Color(jade.r,jade.g,jade.b,.65f));
+     rs->canvas_item_add_polyline(overlay,slash,colors,2.4f,true);
+    }
+   }
    if(campaign&&phase==1&&(u.role==IndependentBattle::Knight||((u.role==IndependentBattle::Skeleton||u.role==IndependentBattle::Warrior)&&!u.undead))){
     // Draw the existing knight sword from the painted glove socket. Telegraphs
     // use the actual native action phase, not a second attack simulation.

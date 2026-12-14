@@ -177,7 +177,7 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 			info.role="근접 · 검술" if sword else "근접 · 기본 병력"
 			var power:float=_power(unit,battle,row,true,3.0 if sword else 2.0,2.0 if sword else 1.0,1 if sword else 0) if native else info.attack.x
 			actions.append(action(BASIC,"검 공격" if sword else "발톱 공격","가까운 적을 공격한다.",damage(power),"간격 "+cooldown(1.0 if sword else 1.25)))
-			if native and role==R.WARRIOR and unit.team==1 and not unit.undead:
+			if native and role==R.WARRIOR and ((unit.team==1 and not unit.undead) or (unit.team==0 and unit.undead)):
 				actions.append(action(SPECIAL,"돌진 베기","0.5초 준비 후 최대 280px 돌진하며 경로의 적을 벤다.",damage(power),"4초"))
 		R.GIANT_SKELETON:
 			info.role="근접 · 광역 공격"
