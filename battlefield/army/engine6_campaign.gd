@@ -415,7 +415,7 @@ func propose_portal_release(deployment,battle: BattalionBattle,point: Vector2,cl
 		deployment.live_yield_requests+=1
 	for row in _portal_wave:
 		var id: int=ids_by_unit.get(row[0],0)
-		if id==0 or not host.call("campaign_portal_release",id,row[2],deployment.forward):return false
+		if id==0 or not host.call("campaign_portal_release",id,row[2],deployment.forward,deployment.exit_spread(row[1],row[2])):return false
 	return true
 
 func confirm_portal_release(deployment,battle:BattalionBattle) -> bool:

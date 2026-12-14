@@ -81,6 +81,8 @@ class Soldier extends CombatTarget:
 	var recruitable_after_defeat := true
 	var undead := false
 	var deployment_pending := false
+	var exit_axis := Vector2.ZERO
+	var exit_until := -INF
 	var resurrection_pending := false
 	var army_rank := 0
 	var movement_clearance := FormationCover.BODY_CLEARANCE
@@ -2237,6 +2239,12 @@ func _steer_toward(soldier: Soldier, waypoint: Vector2, speed: float, delta: flo
 	var ai_profile = performance
 	var ai_started: int = ai_profile.ai_stamp() if ai_profile != null and ai_profile.deep_ai else 0
 	speed *= soldier.movement_factor(clock)
+	# During the short boss entry handoff the script still owns steering.
+	if boss_army_combat and clock < soldier.exit_until:
+		var travel := waypoint - soldier.position
+		if travel.length_squared() > 80.0 ** 2 and travel.normalized().dot(soldier.exit_axis) > 0.5:
+			var blend := minf(1.0, (soldier.exit_until-clock)/0.16)
+			waypoint = soldier.position + travel.normalized().lerp(soldier.exit_axis, blend).normalized()*travel.length()
 	if use_campaign_native_motion and _campaign_motion_available and _campaign_native_open:
 		# No seek or integration work is needed for a stationary body.
 		# Still run the legacy stationary terrain/revision check.

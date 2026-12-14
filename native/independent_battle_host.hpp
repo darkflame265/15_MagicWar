@@ -214,7 +214,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_sync"),&IndependentBattleHost::campaign_sync);
   ClassDB::bind_method(D_METHOD("native_build_id"),&IndependentBattleHost::native_build_id);
   ClassDB::bind_method(D_METHOD("campaign_portal_pending","id"),&IndependentBattleHost::campaign_portal_pending);
-  ClassDB::bind_method(D_METHOD("campaign_portal_release","id","point","facing"),&IndependentBattleHost::campaign_portal_release);
+  ClassDB::bind_method(D_METHOD("campaign_portal_release","id","point","facing","spread"),&IndependentBattleHost::campaign_portal_release,DEFVAL(0.0));
   ClassDB::bind_method(D_METHOD("campaign_portal_clearance","id","points","facing"),&IndependentBattleHost::campaign_portal_clearance);
   ClassDB::bind_method(D_METHOD("set_body_attribute_reuse","enabled"),&IndependentBattleHost::set_body_attribute_reuse);
   ClassDB::bind_method(D_METHOD("campaign_events"),&IndependentBattleHost::campaign_events);
@@ -949,10 +949,11 @@ public:
  bool campaign_portal_pending(int64_t id)const{
   return campaign&&displayed&&id>0&&size_t(id)<=displayed->units.size()&&displayed->units[size_t(id-1)].id==id&&displayed->units[size_t(id-1)].deployment_pending;
  }
- bool campaign_portal_release(int64_t id,V point,V facing){
+ bool campaign_portal_release(int64_t id,V point,V facing,double spread=0){
+  if(!std::isfinite(spread)||std::abs(spread)>1)return false;
   if(!campaign_portal_pending(id)||!point.is_finite()||!facing.is_finite()||facing.length_squared()<=0.f||commands.size()>=20000)return false;
   for(const auto& c:commands)if(c.kind==IndependentBattle::PortalRelease&&c.id==id)return false;
-  commands.push_back({IndependentBattle::PortalRelease,id,0,pure(facing.normalized()),pure(point)});return true;
+  commands.push_back({IndependentBattle::PortalRelease,id,float(spread),pure(facing.normalized()),pure(point)});return true;
  }
  bool campaign_portal_clearance(int64_t id,const godot::PackedVector2Array& points,V facing){
   if(!campaign_portal_pending(id)||points.is_empty()||points.size()>32||!facing.is_finite()||facing.length_squared()<=0.f||commands.size()+size_t(points.size())>20000)return false;

@@ -5,9 +5,10 @@ const EDGE := Color("#a15ae3")
 const LIGHT := Color("#d5a8ff")
 const SEGMENTS := 12
 
-static func draw_rift(canvas: CanvasItem, portal: Vector2, age: float, opacity: float, phase: int) -> void:
+static func draw_rift(canvas: CanvasItem, portal: Vector2, age: float, opacity: float, phase: int, forward := Vector2.RIGHT, half := 90.0) -> void:
+	canvas.draw_set_transform(portal,forward.angle())
 	var opening := lerpf(0.18, 1.0, opacity)
-	var center := portal + Vector2(0.0, -14.0)
+	var center := Vector2.ZERO
 	var left := PackedVector2Array()
 	var right := PackedVector2Array()
 	for index in range(SEGMENTS + 1):
@@ -15,7 +16,7 @@ static func draw_rift(canvas: CanvasItem, portal: Vector2, age: float, opacity: 
 		var curve := sin(t * PI) * opening
 		var sway := (sin(t * 8.2 + age * 6.7 + phase) * 5.0 + sin(t * 19.0 - age * 7.3) * 2.2) * curve
 		var width := curve * (11.0 + sin(t * 15.0 - age * 5.0) * 3.2)
-		var y := center.y + (t - 0.5) * 165.0 * opening
+		var y := center.y + (t - 0.5) * (half*2.0+24.0) * opening
 		left.append(Vector2(center.x + sway - width, y))
 		right.append(Vector2(center.x + sway + width, y))
 	var surface := left.duplicate()
@@ -28,8 +29,9 @@ static func draw_rift(canvas: CanvasItem, portal: Vector2, age: float, opacity: 
 	canvas.draw_polyline(left, Color(LIGHT, opacity * 0.92), 2.2, true)
 	for index in 12:
 		var drift := fposmod(age * 1.6 + index * 0.211 + phase * 0.17, 1.0)
-		var spread := sin(index * 4.09) * 67.0 * opening
-		var ember := portal + Vector2(12.0 + drift * (62.0 + (index % 3) * 8.0), spread - 13.0 * drift)
+		var spread := sin(index * 4.09) * half * opening
+		var ember := Vector2(12.0 + drift * (62.0 + (index % 3) * 8.0), spread - 13.0 * drift)
 		var fade := sin(drift * PI) * opacity
 		canvas.draw_circle(ember, 2.4 + drift * 3.0, Color(VOID, fade * 0.26), true, -1.0, true)
 		canvas.draw_line(ember, ember + Vector2(-6.0 * (1.0 - drift), 0.0), Color(EDGE, fade * 0.64), 1.2, true)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)

@@ -257,6 +257,8 @@ class Core {
  std::vector<KnightAction> knights;
  // Visual-only accumulated travel for the painted giant walk cycle.
  bool tracks_walk(int i)const{return u.role[i]==Giant||(u.role[i]==Warrior&&u.undead[i]);}
+ struct ExitFan {Vec axis{};float until=-INF;};
+ std::vector<ExitFan> exit_fans;
  std::vector<float> visual_walk;
  std::vector<int> walking_visual_ids;
  struct RangedAction {float review=0,safe_after=0;Vec retreat{},hazard{};bool escaping=false,pursuit=false,imminent=false;float mage_ready=0;uint8_t mage_waves=0;bool mage_cast=false,mage_locked=false;Vec mage_axis{},mage_origin{};float mage_cooldown_span=10.f;};
@@ -461,7 +463,7 @@ class Core {
   u.hp[i]=u.max_hp[i];u.stun[i]=-INF;u.active[i]=!raised;u.rise[i]=raised?clock+.4f:-INF;reset_actions(i);
   if(campaign){arcane_slow_until[i]=-INF;u.hit[i]=-INF;troop_support[i]={};damage_visual[i]={};}
   if(campaign&&u.role[i]==Knight)knights[i]={};
-  if(campaign&&tracks_walk(i))visual_walk[i]=0;
+  if(campaign){exit_fans[i]={};if(tracks_walk(i))visual_walk[i]=0;}
   if(!raised)u.position[i]=u.previous[i]=u.home[i];
   u.player_raised[i]=0;
   event(raised?Revive:Replenish,source,i,u.hp[i],u.position[i]);
@@ -716,6 +718,16 @@ class Core {
   }
   if(i==navigation_unit){navigation.goal=requested;navigation.next=goal;navigation.moved_at=clock;}
   Vec off=goal-u.position[i];Vec desired=off.normalized()*(speed*std::clamp(off.length()/21.f,0.f,1.f))+push;
+  // Fan out only during forward travel. Preserve speed, steering and terrain checks.
+  if(campaign&&clock<exit_fans[i].until&&off.length_squared()>80.f*80.f&&
+     u.fire[i]==-INF&&u.swing[i]==-INF&&u.heal[i]==-INF){
+   const auto& fan=exit_fans[i];
+   const Vec heading=off.normalized();
+   if(heading.dot(fan.axis)>.5f){
+    const float blend=std::min(1.f,(fan.until-clock)/.16f);
+    desired=(heading*(1-blend)+fan.axis*blend).normalized()*speed+push;
+   }
+  }
   desired=desired.limit(speed+25);u.velocity[i]=u.velocity[i]+(desired-u.velocity[i]).limit(1150*DT);
   Vec p=u.position[i]+u.velocity[i]*DT;
   Vec clamped{std::clamp(p.x,low.x+24,high.x-24),std::clamp(p.y,low.y+24,high.y-24)};
@@ -2020,7 +2032,7 @@ public:
   for(int i=0;i<int(u.size());++i)teams[u.team[i]].push_back(i);
   if(campaign){
    recent_threat.assign(u.size(),{});motion_recovery.assign(u.size(),{});
-   knights.assign(u.size(),{});visual_walk.assign(u.size(),0.f);walking_visual_ids.clear();
+   knights.assign(u.size(),{});exit_fans.assign(u.size(),{});visual_walk.assign(u.size(),0.f);walking_visual_ids.clear();
    for(int i=0;i<int(u.size());++i)if(tracks_walk(i))walking_visual_ids.push_back(i);
    support_actions.assign(u.size(),{});player_motion={};
    ranged_actions.assign(u.size(),{});mage_projectiles=false;
@@ -2194,6 +2206,10 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    u.facing[i]=c.direction.normalized();
    u.rise[i]=-INF;
    reset_actions(i);
+   if(c.amount!=0){
+    const Vec forward=u.facing[i];
+    exit_fans[i]={(forward+forward.orthogonal()*(c.amount*.55f)).normalized(),clock+.32f};
+   }
    released_portal=true;
   }
   int activated=0;

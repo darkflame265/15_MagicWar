@@ -190,13 +190,14 @@ func test_native(h: IndependentBattleHost) -> void:
 	check(h.campaign_unit(2)[1]==points[1] and h.campaign_unit(2)[2]==Vector2.ZERO,"pending never moves")
 	check(not h.campaign_raise(Vector2.INF),"pending not resurrectable")
 	var mouth:=Vector2(200,300)
-	check(h.call("campaign_portal_release",1,mouth,Vector2.RIGHT),"release first")
+	check(h.call("campaign_portal_release",1,mouth,Vector2.RIGHT,1.0),"release first")
 	check(not h.call("campaign_portal_release",1,mouth,Vector2.RIGHT),"duplicate queued release refused")
 	check(h.call("campaign_portal_release",2,mouth,Vector2.RIGHT),"blocked suffix proposed")
 	check(h.call("campaign_portal_release",3,Vector2(200,400),Vector2.RIGHT),"later suffix proposed")
 	tick(h)
 	var row:=h.campaign_unit(1)
 	check(not h.call("campaign_portal_pending",1) and row[5] and h.campaign_visual_state(1)==1,"first live")
+	check(row[2].x>0 and row[2].y<0,"outer lane steers outward on release")
 	check(row[1]!=mouth or row[2].length_squared()>0.0,"class AI runs in release tick")
 	check(h.call("campaign_portal_pending",2) and h.call("campaign_portal_pending",3),"blocked suffix not released")
 	check(h.campaign_occupants().size()==2,"only real bodies occupy space")
@@ -252,16 +253,67 @@ func test_rift_key() -> void:
 	check(d.rift_render_key(0.0,left).is_empty(),"initial invisible rift")
 	var a:=d.rift_render_key(1.0,left)
 	var b:=d.rift_render_key(1.0,right)
-	check(a==[1.0,1.0,[Vector2(100,100),0]],"left portal exact draw key")
+	check(a==[1.0,1.0,[Vector2(100,100),0,Vector2.RIGHT,90.0]],"left portal exact draw key")
 	check(a==d.rift_render_key(1.0,left.grow(20.0)),"same visible set retains commands")
-	check(b==[1.0,1.0,[Vector2(1000,100),1]],"camera changes visible portal and preserves phase")
+	check(b==[1.0,1.0,[Vector2(1000,100),1,Vector2.RIGHT,90.0]],"camera changes visible portal and preserves phase")
 	check(a!=d.rift_render_key(1.01,left),"new physics clock changes draw key")
 	check(d.rift_render_key(1.0,Rect2(2000,0,100,100)).is_empty(),"fully culled portal empty")
 	d.finished=1.0
 	check(d.rift_render_key(1.14,left)[1]<1.0,"closing opacity is retained exactly")
 	check(d.rift_render_key(1.5,left).is_empty(),"finished portal clears")
 
+func test_mixed_entry() -> void:
+	var battle := BattalionBattle.new()
+	battle.setup_gate_room(Rect2(0,0,1600,960),BarrierSystem.new(),BattleSpells.new())
+	battle.squads.clear()
+	battle.counts = Vector2i.ZERO
+	for role in [ROLE.SKELETON,ROLE.RANGED,ROLE.MAGE,ROLE.CLERIC,ROLE.GIANT_SKELETON,ROLE.SHIELD,ROLE.WARRIOR]:
+		battle._add_squad(0,role,Vector2(200,480),Vector2.ZERO,40 if role==ROLE.SKELETON else (2 if role==ROLE.CLERIC else 4),true)
+	var d := Deployment.new()
+	d.use_live_portal_release = true
+	var player := Vector2(500,480)
+	d.stage(battle,player,PackedVector2Array([Vector2(200,340),Vector2(200,620)]))
+	check(d.portals.size()==3 and d.vanguard_end==6 and d.queue.size()==62, "three exits, bounded vanguard")
+	var roles := d.queue.map(func(u):return u.field_role)
+	check(roles[0]==ROLE.WARRIOR and roles.find(ROLE.SKELETON)>=6, "warriors before weak troops")
+	for role in [ROLE.RANGED,ROLE.MAGE,ROLE.CLERIC,ROLE.SKELETON]:
+		check(roles.find(role)>=6 and roles.find(role)<15, "support mixed early "+str(role))
+	d.start(0.0)
+	var wave := d.propose_live_wave(battle,player,0.11,PackedVector3Array())
+	check(wave.size()==6 and wave[0][0].field_role==ROLE.WARRIOR, "distinct first release")
+	var seen := {}
+	for u in d.queue:
+		seen[u]=true
+	check(seen.size()==62, "no duplicates")
+	check(d.commit_live_wave(wave,2,0.11,battle), "partial native acknowledgement")
+	wave = d.propose_live_wave(battle,player,0.18,PackedVector3Array())
+	check(wave.size()==4 and wave[0][0]==d.queue[2], "finish vanguard before mixing")
+	for i in 6:
+		check(Deployment.portal_count([15,16,41,81,151,301][i])==i+1, "portal count "+str(i))
+
+func test_boss_mouth() -> void:
+	var battle := BattalionBattle.new()
+	battle.setup_gate_room(Rect2(0,0,1600,960),BarrierSystem.new(),BattleSpells.new())
+	battle.squads.clear()
+	battle.counts = Vector2i.ZERO
+	battle.boss_army_combat = true
+	for role in [ROLE.SKELETON, ROLE.WARRIOR]:
+		battle._add_squad(0,role,Vector2(200,480),Vector2.ZERO,6,true)
+	var d := Deployment.new()
+	d.forward = Vector2.UP
+	var player := Vector2(800,760)
+	d.stage(battle,player,PackedVector2Array([Vector2(570,800),Vector2(1030,800)]))
+	d.start(0.0)
+	d.advance(battle,player,0.11)
+	check(d.arrival_count==4 and battle.squads[0].soldiers[0].deployment_pending,"duel deploys warriors first")
+	for event in d.arrivals:
+		check(event.portal.y-event.landing.y==8 and absf(event.portal.x-event.landing.x)<=d.mouth_half,"upward duel mouth")
+	d.advance(battle,player,0.12)
+	check(d.arrival_count==4,"duel respects wave interval")
+
 func run() -> void:
+	test_boss_mouth()
+	test_mixed_entry()
 	test_rift_key()
 	test_queue()
 	test_dense_and_reserve()

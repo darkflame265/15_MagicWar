@@ -59,7 +59,7 @@ func run() -> void:
 			for j in range(dep.arrivals.size()-(dep.arrival_count-last),dep.arrivals.size()):
 				var event=dep.arrivals[j]
 				max_offset=maxf(max_offset,event.landing.distance_to(event.portal))
-				check(dep.portals.has(event.portal) and event.landing.distance_to(event.portal)<=67.0,"real mouth spawn")
+				check(dep.portals.has(event.portal) and event.landing.distance_to(event.portal)<=91.0,"real mouth spawn")
 			last=dep.arrival_count
 	check(waves>=2 and last>0,"multiple waves during ordinary live combat")
 	check(dep.march_steps==0 and dep.march_targets.is_empty() and is_instance_valid(a._engine6) and a._engine6.statistics().legacy_ai_ticks==0 and a._engine6.import_count==1,"no artificial march or dual army owner")

@@ -1,7 +1,7 @@
 extends RefCounted
 const FX = preload("res://ui/combat/legion_arrival_fx.gd")
-const FIRST_WAVE_DELAY := 0.12
-const WAVE_INTERVAL := 0.10
+const FIRST_WAVE_DELAY := 0.10
+const WAVE_INTERVAL := 0.06
 const LANES := 5
 const FADE := 0.28
 const ARRIVAL_LIFE := 0.28
@@ -81,6 +81,81 @@ var _alternate_budget_remaining := ALTERNATE_CHECKS_PER_TICK
 var alternate_landings := 0
 var use_alternate_landing := true
 
+const ROLE = BattalionBattle.Role
+const MOUTH_HALF := 90.0
+var mouth_half := MOUTH_HALF
+var vanguard_end := 0
+const VANGUARD := [ROLE.WARRIOR, ROLE.SHIELD, ROLE.GIANT_SKELETON, ROLE.KNIGHT]
+const ROTATION := [ROLE.WARRIOR, ROLE.SKELETON, ROLE.RANGED, ROLE.SHIELD,
+	ROLE.MAGE, ROLE.SKELETON, ROLE.CLERIC, ROLE.GIANT_SKELETON, ROLE.KNIGHT]
+
+# Build once before native import. Preserve squad and formation order within each class.
+func _mix_queue() -> void:
+	var buckets := {}
+	var rotation := ROTATION.duplicate()
+	for unit in queue:
+		var role := unit.field_role
+		if not buckets.has(role):
+			buckets[role] = []
+			if not rotation.has(role):
+				rotation.append(role)
+		buckets[role].append(unit)
+	for bucket: Array in buckets.values():
+		bucket.reverse()
+	var total := queue.size()
+	queue.clear()
+	for order in [VANGUARD, rotation]:
+		var limit := mini(total, portals.size() * 2) if order == VANGUARD else total
+		while queue.size() < limit:
+			var before := queue.size()
+			for role in order:
+				if buckets.has(role) and not buckets[role].is_empty():
+					queue.append(buckets[role].pop_back())
+					if queue.size() == limit:
+						break
+			if before == queue.size():
+				break
+		if order == VANGUARD:
+			vanguard_end = queue.size()
+
+static func portal_count(n: int) -> int:
+	for i in 5:
+		if n <= [15,40,80,150,300][i]:
+			return i + 1
+	return 6
+
+func _spread_portals(battle: BattalionBattle, center: Vector2) -> void:
+	var side := forward.orthogonal()
+	var obstacles := battle.blink_obstacles()
+	obstacles.append(Vector3(entry.x,entry.y,CombatTarget.DEFAULT_HIT_RADIUS))
+	var grid := BattleSpells.LandingGrid.new(obstacles)
+	var playable := battle.field.grow(-30.0)
+	# Search across the entry line only. Narrow rooms can fit shorter rifts.
+	for count in range(portal_count(queue.size()), portals.size(), -1):
+		for half: float in [MOUTH_HALF,72.0]:
+			for shift: float in [0.0,28.0,-28.0,56.0,-56.0,84.0,-84.0,112.0,-112.0]:
+				var candidates := PackedVector2Array()
+				for i in count:
+					var point := center + side * (shift + (i - (count-1)*0.5) * (half*2+28.0))
+					var clear := true
+					for lane in range(-2,3):
+						var slot := point + forward*8.0 + side*(lane*half*0.5)
+						if not BattleSpells._grid_landing_free(slot, grid, playable, battle.cover, 18.0):
+							clear = false
+							break
+					if not clear:
+						break
+					candidates.append(point)
+				if candidates.size() == count:
+					portals = candidates
+					mouth_half = half
+					return
+
+func exit_spread(portal: Vector2, point: Vector2) -> float:
+	if use_reference_timing:
+		return 0.0
+	return clampf((point-portal).dot(forward.orthogonal()) / 80.0, -1.0, 1.0)
+
 func stage(battle: BattalionBattle, point: Vector2, configured: PackedVector2Array) -> void:
 	if staged:
 		return
@@ -104,7 +179,13 @@ func stage(battle: BattalionBattle, point: Vector2, configured: PackedVector2Arr
 		return a.formation_index < b.formation_index)
 	if queue.is_empty():
 		return
+	var mixed := not use_reference_timing and not use_portal_march and (use_live_portal_release or battle.boss_army_combat)
 	portals = configured.duplicate()
+	if mixed and not portals.is_empty():
+		if portals.size() == 2:
+			_spread_portals(battle, (portals[0]+portals[1])*0.5)
+		_mix_queue()
+		return
 	if not portals.is_empty():
 		if use_portal_march:_plan_march(battle)
 		return
@@ -118,6 +199,13 @@ func stage(battle: BattalionBattle, point: Vector2, configured: PackedVector2Arr
 		forward = entry.direction_to(enemy_center / enemies)
 	if forward == Vector2.ZERO:
 		forward = Vector2.RIGHT
+	if mixed:
+		_spread_portals(battle, entry-forward*62.0)
+		if portals.is_empty():
+			var fallback := BattleSpells.nearby_landing(battle._within_field(entry-forward*62.0), battle.blink_obstacles(), battle.field, battle.cover, 26.0)
+			portals.append(fallback if fallback.is_finite() else battle._within_field(entry))
+		_mix_queue()
+		return
 	var count := 1 if queue.size() <= 20 else (2 if queue.size() <= 100 else (3 if queue.size() <= 200 else (4 if queue.size() <= 400 else 6)))
 	var side := forward.orthogonal()
 	var occupied := battle.blink_obstacles()
@@ -134,7 +222,7 @@ func stage(battle: BattalionBattle, point: Vector2, configured: PackedVector2Arr
 
 static func rank(role: BattalionBattle.Role) -> int:
 	match role:
-		BattalionBattle.Role.SHIELD, BattalionBattle.Role.GIANT_SKELETON: return 0
+		BattalionBattle.Role.WARRIOR, BattalionBattle.Role.SHIELD, BattalionBattle.Role.GIANT_SKELETON: return 0
 		BattalionBattle.Role.SKELETON, BattalionBattle.Role.KNIGHT: return 1
 		BattalionBattle.Role.RANGED, BattalionBattle.Role.MAGE: return 2
 		BattalionBattle.Role.CLERIC: return 3
@@ -157,6 +245,26 @@ func advance(battle: BattalionBattle, player: Vector2, clock: float) -> void:
 		return
 	var age := clock - started
 	if pending() <= 0 or age < first_wave_delay() or portals.is_empty():
+		return
+	if battle.boss_army_combat and not use_reference_timing:
+		if clock < live_next_release and live_next_release != INF:
+			return
+		var bodies := battle.blink_obstacles()
+		if battle.boss_target != null:
+			var boss := battle.boss_target
+			bodies.append(Vector3(boss.position.x,boss.position.y,boss.hit_radius))
+		var wave := _mouth_wave(battle,player,bodies)
+		if wave.is_empty():
+			live_next_release = clock + live_retry_interval()
+			return
+		for row in wave:
+			var fighter: BattalionBattle.Soldier = row[0]
+			fighter.personal_plan_at = clock
+			fighter.velocity = Vector2.ZERO
+			var spread := exit_spread(row[1],row[2])
+			fighter.exit_axis = (forward + forward.orthogonal()*spread*0.55).normalized()
+			fighter.exit_until = clock + 0.32 if spread != 0.0 else -INF
+		commit_live_wave(wave,wave.size(),clock,battle)
 		return
 	var capacity := portals.size() * LANES
 	var due := mini(queue.size(), (1 + floori((age - first_wave_delay()) / wave_interval())) * capacity)
@@ -266,25 +374,25 @@ func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
 	var opacity:=visual_opacity(clock)
 	if opacity<=0.01:return
 	var age:=clock-started
-	var visible_view:=view.grow(100.0)
+	var visible_view:=view.grow(130.0)
 	for i in portals.size():
 		if visible_view.has_point(portals[i]):
-			FX.draw_rift(canvas,portals[i],age,opacity,i)
+			FX.draw_rift(canvas,portals[i],age,opacity,i,forward,mouth_half)
 
 # Immutable draw arguments; the same simulation clock and visible portal
 # set produce identical geometry, even across multiple rendered frames.
 func rift_render_key(clock: float,view: Rect2) -> Array:
 	var opacity:=visual_opacity(clock)
 	if opacity<=0.01:return []
-	var visible_view:=view.grow(100.0)
+	var visible_view:=view.grow(130.0)
 	var key: Array=[clock-started,opacity]
 	for i in portals.size():
-		if visible_view.has_point(portals[i]):key.append([portals[i],i])
+		if visible_view.has_point(portals[i]):key.append([portals[i],i,forward,mouth_half])
 	return key if key.size()>2 else []
 
 static func draw_rift_key(canvas: CanvasItem,key: Array) -> void:
 	for i in range(2,key.size()):
-		FX.draw_rift(canvas,key[i][0],key[0],key[1],key[i][1])
+		FX.draw_rift(canvas,key[i][0],key[0],key[1],key[i][1],key[i][2],key[i][3])
 
 # Allocate straight parallel lanes entirely within the original portal height.
 # Far-to-near parking means an earlier parked unit cannot block a later one.
@@ -448,8 +556,10 @@ func _live_mouth_points(unit: BattalionBattle.Soldier, dense: bool=false,queue_i
 	var result: Array=[]
 	var r:=_live_radius(unit)
 	var spacing:=12.0 if dense else 2.0*r+4.0
+	if not dense and not use_reference_timing and mouth_half < MOUTH_HALF:
+		spacing = 2.0*r
 	var offsets: Array[float]=[0.0]
-	for k in range(1,1+floori(MARCH_MOUTH_HALF/spacing)):
+	for k in range(1,1+floori((MARCH_MOUTH_HALF if use_reference_timing else mouth_half)/spacing)):
 		offsets.append(-k*spacing)
 		offsets.append(k*spacing)
 	for attempt in portals.size():
@@ -485,10 +595,18 @@ func propose_live_wave(battle: BattalionBattle,player: Vector2,clock: float,occu
 	var wave: Array=[]
 	if not live_wave_due(clock):return wave
 	live_probes+=1
+	wave = _mouth_wave(battle,player,occupied)
+	if wave.is_empty():_record_live_block(battle,clock)
+	return wave
+
+func _mouth_wave(battle: BattalionBattle, player: Vector2, occupied: PackedVector3Array) -> Array:
+	var wave: Array = []
 	occupied=occupied.duplicate()
 	occupied.append(Vector3(player.x,player.y,CombatTarget.DEFAULT_HIT_RADIUS))
 	var grid:=BattleSpells.LandingGrid.new(occupied)
 	var max_units:=mini(queue.size(),index+portals.size()*LANES)
+	if index < vanguard_end:
+		max_units = mini(max_units, vanguard_end)
 	for i in range(index,max_units):
 		var unit:=queue[i]
 		var r:=_live_radius(unit)
@@ -509,7 +627,6 @@ func propose_live_wave(battle: BattalionBattle,player: Vector2,clock: float,occu
 		if not landing.is_finite():break
 		grid.add(landing,unit.hit_radius)
 		wave.append([unit,source,landing])
-	if wave.is_empty():_record_live_block(battle,clock)
 	return wave
 
 # Accepted prefix only: native authority may reject a wave suffix. Do not

@@ -24,7 +24,7 @@ func schedule_sample(n:int,reference:bool)->Dictionary:
 		if first<0:first=i
 		last=i
 		waves+=1
-		check(wave.size()<=10,"bounded wave")
+		check(wave.size()<=d.portals.size()*D.LANES,"bounded wave")
 		check(d.commit_live_wave(wave,wave.size(),t,b),"commit unique prefix")
 		if d.pending()==0:break
 	check(d.pending()==0 and d.arrival_count==n,"unobstructed queue drains")
@@ -143,7 +143,7 @@ func actual_beam_clear()->void:
 
 func run()->void:
 	if DisplayServer.get_name()!="headless":quit(2);return
-	check(D.FIRST_WAVE_DELAY==.12 and D.WAVE_INTERVAL==.10 and D.LIVE_RETRY_INTERVAL==.05 and D.LIVE_YIELD_DELAY==.15,"fast constants")
+	check(D.FIRST_WAVE_DELAY==.10 and D.WAVE_INTERVAL==.06 and D.LIVE_RETRY_INTERVAL==.05 and D.LIVE_YIELD_DELAY==.15,"fast constants")
 	var d:=D.new()
 	d.use_live_portal_release=true
 	var b:=BattalionBattle.new()
@@ -154,7 +154,7 @@ func run()->void:
 	var p:=Vector2(225,340)
 	d.stage(b,Vector2(500,480),PackedVector2Array([p]))
 	d.start(0)
-	check(not d.live_wave_due(.119) and d.live_wave_due(.12),"new first deadline")
+	check(not d.live_wave_due(.099) and d.live_wave_due(.10),"new first deadline")
 	var blocked:=PackedVector3Array([Vector3(p.x,p.y,100)])
 	check(d.propose_live_wave(b,Vector2(500,480),.12,blocked).is_empty(),"blocked mouth")
 	check(not d.live_wave_due(.169) and d.live_wave_due(.17),"new retry deadline")

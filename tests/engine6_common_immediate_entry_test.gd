@@ -22,6 +22,8 @@ func run() -> void:
 		var map: BattleStage=a._entry_map()
 		var dep=map.deployment
 		var staged: int=dep.pending()
+		if dep.queue.any(func(u): return u.field_role == BattalionBattle.Role.WARRIOR):
+			check(dep.queue.front().field_role == BattalionBattle.Role.WARRIOR, "warrior leads "+str(loc))
 		check(dep.use_live_portal_release and not dep.march_enabled and not dep.use_portal_march,"ordinary policy "+str(loc))
 		var grid:=BattleSpells.LandingGrid.new(PackedVector3Array())
 		var roles: Dictionary={}
@@ -55,7 +57,7 @@ func run() -> void:
 				for j in range(dep.arrivals.size()-(dep.arrival_count-last),dep.arrivals.size()):
 					var event=dep.arrivals[j]
 					max_offset=maxf(max_offset,event.portal.distance_to(event.landing))
-					check(dep.portals.has(event.portal) and event.portal.distance_to(event.landing)<=67.0 and a.battle.field.has_point(event.landing),"authored mouth "+str(loc))
+					check(dep.portals.has(event.portal) and absf((event.landing-event.portal).dot(dep.forward.orthogonal()))<=dep.mouth_half+0.01 and is_equal_approx((event.landing-event.portal).dot(dep.forward),8.0) and a.battle.field.has_point(event.landing),"authored mouth "+str(loc))
 				last=dep.arrival_count
 			if i==179:release_at_3s=last
 		check(staged==0 or (last>0 and first_tick>0 and first_tick<=180),"live release "+str(loc))
