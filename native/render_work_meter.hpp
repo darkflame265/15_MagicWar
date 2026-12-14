@@ -3,6 +3,7 @@
 #include <utility>
 #include <cstdint>
 #include <vector>
+#include <optional>
 namespace RenderWork {
 using namespace godot;
 // These counters measure submitted API commands and input geometry, NOT
@@ -13,8 +14,87 @@ struct Counts {
  texture_rects=0,polygons=0,polygon_points=0,triangle_arrays=0,
  triangle_vertices=0,triangle_indices=0,uploads=0,upload_bytes=0;
 };
+// Retain the original ordered commands, not a raster approximation. On the
+// first difference replay the matching prefix once, then submit the suffix.
+// An unchanged (including empty) layer needs no RenderingServer calls.
+struct LayerCommand {
+ enum Kind { Rect, Line, Circle, Polyline, Multiline, Polygon } kind=Rect;
+ Rect2 rect; Vector2 a,b; Color color; float width=0; bool aa=false;
+ struct Geometry { PackedVector2Array points; PackedColorArray colors; };
+ std::optional<Geometry> geometry;
+ bool operator==(const LayerCommand& o)const{
+  if(kind!=o.kind)return false;
+  switch(kind){
+   case Rect:return rect==o.rect&&color==o.color;
+   case Line:return a==o.a&&b==o.b&&color==o.color&&width==o.width&&aa==o.aa;
+   case Circle:return a==o.a&&color==o.color&&width==o.width&&aa==o.aa;
+   default:return width==o.width&&aa==o.aa&&geometry->points==o.geometry->points&&geometry->colors==o.geometry->colors;
+  }
+ }
+ void emit(RenderingServer* rs,Counts* c,RID id)const{
+  if(c)++c->draw_commands;
+  switch(kind){
+   case Rect:if(c)++c->rects;rs->canvas_item_add_rect(id,rect,color);break;
+   case Line:if(c)++c->lines;rs->canvas_item_add_line(id,a,b,color,width,aa);break;
+   case Circle:if(c)++c->circles;rs->canvas_item_add_circle(id,a,width,color,aa);break;
+   case Polyline:if(c){++c->polylines;c->polyline_points+=geometry->points.size();}rs->canvas_item_add_polyline(id,geometry->points,geometry->colors,width,aa);break;
+   case Multiline:if(c)c->lines+=geometry->points.size()/2;rs->canvas_item_add_multiline(id,geometry->points,geometry->colors,width,aa);break;
+   case Polygon:if(c){++c->polygons;c->polygon_points+=geometry->points.size();}rs->canvas_item_add_polygon(id,geometry->points,geometry->colors);break;
+  }
+ }
+};
+struct RetainedLayer {
+ RID id;
+ std::vector<LayerCommand> commands;
+ size_t cursor=0;
+ bool valid=false,changed=false,bypass=false;
+ uint64_t rebuilds=0,reuses=0,commands_reused=0;
+ void invalidate(){valid=false;commands.clear();}
+ void clear(RenderingServer* rs,Counts* c){rs->canvas_item_clear(id);if(c)++c->clears;}
+ void rebuild(RenderingServer* rs,Counts* c){
+  clear(rs,c);changed=true;
+  for(size_t i=0;i<cursor;++i)commands[i].emit(rs,c,id);
+ }
+ void begin(RenderingServer* rs,Counts* c,RID target){
+  if(id!=target){invalidate();id=target;}
+  cursor=0;changed=false;bypass=false;
+  if(!valid){commands.clear();clear(rs,c);changed=true;valid=true;}
+ }
+ void submit(RenderingServer* rs,Counts* c,LayerCommand cmd){
+  if(bypass){cmd.emit(rs,c,id);return;}
+  if(!changed&&cursor<commands.size()&&commands[cursor]==cmd){++cursor;return;}
+  if(!changed)rebuild(rs,c);
+  cmd.emit(rs,c,id);
+  if(cursor<commands.size())commands[cursor]=std::move(cmd);
+  else commands.push_back(std::move(cmd));
+  ++cursor;
+ }
+ // Unsupported draw operation: preserve all preceding commands and switch
+ // to direct emission for this frame. Never retain an incomplete layer.
+ void untracked(RenderingServer* rs,Counts* c){
+  if(bypass)return;
+  if(!changed)rebuild(rs,c);
+  bypass=true;invalidate();
+ }
+ void finish(RenderingServer* rs,Counts* c){
+  if(bypass){++rebuilds;return;}
+  if(!changed&&cursor!=commands.size())rebuild(rs,c);
+  commands.resize(cursor);
+  if(changed)++rebuilds;
+  else{++reuses;commands_reused+=cursor;}
+ }
+};
 struct Server {
  RenderingServer* rs;Counts* c;
+ RetainedLayer* retained=nullptr;
+ size_t retained_count=0;
+ RetainedLayer* layer(RID id){
+  for(size_t i=0;i<retained_count;++i)if(retained[i].id==id)return &retained[i];
+  return nullptr;
+ }
+ void untracked(RID id){if(auto* l=layer(id))l->untracked(rs,c);}
+ void finish_layers(){for(size_t i=0;i<retained_count;++i)retained[i].finish(rs,c);}
+
  // Only contiguous overlay rectangles; never sort or cross another draw
  // command/transform. Preserve source rectangle order, including alpha.
  struct Quad {Rect2 rect;Color color;};
@@ -45,6 +125,7 @@ struct Server {
  }
  void canvas_item_add_rect(RID id,const Rect2& rect,const Color& color){
   if(trace_rects&&id==trace_rect_target)trace_rects->push_back({rect,color});
+  if(auto* l=layer(id)){LayerCommand cmd;cmd.rect=rect;cmd.color=color;l->submit(rs,c,std::move(cmd));return;}
   if(pending&&id==rect_target&&rect.size.x>0&&rect.size.y>0){pending->push_back({rect,color});return;}
   flush();if(c){++c->draw_commands;++c->rects;}rs->canvas_item_add_rect(id,rect,color);
  }
@@ -60,25 +141,36 @@ struct Server {
  MW_FORWARD(canvas_item_set_visible,++c->property_sets)
  MW_FORWARD(multimesh_set_visible_instances,++c->property_sets)
  MW_FORWARD(canvas_item_set_transform,++c->transforms)
- MW_FORWARD(canvas_item_add_set_transform,++c->transforms)
- MW_FORWARD(canvas_item_add_line,++c->draw_commands;++c->lines)
- MW_FORWARD(canvas_item_add_circle,++c->draw_commands;++c->circles)
- MW_FORWARD(canvas_item_add_texture_rect_region,++c->draw_commands;++c->texture_rects)
+
 #undef MW_FORWARD
- template<class... A> void canvas_item_add_multiline(RID id,const PackedVector2Array& points,A&&... a){
-  flush();if(c){++c->draw_commands;c->lines+=points.size()/2;}
-  rs->canvas_item_add_multiline(id,points,std::forward<A>(a)...);
+ template<class... A> void canvas_item_add_set_transform(RID id,A&&... a){
+  flush();untracked(id);if(c)++c->transforms;rs->canvas_item_add_set_transform(id,std::forward<A>(a)...);
  }
- template<class... A> void canvas_item_add_polyline(RID id,const PackedVector2Array& points,A&&... a){
-  flush();if(c){++c->draw_commands;++c->polylines;c->polyline_points+=points.size();}
-  rs->canvas_item_add_polyline(id,points,std::forward<A>(a)...);
+ template<class... A> void canvas_item_add_texture_rect_region(RID id,A&&... a){
+  flush();untracked(id);if(c){++c->draw_commands;++c->texture_rects;}rs->canvas_item_add_texture_rect_region(id,std::forward<A>(a)...);
  }
- template<class... A> void canvas_item_add_polygon(RID id,const PackedVector2Array& points,A&&... a){
-  flush();if(c){++c->draw_commands;++c->polygons;c->polygon_points+=points.size();}
-  rs->canvas_item_add_polygon(id,points,std::forward<A>(a)...);
+ void canvas_item_add_line(RID id,Vector2 a,Vector2 b,Color color,float width,bool aa){
+  flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Line;cmd.a=a;cmd.b=b;cmd.color=color;cmd.width=width;cmd.aa=aa;l->submit(rs,c,std::move(cmd));return;}
+  if(c){++c->draw_commands;++c->lines;}rs->canvas_item_add_line(id,a,b,color,width,aa);
+ }
+ void canvas_item_add_circle(RID id,Vector2 a,float radius,Color color,bool aa){
+  flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Circle;cmd.a=a;cmd.width=radius;cmd.color=color;cmd.aa=aa;l->submit(rs,c,std::move(cmd));return;}
+  if(c){++c->draw_commands;++c->circles;}rs->canvas_item_add_circle(id,a,radius,color,aa);
+ }
+ void canvas_item_add_multiline(RID id,const PackedVector2Array& points,const PackedColorArray& colors,float width,bool aa){
+  flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Multiline;cmd.geometry.emplace(LayerCommand::Geometry{points,colors});cmd.width=width;cmd.aa=aa;l->submit(rs,c,std::move(cmd));return;}
+  if(c){++c->draw_commands;c->lines+=points.size()/2;}rs->canvas_item_add_multiline(id,points,colors,width,aa);
+ }
+ void canvas_item_add_polyline(RID id,const PackedVector2Array& points,const PackedColorArray& colors,float width,bool aa){
+  flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Polyline;cmd.geometry.emplace(LayerCommand::Geometry{points,colors});cmd.width=width;cmd.aa=aa;l->submit(rs,c,std::move(cmd));return;}
+  if(c){++c->draw_commands;++c->polylines;c->polyline_points+=points.size();}rs->canvas_item_add_polyline(id,points,colors,width,aa);
+ }
+ void canvas_item_add_polygon(RID id,const PackedVector2Array& points,const PackedColorArray& colors){
+  flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Polygon;cmd.geometry.emplace(LayerCommand::Geometry{points,colors});l->submit(rs,c,std::move(cmd));return;}
+  if(c){++c->draw_commands;++c->polygons;c->polygon_points+=points.size();}rs->canvas_item_add_polygon(id,points,colors);
  }
  template<class... A> void canvas_item_add_triangle_array(RID id,const PackedInt32Array& indices,const PackedVector2Array& vertices,A&&... a){
-  flush();if(c){++c->draw_commands;++c->triangle_arrays;c->triangle_vertices+=vertices.size();c->triangle_indices+=indices.size();}
+  flush();untracked(id);if(c){++c->draw_commands;++c->triangle_arrays;c->triangle_vertices+=vertices.size();c->triangle_indices+=indices.size();}
   rs->canvas_item_add_triangle_array(id,indices,vertices,std::forward<A>(a)...);
  }
  void multimesh_set_buffer(RID id,const PackedFloat32Array& buffer){

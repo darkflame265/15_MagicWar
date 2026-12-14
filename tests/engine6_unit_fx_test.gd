@@ -93,6 +93,60 @@ func underlay_pair(label: String) -> void:
 		await RenderingServer.frame_post_draw
 		check(im==viewport.get_texture().get_image().get_data(),label+" exact retained pixels")
 	h.set_unit_underlay_retention(false)
+# Compare the unchanged exact command path with its direct reference.
+func combat_layer_pair(label: String) -> void:
+	h.set_work_profiling(true)
+	h.set_health_rect_trace(true)
+	h.set_combat_layer_retention(false)
+	var start: Dictionary=h.work_statistics()
+	var reference:=present()
+	var direct: Dictionary=h.work_statistics()
+	var rects:=var_to_bytes(h.health_rect_trace())
+	var image: PackedByteArray
+	if rendered:
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		image=viewport.get_texture().get_image().get_data()
+	h.set_combat_layer_retention(true)
+	var warm:=present()
+	var before: Dictionary=h.work_statistics()
+	var retained:=present()
+	var after: Dictionary=h.work_statistics()
+	check(retained.fx_layer_reuses-warm.fx_layer_reuses==3,label+" all three exact layers retained")
+	check(retained.fx_layer_commands_reused>warm.fx_layer_commands_reused,label+" nonempty commands retained")
+	check(after.render_clears-before.render_clears==direct.render_clears-start.render_clears-3,label+" three redundant clears removed")
+	check(after.render_draw_commands-before.render_draw_commands<direct.render_draw_commands-start.render_draw_commands,label+" fewer submitted commands")
+	check(rects==var_to_bytes(h.health_rect_trace()) and retained.checksum==reference.checksum,label+" exact HP inputs and native checksum")
+	print("COMBAT_LAYER_RETAIN ",label," draws ",direct.render_draw_commands-start.render_draw_commands," -> ",after.render_draw_commands-before.render_draw_commands," clears ",direct.render_clears-start.render_clears," -> ",after.render_clears-before.render_clears)
+	if rendered:
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		check(image==viewport.get_texture().get_image().get_data(),label+" exact retained pixels")
+	# Camera culling and interpolation must invalidate any changed commands.
+	for view in [Rect2(0,0,1,1),FIELD]:
+		h.present(.37,true,view)
+		var candidate:=h.statistics()
+		var candidate_rects:=var_to_bytes(h.health_rect_trace())
+		var candidate_image: PackedByteArray
+		if rendered:
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			candidate_image=viewport.get_texture().get_image().get_data()
+		h.set_combat_layer_retention(false)
+		h.present(.37,true,view)
+		var direct_state:=h.statistics()
+		check(candidate_rects==var_to_bytes(h.health_rect_trace()) and candidate.checksum==direct_state.checksum,label+" changed view exact")
+		check(candidate.fx_health_bars==direct_state.fx_health_bars and candidate.fx_cooldown_rings==direct_state.fx_cooldown_rings and candidate.fx_status_marks==direct_state.fx_status_marks,label+" changed view effect counts")
+		if rendered:
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			check(candidate_image==viewport.get_texture().get_image().get_data(),label+" changed view exact pixels")
+		h.set_combat_layer_retention(true)
+		present(view)
+	h.set_health_rect_trace(false)
+	h.set_work_profiling(false)
+	present()
+
 func palette_count(im: Image,center: Vector2,radius: int,jade: bool) -> int:
 	var count:=0
 	for y in range(maxi(0,int(center.y)-radius),mini(im.get_height(),int(center.y)+radius+1)):
@@ -113,6 +167,7 @@ func royal_cleric() -> void:
 	state=h.campaign_support_visual(1)
 	check(state[2] and state[4]==2 and not state[3],"actual connected treatment")
 	check(present().fx_heal_beams==1,"one native gold beam")
+	await combat_layer_pair("cleric beam and cooldown")
 	if rendered:
 		var im:=await capture("gold_beam")
 		var p: Vector2=h.campaign_unit(1)[1]
@@ -152,10 +207,28 @@ func grave_priest() -> void:
 func mage() -> void:
 	if not setup(PackedVector2Array([Vector2(200,300)]),PackedFloat64Array([1,ROLE.MAGE,0,0,0,100,14,100,1,1])):return
 	h.campaign_player_init(Vector2(500,300),100,14)
-	tick(10)
-	check(present().fx_mage_charges==1,"native mage windup has crystal and spell effect")
-	if rendered:await capture("mage_charge")
+	# The canonical campaign explicitly enables projectile barrages; this
+	# isolated host must do the same to exercise the current spell, not ward.
+	h.configure_terrain(PackedVector2Array(),true,true,true)
+	check(h.campaign_set_mage_projectiles(true),"current mage projectiles enabled")
+	var windup:=false
+	# Initial special cooldown is deterministically staggered by unit ID (2-10s).
+	for i in 900:
+		tick(1)
+		if i%5==4 and is_finite(h.campaign_ranged_state(1)[3]) and present().fx_mage_charges==1:
+			windup=true
+			break
+	check(windup,"native mage windup has crystal and spell effect")
+	if windup:
+		await combat_layer_pair("mage windup and warning")
+		if rendered:await capture("mage_charge")
 	await underlay_pair("mage underlay")
+	check(h.campaign_lightning_field(h.campaign_unit(1)[1]),"actual lightning field accepted")
+	tick(1)
+	check(present().fx_status_marks>0,"actual native stun visible")
+	await combat_layer_pair("native stun and cooldown")
+	tick(61)
+	check(present().fx_status_marks==0,"expired stun no stale commands")
 	check(h.campaign_wards().is_empty(),"retired ward not restored")
 	h.shutdown()
 func giant_and_transitions() -> void:
@@ -221,6 +294,7 @@ func shield_and_danger() -> void:
 	tick(1)
 	check(h.campaign_unit(1)[4]==80.0 and present().fx_danger_bars==1,"20 percent burst triggers danger outline")
 	if rendered:await capture("danger_bar")
+	await combat_layer_pair("danger HP bar")
 	tick(41)
 	check(present().fx_danger_bars==0 and h.statistics().fx_health_bars==1,"danger expires before damage visibility")
 	tick(60)
@@ -229,6 +303,20 @@ func shield_and_danger() -> void:
 	h.queue_command(1,1,15,Vector2.RIGHT)
 	tick(1)
 	check(h.campaign_unit(1)[4]==80.0 and present().fx_health_bars==0,"absorbed contact does not restart loss timer")
+	h.shutdown()
+
+func dense_combat_layers() -> void:
+	var points:=PackedVector2Array()
+	var meta:=PackedFloat64Array()
+	for i in 64:
+		points.append(Vector2(90+(i%8)*80,90+(i/8)*65))
+		meta.append_array(PackedFloat64Array([0,ROLE.SHIELD,i,0,1,100,14,100,1,1]))
+	if not setup(points,meta):return
+	tick(1)
+	for i in 64:h.queue_command(1,i+1,60,Vector2.RIGHT)
+	tick(1)
+	check(present().fx_health_bars==64,"64 visible damaged units")
+	await combat_layer_pair("64 unit health overlays")
 	h.shutdown()
 
 func adaptive_pose_load() -> void:
@@ -398,6 +486,7 @@ func run() -> void:
 	await giant_and_transitions()
 	await knight_dash_and_health()
 	await shield_and_danger()
+	await dense_combat_layers()
 	await adaptive_pose_load()
 	await work_measurement()
 	await rectangle_batch_pair()
