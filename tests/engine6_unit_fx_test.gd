@@ -394,9 +394,11 @@ func grave_priest() -> void:
 	check(present().fx_priest_casts==1 and h.statistics().fx_heal_beams==0,"jade resurrection distinct from healing")
 	fx_geometry_pair("priest cast")
 	if rendered:await capture("priest_cast")
-	tick(25)
+	for i in 25:
+		if h.campaign_unit(2)[4]>0.0:break
+		tick(1)
 	state=h.campaign_support_visual(1)
-	check(state[0]>state[5] and h.campaign_unit(2)[4]==10.0,"resurrection starts six-second cooldown")
+	check(absf(state[0]-state[5]-1.0)<.002 and h.campaign_unit(2)[4]==10.0,"resurrection starts one-second cooldown")
 	check(present().fx_cooldown_rings==1 and h.statistics().fx_priest_casts==0,"jade cooldown")
 	fx_geometry_pair("priest rise and cooldown")
 	if rendered:

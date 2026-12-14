@@ -22,6 +22,7 @@ namespace IndependentBattle {
 constexpr float INF=std::numeric_limits<float>::infinity();
 constexpr float DT=1.f/60.f;
 constexpr float SWORD_CHARGE_COOLDOWN=4.f;
+constexpr float PRIEST_RESURRECTION_COOLDOWN=1.f;
 constexpr float PRIEST_ESCAPE_COOLDOWN=10.f,PRIEST_ESCAPE_RECOVERY=.35f;
 constexpr float PRIEST_ESCAPE_MIN=180.f,PRIEST_ESCAPE_MAX=360.f,PRIEST_ESCAPE_SAFE=110.f;
 struct Vec {
@@ -1509,7 +1510,7 @@ class Core {
      if(u.heal[i]==-INF)u.heal[i]=clock+.6f;
      u.facing[i]=d.normalized();
      if(clock>=u.heal[i]){
-      if(raising){restore(k,true);u.heal[i]=-INF;u.ready[i]=clock+6;}
+      if(raising){restore(k,true);u.heal[i]=-INF;u.ready[i]=clock+PRIEST_RESURRECTION_COOLDOWN;}
       else{heal(k,3.6f*DT,u.id[i]);if(u.hp[k]>=u.max_hp[k]){u.heal[i]=-INF;u.ready[i]=clock+3;}}
      }
     }else u.heal[i]=-INF;
@@ -1619,7 +1620,7 @@ class Core {
      if(len<=405&&clock>=u.ready[i]){
       if(u.heal[i]==-INF)u.heal[i]=clock+.6f;
       u.velocity[i]={};u.facing[i]=d.normalized();
-      if(clock>=u.heal[i]){restore(k,true);u.heal[i]=-INF;u.ready[i]=clock+6;u.patient[i]=-1;}return;
+      if(clock>=u.heal[i]){restore(k,true);u.heal[i]=-INF;u.ready[i]=clock+PRIEST_RESURRECTION_COOLDOWN;u.patient[i]=-1;}return;
      }
      move(i,u.position[k]-d.normalized()*320,175,separation(i));return;
     }
@@ -2781,7 +2782,7 @@ inline void Core::execute_support(int i){
   if(clock>=u.heal[i]){
    Vec landing;
    if(priest_landing(k,landing)){
-    u.position[k]=u.previous[k]=landing;restore(k,true,u.id[i]);u.ready[i]=clock+6.f;
+    u.position[k]=u.previous[k]=landing;restore(k,true,u.id[i]);u.ready[i]=clock+PRIEST_RESURRECTION_COOLDOWN;
     // Newly rising body is reserved immediately for the next priest.
     insert_crowd(k,landing);
     clear_support(i);

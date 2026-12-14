@@ -112,7 +112,7 @@ func run()->void:
 		var priest_human:Dictionary=D.Codex.profile(priest_index,true,a.battle)
 		check(priest_ally.max_hp==4 and priest_human.max_hp==8,"priest base health parity")
 		check(priest_ally.attack==Vector2.ZERO and priest_human.attack==Vector2.ZERO,"support class attack parity")
-		check(priest_ally.actions[0].timing==D.Codex.Data.cooldown(6.0) and priest_human.actions[1].timing==D.Codex.Data.cooldown(10.0),"priest different role and shared escape")
+		check(priest_ally.actions[0].timing==D.Codex.Data.cooldown(1.0) and priest_human.actions[1].timing==D.Codex.Data.cooldown(10.0),"priest different role and shared escape")
 	var alt:=key(KEY_TAB)
 	alt.alt_pressed=true
 	menu._input(alt)

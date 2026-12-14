@@ -255,7 +255,7 @@ inline CooldownStyle prepare_cooldown(const IndependentBattle::Pose& u,float clo
  if(u.role==IndependentBattle::Cleric){
   if(clock<u.priest_escape_ready)return {1,clamp01(1-(u.priest_escape_ready-clock)/IndependentBattle::PRIEST_ESCAPE_COOLDOWN),gold};
   if(std::isfinite(u.priest_escape_ready)&&clock-u.priest_escape_ready<.22f&&clock>=u.stun_until)return {2,clock-u.priest_escape_ready,gold};
-  if(u.undead&&clock<u.ready)return {1,1-(u.ready-clock)/6.f,jade};
+  if(u.undead&&clock<u.ready)return {1,clamp01(1-(u.ready-clock)/IndependentBattle::PRIEST_RESURRECTION_COOLDOWN),jade};
  }else if(u.role==IndependentBattle::Mage&&std::isfinite(u.mage_ready)&&u.active&&u.hp>0&&!u.deployment_pending){
   const Color ink=u.team==0?jade:rgb(190,143,245);
   if(clock<u.mage_ready)return {1,1-(u.mage_ready-clock)/std::max(.01f,u.mage_cooldown_span),ink};

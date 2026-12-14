@@ -60,7 +60,7 @@ func run() -> void:
 				check(has_skill(native_info,"긴급 탈출",Data.cooldown(10.0)),"native priest escape skill")
 				if team==1:
 					check(has_skill(native_info,"치료","기본 행동"),"native healing is basic action")
-				check(has_skill(info,"소생","6초") if team==0 else has_skill(info,"치료","3초"),"cleric skill by allegiance")
+				check(has_skill(info,"소생","1초") if team==0 else has_skill(info,"치료","3초"),"cleric skill by allegiance")
 			elif kind==role.KNIGHT:
 				check(has_skill(info,"찌르기","4초") and has_skill(info,"추격 대시","0.8초"),"active knight skills")
 				check(info.skills.size()==2,"unused dodge excluded")

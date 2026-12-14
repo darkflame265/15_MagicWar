@@ -3,7 +3,7 @@ extends RefCounted
 
 const CAST_RANGE := ClericAi.HEAL_RANGE
 const WINDUP := 0.60
-const COOLDOWN := 6.0
+const COOLDOWN := 1.0
 const PLAN_INTERVAL := 0.24
 const APPROACH_TIMEOUT := 5.0
 const APPROACH_SPEED := ClericAi.HEAL_FOLLOW_SPEED
