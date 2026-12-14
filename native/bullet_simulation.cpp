@@ -239,6 +239,26 @@ float circle_contact(Vector2 from, Vector2 travel, Vector2 center, float radius)
 	return ProjectileContact::circle(from,travel,center,radius);
 }
 
+// Conservative swept shield envelope, not a replacement collision test.
+// Keep the original floating-point quadratic for long/abnormal sweeps.
+// In the ordinary bounded domain the 4 px guard is deliberately much
+// larger than float roundoff (including relative motion and tangent roots).
+struct ShieldSweepBounds {
+ Vector2 low,high;
+ bool enabled=false;
+ ShieldSweepBounds(bool use,Vector2 start,Vector2 end,float radius,float delta){
+  const Vector2 motion=end-start;
+  enabled=use&&delta>0&&std::isfinite(delta)&&radius>=0&&radius<=512&&
+   std::abs(start.x)<=16384&&std::abs(start.y)<=16384&&std::abs(end.x)<=16384&&std::abs(end.y)<=16384&&
+   std::abs(motion.x)<=256&&std::abs(motion.y)<=256;
+  if(enabled){const Vector2 pad(radius+4,radius+4);low=start.min(end)-pad;high=start.max(end)+pad;}
+ }
+ bool rejects(Vector2 sweep_low,Vector2 sweep_high,Vector2 travel,float duration,float delta)const{
+  if(!enabled||!(sweep_high.x<low.x||sweep_low.x>high.x||sweep_high.y<low.y||sweep_low.y>high.y))return false;
+  return duration>=0&&duration<=delta&&std::abs(travel.x)<=256&&std::abs(travel.y)<=256&&
+   sweep_low.x>=-16384&&sweep_low.y>=-16384&&sweep_high.x<=16384&&sweep_high.y<=16384;
+ }
+};
 float shield_circle_terms(Vector2 travel,float c,float b){
  const float a=travel.length_squared();
  const float inf=std::numeric_limits<float>::infinity();
@@ -270,6 +290,8 @@ class BulletSimulation : public RefCounted {
 	bool collision_probe_reverse=false;
 	bool use_wall_rows=true;
 	bool reuse_shield_terms=true;
+	bool use_shield_bounds=true;
+	uint64_t shield_bounds_queries[2]={},shield_bounds_rejects[2]={};
 	uint64_t shield_term_reuses=0;
 	uint64_t wall_row_build_writes=0,wall_row_queries=0,wall_row_rejected=0,wall_row_skipped=0;
 
@@ -394,6 +416,9 @@ protected:
 		ClassDB::bind_method(D_METHOD("set_wall_rows","enabled"), &BulletSimulation::set_wall_rows);
 		ClassDB::bind_method(D_METHOD("wall_row_statistics"), &BulletSimulation::wall_row_statistics);
 		ClassDB::bind_method(D_METHOD("set_shield_term_reuse","enabled"), &BulletSimulation::set_shield_term_reuse);
+		ClassDB::bind_method(D_METHOD("set_shield_bounds","enabled"), &BulletSimulation::set_shield_bounds);
+		ClassDB::bind_method(D_METHOD("shield_bounds_enabled"), &BulletSimulation::shield_bounds_enabled);
+		ClassDB::bind_method(D_METHOD("shield_bounds_statistics"), &BulletSimulation::shield_bounds_statistics);
 		ClassDB::bind_method(D_METHOD("shield_term_reuse_count"), &BulletSimulation::shield_term_reuse_count);
 		ClassDB::bind_method(D_METHOD("row_span_statistics"), &BulletSimulation::row_span_statistics);
 		ClassDB::bind_method(D_METHOD("set_touched_grid","enabled"), &BulletSimulation::set_touched_grid);
@@ -1037,6 +1062,12 @@ public:
 	}
 	void set_wall_rows(bool enabled){use_wall_rows=enabled;}
 	void set_shield_term_reuse(bool enabled){reuse_shield_terms=enabled;}
+	void set_shield_bounds(bool enabled){use_shield_bounds=enabled;}
+	bool shield_bounds_enabled()const{return use_shield_bounds;}
+	Dictionary shield_bounds_statistics()const{
+		Dictionary d;d["player_queries"]=int64_t(shield_bounds_queries[0]);d["player_rejected"]=int64_t(shield_bounds_rejects[0]);
+		d["boss_queries"]=int64_t(shield_bounds_queries[1]);d["boss_rejected"]=int64_t(shield_bounds_rejects[1]);return d;
+	}
 	int64_t shield_term_reuse_count()const{return int64_t(shield_term_reuses);}
 	Dictionary wall_row_statistics()const{
 		Dictionary d;
@@ -1068,7 +1099,7 @@ public:
 		d["buffer_resize_calls"]=int64_t(buffer_resize_calls);d["buffer_storage_reuses"]=int64_t(buffer_storage_reuses);
 		d["buffer_cow_relocations"]=int64_t(buffer_cow_relocations);d["buffer_tail_rows_written"]=int64_t(buffer_tail_rows_written);return d;
 	}
-	void set_operation_counting(bool enabled){count_operations=enabled;operation_counts={};span_prepass_reads=span_queries=span_skipped_rows=0;wall_row_build_writes=wall_row_queries=wall_row_rejected=wall_row_skipped=0;shield_term_reuses=0;body_bounds_builds=body_bounds_queries=body_bounds_rejected=0;}
+	void set_operation_counting(bool enabled){count_operations=enabled;operation_counts={};span_prepass_reads=span_queries=span_skipped_rows=0;wall_row_build_writes=wall_row_queries=wall_row_rejected=wall_row_skipped=0;shield_term_reuses=0;body_bounds_builds=body_bounds_queries=body_bounds_rejected=0;shield_bounds_queries[0]=shield_bounds_queries[1]=shield_bounds_rejects[0]=shield_bounds_rejects[1]=0;}
 	Dictionary operation_statistics() const {
 		Dictionary d;
 		d["ticks"]=operation_counts.ticks;
@@ -1190,6 +1221,10 @@ public:
 		const float boss_radius = boss_config.x + bullet_radius;
 		float boss_mana = boss_config.y;
 		const int boss_shield_index = shield_index + 1;
+		const bool shield_bounds=use_shield_bounds&&bullets.size()>=128;
+		const ShieldSweepBounds player_envelope(shield_bounds&&has_shield,shield_start,shield_end,shield_radius,delta);
+		const ShieldSweepBounds boss_envelope(shield_bounds&&has_boss_shield,boss_start,Vector2(boss_sweep.z,boss_sweep.w),boss_radius,delta);
+		const float player_radius_squared=shield_radius*shield_radius,boss_radius_squared=boss_radius*boss_radius;
 		const auto *body_positions = bodies.ptr();
 		const auto *shield_contributions = defensive_contributions.size() == bodies.size() ? defensive_contributions.ptr() : nullptr;
 		const auto *body_keys = body_ids.size() == bodies.size() ? body_ids.ptr() : nullptr;
@@ -1498,42 +1533,52 @@ public:
 			}
 			if (has_boss_shield && bullet.team == 0) {
 				if constexpr(Count)++operation_counts.boss_shield_candidates;
-				const Vector2 relative_start = bullet.previous - boss_start;
-				const Vector2 relative_travel = travel - boss_motion * (delta > 0.0f ? duration / delta : 0.0f);
-				const float distance_squared=relative_start.length_squared();
-				const float radius_squared=boss_radius*boss_radius;
-				if (distance_squared <= radius_squared) {
-					contacts.push_back({0.0f, i, boss_shield_index, -1});
-				} else if (const float dot=relative_start.dot(relative_travel);dot < 0.0f) {
-					if constexpr(Count)++operation_counts.boss_shield_circle_tests;
-					float hit;
-					if(reuse_shield_terms){
-						if constexpr(Count)++shield_term_reuses;
-						hit=shield_circle_terms(relative_travel,distance_squared-radius_squared,dot);
-					}else hit=circle_contact(relative_start,relative_travel,Vector2(),boss_radius);
-					if (hit < infinity && hit <= body_time + 1e-6f)
-						contacts.push_back({hit * duration, i, boss_shield_index, -1});
+				if constexpr(Count)if(boss_envelope.enabled)++shield_bounds_queries[1];
+				if(boss_envelope.rejects(sweep_low,sweep_high,travel,duration,delta)){
+					if constexpr(Count)++shield_bounds_rejects[1];
+				}else{
+					const Vector2 relative_start = bullet.previous - boss_start;
+					const Vector2 relative_travel = travel - boss_motion * (delta > 0.0f ? duration / delta : 0.0f);
+					const float distance_squared=relative_start.length_squared();
+					const float radius_squared=boss_radius_squared;
+					if (distance_squared <= radius_squared) {
+						contacts.push_back({0.0f, i, boss_shield_index, -1});
+					} else if (const float dot=relative_start.dot(relative_travel);dot < 0.0f) {
+						if constexpr(Count)++operation_counts.boss_shield_circle_tests;
+						float hit;
+						if(reuse_shield_terms){
+							if constexpr(Count)++shield_term_reuses;
+							hit=shield_circle_terms(relative_travel,distance_squared-radius_squared,dot);
+						}else hit=circle_contact(relative_start,relative_travel,Vector2(),boss_radius);
+						if (hit < infinity && hit <= body_time + 1e-6f)
+							contacts.push_back({hit * duration, i, boss_shield_index, -1});
+					}
 				}
 			}
 			if (has_shield && bullet.team != 0) {
 				if constexpr(Count)++operation_counts.player_shield_candidates;
-				const Vector2 relative_start = bullet.previous - shield_start;
-				const Vector2 relative_travel = travel - shield_motion * (delta > 0.0f ? duration / delta : 0.0f);
-				// Filled shield: existing and newly spawned interior hostile shots
-				// are contacts at time zero, before occupant damage is resolved.
-				const float distance_squared=relative_start.length_squared();
-				const float radius_squared=shield_radius*shield_radius;
-				if (distance_squared <= radius_squared) {
-					contacts.push_back({0.0f, i, shield_index, -1});
-				} else if (const float dot=relative_start.dot(relative_travel);dot < 0.0f) {
-					if constexpr(Count)++operation_counts.player_shield_circle_tests;
-					float hit;
-					if(reuse_shield_terms){
-						if constexpr(Count)++shield_term_reuses;
-						hit=shield_circle_terms(relative_travel,distance_squared-radius_squared,dot);
-					}else hit=circle_contact(relative_start,relative_travel,Vector2(),shield_radius);
-					if (hit < infinity && hit <= body_time + 1e-6f) {
-						contacts.push_back({hit * duration, i, shield_index, -1});
+				if constexpr(Count)if(player_envelope.enabled)++shield_bounds_queries[0];
+				if(player_envelope.rejects(sweep_low,sweep_high,travel,duration,delta)){
+					if constexpr(Count)++shield_bounds_rejects[0];
+				}else{
+					const Vector2 relative_start = bullet.previous - shield_start;
+					const Vector2 relative_travel = travel - shield_motion * (delta > 0.0f ? duration / delta : 0.0f);
+					// Filled shield: existing and newly spawned interior hostile shots
+					// are contacts at time zero, before occupant damage is resolved.
+					const float distance_squared=relative_start.length_squared();
+					const float radius_squared=player_radius_squared;
+					if (distance_squared <= radius_squared) {
+						contacts.push_back({0.0f, i, shield_index, -1});
+					} else if (const float dot=relative_start.dot(relative_travel);dot < 0.0f) {
+						if constexpr(Count)++operation_counts.player_shield_circle_tests;
+						float hit;
+						if(reuse_shield_terms){
+							if constexpr(Count)++shield_term_reuses;
+							hit=shield_circle_terms(relative_travel,distance_squared-radius_squared,dot);
+						}else hit=circle_contact(relative_start,relative_travel,Vector2(),shield_radius);
+						if (hit < infinity && hit <= body_time + 1e-6f) {
+							contacts.push_back({hit * duration, i, shield_index, -1});
+						}
 					}
 				}
 			}
