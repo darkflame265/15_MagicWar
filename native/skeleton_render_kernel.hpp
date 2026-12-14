@@ -6,7 +6,7 @@ namespace SkeletonRenderKernel {
 // The same atlas rows, timing, bob, mirroring and lean as SkeletonPose.live_frame.
 // Generic numeric kernel is independently testable without starting Godot.
 template<class V> struct Pose {V offset;double rotation,mirror;int column,row;};
-template<class V> Pose<V> pose(V facing,bool moving,int formation,double swing,double strike,double clock,bool warrior=false){
+template<class V> Pose<V> pose(V facing,bool moving,int formation,double swing,double strike,double clock,bool warrior=false,double walk_distance=0){
  constexpr double pi=3.1415926535897932384626433832795;
  constexpr double neginf=-std::numeric_limits<double>::infinity();
  int row=0;V lean{};double rotation=0,bob=0;
@@ -20,8 +20,13 @@ template<class V> Pose<V> pose(V facing,bool moving,int formation,double swing,d
   else if(elapsed<0.12){row=4;lean=facing*4.5;}
   else{row=5;const double recovery=(elapsed-0.12)/(0.18-0.12);
    lean=facing*(3.0+(0.0-3.0)*recovery);rotation=-facing.x*std::sin(recovery*pi)*0.11;}
+ }else if(warrior&&moving){
+  constexpr int rows[]={1,8,2,9}; // Contact, pass, opposite contact, pass.
+  const double step=walk_distance/20.0+(formation&7)*0.5;
+  row=rows[int(step)%4];
+  bob=(1.0-std::cos((step-0.5)*pi))*0.60;
  }else if(moving){
-  const double wave=std::sin(phase);row=warrior?(wave>0.24?1:wave<-.24?2:0):(wave>0.06?1:0);bob=std::abs(wave)*2.4;
+  const double wave=std::sin(phase);row=wave>0.06?1:0;bob=std::abs(wave)*2.4;
  }
  const int sector=(int(std::round(double(facing.angle())*4.0/pi))%8+8)%8;
  constexpr int columns[]={2,1,0,1,2,3,3,3};

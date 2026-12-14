@@ -21,7 +21,7 @@ template<class V> V place(const Input<V>&s,const PositionTerms<V>&t,double fract
  const V point=s.previous+(s.current-s.previous)*fraction+t.hit;
  return t.subtract?point-t.pose:point+t.pose;
 }
-template<class V> Frame<V> evaluate(const Input<V>&s,double clock,double now,double fraction,PositionTerms<V>* terms=nullptr,bool warrior=false){
+template<class V> Frame<V> evaluate(const Input<V>&s,double clock,double now,double fraction,PositionTerms<V>* terms=nullptr,bool warrior=false,double walk_distance=0){
  constexpr double pi=3.14159265358979323846;
  const auto has=[&](int bit){return (s.flags&bit)!=0;};
  const double hit=std::clamp(1.0-(now-s.hit_at)/0.12,0.0,1.0);
@@ -30,7 +30,8 @@ template<class V> Frame<V> evaluate(const Input<V>&s,double clock,double now,dou
  if(terms){terms->hit=hit_offset;terms->subtract=false;}
  Frame<V> f;f.point=point;f.brightness=1.0+hit*0.55;
  if(s.role==6){
-  const auto p=SkeletonRenderKernel::pose(s.front,s.velocity.length_squared()>38.0*38.0,s.formation,s.swing,s.strike,clock,warrior);
+  const bool moving=warrior?(walk_distance>=0&&(s.current-s.previous).length_squared()>0.05*0.05):s.velocity.length_squared()>38.0*38.0;
+  const auto p=SkeletonRenderKernel::pose(s.front,moving,s.formation,s.swing,s.strike,clock,warrior,walk_distance);
   if(terms)terms->pose=p.offset;
   if(warrior)f.atlas=11;
   f.point=point+p.offset;f.rotation=p.rotation;f.mirror=p.mirror;f.column=p.column;f.row=p.row;return f;

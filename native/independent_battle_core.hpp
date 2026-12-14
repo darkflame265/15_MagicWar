@@ -256,8 +256,9 @@ class Core {
  struct KnightAction {int mode=0;float thrust_ready=0,until=0,dash_ready=0,dash_left=0;Vec axis{},origin{},dash_origin{};std::vector<int> hits;bool player_hit=false;};
  std::vector<KnightAction> knights;
  // Visual-only accumulated travel for the painted giant walk cycle.
- std::vector<float> giant_walk;
- std::vector<int> giant_visual_ids;
+ bool tracks_walk(int i)const{return u.role[i]==Giant||(u.role[i]==Warrior&&u.undead[i]);}
+ std::vector<float> visual_walk;
+ std::vector<int> walking_visual_ids;
  struct RangedAction {float review=0,safe_after=0;Vec retreat{},hazard{};bool escaping=false,pursuit=false,imminent=false;float mage_ready=0;uint8_t mage_waves=0;bool mage_cast=false,mage_locked=false;Vec mage_axis{},mage_origin{};float mage_cooldown_span=10.f;};
  std::vector<RangedAction> ranged_actions;
  bool mage_projectiles=false;
@@ -460,7 +461,7 @@ class Core {
   u.hp[i]=u.max_hp[i];u.stun[i]=-INF;u.active[i]=!raised;u.rise[i]=raised?clock+.4f:-INF;reset_actions(i);
   if(campaign){arcane_slow_until[i]=-INF;u.hit[i]=-INF;troop_support[i]={};damage_visual[i]={};}
   if(campaign&&u.role[i]==Knight)knights[i]={};
-  if(campaign&&u.role[i]==Giant)giant_walk[i]=0;
+  if(campaign&&tracks_walk(i))visual_walk[i]=0;
   if(!raised)u.position[i]=u.previous[i]=u.home[i];
   u.player_raised[i]=0;
   event(raised?Revive:Replenish,source,i,u.hp[i],u.position[i]);
@@ -2019,8 +2020,8 @@ public:
   for(int i=0;i<int(u.size());++i)teams[u.team[i]].push_back(i);
   if(campaign){
    recent_threat.assign(u.size(),{});motion_recovery.assign(u.size(),{});
-   knights.assign(u.size(),{});giant_walk.assign(u.size(),0.f);giant_visual_ids.clear();
-   for(int i=0;i<int(u.size());++i)if(u.role[i]==Giant)giant_visual_ids.push_back(i);
+   knights.assign(u.size(),{});visual_walk.assign(u.size(),0.f);walking_visual_ids.clear();
+   for(int i=0;i<int(u.size());++i)if(tracks_walk(i))walking_visual_ids.push_back(i);
    support_actions.assign(u.size(),{});player_motion={};
    ranged_actions.assign(u.size(),{});mage_projectiles=false;
    pursuit_enabled=false;dynamic_pursuit=false;pursuit_last_total=-1;volley_cycles=volley_shots=pursuit_shots=rear_retreats=0;
@@ -2276,7 +2277,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
   if(campaign)for(const auto& c:commands)if(c.kind==PlayerWeapon&&(c.id==0||c.id==2||c.id==4))player_weapon(c);
   resolve_player_damage();
   resolve_unit_damage();
-  if(campaign)for(int i:giant_visual_ids)if(alive(i))giant_walk[i]=std::fmod(giant_walk[i]+(u.position[i]-u.previous[i]).length(),80.f);
+  if(campaign)for(int i:walking_visual_ids)if(alive(i))visual_walk[i]=std::fmod(visual_walk[i]+(u.position[i]-u.previous[i]).length(),80.f);
  }
  void snapshot_into(Snapshot&s)const{
   s.navigation=alive(navigation_unit)?navigation:NavigationInspection{};
@@ -2311,7 +2312,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
       p.heal_reconnecting=support_actions[i].reconnect!=-INF;
       p.healing_active=!u.undead[i]&&clock>=u.heal[i]&&!p.heal_reconnecting;
      }
-     if(u.role[i]==Giant)s.units.back().walk_distance=giant_walk[i];
+     if(tracks_walk(i))s.units.back().walk_distance=visual_walk[i];
      s.units.back().last_loss=damage_visual[i].last_loss;s.units.back().danger_until=damage_visual[i].danger_until;
      s.units.back().support=troop_support[i];s.units.back().stun_until=u.stun[i];s.units.back().slow_until=arcane_slow_until[i];
     if(u.role[i]==Knight){

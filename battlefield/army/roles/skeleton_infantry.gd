@@ -146,6 +146,8 @@ func mark_native_dirty() -> void:
 # Retained render packet; gameplay never reads these fields.
 var render_packet: Array = []
 var render_clock := -INF
+var warrior_walk_clock := -INF
+var warrior_walk_distance := 0.0
 var render_facing := Vector2.ZERO
 var render_moving := false
 var render_swing := -INF
@@ -153,6 +155,8 @@ var render_strike := -INF
 var render_formation := -1
 
 func reset_for_resurrection(clock: float) -> void:
+	warrior_walk_clock = -INF
+	warrior_walk_distance = 0.0
 	mark_native_dirty()
 	swing_at = -INF
 	ready_at = clock

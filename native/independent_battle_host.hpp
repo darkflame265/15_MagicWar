@@ -581,7 +581,7 @@ public:
    }
    d.hit_at=u.hit;d.swing=u.swing;d.strike=u.strike;d.pull=std::clamp(1.0-(u.fire-s.clock)/(u.role==IndependentBattle::Mage?.60:.32),0.0,1.0);d.recoil=std::clamp(double(u.flash-s.clock)/.12,0.0,1.0);
     if(phase!=1){d.velocity=V();d.swing=d.strike=-IndependentBattle::INF;d.hit_at=-IndependentBattle::INF;d.flags&=TroopPoseKernel::UNDEAD;d.recoil=0;}
-    f=TroopPoseKernel::evaluate(d,s.clock,s.clock,fraction,cached?&cached->terms:nullptr,u.role==IndependentBattle::Warrior&&u.undead);
+    f=TroopPoseKernel::evaluate(d,s.clock,s.clock,fraction,cached?&cached->terms:nullptr,u.role==IndependentBattle::Warrior&&u.undead,phase==1?u.walk_distance:-1.0);
     ++pose_builds;
     if(cached){cached->tick=s.tick;cached->input=d;cached->frame=f;}
    }

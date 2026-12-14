@@ -18,16 +18,26 @@ func tick(h: IndependentBattleHost) -> void:
 
 func warrior_art(unit: BattalionBattle.Soldier) -> void:
 	var atlases := preload("res://battlefield/army/engine6_campaign.gd").ATLASES
-	check(atlases[11] == SkeletonPose.WARRIOR_ATLAS and atlases[11].get_size() == Vector2(960,1536), "warrior atlas slot and dimensions")
+	check(atlases[11] == SkeletonPose.WARRIOR_ATLAS and atlases[11].get_size() == Vector2(960,1920), "warrior atlas slot and dimensions")
 	var directions := [2,1,0,1,2,3,4,3]
 	for i in 8:
 		unit.skeleton.facing = Vector2.from_angle(i * PI / 4.0)
 		var frame := SkeletonPose.live_frame(unit,Vector2.ZERO,0.0,0.0)
 		check(frame[1] == Rect2(directions[i]*192,0,192,192) and (frame[0].x.x < 0) == (i in [3,4,5]), "warrior facing "+str(i))
+	var start := unit.position
+	var rows := [1,8,2,9]
+	for tick_index in range(1, 81):
+		unit.previous = unit.position
+		unit.position += Vector2.RIGHT
+		var frame := SkeletonPose.live_frame(unit,Vector2.ZERO,tick_index,0.0)
+		var step := tick_index / 20.0 + (unit.formation_index & 7) * 0.5
+		check(frame[1].position.y == 192 * rows[int(step) % 4], "distance-based walk")
+		check(absf(frame[0].origin.y) <= 1.0, "restrained bob")
+		check(frame == SkeletonPose.live_frame(unit,Vector2.ZERO,tick_index,0.0), "same tick redraw")
+	unit.position = start
+	unit.previous = start
 	unit.velocity = Vector2.RIGHT * 180.0
-	for step in 2:
-		var clock := (PI * (step + 0.5) - unit.formation_index * 0.67) / 8.5
-		check(SkeletonPose.live_frame(unit,Vector2.ZERO,clock,0.0)[1].position.y == 192*(step+1), "opposite strides")
+	check(SkeletonPose.live_frame(unit,Vector2.ZERO,81.0,0.0)[1].position.y == 0, "blocked warrior stands still")
 	unit.skeleton.swing_at = 0.3
 	check(SkeletonPose.live_frame(unit,Vector2.ZERO,0.0,0.0)[1].position.y == 576, "sword raised")
 	unit.skeleton.swing_at = -INF

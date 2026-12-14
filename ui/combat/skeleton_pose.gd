@@ -6,7 +6,8 @@ const WARRIOR_ATLAS := preload("res://art/units/troops/skeleton_warrior_atlas.we
 const WARRIOR_CELL := Vector2(192, 192)
 const WARRIOR_BODY := Rect2(-30, -39, 60, 60)
 const WARRIOR_COLUMNS := [2, 1, 0, 1, 2, 3, 4, 3]
-enum WarriorPose { IDLE, STEP_A, STEP_B, WINDUP, CUT, RECOVER, KNEEL, STAND }
+enum WarriorPose { IDLE, STEP_A, STEP_B, WINDUP, CUT, RECOVER, KNEEL, STAND, PASS_A, PASS_B }
+const WARRIOR_WALK := [WarriorPose.STEP_A, WarriorPose.PASS_A, WarriorPose.STEP_B, WarriorPose.PASS_B]
 const CELL := Vector2(128, 128)
 # Match the standing traveler silhouette while keeping the ground/foot anchor aligned.
 const BODY := Rect2(-20.5, -25.0, 41.0, 41.0)
@@ -54,9 +55,14 @@ static func reset_retained_counters() -> void:
 static func retained_counters() -> Dictionary:
 	return {"pose_hits":_retained_hits,"pose_misses":_retained_misses,"mesh_draws":_retained_mesh_draws,"mesh_cells":_retained_meshes.size()}
 
+static func _moving(soldier: BattalionBattle.Soldier) -> bool:
+	if soldier.field_role == BattalionBattle.Role.WARRIOR and soldier.undead:
+		return soldier.previous.distance_squared_to(soldier.position) > 0.05 ** 2
+	return soldier.velocity.length_squared() > 38.0 ** 2
+
 static func retained_frame(soldier: BattalionBattle.Soldier, clock: float) -> Array:
 	var brain := soldier.skeleton
-	var moving := soldier.velocity.length_squared() > 38.0 ** 2
+	var moving := _moving(soldier)
 	if brain.render_packet.is_empty() or brain.render_clock != clock or brain.render_facing != brain.facing \
 			or brain.render_moving != moving or brain.render_swing != brain.swing_at \
 			or brain.render_strike != brain.strike_until or brain.render_formation != soldier.formation_index:
@@ -110,9 +116,13 @@ static func draw_retained(canvas: CanvasItem, soldier: BattalionBattle.Soldier, 
 
 static func live_frame(soldier: BattalionBattle.Soldier, point: Vector2, clock: float, flash: float) -> Array:
 	var brain := soldier.skeleton
-	var moving := soldier.velocity.length_squared() > 38.0 ** 2
+	var moving := _moving(soldier)
 	var phase := clock * 8.5 + soldier.formation_index * 0.67
 	var warrior := soldier.field_role == BattalionBattle.Role.WARRIOR and soldier.undead
+	# Multiple render passes may sample a single simulation tick.
+	if warrior and brain.warrior_walk_clock != clock:
+		brain.warrior_walk_clock = clock
+		brain.warrior_walk_distance = fmod(brain.warrior_walk_distance + soldier.previous.distance_to(soldier.position), 80.0)
 	var pose := Pose.IDLE
 	var lean := Vector2.ZERO
 	var rotation := 0.0
@@ -135,7 +145,7 @@ static func live_frame(soldier: BattalionBattle.Soldier, point: Vector2, clock: 
 			var recovery := (elapsed - TRAILING_CLAW_END) / (SkeletonInfantry.FOLLOW_THROUGH - TRAILING_CLAW_END)
 			lean = brain.facing * lerpf(3.0, 0.0, recovery)
 			rotation = -brain.facing.x * sin(recovery * PI) * 0.11
-	elif moving:
+	elif moving and not warrior:
 		pose = Pose.STEP if sin(phase) > 0.06 else Pose.IDLE
 		bob = absf(sin(phase)) * 2.4
 	var brightness := 1.0 + flash * 0.55
@@ -151,9 +161,9 @@ static func live_frame(soldier: BattalionBattle.Soldier, point: Vector2, clock: 
 		elif pose == Pose.RECOVER:
 			row = WarriorPose.RECOVER
 		elif moving:
-			var wave := sin(phase)
-			if absf(wave) > 0.24:
-				row = WarriorPose.STEP_A if wave > 0 else WarriorPose.STEP_B
+			var step := brain.warrior_walk_distance / 20.0 + (soldier.formation_index & 7) * 0.5
+			row = WARRIOR_WALK[int(step) % 4]
+			bob = (1.0 - cos((step - 0.5) * PI)) * 0.60
 		var at := Transform2D(rotation, Vector2(flip, 1), 0.0, point + (lean - Vector2(0,bob)) * MOTION_SCALE)
 		return [at, Rect2(Vector2(WARRIOR_COLUMNS[sector], row) * WARRIOR_CELL, WARRIOR_CELL), Color(brightness, brightness, brightness)]
 	var transform := Transform2D(rotation+tilt,Vector2(flip,1.0),0.0,point+(lean-Vector2(0,bob))*MOTION_SCALE)
