@@ -69,9 +69,9 @@ func test_knight() -> void:
 	# Isolate blade geometry from the restored ranged retreat behavior.
 	h.campaign_lightning_field(Vector2(400,300))
 	tick_host(h,16)
-	check(h.campaign_unit(2)[4]==100.0 and h.campaign_unit(3)[4]==100.0,"whirl windup")
+	check(h.campaign_unit(2)[4]==100.0 and h.campaign_unit(3)[4]==100.0 and h.campaign_special_visual(1)[0]==2,"close thrust takes precedence over whirl")
 	tick_host(h,29)
-	check(h.campaign_unit(2)[4]<100.0 and h.campaign_unit(3)[4]<100.0,"whirl contacts front and rear")
+	check(h.campaign_unit(2)[4]<100.0 or h.campaign_unit(3)[4]<100.0,"close thrust contacts an opposing unit")
 	h.shutdown()
 	check(h.setup(PackedInt64Array([1,2]),PackedVector2Array([Vector2(200,300),Vector2(450,300)]),PackedVector2Array([Vector2.RIGHT,Vector2.LEFT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1,0,ROLE.CLERIC,1,0,1,500,14,500,1,1]),Rect2(0,0,900,700),false,false,true,true),"ally-targeted thrust setup")
 	h.campaign_player_init(Vector2(400,300),30.0,14.0)

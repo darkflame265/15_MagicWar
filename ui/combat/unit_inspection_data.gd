@@ -178,7 +178,7 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 			var power:float=_power(unit,battle,row,true,3.0 if sword else 2.0,2.0 if sword else 1.0,1 if sword else 0) if native else info.attack.x
 			actions.append(action(BASIC,"검 공격" if sword else "발톱 공격","가까운 적을 공격한다.",damage(power),"간격 "+cooldown(1.0 if sword else 1.25)))
 			if native and role==R.WARRIOR and ((unit.team==1 and not unit.undead) or (unit.team==0 and unit.undead)):
-				actions.append(action(SPECIAL,"돌진 베기","0.5초 준비 후 최대 280px 돌진하며 경로의 적을 벤다.",damage(power),"4초"))
+				actions.append(action(SPECIAL,"돌진 베기","200px 이내에서 0.5초 준비 후 최대 280px 돌진하여 경로의 적을 벤다.",damage(power),"4초"))
 		R.GIANT_SKELETON:
 			info.role="근접 · 광역 공격"
 			actions.append(action(BASIC,"휩쓸기","전방 범위의 적을 공격한다.",damage(_power(unit,battle,row,true,4.0,2.0) if native else info.attack.x),"간격 "+cooldown(1.85)))
@@ -203,7 +203,7 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 		R.KNIGHT:
 			info.role="근접 · 돌격"
 			actions.append(action(BASIC,"회전 베기","주변 적을 회전하며 공격한다.",damage(_power(unit,battle,row,true,7.0,3.0) if native else info.attack.x),""))
-			actions.append(action(SPECIAL,"찌르기","전방으로 돌진해 적을 찌른다.",damage(_power(unit,battle,row,true,10.0,5.0) if native else info.attack.y),cooldown(Thrust.COOLDOWN)))
+			actions.append(action(SPECIAL,"찌르기","300px 이내의 적에게 돌진해 찌른다.",damage(_power(unit,battle,row,true,10.0,5.0) if native else info.attack.y),cooldown(Thrust.COOLDOWN)))
 			actions.append(action(SPECIAL,"추격 돌진","멀어진 목표와의 거리를 좁힌다.","",cooldown(PursuitDash.COOLDOWN)))
 		R.SHIELD:
 			info.role="방어 · 전열 보호"

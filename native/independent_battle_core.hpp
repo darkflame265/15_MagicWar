@@ -343,7 +343,7 @@ class Core {
   return line_blocked(from,to,4.f+ProjectileContact::bullet_radius);
  }
  void plan_melee(int i,int k,float hand,float reach,Vec axis,float flee);
- static constexpr float SWORD_CHARGE_RANGE=280.f,SWORD_CHARGE_SPEED=1000.f,SWORD_CHARGE_AIM=.30f,SWORD_CHARGE_LOCK=.20f,SWORD_CHARGE_WINDUP=SWORD_CHARGE_AIM+SWORD_CHARGE_LOCK,SWORD_CHARGE_WIDTH=28.f;
+ static constexpr float SWORD_CHARGE_TRIGGER=200.f,SWORD_CHARGE_RANGE=280.f,SWORD_CHARGE_SPEED=1000.f,SWORD_CHARGE_AIM=.30f,SWORD_CHARGE_LOCK=.20f,SWORD_CHARGE_WINDUP=SWORD_CHARGE_AIM+SWORD_CHARGE_LOCK,SWORD_CHARGE_WIDTH=28.f;
  bool warrior_charge(int i)const{return u.role[i]==Warrior&&((u.team[i]==1&&!u.undead[i])||(u.team[i]==0&&u.undead[i]));}
  Vec sword_charge_travel(int i,Vec axis,float length)const{
   const Vec start=u.position[i],end=start+axis*length;
@@ -2990,8 +2990,10 @@ inline void Core::execute_melee(int i,int j){
  Vec point=melee_point(k),off=point-u.position[i],axis=off.normalized();
  float distance=off.length(),reach=u.radius[i]+melee_radius(k)+hand;
  float flee=melee_motion(k).dot(axis);
- if(warrior_charge(i)&&distance>=90.f&&distance<=140.f&&distance>reach&&clock>=a.charge_ready&&clock>=u.ready[i]&&
-    !melee_screened(u.team[i],u.position[i],point)&&sword_charge_travel(i,axis,SWORD_CHARGE_RANGE).length()>=distance-reach){
+ // An idle warrior spends its special before starting another basic attack.
+ // Range is a maximum, not a band: close enemies are valid as well.
+ if(warrior_charge(i)&&distance>.001f&&distance<=SWORD_CHARGE_TRIGGER&&clock>=a.charge_ready&&
+    !melee_screened(u.team[i],u.position[i],point)&&sword_charge_travel(i,axis,SWORD_CHARGE_RANGE).length()>=std::max(1.f,distance-reach)){
   release_melee_post(i);a.cutoff=a.lunging=false;a.charge=1;a.charge_ready=clock+SWORD_CHARGE_COOLDOWN;a.charge_axis=axis;
   a.charge_origin=u.position[i];a.charge_left=SWORD_CHARGE_RANGE;a.charge_hits.clear();a.charge_player_hit=false;u.facing[i]=axis;
   u.swing[i]=clock+SWORD_CHARGE_WINDUP;u.velocity[i]={};return;
@@ -3276,7 +3278,9 @@ inline void Core::execute_ranged(int i){
   }else u.velocity[i]={};
  }
  off=point-u.position[i];gap=off.length();u.facing[i]=off.normalized();
- if((clock<u.ready[i]&&!(mage_new&&a.mage_waves>0))||gap>reach||gap<=.001f){u.fire[i]=-INF;return;}
+ // A ready barrage does not wait for the ordinary shot cooldown.
+ // The existing committed cast, retreat and line-of-fire checks still apply.
+ if((clock<u.ready[i]&&!barrage&&!(mage_new&&a.mage_waves>0))||gap>reach||gap<=.001f){u.fire[i]=-INF;return;}
  // SoldierFire.advance_mobile recomputes the ray every tick, including release.
  // Only the player is led; an invalid intercept falls back to current position.
  Vec aim=point,predicted;
@@ -3467,9 +3471,14 @@ inline void Core::execute_knight(int i,int j){
  if(!target){a.dash_left=0;u.velocity[i]={};return;}
  Vec axis=off.normalized();u.facing[i]=axis;
  float reach=u.radius[i]+target_radius+45.f;
- if(clock>=u.ready[i]&&!line_blocked(u.position[i],point,0)){
-  if(gap<=reach){if(a.dash_left>0){a.dash_left=0;a.dash_ready=clock+.8f;}a.mode=1;a.axis=axis;u.swing[i]=clock+.40f;u.velocity[i]={};return;}
-  if(gap>=120.f&&gap<=300.f&&clock>=a.thrust_ready){if(a.dash_left>0){a.dash_left=0;a.dash_ready=clock+.8f;}a.mode=2;a.axis=axis;u.swing[i]=clock+.60f;u.velocity[i]={};return;}
+ if(!line_blocked(u.position[i],point,0)){
+  // Thrust takes priority at any valid distance, including melee range.
+  // Never interrupt a running attack or its recovery (handled above).
+  if(gap>.001f&&gap<=300.f&&clock>=a.thrust_ready&&terrain_contact(u.position[i],axis*std::min(20.f,gap),u.radius[i])>1.f){
+   if(a.dash_left>0){a.dash_left=0;a.dash_ready=clock+.8f;}
+   a.mode=2;a.axis=axis;u.swing[i]=clock+.60f;u.velocity[i]={};return;
+  }
+  if(clock>=u.ready[i]&&gap<=reach){if(a.dash_left>0){a.dash_left=0;a.dash_ready=clock+.8f;}a.mode=1;a.axis=axis;u.swing[i]=clock+.40f;u.velocity[i]={};return;}
  }
  Vec goal=player_target?point-axis*(reach-3.f):melee_post(i,j,reach,axis);
  const auto& o=orders[i];

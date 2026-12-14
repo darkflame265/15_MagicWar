@@ -207,6 +207,88 @@ func allied_charge(boss:=false,wall:=false) -> void:
 	else:check(h.campaign_unit(1)[1].distance_to(origin)<=280.01,"ally bounded charge")
 	h.shutdown()
 
+func close_weak_targets() -> void:
+	# Real one-HP basic skeletons must be eligible, even in melee range.
+	for distance in [32.0, 175.0, 199.0]:
+		var h:=IndependentBattleHost.new()
+		var meta:=PackedFloat64Array([1,ROLE.WARRIOR,0,0,0,12,14,12,1,1,0,ROLE.SKELETON,1,0,1,1,14,1,1,1])
+		check(h.setup(PackedInt64Array([1,2]),PackedVector2Array([Vector2(500,500),Vector2(500+distance,500)]),PackedVector2Array([Vector2.RIGHT,Vector2.LEFT]),meta,FIELD,false,false,true,true),"weak skeleton setup")
+		h.configure_terrain(PackedVector2Array(),true,true,true)
+		h.campaign_player_init(Vector2(1800,900),100,14)
+		tick(h)
+		check(h.campaign_special_visual(1)[0]==6,"charge prioritizes weak skeleton at "+str(distance))
+		for i in 60:tick(h)
+		check(h.campaign_unit(2)[4]==0,"charge kills weak skeleton")
+		h.shutdown()
+
+func independent_specials() -> void:
+	# Very slow normal attack cadence makes any accidental shared gate obvious.
+	var h:=IndependentBattleHost.new()
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(300,500)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.WARRIOR,0,0,0,100,14,100,1,.1]),FIELD,false,false,true,true),"independent charge setup")
+	h.configure_terrain(PackedVector2Array(),true,true,true)
+	h.campaign_player_init(Vector2(332,500),1000,14)
+	var starts:Array[float]=[]
+	var last:=0
+	for i in 330:
+		if i>0 and last==0:
+			var at:Vector2=h.campaign_unit(1)[1]
+			h.campaign_player_body(at+Vector2(32,0),14,false)
+		tick(h)
+		var phase:int=h.campaign_special_visual(1)[0]
+		if phase==6 and last!=6:starts.append(float(h.frame_info().clock))
+		last=phase
+	check(starts.size()>=2,"charge repeats despite ordinary cooldown")
+	if starts.size()>=2:check(starts[1]-starts[0]>=3.999 and starts[1]-starts[0]<4.6,"charge independent four second timer")
+	h.shutdown()
+	for team in [0,1]:
+		var meta:=PackedFloat64Array([team,ROLE.KNIGHT,0,0,1-team,96,20,96,1,1,1-team,ROLE.TRAVELER,1,0,team,100,14,100,1,1])
+		check(h.setup(PackedInt64Array([1,2]),PackedVector2Array([Vector2(400,400),Vector2(450,400)]),PackedVector2Array([Vector2.RIGHT,Vector2.LEFT]),meta,FIELD,false,false,true,true),"close knight setup")
+		h.configure_terrain(PackedVector2Array(),true,true,true)
+		h.campaign_player_init(Vector2(1800,900),100,14)
+		tick(h)
+		check(h.campaign_special_visual(1)[0]==2,"close knight prioritizes thrust team "+str(team))
+		for i in 60:tick(h)
+		check(h.campaign_unit(2)[4]<100,"close knight damages opposing target")
+		h.shutdown()
+	# After the first thrust, a nearby opponent still gets a normal whirl
+	# during the special cooldown (no waiting for another special).
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(300,400)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1]),FIELD,false,false,true,true),"knight basic fallback setup")
+	h.configure_terrain(PackedVector2Array(),true,true,true)
+	h.campaign_player_init(Vector2(350,400),1000,14)
+	var thrust_seen:=false
+	for i in 90:
+		tick(h)
+		var mode:int=h.campaign_special_visual(1)[0]
+		if mode==4:thrust_seen=true
+		if thrust_seen and mode==0:break
+	var whirl_seen:=false
+	var after_thrust:float=h.frame_info().player_hp
+	for i in 90:
+		var at:Vector2=h.campaign_unit(1)[1]
+		h.campaign_player_body(at+Vector2(55,0),14,false)
+		tick(h)
+		if h.campaign_special_visual(1)[0]==1:whirl_seen=true
+		if whirl_seen and h.frame_info().player_hp<after_thrust:break
+	check(thrust_seen and whirl_seen and h.frame_info().player_hp<after_thrust,"knight uses normal whirl during thrust cooldown")
+	h.shutdown()
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(300,400)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.MAGE,0,0,0,100,14,100,1,.1]),FIELD,false,false,true,true),"independent mage setup")
+	h.configure_terrain(PackedVector2Array(),true,true,true)
+	h.campaign_player_init(Vector2(700,400),1000,14)
+	h.campaign_set_mage_projectiles(true)
+	var casts:Array[float]=[]
+	var was_firing:=false
+	var bypassed_basic:=false
+	for i in 1320:
+		tick(h)
+		var state:=h.campaign_ranged_state(1)
+		var fire:float=state[3]
+		if is_finite(fire) and not was_firing and fire-float(h.frame_info().clock)>.70:
+			casts.append(float(h.frame_info().clock))
+			bypassed_basic=bypassed_basic or float(state[5])>float(h.frame_info().clock)
+		was_firing=is_finite(fire)
+	check(casts.size()>=2 and bypassed_basic,"mage barrage independent from slow basic cooldown")
+	h.shutdown()
+
 func cooldown_display() -> void:
 	for retained in [false,true]:
 		var h:=setup()
@@ -261,6 +343,8 @@ func run() -> void:
 	allied_charge()
 	allied_charge(false,true)
 	allied_charge(true)
+	close_weak_targets()
+	independent_specials()
 	cooldown_display()
 	canvas.free()
 	print("SWORD_CHARGE_TEST checks=",checks," failures=",failures)
