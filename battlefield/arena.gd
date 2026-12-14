@@ -84,6 +84,15 @@ var _hud_icon_signature:=-1
 var _hud_icon_size:=Vector2.ZERO
 var _resource_hud := Node2D.new()
 var _hud_backdrop := Node2D.new()
+const HUD_OCCLUDED_ALPHA:=0.30
+const HUD_OCCLUSION_MARGIN:=8.0
+const HUD_FADE_IN:=0.10
+const HUD_FADE_OUT:=0.20
+const HUD_RESTORE_DELAY:=0.15
+var _hud_occlusion_alpha:=1.0
+var _hud_occlusion_hold:=0.0
+var _hud_occlusion_world:=Rect2()
+var _hud_occlusion_local:=false
 var _health_feedback := preload("res://ui/skill_bar/health_feedback.gd").new()
 var _perf_legacy_hud := false
 var _resource_redraw_at := 0
@@ -1038,6 +1047,7 @@ func _exit_tree() -> void:
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
 	_release_campaign_defeat()
+	_reset_hud_occlusion()
 	_finish_live_profile("reset")
 	_health_feedback.reset()
 	_battle_skill_bar.reset_feedback()
@@ -2287,6 +2297,7 @@ func _reset_player_combat_state() -> void:
 # The explicit carry mode is reserved for the historical workload fixture.
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO, preserve_player_state := false) -> void:
 	_release_campaign_defeat()
+	_reset_hud_occlusion()
 	_practice_power_notice_until = -INF
 	_finish_live_profile("transition")
 	_stop_engine6()
@@ -2750,6 +2761,87 @@ func _refresh_combat_hud_scale() -> void:
 	hud.queue_redraw()
 	_hud_motion.queue_redraw()
 
+# Presentation only. Retained draw commands are untouched; top notices,
+# inspection, precision marker and black arena margins are separate layers.
+func _apply_hud_occlusion_alpha(alpha:float) -> void:
+	_hud_occlusion_alpha=alpha
+	for layer in [_hud_backdrop,_resource_hud,_hud_icon_base,skill_hud]:
+		layer.modulate.a=alpha
+
+func _reset_hud_occlusion() -> void:
+	_hud_occlusion_hold=0.0
+	_hud_occlusion_world=Rect2()
+	_hud_occlusion_local=false
+	_apply_hud_occlusion_alpha(1.0)
+
+func _hud_occlusion_step(overlap:bool,delta:float) -> void:
+	# Presentation timing does not depend on the native battle clock.
+	var target:=HUD_OCCLUDED_ALPHA if overlap else 1.0
+	var elapsed:=maxf(0.0,delta)
+	if overlap:
+		_hud_occlusion_hold=HUD_RESTORE_DELAY
+	elif _hud_occlusion_hold>0.0:
+		var hold:=_hud_occlusion_hold
+		_hud_occlusion_hold=maxf(0.0,hold-elapsed)
+		if elapsed<=hold:
+			target=HUD_OCCLUDED_ALPHA
+		else:
+			elapsed-=hold
+	var duration:=HUD_FADE_IN if target<_hud_occlusion_alpha else HUD_FADE_OUT
+	var alpha:=move_toward(_hud_occlusion_alpha,target,elapsed*(1.0-HUD_OCCLUDED_ALPHA)/duration)
+	if not is_equal_approx(alpha,_hud_occlusion_alpha):
+		_apply_hud_occlusion_alpha(alpha)
+
+func _hud_unit_bounds(unit:BattalionBattle.Soldier,point:Vector2) -> Rect2:
+	# Same local sprite footprints as the authored draw paths. These are
+	# conservative rectangles, not pixel masks or combat hitboxes.
+	var body:=TroopPose.DIRECTIONAL_RECT
+	match unit.field_role:
+		BattalionBattle.Role.TRAVELER:body=CivilianPose.WORK_BODY
+		BattalionBattle.Role.SKELETON:
+			body=SkeletonPose.BODY if unit.undead else Rect2(KnightPose.BODY.position*.73,KnightPose.BODY.size*.73)
+		BattalionBattle.Role.WARRIOR:
+			body=SkeletonPose.WARRIOR_BODY if unit.undead else Rect2(KnightPose.BODY.position*.73,KnightPose.BODY.size*.73)
+		BattalionBattle.Role.KNIGHT:body=KnightPose.BODY
+		BattalionBattle.Role.GIANT_SKELETON:body=Rect2(GiantSkeletonPose.BODY.position+Vector2(0,33),GiantSkeletonPose.BODY.size)
+	return Rect2(point+body.position,body.size)
+
+func _prepare_hud_occlusion(fraction:float) -> void:
+	_hud_occlusion_world=Rect2()
+	_hud_occlusion_local=false
+	if _combat_skill_hud_visible() and not _war_test and not _courtyard_core_play:
+		var screen:=BattleSkillBar.screen_rect(get_viewport_rect().size,_combat_hud_scale).grow(HUD_OCCLUSION_MARGIN)
+		_hud_occlusion_world=get_canvas_transform().affine_inverse()*screen
+		var player:=old_player.lerp(bodies[0],fraction)
+		var scale:=PlayerPose.DISPLAY_SIZE/PlayerPose.CELL
+		var player_body:=Rect2(player-PlayerPose.PIVOT*scale,Vector2.ONE*PlayerPose.DISPLAY_SIZE)
+		_hud_occlusion_local=player_hp>0.0 and _hud_occlusion_world.intersects(player_body)
+		if not _hud_occlusion_local and field_boss!=null and field_boss.hp>0.0 and (field_boss.active or (_entry_preparing() and field_boss is LORD_DUEL.LordMage)):
+			var point:=field_boss.previous.lerp(field_boss.position,fraction)
+			var boss_body:=Rect2(point-Vector2(78,136),Vector2(156,163)) if field_boss is LORD_DUEL.LordMage else Rect2(point+field_boss.attack_center()-field_boss.position-Vector2.ONE*field_boss.attack_radius(),Vector2.ONE*field_boss.attack_radius()*2.0)
+			_hud_occlusion_local=_hud_occlusion_world.intersects(boss_body)
+		# Preparation and post-victory have no native presentation owner.
+		if not _hud_occlusion_local and not is_instance_valid(_engine6):
+			for squad in battle.squads:
+				for unit in squad.soldiers:
+					if unit.hp<=0.0 or unit.deployment_pending or not unit.active:continue
+					if _hud_occlusion_world.intersects(_hud_unit_bounds(unit,unit.previous.lerp(unit.position,fraction))):
+						_hud_occlusion_local=true
+						break
+				if _hud_occlusion_local:break
+	if is_instance_valid(_engine6):
+		# Player/boss overlap already settles the question; skip native checks.
+		_engine6.host.set_hud_occlusion_rect(Rect2() if _hud_occlusion_local else _hud_occlusion_world)
+
+func _finish_hud_occlusion(delta:float) -> void:
+	if not _hud_occlusion_world.has_area():
+		if _hud_occlusion_alpha!=1.0 or _hud_occlusion_hold>0.0:_reset_hud_occlusion()
+		return
+	var overlap:=_hud_occlusion_local
+	if not overlap and is_instance_valid(_engine6):
+		overlap=_engine6.host.is_hud_occluded()
+	_hud_occlusion_step(overlap,delta)
+
 func _queue_combat_hud(delta: float) -> void:
 	_update_resource_hud(delta)
 	var now := Time.get_ticks_usec()
@@ -2846,6 +2938,7 @@ func _process(delta: float) -> void:
 			_report_benchmark()
 		last_frame = now
 	_update_inspection(get_viewport().get_mouse_position(),_render_fraction(),get_window().has_focus())
+	_prepare_hud_occlusion(_render_fraction())
 	if is_instance_valid(_engine6):
 		var native_render_started:=_combat_profile.stamp()
 		var batch_bodies: bool=_engine6.records.size()>=1000 if _perf_native_body_batch_override<0 else _perf_native_body_batch_override==1
@@ -2875,6 +2968,7 @@ func _process(delta: float) -> void:
 	var lord_started:=_combat_profile.stamp()
 	_refresh_lord_visual(delta,true)
 	_combat_profile.record("lord_visual_sync",lord_started)
+	_finish_hud_occlusion(delta)
 	_queue_combat_hud(delta)
 	var damage_active:=not stress and damage_numbers.has_active(CombatEffects.now())
 	if damage_active or _damage_draw_active:

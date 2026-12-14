@@ -45,6 +45,9 @@ class IndependentBattleHost : public godot::RefCounted {
  uint64_t ring_component_tests=0,ring_write_acquires=0;
 
  int presented_bodies=0,culled_bodies=0,special_visuals=0;
+ // Presentation-only query, populated during the existing render traversal.
+ godot::Rect2 hud_occlusion_rect;
+ bool hud_occluded=false;
  CampaignUnitFx::Counts unit_fx{};
  // Exact ordered underlay packets. No per-unit CanvasItem allocation.
  // Only rebuild commands when the actual visual inputs change.
@@ -281,6 +284,8 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_events"),&IndependentBattleHost::campaign_events);
   ClassDB::bind_method(D_METHOD("campaign_ranged_state","id"),&IndependentBattleHost::campaign_ranged_state);
   ClassDB::bind_method(D_METHOD("campaign_inspect_at","cursor","fraction"),&IndependentBattleHost::campaign_inspect_at);
+  ClassDB::bind_method(D_METHOD("set_hud_occlusion_rect","world_rect"),&IndependentBattleHost::set_hud_occlusion_rect);
+  ClassDB::bind_method(D_METHOD("is_hud_occluded"),&IndependentBattleHost::is_hud_occluded);
   ClassDB::bind_method(D_METHOD("campaign_navigation_select","id"),&IndependentBattleHost::campaign_navigation_select);
   ClassDB::bind_method(D_METHOD("campaign_navigation_debug","id"),&IndependentBattleHost::campaign_navigation_debug);
   ClassDB::bind_method(D_METHOD("campaign_visual_state","id"),&IndependentBattleHost::campaign_visual_state);
@@ -530,6 +535,7 @@ public:
   void set_body_attribute_reuse(bool enabled){reuse_body_attributes=enabled;if(!enabled){live_attributes.clear();grave_attributes.clear();}}
   void present(double fraction,bool draw_troops,godot::Rect2 view=godot::Rect2(),bool batch=false){
   using namespace godot;
+  hud_occluded=false;
   auto next=runner.read();if(!next)return;
   displayed=std::move(next);if(!campaign)events_drained+=runner.take_events().size();++frames;
   if(!configured||!draw_troops)return;
@@ -594,8 +600,18 @@ public:
    if(work_profiling)++ring_write_acquires;
   }
   std::array<const IndependentBattle::Pose*,4> warnings{};int warning_count=0;
+  const bool check_hud=campaign&&hud_occlusion_rect.has_area();
   for(const auto&u:s.units){
-   if(campaign&&(u.role==IndependentBattle::Traveler||u.role==IndependentBattle::BossProxy))continue;
+   if(campaign&&u.role==IndependentBattle::Traveler){
+    // Civilians are drawn by the authored encounter adapter. Same
+    // interpolation and conservative CivilianPose.WORK_BODY footprint.
+    if(check_hud&&!hud_occluded&&u.hp>0.f&&u.active&&!u.deployment_pending){
+     const V p=vec(u.previous).lerp(vec(u.position),fraction);
+     hud_occluded=hud_occlusion_rect.intersects(Rect2(p+V(-24,-30),V(64,48)));
+    }
+    continue;
+   }
+   if(campaign&&u.role==IndependentBattle::BossProxy)continue;
    // Select at most four attacks, not four rays. Even offscreen shooters may threaten the view.
    if(campaign&&u.aim_ray_count&&ranged_warning_limit>0){
     const V start=vec(u.aim_origin);bool visible_ray=!use_view;
@@ -817,6 +833,10 @@ public:
       color.a*=reveal*reveal*(3.f-2.f*reveal);
      }
     }
+   // Use the actual drawn body rectangle and pose transform, not the
+   // much smaller collision circle. No extra roster scan or bridge rows.
+   if(check_hud&&!hud_occluded&&(phase==1||phase==4)&&color.a>.05f)
+    hud_occluded=hud_occlusion_rect.intersects(t.xform(body));
    if(batch){
     // Graves retain their underlay order. Live/transition bodies preserve
     // the exact roster order; only contiguous equal-atlas runs are combined.
@@ -1029,6 +1049,8 @@ public:
   row.append(u.support.shield);row.append(u.support.shield_until);row.append(u.support.power_until);row.append(u.stun_until);row.append(u.slow_until);row.append(vec(u.previous));return row;
  }
  // Read-only pick from the same published snapshot as the rendered bodies.
+ void set_hud_occlusion_rect(godot::Rect2 rect){hud_occlusion_rect=rect;hud_occluded=false;}
+ bool is_hud_occluded()const{return hud_occluded;}
  godot::Array campaign_inspect_at(V cursor,double fraction)const{
   if(!campaign||!displayed||!cursor.is_finite())return {};
   const IndependentBattle::Pose* best=nullptr;V center;

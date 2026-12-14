@@ -16,6 +16,70 @@ func verify_size(a,percent: int,label: String) -> void:
 	a._queue_combat_hud(0.0)
 	check(a._hud_icon_base.visible and a._hud_icon_size==size and a._resource_last_size==size,label+" retained layout rebuilt")
 
+func check_alpha(a,expected:float,label:String) -> void:
+	check(is_equal_approx(a._hud_occlusion_alpha,expected),label+" alpha")
+	for layer in [a._hud_backdrop,a._resource_hud,a._hud_icon_base,a.skill_hud]:
+		check(is_equal_approx(layer.modulate.a,expected),label+" synchronized layer")
+	check(is_equal_approx(a.hud.modulate.a,1.0) and is_equal_approx(a._hud_motion.modulate.a,1.0),label+" upper HUD unaffected")
+
+func verify_occlusion(a) -> void:
+	a._reset_hud_occlusion()
+	a._hud_occlusion_step(true,.05)
+	check_alpha(a,.65,"half fade")
+	a._hud_occlusion_step(true,.05)
+	check_alpha(a,.3,"overlap fully faded")
+	check(a._over_battle_hud(BattleSkillBar.screen_rect(a.get_viewport_rect().size,a._combat_hud_scale).get_center()),"faded HUD retains input exclusion")
+	a._hud_occlusion_step(false,.14)
+	check_alpha(a,.3,"clear hold")
+	a._hud_occlusion_step(false,.11)
+	check_alpha(a,.65,"half restore")
+	a._hud_occlusion_step(false,.1)
+	check_alpha(a,1.0,"restore complete")
+	# Deliberately put the player's rendered body across the top edge, with
+	# its center outside the actual panel. Exercise projected geometry.
+	var screen:Rect2=BattleSkillBar.screen_rect(a.get_viewport_rect().size,a._combat_hud_scale)
+	var old:Vector2=a.old_player
+	var current:Vector2=a.bodies[0]
+	var center:Vector2=a.get_canvas_transform().affine_inverse()*Vector2(screen.get_center().x,screen.position.y-9.0)
+	a.old_player=center
+	a.bodies[0]=center
+	a._prepare_hud_occlusion(1.0)
+	check(a._hud_occlusion_local,"player visual edge overlaps")
+	a._finish_hud_occlusion(.1)
+	check_alpha(a,.3,"projected overlap")
+	a.old_player=old
+	a.bodies[0]=current
+	a._reset_hud_occlusion()
+	check_alpha(a,1.0,"reset")
+
+func verify_native_overlap(a) -> void:
+	a._begin_entry_combat()
+	for i in 720:
+		if is_instance_valid(a._engine6) or a._engine6_failed:break
+		ticks(a,1)
+	check(is_instance_valid(a._engine6),"native owner for HUD overlap")
+	if not is_instance_valid(a._engine6):return
+	var host:IndependentBattleHost=a._engine6.host
+	var found:=false
+	for row in host.campaign_roster():
+		if float(row[4])<=0.0 or not bool(row[5]):continue
+		var p:Vector2=row[1]
+		# A narrow patch above the anchor: outside the normal collision circle.
+		host.set_hud_occlusion_rect(Rect2(p+Vector2(-2,-23),Vector2(4,5)))
+		host.present(1.0,true,Rect2(),false)
+		if host.is_hud_occluded():
+			found=true
+			break
+	check(found,"native visual footprint beyond center")
+	var checksum:String=host.statistics().checksum
+	host.set_hud_occlusion_rect(Rect2(-100000,-100000,10,10))
+	host.present(1.0,true,Rect2(),false)
+	check(not host.is_hud_occluded(),"native clear rectangle")
+	host.set_hud_occlusion_rect(Rect2())
+	host.present(1.0,true,Rect2(),false)
+	check(not host.is_hud_occluded() and host.statistics().checksum==checksum,"disabled query preserves simulation")
+	a._reset_hud_occlusion()
+
 func run() -> void:
 	var a=load("res://tests/engine6_scripted_input_arena.tscn").instantiate()
 	root.add_child(a)
@@ -27,6 +91,7 @@ func run() -> void:
 	var menu=a.pause_menu._settings_menu
 	setup_mode(a,LOC.FOREST_PATH,false)
 	verify_size(a,80,"F5 default")
+	verify_occlusion(a)
 	for percent in [60,70,80,90,100]:
 		menu.open()
 		menu._hud_size.select(settings.HUD_SIZE_CHOICES.find(percent))
@@ -36,7 +101,9 @@ func run() -> void:
 		var persisted: Dictionary=settings.read_preferences(settings.SAVE_PATH,settings.desktop_size())
 		check(persisted.hud_size==percent,"saved size "+str(percent))
 		menu.hide()
+	a._hud_occlusion_step(true,.1)
 	setup_mode(a,LOC.LORD_DUEL,true)
+	check_alpha(a,1.0,"stage transition reset")
 	verify_size(a,100,"F10 retains saved preference")
 	menu.open()
 	menu._reset_defaults()
@@ -47,6 +114,8 @@ func run() -> void:
 	menu._apply()
 	menu.hide()
 	verify_size(a,80,"F10 default restored")
+	verify_occlusion(a)
+	verify_native_overlap(a)
 	a.free()
 	await process_frame
 	print("HUD_SIZE_TEST checks=",checks," failures=",failures)
