@@ -17,7 +17,6 @@ const ENEMY_COLOR := Color("#ff697f")
 const FOCUS_DURATION := 700000
 const FOCUS_SCALE := 0.3
 const FOCUS_REUSE := 350000
-const CAMERA_ZOOM_MIN := 0.8
 const CAMERA_ZOOM_MAX := 1.75
 const CAMERA_ZOOM_STEP := 1.1
 const CAMERA_ZOOM_TIME := 0.12
@@ -65,6 +64,7 @@ var _player_damaged_targets: Dictionary[int, bool] = {}
 var _damage_visual := Node2D.new()
 var damage_numbers := preload("res://ui/combat/damage_numbers.gd").new()
 var camera := Camera2D.new()
+var _zoom_default := 1.0
 var _zoom_target := 1.0
 var _zoom_origin := 1.0
 var _zoom_elapsed := CAMERA_ZOOM_TIME
@@ -1178,16 +1178,18 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	damage_numbers.clear()
 	old_boss = bodies[1]
 	camera.enabled = battle != null
-	if camera.enabled:
-		_set_camera_limits(FOREST.FIELD.grow(3000.0) if forest_start else battle.field)
-	_zoom_target = 1.0
-	_zoom_elapsed = CAMERA_ZOOM_TIME
-	camera.zoom = Vector2.ONE
 	_blink_camera_elapsed = BLINK_CAMERA_TIME
 	_blink_camera_offset = Vector2.ZERO
-	camera.position = FOREST.FIELD.get_center() if forest_start else (_bounded_camera_center(bodies[0]) if battle != null else bodies[0])
-	if forest_start:
-		_fit_forest_camera()
+	if camera.enabled:
+		_set_camera_limits(battle.field)
+		_reset_camera_view(bodies[0])
+	else:
+		_zoom_default=1.0
+		_zoom_target=1.0
+		_zoom_origin=1.0
+		_zoom_elapsed=CAMERA_ZOOM_TIME
+		camera.zoom=Vector2.ONE
+		camera.position=bodies[0]
 	camera.force_update_scroll()
 	player_target.max_hp = CombatTarget.PLAYER_STARTING_HP
 	player_hp = player_target.max_hp
@@ -1591,8 +1593,8 @@ func _try_blink(cursor: Vector2) -> bool:
 func _retarget_blink_camera(origin: Vector2, landing: Vector2) -> void:
 	_blink_camera_elapsed = BLINK_CAMERA_TIME
 	_blink_camera_offset = Vector2.ZERO
-	if _compact_map_camera():
-		# A full-map view must never follow the teleport destination.
+	if _profile_fixture:
+		# Keep the explicit diagnostic full-map view fixed.
 		_fit_forest_camera()
 		camera.force_update_scroll()
 		return
@@ -2029,9 +2031,6 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 	village = destination
 	forest_start = false
 	_village_active = true
-	camera.zoom = Vector2.ONE
-	_zoom_target = 1.0
-	_zoom_elapsed = CAMERA_ZOOM_TIME
 	_activate_area(village.area, entry, Vector2.UP if destination is LORD_DUEL else Vector2.RIGHT)
 	if destination is LORD_DUEL:
 		village.area.begin_combat(bodies[0])
@@ -2341,15 +2340,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	_blink_camera_elapsed = BLINK_CAMERA_TIME
 	_blink_camera_offset = Vector2.ZERO
 	_set_camera_limits(battle.field)
-	if _compact_map_camera():
-		_set_camera_limits(battle.field.grow(3000.0))
-		_fit_forest_camera()
-	else:
-		if forest_start:
-			camera.zoom = Vector2.ONE
-			_zoom_target = 1.0
-			_zoom_elapsed = CAMERA_ZOOM_TIME
-		camera.position = _bounded_camera_center(inside_point)
+	_reset_camera_view(inside_point)
 	camera.force_update_scroll()
 	_wait_for_attack_release = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
@@ -2615,31 +2606,67 @@ func _render_fraction() -> float:
 		return _perf_render_fraction_override
 	return 1.0 if _campaign_defeat_frozen or shop_open or get_tree().paused else Engine.get_physics_interpolation_fraction()
 
+# The old compact flag now selects the initial framing only. All campaign
+# maps share the same wheel and bounded player-follow path.
 func _compact_map_camera() -> bool:
 	return (_profile_fixture or forest_start or (_village_active and village.compact_camera))
 
+static func minimum_camera_zoom(field: Rect2, viewport_size: Vector2) -> float:
+	# Cover, not contain: both viewport axes must fit inside the map.
+	return maxf(viewport_size.x/maxf(field.size.x,1.0),viewport_size.y/maxf(field.size.y,1.0))
+
+func _minimum_camera_zoom() -> float:
+	return maxf(0.0001,minimum_camera_zoom(_wall_bounds(),get_viewport_rect().size))
+
+func _default_camera_zoom() -> float:
+	var minimum:=_minimum_camera_zoom()
+	return minimum if _compact_map_camera() else maxf(1.0,minimum)
+
+func _reset_camera_view(target: Vector2) -> void:
+	if _profile_fixture:
+		_fit_forest_camera()
+		return
+	_zoom_default=_default_camera_zoom()
+	_zoom_target=_zoom_default
+	_zoom_origin=_zoom_default
+	_zoom_elapsed=CAMERA_ZOOM_TIME
+	camera.zoom=Vector2.ONE*_zoom_default
+	camera.position=_bounded_camera_center(target)
+
+# Diagnostic full-field framing only, preserving existing profile behavior.
 func _fit_forest_camera() -> void:
 	var size := get_viewport_rect().size
 	var bounds := battle.field
 	var fit := minf(size.x / bounds.size.x, size.y / bounds.size.y)
 	camera.zoom = Vector2.ONE * fit
 	camera.position = bounds.get_center()
-	_zoom_target = fit
+	_zoom_default=fit
+	_zoom_target=fit
+	_zoom_origin=fit
+	_zoom_elapsed=CAMERA_ZOOM_TIME
 
 func _resize_forest_camera() -> void:
 	if battle == null:
 		return
-	if _compact_map_camera():
+	if _profile_fixture:
 		_fit_forest_camera()
 	else:
-		camera.position = _bounded_camera_center(camera.position)
+		# Preserve the requested relative magnification, but apply the
+		# new safe bounds immediately (including during a wheel tween).
+		var ratio:=_zoom_target/maxf(_zoom_default,0.0001)
+		_zoom_default=_default_camera_zoom()
+		_zoom_target=clampf(_zoom_default*ratio,_minimum_camera_zoom(),_zoom_default*CAMERA_ZOOM_MAX)
+		_zoom_origin=_zoom_target
+		_zoom_elapsed=CAMERA_ZOOM_TIME
+		camera.zoom=Vector2.ONE*_zoom_target
+		camera.position=_bounded_camera_center(camera.position)
 	camera.force_update_scroll()
 
 func _camera_zoom_input(event: InputEvent) -> bool:
-	if _compact_map_camera():
+	if _profile_fixture or battle==null or stress:
 		return false
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_HOME:
-		_set_camera_zoom(1.0)
+		_set_camera_zoom(_zoom_default)
 		return true
 	if not event is InputEventMouseButton or not event.pressed:
 		return false
@@ -2653,7 +2680,7 @@ func _camera_zoom_input(event: InputEvent) -> bool:
 	return true
 
 func _set_camera_zoom(value: float) -> void:
-	var target := clampf(value, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX)
+	var target := clampf(value, _minimum_camera_zoom(), _zoom_default * CAMERA_ZOOM_MAX)
 	if is_equal_approx(target, _zoom_target):
 		return
 	_zoom_origin = camera.zoom.x
@@ -2665,7 +2692,7 @@ func _advance_camera_zoom(delta: float) -> void:
 		return
 	_zoom_elapsed = minf(_zoom_elapsed + delta, CAMERA_ZOOM_TIME)
 	var blend := ease(_zoom_elapsed / CAMERA_ZOOM_TIME, 0.5)
-	camera.zoom = Vector2.ONE * lerpf(_zoom_origin, _zoom_target, blend)
+	camera.zoom = Vector2.ONE * maxf(_minimum_camera_zoom(),lerpf(_zoom_origin, _zoom_target, blend))
 
 # Common retained HUD, independent of map and simulation engine.
 # Only camera/cursor-dependent overlays follow the rendered frame.
@@ -2758,7 +2785,7 @@ func _process(delta: float) -> void:
 	var active_stage := _entry_map()
 	if active_stage != null:
 		active_stage.background_obstacles.advance(bodies[0], delta)
-	if battle != null and not _compact_map_camera():
+	if battle != null and not _profile_fixture:
 		_advance_camera_zoom(delta)
 		_blink_camera_elapsed = minf(_blink_camera_elapsed + delta, BLINK_CAMERA_TIME)
 		var pan_weight := 1.0 - smoothstep(0.0, BLINK_CAMERA_TIME, _blink_camera_elapsed)
