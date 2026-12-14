@@ -14,6 +14,7 @@ var bullet_count:=0
 var raising:=false
 var player_hp:=0.0
 var shield_mana:=0.0
+var _player_body_radius:=CombatTarget.DEFAULT_HIT_RADIUS
 var import_count:=0
 var terrain_segment_count:=0
 var export_count:=0
@@ -37,7 +38,7 @@ var duel_finalized:=false
 var live_portal_release:=false
 var _portal_wave: Array=[]
 
-func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: FieldBoss=null,ring_assets: Array[RID]=[],allow_pending:=false, director_recovery:=true) -> bool:
+func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: FieldBoss=null,ring_assets: Array[RID]=[],allow_pending:=false, director_recovery:=true, body_radius:float=-1.0) -> bool:
 	if not host.has_method("campaign_sync") or not host.has_method("campaign_presentation_revision") or host.campaign_presentation_revision()<4 or battle.cover==null or hp<=0.0:
 		return false
 	live_portal_release=allow_pending and boss==null and host.has_method("campaign_portal_release") and host.has_method("campaign_portal_pending") and host.has_method("campaign_portal_clearance")
@@ -98,7 +99,8 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 		return false
 	if not ring_assets.is_empty() and not host.configure_team_rings(ring_assets,ring_caps.x,ring_caps.y,battle.field):
 		return false
-	if not host.campaign_player_init(point,hp,radius):
+	_player_body_radius=body_radius if body_radius>0.0 else radius
+	if not host.campaign_player_init(point,hp,_player_body_radius,radius):
 		return false
 	# Single native policy: ordinary stages cannot accidentally omit the
 	# shared feature through a map-local default. Legacy switches exist
@@ -151,7 +153,7 @@ func configure_shield(radius: float,mana: float) -> bool:
 	return valid and host.campaign_player_shield(radius,mana)
 
 func advance(point: Vector2,radius: float,protected: bool,dash_time: float=0.0) -> bool:
-	if not valid or not host.campaign_player_body(point,radius,protected,dash_time) or not host.request_tick():
+	if not valid or not host.campaign_player_body(point,_player_body_radius,protected,dash_time,radius) or not host.request_tick():
 		return false
 	step_count+=1
 	host.campaign_sync()
@@ -217,7 +219,7 @@ func mirror_specialist(battle: BattalionBattle) -> bool:
 func submit_duel(battle: BattalionBattle,boss: FieldBoss,player: Vector2,hp: float,radius: float) -> bool:
 	if duel_boss_id<=0:
 		return false
-	if not host.campaign_player_init(player,hp,radius):
+	if not host.campaign_player_init(player,hp,_player_body_radius,radius):
 		return false
 	# Keep the old path available for diagnostic parity and older DLLs.
 	var batch: bool=use_duel_batch and host.has_method("campaign_duel_batch")

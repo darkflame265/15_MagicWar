@@ -214,7 +214,7 @@ class Core {
  std::vector<FiringPost> firing_posts;
  uint64_t terrain_projectile_blocks=0,terrain_melee_blocks=0;
  Vec player_position{},player_previous{};
- float player_hp=-1.f,player_radius=0.f,player_immune_until=-INF;
+ float player_hp=-1.f,player_radius=0.f,player_projectile_radius=0.f,player_immune_until=-INF;
  bool campaign=false,player_protected=false,external_duel=false;
  std::vector<Vec> duel_escape;
  std::vector<uint8_t> duel_escaping;
@@ -1840,7 +1840,7 @@ class Core {
 
  float projectile_player_contact(const Bullet& b,Vec travel,float duration)const{
   if(b.team!=1||player_hp<=0)return INF;
-  const float radius=player_radius+ProjectileContact::bullet_radius;
+  const float radius=player_projectile_radius+ProjectileContact::bullet_radius;
   if(campaign&&player_dash_time>0.f){
    if(player_dash_time>=duration)return INF;
    const float fraction=player_dash_time/duration;
@@ -2015,7 +2015,7 @@ class Core {
     if(stop)continue;
     if(cutoff<=1.f){
      if(wall<=std::min(shield,player_hit))++terrain_projectile_blocks;
-     else if(player_hit<shield)hurt_player(b.damage,b.source,player_position+(b.position+travel*player_hit-player_position).normalized()*player_radius,b.velocity.normalized());
+     else if(player_hit<shield)hurt_player(b.damage,b.source,player_position+(b.position+travel*player_hit-player_position).normalized()*player_projectile_radius,b.velocity.normalized());
      continue;
     }
     b.position=b.position+travel;b.life-=DT;
@@ -2040,7 +2040,7 @@ class Core {
      shell_impact(b,b.position+travel*wall,-1);continue;
     }
    }
-   if(player_hit<=1.f&&(player_hit<best||(campaign&&player_hit==best))){hurt_player(b.damage,b.source,player_position+(b.position+travel*player_hit-player_position).normalized()*player_radius,b.velocity.normalized());continue;}
+   if(player_hit<=1.f&&(player_hit<best||(campaign&&player_hit==best))){hurt_player(b.damage,b.source,player_position+(b.position+travel*player_hit-player_position).normalized()*player_projectile_radius,b.velocity.normalized());continue;}
    auto relay_trail=[&](Vec tip){
     if(b.relay_source>=0&&b.shell_rank==0&&(tip-b.previous).length_squared()>.01f){
      ++event_counts[RelayTrail];events.push_back({tick_,RelayTrail,0,0,0,b.previous,tip});
@@ -2171,7 +2171,7 @@ public:
   terrain.clear();terrain_x_ranges.clear();terrain_y_ranges.clear();terrain_columns=terrain_rows=0;terrain_words=0;landing_footprints.clear();
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
   player_raise_queue.clear();player_raise_next=0;player_raise_reserved.clear();player_raise_success=0;shell_echoes.clear();arcane_rays.clear();arcane_cast_hits.clear();arcane_ray_serial=0;relay_requests.clear();relay_random=0x8ae27f431c5d9bULL;
-  player_hp=-1.f;player_radius=0.f;player_position=player_previous={};player_view_valid=false;player_view_min=player_view_max={};player_immune_until=-INF;player_protected=false;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};
+  player_hp=-1.f;player_radius=player_projectile_radius=0.f;player_position=player_previous={};player_view_valid=false;player_view_min=player_view_max={};player_immune_until=-INF;player_protected=false;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};
   campaign=campaign_mode;projectile_margin=90.f;projectile_candidates=0;shield_radius=shield_mana=0;traces.clear();
   detours.clear();detour_requests=detour_found=detour_us=0;
   if(units.empty()||!std::isfinite(lo.x)||!std::isfinite(lo.y)||!std::isfinite(hi.x)||!std::isfinite(hi.y)||hi.x-lo.x<=48||hi.y-lo.y<=48)return false;
@@ -2236,7 +2236,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
     if(next_dynamic!=dynamic_pursuit){clear_dynamic_pursuit();for(int i:teams[1])ranged_actions[i].pursuit=false;}
     dynamic_pursuit=next_dynamic;pursuit_enabled=c.amount>0;pursuit_last_total=-1;continue;
    }
-   if(c.kind==PlayerInit&&campaign){player_position=player_previous=c.origin;player_hp=c.amount;player_radius=c.direction.x;player_protected=c.direction.y>0;continue;}
+   if(c.kind==PlayerInit&&campaign){player_position=player_previous=c.origin;player_hp=c.amount;player_radius=c.direction.x;player_projectile_radius=c.width>0.f?c.width:player_radius;player_protected=c.direction.y>0;continue;}
    if(c.kind==PlayerBlink&&campaign){
     if(dynamic_pursuit)pressure_review_now=true;
     player_position=player_previous=c.origin;
@@ -2268,7 +2268,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    }
    if(c.kind==LightningField&&campaign)continue;
    if(c.kind==PlayerBody){
-    player_position=c.origin;player_radius=c.amount;
+    player_position=c.origin;player_radius=c.amount;player_projectile_radius=c.width>0.f?c.width:player_radius;
     if(campaign){player_protected=c.direction.x>0;player_dash_time=std::clamp(c.direction.y,0.f,DT);}
     if(player_hp<0.f)player_hp=20.f;
     continue;
@@ -2473,7 +2473,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
   auto mv=[&](Vec v){mf(v.x);mf(v.y);};
   if(centralized){mix(director_updates);mix(director_cells);mix(director_commands);}
   mix(tick_);mix(replenish);mv(low);mv(high);mix(checks);
-  if(player_hp>=0.f){mf(player_hp);mf(player_radius);mv(player_position);}
+  if(player_hp>=0.f){mf(player_hp);mf(player_radius);if(player_projectile_radius!=player_radius)mf(player_projectile_radius);mv(player_position);}
   if(campaign){mv(player_previous);mf(player_dash_time);mf(player_support_shield);mix(player_protected);mf(player_immune_until);mix(player_view_valid);if(player_view_valid){mv(player_view_min);mv(player_view_max);}mf(shield_mana);mf(shield_radius);for(const auto&t:traces){mv(t.start);mv(t.end);mf(t.until);mf(t.width);mix(t.type);}}
   for(int i=0;i<int(u.size());++i){
    if(!detours.empty()){mv(detours[i].point);mf(detours[i].retry_at);mf(detours[i].expires_at);}

@@ -3,11 +3,16 @@ extends RefCounted
 
 enum Stage { MAP_A, MAP_B }
 enum CombatMode { STANDARD, BULLET_HELL }
-const BULLET_HELL_HIT_RADIUS := 3.0
+const PLAYER_PROJECTILE_HIT_RADIUS := 3.0
+const BULLET_HELL_HIT_RADIUS := PLAYER_PROJECTILE_HIT_RADIUS
 const BULLET_HELL_FOCUS_SPEED := 130.0
 var combat_mode := CombatMode.STANDARD
 
 func player_projectile_radius() -> float:
+	return PLAYER_PROJECTILE_HIT_RADIUS
+
+# Preserve the former native non-projectile radius in each combat mode.
+func player_body_radius() -> float:
 	return BULLET_HELL_HIT_RADIUS if combat_mode == CombatMode.BULLET_HELL else CombatTarget.DEFAULT_HIT_RADIUS
 
 

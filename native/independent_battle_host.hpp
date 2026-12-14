@@ -297,10 +297,10 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_duel_escape","id","goal"),&IndependentBattleHost::campaign_duel_escape);
   ClassDB::bind_method(D_METHOD("campaign_duel_batch","rows"),&IndependentBattleHost::campaign_duel_batch);
   ClassDB::bind_method(D_METHOD("campaign_unit_stats","id","max_hp","power","attack_rate","rank"),&IndependentBattleHost::campaign_unit_stats,DEFVAL(-1));
-  ClassDB::bind_method(D_METHOD("campaign_player_init","point","hp","radius"),&IndependentBattleHost::campaign_player_init);
+  ClassDB::bind_method(D_METHOD("campaign_player_init","point","hp","radius","projectile_radius"),&IndependentBattleHost::campaign_player_init,DEFVAL(-1.0));
   ClassDB::bind_method(D_METHOD("campaign_unit_support","id","shield","shield_remaining","power_remaining"),&IndependentBattleHost::campaign_unit_support);
   ClassDB::bind_method(D_METHOD("campaign_player_support","shield","heal","maximum","immunity_remaining"),&IndependentBattleHost::campaign_player_support,DEFVAL(0.0));
-  ClassDB::bind_method(D_METHOD("campaign_player_body","point","radius","protected","dash_time"),&IndependentBattleHost::campaign_player_body,DEFVAL(0.0));
+  ClassDB::bind_method(D_METHOD("campaign_player_body","point","radius","protected","dash_time","projectile_radius"),&IndependentBattleHost::campaign_player_body,DEFVAL(0.0),DEFVAL(-1.0));
   ClassDB::bind_method(D_METHOD("campaign_set_view","view"),&IndependentBattleHost::campaign_set_view);
   ClassDB::bind_method(D_METHOD("campaign_arcane_lock","cursor","caster","view"),&IndependentBattleHost::campaign_arcane_lock);
   ClassDB::bind_method(D_METHOD("campaign_player_shot","point","direction","damage"),&IndependentBattleHost::campaign_player_shot);
@@ -1132,9 +1132,10 @@ public:
   if(!campaign||id<=0||!std::isfinite(max_hp)||!std::isfinite(power)||!std::isfinite(rate)||max_hp<=0||power<=0||rate<=0||commands.size()>=20000)return false;
   commands.push_back({IndependentBattle::UnitStats,id,float(max_hp),{float(power),float(rate)},{},float(rank)});return true;
  }
- bool campaign_player_init(V p,double hp,double radius){
+ bool campaign_player_init(V p,double hp,double radius,double projectile_radius=-1.0){
   if(!campaign||!p.is_finite()||!std::isfinite(hp)||hp<=0||!std::isfinite(radius)||radius<=0)return false;
-  commands.push_back({IndependentBattle::PlayerInit,0,float(hp),{float(radius),0},pure(p)});return true;
+  if(!std::isfinite(projectile_radius)||(projectile_radius!=-1.0&&(projectile_radius<=0||projectile_radius>256)))return false;
+  commands.push_back({IndependentBattle::PlayerInit,0,float(hp),{float(radius),0},pure(p),0,0,float(projectile_radius)});return true;
  }
  bool campaign_unit_support(int64_t id,double shield,double shield_remaining,double power_remaining){
   if(!campaign||id<=0||!std::isfinite(shield)||shield<0||!std::isfinite(shield_remaining)||shield_remaining<0||!std::isfinite(power_remaining)||power_remaining<0)return false;
@@ -1145,9 +1146,10 @@ public:
   if(!campaign||!std::isfinite(shield)||shield<0||!std::isfinite(heal)||heal<0||!std::isfinite(maximum)||maximum<=0||!std::isfinite(immunity_remaining)||immunity_remaining<0)return false;
   commands.push_back({IndependentBattle::PlayerSupport,0,float(shield),{}, {},float(heal),float(maximum),float(immunity_remaining)});return true;
  }
- bool campaign_player_body(V p,double radius,bool protect,double dash_time=0.0){
+ bool campaign_player_body(V p,double radius,bool protect,double dash_time=0.0,double projectile_radius=-1.0){
   if(!campaign||!p.is_finite()||!std::isfinite(radius)||radius<=0||radius>256||!std::isfinite(dash_time)||dash_time<0)return false;
-  commands.push_back({IndependentBattle::PlayerBody,0,float(radius),{protect?1.f:0.f,float(dash_time)},pure(p)});return true;
+  if(!std::isfinite(projectile_radius)||(projectile_radius!=-1.0&&(projectile_radius<=0||projectile_radius>256)))return false;
+  commands.push_back({IndependentBattle::PlayerBody,0,float(radius),{protect?1.f:0.f,float(dash_time)},pure(p),0,0,float(projectile_radius)});return true;
  }
  bool campaign_player_shot(V p,V direction,double damage){
   if(!campaign||!p.is_finite()||!direction.is_finite()||direction==V()||!std::isfinite(damage)||damage<=0)return false;

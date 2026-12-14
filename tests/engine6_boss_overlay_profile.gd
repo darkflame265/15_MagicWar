@@ -90,7 +90,7 @@ func run() -> void:
 	configure(true)
 	a._reset_forest()
 	a._process(0.0)
-	check(not a._lord_marker.visible and not a._hud_hit_marker.visible,"transition clears overlay")
+	check(not a._lord_marker.visible and a._hud_hit_marker.visible,"transition clears boss overlay and keeps player marker")
 	a.free()
 	await drawn()
 	var f:=FileAccess.open("user://engine6_boss_overlay_profile.json",FileAccess.WRITE)

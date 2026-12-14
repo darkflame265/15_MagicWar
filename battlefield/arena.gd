@@ -2770,12 +2770,12 @@ func _queue_combat_hud(delta: float) -> void:
 		_hud_metrics_at=now+250000
 		_hud_fps=Engine.get_frames_per_second()
 		_hud_bullets=_engine6.bullet_count if is_instance_valid(_engine6) and not _engine6_duel_map() else (bullets.count if bullets!=null else 0)
-	var motion:=battle!=null and not stress and tactics==null and not _war_test and not _courtyard_core_play and (_bullet_hell_mode() or (not forest_start and not _village_active) or _inspected_target!=null)
-	var retained_hit:=motion and _bullet_hell_mode() and _perf_retain_hit_marker
+	var motion:=_show_player_hit_marker()
+	var retained_hit:=motion and _perf_retain_hit_marker
 	_hud_hit_marker.visible=retained_hit
 	if retained_hit:
 		var point:=get_global_transform_with_canvas()*old_player.lerp(bodies[0],_render_fraction())
-		var key: Array=[BattleStage.BULLET_HELL_HIT_RADIUS*get_canvas_transform().get_scale().x,_precision_flight()]
+		var key: Array=[_player_projectile_radius()*get_canvas_transform().get_scale().x,_precision_flight()]
 		_hud_hit_marker.position=point
 		if key!=_hud_hit_key:
 			_hud_hit_key=key
@@ -3343,7 +3343,7 @@ func _start_engine6() -> bool:
 	_engine6.name="Engine6Campaign"
 	WorldLayers.apply(_engine6,WorldLayers.NATIVE_ACTORS)
 	add_child(_engine6)
-	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius(),field_boss if _engine6_duel_map() else null,_troop_rings.native_assets(),_entry_map().deployment.use_live_portal_release,_director_recovery_for_fixture):
+	if not _engine6.setup(battle,bodies[0],player_hp,_player_projectile_radius(),field_boss if _engine6_duel_map() else null,_troop_rings.native_assets(),_entry_map().deployment.use_live_portal_release,_director_recovery_for_fixture,_entry_map().player_body_radius()):
 		_stop_engine6()
 		_engine6_failed=true
 		push_error("Engine 6 roster rejected; combat stopped instead of falling back to script AI.")
@@ -6285,13 +6285,16 @@ func _draw_retained_hit_marker() -> void:
 		_draw_hit_marker(_hud_hit_marker,Vector2.ZERO,_hud_hit_key[0],_hud_hit_key[1])
 		_hud_hit_draws+=1
 
+func _show_player_hit_marker() -> bool:
+	return battle!=null and not stress and tactics==null and not _war_test and not _courtyard_core_play
+
 func _draw_hud_motion() -> void:
 	var started:=_combat_profile.stamp()
 	_hud_motion_draws+=1
-	if battle!=null and not stress and tactics==null and not _war_test and not _courtyard_core_play:
-		if _bullet_hell_mode() and not _perf_retain_hit_marker:
+	if _show_player_hit_marker():
+		if not _perf_retain_hit_marker:
 			var point := get_global_transform_with_canvas() * old_player.lerp(bodies[0], _render_fraction())
-			var radius := BattleStage.BULLET_HELL_HIT_RADIUS * get_canvas_transform().get_scale().x
+			var radius := _player_projectile_radius() * get_canvas_transform().get_scale().x
 			_draw_hit_marker(_hud_motion,point,radius,_precision_flight())
 		_draw_threats()
 		if _inspected_target!=null:

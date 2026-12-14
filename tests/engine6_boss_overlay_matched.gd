@@ -168,7 +168,7 @@ func run() -> void:
 	BarrierCastFx.use_impact_meshes=true
 	a._reset_forest()
 	a._process(0.0)
-	check(not a._lord_marker.visible and not a._hud_hit_marker.visible,"transition clears")
+	check(not a._lord_marker.visible and a._hud_hit_marker.visible,"transition clears boss overlay and keeps player marker")
 	a.free()
 	await drawn()
 	var f:=FileAccess.open("user://engine6_shield_mesh_matched.json" if mesh_probe else "user://engine6_native_shield_impacts.json" if native_impact_probe else ("user://engine6_shield_impact_matched.json" if impact_probe else "user://engine6_boss_overlay_matched.json"),FileAccess.WRITE)
