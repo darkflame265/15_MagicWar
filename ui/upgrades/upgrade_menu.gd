@@ -145,6 +145,7 @@ func _on_visibility_changed() -> void:
 	if read_only:
 		set_process(false)
 		self_modulate.a=1.0
+		dashboard.reset_codex()
 		if visible:
 			_fit_layout()
 		return
@@ -242,9 +243,18 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE or event.physical_keycode == KEY_TAB:
 			get_viewport().set_input_as_handled()
+			if read_only and event.physical_keycode==KEY_ESCAPE and dashboard.dismiss_detail():
+				queue_redraw()
+				return
 			close_requested.emit()
 			return
 	if read_only:
+		var point:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position if event is InputEventMouse else Vector2.INF
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			if dashboard.select_at(point,_panel_rect()):queue_redraw()
+		elif event is InputEventMouseMotion:
+			if dashboard.hover_at(point,_panel_rect()):queue_redraw()
+			mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if dashboard.hover_unit>=0 or dashboard.hover_close else Control.CURSOR_ARROW
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.pressed:

@@ -7121,11 +7121,13 @@ func _sync_run_status() -> void:
 	var living: Dictionary={}
 	var totals: Dictionary={}
 	var reserves: Dictionary={}
+	var ranks: Dictionary={}
 	if battle!=null:
 		for squad in battle.squads:
 			if squad.team!=0:continue
 			for u in squad.soldiers:
 				if not u.undead:continue
+				ranks[u.field_role]=maxi(int(ranks.get(u.field_role,0)),u.army_rank)
 				var hp: float=u.hp
 				if is_instance_valid(_engine6) and _engine6.ids_by_unit.has(u):
 					var row: Array=_engine6.host.campaign_unit(_engine6.ids_by_unit[u])
@@ -7148,4 +7150,4 @@ func _sync_run_status() -> void:
 		var role_live:=int(living.get(role,0))
 		var reserve:=int(reserves.get(role,0))
 		army_rows.append({"live":role_live-reserve,"dead":int(totals.get(role,0))-role_live,"reserve":reserve})
-	upgrade_menu.dashboard.capture(self,army_rows)
+	upgrade_menu.dashboard.capture(self,army_rows,ranks)

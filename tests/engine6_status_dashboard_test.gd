@@ -46,6 +46,7 @@ func verify_roster(s:Dictionary)->void:
 		var want:Vector3i=expected[D.ROLES[i]]
 		var row:Dictionary=s.army[i]
 		check(Vector3i(row.live,row.dead,row.reserve)==want,"exact native/queue role "+str(i))
+		check(row.owned==want.x+want.z,"owned excludes casualties "+str(i))
 		sum+=want
 	check(Vector3i(s.live,s.dead,s.reserve)==sum,"army aggregate exact")
 
@@ -80,6 +81,38 @@ func run()->void:
 		e.position=Vector2(500,200)
 		menu._input(e)
 		check(menu.active_tab==tab and dash.snapshot==s and dash.refresh_count==refresh,"mouse inert")
+	# Click real card geometry on the scaled logical canvas.
+	var chosen:=-1
+	for i in D.ROLES.size():
+		if s.army[i].discovered:
+			chosen=i
+			break
+	check(chosen>=0,"discovered card exists")
+	if chosen>=0:
+		var point:=D.army_card_rect(menu._panel_rect(),chosen).get_center()
+		var click:=InputEventMouseButton.new()
+		click.button_index=MOUSE_BUTTON_LEFT
+		click.pressed=true
+		click.position=menu.get_global_transform_with_canvas()*point
+		menu._input(click)
+		check(dash.selected_unit==chosen and paused and menu.visible,"card opens detail without unpausing")
+		check(dash.snapshot==s and dash.refresh_count==refresh,"detail does not recapture or change roster")
+		check(s.army[chosen].ally.max_hp>0 and not s.army[chosen].ally.skills.is_empty(),"real class profile")
+		menu.queue_redraw()
+		await process_frame
+		menu._input(key(KEY_ESCAPE))
+		check(dash.selected_unit<0 and paused and menu.visible,"Escape returns to list")
+		menu._input(click)
+		var close:=D.close_rect(menu._panel_rect()).get_center()
+		click.position=menu.get_global_transform_with_canvas()*close
+		menu._input(click)
+		check(dash.selected_unit<0 and paused,"close button returns to list")
+		var priest_index:int=D.ROLES.find(BattalionBattle.Role.CLERIC)
+		var priest_ally:Dictionary=D.Codex.profile(priest_index,false,a.battle)
+		var priest_human:Dictionary=D.Codex.profile(priest_index,true,a.battle)
+		check(priest_ally.max_hp==4 and priest_human.max_hp==8,"priest base health parity")
+		check(priest_ally.attack==Vector2.ZERO and priest_human.attack==Vector2.ZERO,"support class attack parity")
+		check(priest_ally.skills[0][1]==D.Codex.Data.cooldown(6.0) and priest_human.skills[1][1]==D.Codex.Data.cooldown(10.0),"priest different role and shared escape")
 	var alt:=key(KEY_TAB)
 	alt.alt_pressed=true
 	menu._input(alt)
@@ -143,7 +176,9 @@ func run()->void:
 		if is_instance_valid(a._engine6) and a._entry_map().deployment.arrival_count>0:break
 	if check(is_instance_valid(a._engine6),"native combat owner"):
 		for u in a._engine6.records:
-			if u.team==0 and u.undead:
+			if u.team==0 and u.undead and not u.deployment_pending and u.field_role!=BattalionBattle.Role.CLERIC:
+				var live_row:Array=a._engine6.host.campaign_unit(a._engine6.ids_by_unit[u])
+				if live_row.is_empty() or float(live_row[4])<=0.0 or not bool(live_row[5]):continue
 				a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT)
 				break
 		a._physics_process(1.0/60.0)
