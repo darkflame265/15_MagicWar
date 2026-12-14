@@ -66,7 +66,7 @@ func retreat() -> void:
 			break
 	check(started>=0 and locked-started>=14 and locked-started<=16,"quarter-second windup")
 	check(finished>locked and h.frame_info().player_hp==97.0,"retreat at 380 caught for exactly three damage")
-	check(h.campaign_unit(1)[1].distance_to(origin)<=280.01,"charge distance cap")
+	check(is_equal_approx(h.campaign_unit(1)[1].distance_to(origin),280.0),"charge continues after player hit to range cap")
 	for i in 90:
 		var at:Vector2=h.campaign_unit(1)[1]
 		h.campaign_player_body(at+Vector2(120,0),14,false)
@@ -132,7 +132,7 @@ func army_contact() -> void:
 		if pose[0]==6 or pose[0]==7:began=true
 		elif began:break
 	check(began,"royal swordsman charges army target")
-	check(h.campaign_unit(2)[4]==97.0 and h.campaign_unit(3)[4]==100.0,"first victim only")
+	check(h.campaign_unit(2)[4]==97.0 and h.campaign_unit(3)[4]==97.0,"both victims hit exactly once")
 	h.shutdown()
 	h=setup(true)
 	for i in 25:
