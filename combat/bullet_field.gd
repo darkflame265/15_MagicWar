@@ -240,6 +240,9 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 	return Vector2(results[0], results[1] if hit_count > 1 else 0.0)
 
 func _sync_render_instances() -> void:
+	# Read visibility before any capacity resize can reset the mesh property.
+	if count == 0 and _mesh.visible_instance_count > 0:
+		_simulation.release_render_buffer_pool()
 	if use_compact_render_capacity:
 		var target:=mini(CAPACITY,maxi(RENDER_BLOCK,ceili(float(count+RENDER_SLACK)/RENDER_BLOCK)*RENDER_BLOCK))
 		if count>_capacity:

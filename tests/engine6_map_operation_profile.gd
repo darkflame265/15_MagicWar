@@ -17,6 +17,7 @@ var native_probe:=false
 # Companion schema keeps historical operation evidence unchanged.
 var work_cost:=false
 var projectile_style_pair:=false
+var projectile_pool_pair:=false
 var projectile_style_rows: Array=[]
 var fixed_route_budget:=false
 var work_rows: Array=[]
@@ -99,13 +100,33 @@ func step(a) -> void:
 	a._physics_process(1.0/60.0)
 # On each real boss physics snapshot compare both render-buffer policies.
 # Alternate call order; compare raw bytes, not just float equality.
+# Paired native buffer production + real MultiMesh API submissions on the
+# same active physics state. Headless measures caller CPU, not GPU upload.
+func measure_projectile_pool(sim: BulletSimulation,capacity: int,tick: int,totals: Array,meshes: Array,host: IndependentBattleHost) -> void:
+	var outputs: Array=[[],[]]
+	for k in 2:
+		var mode: int=(tick+k+int("--reverse-order" in OS.get_cmdline_user_args()))%2
+		var mesh: MultiMesh=meshes[mode]
+		if mesh.instance_count!=capacity:mesh.instance_count=capacity
+		var before: Dictionary=sim.work_statistics()
+		var stamp:=host.work_thread_stamp()
+		outputs[mode]=sim.render_buffers(capacity,mode)
+		mesh.set_buffer_interpolated(outputs[mode][0],outputs[mode][1])
+		var finish:=host.work_thread_stamp()
+		var after: Dictionary=sim.work_statistics()
+		var total: Dictionary=totals[mode]
+		total["submit_cycles"]=int(total.get("submit_cycles",0))+int(finish[2])-int(stamp[2])
+		for key in ["buffer_calls","buffer_live_rows","buffer_capacity_rows","buffer_bytes","buffer_cycles","buffer_cycle_samples","buffer_resize_calls","buffer_storage_reuses","buffer_cow_relocations","buffer_tail_rows_written"]:
+			total[key]=int(total.get(key,0))+int(after[key])-int(before[key])
+	check(outputs[0][0].to_byte_array()==outputs[1][0].to_byte_array() and outputs[0][1].to_byte_array()==outputs[1][1].to_byte_array(),"exact current/previous pooled bytes tick "+str(tick))
+
 func measure_projectile_style(sim: BulletSimulation,capacity: int,tick: int,totals: Array) -> void:
 	var outputs: Array=[[],[]]
 	for k in 2:
 		var mode: int=(tick+k+int("--reverse-order" in OS.get_cmdline_user_args()))%2
 		sim.set_projectile_style_table(mode==1)
 		var before: Dictionary=sim.work_statistics()
-		outputs[mode]=sim.render_buffers(capacity)
+		outputs[mode]=sim.render_buffers(capacity,0)
 		var after: Dictionary=sim.work_statistics()
 		var total: Dictionary=totals[mode]
 		for key in ["buffer_calls","buffer_live_rows","buffer_capacity_rows","buffer_bytes","buffer_cycles","buffer_cycle_samples"]:
@@ -131,7 +152,7 @@ func visit(spec: Array) -> void:
 	a._development_maps._campaign_record.button_pressed=false
 	a._start_development_map(spec[1],true)
 	# Freeze the authored measurement input, not the production scheduler.
-	a._entry_map().deployment.use_reference_timing=not projectile_style_pair
+	a._entry_map().deployment.use_reference_timing=not (projectile_style_pair or projectile_pool_pair)
 	a.set_process(false)
 	a.set_physics_process(false)
 	a.combat_fx._rng.seed=SEED
@@ -228,6 +249,19 @@ func visit(spec: Array) -> void:
 	var min_units: int=a.battle.counts.x+a.battle.counts.y
 	var processed:=0
 	var style_totals: Array=[{},{}]
+	var pool_meshes: Array=[]
+	if projectile_pool_pair:
+		check(a.bullets._simulation.render_buffer_pool_enabled(),"default projectile pool policy active "+label)
+		a.bullets._simulation.set_work_profiling(true)
+		a.bullets._simulation.set_render_buffer_pool(false)
+		for i in 2:
+			var m:=MultiMesh.new()
+			m.transform_format=MultiMesh.TRANSFORM_2D
+			m.use_colors=true
+			var quad:=QuadMesh.new()
+			quad.size=Vector2.ONE*BulletField.DISPLAY_DIAMETER
+			m.mesh=quad
+			pool_meshes.append(m)
 	if projectile_style_pair:
 		a.bullets._simulation.set_work_profiling(true)
 		check(a.bullets._simulation.projectile_style_table_enabled(),"default projectile style policy active "+label)
@@ -257,6 +291,8 @@ func visit(spec: Array) -> void:
 		processed+=1
 		if projectile_style_pair:
 			measure_projectile_style(a.bullets._simulation,a.bullets._capacity,tick,style_totals)
+		if projectile_pool_pair:
+			measure_projectile_pool(a.bullets._simulation,a.bullets._capacity,tick,style_totals,pool_meshes,host)
 		if work_cost:
 			# Real native renderer command generation, fixed full-field view,
 			# four authored fractions per tick. No GPU draw or wall-rate scheduling.
@@ -311,14 +347,14 @@ func visit(spec: Array) -> void:
 	if phase>0:check(peak>0 and counts["map.bullet_samples"]>0,"boss projectile coverage "+label)
 	var row={"label":label,"location":spec[1],"phase":phase,"ticks":processed,"warmup_ticks":warmup,"deployment_ticks":deployment_ticks,"seed":SEED,"civilian_budget_fixture":budget_fixture,"input_sha256":digest([spec,SEED,deployment_ticks,warmup,TICKS,start_state,target,90,150,36,12]),"trace_sha256":trace.finish().hex_encode(),"visual_sha256":visuals.finish().hex_encode(),"start_units":int(start_state[5].x+start_state[5].y),"min_units":min_units,"end_units":int(a.battle.counts.x+a.battle.counts.y),"peak_bullets":peak,"peak_escape":peak_escape,"peak_move":peak_move,"counts":counts}
 	rows.append(row)
-	if projectile_style_pair:
+	if projectile_style_pair or projectile_pool_pair:
 		for total: Dictionary in style_totals:
 			check(total.buffer_calls==TICKS and total.buffer_cycle_samples==TICKS,"paired buffer sample coverage "+label)
 		for key in ["buffer_live_rows","buffer_capacity_rows","buffer_bytes"]:
 			check(style_totals[0][key]==style_totals[1][key],"exact paired "+key+" "+label)
 		var style_row: Dictionary={"label":label,"ticks":processed,"peak_bullets":peak,"reference":style_totals[0],"candidate":style_totals[1],"input":row.input_sha256,"trace":row.trace_sha256,"visual":row.visual_sha256}
 		projectile_style_rows.append(style_row)
-		print("PROJECTILE_STYLE_PAIR ",JSON.stringify(style_row))
+		print("PROJECTILE_POOL_PAIR " if projectile_pool_pair else "PROJECTILE_STYLE_PAIR ",JSON.stringify(style_row))
 		a.bullets._simulation.set_work_profiling(false)
 	if work_cost:
 		var native:=counter_delta(native_before,host.work_statistics())
@@ -390,18 +426,19 @@ func run() -> void:
 		quit(2)
 		return
 	projectile_style_pair="--projectile-style-pair" in OS.get_cmdline_user_args()
-	work_cost="--work-cost" in OS.get_cmdline_user_args() and not projectile_style_pair
+	projectile_pool_pair="--projectile-pool-pair" in OS.get_cmdline_user_args()
+	work_cost="--work-cost" in OS.get_cmdline_user_args() and not (projectile_style_pair or projectile_pool_pair)
 	fixed_route_budget="--fixed-route-budget" in OS.get_cmdline_user_args()
 	native_probe="--native-operation-probe" in OS.get_cmdline_user_args()
 	route_detail_probe="--route-detail-probe" in OS.get_cmdline_user_args()
 	var order:=CASES.duplicate()
-	if projectile_style_pair:order=order.filter(func(spec):return spec[2]>0)
+	if projectile_style_pair or projectile_pool_pair:order=order.filter(func(spec):return spec[2]>0)
 	if "--reverse-order" in OS.get_cmdline_user_args():order.reverse()
 	for spec in order:
 		await visit(spec)
 		if failures>0:break
 	CombatEffects._profile_clock_usec=-1
-	var file:=FileAccess.open("user://engine6_projectile_style_pair.json" if projectile_style_pair else "user://engine6_work_cost.json" if work_cost else "user://engine6_map_operation_profile.json",FileAccess.WRITE)
+	var file:=FileAccess.open("user://engine6_projectile_pool_pair.json" if projectile_pool_pair else "user://engine6_projectile_style_pair.json" if projectile_style_pair else "user://engine6_work_cost.json" if work_cost else "user://engine6_map_operation_profile.json",FileAccess.WRITE)
 	if file==null:check(false,"write evidence")
 	else:
 		var data: Dictionary={"schema":1,"checks":checks,"failures":failures,"rows":rows}
@@ -417,7 +454,7 @@ func run() -> void:
 			data["native_rows"]=native_rows
 			data["probe_checks"]=probe_checks
 		if route_detail_probe:data["route_detail_rows"]=route_detail_rows
-		if projectile_style_pair:data["projectile_style_rows"]=projectile_style_rows
+		if projectile_style_pair or projectile_pool_pair:data["projectile_style_rows"]=projectile_style_rows
 		file.store_string(JSON.stringify(data,"  "))
 		file.close()
 	print("MAP_OPERATION_PROFILE checks=",checks," failures=",failures," rows=",rows.size())

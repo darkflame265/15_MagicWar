@@ -23,10 +23,10 @@ func advance() -> void:
 		fields[i].advance(1.0/60.0,bars[i],PackedVector2Array([Vector2(-1000,-1000)]),false,PackedVector4Array(),FIELD,FIELD)
 	check(fields[0].count==fields[1].count,"same live count")
 	for k in 2:
-		var source: Array=fields[k]._simulation.render_buffers(fields[k].count)
-		var full: Array=fields[k]._simulation.render_buffers(fields[k]._capacity)
+		var source: Array=fields[k]._simulation.render_buffers(fields[k].count,0)
+		var full: Array=fields[k]._simulation.render_buffers(fields[k]._capacity,0)
 		check(source[0]==full[0].slice(0,fields[k].count*12) and source[1]==full[1].slice(0,fields[k].count*12),"current/previous prefix")
-	check(fields[0]._simulation.render_buffers(fields[0].count)==fields[1]._simulation.render_buffers(fields[1].count),"exact logical render state")
+	check(fields[0]._simulation.render_buffers(fields[0].count,0)==fields[1]._simulation.render_buffers(fields[1].count,0),"exact logical render state")
 	check(fields[1]._mesh.visible_instance_count==fields[1].count and fields[1]._mesh.instance_count>=fields[1].count,"visible/capacity invariant")
 func pixels(label: String) -> void:
 	if rendered:
@@ -62,11 +62,20 @@ func run() -> void:
 		bars.append(BarrierSystem.new())
 	fields[0].use_compact_render_capacity=false
 	fields[0]._simulation.set_projectile_style_table(false)
+	fields[0]._simulation.set_render_buffer_pool(false)
+	check(fields[1]._simulation.render_buffer_pool_enabled(),"production pool default")
 	check(fields[1]._simulation.projectile_style_table_enabled(),"production style table default")
 	check(fields[1].use_compact_render_capacity,"compact production default")
 	fields[1].use_compact_render_capacity=true
+	fields[1]._simulation.set_work_profiling(true)
 	add_wave(90,5.0,0)
 	for t in 32:advance()
+	var pool_work: Dictionary=fields[1]._simulation.work_statistics()
+	check(pool_work.buffer_calls>=32,"production render path sampled")
+	if not rendered:
+		check(pool_work.buffer_storage_reuses>0,"production path reuses array storage")
+		check(fields[1]._simulation.render_buffer_pool_active(),"headless production pool active")
+	fields[1]._simulation.set_work_profiling(false)
 	check(fields[1]._capacity==128,"shrink after stable low count")
 	await pixels("shrink")
 	add_wave(470,.25,9)
@@ -79,6 +88,7 @@ func run() -> void:
 	check(fields[1]._capacity==128,"shrink after expiry")
 	await pixels("shrink_again")
 	for f in fields:f.clear()
+	check(fields[1]._simulation.render_buffer_pool_active(),"clear resets guarded pool")
 	advance()
 	await pixels("empty")
 	add_wave(180,5,24)

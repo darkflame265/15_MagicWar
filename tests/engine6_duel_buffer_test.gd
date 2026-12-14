@@ -78,9 +78,66 @@ func test_projectile_style_table() -> void:
 	sim.spawn(Vector2(99,100),Vector2(-10,20),1,1.0,3.0,27)
 	style_pair(sim,128,"blade after regrow")
 
+# Force pool reuse past its ring depth while callers retain earlier arrays.
+# Byte comparison includes capacity tail, previous transform and signed zero.
+func test_render_buffer_pool() -> void:
+	var sim:=BulletSimulation.new()
+	var held: Array=[]
+	var saved: Array=[]
+	for i in 90:
+		sim.spawn(Vector2(100+i,120),Vector2(40+i,17),i%2,1.0,.12+float(i%7)*.12,i%33)
+	var bounds:=Rect2(-1000,-1000,3000,3000)
+	sim.set_work_profiling(true)
+	for t in 18:
+		if t==10:
+			for i in 90:
+				sim.spawn(Vector2(150+i,230),Vector2(10,-80),i%2,1.0,1.0,i%33)
+		sim.advance(1.0/60.0,PackedVector2Array([Vector2(-900,-900),Vector2(-800,-800)]),PackedVector4Array(),PackedVector4Array(),4.0,bounds,PackedVector4Array(),false,PackedFloat32Array(),PackedVector4Array())
+		var cap: int=128 if t<8 else 64 if t<10 else 256
+		var old: Array=sim.render_buffers(cap,0)
+		var fresh: Array=sim.render_buffers(cap,2)
+		for k in 2:
+			check(old[k].to_byte_array()==fresh[k].to_byte_array(),"pool byte parity "+str(t)+"/"+str(k))
+		for j in held.size():
+			for k in 2:
+				check(held[j][k].to_byte_array()==saved[j][k],"held buffer unchanged "+str(t)+"/"+str(j)+"/"+str(k))
+		held.append(fresh)
+		saved.append([fresh[0].to_byte_array(),fresh[1].to_byte_array()])
+		if held.size()>5:
+			held.pop_front()
+			saved.pop_front()
+	check(sim.work_statistics().buffer_cow_relocations>0,"shared array detached rather than mutated")
+	sim.release_render_buffer_pool()
+	sim.clear()
+	for j in held.size():
+		for k in 2:
+			check(held[j][k].to_byte_array()==saved[j][k],"held buffer survives release "+str(j)+"/"+str(k))
+	sim.spawn(Vector2(0,0),Vector2(1,0),0,1.0,1.0,31)
+	var old: Array=sim.render_buffers(64,0)
+	var fresh: Array=sim.render_buffers(64,2)
+	for k in 2:
+		check(old[k].to_byte_array()==fresh[k].to_byte_array(),"pool regrow byte parity "+str(k))
+	sim.set_work_profiling(false)
+	# Default policy detects sharing and switches back to fresh allocation,
+	# preserving held snapshots. It retries only after explicit release.
+	var guarded:=BulletSimulation.new()
+	check(guarded.render_buffer_pool_enabled(),"production pool default")
+	guarded.spawn(Vector2(120,120),Vector2.RIGHT,1,1.0,2.0,24)
+	var keep: Array=[]
+	for i in 4:keep.append(guarded.render_buffers(64))
+	check(not guarded.render_buffer_pool_active(),"automatic COW guard suspended pool")
+	guarded.set_work_profiling(true)
+	var ref: Array=guarded.render_buffers(64,0)
+	var actual: Array=guarded.render_buffers(64)
+	for k in 2:check(ref[k].to_byte_array()==actual[k].to_byte_array(),"guarded fresh bytes "+str(k))
+	check(guarded.work_statistics().buffer_resize_calls==4,"guard uses fresh allocation")
+	guarded.release_render_buffer_pool()
+	check(guarded.render_buffer_pool_active(),"pool resets at empty or clear")
+
 func run() -> void:
 	test_duel_parity()
 	test_projectile_style_table()
+	test_render_buffer_pool()
 	var sim:=BulletSimulation.new()
 	for kind in range(31):
 		sim.spawn(Vector2(100+kind,150),Vector2(50,100),kind%2,1.0,2.0,kind)

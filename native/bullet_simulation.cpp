@@ -303,6 +303,18 @@ class BulletSimulation : public RefCounted {
 	} operation_counts;
 	bool work_profiling=false;
 	bool use_projectile_style_table=true;
+	bool use_render_buffer_pool=true;
+	mutable bool render_buffer_pool_suspended=false;
+	// Keep a small ring of engine-owned arrays. ptrw() honours PackedArray
+	// copy-on-write when a renderer/diagnostic still holds a submitted packet.
+	struct RenderBufferPair {
+		PackedFloat32Array current,previous;
+		int initialized_capacity=-1,previous_live=0;
+	};
+	mutable std::array<RenderBufferPair,3> render_buffer_pool;
+	mutable size_t render_buffer_slot=0;
+	mutable uint64_t buffer_resize_calls=0,buffer_storage_reuses=0,buffer_cow_relocations=0,buffer_tail_rows_written=0;
+
 	ThreadWork::Totals projectile_work;
 	mutable ThreadWork::Totals buffer_work;
 	mutable uint64_t buffer_calls=0,buffer_live_rows=0,buffer_capacity_rows=0,buffer_bytes=0;
@@ -412,9 +424,13 @@ protected:
 		ClassDB::bind_method(D_METHOD("incoming_direction", "center", "team"), &BulletSimulation::incoming_direction);
 		ClassDB::bind_method(D_METHOD("nearby_projectile_tracks", "center", "radius", "team", "seconds", "body_id"), &BulletSimulation::nearby_projectile_tracks);
 		ClassDB::bind_method(D_METHOD("replenish_stress", "visible"), &BulletSimulation::replenish_stress);
-		ClassDB::bind_method(D_METHOD("render_buffers", "instance_capacity"), &BulletSimulation::render_buffers);
+		ClassDB::bind_method(D_METHOD("render_buffers", "instance_capacity", "pool_policy"), &BulletSimulation::render_buffers, DEFVAL(-1));
 		ClassDB::bind_method(D_METHOD("set_projectile_style_table","enabled"), &BulletSimulation::set_projectile_style_table);
 		ClassDB::bind_method(D_METHOD("projectile_style_table_enabled"), &BulletSimulation::projectile_style_table_enabled);
+		ClassDB::bind_method(D_METHOD("set_render_buffer_pool","enabled"), &BulletSimulation::set_render_buffer_pool);
+		ClassDB::bind_method(D_METHOD("render_buffer_pool_enabled"), &BulletSimulation::render_buffer_pool_enabled);
+		ClassDB::bind_method(D_METHOD("render_buffer_pool_active"), &BulletSimulation::render_buffer_pool_active);
+		ClassDB::bind_method(D_METHOD("release_render_buffer_pool"), &BulletSimulation::release_render_buffer_pool);
 	}
 
 public:
@@ -433,6 +449,7 @@ public:
 	int get_army_participation() const { return army_participation; }
 
 	void clear() {
+		release_render_buffer_pool();
 		bullets.clear();
 		impact_count = 0;
 		chain_hits.clear();
@@ -991,14 +1008,16 @@ public:
 		use_touched_grid=enabled;
 	}
 	void set_wall_filtering(bool enabled){use_wall_filtering=enabled;}
-	void set_work_profiling(bool enabled){work_profiling=enabled;projectile_work={};buffer_work={};buffer_calls=buffer_live_rows=buffer_capacity_rows=buffer_bytes=0;}
+	void set_work_profiling(bool enabled){work_profiling=enabled;projectile_work={};buffer_work={};buffer_calls=buffer_live_rows=buffer_capacity_rows=buffer_bytes=0;buffer_resize_calls=buffer_storage_reuses=buffer_cow_relocations=buffer_tail_rows_written=0;}
 	Dictionary work_statistics()const{
 		Dictionary d;
 		auto put=[&](const char* prefix,const ThreadWork::Totals& t){
 			String p(prefix);d[p+"_samples"]=int64_t(t.samples);d[p+"_cpu_samples"]=int64_t(t.cpu_samples);d[p+"_cycle_samples"]=int64_t(t.cycle_samples);d[p+"_cpu_ns"]=int64_t(t.cpu_ns);d[p+"_cycles"]=int64_t(t.cycles);
 		};
 		put("projectile",projectile_work);put("buffer",buffer_work);
-		d["buffer_calls"]=int64_t(buffer_calls);d["buffer_live_rows"]=int64_t(buffer_live_rows);d["buffer_capacity_rows"]=int64_t(buffer_capacity_rows);d["buffer_bytes"]=int64_t(buffer_bytes);return d;
+		d["buffer_calls"]=int64_t(buffer_calls);d["buffer_live_rows"]=int64_t(buffer_live_rows);d["buffer_capacity_rows"]=int64_t(buffer_capacity_rows);d["buffer_bytes"]=int64_t(buffer_bytes);
+		d["buffer_resize_calls"]=int64_t(buffer_resize_calls);d["buffer_storage_reuses"]=int64_t(buffer_storage_reuses);
+		d["buffer_cow_relocations"]=int64_t(buffer_cow_relocations);d["buffer_tail_rows_written"]=int64_t(buffer_tail_rows_written);return d;
 	}
 	void set_operation_counting(bool enabled){count_operations=enabled;operation_counts={};span_prepass_reads=span_queries=span_skipped_rows=0;wall_row_build_writes=wall_row_queries=wall_row_rejected=wall_row_skipped=0;shield_term_reuses=0;}
 	Dictionary operation_statistics() const {
@@ -1698,15 +1717,48 @@ public:
 
 	void set_projectile_style_table(bool enabled){use_projectile_style_table=enabled;}
 	bool projectile_style_table_enabled()const{return use_projectile_style_table;}
-	Array render_buffers(int instance_capacity) const {
+	void release_render_buffer_pool()const{
+		for(auto& pair:render_buffer_pool)if(pair.initialized_capacity>=0)pair=RenderBufferPair{};
+		render_buffer_slot=0;
+		render_buffer_pool_suspended=false;
+	}
+	void set_render_buffer_pool(bool enabled){
+		if(use_render_buffer_pool==enabled)return;
+		use_render_buffer_pool=enabled;
+		if(!enabled)release_render_buffer_pool();
+	}
+	bool render_buffer_pool_enabled()const{return use_render_buffer_pool;}
+	bool render_buffer_pool_active()const{return use_render_buffer_pool&&!render_buffer_pool_suspended;}
+	Array render_buffers(int instance_capacity,int pool_policy=-1) const {
 		ThreadWork::Scope scope(work_profiling?&buffer_work:nullptr);
-		PackedFloat32Array current;
-		PackedFloat32Array previous;
-		current.resize(instance_capacity * stride);
-		previous.resize(instance_capacity * stride);
-		float *out = current.ptrw();
-		float *old = previous.ptrw();
-		const int live = std::min(instance_capacity, get_count());
+		RenderBufferPair temporary;
+		// -1: production, 0: fresh reference, 1: guarded pool, 2: forced
+		// pool for the held-snapshot copy-on-write safety test only.
+		const bool pooled=(pool_policy<0?use_render_buffer_pool:pool_policy>0)
+			&&(pool_policy==2||!render_buffer_pool_suspended)&&instance_capacity>0&&instance_capacity<=capacity;
+		auto& pair=pooled?render_buffer_pool[render_buffer_slot]:temporary;
+		if(pooled)render_buffer_slot=(render_buffer_slot+1)%render_buffer_pool.size();
+		auto& current=pair.current;auto& previous=pair.previous;
+		const bool same_capacity=pair.initialized_capacity==instance_capacity;
+		const int tail_end=same_capacity?pair.previous_live:instance_capacity;
+		if(!same_capacity){
+			current.resize(instance_capacity * stride);
+			previous.resize(instance_capacity * stride);
+			if(work_profiling)buffer_resize_calls+=2;
+		}
+		const bool inspect_storage=pooled&&same_capacity;
+		const float* current_before=inspect_storage?current.ptr():nullptr;
+		const float* previous_before=inspect_storage?previous.ptr():nullptr;
+		float *out=current.ptrw();
+		float *old=previous.ptrw();
+		const bool detached=inspect_storage&&(out!=current_before||old!=previous_before);
+		if(work_profiling&&inspect_storage){
+			if(out==current_before)++buffer_storage_reuses;else ++buffer_cow_relocations;
+			if(old==previous_before)++buffer_storage_reuses;else ++buffer_cow_relocations;
+		}
+		const int live=std::min(instance_capacity,get_count());
+		pair.initialized_capacity=instance_capacity;pair.previous_live=live;
+		if(work_profiling)buffer_tail_rows_written+=std::max(0,tail_end-live);
 		if(work_profiling){++buffer_calls;buffer_live_rows+=live;buffer_capacity_rows+=instance_capacity;buffer_bytes+=uint64_t(instance_capacity)*stride*2*sizeof(float);}
 		// Keep the policy branch outside the hot loop. Unknown/custom kinds
 		// use the same full style calculation as the reference.
@@ -1766,8 +1818,10 @@ public:
 		}
 		// Invisible rows keep the original neutral payload. Avoid executing
 		// the full projectile style and transform logic for unused capacity.
+		// A retained pair already has neutral rows beyond its previous live count.
+		// Only rows that became inactive need rewriting unless capacity changed.
 		const float inactive[stride] = {1,0,0,0,0,1,0,0,0.28f,0.85f,1.0f,1.0f};
-		for (int i = live; i < instance_capacity; ++i) {
+		for (int i = live; i < tail_end; ++i) {
 			std::copy_n(inactive, stride, out);
 			std::copy_n(inactive, stride, old);
 			out += stride;
@@ -1776,6 +1830,14 @@ public:
 		Array buffers;
 		buffers.push_back(current);
 		buffers.push_back(previous);
+		// A live backend may retain packets longer than a three-slot ring.
+		// Never bypass COW. If a same-size write detached, avoid repeated
+		// full-array copies for this active wave and release our pool refs.
+		// The returned packet owns its refs; old submissions stay unchanged.
+		if(detached&&pool_policy!=2){
+			release_render_buffer_pool();
+			render_buffer_pool_suspended=true;
+		}
 		return buffers;
 	}
 };
