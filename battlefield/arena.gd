@@ -130,10 +130,9 @@ var pending_path := PackedVector2Array()
 var _inspected_target: CombatTarget
 var _inspection_native_row: Array=[]
 var _navigation_debug_id:=0
-var _inspection_mode := "toggle"
-var _inspection_toggled := false
-var _inspection_alt_pending := false
-var _inspection_alt_held := false
+const INSPECTION_HOVER_DELAY := 0.2
+var _inspection_hover_target: CombatTarget
+var _inspection_hover_since := -INF
 var _inspection_visible := false
 var focus_paid := false
 var focus_deadline := 0
@@ -378,10 +377,8 @@ func _ready() -> void:
 	pause_menu.restart_requested.connect(_restart_from_pause)
 	pause_menu.quit_requested.connect(get_tree().quit)
 	GameSettings.changed.connect(hud.queue_redraw)
-	GameSettings.changed.connect(_inspection_preference_changed)
 	GameSettings.changed.connect(_refresh_combat_hud_scale)
 	_refresh_combat_hud_scale()
-	_inspection_preference_changed()
 	rng.randomize()
 	unlocks.load_profile()
 	_campaign_unlocks=unlocks
@@ -1116,7 +1113,6 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	forest_start = start_in_forest
 	_gate_campaign = start_in_forest
 	_close_upgrade_menu()
-	_inspection_toggled = false
 	_clear_inspection_input()
 	_cancel_focus()
 	counter_feedback.stop()
@@ -1296,10 +1292,6 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if battle != null and not stress and not _run_progression_active() and _arsenal_input(event):
-		return
-	# Inspection is shared read-only UI, before either combat input owner.
-	if event is InputEventKey and _handle_inspection_key(event,get_window().has_focus()):
-		get_viewport().set_input_as_handled()
 		return
 	# Native combat is the only owner. Reuse input/UI, never legacy soldier AI.
 	if _engine6_wants_map() and not _engine6_duel_map():
@@ -1739,6 +1731,12 @@ func _entry_preparing() -> bool:
 func _begin_entry_combat() -> void:
 	if _entry_preparing():
 		_entry_map().begin_combat(bodies[0])
+		_clear_inspection_input()
+		# The duel boss is visible in preparation but its combat timers only
+		# start here. Include it in the first attack's collision snapshot.
+		if field_boss is LORD_DUEL.LordMage:
+			field_boss.activate_for_combat(barriers.clock)
+			battle.collect_bodies(bodies[0],field_boss,_player_projectile_radius())
 		if forest_start:
 			forest.stop_workstations()
 			_chopping_tree.rotation = 0.0
@@ -2038,8 +2036,6 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 	forest_start = false
 	_village_active = true
 	_activate_area(village.area, entry, Vector2.UP if destination is LORD_DUEL else Vector2.RIGHT)
-	if destination is LORD_DUEL:
-		village.area.begin_combat(bodies[0])
 	if previous != null:
 		previous.area.bullets.queue_free()
 	# Ordinary route is forward-only. The roster and shared soul economy
@@ -2274,7 +2270,6 @@ func _reset_player_combat_state() -> void:
 	_blocked_player_hit = false
 	_player_damaged_targets.clear()
 	_clear_inspection_input()
-	_inspection_toggled = false
 	_native_arcane_lock_id = 0
 	_native_arcane_lock_radius = 0.0
 	_arcane_lock_until = -INF
@@ -2493,14 +2488,13 @@ func _retry_campaign_stage(prepare:=true) -> bool:
 	# Shared stage-entry reset; retry-specific economy rollback stays above.
 	_activate_area(replacement,entry,Vector2.UP if location==DevelopmentMapMenu.Location.LORD_DUEL else Vector2.RIGHT)
 	_retry_notice_until=barriers.clock+2.0 if prepare else -INF
-	# The boss's manual R retry retains the existing immediate-start behavior.
-	# Death always returns to preparation, including the boss.
+	# All interactive retries return to the common preparation state.
 	if not prepare:_begin_entry_combat()
 	previous.bullets.queue_free()
 	return true
 
 func _restart_lord_duel() -> void:
-	if _retry_campaign_stage(false):return
+	if _retry_campaign_stage():return
 	var previous := village.area
 	var duel := CampaignRoute.create(DevelopmentMapMenu.Location.LORD_DUEL) as LORD_DUEL
 	duel.setup(_new_area())
@@ -2515,7 +2509,6 @@ func _restart_lord_duel() -> void:
 	village = duel
 	_practice = true
 	_activate_area(duel.area, duel.entry_point, Vector2.UP)
-	duel.area.begin_combat(bodies[0])
 	previous.bullets.queue_free()
 
 func _restart_current_map() -> void:
@@ -6320,6 +6313,10 @@ func _draw_hud_motion() -> void:
 			var radius := _player_projectile_radius() * get_canvas_transform().get_scale().x
 			_draw_hit_marker(_hud_motion,point,radius,_precision_flight())
 		_draw_threats()
+		if show_battle_debug and not _inspection_visible and not _inspection_native_row.is_empty():
+			_hud_motion.draw_set_transform_matrix(get_canvas_transform())
+			_draw_native_navigation(_inspection_native_row[0],_inspection_native_row[1])
+			_hud_motion.draw_set_transform_matrix(Transform2D.IDENTITY)
 		if _inspected_target!=null:
 			if not _inspection_native_row.is_empty() and _inspected_target is BattalionBattle.Soldier:
 				_hud_motion.draw_set_transform_matrix(get_canvas_transform())
@@ -6535,8 +6532,6 @@ func _draw_campaign_hud() -> void:
 	if _bullet_hell_mode():
 		_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN + 42.0), "CTRL: FOCUS  /  SHIFT: DASH", Color("#f5d1de"))
 	_draw_campaign_notice(size)
-	if _inspection_visible:
-		_draw_inspection_banner(size)
 	if shop_open:
 		BattleGrowthView.draw(hud, _font, size, weapons.growth, unlocks, true)
 
@@ -6628,6 +6623,16 @@ static func boss_hud_offset(width: float) -> float:
 
 func _draw_campaign_notice(size: Vector2) -> void:
 	var label := _campaign_notice()
+	if _playing() and _entry_preparing():
+		var width:=minf(620.0,maxf(1.0,size.x-HUD_MARGIN*2.0))
+		var frame:=Rect2(Vector2((size.x-width)*0.5,HUD_MARGIN),Vector2(width,53.0))
+		hud.draw_rect(frame,Color("#101624e6"))
+		var title_size:=mini(19,maxi(10,floori(19.0*(width-16.0)/maxf(1.0,_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x))))
+		var hint:=_inspection_hint()
+		var hint_size:=mini(17,maxi(10,floori(17.0*(width-16.0)/maxf(1.0,_font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x))))
+		hud.draw_string(_font,frame.position+Vector2(0,21),label,HORIZONTAL_ALIGNMENT_CENTER,width,title_size,Color("#ffce84"))
+		hud.draw_string(_font,frame.position+Vector2(0,43),hint,HORIZONTAL_ALIGNMENT_CENTER,width,hint_size,Color("#a7e0f1"))
+		return
 	if not label.is_empty():
 		var opacity := 1.0
 		var map := _active_map()
@@ -6679,7 +6684,7 @@ func _troop_at(cursor: Vector2, fraction: float) -> BattalionBattle.Soldier:
 		if squad.count == 0:
 			continue
 		for soldier in squad.soldiers:
-			if soldier.hp <= 0.0:
+			if soldier.hp <= 0.0 or not soldier.active or soldier.deployment_pending:
 				continue
 			var position := soldier.previous.lerp(soldier.position, fraction)
 			var distance := position.distance_squared_to(cursor)
@@ -6694,56 +6699,42 @@ func _over_battle_hud(cursor: Vector2) -> bool:
 	return not viewport.has_point(cursor) or BattleSkillBar.screen_rect(viewport.size,_combat_hud_scale).has_point(cursor)
 
 func _clear_inspection_input() -> void:
-	# Cancel unfinished key chords on focus loss or pause, not the saved toggle.
-	_inspection_alt_pending = false
-	_inspection_alt_held = false
 	_inspection_visible = false
+	_inspection_hover_target = null
+	_inspection_hover_since = -INF
 	_inspected_target = null
 	_inspection_native_row.clear()
 	_sync_native_navigation_selection(0)
 
-func _inspection_preference_changed() -> void:
-	var mode := str(GameSettings.values.get("inspection_mode","toggle"))
-	if mode != _inspection_mode:
-		_inspection_mode = mode
-		_inspection_toggled = false
-		_clear_inspection_input()
-
 func _inspection_available() -> bool:
-	return battle != null and not stress and not benchmark and not _profile_fixture and not _campaign_profile and not _war_test and not _courtyard_core_play and tactics == null and not get_tree().paused and not shop_open and not pause_menu.visible and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and (_development_maps == null or not _development_maps.visible)
+	return battle != null and _playing() and not stress and not benchmark and not _profile_fixture and not _campaign_profile and not _war_test and not _courtyard_core_play and tactics == null and not get_tree().paused and not shop_open and not pause_menu.visible and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and (_development_maps == null or not _development_maps.visible)
 
-func _handle_inspection_key(event: InputEventKey, focused: bool) -> bool:
+func _update_inspection(cursor: Vector2, fraction: float, focused: bool, now:float=-1.0) -> void:
 	if not focused or not _inspection_available():
 		_clear_inspection_input()
-		return false
-	if event.physical_keycode != KEY_ALT:
-		if event.pressed and not event.echo:
-			_inspection_alt_pending = false
-		# Alt+Tab belongs to the OS, never the in-game upgrade shortcut.
-		return event.physical_keycode == KEY_TAB and event.alt_pressed
-	if event.echo:
-		return true
-	if event.pressed:
-		if not _inspection_alt_held:
-			_inspection_alt_held = true
-			_inspection_alt_pending = not event.ctrl_pressed and not event.shift_pressed and not event.meta_pressed
-	else:
-		# Toggle on release: an Alt+Tab focus loss or other chord cancels it.
-		if _inspection_mode == "toggle" and _inspection_alt_pending:
-			_inspection_toggled = not _inspection_toggled
-		_inspection_alt_pending = false
-		_inspection_alt_held = false
-		if _inspection_mode == "hold" or not _inspection_toggled:
-			_inspection_visible = false
-			_inspected_target = null
-	return true
-
-func _update_inspection(cursor: Vector2, fraction: float, focused: bool) -> void:
+		return
+	_inspection_visible = _entry_preparing()
 	_inspected_target = null
 	_inspection_native_row.clear()
-	_inspection_visible = (_inspection_alt_held if _inspection_mode == "hold" else _inspection_toggled) and focused and _inspection_available()
-	if _inspection_visible:
-		_inspected_target = _hovered_target(cursor,fraction)
+	# Debug navigation is a separate opt-in path, not a combat tooltip.
+	if not _inspection_visible:
+		_inspection_hover_target=null
+		_inspection_hover_since=-INF
+		if show_battle_debug and is_instance_valid(_engine6):
+			_hovered_target(cursor,fraction)
+			_sync_native_navigation_selection(int(_inspection_native_row[0]) if not _inspection_native_row.is_empty() else 0)
+		else:
+			_sync_native_navigation_selection(0)
+		return
+	var target:=_hovered_target(cursor,fraction)
+	var stamp:=Time.get_ticks_msec()*0.001 if now<0.0 else now
+	if target!=_inspection_hover_target:
+		_inspection_hover_target=target
+		_inspection_hover_since=stamp
+	if target!=null and stamp-_inspection_hover_since>=INSPECTION_HOVER_DELAY-0.000001:
+		_inspected_target=target
+	else:
+		_inspection_native_row.clear()
 	_sync_native_navigation_selection(int(_inspection_native_row[0]) if show_battle_debug and not _inspection_native_row.is_empty() else 0)
 
 func _sync_native_navigation_selection(id: int) -> void:
@@ -6753,24 +6744,8 @@ func _sync_native_navigation_selection(id: int) -> void:
 	else:
 		_navigation_debug_id=0
 
-func _inspection_banner_rect(size: Vector2) -> Rect2:
-	var width := maxf(1.0,minf(570.0,size.x-HUD_MARGIN*2.0))
-	# Reserve the full boss status and awakening-banner area above this.
-	var offset:=boss_hud_offset(size.x) if field_boss is LORD_DUEL.LordMage and field_boss.active and field_boss.hp>0.0 else 0.0
-	return Rect2(Vector2((size.x-width)*0.5,HUD_MARGIN+124.0+offset),Vector2(width,52.0))
-
 func _inspection_hint() -> String:
-	return "유닛·보스에 마우스를 올려 정보를 확인하세요 · [Alt] 해제" if _inspection_mode == "toggle" else "유닛·보스에 마우스를 올려 정보를 확인하세요 · Alt를 떼면 해제"
-
-func _draw_inspection_banner(size: Vector2) -> void:
-	var frame := _inspection_banner_rect(size)
-	var ink := Color("#a7e0f1")
-	var hint := _inspection_hint()
-	var font_size := mini(17,maxi(10,floori(17.0*(frame.size.x-20.0)/maxf(1.0,_font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x))))
-	hud.draw_rect(frame,Color("#101624e6"))
-	hud.draw_line(frame.position+Vector2(0,frame.size.y),frame.end,Color(ink,0.65),1.2,true)
-	hud.draw_string(_font,frame.position+Vector2(0,20),"정보 확인 모드 ON",HORIZONTAL_ALIGNMENT_CENTER,frame.size.x,19,ink)
-	hud.draw_string(_font,frame.position+Vector2(0,41),hint,HORIZONTAL_ALIGNMENT_CENTER,frame.size.x,font_size,Color("#d1dfed"))
+	return "유닛에 마우스를 올려 전투 정보를 확인하세요."
 
 func _hovered_target(cursor: Vector2, fraction: float) -> CombatTarget:
 	if _over_battle_hud(cursor) or stroke != null:
@@ -6787,7 +6762,7 @@ func _hovered_target(cursor: Vector2, fraction: float) -> CombatTarget:
 	else:
 		soldier = _troop_at(world_cursor,fraction)
 		if soldier != null:center = soldier.previous.lerp(soldier.position,fraction)
-	if field_boss != null and field_boss.active and field_boss.hp > 0.0:
+	if field_boss != null and field_boss.hp > 0.0 and (field_boss.active or (_entry_preparing() and field_boss is LORD_DUEL.LordMage)):
 		var boss_position := field_boss.previous.lerp(field_boss.position, fraction) + field_boss.attack_center() - field_boss.position
 		var distance := world_cursor.distance_squared_to(boss_position)
 		if distance <= (field_boss.attack_radius() + 4.0) ** 2 and (soldier == null or distance <= world_cursor.distance_squared_to(center)):
@@ -6806,8 +6781,8 @@ func _draw_health_tooltip(cursor: Vector2, target: CombatTarget) -> void:
 	var viewport := get_viewport_rect().size
 	var info := _inspection_info(target)
 	var ink := BattalionBattle.ALLY_COLOR if target.team == 0 else BattalionBattle.ENEMY_COLOR
-	# Leave the boss/status/inspection banners and the bottom skill bar unobstructed.
-	var top := _inspection_banner_rect(viewport).end.y+8.0
+	# Reserve the common preparation notice and existing top HUD.
+	var top := HUD_MARGIN+124.0
 	var bottom := BattleSkillBar.screen_rect(viewport,_combat_hud_scale).position.y-8.0
 	var safe := Rect2(Vector2(6.0,top),Vector2(maxf(0.0,viewport.x-12.0),maxf(0.0,bottom-top)))
 	InspectionView.draw(_hud_motion,_font,cursor,safe,info,ink)

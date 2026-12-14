@@ -82,6 +82,8 @@ func run() -> void:
 			if location==LOC.LORD_DUEL:
 				var old:=refs()
 				a._restart_lord_duel()
+				check(a._entry_preparing() and not a.field_boss.active,"boss restart prepares")
+				a._begin_entry_combat()
 				a.set_process(false)
 				a.set_physics_process(false)
 				for i in 720:

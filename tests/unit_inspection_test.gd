@@ -19,123 +19,92 @@ func key(code: Key, pressed := true, echo := false, alt := false) -> InputEventK
 	event.alt_pressed = alt
 	return event
 
-func tap(arena) -> void:
-	arena._handle_inspection_key(key(KEY_ALT),true)
-	arena._handle_inspection_key(key(KEY_ALT,false),true)
+func hover(arena, target: CombatTarget, stamp:float) -> void:
+	var screen:Vector2=arena.get_canvas_transform()*target.attack_center()
+	arena._update_inspection(screen,1.0,true,stamp)
 
 func run() -> void:
-	var settings = root.get_node("GameSettings")
-	var saved: Dictionary = settings.values.duplicate()
-	settings.values["inspection_mode"] = "toggle"
-	var arena = load("res://battlefield/arena.tscn").instantiate()
+	var arena=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(arena)
 	arena.set_physics_process(false)
 	arena.set_process(false)
-	arena._reset(false,true)
-	var cursor := Vector2(500,500)
-	check(not arena._inspection_toggled,"starts off")
-	arena._handle_inspection_key(key(KEY_ALT),true)
-	check(not arena._inspection_toggled and arena._inspection_alt_pending,"toggle waits for clean release")
-	arena._handle_inspection_key(key(KEY_ALT,true,true),true)
-	check(not arena._inspection_toggled,"echo ignored")
-	arena._handle_inspection_key(key(KEY_ALT,false),true)
-	arena._update_inspection(cursor,1.0,true)
-	check(arena._inspection_toggled and arena._inspection_visible,"toggle on after release")
-	check(arena._inspection_hint().contains("[Alt]"),"toggle hint")
-	arena._handle_inspection_key(key(KEY_ALT,false),true)
-	check(arena._inspection_toggled,"extra release ignored")
-	tap(arena)
-	check(not arena._inspection_toggled and not arena._inspection_visible and arena._inspected_target==null,"toggle off clears HUD")
-	arena._handle_inspection_key(key(KEY_ALT),true)
-	check(arena._handle_inspection_key(key(KEY_TAB,true,false,true),true),"Alt Tab not upgrade shortcut")
-	arena._lose_focus()
-	arena._handle_inspection_key(key(KEY_ALT,false),true)
-	check(not arena._inspection_toggled,"Alt Tab focus loss cancels pending toggle")
-	arena._handle_inspection_key(key(KEY_ALT),true)
-	arena._handle_inspection_key(key(KEY_SHIFT),true)
-	arena._handle_inspection_key(key(KEY_ALT,false),true)
-	check(not arena._inspection_toggled,"other key chord does not toggle")
-	tap(arena)
-	arena._lose_focus()
-	arena._update_inspection(cursor,1.0,false)
-	check(arena._inspection_toggled and not arena._inspection_visible,"focus loss suspends existing toggle")
-	arena._update_inspection(cursor,1.0,true)
-	check(arena._inspection_visible,"refocus restores toggle")
+	arena.unlocks.saves_enabled=false
+	if arena._development_maps!=null:arena._close_development_maps()
+	arena._reset_forest()
+	check(arena._entry_preparing(),"forest preparation")
+	var target:BattalionBattle.Soldier=arena.battle.squads[0].soldiers[0]
+	arena.camera.position=target.position
+	arena.camera.force_update_scroll()
+	hover(arena,target,1.0)
+	check(arena._inspection_visible and arena._inspected_target==null,"automatic mode; delay starts")
+	hover(arena,target,1.19)
+	check(arena._inspected_target==null,"under 0.2 seconds")
+	hover(arena,target,1.2)
+	check(arena._inspected_target==target,"hover after 0.2 seconds")
+	var screen:Vector2=arena.get_canvas_transform()*target.position
+	arena._update_inspection(Vector2(-10,-10),1.0,true,1.21)
+	check(arena._inspected_target==null and arena._inspection_visible,"leave clears immediately")
+	hover(arena,target,1.22)
+	check(arena._inspected_target==null,"reenter waits again")
+	hover(arena,target,1.42)
+	check(arena._inspected_target==target,"reenter tooltip")
+	arena._update_inspection(screen,1.0,false,2.0)
+	check(not arena._inspection_visible and arena._inspected_target==null,"focus loss clears")
+	hover(arena,target,2.1)
+	check(arena._inspection_visible and arena._inspected_target==null,"focus restore waits again")
 	arena._open_pause_menu()
-	arena._update_inspection(cursor,1.0,true)
-	check(arena._inspection_toggled and not arena._inspection_visible,"pause suspends toggle")
+	hover(arena,target,2.5)
+	check(not arena._inspection_visible and arena._inspected_target==null,"pause hides")
 	arena._close_pause_menu()
-	arena._update_inspection(cursor,1.0,true)
-	check(arena._inspection_visible,"resume restores toggle")
-	arena._activate_area(arena._entry_map(),arena.bodies[0])
-	check(arena._inspection_toggled and arena._inspected_target==null,"map activation preserves toggle clears old target")
-	# Use the existing target picker and actual canvas transform.
-	var soldier: BattalionBattle.Soldier = arena.battle.squads[0].soldiers[0]
-	var screen: Vector2 = arena.get_canvas_transform()*soldier.position
-	arena._update_inspection(screen,1.0,true)
-	check(arena._inspected_target==soldier,"actual living soldier hover")
-	var health: float = soldier.hp
-	soldier.hp = 0.0
-	arena._update_inspection(screen,1.0,true)
-	check(arena._inspected_target!=soldier,"dead soldier excluded")
-	soldier.hp = health
-	var original_boss = arena.field_boss
-	var boss = preload("res://battlefield/encounters/lord_mage.gd").new(arena.bodies[0]+Vector2(150,0),0.0)
-	boss.active = true
-	boss.previous = boss.position
-	arena.field_boss = boss
-	var boss_screen: Vector2 = arena.get_canvas_transform()*boss.attack_center()
-	arena._update_inspection(boss_screen,1.0,true)
-	check(arena._inspected_target==boss,"actual lord mage hover")
-	boss.hp = 0.0
-	arena._update_inspection(boss_screen,1.0,true)
-	check(arena._inspected_target!=boss,"dead boss excluded")
-	arena.field_boss = original_boss
-	arena._update_inspection(Vector2(-10,-10),1.0,true)
-	check(arena._inspected_target==null and arena._inspection_visible,"empty screen clears tooltip but keeps hint")
-	arena._campaign_profile = true
-	arena._update_inspection(screen,1.0,true)
-	check(not arena._inspection_visible and arena._inspected_target==null,"campaign performance test excludes inspection")
-	arena._campaign_profile = false
-	arena._active_map().cleared = true
-	arena._switch_map(BattleStage.Stage.MAP_B)
-	check(arena.stage==BattleStage.Stage.MAP_B and arena._inspection_toggled and arena._inspected_target==null,"real stage switch retains toggle")
-	settings.values["inspection_mode"] = "hold"
-	settings.changed.emit()
-	check(not arena._inspection_toggled,"preference change clears toggle")
-	arena._handle_inspection_key(key(KEY_ALT),true)
-	arena._update_inspection(cursor,1.0,true)
-	check(arena._inspection_visible and arena._inspection_hint().contains("떼면"),"hold mode active and hint")
-	arena._handle_inspection_key(key(KEY_ALT,false),true)
-	arena._update_inspection(cursor,1.0,true)
-	check(not arena._inspection_visible,"hold mode release")
-	arena._handle_inspection_key(key(KEY_ALT),true)
-	arena._lose_focus()
-	arena._update_inspection(cursor,1.0,true)
-	check(not arena._inspection_visible,"hold focus loss clears held state")
-	settings.values["inspection_mode"] = "toggle"
-	settings.changed.emit()
-	tap(arena)
-	settings.changed.emit()
-	check(arena._inspection_toggled,"unrelated setting signal preserves toggle")
-	arena._reset(false,true)
-	check(not arena._inspection_toggled,"new run resets toggle")
-	for size in [Vector2(1280,720),Vector2(1920,1080),Vector2(2560,1440)]:
-		var frame: Rect2 = arena._inspection_banner_rect(size)
-		check(frame.get_center().x==size.x*0.5 and frame.position.y>=arena.HUD_MARGIN+116 and frame.end.x<=size.x,"banner below boss status "+str(size))
-	var menu = load("res://ui/settings/settings_menu.gd").new()
+	hover(arena,target,3.0)
+	hover(arena,target,3.2)
+	check(arena._inspected_target==target,"resume auto restores")
+	arena._input(key(KEY_TAB,true,false,true))
+	check(not arena.upgrade_menu.visible,"Alt Tab still belongs to OS")
+	arena._begin_entry_combat()
+	check(not arena._inspection_visible and arena._inspected_target==null,"combat start clears tooltip")
+	arena._input(key(KEY_ALT))
+	arena._input(key(KEY_ALT,false))
+	hover(arena,target,4.0)
+	hover(arena,target,4.2)
+	check(not arena._inspection_visible and arena._inspected_target==null,"Alt cannot enable in combat")
+	arena._start_development_map(DevelopmentMapMenu.Location.LORD_DUEL)
+	arena.set_physics_process(false)
+	arena.set_process(false)
+	var boss=arena.field_boss
+	check(arena._entry_preparing() and not boss.active,"F10 boss starts in preparation")
+	var p:Vector2=boss.position
+	var hp:float=arena.player_hp
+	for i in 240:
+		arena._physics_process(1.0/60.0)
+	check(arena._entry_preparing() and not boss.active and boss.position==p and arena.player_hp==hp and arena.bullets.count==0 and not is_instance_valid(arena._engine6),"boss idle for four seconds")
+	hover(arena,boss,5.0)
+	hover(arena,boss,5.2)
+	check(arena._inspection_visible and arena._inspected_target==boss,"inactive preparation boss inspectable")
+	check(arena._inspection_info(boss).max_hp==boss.max_hp,"boss real stats")
+	arena._open_upgrade_menu()
+	hover(arena,boss,5.5)
+	check(not arena._inspection_visible and arena._inspected_target==null,"Tab hides world tooltip")
+	arena._close_upgrade_menu()
+	hover(arena,boss,6.0)
+	hover(arena,boss,6.2)
+	check(arena._inspected_target==boss,"Tab close restores preparation hover")
+	# Use real Q skill entry. The first hit can target the newly active boss.
+	var clock:float=arena.barriers.clock
+	arena._handle_lightning_input(true,boss.attack_center())
+	arena._handle_lightning_input(false,boss.attack_center())
+	check(not arena._entry_preparing() and boss.active and not arena._inspection_visible and arena._inspected_target==null,"boss attack starts combat")
+	check(boss.next_at>=clock+2.15-0.001 and boss.opening_at>=clock+1.5-0.001,"opening timers relative to combat start")
+	arena._restart_lord_duel()
+	check(arena._entry_preparing() and not arena.field_boss.active and arena.field_boss!=boss,"manual R retry prepares fresh boss")
+	arena.bodies[0]=arena._entry_map().entry_safe_zone.end+Vector2(5,0)
+	arena._check_entry_boundary()
+	check(not arena._entry_preparing() and arena.field_boss.active,"safe zone exit starts boss")
+	var menu=load("res://ui/settings/settings_menu.gd").new()
 	root.add_child(menu)
-	settings.values["inspection_mode"] = "hold"
 	menu.open()
-	check(menu._inspection_mode.selected==1 and menu._collect()["inspection_mode"]=="hold","menu loads hold")
-	menu._reset_defaults()
-	check(menu._collect()["inspection_mode"]=="toggle","menu reset toggle")
-	menu._locked = true
-	menu._update_controls()
-	check(menu._inspection_mode.disabled,"benchmark lock")
+	check(not menu._collect().has("inspection_mode"),"settings option retired")
 	menu.free()
-	settings.values = saved
-	settings.changed.emit()
 	arena.free()
 	print("UNIT_INSPECTION checks=",checks," failures=",failures)
 	quit(int(failures>0))

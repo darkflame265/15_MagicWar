@@ -7,7 +7,6 @@ var _fps := OptionButton.new()
 var _vsync := CheckButton.new()
 var _show_fps := CheckButton.new()
 var _dash_direction := OptionButton.new()
-var _inspection_mode := OptionButton.new()
 var _hud_size := OptionButton.new()
 var _apply_button := Button.new()
 var _back := Button.new()
@@ -72,9 +71,6 @@ func _ready() -> void:
 	_add_row(rows,"정지 상태 대시 방향","이동키 없이 Shift를 누를 때 적용됩니다. 마지막 이동 입력은 공격 방향과 무관합니다.",_dash_direction)
 	_dash_direction.add_item("마지막 이동 방향 (기본)")
 	_dash_direction.add_item("마우스 커서 방향")
-	_add_row(rows,"유닛 정보 확인 방식","Alt로 정보 확인 모드를 전환하거나, 누르고 있는 동안만 확인합니다.",_inspection_mode)
-	_inspection_mode.add_item("토글 방식 (기본)")
-	_inspection_mode.add_item("길게 누르기 방식")
 	_mode.item_selected.connect(_mode_selected)
 	_resolution.item_selected.connect(_resolution_selected)
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -149,7 +145,6 @@ func _load_values(data: Dictionary) -> void:
 	_vsync.set_pressed_no_signal(bool(normalized["vsync"]))
 	_show_fps.set_pressed_no_signal(bool(normalized["show_fps"]))
 	_dash_direction.select(GameSettings.DASH_DIRECTIONS.find(normalized["dash_direction"]))
-	_inspection_mode.select(GameSettings.INSPECTION_MODES.find(normalized["inspection_mode"]))
 	_hud_size.select(GameSettings.HUD_SIZE_CHOICES.find(normalized["hud_size"]))
 	_rebuild_resolutions()
 
@@ -183,13 +178,12 @@ func _collect() -> Dictionary:
 		"vsync":_vsync.button_pressed,
 		"show_fps":_show_fps.button_pressed,
 		"dash_direction":GameSettings.DASH_DIRECTIONS[_dash_direction.selected],
-		"inspection_mode":GameSettings.INSPECTION_MODES[_inspection_mode.selected],
 		"hud_size":GameSettings.HUD_SIZE_CHOICES[_hud_size.selected]
 	}
 
 func _update_controls() -> void:
 	var blocked := _locked or _waiting
-	for control in [_mode,_fps,_vsync,_show_fps,_dash_direction,_inspection_mode,_hud_size,_defaults]:
+	for control in [_mode,_fps,_vsync,_show_fps,_dash_direction,_hud_size,_defaults]:
 		control.disabled = blocked
 	_resolution.disabled = blocked or _mode.selected != 2
 	_apply_button.disabled = _locked

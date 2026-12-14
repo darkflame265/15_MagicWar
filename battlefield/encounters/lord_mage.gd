@@ -158,6 +158,13 @@ func draw_attack_marker(canvas: CanvasItem, point: Vector2, detailed: bool) -> v
 	if detailed:
 		canvas.draw_arc(center, BODY_ATTACK_RADIUS, 0, TAU, 64, Color(ink, 0.8), 1.6, true)
 
+func activate_for_combat(now:float) -> void:
+	if active or hp<=0.0:return
+	active=true
+	arrives_at=now
+	next_at=now+2.15
+	opening_at=now+1.5
+
 func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2, barriers: BarrierSystem, bullets: BulletField,
 		bodies: PackedVector2Array, _rallied := false, _taunted := false, _cover: FormationCover = null, field := Rect2()) -> void:
 	previous = position
@@ -170,9 +177,7 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 	if not active:
 		if now < arrives_at:
 			return
-		active = true
-		next_at = now + 2.15
-		opening_at = now + 1.5
+		activate_for_combat(now)
 	if phase==1 and not awakening and hp<=max_hp*0.5:
 		begin_awakening(now)
 	if awakening:

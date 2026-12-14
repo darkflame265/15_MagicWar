@@ -361,6 +361,7 @@ func actual_route() -> void:
 	a.exchange_room._input(key(KEY_G))
 	check_player_reset(saved,"exchange to boss")
 	check(not paused and not a.exchange_room.visible and a.field_boss!=null and a._entry_map()!=source,"room exit real boss transition")
+	check(a._entry_preparing() and not a.field_boss.active,"room exit enters boss preparation")
 	check(a._souls.balance==expected_cash and a.run_items.owned==expected_items and a.weapons.volley.beam_rank>=2,"purchases preserved in boss")
 	check(a.battle.legion_total_counts()==roster,"army preserved through optional room")
 	check(not a._exchange_portal_available() and v.visited,"one visit only and no boss portal")

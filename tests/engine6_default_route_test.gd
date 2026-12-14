@@ -251,6 +251,11 @@ func run() -> void:
 						if clear_native(a,"hall"):
 							walk_exit(a,"hall")
 							check(a.field_boss!=null and a._engine6_wants_map(),"real hall to native boss adapter")
+							check(a._entry_preparing() and not a.field_boss.active,"boss route enters preparation")
+							var boss_pos:Vector2=a.field_boss.position
+							ticks(a,180)
+							check(a._entry_preparing() and not a.field_boss.active and a.field_boss.position==boss_pos and a.bullets.count==0 and not is_instance_valid(a._engine6),"boss idle during preparation")
+							a._begin_entry_combat()
 							for i in 720:
 								if is_instance_valid(a._engine6) or a._engine6_failed:
 									break

@@ -83,11 +83,9 @@ func run() -> void:
 			check(false,"real mage pose");continue
 		arena.camera.position=pose[1]
 		arena.camera.force_update_scroll()
-		arena._inspection_toggled=true
-		arena._inspection_mode="toggle"
 		arena.show_battle_debug=true
 		arena._update_inspection(arena.get_canvas_transform()*pose[1],1.0,true)
-		check(arena._navigation_debug_id==id,"shared inspection dispatch")
+		check(arena._navigation_debug_id==id and not arena._inspection_visible and arena._inspected_target==null,"opt-in debug dispatch without combat tooltip")
 		ticks(arena,1)
 		check(not arena._engine6.host.campaign_navigation_debug(id).is_empty(),"shared snapshot telemetry")
 		arena._clear_inspection_input()
