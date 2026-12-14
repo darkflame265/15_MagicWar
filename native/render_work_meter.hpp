@@ -60,6 +60,17 @@ struct RetainedLayer {
   cursor=0;changed=false;bypass=false;
   if(!valid){commands.clear();clear(rs,c);changed=true;valid=true;}
  }
+ // Compare generated vertices directly with the retained command. The
+ // caller only constructs a PackedArray if this exact prefix differs.
+ bool can_reuse_path()const{return !bypass&&!changed&&cursor<commands.size()&&commands[cursor].kind==LayerCommand::Polyline;}
+ bool reuse_path(const Vector2* points,int n,Color color,float width,bool aa){
+  if(!can_reuse_path())return false;
+  const auto& old=commands[cursor];
+  if(old.width!=width||old.aa!=aa||!old.geometry||old.geometry->points.size()!=n||old.geometry->colors.size()!=1||old.geometry->colors[0]!=color)return false;
+  const auto* before=old.geometry->points.ptr();
+  for(int i=0;i<n;++i)if(before[i]!=points[i])return false;
+  ++cursor;return true;
+ }
  void submit(RenderingServer* rs,Counts* c,LayerCommand cmd){
   if(bypass){cmd.emit(rs,c,id);return;}
   if(!changed&&cursor<commands.size()&&commands[cursor]==cmd){++cursor;return;}

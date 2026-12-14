@@ -200,6 +200,138 @@ func local_info_pair(label: String) -> void:
 	h.set_local_info_retention(true)
 	present()
 
+# Inspect actual ordered world-space commands, not an approximation of FX.
+func fx_geometry_pair(label: String) -> void:
+	h.set_local_info_retention(false)
+	h.set_unit_underlay_retention(false)
+	h.set_combat_layer_retention(true)
+	h.set_fx_geometry_trace(true)
+	for frac in [.17,.83]:
+		h.set_fx_geometry(false)
+		h.present(frac,true,FIELD)
+		var old: Array=h.fx_geometry_trace()
+		var ref: Dictionary=h.statistics()
+		h.set_fx_geometry(true)
+		h.present(frac,true,FIELD)
+		var fresh: Array=h.fx_geometry_trace()
+		check(old==fresh,label+" exact ordered FX inputs "+str(frac))
+		check(old[1][0] and old[2][0],label+" tracked overlay and warning "+str(frac))
+		var st: Dictionary=h.statistics()
+		for key in ["checksum","fx_status_marks","fx_heal_beams","fx_heal_bursts","fx_mage_charges","fx_priest_casts","fx_giant_sweep","fx_fall_dust","fx_rise"]:
+			check(ref[key]==st[key],label+" exact "+key)
+	h.set_fx_geometry_trace(false)
+	# The no-allocation fast path is only enabled with trace OFF.
+	h.set_fx_geometry(false)
+	h.present(.83,true,FIELD)
+	var previous: Array=h.fx_geometry_trace()
+	h.set_fx_geometry(true)
+	h.present(.83,true,FIELD)
+	check(previous==h.fx_geometry_trace(),label+" exact retained prefix without temporary arrays")
+	h.set_local_info_retention(true)
+	h.set_fx_geometry(true)
+
+func fx_moving_cost() -> void:
+	var points:=PackedVector2Array()
+	var meta:=PackedFloat64Array()
+	for i in 64:
+		var enemy:=i>=32
+		var j:=i%32
+		points.append(Vector2((480 if enemy else 100)+(j%8)*24,220+floori(float(j)/8)*27))
+		meta.append_array(PackedFloat64Array([1 if enemy else 0,ROLE.RANGED if enemy else ROLE.SHIELD,i,0,0 if enemy else 1,10000,14,10000,1,1]))
+	if not setup(points,meta):return
+	h.campaign_player_init(Vector2(390,300),10000,14)
+	h.configure_terrain(PackedVector2Array(),true,true,true)
+	h.set_work_profiling(true)
+	var totals: Array=[{},{}]
+	var status_peak:=0
+	for t in 90:
+		if t in [0,35]:
+			check(h.campaign_lightning_field(Vector2(565,260)),"actual dense lightning")
+		tick(1)
+		for k in 2:
+			var mode: int=(k+t+int("--reverse-order" in OS.get_cmdline_user_args()))%2
+			h.set_fx_geometry(mode==1)
+			h.present(0.0,true,FIELD)
+			var before: Dictionary=h.work_statistics()
+			var geom: Dictionary=h.fx_geometry_statistics()
+			var marks:=0
+			for f in [.25,.5,.75,1.0]:
+				h.present(f,true,FIELD)
+				var st: Dictionary=h.statistics()
+				marks+=int(st.fx_status_marks)
+				status_peak=maxi(status_peak,int(st.fx_status_marks))
+			var after: Dictionary=h.work_statistics()
+			var g: Dictionary=h.fx_geometry_statistics()
+			for key in ["present_cycles","present_cycle_samples","render_draw_commands","render_clears","render_polyline_points"]:
+				totals[mode][key]=int(totals[mode].get(key,0))+int(after[key])-int(before[key])
+			for key in geom:
+				totals[mode][key]=int(totals[mode].get(key,0))+int(g[key])-int(geom[key])
+			totals[mode]["status_marks"]=int(totals[mode].get("status_marks",0))+marks
+		if t%15==0:fx_geometry_pair("moving stun "+str(t))
+	check(status_peak>4,"dense real stun coverage")
+	check(totals[0].status_marks==totals[1].status_marks,"moving status totals exact")
+	check(totals[0].render_draw_commands==totals[1].render_draw_commands,"moving submission totals exact")
+	check(totals[0].present_cycle_samples==360 and totals[1].present_cycle_samples==360,"paired presentation timing coverage")
+	print("FX_GEOMETRY_COST ",JSON.stringify({"label":"dense_stun","peak_status":status_peak,"reference":totals[0],"candidate":totals[1]}))
+	h.shutdown()
+
+func fx_continuous_cost() -> void:
+	# Same native authored unit inputs, independent presentation state.
+	# Time EVERY present, including changed geometry on the first fraction.
+	var points:=PackedVector2Array()
+	var meta:=PackedFloat64Array()
+	for i in 64:
+		var enemy:=i>=32
+		var j:=i%32
+		var role: int=ROLE.RANGED if enemy else ROLE.SHIELD
+		if j>=28:role=ROLE.CLERIC
+		elif j>=24:role=ROLE.MAGE
+		points.append(Vector2((480 if enemy else 100)+(j%8)*24,220+floori(float(j)/8)*27))
+		meta.append_array(PackedFloat64Array([1 if enemy else 0,role,i,0,0 if enemy else 1,10000,14,10000,1,1]))
+	var hosts: Array=[]
+	for mode in 2:
+		if not setup(points,meta):return
+		check(h.fx_geometry_enabled(),"default FX geometry active")
+		h.set_fx_geometry(mode==1)
+		h.campaign_player_init(Vector2(390,300),10000,14)
+		h.configure_terrain(PackedVector2Array(),true,true,true)
+		check(h.campaign_set_mage_projectiles(true),"continuous mage path")
+		h.set_work_profiling(true)
+		hosts.append(h)
+	var status_peak:=0
+	var marks: Array=[0,0]
+	for t in 120:
+		for k in 2:
+			var mode: int=(k+t+int("--reverse-order" in OS.get_cmdline_user_args()))%2
+			h=hosts[mode]
+			if t in [0,35]:
+				check(h.campaign_lightning_field(Vector2(565,260)),"continuous actual lightning")
+			if t==0:
+				for id in range(33,41):h.queue_command(1,id,200,Vector2.RIGHT)
+			tick(1)
+			for frac in [0.0,.25,.5,.75]:
+				h.present(frac,true,FIELD)
+				var st: Dictionary=h.statistics()
+				marks[mode]+=int(st.fx_status_marks)
+				status_peak=maxi(status_peak,int(st.fx_status_marks))
+		check(hosts[0].statistics().checksum==hosts[1].statistics().checksum,"continuous simulation exact "+str(t))
+	var totals: Array=[]
+	for mode in 2:
+		h=hosts[mode]
+		var w: Dictionary=h.work_statistics()
+		var g: Dictionary=h.fx_geometry_statistics()
+		var row: Dictionary=g.duplicate()
+		for key in ["present_cycles","present_cycle_samples","render_draw_commands","render_clears","render_polyline_points"]:row[key]=w[key]
+		row["status_marks"]=marks[mode]
+		totals.append(row)
+	for key in ["status_marks","present_cycle_samples","render_draw_commands","render_clears","render_polyline_points"]:
+		check(totals[0][key]==totals[1][key],"continuous exact "+key)
+	check(status_peak>4 and totals[0].render_draw_commands>0,"continuous moving and status coverage")
+	check(totals[0].present_cycle_samples==480 and totals[1].present_cycle_samples==480,"continuous all frames sampled")
+	check(totals[1].path_array_reuses>0,"continuous actual path arrays avoided")
+	print("FX_GEOMETRY_CONTINUOUS ",JSON.stringify({"label":"continuous_mixed","peak_status":status_peak,"reference":totals[0],"candidate":totals[1]}))
+	for host in hosts:host.shutdown()
+
 func palette_count(im: Image,center: Vector2,radius: int,jade: bool) -> int:
 	var count:=0
 	for y in range(maxi(0,int(center.y)-radius),mini(im.get_height(),int(center.y)+radius+1)):
@@ -221,6 +353,7 @@ func royal_cleric() -> void:
 	check(state[2] and state[4]==2 and not state[3],"actual connected treatment")
 	check(present().fx_heal_beams==1,"one native gold beam")
 	await combat_layer_pair("cleric beam and cooldown")
+	fx_geometry_pair("cleric beam")
 	if rendered:
 		var im:=await capture("gold_beam")
 		var p: Vector2=h.campaign_unit(1)[1]
@@ -233,6 +366,7 @@ func royal_cleric() -> void:
 	var stats:=present()
 	check(stats.fx_cooldown_rings==1 and stats.fx_heal_beams==0,"cooldown ring replaces completed beam")
 	check(stats.fx_heal_bursts==1,"heal completion burst")
+	fx_geometry_pair("heal completion")
 	if rendered:
 		var im:=await capture("gold_cooldown")
 		check(palette_count(im,h.campaign_unit(1)[1]+Vector2(0,-32),9,false)>0,"visible golden overhead cooldown")
@@ -248,11 +382,13 @@ func grave_priest() -> void:
 	var state:=h.campaign_support_visual(1)
 	check(state[4]==2 and state[1]>state[5],"grave priest actual windup")
 	check(present().fx_priest_casts==1 and h.statistics().fx_heal_beams==0,"jade resurrection distinct from healing")
+	fx_geometry_pair("priest cast")
 	if rendered:await capture("priest_cast")
 	tick(25)
 	state=h.campaign_support_visual(1)
 	check(state[0]>state[5] and h.campaign_unit(2)[4]==10.0,"resurrection starts six-second cooldown")
 	check(present().fx_cooldown_rings==1 and h.statistics().fx_priest_casts==0,"jade cooldown")
+	fx_geometry_pair("priest rise and cooldown")
 	if rendered:
 		var im:=await capture("priest_cooldown")
 		check(palette_count(im,h.campaign_unit(1)[1]+Vector2(0,-32),9,true)>0,"visible jade overhead cooldown")
@@ -278,16 +414,31 @@ func mage() -> void:
 	check(windup,"native mage windup has crystal and spell effect")
 	if windup:
 		await combat_layer_pair("mage windup and warning")
+		fx_geometry_pair("mage windup")
 		if rendered:await capture("mage_charge")
 	await underlay_pair("mage underlay")
 	check(h.campaign_lightning_field(h.campaign_unit(1)[1]),"actual lightning field accepted")
 	tick(1)
 	check(present().fx_status_marks>0,"actual native stun visible")
 	await combat_layer_pair("native stun and cooldown")
+	fx_geometry_pair("mage stun")
 	tick(61)
 	check(present().fx_status_marks==0,"expired stun no stale commands")
 	check(h.campaign_wards().is_empty(),"retired ward not restored")
 	h.shutdown()
+func slow_status() -> void:
+	# Same actual arcane-sigil hit used by the native campaign regression.
+	if not setup(PackedVector2Array([Vector2(220,300)]),PackedFloat64Array([1,ROLE.RANGED,0,0,0,100,14,100,1,1])):return
+	h.campaign_player_init(Vector2(80,300),30,14)
+	check(h.campaign_arcane_projectile(0,Vector2(180,300),Vector2(420,300),2,1280,1,false,FIELD,true),"sigil projectile accepted")
+	tick(18)
+	check(h.campaign_unit(1)[4]==98,"actual sigil damage unchanged")
+	check(h.campaign_unit(1)[10]>h.frame_info().clock and present().fx_status_marks==1,"actual moving slow arc")
+	fx_geometry_pair("moving slow arc")
+	tick(30)
+	check(present().fx_status_marks==0,"slow expires without stale geometry")
+	h.shutdown()
+
 func giant_and_transitions() -> void:
 	if not setup(PackedVector2Array([Vector2(200,300),Vector2(560,300)]),PackedFloat64Array([0,ROLE.GIANT_SKELETON,0,0,1,80,26,80,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1])):return
 	h.campaign_lightning_field(Vector2(560,300))
@@ -303,10 +454,12 @@ func giant_and_transitions() -> void:
 	check(h.campaign_unit(2)[4]==98.0 and h.campaign_unit(3)[4]==98.0,"giant actual cone contact")
 	tick(4)
 	check(present().fx_giant_sweep==1,"giant visible sweep during contact")
+	fx_geometry_pair("giant sweep")
 	if rendered:await capture("giant_sweep")
 	h.queue_command(1,1,1000,Vector2.RIGHT)
 	tick(1)
 	check(h.campaign_visual_state(1)==2 and present().fx_fall_dust>=1,"falling bone chips")
+	fx_geometry_pair("fall dust")
 	if rendered:await capture("giant_fall")
 	tick(30)
 	check(h.campaign_visual_state(1)==3 and present().fx_fall_dust==0,"grave without lingering fall FX")
@@ -341,6 +494,7 @@ func shield_and_danger() -> void:
 	check(present().fx_protected_marks==1,"only ally within actual shield gets mark")
 	if rendered:await capture("protected_mark")
 	await underlay_pair("protected mark underlay")
+	fx_geometry_pair("shield mark")
 	h.set_campaign_shield_visual(point,0.0)
 	check(present().fx_protected_marks==0,"release removes marks")
 	# Attacks from behind bypass the shieldman's directional guard.
@@ -541,6 +695,7 @@ func run() -> void:
 	await royal_cleric()
 	await grave_priest()
 	await mage()
+	slow_status()
 	await giant_and_transitions()
 	await knight_dash_and_health()
 	await shield_and_danger()
@@ -549,6 +704,8 @@ func run() -> void:
 	await work_measurement()
 	await rectangle_batch_pair()
 	await lazy_ring_pair()
+	fx_moving_cost()
+	if not rendered:fx_continuous_cost()
 	viewport.free()
 	print("UNIT_FX checks=",checks," failures=",failures," rendered=",rendered)
 	quit(int(failures>0))

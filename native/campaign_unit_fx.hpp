@@ -28,11 +28,66 @@ struct ArcEntry {
 };
 inline thread_local std::array<ArcEntry,128> arc_cache{};
 inline thread_local bool fast_arcs=false;
+// Fixed angular bases, not the rejected general hashed arc cache.
+// Every direction uses exactly the reference angle expression.
+inline thread_local bool fast_geometry=false;
+inline thread_local uint64_t basis_vertices=0,computed_vertices=0,stun_axis_builds=0,stun_axis_reuses=0,path_array_reuses=0;
+inline thread_local bool stun_valid=false;
+inline thread_local float stun_turn=0;
+inline thread_local std::array<V,2> stun_axes;
+inline thread_local godot::Array* geometry_trace=nullptr;
+template<int N> inline std::array<V,N> directions(float start,float end){
+ std::array<V,N> out;for(int i=0;i<N;++i)out[i]=axis(start+(end-start)*float(i)/float(N-1));return out;
+}
+template<int N> inline const V* circle_basis(){
+ static const auto data=directions<N>(0,TAU);return data.data();
+}
+inline const V* fixed_basis(float start,float end,int n){
+ if(start==0&&end==TAU){
+  switch(n){case 14:return circle_basis<14>();case 18:return circle_basis<18>();case 20:return circle_basis<20>();case 22:return circle_basis<22>();case 24:return circle_basis<24>();case 32:return circle_basis<32>();}
+ }else if(n==15){
+  if(start==PI*.16f&&end==PI*.84f){static const auto a=directions<15>(PI*.16f,PI*.84f);return a.data();}
+  if(start==.15f&&end==PI-.15f){static const auto a=directions<15>(.15f,PI-.15f);return a.data();}
+ }
+ return nullptr;
+}
+inline void emit_path(RenderWork::Server* rs,RID id,const PackedVector2Array& points,const PackedColorArray& colors,float width){
+ if(geometry_trace){godot::Array row;row.append(id);row.append(points);row.append(colors);row.append(width);geometry_trace->append(row);}
+ rs->canvas_item_add_polyline(id,points,colors,width,true);
+}
+// This only advances an exact retained prefix. It does not skip any
+// drawing on a changed layer, or change the order of translucent FX.
+inline bool reuse_path(RenderWork::Server* rs,RID id,const V* points,int n,Color color,float width){
+ if(geometry_trace)return false;
+ auto* layer=rs->layer(id);
+ if(layer&&layer->reuse_path(points,n,color,width,true)){++path_array_reuses;return true;}
+ return false;
+}
+
+template<int N> inline std::array<V,N> radial_directions(float offset){
+ std::array<V,N> out;for(int i=0;i<N;++i)out[i]=axis(i*TAU/N+offset);return out;
+}
+
 inline thread_local uint64_t arc_calls=0,arc_hits=0,arc_points=0;
 inline uint32_t float_bits(float value){uint32_t bits;std::memcpy(&bits,&value,sizeof(bits));return bits;}
 inline void arc(RenderWork::Server* rs,RID id,V center,float radius,float start,float end,int n,Color color,float width,float flatten=1.f){
  if(n<2||radius<=0)return;
- PackedVector2Array points;points.resize(n);++arc_calls;arc_points+=n;
+ ++arc_calls;arc_points+=n;
+ // Reuse exact unchanged arc commands before allocating Godot arrays.
+ // The common moving/rebuild path below still writes directly into ptrw().
+ if(fast_geometry&&!fast_arcs&&!geometry_trace&&n<=64){
+  auto* layer=rs->layer(id);
+  if(layer&&layer->can_reuse_path()){
+   std::array<V,64> vertices;
+   const auto* basis=fixed_basis(start,end,n);
+   if(basis)basis_vertices+=n;else computed_vertices+=n;
+   for(int i=0;i<n;++i){V p=(basis?basis[i]:axis(start+(end-start)*float(i)/float(n-1)))*radius;p.y*=flatten;vertices[i]=center+p;}
+   if(layer->reuse_path(vertices.data(),n,color,width,true)){++path_array_reuses;return;}
+   PackedVector2Array points;points.resize(n);std::copy_n(vertices.data(),n,points.ptrw());
+   PackedColorArray colors;colors.append(color);emit_path(rs,id,points,colors,width);return;
+  }
+ }
+ PackedVector2Array points;points.resize(n);
  if(fast_arcs&&n<=64){
   const std::array<uint32_t,5> key={float_bits(radius),float_bits(start),float_bits(end),uint32_t(n),float_bits(flatten)};
   uint32_t hash=2166136261u;for(uint32_t word:key){hash=(hash^word)*16777619u;hash^=hash>>13;}
@@ -44,10 +99,21 @@ inline void arc(RenderWork::Server* rs,RID id,V center,float radius,float start,
   }
   auto* out=points.ptrw();
   for(int i=0;i<n;++i)out[i]=center+entry.offsets[i];
+ }else if(fast_geometry){
+  const V* basis=fixed_basis(start,end,n);
+  auto* out=points.ptrw();
+  if(basis){
+   basis_vertices+=n;
+   for(int i=0;i<n;++i){V p=basis[i]*radius;p.y*=flatten;out[i]=center+p;}
+  }else{
+   computed_vertices+=n;
+   for(int i=0;i<n;++i){V p=axis(start+(end-start)*float(i)/float(n-1))*radius;p.y*=flatten;out[i]=center+p;}
+  }
  }else{
+  computed_vertices+=n;
   for(int i=0;i<n;++i){V p=axis(start+(end-start)*float(i)/float(n-1))*radius;p.y*=flatten;points.set(i,center+p);}
  }
- PackedColorArray colors;colors.append(color);rs->canvas_item_add_polyline(id,points,colors,width,true);
+ PackedColorArray colors;colors.append(color);emit_path(rs,id,points,colors,width);
 }
 inline void circle(RenderWork::Server* rs,RID id,V p,float r,Color c,bool aa=true){rs->canvas_item_add_circle(id,p,r,c,aa);}
 inline void ring(RenderWork::Server* rs,RID id,V center,float progress,Color ink){
@@ -70,7 +136,9 @@ inline void draw_fall_dust(RenderWork::Server* rs,RID id,const IndependentBattle
  const bool giant=u.role==IndependentBattle::Giant;
  const float fall=ease_out(progress,giant?.58f:.55f),scale=giant?1.f:41.f/51.f;
  for(int i=0;i<(giant?7:5);++i){
-  V direction=axis(i*TAU/(giant?7:5)+(giant?.4f:.7f));
+  static const auto giant_axes=radial_directions<7>(.4f);
+  static const auto small_axes=radial_directions<5>(.7f);
+  V direction=fast_geometry?(giant?giant_axes[i]:small_axes[i]):axis(i*TAU/(giant?7:5)+(giant?.4f:.7f));
   V p=v(u.position)+(direction*((giant?10:5)+(giant?19:17)*fall)-V(0,std::sin(progress*PI)*(giant?9:12)))*scale;
   rs->canvas_item_add_line(id,p,p+direction.orthogonal()*((5-2*(giant?fall:progress))*scale),rgb(227,198,146,1-progress),(giant?1.8f:2.1f)*scale,true);
  }
@@ -80,8 +148,10 @@ inline void draw_rise(RenderWork::Server* rs,RID id,V point,float progress,Count
  const float fade=1-progress;const V y=point+V(0,9);
  arc(rs,id,y,13+progress*11,0,TAU,24,rgb(147,245,205,fade*.82f),2.8f,.48f);
  for(int i=0;i<7;++i){
-  V direction=axis(i*TAU/7+.6f);direction.y*=.5f;
+  static const auto rise_axes=radial_directions<7>(.6f);
+  V direction=fast_geometry?rise_axes[i]:axis(i*TAU/7+.6f);direction.y*=.5f;
   V dust=y+direction*(7+progress*(15+i%3*4))-V(0,std::sin(progress*PI)*(8+i%4*4));
+  if(geometry_trace){godot::Array row;row.append(id);row.append(dust);row.append(2.7f-progress*1.5f);row.append(rgb(183,155,120,fade*.76f));geometry_trace->append(row);}
   circle(rs,id,dust,2.7f-progress*1.5f,rgb(183,155,120,fade*.76f),false);
  }
  for(int i=0;i<3;++i){V p=y+V(-12+i*12,-progress*(22+i*8));rs->canvas_item_add_line(id,p,p+V(1,-6),rgb(147,245,205,fade*.85f),1.75f,true);}
@@ -277,12 +347,24 @@ inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBa
   const float age=clock-u.support.heal_completed,fade=1-age/.48f;
   const Color ink=rgb(255,234,185,fade);
   arc(rs,id,point,8+age*62,0,TAU,22,ink,2.3f);
-  for(int i=0;i<8;++i){const V direction=axis(i*TAU/8);const V mote=point+direction*(10+age*(40+i%3*10))+V(0,-age*28);rs->canvas_item_add_line(id,mote,mote-direction*(5*fade),ink,2.2f,true);}
+  static const auto heal_axes=[](){std::array<V,8> a;for(int i=0;i<8;++i)a[i]=axis(i*TAU/8);return a;}();
+  for(int i=0;i<8;++i){const V direction=fast_geometry?heal_axes[i]:axis(i*TAU/8);const V mote=point+direction*(10+age*(40+i%3*10))+V(0,-age*28);rs->canvas_item_add_line(id,mote,mote-direction*(5*fade),ink,2.2f,true);}
   ++counts.heal_bursts;
  }
  if(clock<u.stun_until){
   const float turn=std::floor(clock*12)*.37f;
-  for(int i=0;i<2;++i){V at=point+axis(turn+i*PI)*18;PackedVector2Array path;path.append(at-V(4,9));path.append(at+V(3,-3));path.append(at-V(2,0));path.append(at+V(5,7));PackedColorArray colors;colors.append(i?rgb(255,203,88,.84f):rgb(255,245,201,.84f));rs->canvas_item_add_polyline(id,path,colors,1.8f,true);}
+  if(fast_geometry){
+   if(!stun_valid||stun_turn!=turn){stun_valid=true;stun_turn=turn;for(int i=0;i<2;++i)stun_axes[i]=axis(turn+i*PI);++stun_axis_builds;}
+   else ++stun_axis_reuses;
+   const Color colors[2]={rgb(255,245,201,.84f),rgb(255,203,88,.84f)};
+   for(int i=0;i<2;++i){const V at=point+stun_axes[i]*18;const V vertices[4]={at-V(4,9),at+V(3,-3),at-V(2,0),at+V(5,7)};
+    if(reuse_path(rs,id,vertices,4,colors[i],1.8f))continue;
+    PackedVector2Array path;path.resize(4);std::copy_n(vertices,4,path.ptrw());
+    PackedColorArray inks;inks.append(colors[i]);emit_path(rs,id,path,inks,1.8f);}
+  }else{
+   ++stun_axis_builds;
+   for(int i=0;i<2;++i){V at=point+axis(turn+i*PI)*18;PackedVector2Array path;path.append(at-V(4,9));path.append(at+V(3,-3));path.append(at-V(2,0));path.append(at+V(5,7));PackedColorArray colors;colors.append(i?rgb(255,203,88,.84f):rgb(255,245,201,.84f));emit_path(rs,id,path,colors,1.8f);}
+  }
   ++counts.status;
  }
  if(clock<u.slow_until){arc(rs,id,point,u.radius+4,PI*.16f,PI*.84f,15,rgb(168,220,255,std::min(1.f,(u.slow_until-clock)/.12f)*.9f),2);++counts.status;}

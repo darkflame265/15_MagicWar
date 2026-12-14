@@ -59,6 +59,9 @@ class IndependentBattleHost : public godot::RefCounted {
  bool retain_unit_underlay=false,underlay_initialized=false;
  V visual_shield_center;float visual_shield_radius=0;
  bool use_exact_arc_cache=false;
+ bool use_fx_geometry=true,trace_fx_geometry=false;
+ godot::Array fx_geometry_paths;
+ uint64_t fx_basis_vertices=0,fx_computed_vertices=0,fx_stun_builds=0,fx_stun_reuses=0,fx_path_array_reuses=0;
  bool work_profiling=false;
  ThreadWork::Totals present_work;
  RenderWork::Counts render_work;
@@ -327,6 +330,11 @@ protected:
   ClassDB::bind_method(D_METHOD("set_ranged_warning_limit","limit"),&IndependentBattleHost::set_ranged_warning_limit);
   ClassDB::bind_method(D_METHOD("set_campaign_shield_visual","center","radius"),&IndependentBattleHost::set_campaign_shield_visual);
   ClassDB::bind_method(D_METHOD("set_exact_arc_cache","enabled"),&IndependentBattleHost::set_exact_arc_cache);
+  ClassDB::bind_method(D_METHOD("set_fx_geometry","enabled"),&IndependentBattleHost::set_fx_geometry);
+  ClassDB::bind_method(D_METHOD("fx_geometry_enabled"),&IndependentBattleHost::fx_geometry_enabled);
+  ClassDB::bind_method(D_METHOD("set_fx_geometry_trace","enabled"),&IndependentBattleHost::set_fx_geometry_trace);
+  ClassDB::bind_method(D_METHOD("fx_geometry_trace"),&IndependentBattleHost::fx_geometry_trace);
+  ClassDB::bind_method(D_METHOD("fx_geometry_statistics"),&IndependentBattleHost::fx_geometry_statistics);
   ClassDB::bind_method(D_METHOD("set_prepared_poses","enabled"),&IndependentBattleHost::set_prepared_poses);
   ClassDB::bind_method(D_METHOD("set_prepared_pose_policy","policy"),&IndependentBattleHost::set_prepared_pose_policy);
   ClassDB::bind_method(D_METHOD("set_work_profiling","enabled"),&IndependentBattleHost::set_work_profiling);
@@ -441,6 +449,27 @@ public:
   }
   int campaign_presentation_revision()const{return 4;}
   void set_exact_arc_cache(bool enabled){use_exact_arc_cache=enabled;}
+  void set_fx_geometry(bool enabled){use_fx_geometry=enabled;}
+  bool fx_geometry_enabled()const{return use_fx_geometry;}
+  void set_fx_geometry_trace(bool enabled){trace_fx_geometry=enabled;fx_geometry_paths.clear();}
+  godot::Dictionary fx_geometry_statistics()const{
+   godot::Dictionary d;d["basis_vertices"]=int64_t(fx_basis_vertices);d["computed_vertices"]=int64_t(fx_computed_vertices);
+   d["stun_builds"]=int64_t(fx_stun_builds);d["stun_reuses"]=int64_t(fx_stun_reuses);d["path_array_reuses"]=int64_t(fx_path_array_reuses);return d;
+  }
+  godot::Array fx_geometry_trace()const{
+   // Ordered world-space overlay/warning commands, plus actual arc and
+   // stun path inputs (including underlay and cooldown geometry).
+   godot::Array out;out.append(fx_geometry_paths.duplicate());
+   for(size_t i=0;i<2;++i){
+    const auto& layer=combat_layers[i];godot::Array rows;rows.append(layer.valid&&!layer.bypass);
+    for(const auto& c:layer.commands){
+     godot::Array row;row.append(int(c.kind));row.append(c.rect);row.append(c.a);row.append(c.b);row.append(c.color);row.append(c.width);row.append(c.aa);
+     if(c.geometry){row.append(c.geometry->points);row.append(c.geometry->colors);}rows.append(row);
+    }
+    out.append(rows);
+   }
+   return out;
+  }
   void set_prepared_poses(bool enabled){prepared_pose_policy=enabled?1:0;}
   void set_prepared_pose_policy(int policy){prepared_pose_policy=std::clamp(policy,0,2);}
   void set_overlay_rect_batch(bool enabled){batch_overlay_rects=enabled;}
@@ -519,6 +548,10 @@ public:
   const bool prepare=campaign&&(prepared_pose_policy==1||(prepared_pose_policy==2&&presented_bodies>=64))&&s.units.size()<=10000;
   if(prepare&&prepared_poses.size()!=s.units.size())prepared_poses.resize(s.units.size());
   CampaignUnitFx::fast_arcs=use_exact_arc_cache;CampaignUnitFx::arc_calls=CampaignUnitFx::arc_hits=CampaignUnitFx::arc_points=0;
+  CampaignUnitFx::fast_geometry=use_fx_geometry;
+  CampaignUnitFx::basis_vertices=CampaignUnitFx::computed_vertices=CampaignUnitFx::stun_axis_builds=CampaignUnitFx::stun_axis_reuses=CampaignUnitFx::path_array_reuses=0;
+  CampaignUnitFx::geometry_trace=trace_fx_geometry?&fx_geometry_paths:nullptr;
+  if(trace_fx_geometry)fx_geometry_paths.clear();
   const bool local_info=campaign&&use_local_info&&!batch_overlay_rects&&!use_health_style_cache&&s.units.size()<=10000;
   if(local_info!=local_info_active){
    if(local_info){rs->canvas_item_clear(info_layer);combat_layers[2].invalidate();}
@@ -934,6 +967,9 @@ public:
   if(local_info)finish_local_info(rs);
   rs->finish_layers();
   arc_calls_total+=CampaignUnitFx::arc_calls;arc_hits_total+=CampaignUnitFx::arc_hits;arc_points_total+=CampaignUnitFx::arc_points;
+  fx_basis_vertices+=CampaignUnitFx::basis_vertices;fx_computed_vertices+=CampaignUnitFx::computed_vertices;
+  fx_stun_builds+=CampaignUnitFx::stun_axis_builds;fx_stun_reuses+=CampaignUnitFx::stun_axis_reuses;fx_path_array_reuses+=CampaignUnitFx::path_array_reuses;
+  CampaignUnitFx::geometry_trace=nullptr;
  }
  void campaign_sync(){if(campaign)displayed=runner.read();}
  godot::Array campaign_events(){

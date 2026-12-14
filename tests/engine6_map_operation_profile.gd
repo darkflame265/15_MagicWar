@@ -20,6 +20,8 @@ var projectile_style_pair:=false
 var projectile_pool_pair:=false
 var collision_bounds_pair:=false
 var shield_bounds_pair:=false
+var fx_geometry_pair:=false
+var fx_geometry_rows: Array=[]
 var collision_bounds_rows: Array=[]
 var projectile_style_rows: Array=[]
 var fixed_route_budget:=false
@@ -155,7 +157,7 @@ func visit(spec: Array) -> void:
 	a._development_maps._campaign_record.button_pressed=false
 	a._start_development_map(spec[1],true)
 	# Freeze the authored measurement input, not the production scheduler.
-	a._entry_map().deployment.use_reference_timing=not (projectile_style_pair or projectile_pool_pair or collision_bounds_pair or shield_bounds_pair)
+	a._entry_map().deployment.use_reference_timing=not (projectile_style_pair or projectile_pool_pair or collision_bounds_pair or shield_bounds_pair or fx_geometry_pair)
 	a.set_process(false)
 	a.set_physics_process(false)
 	a.combat_fx._rng.seed=SEED
@@ -252,6 +254,10 @@ func visit(spec: Array) -> void:
 	var min_units: int=a.battle.counts.x+a.battle.counts.y
 	var processed:=0
 	var style_totals: Array=[{},{}]
+	var fx_totals: Array=[{},{}]
+	if fx_geometry_pair:
+		check(host.fx_geometry_enabled(),"production FX geometry default "+label)
+		host.set_work_profiling(true)
 	var pool_meshes: Array=[]
 	var collision_peer: BulletSimulation
 	if collision_bounds_pair or shield_bounds_pair:
@@ -306,6 +312,22 @@ func visit(spec: Array) -> void:
 			counter_add(bullet_work,counter_delta(bullet_before,a.bullets._simulation.work_statistics()))
 		if not is_instance_valid(a._engine6) or a.player_hp<=0:break
 		processed+=1
+		if fx_geometry_pair:
+			var shield_radius: float=a.player_shield.radius if a.player_shield.active else 0.0
+			for k in 2:
+				var mode: int=(k+tick+int("--reverse-order" in OS.get_cmdline_user_args()))%2
+				host.set_fx_geometry(mode==1)
+				a._engine6.present(0.0,a.battle.field,a._engine6.records.size()>=1000,a.old_player,shield_radius)
+				var before: Dictionary=host.work_statistics()
+				var geom: Dictionary=host.fx_geometry_statistics()
+				for fraction in [.25,.5,.75,1.0]:
+					a._engine6.present(fraction,a.battle.field,a._engine6.records.size()>=1000,a.old_player.lerp(a.bodies[0],fraction),shield_radius)
+				var after: Dictionary=host.work_statistics()
+				var g: Dictionary=host.fx_geometry_statistics()
+				for key in ["present_cycles","present_cycle_samples","render_draw_commands","render_clears","render_polyline_points"]:
+					fx_totals[mode][key]=int(fx_totals[mode].get(key,0))+int(after[key])-int(before[key])
+				for key in geom:
+					fx_totals[mode][key]=int(fx_totals[mode].get(key,0))+int(g[key])-int(geom[key])
 		if projectile_style_pair:
 			measure_projectile_style(a.bullets._simulation,a.bullets._capacity,tick,style_totals)
 		if projectile_pool_pair:
@@ -364,6 +386,14 @@ func visit(spec: Array) -> void:
 	if phase>0:check(peak>0 and counts["map.bullet_samples"]>0,"boss projectile coverage "+label)
 	var row={"label":label,"location":spec[1],"phase":phase,"ticks":processed,"warmup_ticks":warmup,"deployment_ticks":deployment_ticks,"seed":SEED,"civilian_budget_fixture":budget_fixture,"input_sha256":digest([spec,SEED,deployment_ticks,warmup,TICKS,start_state,target,90,150,36,12]),"trace_sha256":trace.finish().hex_encode(),"visual_sha256":visuals.finish().hex_encode(),"start_units":int(start_state[5].x+start_state[5].y),"min_units":min_units,"end_units":int(a.battle.counts.x+a.battle.counts.y),"peak_bullets":peak,"peak_escape":peak_escape,"peak_move":peak_move,"counts":counts}
 	rows.append(row)
+	if fx_geometry_pair:
+		for key in ["present_cycle_samples","render_draw_commands","render_clears","render_polyline_points"]:
+			check(fx_totals[0][key]==fx_totals[1][key],"same FX work "+label+" "+key)
+		check(fx_totals[0].present_cycle_samples==TICKS*4,"paired presentation coverage "+label)
+		var fx_row: Dictionary={"label":label,"reference":fx_totals[0],"candidate":fx_totals[1],"input":row.input_sha256,"trace":row.trace_sha256,"visual":row.visual_sha256,"peak_bullets":peak}
+		fx_geometry_rows.append(fx_row)
+		print("FX_GEOMETRY_MAP ",JSON.stringify(fx_row))
+		host.set_work_profiling(false)
 	if collision_bounds_pair or shield_bounds_pair:
 		var sim: BulletSimulation=a.bullets._simulation
 		var parity: Dictionary=sim.collision_probe_statistics()
@@ -466,18 +496,20 @@ func run() -> void:
 	projectile_pool_pair="--projectile-pool-pair" in OS.get_cmdline_user_args()
 	collision_bounds_pair="--collision-bounds-pair" in OS.get_cmdline_user_args()
 	shield_bounds_pair="--shield-bounds-pair" in OS.get_cmdline_user_args()
-	work_cost="--work-cost" in OS.get_cmdline_user_args() and not (projectile_style_pair or projectile_pool_pair or collision_bounds_pair or shield_bounds_pair)
+	fx_geometry_pair="--fx-geometry-pair" in OS.get_cmdline_user_args()
+	work_cost="--work-cost" in OS.get_cmdline_user_args() and not (projectile_style_pair or projectile_pool_pair or collision_bounds_pair or shield_bounds_pair or fx_geometry_pair)
 	fixed_route_budget="--fixed-route-budget" in OS.get_cmdline_user_args()
 	native_probe="--native-operation-probe" in OS.get_cmdline_user_args()
 	route_detail_probe="--route-detail-probe" in OS.get_cmdline_user_args()
 	var order:=CASES.duplicate()
 	if projectile_style_pair or projectile_pool_pair or collision_bounds_pair or shield_bounds_pair:order=order.filter(func(spec):return spec[2]>0)
+	if fx_geometry_pair:order=order.filter(func(spec):return spec[0] in ["hall","boss2"])
 	if "--reverse-order" in OS.get_cmdline_user_args():order.reverse()
 	for spec in order:
 		await visit(spec)
 		if failures>0:break
 	CombatEffects._profile_clock_usec=-1
-	var file:=FileAccess.open("user://engine6_shield_bounds_pair.json" if shield_bounds_pair else "user://engine6_collision_bounds_pair.json" if collision_bounds_pair else "user://engine6_projectile_pool_pair.json" if projectile_pool_pair else "user://engine6_projectile_style_pair.json" if projectile_style_pair else "user://engine6_work_cost.json" if work_cost else "user://engine6_map_operation_profile.json",FileAccess.WRITE)
+	var file:=FileAccess.open("user://engine6_fx_geometry_pair.json" if fx_geometry_pair else "user://engine6_shield_bounds_pair.json" if shield_bounds_pair else "user://engine6_collision_bounds_pair.json" if collision_bounds_pair else "user://engine6_projectile_pool_pair.json" if projectile_pool_pair else "user://engine6_projectile_style_pair.json" if projectile_style_pair else "user://engine6_work_cost.json" if work_cost else "user://engine6_map_operation_profile.json",FileAccess.WRITE)
 	if file==null:check(false,"write evidence")
 	else:
 		var data: Dictionary={"schema":1,"checks":checks,"failures":failures,"rows":rows}
@@ -495,6 +527,7 @@ func run() -> void:
 		if route_detail_probe:data["route_detail_rows"]=route_detail_rows
 		if projectile_style_pair or projectile_pool_pair:data["projectile_style_rows"]=projectile_style_rows
 		if collision_bounds_pair or shield_bounds_pair:data["collision_bounds_rows"]=collision_bounds_rows
+		if fx_geometry_pair:data["fx_geometry_rows"]=fx_geometry_rows
 		file.store_string(JSON.stringify(data,"  "))
 		file.close()
 	print("MAP_OPERATION_PROFILE checks=",checks," failures=",failures," rows=",rows.size())
