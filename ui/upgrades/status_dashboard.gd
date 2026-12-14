@@ -2,6 +2,7 @@ extends RefCounted
 # Read-only retained dashboard. No input, preview viewport or frame-time scans.
 const Icons=preload("res://ui/upgrades/run_item_icons.gd")
 const Codex=preload("res://ui/upgrades/unit_codex.gd")
+const InspectionView=preload("res://ui/combat/unit_inspection_view.gd")
 const PAPER:=Color("#edf0f5")
 const MUTED:=Color("#a6b1c5")
 const BLUE:=Color("#91b9fa")
@@ -334,20 +335,13 @@ func _draw_profile(c:CanvasItem,f:Font,b:Rect2,info:Dictionary,human:bool,row:Di
 	txt(c,f,Vector2(x,b.position.y+86),str(info.name),w,28,accent)
 	txt(c,f,Vector2(x,b.position.y+118),str(info.role),w,20,MUTED)
 	txt(c,f,Vector2(x,b.position.y+154),"최대 체력  %.0f"%info.max_hp,w,24)
-	var attack:String=Codex.Data.attack_label(info.attack) if info.attack!=Vector2.ZERO else "없음"
-	txt(c,f,Vector2(x,b.position.y+190),"공격력  "+attack,w,24)
 	if not human:
-		txt(c,f,Vector2(x,b.position.y+221),"보유 %d기 · 전장 %d · 예비 %d"%[row.owned,row.live,row.reserve],w,18,MINT)
-		txt(c,f,Vector2(x,b.position.y+245),"전사 %d · 최대 성장 단계 %d"%[row.dead,info.rank],w,17,MUTED)
+		txt(c,f,Vector2(x,b.position.y+190),"보유 %d기 · 전장 %d · 예비 %d"%[row.owned,row.live,row.reserve],w,18,MINT)
+		txt(c,f,Vector2(x,b.position.y+214),"전사 %d · 최대 성장 단계 %d"%[row.dead,info.rank],w,17,MUTED)
 	else:
-		txt(c,f,Vector2(x,b.position.y+221),"생전 기본 능력치",w,18,MUTED)
-	var sy:=b.position.y+264
-	txt(c,f,Vector2(b.position.x+20,sy),"보유 스킬",b.size.x-40,23,accent)
-	c.draw_line(Vector2(b.position.x+20,sy+13),Vector2(b.end.x-20,sy+13),Color("#394355"))
-	for i in info.skills.size():
-		var sk:Array=info.skills[i]
-		var card:=Rect2(Vector2(b.position.x+20,sy+26+i*92),Vector2(b.size.x-40,82))
-		plate(c,card,Color("#293442"),Color(accent,.28),8)
-		txt(c,f,card.position+Vector2(14,28),sk[0],card.size.x*.62,22)
-		txt(c,f,Vector2(card.end.x-190,card.position.y+28),sk[1],176,19,accent,HORIZONTAL_ALIGNMENT_RIGHT)
-		txt(c,f,card.position+Vector2(14,59),sk[2],card.size.x-28,18,MUTED)
+		txt(c,f,Vector2(x,b.position.y+190),"생전 기본 능력치",w,18,MUTED)
+	var origin:=b.position+Vector2(20,246)
+	var available:=maxf(1.0,b.end.y-origin.y-12)
+	var height:=InspectionView.action_height(info)
+	var scale:=minf(1.0,available/maxf(1.0,height))
+	InspectionView.draw_actions(c,f,origin,b.size.x-40,info,scale)

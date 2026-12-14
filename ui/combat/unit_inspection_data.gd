@@ -110,4 +110,109 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 			for i in attacks.size():
 				attacks[i] += adjustment
 	info.attack = _range(attacks)
+	_add_combat_details(info,target,battle,native_row,native_mode or not native_row.is_empty())
 	return info
+
+# Shared presentation model for preparation hover and the army codex.
+# Keep the legacy inspection fields for diagnostic callers; both production
+# views use these categorized actions, never the aggregate damage range.
+const R=BattalionBattle.Role
+const BASIC="일반 공격"
+const SUPPORT="기본 행동"
+const SPECIAL="특수 스킬"
+const PASSIVE="패시브"
+const PATTERN="공격 패턴"
+
+static func action(group:String,name:String,description:String,metric:="",timing:="")->Dictionary:
+	return {"group":group,"name":name,"description":description,"metric":metric,"timing":timing}
+
+static func damage(power:float)->String:
+	return "피해 "+CombatHealthView.format_amount(power)
+
+# Native campaign Core::attack_power: no target-dependent guard or absorption.
+# Current production import uses attack_scale=1 and attack_rate=1.
+static func _power(unit:BattalionBattle.Soldier,battle:BattalionBattle,row:Array,native:bool,kingdom:float,undead:float,offset:=0)->float:
+	if not native:
+		return BattleMelee.attack_power(battle,unit,kingdom)
+	var rank:=unit.army_rank if unit.field_role in [R.SKELETON,R.WARRIOR,R.RANGED,R.MAGE] else 0
+	var bonus:=float(row[5]) if row.size()>5 else unit.support.attack_bonus(battle.clock)
+	return (undead+floorf(maxi(0,rank+offset)*0.5) if unit.team==0 and unit.undead else kingdom+rank)+bonus
+
+static func action_groups(info:Dictionary)->Array:
+	var groups:Array=[]
+	for entry in info.get("actions",[]):
+		if groups.is_empty() or groups[-1].name!=entry.group:
+			groups.append({"name":entry.group,"entries":[]})
+		groups[-1].entries.append(entry)
+	return groups
+
+static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:BattalionBattle,row:Array,native:bool)->void:
+	var actions:Array=[]
+	info.actions=actions
+	info.faction="아군" if target.team==0 else "적군"
+	info.role="전투 유닛"
+	info.boss=target is FieldBoss
+	if target is Mage:
+		var t:Dictionary=target.tuning
+		info.role="보스 · 마법 공격형"
+		var descriptions:=["목표를 조준해 연속 사격","여러 방향에서 중심으로 수렴","주변에 원형 탄막 전개","예고된 경로에 광선 공격","회전하며 지속적으로 탄막 생성","예고 후 마법 검을 발사","십자 범위에 지연 공격","교차하는 탄막을 연속 발사"]
+		var powers:=[t.aimed[4],t.convergence[5],t.ring[4],t.beam[4],t.spiral.damage,t.blade.damage,t.cross[3],t.wall[5]]
+		for i in LORD_SKILLS.size():
+			actions.append(action(PATTERN,LORD_SKILLS[i],descriptions[i],damage(float(powers[i])),"패턴"))
+		actions.append(action(SPECIAL,"개인 보호막","공격을 보호막으로 방어한다.","",cooldown(MageShield.cooldown_for(target.phase))))
+		actions.append(action(PASSIVE,"각성","체력 50%에서 2페이즈로 전환.","","1회"))
+		return
+	if target is FieldBoss:
+		info.role="보스 · 돌격형"
+		actions.append(action(PATTERN,"창 투사체","원거리에서 창을 발사한다.",damage(FieldBoss.PROJECTILE_DAMAGE),"패턴"))
+		actions.append(action(PATTERN,"돌진","경로의 적에게 돌진한다.",damage(FieldBoss.CHARGE_DAMAGE),"패턴"))
+		actions.append(action(PATTERN,"측면 사격","측면에서 투사체로 공격한다.",damage(FieldBoss.FLANK_PROJECTILE_DAMAGE),"패턴"))
+		return
+	if not target is BattalionBattle.Soldier:return
+	var unit:=target as BattalionBattle.Soldier
+	var role:=unit.field_role
+	match role:
+		R.SKELETON,R.WARRIOR:
+			var sword:=role==R.WARRIOR or not unit.undead
+			info.role="근접 · 검술" if sword else "근접 · 기본 병력"
+			var power:float=_power(unit,battle,row,true,3.0 if sword else 2.0,2.0 if sword else 1.0,1 if sword else 0) if native else info.attack.x
+			actions.append(action(BASIC,"검 공격" if sword else "발톱 공격","가까운 적을 공격한다.",damage(power),"간격 "+cooldown(1.0 if sword else 1.25)))
+			if native and role==R.WARRIOR and unit.team==1 and not unit.undead:
+				actions.append(action(SPECIAL,"돌진 베기","0.5초 준비 후 최대 280px 돌진하며 경로의 적을 벤다.",damage(power),"4초"))
+		R.GIANT_SKELETON:
+			info.role="근접 · 광역 공격"
+			actions.append(action(BASIC,"휩쓸기","전방 범위의 적을 공격한다.",damage(_power(unit,battle,row,true,4.0,2.0) if native else info.attack.x),"간격 "+cooldown(1.85)))
+		R.RANGED,R.MAGE:
+			var mage:=role==R.MAGE
+			info.role="원거리 · 마법 공격" if mage else "원거리 · 지속 공격"
+			var modern:=native and "--legacy-mage-projectiles" not in OS.get_cmdline_user_args() and "--historical-director-fixture" not in OS.get_cmdline_user_args() or "--mage-barrage-preview" in OS.get_cmdline_user_args()
+			var power:float=_power(unit,battle,row,true,2.0 if mage else 1.0,1.0,0 if mage else -1) if native else info.attack.x
+			actions.append(action(BASIC,"마력탄" if mage else "화살 사격","최대 3명의 적을 관통한다." if mage and modern else "원거리에서 적을 공격한다.",damage(power),"공격 후 "+cooldown(SoldierFire.interval(mage))))
+			if mage and modern:
+				actions.append(action(SPECIAL,"조준 탄막","5방향으로 3회 발사한다.",damage(_power(unit,battle,row,true,1.0,1.0,-1))+" / 발","10초"))
+			elif mage and battle.wards.enabled:
+				actions.append(action(SPECIAL,"방어 장벽","아군을 보호하는 장벽을 설치한다.","",cooldown(WardPlanner.COOLDOWN)))
+		R.CLERIC:
+			info.role="지원 · 부활" if unit.undead else "지원 · 치료"
+			if unit.undead:
+				actions.append(action(SUPPORT,"소생","쓰러진 아군 언데드를 다시 일으킨다.","범위 %dpx"%GravePriest.CAST_RANGE,cooldown(GravePriest.COOLDOWN)))
+			else:
+				actions.append(action(SUPPORT,"치료","부상병을 지속 치료한다. 범위 %dpx."%ClericAi.HEAL_RANGE,"%s HP/초"%str(ClericAi.HEAL_PER_SECOND),"" if native else cooldown(ClericAi.HEAL_COOLDOWN)))
+			if native or battle.priest_escape_duel:
+				actions.append(action(SPECIAL,"긴급 탈출","피격 직전 후방 이동. 기절·고립 시 발동 불가.","180~360px",cooldown(BattalionBattle.PRIEST_ESCAPE_COOLDOWN)))
+		R.KNIGHT:
+			info.role="근접 · 돌격"
+			actions.append(action(BASIC,"회전 베기","주변 적을 회전하며 공격한다.",damage(_power(unit,battle,row,true,7.0,3.0) if native else info.attack.x),""))
+			actions.append(action(SPECIAL,"찌르기","전방으로 돌진해 적을 찌른다.",damage(_power(unit,battle,row,true,10.0,5.0) if native else info.attack.y),cooldown(Thrust.COOLDOWN)))
+			actions.append(action(SPECIAL,"추격 돌진","멀어진 목표와의 거리를 좁힌다.","",cooldown(PursuitDash.COOLDOWN)))
+		R.SHIELD:
+			info.role="방어 · 전열 보호"
+			actions.append(action(SUPPORT,"전열 보호","앞에서 아군을 보호하고 적의 접근을 막는다."))
+			actions.append(action(PASSIVE,"정면 방어","정면 공격 피해 감소 (최소 피해 1).","%d%% 감소"%roundi(BattalionBattle.SHIELD_REDUCTION*100.0),"상시"))
+		R.TRAVELER:
+			info.role="민간인"
+			var power:float=info.attack.x
+			if power>0.0:
+				actions.append(action(BASIC,"근접 공격","가까운 적에게 저항한다.",damage(power)))
+			else:
+				actions.append(action(SUPPORT,"민간인","전투원이 아닌 민간인이다."))

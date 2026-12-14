@@ -97,7 +97,7 @@ func run()->void:
 		menu._input(click)
 		check(dash.selected_unit==chosen and paused and menu.visible,"card opens detail without unpausing")
 		check(dash.snapshot==s and dash.refresh_count==refresh,"detail does not recapture or change roster")
-		check(s.army[chosen].ally.max_hp>0 and not s.army[chosen].ally.skills.is_empty(),"real class profile")
+		check(s.army[chosen].ally.max_hp>0 and not s.army[chosen].ally.actions.is_empty(),"real class profile")
 		menu.queue_redraw()
 		await process_frame
 		menu._input(key(KEY_ESCAPE))
@@ -112,7 +112,7 @@ func run()->void:
 		var priest_human:Dictionary=D.Codex.profile(priest_index,true,a.battle)
 		check(priest_ally.max_hp==4 and priest_human.max_hp==8,"priest base health parity")
 		check(priest_ally.attack==Vector2.ZERO and priest_human.attack==Vector2.ZERO,"support class attack parity")
-		check(priest_ally.skills[0][1]==D.Codex.Data.cooldown(6.0) and priest_human.skills[1][1]==D.Codex.Data.cooldown(10.0),"priest different role and shared escape")
+		check(priest_ally.actions[0].timing==D.Codex.Data.cooldown(6.0) and priest_human.actions[1].timing==D.Codex.Data.cooldown(10.0),"priest different role and shared escape")
 	var alt:=key(KEY_TAB)
 	alt.alt_pressed=true
 	menu._input(alt)

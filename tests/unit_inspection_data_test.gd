@@ -34,6 +34,19 @@ func run() -> void:
 			var info := Data.describe(soldier,battle)
 			check(not str(info.name).is_empty() and info.hp==soldier.hp and info.max_hp==soldier.max_hp,"name/live health "+str(team)+"/"+str(kind))
 			check(info.attack==(ally_expected if team==0 else enemy_expected)[kind],"actual damage "+str(team)+"/"+str(kind))
+			var modern:=Data.describe(soldier,battle,null,null,[],true)
+			if kind!=role.TRAVELER:
+				check(not modern.actions.is_empty(),"categorized actions "+str(team)+"/"+str(kind))
+			if kind==role.WARRIOR:
+				check(modern.actions[0].metric==Data.damage(2.0 if team==0 else 3.0) and modern.actions.size()==(1 if team==0 else 2),"warrior separate basic and charge")
+			elif kind==role.MAGE:
+				check(modern.actions[0].metric==Data.damage(1.0 if team==0 else 2.0) and modern.actions[1].metric==Data.damage(1.0)+" / "+String.chr(48156),"mage basic and barrage distinct damage")
+			elif kind==role.CLERIC:
+				check(modern.actions[0].group==Data.SUPPORT and modern.actions[1].group==Data.SPECIAL and modern.actions[1].timing==Data.cooldown(10.0),"priest support and escape")
+			elif kind==role.KNIGHT:
+				check(modern.actions[0].metric==Data.damage(3.0 if team==0 else 7.0) and modern.actions[1].metric==Data.damage(5.0 if team==0 else 10.0),"knight individual damage")
+			elif kind==role.SHIELD:
+				check(modern.actions[1].group==Data.PASSIVE,"shield passive separate")
 			if kind==role.WARRIOR:
 				var snapshot := [0,0,soldier.hp,soldier.max_hp,0,2.0]
 				check(Data.describe(soldier,battle,null,null,snapshot).attack==info.attack+Vector2.ONE*2,"native warrior support once")
@@ -89,6 +102,9 @@ func run() -> void:
 		var info := Data.describe(boss,battle)
 		check(info.attack==Vector2(1,2) and info.projectile,"projectile range excludes beam and cross phase "+str(phase))
 		check(info.hp==600 and info.max_hp==600 and info.skills.size()==10,"boss health and skills phase "+str(phase))
+		check(info.actions.size()==10 and Data.action_groups(info).size()==3 and info.actions[3].metric==Data.damage(boss.tuning.beam[4]),"boss complete pattern and beam data")
+		var desired:=View.desired_size(info)
+		check(desired.x>View.WIDTH and desired.y>View.HEADER,"boss layout uses wider two-column pattern area")
 		check(has_skill(info,"마법 보호막","1초" if phase==2 else "2초"),"phase shield cooldown")
 		for name in Data.LORD_SKILLS:
 			check(has_skill(info,name,"공용"),"no fictional per-pattern cooldown")

@@ -130,9 +130,8 @@ var pending_path := PackedVector2Array()
 var _inspected_target: CombatTarget
 var _inspection_native_row: Array=[]
 var _navigation_debug_id:=0
-const INSPECTION_HOVER_DELAY := 0.2
-var _inspection_hover_target: CombatTarget
-var _inspection_hover_since := -INF
+var _inspection_cache_key:Array=[]
+var _inspection_cached_info:Dictionary={}
 var _inspection_visible := false
 var focus_paid := false
 var focus_deadline := 0
@@ -2793,7 +2792,7 @@ func _queue_combat_hud(delta: float) -> void:
 			_hud_hit_marker.queue_redraw()
 	else:
 		_hud_hit_key.clear()
-	var commands_live:=motion and (not retained_hit or (not forest_start and not _village_active) or _inspected_target!=null)
+	var commands_live:=motion and (not retained_hit or (not forest_start and not _village_active) or _inspected_target!=null or (show_battle_debug and not _inspection_native_row.is_empty()))
 	if commands_live or _hud_motion_commands_live:
 		_hud_motion.queue_redraw()
 	_hud_motion_commands_live=commands_live
@@ -6700,8 +6699,8 @@ func _over_battle_hud(cursor: Vector2) -> bool:
 
 func _clear_inspection_input() -> void:
 	_inspection_visible = false
-	_inspection_hover_target = null
-	_inspection_hover_since = -INF
+	_inspection_cache_key.clear()
+	_inspection_cached_info.clear()
 	_inspected_target = null
 	_inspection_native_row.clear()
 	_sync_native_navigation_selection(0)
@@ -6709,7 +6708,7 @@ func _clear_inspection_input() -> void:
 func _inspection_available() -> bool:
 	return battle != null and _playing() and not stress and not benchmark and not _profile_fixture and not _campaign_profile and not _war_test and not _courtyard_core_play and tactics == null and not get_tree().paused and not shop_open and not pause_menu.visible and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and (_development_maps == null or not _development_maps.visible)
 
-func _update_inspection(cursor: Vector2, fraction: float, focused: bool, now:float=-1.0) -> void:
+func _update_inspection(cursor: Vector2, fraction: float, focused: bool, _now:float=-1.0) -> void:
 	if not focused or not _inspection_available():
 		_clear_inspection_input()
 		return
@@ -6718,23 +6717,18 @@ func _update_inspection(cursor: Vector2, fraction: float, focused: bool, now:flo
 	_inspection_native_row.clear()
 	# Debug navigation is a separate opt-in path, not a combat tooltip.
 	if not _inspection_visible:
-		_inspection_hover_target=null
-		_inspection_hover_since=-INF
+		_inspection_cache_key.clear()
+		_inspection_cached_info.clear()
 		if show_battle_debug and is_instance_valid(_engine6):
 			_hovered_target(cursor,fraction)
 			_sync_native_navigation_selection(int(_inspection_native_row[0]) if not _inspection_native_row.is_empty() else 0)
 		else:
 			_sync_native_navigation_selection(0)
 		return
-	var target:=_hovered_target(cursor,fraction)
-	var stamp:=Time.get_ticks_msec()*0.001 if now<0.0 else now
-	if target!=_inspection_hover_target:
-		_inspection_hover_target=target
-		_inspection_hover_since=stamp
-	if target!=null and stamp-_inspection_hover_since>=INSPECTION_HOVER_DELAY-0.000001:
-		_inspected_target=target
-	else:
-		_inspection_native_row.clear()
+	_inspected_target=_hovered_target(cursor,fraction)
+	if _inspected_target==null:
+		_inspection_cache_key.clear()
+		_inspection_cached_info.clear()
 	_sync_native_navigation_selection(int(_inspection_native_row[0]) if show_battle_debug and not _inspection_native_row.is_empty() else 0)
 
 func _sync_native_navigation_selection(id: int) -> void:
@@ -6779,7 +6773,14 @@ func _inspection_info(target: CombatTarget) -> Dictionary:
 
 func _draw_health_tooltip(cursor: Vector2, target: CombatTarget) -> void:
 	var viewport := get_viewport_rect().size
-	var info := _inspection_info(target)
+	var rank:int=target.army_rank if target is BattalionBattle.Soldier else 0
+	var phase:int=target.phase if target is LORD_DUEL.LordMage else 0
+	var bonus:float=target.support.attack_bonus(battle.clock) if target is BattalionBattle.Soldier else 0.0
+	var key:Array=[target.get_instance_id(),target.hp,target.max_hp,rank,phase,bonus,_inspection_native_row[2] if _inspection_native_row.size()>5 else 0,_inspection_native_row[5] if _inspection_native_row.size()>5 else 0]
+	if key!=_inspection_cache_key:
+		_inspection_cache_key=key
+		_inspection_cached_info=_inspection_info(target)
+	var info:=_inspection_cached_info
 	var ink := BattalionBattle.ALLY_COLOR if target.team == 0 else BattalionBattle.ENEMY_COLOR
 	# Reserve the common preparation notice and existing top HUD.
 	var top := HUD_MARGIN+124.0
