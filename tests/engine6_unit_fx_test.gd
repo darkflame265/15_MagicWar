@@ -346,7 +346,7 @@ func royal_cleric() -> void:
 	if not setup(PackedVector2Array([Vector2(200,300),Vector2(360,300)]),PackedFloat64Array([1,ROLE.CLERIC,0,0,0,100,14,100,1,1,1,ROLE.RANGED,1,0,0,100,14,98,1,1])):return
 	tick(25)
 	var state:=h.campaign_support_visual(1)
-	check(state.size()==6 and state[4]==2 and not state[2],"staff windup with actual patient")
+	check(state.size()==10 and state[4]==2 and not state[2],"staff windup with actual patient")
 	check(present().fx_heal_beams==0,"no beam before windup")
 	tick(20)
 	state=h.campaign_support_visual(1)
@@ -362,17 +362,27 @@ func royal_cleric() -> void:
 		check(palette_count(im,p.lerp(q,.5),12,true)==0,"no old green beam midspan")
 	tick(40)
 	state=h.campaign_support_visual(1)
-	check(h.campaign_unit(2)[4]==100.0 and state[0]>state[5] and not state[2],"full heal begins 3s cooldown")
+	check(h.campaign_unit(2)[4]==100.0 and state[0]<=state[5] and not state[2],"full heal does not start a cooldown")
 	var stats:=present()
-	check(stats.fx_cooldown_rings==1 and stats.fx_heal_beams==0,"cooldown ring replaces completed beam")
+	check(stats.fx_cooldown_rings==0 and stats.fx_heal_beams==0,"completed basic heal has no cooldown ring")
 	check(stats.fx_heal_bursts==1,"heal completion burst")
 	fx_geometry_pair("heal completion")
-	if rendered:
-		var im:=await capture("gold_cooldown")
-		check(palette_count(im,h.campaign_unit(1)[1]+Vector2(0,-32),9,false)>0,"visible golden overhead cooldown")
+	if rendered:await capture("gold_heal_completion")
 	tick(200)
 	check(present().fx_cooldown_rings==0 and h.statistics().fx_heal_bursts==0,"cooldown and burst expire")
 	h.shutdown()
+func priest_escape_fx() -> void:
+	if not setup(PackedVector2Array([Vector2(300,300),Vector2(540,300)]),PackedFloat64Array([1,ROLE.CLERIC,0,0,0,100,14,100,1,1,1,ROLE.RANGED,1,0,0,100,14,98,1,1])):return
+	h.campaign_player_init(Vector2(100,300),100,14)
+	h.queue_command(1,1,10,Vector2.RIGHT)
+	tick(1)
+	var state:=h.campaign_support_visual(1)
+	check(state[6]>state[5] and h.campaign_unit(1)[4]==100.0,"escape actual ready deadline")
+	check(present().fx_cooldown_rings==1,"escape displays gold special cooldown ring")
+	await local_info_pair("priest escape cooldown")
+	if rendered:await capture("priest_escape")
+	h.shutdown()
+
 func grave_priest() -> void:
 	if not setup(PackedVector2Array([Vector2(200,300),Vector2(300,300),Vector2(260,360),Vector2(200,420)]),PackedFloat64Array([0,ROLE.CLERIC,0,0,1,100,14,100,1,1,0,ROLE.SKELETON,1,0,1,10,14,10,1,1,0,ROLE.SHIELD,2,0,0,10,14,10,1,1,0,ROLE.SKELETON,3,0,1,10,14,0,0,1])):return
 	h.campaign_player_init(Vector2(300,300),30,14)
@@ -693,7 +703,13 @@ func run() -> void:
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
 		Engine.max_fps=120
 	await royal_cleric()
+	await priest_escape_fx()
 	await grave_priest()
+	if "--priest-fx-only" in OS.get_cmdline_user_args():
+		viewport.free()
+		print("PRIEST_FX checks=",checks," failures=",failures)
+		quit(int(failures>0))
+		return
 	await mage()
 	slow_status()
 	await giant_and_transitions()

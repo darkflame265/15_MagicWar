@@ -3836,6 +3836,11 @@ func _advance_battle(delta: float) -> void:
 		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
 		return
 	var live_boss := field_boss if field_boss != null and field_boss.hp > 0.0 else null
+	battle.priest_escape_duel = _engine6_duel_map()
+	if battle.priest_escape_duel:
+		battle.boss_target = live_boss
+		battle.player_target = player_target
+		player_target.position = bodies[0]
 	if _engine6_duel_map() and _engine6_wants_map() and not is_instance_valid(_engine6) and map.deployment.pending()==0 and not battle.resurrection_queue.running() and battle._rising.is_empty():
 		_start_engine6()
 	if is_instance_valid(_engine6) and _engine6_duel_map():

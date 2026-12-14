@@ -243,11 +243,14 @@ func submit_duel(battle: BattalionBattle,boss: FieldBoss,player: Vector2,hp: flo
 		var status:=Vector3(maxf(0.0,maxf(unit.stun_until,unit.blink_until)-battle.clock),maxf(0.0,unit.slowed_until-battle.clock),float(is_finite(unit.last_damage_at)))
 		var support:=Vector3(unit.support.shield,maxf(0.0,unit.support.shield_until-battle.clock),maxf(0.0,unit.support.power_until-battle.clock))
 		var facing:=unit.guard_facing if unit.field_role==BattalionBattle.Role.SHIELD else unit.attack_direction
+		var escape_status := Vector2.ZERO
+		if unit.field_role == BattalionBattle.Role.CLERIC:
+			escape_status = Vector2(clampf(unit.priest_escape_ready-battle.clock,0.0,BattalionBattle.PRIEST_ESCAPE_COOLDOWN),clampf(unit.priest_recover_until-battle.clock,0.0,BattalionBattle.PRIEST_ESCAPE_RECOVERY))
 		var row: Array=[]
 		if batch:
-			row=[id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,Vector2.ZERO]
+			row=[id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,escape_status]
 			rows.append(row)
-		elif not host.campaign_duel_state(id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,Vector2.ZERO):
+		elif not host.campaign_duel_state(id,unit.position,unit.velocity,facing,unit.hp,unit.active,status,support,escape_status):
 			return false
 		if unit.team==0 and unit.hp>0.0 and unit.active and boss.hp>0.0:
 			var hazard := Vector2.INF

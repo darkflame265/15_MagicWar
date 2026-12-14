@@ -76,7 +76,9 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 				if unit.undead:
 					skills.append(skill("소생",cooldown(GravePriest.COOLDOWN)))
 				else:
-					skills.append(skill("치료",cooldown(ClericAi.HEAL_COOLDOWN)))
+					skills.append(skill("치료","기본 행동" if native_mode or not native_row.is_empty() else cooldown(ClericAi.HEAL_COOLDOWN)))
+				if native_mode or not native_row.is_empty() or battle.priest_escape_duel:
+					skills.append(skill("긴급 탈출",cooldown(BattalionBattle.PRIEST_ESCAPE_COOLDOWN)))
 			BattalionBattle.Role.KNIGHT:
 				attacks.assign([BattleMelee.attack_power(battle,unit,BattleKnight.WHIRL_POWER),BattleMelee.attack_power(battle,unit,Thrust.POWER)])
 				skills.append(skill("찌르기",cooldown(Thrust.COOLDOWN)))

@@ -562,6 +562,8 @@ func _release_pulse(now: float, player: Vector2, radius: float, damage: float) -
 			var outward := defense_origin.direction_to(soldier.position)
 			if outward == Vector2.ZERO:
 				outward = Vector2.RIGHT
+			if legion.try_duel_priest_escape(soldier, damage, defense_origin):
+				continue
 			soldier.take_damage(soldier.support.remaining_damage(damage,legion.clock),legion.clock)
 			legion._mark_hit(soldier,outward,false,CombatEffects.now())
 			if soldier.hp>0.0:

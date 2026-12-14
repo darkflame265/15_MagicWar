@@ -98,8 +98,13 @@ func defeat_current() -> bool:
 		if is_instance_valid(a._engine6) or a._engine6_failed:break
 		a._physics_process(1.0/60)
 	if not check(is_instance_valid(a._engine6),"native actual battle owner"):return false
+	# Force-clear fixture only: the first real hit can trigger priest escape.
+	# A second distinct hit must still kill; do not bypass the combat skill.
 	for u in a._engine6.records:
-		if u.team==1:a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT)
+		if u.team==1:
+			a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT)
+			if u.field_role==BattalionBattle.Role.CLERIC:
+				a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT)
 	for i in 720:
 		a._physics_process(1.0/60)
 		if not is_instance_valid(a._engine6):break

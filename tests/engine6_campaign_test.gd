@@ -941,6 +941,114 @@ func test_support_parity() -> void:
 	check(h.campaign_unit(3)[4]==0.0 and h.campaign_unit(4)[4]==0.0,"non-undead and undeployed dead never raised")
 	h.shutdown()
 
+func test_priest_escape() -> void:
+	var h:=IndependentBattleHost.new()
+	var ids:=PackedInt64Array([1,2])
+	var points:=PackedVector2Array([Vector2(500,500),Vector2(740,500)])
+	var faces:=PackedVector2Array([Vector2.LEFT,Vector2.LEFT])
+	var field:=Rect2(0,0,1600,1000)
+	var meta:=PackedFloat64Array([1,ROLE.CLERIC,0,0,0,30,14,30,1,1,1,ROLE.RANGED,1,0,0,30,14,20,1,1])
+	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"escape fixture")
+	h.campaign_player_init(Vector2(300,500),100,14)
+	h.queue_command(1,1,100,Vector2.RIGHT)
+	tick_host(h,1)
+	var state:=h.campaign_support_visual(1)
+	var landing: Vector2=h.campaign_unit(1)[1]
+	check(h.campaign_unit(1)[4]==30.0 and landing.distance_to(points[0])>=179.99 and landing.distance_to(points[0])<=360.01,"lethal contact evaded in bounded range")
+	check(landing.distance_to(points[1])<=145.0 and landing.distance_to(Vector2(300,500))>110.0,"wounded ally rear preferred")
+	check(absf(state[6]-state[5]-10.0)<.001 and absf(state[9]-state[5]-.35)<.001 and state[8]==points[0],"escape cooldown and recovery from actual contact")
+	h.queue_command(1,1,5,Vector2.RIGHT)
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==25.0 and h.campaign_unit(1)[1]==landing,"no invulnerability after escape")
+	tick_host(h,600)
+	h.queue_command(1,1,5,Vector2.RIGHT)
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==25.0 and h.campaign_support_visual(1)[6]>state[6],"escape reusable after ten seconds")
+	h.shutdown()
+	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"batch escape fixture")
+	h.campaign_player_init(Vector2(300,500),100,14)
+	h.campaign_player_weapon(0,Vector2(300,500),Vector2.RIGHT,6,260,1,6)
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==30.0 and h.campaign_support_visual(1)[6]>0.0,"player laser batch evaded")
+	h.shutdown()
+	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"stun fixture")
+	h.campaign_player_init(Vector2(300,500),100,14)
+	h.campaign_lightning_field(points[0])
+	tick_host(h,1)
+	h.queue_command(1,1,5,Vector2.RIGHT)
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]<30.0 and not is_finite(h.campaign_support_visual(1)[6]),"stun prevents escape")
+	h.shutdown()
+	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"last priest fixture")
+	h.campaign_player_init(Vector2(300,500),100,14)
+	h.queue_command(1,2,100,Vector2.RIGHT)
+	h.queue_command(1,1,5,Vector2.RIGHT)
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==25.0 and not is_finite(h.campaign_support_visual(1)[6]),"last living priest cannot flee")
+	h.shutdown()
+	check(h.setup(ids,PackedVector2Array([Vector2(100,100),Vector2(150,100)]),faces,meta,Rect2(0,0,200,200),false,false,true,true),"no landing fixture")
+	h.campaign_player_init(Vector2(60,100),100,14)
+	h.queue_command(1,1,5,Vector2.RIGHT)
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==25.0 and not is_finite(h.campaign_support_visual(1)[6]),"no valid landing takes damage without consuming cooldown")
+	h.shutdown()
+	meta[0]=0
+	meta[4]=1
+	meta[10]=0
+	meta[14]=1
+	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"undead priest escape fixture")
+	h.campaign_player_init(Vector2(300,500),100,14)
+	h.queue_command(1,1,5,Vector2.RIGHT)
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==30.0 and h.campaign_support_visual(1)[6]>0.0,"undead priest shares escape")
+	h.shutdown()
+
+func test_duel_priest_escape() -> void:
+	# The authored duel owns projectile/area damage, not the native army.
+	var battle := BattalionBattle.new()
+	var field := Rect2(0,0,1600,1000)
+	battle.setup_gate_room(field,BarrierSystem.new(),BattleSpells.new())
+	battle.squads.clear()
+	battle._add_squad(0,ROLE.CLERIC,Vector2(500,500),Vector2.ZERO,1,true)
+	battle._add_squad(0,ROLE.SKELETON,Vector2(740,500),Vector2.ZERO,1,true)
+	var priest: BattalionBattle.Soldier=battle.squads[0].soldiers[0]
+	var ally: BattalionBattle.Soldier=battle.squads[1].soldiers[0]
+	priest.position=Vector2(500,500)
+	ally.position=Vector2(740,500)
+	ally.hp=ally.max_hp*.5
+	var boss=load("res://battlefield/encounters/lord_mage.gd").new(Vector2(300,500),0.0)
+	boss.active=true
+	battle.boss_target=boss
+	battle.priest_escape_duel=true
+	var player:=CombatTarget.new()
+	player.hp=100.0
+	player.position=Vector2(150,200)
+	battle.player_target=player
+	battle.collect_bodies(player.position,boss,3.0)
+	var before: float=priest.hp
+	var hits:=PackedFloat32Array()
+	hits.resize(battle.collision_positions.size())
+	var index:=battle._body_owners.find(priest)+1
+	hits[index]=2.0
+	battle.apply_damage(hits,0.0,player.position)
+	check(priest.hp==before and priest.position.distance_to(Vector2(500,500))>=179.99 and priest.priest_escape_ready==10.0,"duel damage adapter evades and sets cooldown")
+	check(battle.collision_positions[index]==priest.position,"duel next contact sees teleported body")
+	var landing:=priest.position
+	battle.apply_damage(hits,0.0,player.position)
+	check(priest.hp==before-2.0 and priest.position==landing,"duel follow-up damage not immune")
+	# Native duel state consumes the same cooldown and cancels its cast.
+	var h:=IndependentBattleHost.new()
+	var ids:=PackedInt64Array([1,2,3])
+	var points:=PackedVector2Array([Vector2(500,500),ally.position,boss.position])
+	var faces:=PackedVector2Array([Vector2.LEFT,Vector2.LEFT,Vector2.RIGHT])
+	var meta:=PackedFloat64Array([0,ROLE.CLERIC,0,0,1,30,14,30,1,1,0,ROLE.SKELETON,1,0,1,30,14,30,1,1,1,9,2,0,0,600,20,600,1,1])
+	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"duel bridge fixture")
+	check(h.campaign_duel_state(1,landing,Vector2.ZERO,Vector2.LEFT,30,true,Vector3.ZERO,Vector3.ZERO,Vector2(10,.35)),"duel bridge accepts escape state")
+	tick_host(h,1)
+	var state:=h.campaign_support_visual(1)
+	check(state[6]==10.0 and absf(state[9]-.35)<.001 and state[8]==points[0] and h.campaign_unit(1)[1]==landing,"native mirror carries recovery and visual origin")
+	h.shutdown()
+
 func test_knight_no_retired_passive() -> void:
 	var h:=IndependentBattleHost.new()
 	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(180,300)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1]),Rect2(0,0,1600,700),false,false,true,true),"knight without retired passive")
@@ -1438,6 +1546,13 @@ func start_map(arena,loc: int,settled_handoff_fixture:=false) -> void:
 		print("ENGINE6_MAP ",loc," ",s.completed," units=",s.roster_size," legacy_ticks=",s.legacy_ai_ticks)
 
 func run() -> void:
+	if "--priest-escape-only" in OS.get_cmdline_user_args():
+		test_support_parity()
+		test_priest_escape()
+		test_duel_priest_escape()
+		print("PRIEST_ESCAPE checks=",checks," failures=",failures)
+		quit(int(failures>0))
+		return
 	test_native()
 	test_knight()
 	test_player_weapons()
@@ -1470,6 +1585,8 @@ func run() -> void:
 	test_retired_aura_profile()
 	test_native_unit_damage_batch()
 	test_support_parity()
+	test_priest_escape()
+	test_duel_priest_escape()
 	test_knight_no_retired_passive()
 	test_ranged_mobile_aim()
 	test_rank_and_dash()

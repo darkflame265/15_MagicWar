@@ -196,8 +196,13 @@ func clear_native_live_hall(a,label: String="hall") -> bool:
 			if row[5] and (row[1]!=u.position or row[2].length_squared()>0.0):acted=true
 		if acted:break
 	check(acted and dep.pending()>0,"released unit moves before reserve drain")
+	# Force-clear fixture only: the first real hit can trigger priest escape.
+	# A second distinct hit must still kill; do not bypass the combat skill.
 	for u in a._engine6.records:
-		if u.team==1:a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT)
+		if u.team==1:
+			a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT)
+			if u.field_role==BattalionBattle.Role.CLERIC:
+				a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT)
 	ticks(a,1)
 	check(a.battle.counts.y==0,"early enemy defeat")
 	for i in 720:

@@ -1,6 +1,12 @@
 class_name BattalionBattle
 extends RefCounted
 
+const PRIEST_ESCAPE_COOLDOWN := 10.0
+const PRIEST_ESCAPE_RECOVERY := 0.35
+const PRIEST_ESCAPE_MIN := 180.0
+const PRIEST_ESCAPE_MAX := 360.0
+const PRIEST_ESCAPE_SAFE := 110.0
+
 const FIELD := Rect2(0, 0, 3200, 2000)
 const DURATION := 75.0
 const ALLY_COLOR := Color("#71dba8")
@@ -120,6 +126,8 @@ class Soldier extends CombatTarget:
 			return _grave_target.get_ref() as Soldier if _grave_target != null else null
 		set(value):
 			_grave_target = weakref(value) if value != null else null
+	var priest_escape_ready := -INF
+	var priest_recover_until := -INF
 	var grave_ready := 0.0
 	var grave_cast_at := INF
 	var grave_plan_at := 0.0
@@ -323,6 +331,8 @@ var player_target: CombatTarget
 # Set only while the specialist native adapter is executing civilian intents.
 var native_civilian_hit: Callable
 var boss_target: FieldBoss
+# The authored boss solver owns contact damage in the duel; ordinary maps use Engine 6.
+var priest_escape_duel := false
 var _previous_golem: CombatTarget
 var golem_body := -1
 var _map_b := false
@@ -1508,11 +1518,116 @@ func collect_bodies(player: Vector2, boss: FieldBoss = null, player_radius := Co
 			collision_radii.append(BattleSpells.GOLEM_HIT_RADIUS)
 			collision_defensive_contributions.append(0)
 
+# Duel-only adapter: the boss's projectile, charge and pattern contacts are
+# resolved here rather than by the native ordinary-map damage solver.
+func try_duel_priest_escape(unit: Soldier, amount: float, threat: Vector2) -> bool:
+	if not priest_escape_duel or unit.field_role != Role.CLERIC or not unit.active or unit.hp <= 0.0 or unit.deployment_pending:
+		return false
+	if clock < maxf(unit.stun_until, unit.blink_until) or clock < unit.priest_escape_ready:
+		return false
+	if amount <= (unit.support.shield if unit.support.shielded(clock) else 0.0):
+		return false
+	var origin := unit.position
+	var allies: Array[Soldier] = []
+	var bodies: Array[Soldier] = []
+	for squad in squads:
+		for other in squad.soldiers:
+			if other == unit or other.hp <= 0.0 or other.deployment_pending:
+				continue
+			bodies.append(other)
+			if other.team == unit.team and other.active:
+				allies.append(other)
+	if allies.is_empty():
+		return false
+	var away := threat.direction_to(origin)
+	if away == Vector2.ZERO:
+		away = Vector2.RIGHT
+	allies.sort_custom(func(a: Soldier, b: Soldier) -> bool:
+		var wounded_a := a.hp < a.max_hp
+		var wounded_b := b.hp < b.max_hp
+		if wounded_a != wounded_b:
+			return wounded_a
+		return absf(a.position.distance_to(origin)-270.0) < absf(b.position.distance_to(origin)-270.0))
+	var clearance := maxf(18.0, unit.hit_radius)
+	var safe := func(point: Vector2) -> bool:
+		var distance := point.distance_to(origin)
+		if distance < PRIEST_ESCAPE_MIN or distance > PRIEST_ESCAPE_MAX:
+			return false
+		if not field.grow(-clearance-4.0).has_point(point) or point.distance_to(threat)+24.0 < origin.distance_to(threat):
+			return false
+		if player_target != null and player_target.hp > 0.0 and point.distance_to(player_target.position) < clearance+player_target.hit_radius+4.0:
+			return false
+		if boss_target != null and boss_target.hp > 0.0:
+			if point.distance_to(boss_target.attack_center()) < maxf(PRIEST_ESCAPE_SAFE, clearance+boss_target.attack_radius()+4.0):
+				return false
+			if boss_target.has_method("beam_escape_goal"):
+				if boss_target.beam_escape_goal(point, clearance, clock, cover).is_finite():
+					return false
+				if boss_target.pattern_field.escape_goal(point, clearance, clock).is_finite() or boss_target.pattern_field.damage_at(point, clearance) > 0.0:
+					return false
+		for other in bodies:
+			var gap := point.distance_squared_to(other.position)
+			if gap < pow(clearance+other.hit_radius+4.0,2.0) or (other.active and other.team != unit.team and gap < PRIEST_ESCAPE_SAFE*PRIEST_ESCAPE_SAFE):
+				return false
+		return cover.outside_ruins(point, point, clearance).is_equal_approx(point)
+	var landing := Vector2.INF
+	var checked := [0,0]
+	for ally in allies:
+		if ally.position.distance_squared_to(origin) > 520.0*520.0:
+			continue
+		var group := 0 if ally.hp < ally.max_hp else 1
+		if checked[group] >= 4:
+			continue
+		checked[group] += 1
+		var back := threat.direction_to(ally.position)
+		if back == Vector2.ZERO:
+			back = away
+		for radius in [64.0,104.0,144.0]:
+			for n in 8:
+				var turn := ceili(n/2.0)*(1 if n%2 else -1)
+				var point: Vector2 = ally.position+back.rotated(turn*PI/4.0)*radius
+				if safe.call(point):
+					landing = point
+					break
+			if landing.is_finite():
+				break
+		if landing.is_finite():
+			break
+	if not landing.is_finite():
+		for radius in [300.0,240.0,180.0,360.0]:
+			for n in 12:
+				var turn := ceili(n/2.0)*(1 if n%2 else -1)
+				var point: Vector2 = origin+away.rotated(turn*PI/6.0)*radius
+				if safe.call(point):
+					landing = point
+					break
+			if landing.is_finite():
+				break
+	if not landing.is_finite():
+		return false
+	clerics.clear_treatment(self, unit)
+	grave_priests.cancel(unit)
+	cover.release(unit.cover_slot, unit.get_instance_id())
+	unit.position = landing
+	unit.previous = landing
+	unit.velocity = Vector2.ZERO
+	var body_index := _body_owners.find(unit)+1
+	if body_index > 0 and body_index < collision_positions.size():
+		collision_positions[body_index] = landing
+	unit.priest_escape_ready = clock+PRIEST_ESCAPE_COOLDOWN
+	unit.priest_recover_until = clock+PRIEST_ESCAPE_RECOVERY
+	# Shared legacy transition logic already treats blink as action recovery,
+	# not damage immunity. Native duel receives the separate recovery deadline.
+	unit.blink_until = unit.priest_recover_until
+	return true
+
 func apply_charge(boss: FieldBoss, player: Vector2) -> void:
 	if boss == null or not boss.dash_path_active or _stress:
 		return
 	for soldier in _body_owners:
 		if soldier.team == 0 and soldier.hp > 0.0 and boss.charge_hits(soldier.position, soldier.get_instance_id()):
+			if try_duel_priest_escape(soldier, FieldBoss.CHARGE_DAMAGE, boss.position):
+				continue
 			soldier.take_damage(soldier.support.remaining_damage(FieldBoss.CHARGE_DAMAGE, clock), clock)
 			_mark_hit(soldier, boss.aim, false, CombatEffects.now())
 			charge_impacts.append(Vector4(soldier.position.x, soldier.position.y, boss.aim.x, boss.aim.y))
@@ -1547,6 +1662,8 @@ func apply_damage(hits: PackedFloat32Array, absorbed: float, player: Vector2,
 		var before := soldier.hp
 		var was_alive := before > 0.0
 		var index := i + 1
+		if priest_escape_duel and boss_target != null and try_duel_priest_escape(soldier, hits[index], boss_target.attack_center()):
+			continue
 		soldier.take_damage(soldier.support.remaining_damage(hits[index], clock), clock)
 		if index < player_hits.size() and player_hits[index] > 0.0 and before > soldier.hp and report_player_hit.is_valid():
 			var loss := BulletField.player_loss(before - soldier.hp, hits[index], player_hits[index])

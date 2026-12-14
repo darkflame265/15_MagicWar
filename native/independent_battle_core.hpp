@@ -22,6 +22,8 @@ namespace IndependentBattle {
 constexpr float INF=std::numeric_limits<float>::infinity();
 constexpr float DT=1.f/60.f;
 constexpr float SWORD_CHARGE_COOLDOWN=4.f;
+constexpr float PRIEST_ESCAPE_COOLDOWN=10.f,PRIEST_ESCAPE_RECOVERY=.35f;
+constexpr float PRIEST_ESCAPE_MIN=180.f,PRIEST_ESCAPE_MAX=360.f,PRIEST_ESCAPE_SAFE=110.f;
 struct Vec {
  float x=0,y=0;
  Vec operator+(Vec b)const{return {x+b.x,y+b.y};}
@@ -48,11 +50,11 @@ enum CommandKind { Hit=1, Restore=2, Raise=3, PlayerShot=4, PlayerBody=5, Player
 struct UnitInit { int64_t id; int team,role,squad,formation;bool undead;Vec position,facing;float hp,radius;float current_hp=-1.f;bool initially_active=true;float attack_scale=1.f;int guard_squad=-1;Vec guard_offset{};int rank=0;float attack_rate=1.f;int escort=-1;float rear_depth=100.f;bool deployment_pending=false; };
 constexpr float PLAYER_RAISE_RADIUS=360.f;
 constexpr float PLAYER_RAISE_WAVE_DURATION=.70f;
-struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;bool guided=false;Vec view_min{},view_max{};int64_t cast_group=0;bool sigil=false;float relay_power=0;int64_t lock_id=-1;};
+struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origin{};float speed=0,life=0,width=0;bool guided=false;Vec view_min{},view_max{};int64_t cast_group=0;bool sigil=false;float relay_power=0;int64_t lock_id=-1;Vec priest_escape_status{};};
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};int16_t impact_style=0;};
 struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{};bool sigil=false;float relay_power=0;int relay_source=-1;Vec relay_origin{}; uint8_t mage_kind=0,mage_hits=0;bool mage_undead=false;std::array<int,3> mage_hit_ids{{-1,-1,-1}}; };
 struct TroopSupportState {float shield=0,shield_until=0,power_until=0,heal_completed=-INF;};
-struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;bool targeting_player=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;};
+struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;float priest_escape_ready=-INF,priest_escape_at=-INF,priest_recover_until=-INF;Vec priest_escape_origin{},priest_escape_end{};bool targeting_player=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 // One opt-in presentation record, never a per-unit debug buffer.
@@ -356,8 +358,13 @@ class Core {
   return step*std::max(0.f,std::min(1.f,wall-.005f));
  }
  void execute_melee(int i,int j);
- struct SupportAction {float approach_until=0,reconnect=-INF,failed_until=0;int failed=-1;bool treated=false,following=false;};
+ struct SupportAction {float approach_until=0,reconnect=-INF,failed_until=0;int failed=-1;bool treated=false,following=false;float escape_ready=-INF,escape_at=-INF,recover_until=-INF;Vec escape_origin{},escape_end{};};
  std::vector<SupportAction> support_actions;
+ // Damage during a melee spatial query must not mutate its traversal links.
+ bool priest_movement_phase=false;
+ std::vector<int> priest_relocations;
+ bool try_priest_escape(int i,Vec direction,int64_t source);
+ void relocate_priest_crowd(int i);
  Vec player_motion{};
  Vec player_view_min{},player_view_max{};bool player_view_valid=false;
  bool grave_valid(int i)const{
@@ -369,7 +376,6 @@ class Core {
  void clear_support(int i,bool failed=false){
   auto& a=support_actions[i];
   if(failed){a.failed=u.patient[i];a.failed_until=clock+2.f;}
-  if(a.treated)u.ready[i]=clock+3.f;
   a.treated=a.following=false;a.reconnect=-INF;u.heal[i]=-INF;
   u.patient[i]=-1;orders[i].patient=-1;
  }
@@ -490,7 +496,7 @@ class Core {
   if(campaign&&u.role[i]==Knight){
    auto& a=knights[i];a.mode=0;a.hits.clear();a.player_hit=false;a.dash_left=0;
   }
-  if(campaign&&u.role[i]==Cleric){auto& a=support_actions[i];if(a.treated)u.ready[i]=clock+3.f;a.treated=a.following=false;a.reconnect=-INF;}
+  if(campaign&&u.role[i]==Cleric){auto& a=support_actions[i];a.treated=a.following=false;a.reconnect=-INF;}
   if(campaign){recent_threat[i]={};motion_recovery[i]={};local_player_aggro[i]=0;player_aggro_until[i]=player_hit_until[i]=-INF;}
   if(centralized)orders[i]={};
  }
@@ -513,8 +519,10 @@ class Core {
   if(guard_contact(i,direction)&&value>0.f)value=std::max(1.f,std::round(value*(1.f-.82f)));
   return value;
  }
- void apply_unit_damage(int i,float amount,Vec direction,int64_t source,bool guarded,float owned,int16_t impact_style=0){
+ void apply_unit_damage(int i,float amount,Vec direction,int64_t source,bool guarded,float owned,int16_t impact_style=0,bool allow_escape=true){
   if(!alive(i)||amount<=0.f)return;
+  // A support shield that completely absorbs the contact needs no escape.
+  if(campaign&&allow_escape&&amount>support_capacity(i)&&try_priest_escape(i,direction,source))return;
   const float before=u.hp[i];
   float remaining=amount;
   if(campaign){
@@ -569,8 +577,11 @@ class Core {
   for(int i:damaged_units){
    const auto batch=damage_batches[i];damage_batches[i]={};
    if(!alive(i))continue;
-   if(batch.sigil>support_capacity(i))arcane_slow_until[i]=clock+.35f;
-   apply_unit_damage(i,batch.total,batch.direction,batch.owned>0.f?0:batch.source,batch.guarded,batch.owned,batch.impact_style);
+   const bool slow=batch.sigil>support_capacity(i);
+   const float escaped_before=support_actions[i].escape_at;
+   // Lightning is the counter: a simultaneous lightning hit cannot be dodged.
+   apply_unit_damage(i,batch.total,batch.direction,batch.owned>0.f?0:batch.source,batch.guarded,batch.owned,batch.impact_style,!batch.lightning);
+   if(slow&&support_actions[i].escape_at==escaped_before)arcane_slow_until[i]=clock+.35f;
    if(batch.lightning&&alive(i))stun_unit(i,1.4f);
   }
   damaged_units.clear();
@@ -873,7 +884,7 @@ class Core {
    (u.position[i]-u.previous[i]).length_squared()<=.000001f&&
    u.swing[i]==-INF&&clock>=u.strike[i]&&u.fire[i]==-INF&&u.heal[i]==-INF&&u.ward[i]==-INF&&
    (u.role[i]!=Knight||knights[i].mode==0)&&
-   (u.role[i]!=Cleric||!support_actions[i].treated)&&
+   (u.role[i]!=Cleric||(!support_actions[i].treated&&clock>=support_actions[i].recover_until))&&
    ((u.role[i]!=Archer&&u.role[i]!=Mage)||!ranged_actions[i].escaping);
  }
  bool portal_clear_step(int i,Vec mouth,Vec forward){
@@ -1263,7 +1274,7 @@ class Core {
    claimed.assign(u.size(),0);
    for(int i=0;i<int(u.size());++i)if(u.role[i]==Cleric&&alive(i)){
     int k=u.patient[i];auto& a=support_actions[i];
-    if(clock<u.stun[i]||clock<u.ready[i]||!patient_valid(i,k)){if(k>=0)clear_support(i);continue;}
+    if(clock<u.stun[i]||clock<u.ready[i]||clock<a.recover_until||!patient_valid(i,k)){if(k>=0)clear_support(i);continue;}
     if(u.heal[i]==-INF&&clock>=a.approach_until){clear_support(i,true);continue;}
     if(!claimed[k])claimed[k]=i+1;else clear_support(i);
    }
@@ -1334,7 +1345,7 @@ class Core {
    const auto& support=fields[team][u.undead[i]?Dead:Wounded];
    if(u.role[i]==Cleric){
     if(!campaign)next.patient=support.target[cell];
-    else if(clock>=u.ready[i]&&clock>=u.stun[i]){
+    else if(clock>=u.ready[i]&&clock>=u.stun[i]&&clock>=support_actions[i].recover_until){
      const int old=u.patient[i];
      if(patient_valid(i,old)&&claimed[old]==i+1)next.patient=old;
      else{
@@ -1433,6 +1444,7 @@ class Core {
   if(campaign&&(u.role[i]==Traveler||u.role[i]==BossProxy))return;
   u.previous[i]=u.position[i];
   if(campaign&&clock<u.stun[i]){u.velocity[i]={};return;}
+  if(campaign&&u.role[i]==Cleric&&clock<support_actions[i].recover_until){u.velocity[i]={};return;}
   if(external_duel&&duel_escaping[i]){
    u.fire[i]=u.swing[i]=-INF;
    if(melee_role(i)){melee_actions[i].lunging=false;melee_actions[i].charge=0;melee_actions[i].charge_left=0;melee_actions[i].charge_hits.clear();melee_actions[i].charge_player_hit=false;release_melee_post(i);}
@@ -2192,7 +2204,7 @@ public:
    recent_threat.assign(u.size(),{});motion_recovery.assign(u.size(),{});
    knights.assign(u.size(),{});exit_fans.assign(u.size(),{});visual_walk.assign(u.size(),0.f);walking_visual_ids.clear();
    for(int i=0;i<int(u.size());++i)if(tracks_walk(i))walking_visual_ids.push_back(i);
-   support_actions.assign(u.size(),{});player_motion={};
+   support_actions.assign(u.size(),{});priest_relocations.clear();priest_movement_phase=false;player_motion={};
    ranged_actions.assign(u.size(),{});mage_projectiles=false;
    pursuit_enabled=false;dynamic_pursuit=false;pursuit_last_total=-1;volley_cycles=volley_shots=pursuit_shots=rear_retreats=0;
    pressure_review_now=false;pressure_last_review=-INF;pressure_members.clear();pressure_members.reserve(u.size());
@@ -2307,6 +2319,19 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
     const float before=u.hp[i];u.hp[i]=std::clamp(c.amount,0.f,u.max_hp[i]);
     if(before<=0&&u.hp[i]>0)damage_visual[i]={};
     record_damage_visual(i,before,u.hp[i],clock-DT);
+    if(u.role[i]==Cleric&&c.priest_escape_status.x>0.f){
+     auto& a=support_actions[i];
+     const float ready=clock-DT+c.priest_escape_status.x;
+     if(ready>a.escape_ready+.05f){
+      clear_support(i);a.approach_until=0;a.failed=-1;a.failed_until=0;
+      orders[i]={};if(!detours.empty())detours[i]={};if(tactical_motion)firing_posts[i]={};
+      motion_recovery[i]={};
+      a.escape_origin=u.position[i];a.escape_end=c.origin;a.escape_at=ready-PRIEST_ESCAPE_COOLDOWN;
+      u.previous[i]=c.origin;
+     }
+     a.escape_ready=ready;
+     a.recover_until=clock-DT+c.priest_escape_status.y;
+    }
     u.position[i]=c.origin;u.velocity[i]=c.view_min;u.facing[i]=c.direction;
     if(u.hp[i]<before||(u.hp[i]<=0.f&&c.cast_group>0&&u.hit[i]==-INF))u.hit[i]=clock-DT;
     if(u.hp[i]<=0.f&&before>0.f)reset_actions(i);
@@ -2441,7 +2466,13 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
   }
   if(centralized){
    if(released_portal||tick_==1||(tick_-1)%6==0){plan_director();if(campaign){plan_guards();}}
-   for(int i=0;i<int(u.size());++i)execute_order(i);
+   priest_movement_phase=campaign;
+   for(int i=0;i<int(u.size());++i){
+    execute_order(i);
+    for(int moved:priest_relocations)relocate_priest_crowd(moved);
+    priest_relocations.clear();
+   }
+   priest_movement_phase=false;
   }else for(int i=0;i<int(u.size());++i)step_unit(i);
   if(!released_portal&&!portal_clearance.empty())yield_portal_mouths(portal_clearance);
   if(campaign)rebuild_crowd(false);
@@ -2481,6 +2512,10 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    s.units.push_back({u.id[i],u.team[i],u.role[i],u.squad[i],u.formation[i],bool(u.undead[i]),bool(u.active[i]),u.previous[i],u.position[i],u.velocity[i],u.facing[i],u.aim[i],u.hit_direction[i],u.hp[i],u.max_hp[i],u.swing[i],u.strike[i],u.fire[i],u.ready[i],u.flash[i],u.heal[i],u.ward[i],u.hit[i],bool(u.guarded[i]),u.radius[i]});
    if(campaign){
     s.units.back().deployment_pending=bool(u.deployment_pending[i]);s.units.back().rise_until=u.rise[i];s.units.back().player_raised=bool(u.player_raised[i]);s.units.back().raise_reserved=!player_raise_reserved.empty()&&player_raise_reserved[i];
+     if(u.role[i]==Cleric){
+      const auto& a=support_actions[i];auto& p=s.units.back();
+      p.priest_escape_ready=a.escape_ready;p.priest_escape_at=a.escape_at;p.priest_recover_until=a.recover_until;p.priest_escape_origin=a.escape_origin;p.priest_escape_end=a.escape_end;
+     }
      if(u.role[i]==Cleric&&std::isfinite(u.heal[i])&&u.patient[i]>=0&&patient_valid(i,u.patient[i])){
       auto& p=s.units.back();p.visual_patient=u.patient[i];
       p.heal_reconnecting=support_actions[i].reconnect!=-INF;
@@ -2572,7 +2607,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
   }
   if(campaign)for(int i=0;i<int(u.size());++i){
    if(u.role[i]==Knight){const auto& a=knights[i];mix(a.mode);mf(a.thrust_ready);mf(a.until);mf(a.dash_ready);mf(a.dash_left);mv(a.axis);mv(a.origin);mix(a.player_hit);for(int k:a.hits)mix(k);}
-   if(u.role[i]==Cleric){const auto& a=support_actions[i];mf(a.approach_until);mf(a.reconnect);mf(a.failed_until);mix(a.failed);mix(a.treated);mix(a.following);}
+   if(u.role[i]==Cleric){const auto& a=support_actions[i];mf(a.approach_until);mf(a.reconnect);mf(a.failed_until);mix(a.failed);mix(a.treated);mix(a.following);if(std::isfinite(a.escape_ready)){mf(a.escape_ready);mf(a.escape_at);mf(a.recover_until);mv(a.escape_origin);mv(a.escape_end);}}
   }
   if(campaign){for(size_t i=0;i<arcane_ready.size();++i){mf(arcane_ready[i]);mf(arcane_slow_until[i]);}
    for(const auto& ray:arcane_rays){mix(ray.serial);mix(ray.group);mv(ray.origin);mv(ray.axis);mf(ray.range);mf(ray.next);mix(ray.pulse);mix(ray.relay_source);mix(ray.chained);mf(ray.relay_power);}
@@ -2616,6 +2651,95 @@ inline bool Core::priest_landing(int k,Vec& landing){
   if(free(p)){landing=p;return true;}
  }
  return false;
+}
+// Deterministic, bounded landing candidates. Only inspect on a real hit;
+// use current body positions (the grid may be a pre-movement snapshot).
+inline bool Core::try_priest_escape(int i,Vec direction,int64_t source){
+ if(external_duel||u.role[i]!=Cleric||u.deployment_pending[i]||clock<u.stun[i])return false;
+ auto& a=support_actions[i];
+ if(clock<a.escape_ready)return false;
+ const Vec origin=u.position[i];const float r=std::max(18.f,u.radius[i]);
+ const int team=u.team[i];Vec threat=origin-direction.normalized()*100.f;
+ if(source==0&&team==1&&player_hp>0)threat=player_position;
+ else if(source>0){auto it=u.index.find(source);if(it!=u.index.end())threat=u.position[it->second];}
+ Vec away=(origin-threat).normalized();if(away.length_squared()==0)away={1,0};
+ std::vector<int> allies,local_bodies,local_enemies;
+ // All candidates lie within 360 px, so distant bodies cannot block them.
+ for(int j:teams[team])if(j!=i&&alive(j)&&!u.deployment_pending[j]&&u.role[j]!=BossProxy){
+  if((u.position[j]-origin).length_squared()<=520.f*520.f)allies.push_back(j);
+ }
+ // No solitary priest escapes. A faraway surviving ally permits the bounded fallback.
+ bool has_ally=!allies.empty();
+ if(!has_ally)for(int j:teams[team])if(j!=i&&alive(j)&&!u.deployment_pending[j]&&u.role[j]!=BossProxy){has_ally=true;break;}
+ if(!has_ally)return false;
+ for(int j=0;j<int(u.size());++j)if(j!=i&&u.hp[j]>0&&!u.deployment_pending[j]){
+  const float gap=(u.position[j]-origin).length_squared();
+  const float reach=PRIEST_ESCAPE_MAX+r+u.radius[j]+4.f;
+  if(gap<=reach*reach)local_bodies.push_back(j);
+  if(u.team[j]!=team&&alive(j)&&gap<=470.f*470.f)local_enemies.push_back(j);
+ }
+ auto safe=[&](Vec p){
+  const float d=(p-origin).length_squared();
+  if(d<PRIEST_ESCAPE_MIN*PRIEST_ESCAPE_MIN||d>PRIEST_ESCAPE_MAX*PRIEST_ESCAPE_MAX)return false;
+  if(p.x<low.x+r+4||p.y<low.y+r+4||p.x>=high.x-r-4||p.y>=high.y-r-4)return false;
+  if((p-threat).length()+24.f<(origin-threat).length())return false;
+  if(player_hp>0&&(p-player_position).length_squared()<std::pow(team==1?PRIEST_ESCAPE_SAFE:r+player_radius+4.f,2))return false;
+  for(int j:local_enemies)if((p-u.position[j]).length_squared()<PRIEST_ESCAPE_SAFE*PRIEST_ESCAPE_SAFE)return false;
+  for(int j:local_bodies)if((p-u.position[j]).length_squared()<std::pow(r+u.radius[j]+4.f,2))return false;
+  if(inside_landing_footprint(p))return false;
+  bool blocked=false;
+  visit_terrain(p,Vec{},r,[&](const TerrainEdge& edge){
+   const Vec near=edge.a+edge.axis*std::clamp((p-edge.a).dot(edge.axis),0.f,edge.length);
+   blocked=(p-near).length_squared()<r*r;return blocked;
+  });
+  return !blocked;
+ };
+ std::sort(allies.begin(),allies.end(),[&](int x,int y){
+  const bool wx=u.hp[x]<u.max_hp[x],wy=u.hp[y]<u.max_hp[y];
+  if(wx!=wy)return wx>wy;
+  const float dx=std::abs((u.position[x]-origin).length()-270.f),dy=std::abs((u.position[y]-origin).length()-270.f);
+  return dx==dy?x<y:dx<dy;
+ });
+ Vec landing{};bool found=false;
+ // Prefer wounded allies, then any living ally's rear, then safe local ground.
+ int wounded_checked=0,healthy_checked=0;
+ for(size_t j=0;j<allies.size()&&!found;++j){
+  const int ally=allies[j];
+  int& checked=u.hp[ally]<u.max_hp[ally]?wounded_checked:healthy_checked;
+  if(checked>=4)continue;++checked;
+  const Vec center=u.position[ally];
+  Vec back=(center-threat).normalized();if(back.length_squared()==0)back=away;
+  for(float radius:{64.f,104.f,144.f})for(int n=0;n<8&&!found;++n){
+   const int turn=(n+1)/2*(n%2?1:-1);
+   const float angle=turn*3.14159265f/4.f;
+   const Vec p=center+(back*std::cos(angle)+back.orthogonal()*std::sin(angle))*radius;
+   if(safe(p)){landing=p;found=true;}
+  }
+ }
+ for(float radius:{300.f,240.f,180.f,360.f})for(int n=0;n<12&&!found;++n){
+  const int turn=(n+1)/2*(n%2?1:-1);const float angle=turn*3.14159265f/6.f;
+  const Vec p=origin+(away*std::cos(angle)+away.orthogonal()*std::sin(angle))*radius;
+  if(safe(p)){landing=p;found=true;}
+ }
+ if(!found)return false;
+ clear_support(i);
+ // Leave the resurrection cooldown untouched; reset only current intentions.
+ a.approach_until=0;a.failed=-1;a.failed_until=0;
+ orders[i]={};if(!detours.empty())detours[i]={};if(tactical_motion)firing_posts[i]={};
+ motion_recovery[i]={};
+ u.position[i]=u.previous[i]=u.goal[i]=landing;u.velocity[i]={};
+ a.escape_origin=origin;a.escape_end=landing;a.escape_at=clock;a.escape_ready=clock+PRIEST_ESCAPE_COOLDOWN;a.recover_until=clock+PRIEST_ESCAPE_RECOVERY;
+ if(priest_movement_phase)priest_relocations.push_back(i);
+ return true;
+}
+inline void Core::relocate_priest_crowd(int i){
+ const Vec old=crowd_positions[i];
+ const int cell=crowd_y(old.y)*crowd_columns+crowd_x(old.x);
+ int* link=&crowd_heads[cell];
+ while(*link>=0&&*link!=i)link=&crowd_next[*link];
+ if(*link==i)*link=crowd_next[i];else return;
+ if(crowd_skip_active)crowd_skip_counts[cell]=-1;
+ insert_crowd(i,u.position[i]);
 }
 inline void Core::execute_support(int i){
  auto& a=support_actions[i];const auto& o=orders[i];int k=o.patient,j=o.target;

@@ -514,7 +514,7 @@ public:
   godot::Array campaign_support_visual(int64_t id)const{
    if(campaign&&displayed)for(const auto& u:displayed->units)if(u.id==id&&u.role==IndependentBattle::Cleric){
     godot::Array out;out.append(u.ready);out.append(u.heal);out.append(u.healing_active);out.append(u.heal_reconnecting);
-    out.append(u.visual_patient>=0?displayed->units[size_t(u.visual_patient)].id:int64_t(-1));out.append(displayed->clock);return out;
+    out.append(u.visual_patient>=0?displayed->units[size_t(u.visual_patient)].id:int64_t(-1));out.append(displayed->clock);out.append(u.priest_escape_ready);out.append(u.priest_escape_at);out.append(vec(u.priest_escape_origin));out.append(u.priest_recover_until);return out;
    }return {};
   }
   godot::Array campaign_special_visual(int64_t id)const{
@@ -612,7 +612,7 @@ public:
    ++index;
    const int phase=visual_phase(u,s.clock,campaign);
    const V render_point=vec(u.previous).lerp(vec(u.position),fraction);
-   const bool long_effect=phase==1&&(u.visual_patient>=0||u.healing_active||u.special_action!=0);
+   const bool long_effect=phase==1&&(u.visual_patient>=0||u.healing_active||u.special_action!=0||s.clock-u.priest_escape_at<.35f);
    if(use_view&&phase!=0&&!(long_effect?effect_view:body_view).has_point(render_point)){
     if(work_profiling)++sprite_lookup_calls;
     auto found=sprites.find(u.id);
@@ -1106,9 +1106,9 @@ public:
   IndependentBattle::Command c{IndependentBattle::ExternalHit,target,float(amount),pure(direction.normalized()),pure(point)};c.cast_group=source;commands.push_back(c);return true;
  }
  bool campaign_duel_state(int64_t id,V point,V velocity,V facing,double hp,bool active,godot::Vector3 status,godot::Vector3 support,godot::Vector2 reserved){
-  if(!campaign||id<=0||!point.is_finite()||!velocity.is_finite()||!facing.is_finite()||!std::isfinite(hp)||hp<0||!status.is_finite()||!support.is_finite()||reserved!=V()||commands.size()>=20000)return false;
+  if(!campaign||id<=0||!point.is_finite()||!velocity.is_finite()||!facing.is_finite()||!std::isfinite(hp)||hp<0||!status.is_finite()||!support.is_finite()||!reserved.is_finite()||reserved.x<0||reserved.x>IndependentBattle::PRIEST_ESCAPE_COOLDOWN+.01f||reserved.y<0||reserved.y>IndependentBattle::PRIEST_ESCAPE_RECOVERY+.01f||reserved.y>reserved.x||commands.size()>=20000)return false;
   IndependentBattle::Command c{IndependentBattle::DuelState,id,float(hp),pure(facing.normalized()),pure(point),float(status.x),float(status.y),float(support.x)};
-  c.guided=active;c.cast_group=status.z>0?1:0;c.view_min=pure(velocity);c.view_max={float(support.y),float(support.z)};
+  c.guided=active;c.cast_group=status.z>0?1:0;c.view_min=pure(velocity);c.view_max={float(support.y),float(support.z)};c.priest_escape_status=pure(reserved);
   commands.push_back(c);return true;
  }
  bool campaign_duel_escape(int64_t id,V goal){

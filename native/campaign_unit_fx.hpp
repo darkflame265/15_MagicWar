@@ -253,8 +253,9 @@ struct CooldownStyle {
 inline CooldownStyle prepare_cooldown(const IndependentBattle::Pose& u,float clock){
  const Color gold=rgb(255,223,145),jade=rgb(147,245,205);
  if(u.role==IndependentBattle::Cleric){
-  if(clock<u.ready)return {1,1-(u.ready-clock)/(u.undead?6.f:3.f),u.undead?jade:gold};
-  if(!u.undead&&u.ready>0&&clock-u.ready<.22f&&u.visual_patient<0&&clock>=u.stun_until)return {2,clock-u.ready,gold};
+  if(clock<u.priest_escape_ready)return {1,clamp01(1-(u.priest_escape_ready-clock)/IndependentBattle::PRIEST_ESCAPE_COOLDOWN),gold};
+  if(std::isfinite(u.priest_escape_ready)&&clock-u.priest_escape_ready<.22f&&clock>=u.stun_until)return {2,clock-u.priest_escape_ready,gold};
+  if(u.undead&&clock<u.ready)return {1,1-(u.ready-clock)/6.f,jade};
  }else if(u.role==IndependentBattle::Mage&&std::isfinite(u.mage_ready)&&u.active&&u.hp>0&&!u.deployment_pending){
   const Color ink=u.team==0?jade:rgb(190,143,245);
   if(clock<u.mage_ready)return {1,1-(u.mage_ready-clock)/std::max(.01f,u.mage_cooldown_span),ink};
@@ -279,12 +280,15 @@ inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBa
  const float clock=s.clock;
  const Color gold=rgb(255,223,145),jade=rgb(147,245,205);
  if(u.role==IndependentBattle::Cleric){
-  const V center=point+V(0,-32);
-  if(draw_info&&clock<u.ready){
-   ring(rs,info,center,1-(u.ready-clock)/(u.undead?6.f:3.f),u.undead?jade:gold);++counts.cooldowns;
-  }else if(draw_info&&!u.undead&&u.ready>0&&clock-u.ready<.22f&&u.visual_patient<0&&clock>=u.stun_until){
-   const float age=clock-u.ready;
-   arc(rs,info,center,5.7f+age*22,0,TAU,14,alpha(gold,1-age/.22f),1.6f);
+  if(draw_info)draw_prepared_cooldown(rs,info,prepare_cooldown(u,clock),point,counts);
+  const float escape_age=clock-u.priest_escape_at;
+  if(escape_age>=0.f&&escape_age<.35f){
+   const float p=escape_age/.35f,fade=1.f-p;const Color ink=u.undead?jade:gold;
+   for(V center:{v(u.priest_escape_origin),v(u.priest_escape_end)}){
+    circle(rs,id,center,13.f+18.f*p,alpha(ink,.15f*fade));
+    arc(rs,id,center,12.f+22.f*p,0,TAU,24,alpha(ink,fade),2.f);
+    rs->canvas_item_add_line(id,center-V(0,28.f*fade),center+V(0,12.f),alpha(ink,.8f*fade),2.f,true);
+   }
   }
   if(u.visual_patient>=0&&size_t(u.visual_patient)<s.units.size()&&f.row>=3&&f.row<=4){
    const auto& patient=s.units[size_t(u.visual_patient)];
