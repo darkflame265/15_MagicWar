@@ -40,6 +40,14 @@ var danger_until := -INF
 var _burst_start := -INF
 var _burst_loss := 0.0
 
+# Clear encounter-local damage and debuff history without touching stats.
+func clear_transient_status() -> void:
+	last_damage_at = -INF
+	slowed_until = -INF
+	danger_until = -INF
+	_burst_start = -INF
+	_burst_loss = 0.0
+
 func attack_center() -> Vector2:
 	return position
 

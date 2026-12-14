@@ -549,7 +549,7 @@ func _start_campaign_profile(location: String, args: PackedStringArray) -> void:
 	_village_active = true
 	map.entry_initialized = true
 	map.combat_started = true
-	_activate_area(map,destination.entry_point,Vector2.UP)
+	_activate_area(map,destination.entry_point,Vector2.UP,true)
 	_campaign_profile = true
 	_campaign_profile_stage = location
 	_campaign_profile_mode = mode
@@ -2251,7 +2251,47 @@ func _configure_native_entry_release(map: BattleStage) -> void:
 	map.deployment.use_live_portal_release=ordinary and not historical
 	map.deployment.use_portal_march=ordinary and historical and village is LordGate and village.hall
 
-func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO) -> void:
+# Every new combat stage and retry uses this single player-only reset.
+# Keep the loadout, run items, max HP, roster and economy outside this routine.
+func _reset_player_combat_state() -> void:
+	player_hp = player_target.max_hp
+	player_target.clear_transient_status()
+	barriers.mana[0] = BarrierSystem.MAX_MANA
+	barriers.ready_at[0] = 0.0
+	spells.ready.fill(0.0)
+	spells.lightning_cooldown_used = BattleSpells.COOLDOWNS[1]
+	dash = FlightDash.new()
+	player_shield.reset()
+	player_support.reset()
+	fire_at = 0.0
+	focus_ready_at = 0
+	focus_paid = false
+	support_ready_at.fill(0.0)
+	support_cast_at.fill(-10.0)
+	support_centers.fill(Vector2.ZERO)
+	_player_hit_immune_until = -INF
+	_ignored_player_hit = false
+	_blocked_player_hit = false
+	_player_damaged_targets.clear()
+	_clear_inspection_input()
+	_inspection_toggled = false
+	_native_arcane_lock_id = 0
+	_native_arcane_lock_radius = 0.0
+	_arcane_lock_until = -INF
+	_engine6_duel_raise_origin = Vector2.INF
+	_health_feedback.reset()
+	_health_feedback.advance(player_hp,player_target.max_hp,0.0)
+	_battle_skill_bar.reset_feedback()
+	_resource_last_hp = Vector2.INF
+	_resource_last_mana = -1.0
+	_resource_last_dash = -1.0
+	_resource_effect_live = false
+	_resource_redraw_at = 0
+	_hud_redraw_at = 0
+
+# Reset by default: new maps must not need a stage-specific reset call.
+# The explicit carry mode is reserved for the historical workload fixture.
+func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO, preserve_player_state := false) -> void:
 	_release_campaign_defeat()
 	_practice_power_notice_until = -INF
 	_finish_live_profile("transition")
@@ -2267,25 +2307,26 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	_cancel_focus()
 	lightning_aiming = false
 	pending_path.clear()
-	# Player deadlines travel with the player. Each battlefield keeps its own frozen clock.
-	var shift := map.barriers.clock - barriers.clock
-	map.barriers.mana[0] = barriers.mana[0]
-	map.barriers.ready_at[0] = barriers.ready_at[0] + shift
-	var ready := spells.ready.duplicate()
-	for slot in range(1, ready.size()):
-		ready[slot] += shift
-	map.spells.ready = ready
-	map.spells.lightning_cooldown_used = spells.lightning_cooldown_used
-	fire_at += shift
-	dash.ready_at += shift
-	_player_hit_immune_until += shift
+	if preserve_player_state:
+		# Historical profiling only: each battlefield has its own frozen clock.
+		var shift := map.barriers.clock - barriers.clock
+		map.barriers.mana[0] = barriers.mana[0]
+		map.barriers.ready_at[0] = barriers.ready_at[0] + shift
+		var ready := spells.ready.duplicate()
+		for slot in range(1, ready.size()):
+			ready[slot] += shift
+		map.spells.ready = ready
+		map.spells.lightning_cooldown_used = spells.lightning_cooldown_used
+		fire_at += shift
+		dash.ready_at += shift
+		_player_hit_immune_until += shift
+		player_support.shield_until += shift
+		player_support.absorb_flash_until += shift
+		player_support.heal_until += shift
+		player_support.power_until += shift
+		for slot in support_ready_at.size():
+			support_ready_at[slot] += shift
 	dash.cancel()
-	player_support.shield_until += shift
-	player_support.absorb_flash_until += shift
-	player_support.heal_until += shift
-	player_support.power_until += shift
-	for slot in support_ready_at.size():
-		support_ready_at[slot] += shift
 	support_cast_at.fill(-10.0)
 	circles.clear()
 	arcane_fx.clear()
@@ -2314,6 +2355,8 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 
 	spells = map.spells
 	spells.resurrection_fx.set_render_pool(_resurrection_render_pool)
+	if not preserve_player_state:
+		_reset_player_combat_state()
 
 	bullets = map.bullets
 	bullets.show()
@@ -2447,29 +2490,8 @@ func _retry_campaign_stage(prepare:=true) -> bool:
 	_soul_flash_at=-INF
 	rng.state=previous.retry_rng_state
 	weapons.seed_chain(43120+CampaignRoute.ordinal(location))
-	# Keep the earned spellbook/loadout and max HP; reset transient effects.
-	player_hp=player_target.max_hp
-	player_target.hp=player_hp
-	_player_hit_immune_until=-INF
-	_ignored_player_hit=false
-	_blocked_player_hit=false
-	_player_damaged_targets.clear()
-	_clear_inspection_input()
-	_inspection_toggled=false
+	# Shared stage-entry reset; retry-specific economy rollback stays above.
 	_activate_area(replacement,entry,Vector2.UP if location==DevelopmentMapMenu.Location.LORD_DUEL else Vector2.RIGHT)
-	barriers.mana[0]=BarrierSystem.MAX_MANA
-	barriers.ready_at[0]=0.0
-	spells.ready.fill(0.0)
-	spells.lightning_cooldown_used=BattleSpells.COOLDOWNS[1]
-	dash=FlightDash.new()
-	player_support=SupportStatus.new()
-	fire_at=0.0
-	focus_ready_at=0
-	support_ready_at.fill(0.0)
-	support_cast_at.fill(-10.0)
-	_health_feedback.reset()
-	_battle_skill_bar.reset_feedback()
-	_resource_last_hp=Vector2.INF
 	_retry_notice_until=barriers.clock+2.0 if prepare else -INF
 	# The boss's manual R retry retains the existing immediate-start behavior.
 	# Death always returns to preparation, including the boss.
@@ -2492,11 +2514,7 @@ func _restart_lord_duel() -> void:
 	duel.area.battle.deploy_survivors(duel.area.deployed_roster, duel.area.deployment_ranks)
 	village = duel
 	_practice = true
-	player_hp = player_target.max_hp
-	_player_hit_immune_until = -INF
-	_ignored_player_hit = false
 	_activate_area(duel.area, duel.entry_point, Vector2.UP)
-	barriers.mana[0] = 100.0
 	duel.area.begin_combat(bodies[0])
 	previous.bullets.queue_free()
 

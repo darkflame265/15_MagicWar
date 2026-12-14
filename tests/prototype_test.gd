@@ -1442,8 +1442,8 @@ func _test_lightning_field(arena: Node2D) -> void:
 	arena._set_lightning_field(true)
 	arena._clear_current_map()
 	arena._switch_map(BattleStage.Stage.MAP_B)
-	_check(arena.lightning_field_enabled and is_equal_approx(arena.spells.ready[1] - arena.barriers.clock, BattleSpells.FIELD_COOLDOWN),
-		"field evolution and cooldown both travel with the player")
+	_check(arena.lightning_field_enabled and arena.spells.ready[1] <= arena.barriers.clock,
+		"field evolution persists and cooldown resets at stage entry")
 	arena._reset(false, true)
 	_check(not arena.lightning_field_enabled and not arena.lightning_aiming, "a new run restores single-target lightning")
 
@@ -2741,9 +2741,6 @@ func _test_stage_route(arena: Node2D) -> void:
 	stale.battle.clock = 12.0
 	stale.battle.xp = 99.0
 	stale.bullets.spawn(Vector2(500, 450), Vector2.RIGHT, 0, 3, 2)
-	var hp: float = arena.player_hp
-	var mana: float = arena.barriers.mana[0]
-	var cooldown: float = arena.spells.ready[1] - arena.barriers.clock
 	_cross_map_edge(arena)
 	var second: BattalionBattle = arena.battle
 	_check(arena.stage == BattleStage.Stage.MAP_B and second != stale.battle and first.counts.x == 0
@@ -2751,11 +2748,11 @@ func _test_stage_route(arena: Node2D) -> void:
 	var enemy := second.living_targets(1)[0]
 	_check(second.clock == 0.0 and second.xp == 0.0 and arena.bullets.count == 0 and enemy.hp == enemy.max_hp
 		and stale.bullets.is_queued_for_deletion(), "stale unfinished enemy health, clock, XP and bullets are discarded")
-	_check(arena.player_hp == hp and arena.weapons.selected == BattleWeapons.Weapon.FLAME
-		and is_equal_approx(arena.barriers.mana[0], mana + 14.0 / 120.0)
-		and is_equal_approx(arena.spells.ready[1] - arena.barriers.clock, cooldown - 1.0 / 120.0)
+	_check(arena.player_hp == arena.player_target.max_hp and arena.weapons.selected == BattleWeapons.Weapon.FLAME
+		and arena.barriers.mana[0] == BarrierSystem.MAX_MANA
+		and arena.spells.ready[1] <= arena.barriers.clock
 		and second.living_targets(0).any(func(target: CombatTarget) -> bool: return is_equal_approx(target.hp, survivor_health)),
-		"forward transition preserves player resources, cooldown and surviving troop health")
+		"forward transition restores player resources and cooldown while preserving surviving troop health")
 	_cross_map_edge(arena)
 	arena._switch_map(BattleStage.Stage.MAP_A)
 	_check(arena.battle == second and first.counts.x == 0 and second.counts.x == survivors, "backtracking cannot duplicate troops")
@@ -3942,12 +3939,10 @@ func _test_flight_dash(arena: Node2D) -> void:
 		arena._physics_process(0.01)
 	_check(is_equal_approx(arena.bodies[0].distance_to(start), 180.0) and arena.player_hp < arena.player_target.max_hp, "dash reaches 180 px and can be hit when crossing a projectile")
 	_check(not arena.dash.try_start(Vector2.RIGHT, arena.bodies[0], arena.barriers.clock), "dash cannot be repeated while cooling down")
-	var remaining: float = arena.dash.ready_at - arena.barriers.clock
 	arena._clear_current_map()
 	_cross_map_edge(arena)
-	_check(arena.stage == BattleStage.Stage.MAP_B and is_equal_approx(arena.dash.ready_at - arena.barriers.clock, remaining - 1.0 / 120.0), "map transition preserves dash cooldown")
-	arena.barriers.clock = arena.dash.ready_at
-	_check(arena.dash.try_start(Vector2.UP, arena.bodies[0], arena.barriers.clock), "dash becomes ready again at the cooldown limit")
+	_check(arena.stage == BattleStage.Stage.MAP_B and arena.dash.ready_at <= arena.barriers.clock, "map transition resets dash cooldown")
+	_check(arena.dash.try_start(Vector2.UP, arena.bodies[0], arena.barriers.clock), "dash is ready immediately at next stage")
 
 func _test_responsive_flight(arena: Node2D) -> void:
 	arena._reset(false, true)

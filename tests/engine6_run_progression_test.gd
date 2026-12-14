@@ -106,15 +106,70 @@ func defeat_current() -> bool:
 	if not check(a._entry_map().cleared and not is_instance_valid(a._engine6),"native defeat and settlement"):return false
 	for i in 180:a._physics_process(1.0/60)
 	return true
+# Seed all player-owned transient combat state immediately before an actual exit.
+# No combat tick may erase the fixture before the transition is verified.
+func dirty_player_state() -> Dictionary:
+	var clock: float=a.barriers.clock
+	a.player_hp=2.0
+	a.barriers.mana[0]=3.0
+	a.barriers.ready_at[0]=clock+40.0
+	a.spells.ready.fill(clock+40.0)
+	a.dash.ready_at=clock+5.0
+	a.dash.remaining=.1
+	a.dash.grace_remaining=.08
+	a.dash.protected_time=.1
+	a.dash.buffered_direction=Vector2.RIGHT
+	a.dash.buffered_until=clock+1.0
+	a.player_shield.press(a.barriers.mana[0])
+	a.player_shield.release(true)
+	a.player_support.shield=4.0
+	a.player_support.shield_until=clock+20.0
+	a.player_support.power_until=clock+20.0
+	a.player_support.heal_until=clock+20.0
+	a.player_support.absorb_flash_until=clock+20.0
+	a.support_ready_at.fill(clock+20.0)
+	a.support_cast_at.fill(clock)
+	a.fire_at=clock+20.0
+	a.focus_ready_at=CombatEffects.ticks_usec()+10000000
+	a.weapons.volley.next_fire_at=clock+20.0
+	a.weapons.volley.regular_at=clock+20.0
+	a.weapons.beam._target_ready[99]=clock+20.0
+	a._player_hit_immune_until=clock+20.0
+	a._ignored_player_hit=true
+	a._blocked_player_hit=true
+	a._player_damaged_targets[99]=true
+	a.player_target.last_damage_at=clock
+	a.player_target.slowed_until=clock+20.0
+	a.player_target.danger_until=clock+20.0
+	a._arcane_lock_until=clock+20.0
+	a._native_arcane_lock_id=99
+	a._arcane_charge_aim=Vector2.ONE
+	return {"max_hp":a.player_target.max_hp,"weapons":a.weapons,"items":a.run_items.owned.duplicate(),"souls":a._souls.balance,"unlocks":a.unlocks}
+
+func check_player_reset(saved: Dictionary,label: String) -> void:
+	check(a.player_hp==saved.max_hp and a.player_target.max_hp==saved.max_hp and a.barriers.mana[0]==BarrierSystem.MAX_MANA,label+" full HP/MP and max HP retained")
+	check(a.barriers.ready_at[0]==0.0 and a.spells.ready==PackedFloat32Array([0,0,0,0]) and a.dash.ready_at==0.0 and a.fire_at==0.0 and a.focus_ready_at==0,label+" all player cooldowns")
+	check(a.support_ready_at==PackedFloat32Array([0,0,0]) and a.support_cast_at==PackedFloat32Array([-10,-10,-10]) and a.player_support.shield==0.0 and a.player_support.attack_bonus(a.barriers.clock)==0.0 and a.player_support.heal_until==0.0,label+" support reset")
+	check(not a.player_shield.is_protecting() and a.dash.remaining==0.0 and a.dash.grace_remaining==0.0 and a.dash.protected_time==0.0 and a.dash.buffered_direction==Vector2.ZERO and not a._player_hit_immune(),label+" dash and shield protection reset")
+	check(not a._ignored_player_hit and not a._blocked_player_hit and a._player_damaged_targets.is_empty() and a.player_target.last_damage_at==-INF and a.player_target.slowed_until==-INF and a.player_target.danger_until==-INF,label+" hit and debuff history reset")
+	check(a.weapons.volley.next_fire_at==0.0 and a.weapons.volley.regular_at==INF and a.weapons.volley.pending.is_empty() and a.weapons.beam._target_ready.is_empty() and a._native_arcane_lock_id==0 and a._arcane_lock_until==-INF and a._arcane_charge_aim==Vector2.INF,label+" queued attack and lock reset")
+	check(a._health_feedback.hp==saved.max_hp and a._health_feedback.trail==saved.max_hp,label+" health HUD reset")
+	check(a.weapons==saved.weapons and a.run_items.owned==saved.items and a._souls.balance==saved.souls and a.unlocks==saved.unlocks,label+" earned progression retained")
+
 func exit_current(expect_exchange: bool) -> bool:
 	var zones: Array[Rect2]=a._stage_exit_regions()
 	if not check(zones.size()==1,"real exit"):return false
 	a.bodies[0]=zones[0].get_center()
 	a.old_player=a.bodies[0]
+	var previous: BattleStage=a._entry_map()
+	var saved:=dirty_player_state()
 	var advanced: bool=a._advance_stage_exit(.26)
 	check(a.run_exchange.visible==expect_exchange,"exchange scheduled correctly")
-	if expect_exchange:return check(not advanced and paused,"exit waits for modal")
-	return check(advanced,"actual transition")
+	if expect_exchange:
+		check(a._entry_map()==previous and a.player_hp==2.0 and a.barriers.mana[0]==3.0,"reward modal does not reset player")
+		return check(not advanced and paused,"exit waits for modal")
+	if advanced and a._entry_map()!=previous:check_player_reset(saved,"forward "+str(a._campaign_location()))
+	return check(advanced and a._entry_map()!=previous,"actual transition")
 func pick_seed_for(item_id: String,count: int) -> int:
 	var probe:=Items.new()
 	probe.owned.assign(a.run_items.owned)
@@ -235,7 +290,9 @@ func actual_route() -> void:
 	check(not a._advance_stage_exit(1.0) and a._exit_zone.active_index==-1,"pause resets portal dwell")
 	a._close_pause_menu()
 	check(not a._advance_stage_exit(.15),"fresh dwell after pause")
+	dirty_player_state()
 	check(a._advance_stage_exit(.11) and a.exchange_room.visible and paused and not a.run_exchange.visible and a._entry_map()==source,"automatic portal enters peaceful room")
+	check(a.player_hp==2.0 and a.barriers.mana[0]==3.0,"peaceful room entry does not restore player")
 	check(a.exchange_room.guests.size()>=1 and a.exchange_room.guests.size()<=2,"random guests")
 	check(a._souls.balance==cash and a.battle.legion_total_counts()==roster and not is_instance_valid(a._engine6),"room entry preserves wallet and army")
 	for frozen_tick in 60:a._physics_process(1.0/60)
@@ -295,7 +352,9 @@ func actual_route() -> void:
 	var expected_cash:int=a._souls.balance
 	var expected_items:Array=a.run_items.owned.duplicate()
 	a.exchange_room.point=a.exchange_room.POINTS.exit
+	var saved:=dirty_player_state()
 	a.exchange_room._input(key(KEY_G))
+	check_player_reset(saved,"exchange to boss")
 	check(not paused and not a.exchange_room.visible and a.field_boss!=null and a._entry_map()!=source,"room exit real boss transition")
 	check(a._souls.balance==expected_cash and a.run_items.owned==expected_items and a.weapons.volley.beam_rank>=2,"purchases preserved in boss")
 	check(a.battle.legion_total_counts()==roster,"army preserved through optional room")
