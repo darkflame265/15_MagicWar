@@ -19,9 +19,9 @@ struct Counts {
 // first difference replay the matching prefix once, then submit the suffix.
 // An unchanged (including empty) layer needs no RenderingServer calls.
 struct LayerCommand {
- enum Kind { Rect, Line, Circle, Polyline, Multiline, Polygon, CircleRun } kind=Rect;
+ enum Kind { Rect, Line, Circle, Polyline, Multiline, Polygon, CircleRun, StrokeTriangles } kind=Rect;
  Rect2 rect; Vector2 a,b; Color color; float width=0; bool aa=false;
- struct Geometry { PackedVector2Array points; PackedColorArray colors; std::vector<AaCircle::Entry> circles; };
+ struct Geometry { PackedVector2Array points; PackedColorArray colors; std::vector<AaCircle::Entry> circles; PackedInt32Array indices; };
  std::optional<Geometry> geometry;
  bool operator==(const LayerCommand& o)const{
   if(kind!=o.kind)return false;
@@ -30,6 +30,7 @@ struct LayerCommand {
    case Line:return a==o.a&&b==o.b&&color==o.color&&width==o.width&&aa==o.aa;
    case Circle:return a==o.a&&color==o.color&&width==o.width&&aa==o.aa;
    case CircleRun:return geometry->circles==o.geometry->circles;
+   case StrokeTriangles:return geometry->indices==o.geometry->indices&&geometry->points==o.geometry->points&&geometry->colors==o.geometry->colors;
    default:return width==o.width&&aa==o.aa&&geometry->points==o.geometry->points&&geometry->colors==o.geometry->colors;
   }
  }
@@ -42,6 +43,10 @@ struct LayerCommand {
    case Polyline:if(c){++c->polylines;c->polyline_points+=geometry->points.size();}rs->canvas_item_add_polyline(id,geometry->points,geometry->colors,width,aa);break;
    case Multiline:if(c)c->lines+=geometry->points.size()/2;rs->canvas_item_add_multiline(id,geometry->points,geometry->colors,width,aa);break;
    case Polygon:if(c){++c->polygons;c->polygon_points+=geometry->points.size();}rs->canvas_item_add_polygon(id,geometry->points,geometry->colors);break;
+   case StrokeTriangles:{
+    if(c){++c->triangle_arrays;c->triangle_vertices+=geometry->points.size();c->triangle_indices+=geometry->indices.size();}
+    rs->canvas_item_add_triangle_array(id,geometry->indices,geometry->points,geometry->colors);break;
+   }
    case CircleRun:{
     PackedVector2Array vertices;PackedColorArray colors;PackedInt32Array indices;
     AaCircle::append(geometry->circles,vertices,colors,indices);
@@ -198,6 +203,12 @@ struct Server {
  void canvas_item_add_polygon(RID id,const PackedVector2Array& points,const PackedColorArray& colors){
   flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Polygon;cmd.geometry.emplace(LayerCommand::Geometry{points,colors});l->submit(rs,c,std::move(cmd));return;}
   if(c){++c->draw_commands;++c->polygons;c->polygon_points+=points.size();}rs->canvas_item_add_polygon(id,points,colors);
+ }
+ void canvas_item_add_stroke_triangles(RID id,const PackedInt32Array& indices,const PackedVector2Array& points,const PackedColorArray& colors){
+  if(indices.is_empty())return;
+  flush();LayerCommand cmd;cmd.kind=LayerCommand::StrokeTriangles;cmd.geometry.emplace();cmd.geometry->indices=indices;cmd.geometry->points=points;cmd.geometry->colors=colors;
+  if(auto* l=layer(id)){l->submit(rs,c,std::move(cmd));return;}
+  cmd.emit(rs,c,id);
  }
  template<class... A> void canvas_item_add_triangle_array(RID id,const PackedInt32Array& indices,const PackedVector2Array& vertices,A&&... a){
   flush();untracked(id);if(c){++c->draw_commands;++c->triangle_arrays;c->triangle_vertices+=vertices.size();c->triangle_indices+=indices.size();}

@@ -282,6 +282,7 @@ class BulletSimulation : public RefCounted {
 	bool use_touched_grid=true;
 	bool use_sparse_grid=true;
 	bool use_row_span=true;
+	bool reuse_inserted_row_span=true;
 	bool use_body_bounds=true;
 	uint64_t body_bounds_builds=0,body_bounds_queries=0,body_bounds_rejected=0;
 	// Explicit test-only peer; production never runs a duplicate simulation.
@@ -409,6 +410,7 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("trace_shield_impacts", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::trace);
 		ClassDB::bind_method(D_METHOD("set_sparse_grid","enabled"), &BulletSimulation::set_sparse_grid);
 		ClassDB::bind_method(D_METHOD("set_row_span","enabled"), &BulletSimulation::set_row_span);
+		ClassDB::bind_method(D_METHOD("set_inserted_row_span","enabled"), &BulletSimulation::set_inserted_row_span);
 		ClassDB::bind_method(D_METHOD("set_body_bounds","enabled"), &BulletSimulation::set_body_bounds);
 		ClassDB::bind_method(D_METHOD("body_bounds_enabled"), &BulletSimulation::body_bounds_enabled);
 		ClassDB::bind_method(D_METHOD("body_bounds_statistics"), &BulletSimulation::body_bounds_statistics);
@@ -1056,6 +1058,7 @@ public:
 	// grid regardless of which bookkeeping policy built it.
 	void set_sparse_grid(bool enabled){use_sparse_grid=enabled;}
 	void set_row_span(bool enabled){use_row_span=enabled;}
+	void set_inserted_row_span(bool enabled){reuse_inserted_row_span=enabled;}
 	void set_body_bounds(bool enabled){use_body_bounds=enabled;}
 	bool body_bounds_enabled()const{return use_body_bounds;}
 	Dictionary body_bounds_statistics()const{
@@ -1321,13 +1324,17 @@ public:
 					}
 				}
 				if(use_sparse_grid && cell.empty()){
-					occupied_rows[team*rows+y]|=uint64_t(1)<<x;
+					if(clip_rows&&reuse_inserted_row_span&&occupied_rows[team*rows+y]==0){
+                        first_row[team]=std::min(first_row[team],y);
+                        last_row[team]=std::max(last_row[team],y);
+                    }
+                    occupied_rows[team*rows+y]|=uint64_t(1)<<x;
 					if constexpr(Count)++operation_counts.grid_mask_writes;
 				}
 				cell.push_back(i);
 			}
 		}
-		if(clip_rows&&(bodies.size()>2||mixed_teams)&&!bullets.empty()){
+		if(clip_rows&&!reuse_inserted_row_span&&(bodies.size()>2||mixed_teams)&&!bullets.empty()){
 			for(int team=0;team<2;++team){
 				const int offset=team*rows;
 				for(int y=0;y<rows;++y){

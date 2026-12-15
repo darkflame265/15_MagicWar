@@ -38,7 +38,7 @@ inline thread_local float stun_turn=0;
 inline thread_local std::array<V,2> stun_axes;
 inline thread_local godot::Array* geometry_trace=nullptr;
 inline thread_local AaStroke::Batch* stroke_collector=nullptr;
-inline thread_local bool batch_live_circles=true;
+inline thread_local bool batch_live_circles=true,batch_cast_sigils=true;
 inline void emit_circle_run(RenderWork::Server* rs,RID id,std::vector<AaCircle::Entry> entries){
  if(batch_live_circles)rs->canvas_item_add_circle_run(id,std::move(entries));
  else for(const auto& e:entries)rs->canvas_item_add_circle(id,e.point,e.radius,e.ink,true);
@@ -82,7 +82,7 @@ inline void arc(RenderWork::Server* rs,RID id,V center,float radius,float start,
  ++arc_calls;arc_points+=n;
  // Reuse exact unchanged arc commands before allocating Godot arrays.
  // The common moving/rebuild path below still writes directly into ptrw().
- if(fast_geometry&&!fast_arcs&&!geometry_trace&&n<=64){
+ if(fast_geometry&&!fast_arcs&&!geometry_trace&&!stroke_collector&&n<=64){
   auto* layer=rs->layer(id);
   if(layer&&layer->can_reuse_path()){
    std::array<V,64> vertices;
@@ -233,11 +233,17 @@ inline void draw_prepared_health(RenderWork::Server* rs,RID id,const HealthStyle
 }
 inline void cast_sigil(RenderWork::Server* rs,RID id,V point,float progress,Color ink,bool priest){
  const V center=point+V(0,11);const float opacity=.35f+.55f*clamp01(progress);
+ AaStroke::Batch batch;
+ if(batch_cast_sigils)stroke_collector=&batch;
  arc(rs,id,center,31,0,TAU,32,alpha(ink,opacity),2.3f,.52f);
  arc(rs,id,center,24,0,TAU,24,alpha(ink,opacity*.65f),1.2f,.52f);
  arc(rs,id,center,34,-PI*.5f,-PI*.5f+TAU*std::max(.02f,progress),32,alpha(ink,opacity),2.8f,.52f);
+ if(!priest){PackedVector2Array triangle;for(int k=0;k<=3;++k){V a=axis(-PI*.5f+TAU*k/3.f)*23.f;a.y*=.52f;triangle.append(center+a);}
+  if(batch_cast_sigils)batch.stroke(triangle,alpha(ink,opacity),1.5f);
+  else{PackedColorArray colors;colors.append(alpha(ink,opacity));rs->canvas_item_add_polyline(id,triangle,colors,1.5f,true);}
+ }
+ if(batch_cast_sigils){stroke_collector=nullptr;rs->canvas_item_add_stroke_triangles(id,batch.indices,batch.vertices,batch.colors);}
  if(priest){rs->canvas_item_add_line(id,center-V(8,0),center+V(8,0),alpha(ink,opacity),2,true);rs->canvas_item_add_line(id,center-V(0,5),center+V(0,5),alpha(ink,opacity),2,true);}
- else{PackedVector2Array triangle;for(int k=0;k<=3;++k){V a=axis(-PI*.5f+TAU*k/3.f)*23.f;a.y*=.52f;triangle.append(center+a);}PackedColorArray colors;colors.append(alpha(ink,opacity));rs->canvas_item_add_polyline(id,triangle,colors,1.5f,true);}
 }
 inline void draw_cast_warning(RenderWork::Server* rs,RID id,const IndependentBattle::Pose& u,const IndependentBattle::Snapshot& s,V point,float fraction,Rect2 view){
  if(!u.active||u.hp<=0||u.deployment_pending||s.clock<u.stun_until)return;

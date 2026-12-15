@@ -105,6 +105,8 @@ class IndependentBattleHost : public godot::RefCounted {
  std::array<ThreadWork::Totals,5> present_sections{};
  uint64_t basis_hits=0,basis_builds=0,flame_batches=0;
  bool use_attack_runs=true,use_mage_circle_batch=true,use_info_circle_batch=true,use_live_circle_runs=true;
+ bool batch_underlay_arcs=true,batch_cast_sigils=true;
+ uint64_t underlay_arc_batches=0;
  uint64_t attack_texture_visits=0,attack_mage_visits=0,attack_line_visits=0,attack_trace_visits=0,attack_resets_saved=0,attack_line_batches=0,attack_circle_batches=0;
  ThreadWork::Totals attack_traces_work,attack_bullets_work;
 
@@ -204,7 +206,20 @@ class IndependentBattleHost : public godot::RefCounted {
   if(retain_unit_underlay&&underlay_initialized&&underlay_current==underlay_previous){++underlay_reuses;return;}
   RenderWork::Server server{godot::RenderingServer::get_singleton(),work_profiling?&render_work:nullptr};auto*rs=&server;
   rs->canvas_item_clear(unit_underlay);
+  AaStroke::Batch arcs;int arc_count=0;
+  auto flush_arcs=[&](){
+   CampaignUnitFx::stroke_collector=nullptr;
+   if(arc_count){arcs.draw(rs,unit_underlay);arcs=AaStroke::Batch{};arc_count=0;if(work_profiling)++underlay_arc_batches;}
+  };
   for(const auto& p:underlay_current){
+   if(batch_underlay_arcs&&(p.kind==3||p.kind==0)){
+    CampaignUnitFx::stroke_collector=&arcs;
+    if(p.kind==3)CampaignUnitFx::arc(rs,unit_underlay,p.point,23,.15f,CampaignUnitFx::PI-.15f,15,CampaignUnitFx::rgb(131,255,242,.75f),2.f);
+    else CampaignUnitFx::arc(rs,unit_underlay,p.point,18,0,CampaignUnitFx::TAU,18,CampaignUnitFx::rgb(217,169,255,128/255.f),1.6f);
+    if(++arc_count==32)flush_arcs();
+    continue;
+   }
+   flush_arcs();
    if(p.kind==3)CampaignUnitFx::arc(rs,unit_underlay,p.point,23,.15f,CampaignUnitFx::PI-.15f,15,CampaignUnitFx::rgb(131,255,242,.75f),2.f);
    else if(p.kind==0)CampaignUnitFx::arc(rs,unit_underlay,p.point,18,0,CampaignUnitFx::TAU,18,CampaignUnitFx::rgb(217,169,255,128/255.f),1.6f);
    else if(p.kind==1){CampaignUnitFx::Counts ignored;CampaignUnitFx::draw_rise(rs,unit_underlay,p.point,p.progress,ignored);}
@@ -219,6 +234,7 @@ class IndependentBattleHost : public godot::RefCounted {
     rs->canvas_item_add_set_transform(unit_underlay,godot::Transform2D());
    }
   }
+  flush_arcs();
   // Only the diagnostic full retention policy consumes a copy of the
   // moving packets. The default needs only the previous empty state.
   if(retain_unit_underlay||!retain_empty_fx)underlay_previous=underlay_current;
@@ -429,6 +445,8 @@ protected:
   ClassDB::bind_method(D_METHOD("set_mage_circle_batch","enabled"),&IndependentBattleHost::set_mage_circle_batch);
   ClassDB::bind_method(D_METHOD("set_info_circle_batch","enabled"),&IndependentBattleHost::set_info_circle_batch);
   ClassDB::bind_method(D_METHOD("set_live_circle_runs","enabled"),&IndependentBattleHost::set_live_circle_runs);
+  ClassDB::bind_method(D_METHOD("set_underlay_arc_batch","enabled"),&IndependentBattleHost::set_underlay_arc_batch);
+  ClassDB::bind_method(D_METHOD("set_cast_sigil_batch","enabled"),&IndependentBattleHost::set_cast_sigil_batch);
   ClassDB::bind_method(D_METHOD("diagnostic_visible_canvas_items"),&IndependentBattleHost::diagnostic_visible_canvas_items);
   ClassDB::bind_method(D_METHOD("set_unit_underlay_retention","enabled"),&IndependentBattleHost::set_unit_underlay_retention);
   ClassDB::bind_method(D_METHOD("set_empty_fx_retention","enabled"),&IndependentBattleHost::set_empty_fx_retention);
@@ -608,6 +626,8 @@ public:
   void set_mage_circle_batch(bool enabled){use_mage_circle_batch=enabled;}
   void set_info_circle_batch(bool enabled){use_info_circle_batch=enabled;}
   void set_live_circle_runs(bool enabled){use_live_circle_runs=enabled;}
+  void set_underlay_arc_batch(bool enabled){if(batch_underlay_arcs!=enabled){underlay_initialized=false;batch_underlay_arcs=enabled;}}
+  void set_cast_sigil_batch(bool enabled){batch_cast_sigils=enabled;}
   godot::Dictionary work_statistics(){
    auto stats=runner.stats();godot::Dictionary out;
    const auto put=[&](const char* prefix,const ThreadWork::Totals& t){
@@ -617,6 +637,7 @@ public:
    put("compute",stats.compute_work);put("publish",stats.publish_work);put("present",present_work);
    const char* names[]={"present_setup","present_units","present_underlay_rings_warnings","present_attacks","present_finish"};
    for(int i=0;i<5;++i)put(names[i],present_sections[i]);
+   out["underlay_arc_batches"]=int64_t(underlay_arc_batches);
    out["basis_hits"]=int64_t(basis_hits);out["basis_builds"]=int64_t(basis_builds);out["flame_batches"]=int64_t(flame_batches);
    put("attack_traces",attack_traces_work);put("attack_bullets",attack_bullets_work);
    out["attack_texture_visits"]=int64_t(attack_texture_visits);out["attack_mage_visits"]=int64_t(attack_mage_visits);out["attack_line_visits"]=int64_t(attack_line_visits);out["attack_trace_visits"]=int64_t(attack_trace_visits);
@@ -664,6 +685,7 @@ public:
   auto section_start=sections?ThreadWork::now():ThreadWork::Stamp{};
   auto section=[&](int i){if(sections){const auto now=ThreadWork::now();present_sections[i].add(section_start,now);section_start=now;}};
   AaStroke::direct_storage=use_fast_stroke_storage;
+  CampaignUnitFx::batch_cast_sigils=batch_cast_sigils;
   if(work_profiling)++render_work.frames;
   RenderWork::Server server{raw,work_profiling?&render_work:nullptr};auto*rs=&server;
   if(batch_overlay_rects&&campaign){server.rect_target=info_layer;server.pending=&overlay_rects;overlay_rects.clear();}

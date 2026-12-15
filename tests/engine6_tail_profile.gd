@@ -17,12 +17,16 @@ var case_specs: Array=[
 func prepare_fixture_boss() -> void:
 	pass
 
+func prepare_fixture_run() -> void:
+	pass
+
 func prepare_fixture_entry(_location: int, _phase: int) -> void:
 	pass
 
 func setup_normal(location: int,phase: int) -> bool:
 	seed(20261210)
 	a.rng.seed=20261210
+	prepare_fixture_run()
 	a._development_maps._campaign_ai.select(5)
 	a._development_maps._campaign_record.button_pressed=false
 	a._start_development_map(location)

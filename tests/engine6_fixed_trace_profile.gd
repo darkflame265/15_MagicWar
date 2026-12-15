@@ -9,6 +9,11 @@ var fixed_rows: Array=[]
 var pass_index:=0
 var reverse_order:=false
 
+func prepare_fixture_run() -> void:
+	# Warning evacuation derives its RNG from area.recruitment_seed,
+	# which is derived from the otherwise random arena session seed.
+	a._recruitment_session_seed=SEED
+
 func prepare_fixture_entry(_location: int, phase: int) -> void:
 	# Pre-import deployment uses incremental route searches; use the
 	# existing fixed operation budget, not elapsed wall time, in this fixture.
@@ -163,7 +168,7 @@ func run() -> void:
 	await drawn()
 	var result:=FileAccess.open("user://engine6_fixed_trace.json",FileAccess.WRITE)
 	if result!=null:
-		result.store_string(JSON.stringify({"rows":fixed_rows,"checks":checks,"failed":failed,"complete":not failed and fixed_rows.size()==case_specs.size()*2,"renderer":RenderingServer.get_current_rendering_method()+" "+RenderingServer.get_video_adapter_name(),"cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode(),"reverse_first":reverse_order,"profile_schema":"fixed_trace_canvas_v4","machine":OS.get_processor_name()+" / "+OS.get_name()+" / "+RenderingServer.get_video_adapter_api_version()},"  "))
+		result.store_string(JSON.stringify({"rows":fixed_rows,"checks":checks,"failed":failed,"complete":not failed and fixed_rows.size()==case_specs.size()*2,"renderer":RenderingServer.get_current_rendering_method()+" "+RenderingServer.get_video_adapter_name(),"cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode(),"reverse_first":reverse_order,"profile_schema":"fixed_trace_canvas_v5","machine":OS.get_processor_name()+" / "+OS.get_name()+" / "+RenderingServer.get_video_adapter_api_version()},"  "))
 		result.close()
 	else:failed=true
 	print("FIXED_TRACE_TEST checks=",checks," failed=",failed," rows=",fixed_rows.size())
