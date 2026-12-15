@@ -44,6 +44,14 @@ func test_duel_parity() -> void:
 			h.campaign_sync()
 		check(old.statistics().checksum==batch.statistics().checksum,"exact checksum")
 		check(old.campaign_roster()==batch.campaign_roster(),"exact roster")
+		var packet:Array=batch.campaign_roster_packet()
+		var ids:PackedInt64Array=packet[0]
+		var v:PackedFloat64Array=packet[1]
+		var reconstructed:Array=[]
+		for j in ids.size():
+			var k:=j*16
+			reconstructed.append([ids[j],Vector2(v[k],v[k+1]),Vector2(v[k+2],v[k+3]),Vector2(v[k+4],v[k+5]),v[k+6],bool(v[k+7]),v[k+8],v[k+9],v[k+10],v[k+11],v[k+12],Vector2(v[k+13],v[k+14])])
+		check(reconstructed==batch.campaign_roster(),"exact packed mirror payload")
 		check(old.campaign_events()==batch.campaign_events(),"exact ordered events")
 	old.shutdown()
 	batch.shutdown()

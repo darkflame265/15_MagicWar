@@ -25,7 +25,7 @@ AUX_REFERENCE="report/engine6_evidence/engine6_wall_rows_sprite_aux.json"
 CASES=[
     ("content_scale_work","engine6_content_scale_work.gd","CONTENT_SCALE_WORK",19740,(),False),
     ("owner","engine6_default_route_test.gd","ENGINE6_DEFAULT_ROUTE",177,("--require-native-owner",),False),
-    ("dynamic_pursuit","engine6_dynamic_pursuit_test.gd","ENGINE6_DYNAMIC_PURSUIT",21,("--dev-maps",),False),
+    ("dynamic_pursuit","engine6_dynamic_pursuit_test.gd","ENGINE6_INDIVIDUAL_THREAT",62,("--dev-maps",),False),
     ("practice_pressure","engine6_practice_pressure_test.gd","ENGINE6_PRACTICE_PRESSURE",40,("--dev-maps",),False),
     ("campaign_practice_parity","engine6_campaign_practice_parity_test.gd","ENGINE6_CAMPAIGN_PRACTICE_PARITY",121,("--dev-maps",),False),
     ("gate_formation","engine6_gate_formation_test.gd","ENGINE6_GATE_FORMATION",62,("--dev-maps",),False),
@@ -42,6 +42,7 @@ CASES=[
     ("row_span_stress","engine6_row_span_stress_test.gd","ROW_SPAN_STRESS",159,(),False),
     ("inserted_row_span","engine6_inserted_row_span_test.gd","INSERTED_ROW_SPAN",161,(),False),
     ("shield_direction","engine6_shield_direction_test.gd","SHIELD_DIRECTION",163,(),False),
+    ("duel_buffer","engine6_duel_buffer_test.gd","DUEL_BUFFER_TEST",2246,(),False),
     ("wall_rows","engine6_wall_row_test.gd","WALL_ROW_TEST",167,(),False),
     ("shield_terms","engine6_shield_term_test.gd","SHIELD_TERM_TEST",81,(),False),
     ("local_raise","engine6_local_raise_test.gd","LOCAL_RAISE_TEST",23,(),False),

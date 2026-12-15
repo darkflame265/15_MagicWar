@@ -28,6 +28,7 @@ var civilian_records: Array[BattalionBattle.Soldier]=[]
 var specialist_mirror_count:=0
 var specialist_intent_count:=0
 var use_duel_batch:=true
+var use_packed_mirror:=true
 var duel_boss_id:=0
 var duel_shots:=0
 var duel_melee_hits:=0
@@ -183,6 +184,35 @@ func submit_civilians() -> bool:
 	return true
 
 func mirror_specialist(battle: BattalionBattle) -> bool:
+	if use_packed_mirror and host.has_method("campaign_roster_packet"):
+		var packet: Array=host.campaign_roster_packet()
+		var ids: PackedInt64Array=packet[0]
+		var values: PackedFloat64Array=packet[1]
+		if ids.size()!=records.size()+(1 if duel_boss_id>0 else 0) or values.size()!=ids.size()*16:return false
+		for i in ids.size():
+			if duel_boss_id>0 and ids[i]==duel_boss_id:continue
+			var unit:=record_for(ids[i])
+			if unit==null:return false
+			var k:=i*16
+			unit.previous=Vector2(values[k+13],values[k+14])
+			unit.position=Vector2(values[k],values[k+1])
+			unit.velocity=Vector2(values[k+2],values[k+3])
+			if values[k+6]<unit.hp:
+				unit.last_damage_at=battle.clock
+				unit.hit_at=CombatEffects.now()
+			unit.hp=values[k+6]
+			unit.active=bool(values[k+7])
+			unit.support.shield=values[k+8]
+			unit.support.shield_until=clock_offset+values[k+9]
+			unit.support.power_until=clock_offset+values[k+10]
+			unit.stun_until=clock_offset+values[k+11]
+			unit.slowed_until=clock_offset+values[k+12]
+			var facing:=Vector2(values[k+4],values[k+5])
+			unit.attack_direction=facing
+			if unit.skeleton!=null:unit.skeleton.facing=facing
+			if unit.field_role==BattalionBattle.Role.SHIELD:unit.guard_facing=facing
+		specialist_mirror_count+=1
+		return true
 	var roster: Array=host.campaign_roster()
 	if roster.size()!=records.size()+(1 if duel_boss_id>0 else 0):
 		return false
@@ -300,10 +330,17 @@ func apply_duel_events(battle: BattalionBattle,boss: FieldBoss,bullets: BulletFi
 		return false
 	for squad in battle.squads:
 		squad.count=0
+		var best:=INF
+		var point: Vector2=squad.center
 		for unit in squad.soldiers:
 			if unit.hp>0.0:
 				squad.count+=1
-		squad.center=battle._live_center(squad)
+				if not unit.deployment_pending and not unit.pursuit_assigned:
+					var distance:=unit.position.distance_squared_to(squad.center)
+					if distance<best:
+						best=distance
+						point=unit.position
+		squad.center=point
 	return true
 
 func finalize_duel(battle: BattalionBattle) -> void:

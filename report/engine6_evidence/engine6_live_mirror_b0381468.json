@@ -1,0 +1,114 @@
+{
+  "checks": 17,
+  "failed": false,
+  "gpu": "NVIDIA GeForce RTX 3060 Ti",
+  "live": [
+    {
+      "frame": {
+        "max_ms": 4.843,
+        "mean_ms": 1.33864628976841,
+        "n": 22411,
+        "p99_ms": 2.322
+      },
+      "label": "forest",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 0,
+      "ticks": 1919
+    },
+    {
+      "frame": {
+        "max_ms": 3.579,
+        "mean_ms": 1.05889076342074,
+        "n": 28333,
+        "p99_ms": 2.016
+      },
+      "label": "entrance",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 2,
+      "ticks": 1920
+    },
+    {
+      "frame": {
+        "max_ms": 8.066,
+        "mean_ms": 1.4198758637009,
+        "n": 21130,
+        "p99_ms": 3.887
+      },
+      "label": "village",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 2,
+      "ticks": 1920
+    },
+    {
+      "frame": {
+        "max_ms": 5.273,
+        "mean_ms": 1.5779167937727,
+        "n": 19013,
+        "p99_ms": 2.827
+      },
+      "label": "gate",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 7,
+      "ticks": 1920
+    },
+    {
+      "frame": {
+        "max_ms": 4.633,
+        "mean_ms": 1.50383528822054,
+        "n": 19950,
+        "p99_ms": 2.714
+      },
+      "label": "courtyard",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 21,
+      "ticks": 1920
+    },
+    {
+      "frame": {
+        "max_ms": 5.136,
+        "mean_ms": 1.57076921465968,
+        "n": 19100,
+        "p99_ms": 3.001
+      },
+      "label": "hall",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 27,
+      "ticks": 1920
+    },
+    {
+      "frame": {
+        "max_ms": 12.396,
+        "mean_ms": 1.50787484921593,
+        "n": 19896,
+        "p99_ms": 4.168
+      },
+      "label": "boss1",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 661,
+      "ticks": 1920
+    },
+    {
+      "frame": {
+        "max_ms": 10.145,
+        "mean_ms": 1.51304589237985,
+        "n": 19829,
+        "p99_ms": 4.265
+      },
+      "label": "boss2",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 1491,
+      "ticks": 1920
+    }
+  ],
+  "pixels": [],
+  "renderer": "gl_compatibility",
+  "rows": []
+}

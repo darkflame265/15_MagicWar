@@ -5,6 +5,7 @@
 - Current authored seven maps/eight conditions: mean FPS floor 500, next target 650. New content may increase necessary work; identical FPS is not guaranteed. Register new fixed fixtures and workload budgets.
 - Each authored stage must assign BattleStage.NativeCombatMode in its setup; registry checks the declared adapter and source assignment. F5/F10 runtime parity verifies the actual adapter. UNSUPPORTED is reserved for non-campaign/diagnostic modes. The duel mode still requires the compatible current boss adapter.
 - F5/F10 share production engine/data/render paths; existing civilian/boss adapters and explicit diagnostics are the only existing exceptions.
+- Specialist mirror uses campaign_roster_packet (int64 IDs and 16 float64 fields per unit; final field reserved). Preserve exact old roster values, previous positions, timers, role-specific facing, damage event semantics and ordering. Do not add a parallel simulation. Keep packed-vs-row parity in the duel buffer fixture.
 
 ## Mandatory reuse
 | Feature | Common path | Requirement |

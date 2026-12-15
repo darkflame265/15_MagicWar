@@ -374,6 +374,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_melee_state","id"),&IndependentBattleHost::campaign_melee_state);
   ClassDB::bind_method(D_METHOD("campaign_wards"),&IndependentBattleHost::campaign_wards);
   ClassDB::bind_method(D_METHOD("campaign_roster"),&IndependentBattleHost::campaign_roster);
+  ClassDB::bind_method(D_METHOD("campaign_roster_packet"),&IndependentBattleHost::campaign_roster_packet);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
   ClassDB::bind_method(D_METHOD("campaign_external_pose","id","point","velocity","facing"),&IndependentBattleHost::campaign_external_pose);
   ClassDB::bind_method(D_METHOD("campaign_external_hit","source","target","damage","point","direction"),&IndependentBattleHost::campaign_external_hit);
@@ -1384,6 +1385,18 @@ public:
  }
  godot::Array campaign_roster()const{
   godot::Array out;if(campaign&&displayed)for(auto&u:displayed->units)out.append(unit_row(u));return out;
+ }
+ godot::Array campaign_roster_packet()const{
+  using namespace godot;Array out;PackedInt64Array ids;PackedFloat64Array values;
+  if(campaign&&displayed){
+   const auto n=displayed->units.size();ids.resize(n);values.resize(n*16);
+   auto* ip=ids.ptrw();auto* v=values.ptrw();
+   for(const auto&u:displayed->units){
+    *ip++=u.id;
+    for(double x:{double(u.position.x),double(u.position.y),double(u.velocity.x),double(u.velocity.y),double(u.facing.x),double(u.facing.y),double(u.hp),double(u.active),double(u.support.shield),double(u.support.shield_until),double(u.support.power_until),double(u.stun_until),double(u.slow_until),double(u.previous.x),double(u.previous.y),0.0})*v++=x;
+   }
+  }
+  out.append(ids);out.append(values);return out;
  }
  godot::Array campaign_unit(int64_t id)const{
   if(campaign&&displayed){
