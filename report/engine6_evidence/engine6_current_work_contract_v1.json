@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "id": "current_campaign_20261215_v1",
+  "source_commit": "9919cb3",
+  "source_build": "98a82acedd8b080a",
+  "work_reference": "report/engine6_evidence/engine6_current_work_reference_v1.json",
+  "work_sha256": "22a1c5c3c9502d2d1e09cef954bd3e3f1c3818725406b1baebbc954e5e89c332",
+  "source_repeat_sha256": [
+    "945fb3eecf60657d2261b3193d833027054f5b71e522ed66d4216bf1e42a099f",
+    "4a5e5647958058bd3458cd08be75c2e957f743d98c18a49577fe6d39e0fe9b31"
+  ],
+  "aux": {
+    "accepted": {
+      "forest": {
+        "wall": {
+          "build_entries": 0,
+          "queries": 0,
+          "rejected": 0,
+          "skipped_walls": 0
+        },
+        "sprite": 0
+      },
+      "entrance": {
+        "wall": {
+          "build_entries": 0,
+          "queries": 0,
+          "rejected": 0,
+          "skipped_walls": 0
+        },
+        "sprite": 14
+      },
+      "village": {
+        "wall": {
+          "build_entries": 0,
+          "queries": 0,
+          "rejected": 0,
+          "skipped_walls": 0
+        },
+        "sprite": 34
+      },
+      "gate": {
+        "wall": {
+          "build_entries": 0,
+          "queries": 0,
+          "rejected": 0,
+          "skipped_walls": 0
+        },
+        "sprite": 121
+      },
+      "courtyard": {
+        "wall": {
+          "build_entries": 0,
+          "queries": 0,
+          "rejected": 0,
+          "skipped_walls": 0
+        },
+        "sprite": 171
+      },
+      "hall": {
+        "wall": {
+          "build_entries": 0,
+          "queries": 0,
+          "rejected": 0,
+          "skipped_walls": 0
+        },
+        "sprite": 186
+      },
+      "boss1": {
+        "wall": {
+          "build_entries": 23736,
+          "queries": 1769,
+          "rejected": 1187,
+          "skipped_walls": 80082
+        },
+        "sprite": 164
+      },
+      "boss2": {
+        "wall": {
+          "build_entries": 31096,
+          "queries": 3854,
+          "rejected": 3151,
+          "skipped_walls": 187303
+        },
+        "sprite": 164
+      }
+    },
+    "wall_candidates_accepted": {
+      "forest": 0,
+      "entrance": 0,
+      "village": 0,
+      "gate": 0,
+      "courtyard": 0,
+      "hall": 0,
+      "boss1": 28048,
+      "boss2": 3382
+    }
+  },
+  "recovery": {
+    "forest": {
+      "anchors": 18,
+      "attachments": 33,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 658,
+      "los_checks": 0,
+      "projection_rays": 253,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "entrance": {
+      "anchors": 15,
+      "attachments": 54,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 676,
+      "los_checks": 0,
+      "projection_rays": 344,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "village": {
+      "anchors": 25,
+      "attachments": 251,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 1199,
+      "los_checks": 0,
+      "projection_rays": 2016,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "gate": {
+      "anchors": 9,
+      "attachments": 0,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 332,
+      "los_checks": 0,
+      "projection_rays": 0,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "courtyard": {
+      "anchors": 13,
+      "attachments": 27,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 497,
+      "los_checks": 0,
+      "projection_rays": 177,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "hall": {
+      "anchors": 3,
+      "attachments": 0,
+      "candidates": 0,
+      "cells": 0,
+      "geometry_checks": 136,
+      "los_checks": 0,
+      "projection_rays": 0,
+      "pruned_cells": 0,
+      "queries": 0,
+      "replans": 0,
+      "targets": 0,
+      "threats": 0
+    },
+    "boss1": {
+      "anchors": 24,
+      "attachments": 0,
+      "candidates": 369,
+      "cells": 766,
+      "geometry_checks": 598,
+      "los_checks": 22,
+      "projection_rays": 0,
+      "pruned_cells": 148,
+      "queries": 22,
+      "replans": 0,
+      "targets": 22,
+      "threats": 0
+    },
+    "boss2": {
+      "anchors": 24,
+      "attachments": 5,
+      "candidates": 1895,
+      "cells": 12432,
+      "geometry_checks": 598,
+      "los_checks": 24,
+      "projection_rays": 32,
+      "pruned_cells": 1935,
+      "queries": 217,
+      "replans": 0,
+      "targets": 11,
+      "threats": 0
+    }
+  },
+  "shield_terms": {
+    "forest": 0,
+    "entrance": 0,
+    "village": 0,
+    "gate": 0,
+    "courtyard": 0,
+    "hall": 0,
+    "boss1": 47,
+    "boss2": 143
+  }
+}

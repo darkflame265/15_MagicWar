@@ -1,7 +1,7 @@
-﻿import unittest
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from run_engine6_local_gate import validate_marker,read_aux,compare_aux
+from run_engine6_local_gate import validate_marker,read_aux,compare_aux,read_current_contract,compare_recovery,RECOVERY_KEYS
 from run_engine6_map_operations import SCENARIOS
 import json
 import copy
@@ -39,5 +39,21 @@ class AuxiliaryTests(unittest.TestCase):
             with self.assertRaises(ValueError):compare_aux(rows,changed,ref,work)
             log.write_text("\n".join(lines[:-1]))
             with self.assertRaises(ValueError):read_aux(log)
+
+class CurrentContractTests(unittest.TestCase):
+    def test_pinned_reference(self):
+        contract=read_current_contract()
+        self.assertEqual(set(contract["recovery"]),set(SCENARIOS))
+        self.assertEqual(set(contract["shield_terms"]),set(SCENARIOS))
+    def test_recovery_regression(self):
+        rows={k:{metric:0 for metric in RECOVERY_KEYS} for k in SCENARIOS}
+        self.assertEqual(compare_recovery(rows,rows,rows),rows)
+        changed=copy.deepcopy(rows);changed["hall"]["geometry_checks"]=1
+        with self.assertRaises(ValueError):compare_recovery(rows,changed,changed)
+        with self.assertRaises(ValueError):compare_recovery(rows,rows,changed)
+    def test_output_coverage(self):
+        rows={k:{metric:1 for metric in RECOVERY_KEYS} for k in SCENARIOS}
+        changed=copy.deepcopy(rows);changed["hall"]["targets"]=0
+        with self.assertRaises(ValueError):compare_recovery(rows,changed,changed)
 
 if __name__=="__main__":unittest.main()

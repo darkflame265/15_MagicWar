@@ -6,6 +6,7 @@ A watchdog expiry means incomplete evidence, not a performance regression.
 This gate does NOT certify raster/GPU visuals or release FPS.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -18,6 +19,7 @@ from run_engine6_work_cost import compare
 from run_engine6_map_operations import SCENARIOS
 from check_engine6_content_contract import validate as validate_content_contract, compare_scale
 
+CURRENT_CONTRACT="report/engine6_evidence/engine6_current_work_contract_v1.json"
 WORK_REFERENCE="report/engine6_evidence/engine6_work_cost_reference_v1.json"
 ACCEPTED_REFERENCE="report/engine6_evidence/engine6_work_cost_accepted_wall_rows_v1.json"
 AUX_REFERENCE="report/engine6_evidence/engine6_wall_rows_sprite_aux.json"
@@ -143,17 +145,59 @@ def read_recovery(log):
     if set(out)!=set(SCENARIOS):raise ValueError("missing director recovery evidence")
     return out
 
+def read_current_contract():
+    contract=json.loads((ROOT/CURRENT_CONTRACT).read_text(encoding="utf-8"))
+    if contract["schema"]!=1 or contract["id"]!="current_campaign_20261215_v1":
+        raise ValueError("unsupported current work contract")
+    path=ROOT/contract["work_reference"]
+    # Git may use CRLF on Windows; digest the canonical LF JSON.
+    if hashlib.sha256(path.read_bytes().replace(b"\r\n",b"\n")).hexdigest()!=contract["work_sha256"]:
+        raise ValueError("current work reference digest mismatch")
+    return contract
+
+def compare_recovery(reference,a,b):
+    if a!=b or set(a)!=set(reference):raise ValueError("current recovery repeat/coverage mismatch")
+    for label,row in a.items():
+        prior=reference[label]
+        if set(row)!=RECOVERY_KEYS or set(prior)!=RECOVERY_KEYS:raise ValueError("recovery schema mismatch")
+        for k,v in row.items():
+            if v>prior[k] or (k in {"targets","threats"} and v!=prior[k]):
+                raise ValueError(f"current recovery regression {label} {k}: {prior[k]} -> {v}")
+    return a
+
+def current_work_gate(directory,timeout,result):
+    contract=read_current_contract()
+    current=directory/"current_director_work"
+    code=subprocess.run([sys.executable,str(ROOT/"tools/run_engine6_work_cost.py"),"--output",str(current),
+                         "--reference",contract["work_reference"],"--timeout",str(timeout)],cwd=ROOT,check=False).returncode
+    if code:raise RuntimeError("current fixed-work comparison incomplete or failed")
+    new=json.loads((current/"result.json").read_text(encoding="utf-8"))
+    if not new["repeat_equal"] or not new["reference_checked"] or new["issues"] or new.get("historical_director_fixture"):
+        raise ValueError("current fixed-work reference comparison failed")
+    a,b=current/"run_1.log",current/"run_2.log"
+    result["current_aux_work"]=compare_aux(read_aux(a),read_aux(b),contract["aux"],new["runs"][0])
+    result["current_director_recovery"]=compare_recovery(contract["recovery"],read_recovery(a),read_recovery(b))
+    shield=verify_shield_terms(a,b,new["runs"][0])
+    if any(shield[k]>contract["shield_terms"][k] for k in SCENARIOS):
+        raise ValueError("current shield term work regression")
+    result["shield_term_reuses"]=shield
+    result["current_director_work_checks"]=[r["checks"] for r in new["runs"]]
+    result["work_changes"]=new["changes"]
+    result["current_reference_checked"]=True
+    result["current_director_reference_rebaselined"]=False
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output",required=True)
     parser.add_argument("--timeout",type=int,default=90,help="per-fixture watchdog; not a performance limit")
+    parser.add_argument("--historical",action="store_true",help="also require the original historical AI/work references; retained for legacy diagnostics")
     opt=parser.parse_args()
     directory=(ROOT/opt.output).resolve()
     if not directory.is_relative_to(ROOT/"performance_reports"):parser.error("output must be under performance_reports")
     if not 1<=opt.timeout<=900:parser.error("invalid watchdog")
     directory.mkdir(parents=True,exist_ok=False)
     result={"mode":"headless_fixed_work","fps_measured":False,"gpu_visual_verified":False,
-            "release_certified":False,"tests":[],"complete":False,"work_reference":WORK_REFERENCE,"accepted_reference":ACCEPTED_REFERENCE}
+            "release_certified":False,"tests":[],"complete":False,"contract":CURRENT_CONTRACT,"historical_reference_checked":False,"historical_reference":WORK_REFERENCE,"historical_accepted_reference":ACCEPTED_REFERENCE}
     try:
         result["content_contract"]=validate_content_contract(ROOT)
         for label,script,marker,minimum,args,headless in CASES:
@@ -175,41 +219,30 @@ def main():
                 if issues:raise ValueError("scale work regression: "+"; ".join(issues))
                 result["scale_work_reference_checked"]=True
             result["tests"].append({"label":label,"checks":count})
-        work_dir=directory/"fixed_work"
-        code=subprocess.run([sys.executable,str(ROOT/"tools/run_engine6_work_cost.py"),"--output",str(work_dir),
-                             "--reference",WORK_REFERENCE,"--historical-director-fixture","--timeout",str(opt.timeout)],cwd=ROOT,check=False).returncode
-        if code:raise RuntimeError("fixed-work comparison incomplete or failed")
-        work=json.loads((work_dir/"result.json").read_text(encoding="utf-8"))
-        if not work["repeat_equal"] or not work["reference_checked"] or work["issues"]:
-            raise ValueError("fixed-work comparison failed")
-        prior=json.loads((ROOT/ACCEPTED_REFERENCE).read_text(encoding="utf-8"))
-        issues,changes=compare(prior,work["runs"][0],False)
-        result["accepted_reference_changes"]=changes
-        if issues:raise ValueError("accepted work regression: "+"; ".join(issues))
-        result["aux_reference"]=AUX_REFERENCE
-        result["aux_work"]=compare_aux(read_aux(work_dir/"run_1.log"),read_aux(work_dir/"run_2.log"),
-                                       json.loads((ROOT/AUX_REFERENCE).read_text(encoding="utf-8")),work["runs"][0])
-        result["shield_term_reuses"]=verify_shield_terms(work_dir/"run_1.log",work_dir/"run_2.log",work["runs"][0])
-        result["work_checks"]=[r["checks"] for r in work["runs"]]
-        result["work_changes"]=work["changes"]
-        result["historical_director_fixture"]=True
-        historical=read_recovery(work_dir/"run_1.log")
-        if historical!=read_recovery(work_dir/"run_2.log") or any(v for row in historical.values() for v in row.values()):
-            raise ValueError("historical fixture accidentally used recovery")
-        # New AI intentionally changes battle state. Compare repeated new
-        # inputs/outputs without overwriting the prior exact behavior reference.
-        current=directory/"current_director_work"
-        code=subprocess.run([sys.executable,str(ROOT/"tools/run_engine6_work_cost.py"),"--output",str(current),
-                             "--timeout",str(opt.timeout)],cwd=ROOT,check=False).returncode
-        if code:raise RuntimeError("current director workload incomplete or failed")
-        new=json.loads((current/"result.json").read_text(encoding="utf-8"))
-        if not new["repeat_equal"] or new["issues"] or new.get("historical_director_fixture"):
-            raise ValueError("current director repeat failed")
-        rows=read_recovery(current/"run_1.log")
-        if rows!=read_recovery(current/"run_2.log"):raise ValueError("current recovery work differs")
-        result["current_director_work_checks"]=[r["checks"] for r in new["runs"]]
-        result["current_director_recovery"]=rows
-        result["current_director_reference_rebaselined"]=False
+        current_work_gate(directory,opt.timeout,result)
+        if opt.historical:
+            work_dir=directory/"fixed_work"
+            code=subprocess.run([sys.executable,str(ROOT/"tools/run_engine6_work_cost.py"),"--output",str(work_dir),
+                                 "--reference",WORK_REFERENCE,"--historical-director-fixture","--timeout",str(opt.timeout)],cwd=ROOT,check=False).returncode
+            if code:raise RuntimeError("fixed-work comparison incomplete or failed")
+            work=json.loads((work_dir/"result.json").read_text(encoding="utf-8"))
+            if not work["repeat_equal"] or not work["reference_checked"] or work["issues"]:
+                raise ValueError("fixed-work comparison failed")
+            prior=json.loads((ROOT/ACCEPTED_REFERENCE).read_text(encoding="utf-8"))
+            issues,changes=compare(prior,work["runs"][0],False)
+            result["accepted_reference_changes"]=changes
+            if issues:raise ValueError("accepted work regression: "+"; ".join(issues))
+            result["aux_reference"]=AUX_REFERENCE
+            result["aux_work"]=compare_aux(read_aux(work_dir/"run_1.log"),read_aux(work_dir/"run_2.log"),
+                                           json.loads((ROOT/AUX_REFERENCE).read_text(encoding="utf-8")),work["runs"][0])
+            result["shield_term_reuses"]=verify_shield_terms(work_dir/"run_1.log",work_dir/"run_2.log",work["runs"][0])
+            result["work_checks"]=[r["checks"] for r in work["runs"]]
+            result["work_changes"]=work["changes"]
+            result["historical_director_fixture"]=True
+            historical=read_recovery(work_dir/"run_1.log")
+            if historical!=read_recovery(work_dir/"run_2.log") or any(v for row in historical.values() for v in row.values()):
+                raise ValueError("historical fixture accidentally used recovery")
+            result["historical_reference_checked"]=True
         result["complete"]=True
     except (RuntimeError,ValueError,OSError,KeyError) as error:
         result["error"]=str(error)
