@@ -17,6 +17,7 @@ import sys
 import time
 import uuid
 import tarfile
+import tempfile
 from contextlib import contextmanager, nullcontext
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -217,16 +218,21 @@ def stream_archive(revision,paths,target):
     # Git emits an immutable tracked tree. Stream directly into a fresh
     # directory, eliminating the redundant compressed archive on disk.
     start=time.perf_counter()
-    with subprocess.Popen(["git","archive","--format=tar",revision,"--",*paths],cwd=ROOT,
-                          stdout=subprocess.PIPE,creationflags=FLAGS) as child:
+    with tempfile.TemporaryFile() as err, subprocess.Popen(["git","archive","--format=tar",revision,"--",*paths],cwd=ROOT,
+                          stdout=subprocess.PIPE,stderr=err,creationflags=FLAGS) as child:
         try:
             count,size=extract_tar_stream(child.stdout,target)
+            # A streaming tar reader can stop at its end markers before the
+            # producer finishes writing record padding. Drain before closing.
+            while child.stdout.read(65536):pass
         except BaseException:
             if child.poll() is None:child.kill()
             child.wait();raise
         finally:
             child.stdout.close()
-        if child.wait()!=0:raise RuntimeError("git archive failed")
+        if child.wait()!=0:
+            err.seek(0)
+            raise RuntimeError("git archive failed: "+err.read().decode("utf-8",errors="replace")[-1000:])
     return {"files":count,"bytes":size,"seconds":round(time.perf_counter()-start,3),"archive_on_disk":False}
 
 def prepare_project(folder,reference,candidate):
@@ -475,6 +481,65 @@ def historical_dense_summary(reference,candidate,units=1000):
             "largest_scope_increase":max((k for k in keys if k not in ("frame_interval","process_cpu")),key=lambda k:scopes[k]["delta_ms"]),
             "note":"Nested and offset scopes are not additive; old/new gameplay and render workloads differ. Reproduce both revisions at equal resolution and test feature cohorts before attributing causality."}
 
+def dense_revision_sweep(opt,folder):
+    """Use independent full runtime trees and their own imported resources."""
+    revisions=[git("rev-parse","--verify","--end-of-options",rev+"^{commit}") for rev in opt.revisions]
+    if not 2<=len(revisions)<=4 or len(set(revisions))!=len(revisions):
+        raise ValueError("select two to four distinct revisions")
+    fixture=ROOT/"tests/engine6_ai_historical_dense.gd"
+    live_hash=digest(ROOT/DLL)
+    manifest={"revisions":revisions,"resolution":opt.resolution,"fixture_sha256":digest(fixture),
+              "live_dll_sha256":live_hash,"runs":[],"matched_ab":False}
+    write_json(folder/"manifest.json",manifest)
+    for i,rev in enumerate(revisions):
+        label=f"{i}_{rev[:8]}"
+        project=folder/label;project.mkdir()
+        paths=["project.godot","arena.tscn","icon.svg","icon.svg.import","art","battlefield","combat","player","systems","ui","tests","native/bullet_simulation.gdextension",DLL]
+        if git("ls-tree","--name-only",rev,"native/bullet_simulation.gdextension.uid"):
+            paths.append("native/bullet_simulation.gdextension.uid")
+        row={"revision":rev,"label":label,"project":relative(project)}
+        manifest["runs"].append(row)
+        write_json(folder/"manifest.json",manifest)
+        try:
+            row["extraction"]=stream_archive(rev,paths,project)
+            row["dll_sha256"]=digest(project/DLL)
+            row["base_fixture_sha256"]=digest(project/"tests/engine6_render_scale_test.gd")
+            (project/"tools").mkdir()
+            shutil.copy2(ROOT/"tools/run_quiet.py",project/"tools/run_quiet.py")
+            shutil.copy2(fixture,project/"tests/engine6_ai_historical_dense.gd")
+            # Never copy current .godot caches into a different revision.
+            import_log=folder/(label+"_import.log")
+            row["import"]=execute([sys.executable,str(project/"tools/run_quiet.py"),"--isolate-user-data","--timeout","120","--log",str(import_log),"godot","--","--editor","--import"],folder/(label+"_import_runner.log"),project)
+            row["import"]["errors"]=errors(import_log)
+            if row["import"]["exit"] or row["import"]["errors"]:raise RuntimeError("isolated import failed")
+            run,log=godot_run(project,folder,label,"engine6_ai_historical_dense.gd",("--dev-maps",f"--resolution={opt.resolution}"),True,45)
+            row["run"]=run
+            if run["exit"] or run["errors"]:raise RuntimeError("isolated dense fixture failed")
+            data=isolated_evidence(project,log,"engine6_ai_historical_dense.json")
+            if len(data)!=1:raise ValueError("historical sample count mismatch")
+            expected={"1080p":"(1920, 1080)","1440p":"(2560, 1440)"}[opt.resolution]
+            if data[0]["metadata"]["window"]!=expected:raise ValueError("historical resolution mismatch")
+            comparison=historical_dense_summary(data,data)
+            row["fps"]=comparison["candidate_fps"]
+            row["p99_ms"]=data[0]["metrics"]["frame_interval"]["p99_ms"]
+            row["present_ms"]=comparison["scopes"]["engine6_present"]["candidate_ms"]
+            row["physics_ms"]=comparison["scopes"]["physics_total"]["candidate_ms"]
+            row["peak_bullets"]=data[0]["peak_bullets"]
+            row["evidence"]=relative(folder/(label+".json"))
+            write_json(folder/(label+".json"),data)
+            row["success"]=True
+        except (RuntimeError,ValueError,OSError,KeyError,subprocess.SubprocessError) as e:
+            row["success"]=False;row["error"]=str(e)
+        write_json(folder/"manifest.json",manifest)
+        if digest(ROOT/DLL)!=live_hash:raise RuntimeError("live DLL changed during historical sweep")
+    good=[r for r in manifest["runs"] if r["success"]]
+    manifest["complete"]=len(good)==len(revisions)
+    manifest["comparisons"]=[{"reference":a["revision"],"candidate":b["revision"],
+                              **historical_dense_summary(load_json(ROOT/a["evidence"]),load_json(ROOT/b["evidence"]))}
+                             for a,b in zip(good,good[1:])]
+    write_json(folder/"manifest.json",manifest)
+    return manifest
+
 def collect_dense(folder,resolution="1440p"):
 
     run,log=godot_run(ROOT,folder,"dense1000","engine6_bounded_gpu_scale.gd",("--dev-maps","--batch-1000",f"--resolution={resolution}"),True,45)
@@ -539,6 +604,8 @@ def dense_matched(opt,folder):
     if any(digest(ROOT/name)!=h for name,h in inputs.items()):raise ValueError("dense input changed during measurement")
     result["source_sha256"]=inputs
     result["run"]=run
+    if opt.switch=="profile-sections":
+        result["native_sections"]=[{"mode":r["mode"],"pass":r["pass"],"sections":r.get("native_sections",{})} for r in data["rows"]]
     return result
 
 def marginal_summary(data):
@@ -606,9 +673,10 @@ def main():
     p=sub.add_parser("diagnose");p.add_argument("evidence")
     p=sub.add_parser("history");p.add_argument("--query",default="")
     sub.add_parser("metrics")
-    p=sub.add_parser("dense-match");p.add_argument("--switch",choices=("control","hud-outer","pose-optimizations","profile","profile-sections","info-circle","air-batch"),default="control");p.add_argument("--rendered",action="store_true",required=True)
+    p=sub.add_parser("dense-match");p.add_argument("--switch",choices=("control","hud-outer","pose-optimizations","profile","profile-sections","info-circle","air-batch","layer-retention","local-info"),default="control");p.add_argument("--rendered",action="store_true",required=True)
     p=sub.add_parser("attribute");p.add_argument("--stage",choices=("gate-hall","gate","hall","dense1000"),default="gate-hall");p.add_argument("--rendered",action="store_true",required=True)
     p=sub.add_parser("dense");p.add_argument("--rendered",action="store_true",required=True);p.add_argument("--resolution",choices=("1080p","1440p"),default="1440p")
+    p=sub.add_parser("dense-revisions");p.add_argument("--revisions",nargs="+",required=True);p.add_argument("--resolution",choices=("1080p","1440p"),default="1080p");p.add_argument("--rendered",action="store_true",required=True)
     p=sub.add_parser("historical-dense");p.add_argument("candidate",help="existing raw dense JSON under performance_reports");p.add_argument("--reference",default="7a0d863",help="Git revision containing historical render lifetime evidence")
     for command,seconds in (("live",(2,6,12,30)),("profile",(2,6,8,12))):
         p=sub.add_parser(command)
@@ -666,6 +734,8 @@ def main():
                     result=attribute(opt,folder)
                 elif opt.cmd=="dense":
                     result=collect_dense(folder,opt.resolution)
+                elif opt.cmd=="dense-revisions":
+                    result=dense_revision_sweep(opt,folder);success=result["complete"]
                 elif opt.cmd in ("live","profile"):
                     result=collect_rendered(opt,folder,opt.cmd=="profile")
                     success=opt.cmd=="profile" or not result["floor_failures"]

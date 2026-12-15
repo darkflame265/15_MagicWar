@@ -1,0 +1,1343 @@
+{
+  "runs": [
+    {
+      "schema": 1,
+      "command": "dense",
+      "success": true,
+      "elapsed_seconds": 11.223,
+      "result": {
+        "mode": "active_dense_sample",
+        "units": 1000,
+        "mean_fps": 80.4302095867207,
+        "p99_ms": 19.61,
+        "max_ms": 20.749,
+        "ticks": 420,
+        "all_visible": true,
+        "revived": true,
+        "resolution": "1080p",
+        "run": {
+          "exit": 0,
+          "seconds": 11.211,
+          "log": "performance_reports/ai_workbench/20261215_214300_dense_d7fb25cc/dense1000.log",
+          "errors": []
+        },
+        "p99_target_met": false,
+        "release_certified": false,
+        "matched_ab": false
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_214300_dense_d7fb25cc"
+    },
+    {
+      "schema": 1,
+      "command": "dense-revisions",
+      "success": true,
+      "elapsed_seconds": 93.007,
+      "result": {
+        "revisions": [
+          "7a0d8630e4391158ec7e283feef97065c11be9f8",
+          "18e8f747e6d8e9572e84c0645bf3b28a017bd8d3",
+          "94a7db6021dad8262f838df97e01405f731c7a1e"
+        ],
+        "resolution": "1080p",
+        "fixture_sha256": "6b12d18d2caeb6f53e10726dae80fe347db20e4a9dbf381f7eaa300c8b2fd967",
+        "live_dll_sha256": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619",
+        "runs": [
+          {
+            "revision": "7a0d8630e4391158ec7e283feef97065c11be9f8",
+            "label": "0_7a0d8630",
+            "project": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/0_7a0d8630",
+            "extraction": {
+              "files": 776,
+              "bytes": 129401269,
+              "seconds": 1.095,
+              "archive_on_disk": false
+            },
+            "dll_sha256": "4e230e4ba62e9aab7fd13ab75c938bcbff9d1b5a68e6408d9affc2271af48c61",
+            "base_fixture_sha256": "154466cbbd9adeb3db0f712d639e9bda138853b483b7e5c1b036bcaafea40449",
+            "import": {
+              "exit": 0,
+              "seconds": 17.324,
+              "log": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/0_7a0d8630_import_runner.log",
+              "errors": []
+            },
+            "run": {
+              "exit": 0,
+              "seconds": 11.182,
+              "log": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/0_7a0d8630.log",
+              "errors": []
+            },
+            "fps": 426.4968460418339,
+            "p99_ms": 4.633,
+            "present_ms": 0.25599531615925,
+            "physics_ms": 0.854056478405316,
+            "peak_bullets": 340,
+            "evidence": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/0_7a0d8630.json",
+            "success": true
+          },
+          {
+            "revision": "18e8f747e6d8e9572e84c0645bf3b28a017bd8d3",
+            "label": "1_18e8f747",
+            "project": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/1_18e8f747",
+            "extraction": {
+              "files": 1154,
+              "bytes": 134956334,
+              "seconds": 1.436,
+              "archive_on_disk": false
+            },
+            "dll_sha256": "55dbe2a0da1512163a445c41d9ef0e28a6764ef210a505bf1162ff97d9bff045",
+            "base_fixture_sha256": "154466cbbd9adeb3db0f712d639e9bda138853b483b7e5c1b036bcaafea40449",
+            "import": {
+              "exit": 0,
+              "seconds": 18.686,
+              "log": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/1_18e8f747_import_runner.log",
+              "errors": []
+            },
+            "run": {
+              "exit": 0,
+              "seconds": 11.123,
+              "log": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/1_18e8f747.log",
+              "errors": []
+            },
+            "fps": 33.31201630254175,
+            "p99_ms": 69.922,
+            "present_ms": 18.1555628742515,
+            "physics_ms": 0.761086378737542,
+            "peak_bullets": 984,
+            "evidence": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/1_18e8f747.json",
+            "success": true
+          },
+          {
+            "revision": "94a7db6021dad8262f838df97e01405f731c7a1e",
+            "label": "2_94a7db60",
+            "project": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/2_94a7db60",
+            "extraction": {
+              "files": 1219,
+              "bytes": 136342708,
+              "seconds": 1.528,
+              "archive_on_disk": false
+            },
+            "dll_sha256": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619",
+            "base_fixture_sha256": "154466cbbd9adeb3db0f712d639e9bda138853b483b7e5c1b036bcaafea40449",
+            "import": {
+              "exit": 0,
+              "seconds": 19.144,
+              "log": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/2_94a7db60_import_runner.log",
+              "errors": []
+            },
+            "run": {
+              "exit": 0,
+              "seconds": 11.088,
+              "log": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/2_94a7db60.log",
+              "errors": []
+            },
+            "fps": 88.98045235738095,
+            "p99_ms": 17.758,
+            "present_ms": 6.39882921348315,
+            "physics_ms": 0.830576666666666,
+            "peak_bullets": 526,
+            "evidence": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223/2_94a7db60.json",
+            "success": true
+          }
+        ],
+        "matched_ab": false,
+        "complete": true,
+        "comparisons": [
+          {
+            "reference": "7a0d8630e4391158ec7e283feef97065c11be9f8",
+            "candidate": "18e8f747e6d8e9572e84c0645bf3b28a017bd8d3",
+            "mode": "historical_dense_observations",
+            "units": 1000,
+            "reference_fps": 426.4968460418339,
+            "candidate_fps": 33.31201630254175,
+            "scopes": {
+              "frame_interval": {
+                "reference_ms": 2.3446832239925,
+                "candidate_ms": 30.0191976047904,
+                "delta_ms": 27.6745143807979,
+                "ratio": 12.80309309914968
+              },
+              "physics_total": {
+                "reference_ms": 0.854056478405316,
+                "candidate_ms": 0.761086378737542,
+                "delta_ms": -0.09297009966777392,
+                "ratio": 0.8911429138253637
+              },
+              "battle_ai_total": {
+                "reference_ms": 0.775794019933555,
+                "candidate_ms": 0.675681063122924,
+                "delta_ms": -0.10011295681063104,
+                "ratio": 0.8709542040305938
+              },
+              "engine6_present": {
+                "reference_ms": 0.25599531615925,
+                "candidate_ms": 18.1555628742515,
+                "delta_ms": 17.89956755809225,
+                "ratio": 70.92146507460808
+              },
+              "process_cpu": {
+                "reference_ms": 0.319889461358315,
+                "candidate_ms": 18.3053113772455,
+                "delta_ms": 17.985421915887184,
+                "ratio": 57.22386507988561
+              },
+              "render_server_cpu": {
+                "reference_ms": 1.01040515210087,
+                "candidate_ms": 8.10758931012381,
+                "delta_ms": 7.09718415802294,
+                "ratio": 8.02409735665562
+              },
+              "render_server_gpu": {
+                "reference_ms": 0.723788758965789,
+                "candidate_ms": 6.31640476485093,
+                "delta_ms": 5.592616005885141,
+                "ratio": 8.726862204763096
+              },
+              "world_draw_cpu": {
+                "reference_ms": 0.457044517338332,
+                "candidate_ms": 0.794335329341318,
+                "delta_ms": 0.337290812002986,
+                "ratio": 1.7379824047934107
+              }
+            },
+            "settings": {
+              "window": [
+                "(1920, 1080)",
+                "(1920, 1080)"
+              ],
+              "renderer": [
+                "gl_compatibility",
+                "gl_compatibility"
+              ],
+              "gpu": [
+                "NVIDIA GeForce RTX 3060 Ti",
+                "NVIDIA GeForce RTX 3060 Ti"
+              ],
+              "cpu": [
+                "12th Gen Intel(R) Core(TM) i5-12400F",
+                "12th Gen Intel(R) Core(TM) i5-12400F"
+              ],
+              "engine": [
+                "4.7.2-stable (official)",
+                "4.7.2-stable (official)"
+              ],
+              "debug_build": [
+                true,
+                true
+              ],
+              "fps_cap": [
+                0,
+                0
+              ],
+              "vsync": [
+                0,
+                0
+              ]
+            },
+            "workload": {
+              "start_checksum": [
+                "7097389279995938781",
+                "9921604678342111346"
+              ],
+              "end_checksum": [
+                "5389662519258582408",
+                "6633195595384592016"
+              ],
+              "view": [
+                "[P: (0.0, 0.0), S: (1280.0, 720.0)]",
+                "[P: (0.0, 0.0), S: (1280.0, 720.0)]"
+              ],
+              "zoom": [
+                "(1.5, 1.5)",
+                "(1.5, 1.5)"
+              ],
+              "peak_bullets": [
+                340,
+                984
+              ],
+              "physics_ticks": [
+                420,
+                420
+              ],
+              "min_units": [
+                960,
+                960
+              ],
+              "min_presented": [
+                1000,
+                1000
+              ],
+              "max_culled": [
+                0,
+                0
+              ],
+              "shots": [
+                24,
+                24
+              ],
+              "fixture_deaths": [
+                40,
+                40
+              ]
+            },
+            "settings_differences": [],
+            "workload_differences": [
+              "start_checksum",
+              "end_checksum",
+              "peak_bullets"
+            ],
+            "matched_ab": false,
+            "causal_regression_certified": false,
+            "largest_scope_increase": "engine6_present",
+            "note": "Nested and offset scopes are not additive; old/new gameplay and render workloads differ. Reproduce both revisions at equal resolution and test feature cohorts before attributing causality."
+          },
+          {
+            "reference": "18e8f747e6d8e9572e84c0645bf3b28a017bd8d3",
+            "candidate": "94a7db6021dad8262f838df97e01405f731c7a1e",
+            "mode": "historical_dense_observations",
+            "units": 1000,
+            "reference_fps": 33.31201630254175,
+            "candidate_fps": 88.98045235738095,
+            "scopes": {
+              "frame_interval": {
+                "reference_ms": 30.0191976047904,
+                "candidate_ms": 11.2384234234234,
+                "delta_ms": -18.780774181367,
+                "ratio": 0.37437454429594735
+              },
+              "physics_total": {
+                "reference_ms": 0.761086378737542,
+                "candidate_ms": 0.830576666666666,
+                "delta_ms": 0.06949028792912393,
+                "ratio": 1.0913040751621275
+              },
+              "battle_ai_total": {
+                "reference_ms": 0.675681063122924,
+                "candidate_ms": 0.732673333333333,
+                "delta_ms": 0.05699227021040898,
+                "ratio": 1.0843478873701107
+              },
+              "engine6_present": {
+                "reference_ms": 18.1555628742515,
+                "candidate_ms": 6.39882921348315,
+                "delta_ms": -11.75673366076835,
+                "ratio": 0.35244455144698755
+              },
+              "process_cpu": {
+                "reference_ms": 18.3053113772455,
+                "candidate_ms": 6.60179325842697,
+                "delta_ms": -11.703518118818529,
+                "ratio": 0.3606490554776009
+              },
+              "render_server_cpu": {
+                "reference_ms": 8.10758931012381,
+                "candidate_ms": 2.71593259023816,
+                "delta_ms": -5.39165671988565,
+                "ratio": 0.3349864535993234
+              },
+              "render_server_gpu": {
+                "reference_ms": 6.31640476485093,
+                "candidate_ms": 1.36827640493264,
+                "delta_ms": -4.9481283599182895,
+                "ratio": 0.21662266049616152
+              },
+              "world_draw_cpu": {
+                "reference_ms": 0.794335329341318,
+                "candidate_ms": 0.273006756756757,
+                "delta_ms": -0.521328572584561,
+                "ratio": 0.34369207395463675
+              }
+            },
+            "settings": {
+              "window": [
+                "(1920, 1080)",
+                "(1920, 1080)"
+              ],
+              "renderer": [
+                "gl_compatibility",
+                "gl_compatibility"
+              ],
+              "gpu": [
+                "NVIDIA GeForce RTX 3060 Ti",
+                "NVIDIA GeForce RTX 3060 Ti"
+              ],
+              "cpu": [
+                "12th Gen Intel(R) Core(TM) i5-12400F",
+                "12th Gen Intel(R) Core(TM) i5-12400F"
+              ],
+              "engine": [
+                "4.7.2-stable (official)",
+                "4.7.2-stable (official)"
+              ],
+              "debug_build": [
+                true,
+                true
+              ],
+              "fps_cap": [
+                0,
+                0
+              ],
+              "vsync": [
+                0,
+                0
+              ]
+            },
+            "workload": {
+              "start_checksum": [
+                "9921604678342111346",
+                "9056160766314399214"
+              ],
+              "end_checksum": [
+                "6633195595384592016",
+                "12606892853527470888"
+              ],
+              "view": [
+                "[P: (0.0, 0.0), S: (1280.0, 720.0)]",
+                "[P: (0.0, 0.0), S: (1280.0, 720.0)]"
+              ],
+              "zoom": [
+                "(1.5, 1.5)",
+                "(1.5, 1.5)"
+              ],
+              "peak_bullets": [
+                984,
+                526
+              ],
+              "physics_ticks": [
+                420,
+                419
+              ],
+              "min_units": [
+                960,
+                960
+              ],
+              "min_presented": [
+                1000,
+                1000
+              ],
+              "max_culled": [
+                0,
+                0
+              ],
+              "shots": [
+                24,
+                24
+              ],
+              "fixture_deaths": [
+                40,
+                40
+              ]
+            },
+            "settings_differences": [],
+            "workload_differences": [
+              "start_checksum",
+              "end_checksum",
+              "peak_bullets",
+              "physics_ticks"
+            ],
+            "matched_ab": false,
+            "causal_regression_certified": false,
+            "largest_scope_increase": "physics_total",
+            "note": "Nested and offset scopes are not additive; old/new gameplay and render workloads differ. Reproduce both revisions at equal resolution and test feature cohorts before attributing causality."
+          }
+        ]
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_214411_dense-revisions_82f43223"
+    },
+    {
+      "schema": 1,
+      "command": "dense-revisions",
+      "success": false,
+      "elapsed_seconds": 30.842,
+      "result": {
+        "revisions": [
+          "d0c88ebe44deddf7ec2ecab42fc1b7f79c3a5fb1",
+          "c5133b9cdfe61d78ebf09187c9101ad2e8d7f869"
+        ],
+        "resolution": "1080p",
+        "fixture_sha256": "6b12d18d2caeb6f53e10726dae80fe347db20e4a9dbf381f7eaa300c8b2fd967",
+        "live_dll_sha256": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619",
+        "runs": [
+          {
+            "revision": "d0c88ebe44deddf7ec2ecab42fc1b7f79c3a5fb1",
+            "label": "0_d0c88ebe",
+            "project": "performance_reports/ai_workbench/20261215_214556_dense-revisions_8a2721f3/0_d0c88ebe",
+            "success": false,
+            "error": "git archive failed"
+          },
+          {
+            "revision": "c5133b9cdfe61d78ebf09187c9101ad2e8d7f869",
+            "label": "1_c5133b9c",
+            "project": "performance_reports/ai_workbench/20261215_214556_dense-revisions_8a2721f3/1_c5133b9c",
+            "extraction": {
+              "files": 901,
+              "bytes": 130811431,
+              "seconds": 1.245,
+              "archive_on_disk": false
+            },
+            "dll_sha256": "d673e491a72d81b671065123c23299548da485b96f9fdb96c9da1f798313d066",
+            "base_fixture_sha256": "154466cbbd9adeb3db0f712d639e9bda138853b483b7e5c1b036bcaafea40449",
+            "import": {
+              "exit": 0,
+              "seconds": 17.505,
+              "log": "performance_reports/ai_workbench/20261215_214556_dense-revisions_8a2721f3/1_c5133b9c_import_runner.log",
+              "errors": []
+            },
+            "run": {
+              "exit": 0,
+              "seconds": 10.75,
+              "log": "performance_reports/ai_workbench/20261215_214556_dense-revisions_8a2721f3/1_c5133b9c.log",
+              "errors": []
+            },
+            "fps": 459.3344989004557,
+            "p99_ms": 4.078,
+            "present_ms": 0.250854656222803,
+            "physics_ms": 0.581504983388704,
+            "peak_bullets": 340,
+            "evidence": "performance_reports/ai_workbench/20261215_214556_dense-revisions_8a2721f3/1_c5133b9c.json",
+            "success": true
+          }
+        ],
+        "matched_ab": false,
+        "complete": false,
+        "comparisons": []
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_214556_dense-revisions_8a2721f3"
+    },
+    {
+      "schema": 1,
+      "command": "dense-match",
+      "success": false,
+      "elapsed_seconds": 27.273,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "profile-sections",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "regression",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "a9730fea1973b9e8",
+        "scopes": {
+          "frame": {
+            "A": 12.6145816666667,
+            "B": 14.05774166666665,
+            "change_percent": 11.440411090392466
+          },
+          "physics": {
+            "A": 0.890201666666667,
+            "B": 0.8862550000000005,
+            "change_percent": -0.44334523450677565
+          },
+          "render_cpu": {
+            "A": 2.8788566672802,
+            "B": 2.88633500178655,
+            "change_percent": 0.25976751782557095
+          },
+          "render_gpu": {
+            "A": 1.65612500170867,
+            "B": 2.1908783382177353,
+            "change_percent": 32.289430807296895
+          },
+          "draw_calls": {
+            "A": 719.5,
+            "B": 719.51,
+            "change_percent": 0.0013898540653256575
+          }
+        },
+        "p99_ms": [
+          18.096,
+          20.608
+        ],
+        "p99_change_percent": 13.881520778072499,
+        "live_fps_certified": false,
+        "environment": {
+          "A": {
+            "samples": 40,
+            "temperature.gpu": {
+              "min": 39,
+              "median": 40.0,
+              "max": 41
+            },
+            "clocks.current.graphics": {
+              "min": 660,
+              "median": 1110.0,
+              "max": 1140
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001.0,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 14,
+              "median": 24.0,
+              "max": 56
+            },
+            "power.draw": {
+              "min": 22.661,
+              "median": 44.01,
+              "max": 50.504
+            }
+          },
+          "B": {
+            "samples": 46,
+            "temperature.gpu": {
+              "min": 39,
+              "median": 40.0,
+              "max": 41
+            },
+            "clocks.current.graphics": {
+              "min": 690,
+              "median": 990.0,
+              "max": 1095
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001.0,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 12,
+              "median": 25.5,
+              "max": 47
+            },
+            "power.draw": {
+              "min": 28.944,
+              "median": 44.753,
+              "max": 50.176
+            }
+          }
+        },
+        "mean_repeat_spread_percent": {
+          "A": 0.4939521709598238,
+          "B": 0.28352112033191046
+        },
+        "source_sha256": {
+          "native/bullet_simulation.dll": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619",
+          "tests/engine6_ai_dense_matched.gd": "a7755bfc85cce6e0977438d4302b81f72cf232bb2a7d17c8050a4f25f206e8cd",
+          "tests/engine6_bounded_gpu_scale.gd": "0893e55b26ecce4b3439d0e3ba3c758f0f202d7f3c6e60b097b400ae97688c53",
+          "battlefield/arena.gd": "1acadd767ea30870635e533e2d28dda29be3d35afc642f28f1698d6acd1ff459",
+          "ui/skill_bar/battle_skill_bar.gd": "9f235ebd7e32a445d06eab12b3b051593c5fa0a43e6f168ff5c4e9c4f9af4c24"
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 27.207,
+          "log": "performance_reports/ai_workbench/20261215_214707_dense-match_11a5f3d8/dense_fixed.log",
+          "errors": []
+        },
+        "native_sections": [
+          {
+            "mode": "A",
+            "pass": 0,
+            "sections": {
+              "attack_bullets": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "attack_traces": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "present": {
+                "cycles": 6145098057,
+                "samples": 300
+              },
+              "present_attacks": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "present_finish": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "present_setup": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "present_underlay_rings_warnings": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "present_units": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "unit_body": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "unit_info": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "unit_live_fx": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "unit_pose": {
+                "cycles": 0,
+                "samples": 0
+              }
+            }
+          },
+          {
+            "mode": "B",
+            "pass": 1,
+            "sections": {
+              "attack_bullets": {
+                "cycles": 914405089,
+                "samples": 300
+              },
+              "attack_traces": {
+                "cycles": 347934,
+                "samples": 300
+              },
+              "present": {
+                "cycles": 7150017792,
+                "samples": 300
+              },
+              "present_attacks": {
+                "cycles": 915140892,
+                "samples": 300
+              },
+              "present_finish": {
+                "cycles": 2268113,
+                "samples": 300
+              },
+              "present_setup": {
+                "cycles": 58139329,
+                "samples": 300
+              },
+              "present_underlay_rings_warnings": {
+                "cycles": 555317079,
+                "samples": 300
+              },
+              "present_units": {
+                "cycles": 5618168710,
+                "samples": 300
+              },
+              "unit_body": {
+                "cycles": 164106969,
+                "samples": 300000
+              },
+              "unit_info": {
+                "cycles": 2429445451,
+                "samples": 289900
+              },
+              "unit_live_fx": {
+                "cycles": 1591679030,
+                "samples": 289900
+              },
+              "unit_pose": {
+                "cycles": 260337199,
+                "samples": 300000
+              }
+            }
+          },
+          {
+            "mode": "B",
+            "pass": 2,
+            "sections": {
+              "attack_bullets": {
+                "cycles": 908688774,
+                "samples": 300
+              },
+              "attack_traces": {
+                "cycles": 391614,
+                "samples": 300
+              },
+              "present": {
+                "cycles": 7085438867,
+                "samples": 300
+              },
+              "present_attacks": {
+                "cycles": 909473750,
+                "samples": 300
+              },
+              "present_finish": {
+                "cycles": 2211447,
+                "samples": 300
+              },
+              "present_setup": {
+                "cycles": 59496150,
+                "samples": 300
+              },
+              "present_underlay_rings_warnings": {
+                "cycles": 554602727,
+                "samples": 300
+              },
+              "present_units": {
+                "cycles": 5558735016,
+                "samples": 300
+              },
+              "unit_body": {
+                "cycles": 162286185,
+                "samples": 300000
+              },
+              "unit_info": {
+                "cycles": 2393271578,
+                "samples": 289900
+              },
+              "unit_live_fx": {
+                "cycles": 1579914097,
+                "samples": 289900
+              },
+              "unit_pose": {
+                "cycles": 257231530,
+                "samples": 300000
+              }
+            }
+          },
+          {
+            "mode": "A",
+            "pass": 3,
+            "sections": {
+              "attack_bullets": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "attack_traces": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "present": {
+                "cycles": 6155474747,
+                "samples": 300
+              },
+              "present_attacks": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "present_finish": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "present_setup": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "present_underlay_rings_warnings": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "present_units": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "unit_body": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "unit_info": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "unit_live_fx": {
+                "cycles": 0,
+                "samples": 0
+              },
+              "unit_pose": {
+                "cycles": 0,
+                "samples": 0
+              }
+            }
+          }
+        ]
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_214707_dense-match_11a5f3d8"
+    },
+    {
+      "schema": 1,
+      "command": "dense-match",
+      "success": false,
+      "elapsed_seconds": 26.419,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "layer-retention",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "regression",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "a9730fea1973b9e8",
+        "scopes": {
+          "frame": {
+            "A": 12.40720666666665,
+            "B": 13.2285366666667,
+            "change_percent": 6.619781729006302
+          },
+          "physics": {
+            "A": 0.8783100000000006,
+            "B": 0.9215766666666669,
+            "change_percent": 4.926127069789299
+          },
+          "render_cpu": {
+            "A": 2.84096333344777,
+            "B": 3.018214999834695,
+            "change_percent": 6.239139530597648
+          },
+          "render_gpu": {
+            "A": 1.674041663010915,
+            "B": 1.681093329687915,
+            "change_percent": 0.4212360321019126
+          },
+          "draw_calls": {
+            "A": 719.49,
+            "B": 719.49,
+            "change_percent": 0.0
+          }
+        },
+        "p99_ms": [
+          17.2545,
+          19.4295
+        ],
+        "p99_change_percent": 12.605407285056081,
+        "live_fps_certified": false,
+        "environment": {
+          "A": {
+            "samples": 41,
+            "temperature.gpu": {
+              "min": 40,
+              "median": 41,
+              "max": 42
+            },
+            "clocks.current.graphics": {
+              "min": 555,
+              "median": 1050,
+              "max": 1080
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 11,
+              "median": 24,
+              "max": 56
+            },
+            "power.draw": {
+              "min": 31.483,
+              "median": 46.282,
+              "max": 53.7
+            }
+          },
+          "B": {
+            "samples": 43,
+            "temperature.gpu": {
+              "min": 41,
+              "median": 42,
+              "max": 42
+            },
+            "clocks.current.graphics": {
+              "min": 765,
+              "median": 1050,
+              "max": 1185
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 10,
+              "median": 26,
+              "max": 51
+            },
+            "power.draw": {
+              "min": 37.253,
+              "median": 45.638,
+              "max": 50.804
+            }
+          }
+        },
+        "mean_repeat_spread_percent": {
+          "A": 2.47264896047003,
+          "B": 6.127057137335157
+        },
+        "source_sha256": {
+          "native/bullet_simulation.dll": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619",
+          "tests/engine6_ai_dense_matched.gd": "a7755bfc85cce6e0977438d4302b81f72cf232bb2a7d17c8050a4f25f206e8cd",
+          "tests/engine6_bounded_gpu_scale.gd": "0893e55b26ecce4b3439d0e3ba3c758f0f202d7f3c6e60b097b400ae97688c53",
+          "battlefield/arena.gd": "1acadd767ea30870635e533e2d28dda29be3d35afc642f28f1698d6acd1ff459",
+          "ui/skill_bar/battle_skill_bar.gd": "9f235ebd7e32a445d06eab12b3b051593c5fa0a43e6f168ff5c4e9c4f9af4c24"
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 26.357,
+          "log": "performance_reports/ai_workbench/20261215_214734_dense-match_59a19f7e/dense_fixed.log",
+          "errors": []
+        }
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_214734_dense-match_59a19f7e"
+    },
+    {
+      "schema": 1,
+      "command": "dense-match",
+      "success": true,
+      "elapsed_seconds": 33.846,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "local-info",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "within_limits",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "a9730fea1973b9e8",
+        "scopes": {
+          "frame": {
+            "A": 21.80802,
+            "B": 12.394465,
+            "change_percent": -43.165564778462226
+          },
+          "physics": {
+            "A": 0.8910266666666665,
+            "B": 0.871898333333333,
+            "change_percent": -2.1467745073099453
+          },
+          "render_cpu": {
+            "A": 6.1589983280499805,
+            "B": 2.81366166830063,
+            "change_percent": -54.31624562250088
+          },
+          "render_gpu": {
+            "A": 3.92377499938011,
+            "B": 1.6183833344777452,
+            "change_percent": -58.7544307526955
+          },
+          "draw_calls": {
+            "A": 2056.94,
+            "B": 719.51,
+            "change_percent": -65.02037006427022
+          }
+        },
+        "p99_ms": [
+          29.541999999999998,
+          16.899
+        ],
+        "p99_change_percent": -42.796696229097556,
+        "live_fps_certified": false,
+        "environment": {
+          "A": {
+            "samples": 72,
+            "temperature.gpu": {
+              "min": 41,
+              "median": 41.0,
+              "max": 41
+            },
+            "clocks.current.graphics": {
+              "min": 480,
+              "median": 765.0,
+              "max": 945
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 810.0,
+              "max": 810
+            },
+            "utilization.gpu": {
+              "min": 15,
+              "median": 38.0,
+              "max": 46
+            },
+            "power.draw": {
+              "min": 22.971,
+              "median": 24.8265,
+              "max": 39.971
+            }
+          },
+          "B": {
+            "samples": 41,
+            "temperature.gpu": {
+              "min": 41,
+              "median": 42,
+              "max": 42
+            },
+            "clocks.current.graphics": {
+              "min": 690,
+              "median": 990,
+              "max": 1215
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 19,
+              "median": 26,
+              "max": 53
+            },
+            "power.draw": {
+              "min": 24.381,
+              "median": 44.627,
+              "max": 50.611
+            }
+          }
+        },
+        "mean_repeat_spread_percent": {
+          "A": 1.7867432867972386,
+          "B": 1.9658506169213348
+        },
+        "source_sha256": {
+          "native/bullet_simulation.dll": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619",
+          "tests/engine6_ai_dense_matched.gd": "a7755bfc85cce6e0977438d4302b81f72cf232bb2a7d17c8050a4f25f206e8cd",
+          "tests/engine6_bounded_gpu_scale.gd": "0893e55b26ecce4b3439d0e3ba3c758f0f202d7f3c6e60b097b400ae97688c53",
+          "battlefield/arena.gd": "1acadd767ea30870635e533e2d28dda29be3d35afc642f28f1698d6acd1ff459",
+          "ui/skill_bar/battle_skill_bar.gd": "9f235ebd7e32a445d06eab12b3b051593c5fa0a43e6f168ff5c4e9c4f9af4c24"
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 33.786,
+          "log": "performance_reports/ai_workbench/20261215_214801_dense-match_951a8c91/dense_fixed.log",
+          "errors": []
+        }
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_214801_dense-match_951a8c91"
+    },
+    {
+      "schema": 1,
+      "command": "dense-match",
+      "success": true,
+      "elapsed_seconds": 25.199,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "info-outline",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "within_limits",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "4fd382e84eb38ddc",
+        "scopes": {
+          "frame": {
+            "A": 12.11700333333335,
+            "B": 12.17896333333335,
+            "change_percent": 0.5113475526539624
+          },
+          "physics": {
+            "A": 0.8604716666666665,
+            "B": 0.889058333333334,
+            "change_percent": 3.3222089435446245
+          },
+          "render_cpu": {
+            "A": 2.759293329318365,
+            "B": 2.901681663592655,
+            "change_percent": 5.160318867203029
+          },
+          "render_gpu": {
+            "A": 1.5339283310373601,
+            "B": 1.6176216626167301,
+            "change_percent": 5.4561435424280935
+          },
+          "draw_calls": {
+            "A": 719.5,
+            "B": 719.5,
+            "change_percent": 0.0
+          }
+        },
+        "p99_ms": [
+          15.8245,
+          16.811500000000002
+        ],
+        "p99_change_percent": 6.237163891434183,
+        "live_fps_certified": false,
+        "environment": {
+          "A": {
+            "samples": 40,
+            "temperature.gpu": {
+              "min": 41,
+              "median": 42.0,
+              "max": 42
+            },
+            "clocks.current.graphics": {
+              "min": 540,
+              "median": 1065.0,
+              "max": 1290
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001.0,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 18,
+              "median": 27.5,
+              "max": 57
+            },
+            "power.draw": {
+              "min": 28.36,
+              "median": 46.743,
+              "max": 52.444
+            }
+          },
+          "B": {
+            "samples": 39,
+            "temperature.gpu": {
+              "min": 41,
+              "median": 42,
+              "max": 42
+            },
+            "clocks.current.graphics": {
+              "min": 780,
+              "median": 1005,
+              "max": 1245
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 15,
+              "median": 24,
+              "max": 60
+            },
+            "power.draw": {
+              "min": 36.351,
+              "median": 45.958,
+              "max": 50.771
+            }
+          }
+        },
+        "mean_repeat_spread_percent": {
+          "A": 1.0709468595235614,
+          "B": 3.7059530792032302
+        },
+        "source_sha256": {
+          "native/bullet_simulation.dll": "2c9c7dc1289198f9b6c028acebfd7f000248b5be516f29e5ab8d855f021fbf5b",
+          "tests/engine6_ai_dense_matched.gd": "48662a92fee840dc0576631fe812f6536ac01b7213cd01b8a899129df291e4e5",
+          "tests/engine6_bounded_gpu_scale.gd": "0893e55b26ecce4b3439d0e3ba3c758f0f202d7f3c6e60b097b400ae97688c53",
+          "battlefield/arena.gd": "1acadd767ea30870635e533e2d28dda29be3d35afc642f28f1698d6acd1ff459",
+          "ui/skill_bar/battle_skill_bar.gd": "9f235ebd7e32a445d06eab12b3b051593c5fa0a43e6f168ff5c4e9c4f9af4c24"
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 25.123,
+          "log": "performance_reports/ai_workbench/20261215_215026_dense-match_a5bd5e29/dense_fixed.log",
+          "errors": []
+        }
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_215026_dense-match_a5bd5e29"
+    },
+    {
+      "schema": 1,
+      "command": "verify",
+      "success": true,
+      "elapsed_seconds": 16.644,
+      "result": {
+        "mode": "quick_headless",
+        "complete": true,
+        "rows": [
+          {
+            "label": "content_scale_work",
+            "exit": 0,
+            "seconds": 2.149,
+            "log": "performance_reports/ai_workbench/20261215_215051_verify_32573243/content_scale_work.log",
+            "errors": [],
+            "checks": 19740
+          },
+          {
+            "label": "owner",
+            "exit": 0,
+            "seconds": 4.747,
+            "log": "performance_reports/ai_workbench/20261215_215051_verify_32573243/owner.log",
+            "errors": [],
+            "checks": 179
+          },
+          {
+            "label": "campaign_practice_parity",
+            "exit": 0,
+            "seconds": 7.888,
+            "log": "performance_reports/ai_workbench/20261215_215051_verify_32573243/campaign_practice_parity.log",
+            "errors": [],
+            "checks": 121
+          },
+          {
+            "label": "unit_fx",
+            "exit": 0,
+            "seconds": 1.682,
+            "log": "performance_reports/ai_workbench/20261215_215051_verify_32573243/unit_fx.log",
+            "errors": [],
+            "checks": 852
+          }
+        ],
+        "selection": {
+          "changed": [
+            "art/units/troops/royal_warrior_atlas.webp",
+            "art/units/troops/royal_warrior_atlas.webp.import",
+            "native/bullet_simulation.dll",
+            "native/campaign_unit_fx.hpp",
+            "native/independent_battle_host.hpp",
+            "tests/engine6_ai_dense_matched.gd",
+            "tests/engine6_ai_historical_dense.gd",
+            "tests/engine6_info_background_test.gd",
+            "tests/engine6_info_outline_test.gd",
+            "tools/ai_workbench.py"
+          ],
+          "quick_cases": [
+            "campaign",
+            "campaign_practice_parity",
+            "content_scale_work",
+            "info_background",
+            "owner",
+            "run_item_icon_ui",
+            "status_dashboard",
+            "unit_fx"
+          ],
+          "native_build_required": true,
+          "full_gate_recommended": true,
+          "rendered_review_recommended": true,
+          "reasons": [
+            "visual path: art/units/troops/royal_warrior_atlas.webp",
+            "visual path: art/units/troops/royal_warrior_atlas.webp.import",
+            "native shared path: native/bullet_simulation.dll",
+            "native shared path: native/campaign_unit_fx.hpp",
+            "native shared path: native/independent_battle_host.hpp",
+            "unregistered diagnostic; validate directly: tests/engine6_ai_dense_matched.gd",
+            "unregistered diagnostic; validate directly: tests/engine6_ai_historical_dense.gd",
+            "unregistered diagnostic; validate directly: tests/engine6_info_outline_test.gd",
+            "tooling: tools/ai_workbench.py"
+          ],
+          "quick_is_not_full_certification": true,
+          "unknown_or_tooling_tests_manual": true
+        },
+        "scale_reference_checked": false,
+        "release_certified": false
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_215051_verify_32573243"
+    }
+  ],
+  "rejected_outline_raster": {
+    "work": [
+      {
+        "info_background_hits": 2398,
+        "present_cycles": 257559248,
+        "render_draw_commands": 6316,
+        "render_triangle_indices": 3982818,
+        "render_triangle_vertices": 1380614
+      },
+      {
+        "info_background_hits": 2398,
+        "present_cycles": 253231181,
+        "render_draw_commands": 6316,
+        "render_triangle_indices": 3982818,
+        "render_triangle_vertices": 1380614
+      }
+    ],
+    "mean_us": [
+      1300.825,
+      1279.3
+    ],
+    "checks": 151,
+    "failures": 0,
+    "log": "performance_reports/quiet/info_outline_raster.log"
+  },
+  "rejected_outline_patch": "performance_reports/ai_workbench/20261215_215026_dense-match_a5bd5e29/rejected_outline.patch",
+  "restored_dll_sha256": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619"
+}
