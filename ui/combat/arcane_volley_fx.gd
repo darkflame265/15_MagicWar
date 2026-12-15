@@ -42,6 +42,13 @@ func clear() -> void:
 	for muzzle in _muzzles:
 		muzzle.fired_at = -INF
 
+func may_draw(clock: float, volley: ArcaneVolley) -> bool:
+	if not volley.pending.is_empty() or (volley.regular_at>clock and not volley.regular_offsets.is_empty()):return true
+	for muzzle in _muzzles:
+		var age:=clock-muzzle.fired_at
+		if age>=0.0 and age<LIFETIME:return true
+	return false
+
 func draw(canvas: CanvasItem, clock: float, view: Rect2, player: Vector2, aim: Vector2, volley: ArcaneVolley, constellation_scale := Vector2.ONE, locked_aim := Vector2.INF, resolve_origin := Callable()) -> void:
 	for muzzle in _muzzles:
 		var age := clock - muzzle.fired_at
@@ -146,6 +153,7 @@ class ChainRing:
 	var times := PackedFloat32Array()
 	var cursor := 0
 	var limit: int
+	var latest := -INF
 
 	func _init(capacity: int) -> void:
 		limit = capacity
@@ -157,12 +165,14 @@ class ChainRing:
 		else:
 			items[cursor] = data
 			times[cursor] = clock
+		latest=maxf(latest,times[cursor])
 		cursor = (cursor + 1) % limit
 
 	func clear() -> void:
 		items.clear()
 		times.clear()
 		cursor = 0
+		latest = -INF
 
 class ChainFx:
 	const FLASH_LIFE := 0.14
@@ -196,6 +206,9 @@ class ChainFx:
 			_trails.append(segment, clock)
 		for point in field.chain_arrivals:
 			arrive(point, clock)
+
+	func may_draw(clock: float) -> bool:
+		return clock-_trails.latest<TRAIL_LIFE or clock-_departures.latest<FLASH_LIFE or clock-_beam_departures.latest<ArcaneBeam.RELAY_FLASH_LIFE or clock-_arrivals.latest<.15
 
 	func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
 		for index in _trails.items.size():

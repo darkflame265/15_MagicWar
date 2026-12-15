@@ -198,6 +198,12 @@ func _add_landing(grave: Vector2, point: Vector2, clock: float) -> void:
 	_raised_at.append(clock)
 	_last_landing_at = clock
 
+func may_draw(clock: float) -> bool:
+	if range_alpha(clock)>0.0:return true
+	var age:=clock-_cast_at
+	if _global:return age>=0.0 and age<=maxf(GLOBAL_DURATION,_last_landing_at-_cast_at+GLOBAL_DURATION)
+	return age<RING_DURATION
+
 func draw(canvas: CanvasItem, clock: float) -> void:
 	var alpha := range_alpha(clock)
 	if alpha > 0.0:

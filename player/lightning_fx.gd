@@ -45,6 +45,9 @@ static func draw_reticle(canvas: CanvasItem, center: Vector2, radius: float, clo
 	canvas.draw_line(center - Vector2(cross, 0), center + Vector2(cross, 0), ink, 1.4, true)
 	canvas.draw_line(center - Vector2(0, cross), center + Vector2(0, cross), ink, 1.4, true)
 
+func may_draw(clock: float) -> bool:
+	return clock-_cast_at<.20 or clock-_impact_at<.23 or clock-_field_at<.37
+
 func draw(canvas: CanvasItem, clock: float) -> void:
 	var cast_age := clock - _cast_at
 	if cast_age < 0.20:

@@ -92,6 +92,8 @@ class IndependentBattleHost : public godot::RefCounted {
  };
  std::vector<UnderlayPacket> underlay_current,underlay_previous;
  bool retain_unit_underlay=false,underlay_initialized=false;
+ bool retain_empty_fx=true,projectile_was_empty=false,underlay_was_empty=false;
+ uint64_t empty_fx_skips=0;
  V visual_shield_center;float visual_shield_radius=0;
  bool use_exact_arc_cache=false;
  bool use_fx_geometry=true,trace_fx_geometry=false;
@@ -182,6 +184,7 @@ class IndependentBattleHost : public godot::RefCounted {
  uint64_t underlay_rebuilds=0,underlay_reuses=0;
  void emit_unit_underlay(){
   if(!unit_underlay.is_valid())return;
+  if(retain_empty_fx&&underlay_initialized&&underlay_was_empty&&underlay_current.empty()){++underlay_reuses;++empty_fx_skips;return;}
   if(retain_unit_underlay&&underlay_initialized&&underlay_current==underlay_previous){++underlay_reuses;return;}
   RenderWork::Server server{godot::RenderingServer::get_singleton(),work_profiling?&render_work:nullptr};auto*rs=&server;
   rs->canvas_item_clear(unit_underlay);
@@ -200,7 +203,10 @@ class IndependentBattleHost : public godot::RefCounted {
     rs->canvas_item_add_set_transform(unit_underlay,godot::Transform2D());
    }
   }
-  underlay_previous=underlay_current;underlay_initialized=true;++underlay_rebuilds;
+  // Only the diagnostic full retention policy consumes a copy of the
+  // moving packets. The default needs only the previous empty state.
+  if(retain_unit_underlay||!retain_empty_fx)underlay_previous=underlay_current;
+  underlay_was_empty=underlay_current.empty();underlay_initialized=true;++underlay_rebuilds;
  }
  struct BodyQuad {int atlas;godot::Rect2 body,region;godot::Transform2D transform;godot::Color color;};
  std::vector<BodyQuad> live_quads,grave_quads;
@@ -306,7 +312,7 @@ class IndependentBattleHost : public godot::RefCounted {
   combat_layers={};
   info_slots.clear();info_active.clear();info_next.clear();local_info_active=false;info_rebuilds=info_reuses=info_moves=info_created=0;
   health_styles.clear();health_trace.clear();health_style_requests=health_style_evaluations=health_style_reuses=0;sprite_lookup_calls=sprite_index_hits=0;sprite_refs.clear();target_ring_style_builds=target_ring_style_hits=0;
-  sprites.clear();overlay=unit_underlay=projectile_layer=warning_layer=info_layer=RID();parent=RID();configured=false;underlay_current.clear();underlay_previous.clear();target_ring_states.clear();target_ring_count=target_ring_committed=target_ring_flashes=0;prepared_poses.clear();pose_builds=pose_reuses=0;underlay_initialized=false;underlay_rebuilds=underlay_reuses=0;visual_shield_radius=0;
+  sprites.clear();overlay=unit_underlay=projectile_layer=warning_layer=info_layer=RID();parent=RID();configured=false;underlay_current.clear();underlay_previous.clear();target_ring_states.clear();target_ring_count=target_ring_committed=target_ring_flashes=0;prepared_poses.clear();pose_builds=pose_reuses=0;underlay_initialized=false;underlay_was_empty=projectile_was_empty=false;empty_fx_skips=0;underlay_rebuilds=underlay_reuses=0;visual_shield_radius=0;
  }
 protected:
  static void _bind_methods(){
@@ -396,6 +402,7 @@ protected:
   ClassDB::bind_method(D_METHOD("work_thread_stamp"),&IndependentBattleHost::work_thread_stamp);
   ClassDB::bind_method(D_METHOD("work_statistics"),&IndependentBattleHost::work_statistics);
   ClassDB::bind_method(D_METHOD("set_unit_underlay_retention","enabled"),&IndependentBattleHost::set_unit_underlay_retention);
+  ClassDB::bind_method(D_METHOD("set_empty_fx_retention","enabled"),&IndependentBattleHost::set_empty_fx_retention);
   ClassDB::bind_method(D_METHOD("frame_info"),&IndependentBattleHost::frame_info);
   ClassDB::bind_method(D_METHOD("statistics"),&IndependentBattleHost::statistics);
   ClassDB::bind_method(D_METHOD("shutdown"),&IndependentBattleHost::shutdown);
@@ -560,7 +567,8 @@ public:
    return out;
   }
   void set_campaign_shield_visual(V center,double radius){visual_shield_center=center;visual_shield_radius=center.is_finite()&&std::isfinite(radius)&&radius>0?float(radius):0.f;}
-  void set_unit_underlay_retention(bool enabled){retain_unit_underlay=enabled;}
+  void set_unit_underlay_retention(bool enabled){if(retain_unit_underlay!=enabled){retain_unit_underlay=enabled;if(enabled&&underlay_initialized)underlay_previous=underlay_current;else underlay_previous.clear();}}
+  void set_empty_fx_retention(bool enabled){retain_empty_fx=enabled;}
   godot::Array campaign_support_visual(int64_t id)const{
    if(campaign&&displayed)for(const auto& u:displayed->units)if(u.id==id&&u.role==IndependentBattle::Cleric){
     godot::Array out;out.append(u.ready);out.append(u.heal);out.append(u.healing_active);out.append(u.heal_reconnecting);
@@ -621,7 +629,12 @@ public:
    rs->canvas_item_clear(overlay);
    if(campaign){rs->canvas_item_clear(warning_layer);if(!local_info)rs->canvas_item_clear(info_layer);}
   }
-  if(campaign)rs->canvas_item_clear(projectile_layer);
+  if(campaign){
+   const bool empty=s.bullets.empty()&&s.traces.empty();
+   if(retain_empty_fx&&empty&&projectile_was_empty)++empty_fx_skips;
+   else rs->canvas_item_clear(projectile_layer);
+   projectile_was_empty=empty;
+  }
   const RID attack_canvas=campaign?projectile_layer:overlay;
   underlay_current.clear();
   target_ring_count=target_ring_committed=target_ring_flashes=0;
@@ -1384,7 +1397,7 @@ public:
   for(const auto& layer:combat_layers){layer_rebuilds+=layer.rebuilds;layer_reuses+=layer.reuses;layer_commands_reused+=layer.commands_reused;}
   d["culled_projectile_visuals"]=culled_projectile_visuals;d["culled_trace_visuals"]=culled_trace_visuals;d["sprite_index_hits"]=int64_t(sprite_index_hits);d["target_ring_style_builds"]=int64_t(target_ring_style_builds);d["target_ring_style_hits"]=int64_t(target_ring_style_hits);
   d["fx_info_rebuilds"]=int64_t(info_rebuilds);d["fx_info_reuses"]=int64_t(info_reuses);d["fx_info_moves"]=int64_t(info_moves);d["fx_info_created"]=int64_t(info_created);d["fx_info_visible"]=int64_t(info_active.size());
-  d["fx_layer_rebuilds"]=int64_t(layer_rebuilds);d["fx_layer_reuses"]=int64_t(layer_reuses);d["fx_layer_commands_reused"]=int64_t(layer_commands_reused);
+  d["fx_empty_layer_skips"]=int64_t(empty_fx_skips);d["fx_layer_rebuilds"]=int64_t(layer_rebuilds);d["fx_layer_reuses"]=int64_t(layer_reuses);d["fx_layer_commands_reused"]=int64_t(layer_commands_reused);
   d["fx_cooldown_rings"]=unit_fx.cooldowns;d["fx_heal_beams"]=unit_fx.beams;d["fx_priest_casts"]=unit_fx.priest;d["fx_mage_charges"]=unit_fx.mage;d["fx_status_marks"]=unit_fx.status;d["fx_heal_bursts"]=unit_fx.heal_bursts;d["fx_giant_walk"]=unit_fx.giant_walk;d["fx_giant_sweep"]=unit_fx.giant_sweep;d["fx_dash_ghosts"]=unit_fx.dash_ghosts;d["fx_fall_dust"]=unit_fx.fall_dust;d["fx_rise"]=unit_fx.rise_fx;d["fx_health_bars"]=unit_fx.health_bars;d["fx_protected_marks"]=unit_fx.protected_marks;d["fx_danger_bars"]=unit_fx.danger_bars;d["fx_arc_calls"]=int64_t(arc_calls_total);d["fx_arc_hits"]=int64_t(arc_hits_total);d["fx_arc_points"]=int64_t(arc_points_total);d["fx_pose_builds"]=int64_t(pose_builds);d["fx_pose_reuses"]=int64_t(pose_reuses);d["fx_underlay_rebuilds"]=int64_t(underlay_rebuilds);d["fx_underlay_reuses"]=int64_t(underlay_reuses);d["fx_underlay_packets"]=int64_t(underlay_current.size());
   d["render_frames"]=int64_t(frames);d["command_updates"]=int64_t(draw_updates);d["transforms"]=int64_t(transform_updates);d["events_drained"]=int64_t(events_drained);d["ring_uploads"]=int64_t(ring_uploads);d["ring_component_tests"]=int64_t(ring_component_tests);d["ring_write_acquires"]=int64_t(ring_write_acquires);d["ring_instances"]=ring_visible[0]+ring_visible[1];d["target_ring_count"]=target_ring_count;d["target_ring_committed"]=target_ring_committed;d["target_ring_flashes"]=target_ring_flashes;d["presented_bodies"]=presented_bodies;d["culled_bodies"]=culled_bodies;d["special_visuals"]=special_visuals;d["body_batches"]=body_batches;d["batch_sprites"]=batch_sprites;
   if(s){d["snapshot_tick"]=int64_t(s->tick);d["checksum"]=godot::String::num_uint64(s->hash);d["candidate_checks"]=int64_t(s->checks);

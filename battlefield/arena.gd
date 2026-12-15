@@ -275,6 +275,9 @@ var _world_impact_packet:=Node2D.new()
 var _perf_retain_world_commands:=true
 var _common_ground_was_active:=true
 var _common_ground_callbacks:=0
+var _perf_retain_dynamic_commands:=true
+var _dynamic_was_active: Array[bool]=[true,true,true]
+var _dynamic_draws: Array[int]=[0,0,0]
 var _native_world_background_draws:=0
 var _native_world_background_key: Array=[]
 
@@ -2983,9 +2986,7 @@ func _process(delta: float) -> void:
 	if not _perf_retain_world_commands or common_ground_active or _common_ground_was_active:
 		_world_ground_packet.queue_redraw()
 	_common_ground_was_active=common_ground_active
-	_world_skill_packet.queue_redraw()
-	_world_attack_packet.queue_redraw()
-	_world_impact_packet.queue_redraw()
+	_sync_dynamic_world_commands()
 	queue_redraw()
 	var lord_started:=_combat_profile.stamp()
 	_refresh_lord_visual(delta,true)
@@ -4700,11 +4701,17 @@ func _draw_native_world_floor() -> void:
 # branch is inactive (forest or village); deployment and shield are separate
 # existing packets. The key ignores real time for a closed forward exit.
 func _native_background_render_key() -> Array:
+	return _world_background_render_key(_native_world_point,_native_world_forest_owner!=null,false)
+
+# Shared by native world prefixes and the civilian depth owner only when
+# floor/shield/graves have their own retained packets. Terrain is excluded
+# by both owners. Exact draw arguments, not a coarse time bucket.
+func _world_background_render_key(player: Vector2,forest_arrival: bool,include_rifts: bool) -> Array:
 	var map:=_entry_map()
-	var opacity:=_entry_boundary_opacity(_native_world_point)
+	var opacity:=_entry_boundary_opacity(player)
 	var key: Array=[map,opacity]
 	if opacity>0.015 and map!=null:key.append(map.entry_safe_zone)
-	if _native_world_forest_owner!=null and barriers.clock<0.95:
+	if forest_arrival and barriers.clock<0.95:
 		key.append(barriers.clock)
 	else:key.append(null)
 	var view:=_view_bounds()
@@ -4734,6 +4741,7 @@ func _native_background_render_key() -> Array:
 			if portal_state==ExitZone.Phase.OPEN_IDLE or portal_state==ExitZone.Phase.ENTER_REACT:
 				portal_row.append(bodies[0])
 			key.append(portal_row)
+	if include_rifts and map!=null:key.append(map.deployment.rift_render_key(battle.clock,view))
 	return key
 
 func _draw_native_world_background() -> void:
@@ -5561,12 +5569,45 @@ func _draw_common_ground() -> void:
 	if not _common_ground_draw_active():return
 	_draw_world_background(_world_ground_packet,old_player.lerp(bodies[0],_render_fraction()))
 
+# Empty command lists can remain retained. Clear once after the last
+# active frame; all active animations keep the original cadence.
+func _sync_dynamic_world_commands() -> void:
+	if not _perf_retain_dynamic_commands:
+		_world_skill_packet.queue_redraw()
+		_world_attack_packet.queue_redraw()
+		_world_impact_packet.queue_redraw()
+		_dynamic_was_active.fill(true)
+		return
+	var clock:=barriers.clock
+	var skill:=false
+	if is_instance_valid(_engine6):
+		skill=spells.may_draw_ground_effects(clock)
+		if not skill:
+			for cast_at in support_cast_at:
+				if clock-cast_at<.35:
+					skill=true
+					break
+	var attack:=lightning_aiming or weapons.may_draw(clock)
+	if not attack and battle!=null and not stress:
+		attack=weapons.beam.may_draw() or arcane_fx.may_draw(clock,weapons.volley) or (weapons.selected==BattleWeapons.Weapon.VOLLEY and ((_native_arcane_lock_id>0 and clock<_arcane_lock_until) or _arcane_lock_target!=null))
+	var impact:=combat_fx.may_draw_impacts(CombatEffects.now()) or not barriers.breaks.is_empty()
+	if not impact and not stress:
+		impact=weapons.shell.may_draw(clock) or weapons.chain_fx.may_draw(clock)
+	if skill or _dynamic_was_active[0]:_world_skill_packet.queue_redraw()
+	if attack or _dynamic_was_active[1]:_world_attack_packet.queue_redraw()
+	if impact or _dynamic_was_active[2]:_world_impact_packet.queue_redraw()
+	_dynamic_was_active[0]=skill
+	_dynamic_was_active[1]=attack
+	_dynamic_was_active[2]=impact
+
 func _draw_common_ground_skills() -> void:
+	_dynamic_draws[0]+=1
 	if not is_instance_valid(_engine6):return
 	_draw_support_casts(_world_skill_packet)
 	spells.draw_ground_effects(_world_skill_packet,barriers.clock)
 
 func _draw_common_attacks() -> void:
+	_dynamic_draws[1]+=1
 	var canvas:=_world_attack_packet
 	if lightning_aiming:
 		var cursor := get_global_mouse_position()
@@ -5589,6 +5630,7 @@ func _draw_common_attacks() -> void:
 				ArcaneVolleyFx.draw_tracking_mark(canvas, _arcane_lock_target.attack_center(), _arcane_lock_target.attack_radius() + 8.0, lock_fade)
 
 func _draw_common_impacts() -> void:
+	_dynamic_draws[2]+=1
 	var canvas:=_world_impact_packet
 	var view := _view_bounds()
 	_draw_wall_breaks(view,canvas)

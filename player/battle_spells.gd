@@ -269,6 +269,10 @@ func draw_world(canvas: CanvasItem, clock: float, include_ground := true) -> voi
 			canvas.draw_rect(Rect2(fragment, Vector2.ONE * 4.0 * fade), Color(Color("#a1aab3"), fade))
 	if include_ground:draw_ground_effects(canvas,clock)
 
+func may_draw_ground_effects(clock: float) -> bool:
+	var progress:=(clock-blink_at)/.42
+	return lightning_fx.may_draw(clock) or resurrection_fx.may_draw(clock) or (progress>=0.0 and progress<1.0)
+
 func draw_ground_effects(canvas: CanvasItem, clock: float) -> void:
 	var cyan := Color("#7ef8e0")
 	lightning_fx.draw(canvas, clock)

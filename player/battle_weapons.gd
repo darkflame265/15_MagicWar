@@ -433,6 +433,9 @@ func _note_contact(point: Vector2, axis: Vector2, blocked: bool) -> void:
 	if _contacts.size() < 16 or (blocked and _contacts.size() < 20):
 		_contacts.append(Vector4(point.x, point.y, axis.angle(), 1.0 if blocked else 0.0))
 
+func may_draw(clock: float) -> bool:
+	return _effect_points.size()>=2 and 1.0-(clock-_effect_at)/(.22 if _effect==Weapon.LASER else .26)>0.0
+
 func draw(canvas: CanvasItem, clock: float) -> void:
 	var age := clock - _effect_at
 	var fade := 1.0 - age / (0.22 if _effect == Weapon.LASER else 0.26)

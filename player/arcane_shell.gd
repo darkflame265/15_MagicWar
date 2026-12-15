@@ -29,6 +29,7 @@ var _native_echoes: Array[Echo] = []
 var _fx := PackedVector4Array()
 var _styles := PackedByteArray()
 var _cursor := 0
+var _last_fx_clock := -INF
 
 func clear() -> void:
 	echoes.clear()
@@ -36,6 +37,7 @@ func clear() -> void:
 	_fx.clear()
 	_styles.clear()
 	_cursor = 0
+	_last_fx_clock = -INF
 
 static func rank_of(kind: int) -> int:
 	return (kind - FIRST_KIND) % FINAL + 1
@@ -58,6 +60,7 @@ func flash(point: Vector2, rank: int, clock: float, echo := false) -> void:
 		_fx[_cursor] = Vector4(point.x, point.y, RADII[rank], clock)
 		_styles[_cursor] = style
 		_cursor = (_cursor + 1) % FX_LIMIT
+	_last_fx_clock=maxf(_last_fx_clock,Vector4(0,0,0,clock).w)
 
 # Presentation only: the native core schedules and applies the echo damage.
 func present_native_flash(point: Vector2, rank: int, clock: float, echo: bool) -> void:
@@ -75,6 +78,9 @@ func expire_native_echoes(clock: float) -> void:
 
 func clear_native_echoes() -> void:
 	_native_echoes.clear()
+
+func may_draw(clock: float) -> bool:
+	return clock-_last_fx_clock<.25 or not echoes.is_empty() or not _native_echoes.is_empty()
 
 func draw(canvas: CanvasItem, clock: float, view: Rect2) -> void:
 	for i in _fx.size():

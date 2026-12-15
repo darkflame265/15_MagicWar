@@ -92,6 +92,9 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 		else:
 			index += 1
 
+func may_draw() -> bool:
+	return not _active.is_empty() or not _native_rays.is_empty()
+
 func draw(canvas: CanvasItem, clock: float, draw_portal: Callable, scale := 1.0) -> void:
 	for beam in _active:
 		beam.draw(canvas, clock, draw_portal, scale)

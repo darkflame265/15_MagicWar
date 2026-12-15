@@ -42,6 +42,10 @@ class BeamFlash:
 
 var _beam_flashes: Array[BeamFlash] = []
 var _beam_flash_head := 0
+# Conservative latest emission times; overwritten slots may only
+# overestimate activity. Original slot order remains intact.
+var _last_spark_emit := -10.0
+var _last_flash_emit := -INF
 var sparks: Array[Spark] = []
 var trail := PackedVector2Array()
 var trail_head := 0
@@ -98,6 +102,8 @@ func reset(position: Vector2) -> void:
 	for flash in _beam_flashes:
 		flash.time = -INF
 	_beam_flash_head = 0
+	_last_spark_emit = -10.0
+	_last_flash_emit = -INF
 	trail.fill(position)
 	trail_head = 0
 	player_hit_at = -10.0
@@ -256,6 +262,7 @@ func emit_beam_impact(point: Vector2, axis: Vector2, tangent: Vector2, style: in
 		flash.target_id = 0
 		flash.size = flash_size
 		flash.time = time
+		_last_flash_emit=maxf(_last_flash_emit,time)
 	return true
 
 
@@ -270,8 +277,10 @@ func emit_final_beam_finish(id: int, point: Vector2, axis: Vector2, relay: bool,
 	flash.core = ArcaneBeam.RELAY_FLASH_CORE if relay else ArcaneBeam.FINAL_FLASH_CORE
 	flash.target_id = id
 	flash.time = time
+	_last_flash_emit=maxf(_last_flash_emit,time)
 
 func _burst(point: Vector2, axis: Vector2, time: float, amount: int, ink: Color, speed: float, along_wall: bool, priority: bool) -> void:
+	_last_spark_emit=maxf(_last_spark_emit,time)
 	for i in amount:
 		var slot := _priority_head if priority else _regular_head
 		if priority:
@@ -344,6 +353,9 @@ func _draw_sparks(canvas: CanvasItem, time: float, view: Rect2) -> void:
 		_spark_mesh.buffer = _spark_buffer
 		_spark_mesh.visible_instance_count = count
 		canvas.draw_multimesh(_spark_mesh, _spark_texture)
+
+func may_draw_impacts(time: float) -> bool:
+	return time-_last_spark_emit<.231 or time-_last_flash_emit<BEAM_FLASH_LIFE or time-_last_guard_at<.11 or time-counter_at<.19
 
 func draw_impacts(canvas: CanvasItem, time: float, view := Rect2()) -> void:
 	_draw_sparks(canvas, time, view)

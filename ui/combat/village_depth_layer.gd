@@ -67,6 +67,9 @@ var _static_run_meshes: Dictionary={}
 var static_mesh_draws:=0
 var static_mesh_builds:=0
 var _background_was_empty:=false
+var retain_background_commands:=true
+var _background_command_key: Array=[]
+var background_command_draws:=0
 var settled_static_skips:=0
 var background_empty_skips:=0
 var _runs_active:=false
@@ -173,6 +176,7 @@ func clear_stage() -> void:
 	_native_actor_dirty=true
 	_native_actor_clock=-INF
 	_background_was_empty=false
+	_background_command_key.clear()
 	hide()
 	for child in get_children():
 		remove_child(child)
@@ -311,12 +315,21 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 	_prepare_shield_and_graves()
 	# Only omit a draw whose exact authored inputs produce no commands.
 	# Clear the previously retained commands on transition to empty.
-	var empty_background:=retain_empty_background and _background_is_empty()
-	if not empty_background or not _background_was_empty:
-		background.queue_redraw()
+	var can_retain: bool=retain_background_commands and not retain_empty_background and _ground_retained and _shield_retained and arena._retained_ground_map==village and arena._retained_ground.visible and arena._village_active
+	if can_retain:
+		var key: Array=arena._world_background_render_key(player_point,false,true)
+		if key!=_background_command_key:
+			_background_command_key=key
+			background.queue_redraw()
+		_background_was_empty=false
 	else:
-		background_empty_skips+=1
-	_background_was_empty=empty_background
+		_background_command_key.clear()
+		var empty_background:=retain_empty_background and _background_is_empty()
+		if not empty_background or not _background_was_empty:
+			background.queue_redraw()
+		else:
+			background_empty_skips+=1
+		_background_was_empty=empty_background
 	if reuse_actor_prepare:
 		_prepare_actors(f,player)
 	else:
@@ -792,6 +805,7 @@ func _background_is_empty() -> bool:
 func _draw_background() -> void:
 	if village==null:
 		return
+	background_command_draws+=1
 	var started: int=arena._combat_profile.stamp()
 	if arena._retained_ground_map==village and arena._retained_ground.visible:
 		if not _ground_retained:village.draw_ground_details(background)
