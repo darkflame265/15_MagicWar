@@ -52,6 +52,52 @@ func verify_occlusion(a) -> void:
 	a._reset_hud_occlusion()
 	check_alpha(a,1.0,"reset")
 
+func verify_static_skill_overlay(a) -> void:
+	var saved_ready=a.spells.ready.duplicate()
+	var saved_mana:float=a.barriers.mana[0]
+	for i in a.spells.ready.size():a.spells.ready[i]=a.barriers.clock
+	a._battle_skill_bar.reset_feedback()
+	a._hud_static_skill_key.clear()
+	a._hud_redraw_at=0
+	a._queue_combat_hud(0.0)
+	var redraws:int=a._hud_skill_redraw_requests
+	var retained:int=a._hud_skill_retained
+	for i in 60:
+		a._hud_redraw_at=0
+		a._queue_combat_hud(0.0)
+	check(a._hud_skill_redraw_requests==redraws and a._hud_skill_retained==retained+60,"unchanged static HUD skips redundant refreshes")
+	a.barriers.mana[0]=0.0
+	a._hud_redraw_at=0
+	a._queue_combat_hud(0.0)
+	check(a._hud_skill_redraw_requests==redraws+1,"mana shortage invalidates static HUD")
+	a.spells.ready[1]=a.barriers.clock+2.0
+	redraws=a._hud_skill_redraw_requests
+	for i in 3:
+		a._hud_redraw_at=0
+		a._queue_combat_hud(0.0)
+	check(a._hud_skill_redraw_requests==redraws+3,"active cooldown retains normal cadence")
+	a.spells.ready[1]=a.barriers.clock
+	a._battle_skill_bar._cooldown_seen[4]=1.0
+	a._hud_redraw_at=0
+	a._queue_combat_hud(0.0)
+	check(a._hud_static_skill_key.is_empty(),"pending ready flash cannot retain stale cooldown")
+	a._battle_skill_bar._cooldown_seen[4]=0.0
+	a._battle_skill_bar._ready_until[4]=a.barriers.clock+.25
+	a._hud_redraw_at=0
+	a._queue_combat_hud(0.0)
+	check(a._hud_static_skill_key.is_empty(),"ready flash retains normal cadence")
+	a._battle_skill_bar._ready_until[4]=a.barriers.clock
+	redraws=a._hud_skill_redraw_requests
+	a._hud_redraw_at=0
+	a._queue_combat_hud(0.0)
+	check(a._hud_skill_redraw_requests==redraws+1 and not a._hud_static_skill_key.is_empty(),"final flash clear redraws once")
+	a.spells.ready=saved_ready
+	a.barriers.mana[0]=saved_mana
+	a._battle_skill_bar.reset_feedback()
+	a._hud_static_skill_key.clear()
+	a._hud_redraw_at=0
+	a._queue_combat_hud(0.0)
+
 func verify_native_overlap(a) -> void:
 	a._begin_entry_combat()
 	for i in 720:
@@ -115,6 +161,7 @@ func run() -> void:
 	menu.hide()
 	verify_size(a,80,"F10 default restored")
 	verify_occlusion(a)
+	verify_static_skill_overlay(a)
 	verify_native_overlap(a)
 	a.free()
 	await process_frame

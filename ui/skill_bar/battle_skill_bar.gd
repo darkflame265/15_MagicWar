@@ -132,6 +132,21 @@ func base_signature(weapons: BattleWeapons,spells: BattleSpells,barriers: Barrie
 			signature|=1<<i
 	return signature
 
+# At the existing 60 Hz HUD refresh boundary, skip only visually static
+# overlay commands. Any active timer, pending expiry flash, or flash tail
+# continues to draw at the original cadence (including its final clear).
+# The empty key always means "redraw"; no time or position quantization.
+func static_overlay_key(size:Vector2,hovered:int,weapons:BattleWeapons,spells:BattleSpells,barriers:BarrierSystem,shield:PlayerShield,playing:bool,field_lightning:bool,resurrection_available:bool) -> Array:
+	for i in range(WALL+1,KEY_LABELS.size()):
+		if spells.ready[i-WALL]>barriers.clock or _cooldown_seen[i]>0.0 or _ready_until[i]>barriers.clock:
+			return []
+	# Hover tooltip depends on evolution/rank; shortage and selection are
+	# discrete thresholds. No mana amount is drawn in this retained layer.
+	var mana:=barriers.mana[0]
+	var selected:=int(weapons.selected)
+	var shortage:bool=selected>=0 and selected<WALL and mana<BattleWeapons.COSTS[selected]
+	return [size,hovered,selected,playing,shield.active,field_lightning,resurrection_available,mana<=0.0,shortage,weapons.growth.evolution,weapons.volley.rank]
+
 func draw_retained_bases(canvas: CanvasItem,size: Vector2,signature: int) -> void:
 	var row:=Vector2((size.x-WIDTH)*0.5,size.y-112.0)
 	for i in KEY_LABELS.size():

@@ -3,6 +3,7 @@ const ROLE=BattalionBattle.Role
 var checks:=0
 var failures:=0
 var canvas:Node2D
+var viewport:SubViewport
 var atlases:Array[RID]=[]
 
 func _initialize() -> void:
@@ -78,9 +79,46 @@ func verify_target_rings(h:IndependentBattleHost,expect_flash:bool) -> void:
 	check(h.statistics().target_ring_count==expected,"high emphasis uses same targets")
 	h.set_target_ring_level(2)
 
+func verify_snapshot_render_cache(h:IndependentBattleHost) -> void:
+	h.set_work_profiling(true)
+	h.set_target_ring_level(2)
+	var checksum:String=h.statistics().checksum
+	var views:Array=[Rect2(),Rect2(0,0,1,1),Rect2()]
+	var fractions:Array=[.23,.79,.41]
+	for i in views.size():
+		h.set_snapshot_render_cache(false)
+		h.present(fractions[i],true,views[i],false)
+		var before:Dictionary=h.statistics()
+		var pixels:PackedByteArray
+		if DisplayServer.get_name()!="headless":
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			pixels=viewport.get_texture().get_image().get_data()
+		h.set_snapshot_render_cache(true)
+		h.present(fractions[i],true,views[i],false)
+		var lookup:int=h.sprite_lookup_count()
+		var warmed:Dictionary=h.statistics()
+		h.present(fractions[i],true,views[i],false)
+		var after:Dictionary=h.statistics()
+		check(h.sprite_lookup_count()==lookup and after.sprite_index_hits>warmed.sprite_index_hits,"indexed sprites reuse exact roster IDs")
+		check(after.target_ring_count==before.target_ring_count and after.target_ring_committed==before.target_ring_committed and after.target_ring_flashes==before.target_ring_flashes and after.presented_bodies==before.presented_bodies and after.checksum==checksum,"cache preserves targets, culling and battle state")
+		if after.target_ring_count>0:check(after.target_ring_style_hits>warmed.target_ring_style_hits,"same native clock reuses exact ring style")
+		if DisplayServer.get_name()!="headless":
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			check(pixels==viewport.get_texture().get_image().get_data(),"snapshot cache exact native pixels")
+	h.set_work_profiling(false)
+
 func run() -> void:
+	viewport=SubViewport.new()
+	viewport.size=Vector2i(1600,1100)
+	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
 	canvas=Node2D.new()
-	root.add_child(canvas)
+	viewport.add_child(canvas)
+	if DisplayServer.get_name()!="headless":
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
+		Engine.max_fps=120
 	for atlas:Texture2D in preload("res://battlefield/army/engine6_campaign.gd").ATLASES:
 		atlases.append(atlas.get_rid())
 	atlases.append(BulletField.projectile_atlas().get_rid())
@@ -108,6 +146,7 @@ func run() -> void:
 		if responding(h,id):ranged+=1
 	check(ranged>0,"rear ranged units target player")
 	verify_target_rings(h,true)
+	await verify_snapshot_render_cache(h)
 	tick(h,100)
 	check(h.frame_info().pursuit_shots>0 and h.frame_info().player_hp<200,"real independent player-directed shots and damage")
 	verify_target_rings(h,false)
@@ -133,6 +172,6 @@ func run() -> void:
 	var legacy:=fixture(Vector2(100,500),1)
 	check(legacy.frame_info().pressure_local==0,"explicit historical API stays separate")
 	legacy.shutdown()
-	canvas.free()
+	viewport.free()
 	print("ENGINE6_INDIVIDUAL_THREAT checks=",checks," failures=",failures)
 	quit(int(failures>0))

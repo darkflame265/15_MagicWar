@@ -219,6 +219,7 @@ func visit(spec: Array) -> void:
 	if "--batch-overlay-rects" in OS.get_cmdline_user_args():host.set_overlay_rect_batch(true)
 	if "--prepared-health" in OS.get_cmdline_user_args():host.set_health_style_cache(true)
 	if "--legacy-sprite-lookup" in OS.get_cmdline_user_args():host.set_sprite_lookup_reuse(false)
+	if "--snapshot-cache-off" in OS.get_cmdline_user_args():host.set_snapshot_render_cache(false)
 	var main_step:=clock_totals()
 	var main_present:=clock_totals()
 	var native_before: Dictionary={}
@@ -460,6 +461,7 @@ func visit(spec: Array) -> void:
 		print("WALL_ROW_WORK ",label," ",JSON.stringify(a.bullets._simulation.wall_row_statistics()))
 		print("HEALTH_STYLE_WORK ",label," ",JSON.stringify(host.health_style_statistics()))
 		print("SPRITE_LOOKUP_WORK ",label," ",host.sprite_lookup_count())
+		print("SNAPSHOT_RENDER_CACHE ",label," ",JSON.stringify({"map_lookups":host.sprite_lookup_count(),"index_hits":final.sprite_index_hits,"ring_builds":final.target_ring_style_builds,"ring_hits":final.target_ring_style_hits}))
 		print("SHIELD_TERM_WORK ",label," ",a.bullets._simulation.shield_term_reuse_count())
 		var recovery: Dictionary={}
 		for k in ["anchors","attachments","projection_rays","queries","candidates","targets","threats","replans","los_checks","geometry_checks","cells","pruned_cells"]:

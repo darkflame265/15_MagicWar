@@ -32,8 +32,27 @@ class IndependentBattleHost : public godot::RefCounted {
  std::shared_ptr<const IndependentBattle::Snapshot> displayed;
  struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;int phase=-1,depth_key=0;};
  std::unordered_map<int64_t,Sprite> sprites;
- bool reuse_sprite_lookup=true;
- uint64_t sprite_lookup_calls=0;
+ bool reuse_sprite_lookup=true, use_sprite_index_cache=true;
+ uint64_t sprite_lookup_calls=0,sprite_index_hits=0;
+ // Snapshot rows preserve imported roster order. Keep the map as owner
+ // (unordered_map element references survive rehash) and validate the
+ // ID on every indexed hit; missing or reordered entries use the map.
+ struct SpriteRef {int64_t id=0;Sprite* ptr=nullptr;bool known=false;};
+ std::vector<SpriteRef> sprite_refs;
+ Sprite* find_sprite(int64_t id,size_t index,bool create,bool culling=false){
+  SpriteRef* cached=use_sprite_index_cache&&reuse_sprite_lookup&&index<sprite_refs.size()?&sprite_refs[index]:nullptr;
+  if(cached&&cached->known&&cached->id==id&&(cached->ptr||!create)){
+   if(work_profiling)++sprite_index_hits;
+   return cached->ptr;
+  }
+  if(work_profiling)++sprite_lookup_calls;
+  auto found=sprites.find(id);
+  Sprite* slot=nullptr;
+  if(found!=sprites.end()&&(culling||reuse_sprite_lookup))slot=&found->second;
+  else if(create||found!=sprites.end()){if(work_profiling)++sprite_lookup_calls;slot=&sprites[id];}
+  if(cached)*cached={id,slot,true};
+  return slot;
+ }
  static constexpr int CAMPAIGN_ATLASES=12;
  RID textures[CAMPAIGN_ATLASES],projectile_atlas,parent,overlay,unit_underlay,projectile_layer,warning_layer,info_layer;
  // Two retained team-ring batches share the existing approved ring textures.
@@ -51,7 +70,13 @@ class IndependentBattleHost : public godot::RefCounted {
  // Presentation-only, common across campaign maps. Slots follow the
  // immutable imported roster, so no per-frame hash lookup is required.
  int target_ring_level=2,target_ring_count=0,target_ring_committed=0,target_ring_flashes=0;
- struct TargetRingState {bool active=false;float acquired=-IndependentBattle::INF;};
+ struct TargetRingState {
+  bool active=false,flash=false,committed=false;
+  float acquired=-IndependentBattle::INF,last_clock=-IndependentBattle::INF,alpha=0;
+  int level=0;
+ };
+ bool cache_target_ring_style=true;
+ uint64_t target_ring_style_builds=0,target_ring_style_hits=0;
  std::vector<TargetRingState> target_ring_states;
  CampaignUnitFx::Counts unit_fx{};
  // Exact ordered underlay packets. No per-unit CanvasItem allocation.
@@ -278,7 +303,7 @@ class IndependentBattleHost : public godot::RefCounted {
   work_profiling=false;present_work={};render_work={};
   combat_layers={};
   info_slots.clear();info_active.clear();info_next.clear();local_info_active=false;info_rebuilds=info_reuses=info_moves=info_created=0;
-  health_styles.clear();health_trace.clear();health_style_requests=health_style_evaluations=health_style_reuses=0;sprite_lookup_calls=0;
+  health_styles.clear();health_trace.clear();health_style_requests=health_style_evaluations=health_style_reuses=0;sprite_lookup_calls=sprite_index_hits=0;sprite_refs.clear();target_ring_style_builds=target_ring_style_hits=0;
   sprites.clear();overlay=unit_underlay=projectile_layer=warning_layer=info_layer=RID();parent=RID();configured=false;underlay_current.clear();underlay_previous.clear();target_ring_states.clear();target_ring_count=target_ring_committed=target_ring_flashes=0;prepared_poses.clear();pose_builds=pose_reuses=0;underlay_initialized=false;underlay_rebuilds=underlay_reuses=0;visual_shield_radius=0;
  }
 protected:
@@ -360,6 +385,7 @@ protected:
   ClassDB::bind_method(D_METHOD("set_lazy_ring_writes","enabled"),&IndependentBattleHost::set_lazy_ring_writes);
   ClassDB::bind_method(D_METHOD("set_health_style_cache","enabled"),&IndependentBattleHost::set_health_style_cache);
   ClassDB::bind_method(D_METHOD("set_sprite_lookup_reuse","enabled"),&IndependentBattleHost::set_sprite_lookup_reuse);
+  ClassDB::bind_method(D_METHOD("set_snapshot_render_cache","enabled"),&IndependentBattleHost::set_snapshot_render_cache);
   ClassDB::bind_method(D_METHOD("sprite_lookup_count"),&IndependentBattleHost::sprite_lookup_count);
   ClassDB::bind_method(D_METHOD("set_health_rect_trace","enabled"),&IndependentBattleHost::set_health_rect_trace);
   ClassDB::bind_method(D_METHOD("health_rect_trace"),&IndependentBattleHost::health_rect_trace);
@@ -492,7 +518,11 @@ public:
   void set_combat_layer_retention(bool enabled){retain_combat_layers=enabled;}
   void set_local_info_retention(bool enabled){use_local_info=enabled;}
   void set_lazy_ring_writes(bool enabled){lazy_ring_writes=enabled;}
-  void set_sprite_lookup_reuse(bool enabled){reuse_sprite_lookup=enabled;}
+  void set_sprite_lookup_reuse(bool enabled){if(enabled!=reuse_sprite_lookup)sprite_refs.clear();reuse_sprite_lookup=enabled;}
+  void set_snapshot_render_cache(bool enabled){
+   if(enabled!=use_sprite_index_cache)sprite_refs.clear();
+   use_sprite_index_cache=cache_target_ring_style=enabled;
+  }
   int64_t sprite_lookup_count()const{return int64_t(sprite_lookup_calls);}
   void set_health_style_cache(bool enabled){use_health_style_cache=enabled;if(!enabled)health_styles.clear();}
   void set_health_rect_trace(bool enabled){trace_health_rects=enabled;health_trace.clear();}
@@ -592,6 +622,7 @@ public:
   underlay_current.clear();
   target_ring_count=target_ring_committed=target_ring_flashes=0;
   if(campaign&&target_ring_level>0&&target_ring_states.size()<s.units.size())target_ring_states.resize(s.units.size());
+  if(use_sprite_index_cache&&reuse_sprite_lookup&&sprite_refs.size()<s.units.size())sprite_refs.resize(s.units.size());
   int index=0,ring_count[2]{};
   presented_bodies=culled_bodies=special_visuals=body_batches=batch_sprites=0;unit_fx={};
   batch=batch&&batch_configured;
@@ -645,35 +676,37 @@ public:
    if(campaign&&target_ring_level>0){
     auto& state=target_ring_states[size_t(&u-s.units.data())];
     const bool active=phase==1&&u.player_threat;
-    if(active&&!state.active)state.acquired=s.clock;
+    if(active&&!state.active){state.acquired=s.clock;state.last_clock=-IndependentBattle::INF;}
     state.active=active;
     if(active){
-     const float age=std::max(0.f,s.clock-state.acquired);
-     // Eight discrete pulse steps limit retained command changes.
-     const float pulse=std::round((.5f+.5f*std::cos(age*CampaignUnitFx::TAU/.8f))*7.f)/7.f;
-     const float base=u.player_threat_committed?.40f:.28f;
-     threat_flash=age<.16f;
-     threat_alpha=base+.06f*pulse+(threat_flash?.10f*(1.f-age/.16f):0.f);
-     const float gain=target_ring_level==1?.65f:target_ring_level==3?1.30f:1.f;
-     threat_alpha=std::min(.60f,threat_alpha*gain);
+     // The pulse uses simulation time, not the render interpolation.
+     // Keep the exact same math and invalidate on every changing input.
+     if(cache_target_ring_style&&state.last_clock==s.clock&&state.level==target_ring_level&&state.committed==u.player_threat_committed){
+      threat_alpha=state.alpha;threat_flash=state.flash;
+      if(work_profiling)++target_ring_style_hits;
+     }else{
+      const float age=std::max(0.f,s.clock-state.acquired);
+      const float pulse=std::round((.5f+.5f*std::cos(age*CampaignUnitFx::TAU/.8f))*7.f)/7.f;
+      const float base=u.player_threat_committed?.40f:.28f;
+      threat_flash=age<.16f;
+      threat_alpha=base+.06f*pulse+(threat_flash?.10f*(1.f-age/.16f):0.f);
+      const float gain=target_ring_level==1?.65f:target_ring_level==3?1.30f:1.f;
+      threat_alpha=std::min(.60f,threat_alpha*gain);
+      state.last_clock=s.clock;state.level=target_ring_level;state.committed=u.player_threat_committed;state.alpha=threat_alpha;state.flash=threat_flash;
+      if(work_profiling)++target_ring_style_builds;
+     }
     }
    }
    const bool long_effect=phase==1&&(u.visual_patient>=0||u.healing_active||u.special_action!=0||s.clock-u.priest_escape_at<.35f);
    if(use_view&&phase!=0&&!(long_effect?effect_view:body_view).has_point(render_point)){
-    if(work_profiling)++sprite_lookup_calls;
-    auto found=sprites.find(u.id);
-    if(found!=sprites.end()&&found->second.visible){rs->canvas_item_set_visible(found->second.rid,false);found->second.visible=false;}
+    auto* found=find_sprite(u.id,size_t(&u-s.units.data()),false,true);
+    if(found&&found->visible){rs->canvas_item_set_visible(found->rid,false);found->visible=false;}
     ++culled_bodies;continue;
    }
    Sprite* slot=nullptr;
    if(!batch){
-    if(work_profiling)++sprite_lookup_calls;
-    auto found=sprites.find(u.id);
-    if(phase==0&&found==sprites.end())continue;
-    // Reuse the existing iterator; operator[] would look up an already
-    // located ID again. New slots still use the exact same insertion path.
-    if(reuse_sprite_lookup&&found!=sprites.end())slot=&found->second;
-    else{if(work_profiling)++sprite_lookup_calls;slot=&sprites[u.id];}
+    slot=find_sprite(u.id,size_t(&u-s.units.data()),phase!=0);
+    if(!slot)continue;
     if(!slot->rid.is_valid()){
      slot->rid=rs->canvas_item_create();rs->canvas_item_set_parent(slot->rid,parent);rs->canvas_item_set_draw_index(slot->rid,index-1);
      if(campaign)rs->canvas_item_set_z_as_relative_to_parent(slot->rid,false);
@@ -1330,6 +1363,7 @@ public:
   d["compute_us"]=int64_t(x.compute_us);d["compute_max_us"]=int64_t(x.compute_max_us);d["publish_us"]=int64_t(x.publish_us);d["buffer_reallocations"]=int64_t(x.buffer_reallocations);
   uint64_t layer_rebuilds=0,layer_reuses=0,layer_commands_reused=0;
   for(const auto& layer:combat_layers){layer_rebuilds+=layer.rebuilds;layer_reuses+=layer.reuses;layer_commands_reused+=layer.commands_reused;}
+  d["sprite_index_hits"]=int64_t(sprite_index_hits);d["target_ring_style_builds"]=int64_t(target_ring_style_builds);d["target_ring_style_hits"]=int64_t(target_ring_style_hits);
   d["fx_info_rebuilds"]=int64_t(info_rebuilds);d["fx_info_reuses"]=int64_t(info_reuses);d["fx_info_moves"]=int64_t(info_moves);d["fx_info_created"]=int64_t(info_created);d["fx_info_visible"]=int64_t(info_active.size());
   d["fx_layer_rebuilds"]=int64_t(layer_rebuilds);d["fx_layer_reuses"]=int64_t(layer_reuses);d["fx_layer_commands_reused"]=int64_t(layer_commands_reused);
   d["fx_cooldown_rings"]=unit_fx.cooldowns;d["fx_heal_beams"]=unit_fx.beams;d["fx_priest_casts"]=unit_fx.priest;d["fx_mage_charges"]=unit_fx.mage;d["fx_status_marks"]=unit_fx.status;d["fx_heal_bursts"]=unit_fx.heal_bursts;d["fx_giant_walk"]=unit_fx.giant_walk;d["fx_giant_sweep"]=unit_fx.giant_sweep;d["fx_dash_ghosts"]=unit_fx.dash_ghosts;d["fx_fall_dust"]=unit_fx.fall_dust;d["fx_rise"]=unit_fx.rise_fx;d["fx_health_bars"]=unit_fx.health_bars;d["fx_protected_marks"]=unit_fx.protected_marks;d["fx_danger_bars"]=unit_fx.danger_bars;d["fx_arc_calls"]=int64_t(arc_calls_total);d["fx_arc_hits"]=int64_t(arc_hits_total);d["fx_arc_points"]=int64_t(arc_points_total);d["fx_pose_builds"]=int64_t(pose_builds);d["fx_pose_reuses"]=int64_t(pose_reuses);d["fx_underlay_rebuilds"]=int64_t(underlay_rebuilds);d["fx_underlay_reuses"]=int64_t(underlay_reuses);d["fx_underlay_packets"]=int64_t(underlay_current.size());

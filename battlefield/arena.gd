@@ -2726,6 +2726,10 @@ func _advance_camera_zoom(delta: float) -> void:
 # Only camera/cursor-dependent overlays follow the rendered frame.
 var _perf_force_full_hud := false
 var _hud_redraw_at := 0
+var _perf_retain_static_skill_hud:=true
+var _hud_static_skill_key:Array=[]
+var _hud_skill_redraw_requests:=0
+var _hud_skill_retained:=0
 var _hud_last_hover := -2
 var _hud_last_size := Vector2.ZERO
 var _hud_last_weapon := -1
@@ -2866,7 +2870,15 @@ func _queue_combat_hud(delta: float) -> void:
 		_hud_last_debug=show_battle_debug
 		_update_hud_icons(size,available)
 		hud.queue_redraw()
-		skill_hud.queue_redraw()
+		var static_key:Array=[]
+		if _perf_retain_static_skill_hud and not _perf_force_full_hud and not _perf_legacy_hud and _hud_icon_base.visible and _combat_skill_hud_visible():
+			static_key=_battle_skill_bar.static_overlay_key(size,hover,weapons,spells,barriers,player_shield,available,lightning_field_enabled,_resurrection_available())
+		if changed or static_key.is_empty() or static_key!=_hud_static_skill_key:
+			_hud_skill_redraw_requests+=1
+			skill_hud.queue_redraw()
+		else:
+			_hud_skill_retained+=1
+		_hud_static_skill_key=static_key
 	# Metrics do not require display-rate sampling.
 	if now>=_hud_metrics_at:
 		_hud_metrics_at=now+250000
