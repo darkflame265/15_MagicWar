@@ -433,6 +433,8 @@ protected:
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("draw_shield_impacts", "canvas", "item", "ripples", "center", "radius", "now", "life", "ink", "enhanced", "hexagon", "edge", "offsets"), &ShieldImpactRender::submit);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_resolve_batch","points","bounds","depths","visible","descriptors","player"), &BulletSimulation::scenery_resolve_batch);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("scenery_candidate_batch", "points", "bounds", "depths", "visible"), &BulletSimulation::scenery_candidate_batch);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("route_minimum_index","costs","heuristic","visited","first","end","best"), &BulletSimulation::route_minimum_index);
+		ClassDB::bind_static_method("BulletSimulation", D_METHOD("route_link_candidates","nodes","costs","visited","current","first","end"), &BulletSimulation::route_link_candidates);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("prepare_footprint_edges","closed"), &BulletSimulation::prepare_footprint_edges);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("clear_prepared_footprint_sweep","from","to","radius","sweep","keys","bounds","polygons","closed","prepared"), &BulletSimulation::clear_prepared_footprint_sweep);
 		ClassDB::bind_static_method("BulletSimulation", D_METHOD("profile_prepared_footprint_sweep","from","to","radius","sweep","keys","bounds","polygons","closed","prepared"), &BulletSimulation::profile_prepared_footprint_sweep);
@@ -615,6 +617,36 @@ public:
 			}
 			result[i]=Vector2i(occluded,force);
 		}
+		return result;
+	}
+
+	// Only the arithmetic scans of the existing incremental route search.
+	// GDScript owns query lifetime, visibility, budgets and exact tie order.
+	static int route_minimum_index(const PackedFloat32Array& costs,const PackedFloat32Array& heuristic,const PackedByteArray& visited,int first,int end,double best){
+		if(first<0||end<first||end>costs.size()||end>heuristic.size()||end>visited.size())return -1;
+		const auto* c=costs.ptr();const auto* h=heuristic.ptr();const auto* v=visited.ptr();
+		int result=-1;
+		for(int i=first;i<end;++i){
+			if(v[i])continue;
+			const double priority=double(c[i])+double(h[i]);
+			if(priority<best){best=priority;result=i;}
+		}
+		return result;
+	}
+	static PackedFloat64Array route_link_candidates(const PackedVector2Array& nodes,const PackedFloat32Array& costs,const PackedByteArray& visited,int current,int first,int end){
+		PackedFloat64Array result;
+		if(current<0||current>=nodes.size()||current>=costs.size()||first<0||end<first||end>nodes.size()||end>costs.size()||end>visited.size())return result;
+		const auto* n=nodes.ptr();const auto* c=costs.ptr();const auto* v=visited.ptr();
+		const Vector2 origin=n[current];const double base=c[current];
+		result.resize((end-first)*2);
+		auto* out=result.ptrw();int used=0;
+		for(int i=first;i<end;++i){
+			if(v[i])continue;
+			const double cost=base+double(origin.distance_to(n[i]));
+			if(cost>=double(c[i]))continue;
+			out[used++]=i;out[used++]=cost;
+		}
+		result.resize(used);
 		return result;
 	}
 

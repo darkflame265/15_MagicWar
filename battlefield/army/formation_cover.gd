@@ -134,6 +134,13 @@ var reuse_navigation_wall_list:=true
 var _navigation_source: Array[BarrierSystem.Wall]=[]
 var _navigation_source_valid:=false
 var use_precise_route_deadline := true
+# Native arithmetic only; visibility and deterministic work allowance remain
+# owned by the existing route query. Small/real-time-deadline scans stay direct.
+var use_native_route_scan:=true
+const NATIVE_ROUTE_SCAN_MIN:=32
+var route_native_selection_slots:=0
+var route_native_link_slots:=0
+var route_native_link_candidates:=0
 var shared_corridor_hits := 0
 var use_shot_cache := false
 var use_native_screened := false
@@ -854,6 +861,7 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int, budget: RouteWor
 			return true
 	var checked := 0
 	var count := query.nodes.size()
+	var native_scan:=campaign_fast_geometry and use_native_route_scan and count>=NATIVE_ROUTE_SCAN_MIN and deadline_usec<0
 	while true:
 		if deadline_usec >= 0 and checked % 12 == 0 and Time.get_ticks_usec() >= deadline_usec:
 			return false
@@ -861,13 +869,17 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int, budget: RouteWor
 			if budget==null and query.selection_cursor==0:
 				var best := INF
 				if operation_ledger!=null:operation_ledger.add("route.selection_slots",count)
-				for index in count:
-					if query.visited[index] != 0:
-						continue
-					var priority := query.costs[index] + query.heuristic[index]
-					if priority < best:
-						best = priority
-						query.current = index
+				if native_scan:
+					query.current=BulletSimulation.route_minimum_index(query.costs,query.heuristic,query.visited,0,count,best)
+					if operation_ledger!=null:route_native_selection_slots+=count
+				else:
+					for index in count:
+						if query.visited[index] != 0:
+							continue
+						var priority := query.costs[index] + query.heuristic[index]
+						if priority < best:
+							best = priority
+							query.current = index
 			else:
 				# Resume a partial minimum scan, retaining the original strict
 				# comparison and index order (including equal-priority ties).
@@ -875,12 +887,19 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int, budget: RouteWor
 				var slots:=end-query.selection_cursor
 				if budget!=null:budget.take(slots)
 				if operation_ledger!=null:operation_ledger.add("route.selection_slots",slots)
-				for index in range(query.selection_cursor,end):
-					if query.visited[index]!=0:continue
-					var priority:=query.costs[index]+query.heuristic[index]
-					if priority<query.selection_best:
-						query.selection_best=priority
+				if native_scan and slots>=NATIVE_ROUTE_SCAN_MIN:
+					var index:=BulletSimulation.route_minimum_index(query.costs,query.heuristic,query.visited,query.selection_cursor,end,query.selection_best)
+					if index>=0:
+						query.selection_best=query.costs[index]+query.heuristic[index]
 						query.selection_index=index
+					if operation_ledger!=null:route_native_selection_slots+=slots
+				else:
+					for index in range(query.selection_cursor,end):
+						if query.visited[index]!=0:continue
+						var priority:=query.costs[index]+query.heuristic[index]
+						if priority<query.selection_best:
+							query.selection_best=priority
+							query.selection_index=index
 				query.selection_cursor=end
 				if end<count:return false
 				query.current=query.selection_index
@@ -899,6 +918,33 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int, budget: RouteWor
 			query.visited[query.current] = 1
 		var current := query.current
 		while query.next_link < count:
+			# Candidate costs for different destination indices are independent
+			# during this expansion. Preserve original link order and charge
+			# every skipped slot, even when no candidate improves a cost.
+			if native_scan:
+				var batch_end:=mini(count,query.next_link+128)
+				if budget!=null:batch_end=mini(batch_end,query.next_link+budget.remaining)
+				var batch_slots:=batch_end-query.next_link
+				if batch_slots>=NATIVE_ROUTE_SCAN_MIN:
+					var candidates:=BulletSimulation.route_link_candidates(query.nodes,query.costs,query.visited,current,query.next_link,batch_end)
+					if budget!=null:budget.take(batch_slots)
+					if operation_ledger!=null:
+						operation_ledger.add("route.link_slots",batch_slots)
+						route_native_link_slots+=batch_slots
+						route_native_link_candidates+=candidates.size() >> 1
+					query.next_link=batch_end
+					for candidate in range(0,candidates.size(),2):
+						var next:=int(candidates[candidate])
+						if operation_ledger!=null:operation_ledger.add("route.visibility_requests")
+						var clear:bool
+						if current>=query.goal_count and next>=query.goal_count:
+							clear=static_route_link(query.graph,current-query.goal_count,next-query.goal_count,query.clearance)
+						else:
+							clear=clear_travel(query.nodes[current],query.nodes[next],query.clearance,query.graph)
+						if clear:
+							query.costs[next]=candidates[candidate+1]
+							query.parents[next]=current
+					continue
 			if deadline_usec >= 0 and checked % 12 == 0 and Time.get_ticks_usec() >= deadline_usec:
 				return false
 			if budget!=null and not budget.take():return false

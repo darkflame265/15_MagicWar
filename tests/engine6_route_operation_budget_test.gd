@@ -88,7 +88,7 @@ func invalidation() -> void:
 	check(budget.spent==7,"first query consumes shared allowance")
 	check(not cover.advance_route(b,-1,budget) and b.selection_cursor==0,"second query cannot exceed shared allowance")
 
-func village_case(limit: int,ticks: int=360,fair: bool=false) -> Dictionary:
+func village_case(limit: int,ticks: int=360,fair: bool=false,native_scan:bool=true) -> Dictionary:
 	seed(20261211)
 	var village:=VillageA.new()
 	var map:=BattleStage.new()
@@ -105,6 +105,8 @@ func village_case(limit: int,ticks: int=360,fair: bool=false) -> Dictionary:
 	battle.cover.use_fair_route_queue=fair
 	battle.cover.use_shared_navigation=true
 	battle.cover.campaign_fast_geometry=true
+	battle.cover.use_native_route_scan=native_scan
+	var durations:=PackedFloat64Array()
 	var ledger:=Ledger.new()
 	ledger.initialize(METRICS)
 	battle.cover.operation_ledger=ledger
@@ -122,7 +124,9 @@ func village_case(limit: int,ticks: int=360,fair: bool=false) -> Dictionary:
 	var overdue:=false
 	for tick in ticks:
 		battle.clock+=1.0/60.0
+		var start:=Time.get_ticks_usec()
 		village.advance(Vector2(120,520),1.0/60.0)
+		durations.append(float(Time.get_ticks_usec()-start))
 		var work: int=battle.cover._route_work.spent if battle.cover._route_tick==battle.clock and battle.cover._route_work!=null else 0
 		max_escape=maxi(max_escape,village.last_escape_work)
 		max_move=maxi(max_move,work)
@@ -154,10 +158,44 @@ func village_case(limit: int,ticks: int=360,fair: bool=false) -> Dictionary:
 	if ticks>=1800:
 		check(arrived==11 and resist==17,"all shelters reached and other residents resist")
 	var row={"limit":limit,"ticks":ticks,"arrived":arrived,"resist":resist,"max_escape":max_escape,"max_move":max_move,"total_escape":total_escape,"total_move":total_move,"last_planning_tick":last_planning_tick,"pending":pending,"slots":slots.size(),"counts":ledger.snapshot(),"digest":digest(trace)}
+	var elapsed:=0.0
+	for duration in durations:elapsed+=duration
+	durations.sort()
+	print("NATIVE_ROUTE_VILLAGE ",JSON.stringify({"enabled":native_scan,"ticks":ticks,"selection":battle.cover.route_native_selection_slots,"links":battle.cover.route_native_link_slots,"candidates":battle.cover.route_native_link_candidates,"total_us":elapsed,"p99_us":durations[ceili(ticks*.99)-1],"digest":row.digest}))
 	# BattleStage creates a detached BulletField node in setup.
 	if is_instance_valid(map.bullets):map.bullets.free()
 	return row
 
+# Larger authored-style graph, exact state at every allowance boundary.
+func native_scan_pair() -> void:
+	var a:=FormationCover.new(BarrierSystem.new(),false,false,false,true)
+	var b:=FormationCover.new(BarrierSystem.new(),false,false,false,true)
+	for cover in [a,b]:
+		cover.use_shared_navigation=true
+		cover.campaign_fast_geometry=true
+		for i in 15:
+			var p:=Vector2(300+(i%5)*130,100+int(i/5)*175)
+			cover.add_footprint(PackedVector2Array([p,p+Vector2(70,0),p+Vector2(70,95),p+Vector2(0,95)]))
+	a.use_native_route_scan=false
+	b.use_native_route_scan=true
+	var field:=Rect2(0,0,1200,700)
+	for limit in [0,1,7,32,65,512]:
+		for y in [130.0,290.0,470.0]:
+			var start:=Vector2(100,y)
+			var goals:=PackedVector2Array([Vector2(1120,y),Vector2(1120,y+10)])
+			var q:=a.begin_route(start,goals,18.0,field)
+			var r:=b.begin_route(start,goals,18.0,field)
+			check(q.nodes.size()>=32 and q.nodes==r.nodes,"large matched graph")
+			for i in 50000:
+				if q.done or r.done:break
+				var x:=FormationCover.RouteWorkBudget.new(limit) if limit>0 else null
+				var z:=FormationCover.RouteWorkBudget.new(limit) if limit>0 else null
+				a.advance_route(q,-1,x)
+				b.advance_route(r,-1,z)
+				var same:=q.done==r.done and q.costs==r.costs and q.parents==r.parents and q.visited==r.visited and q.current==r.current and q.next_link==r.next_link and q.selection_cursor==r.selection_cursor and q.selection_index==r.selection_index and q.selection_best==r.selection_best
+				check(same and (x==null or x.spent==z.spent),"exact intermediate native scan")
+				if not same:break
+			check(q.done and r.done and q.result==r.result and not q.result.is_empty(),"large exact path")
 func run() -> void:
 	if DisplayServer.get_name()!="headless":
 		quit(2)
@@ -168,9 +206,13 @@ func run() -> void:
 		check(candidate.result==baseline.result,"exact synchronous route parity")
 		check(candidate.row.counts==baseline.row.counts,"same counted work across slices")
 	invalidation()
+	native_scan_pair()
+	var village_ref:=village_case(512,360,false,false)
 	var village_a:=village_case(512)
 	var village_b:=village_case(512)
+	var village_ref_b:=village_case(512,360,false,false)
 	check(village_a==village_b,"village fixed tick trace and counters repeat")
+	check(village_ref==village_a and village_b==village_ref_b,"native scan exact fixed village trace and allowances")
 	var long_run:=village_case(512,1800)
 	var file:=FileAccess.open("user://engine6_route_operation_budget.json",FileAccess.WRITE)
 	if file==null:check(false,"evidence write")

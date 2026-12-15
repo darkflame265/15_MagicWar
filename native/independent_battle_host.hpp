@@ -64,6 +64,8 @@ class IndependentBattleHost : public godot::RefCounted {
  uint64_t ring_component_tests=0,ring_write_acquires=0;
 
  int presented_bodies=0,culled_bodies=0,special_visuals=0;
+ bool cull_offscreen_attacks=true;
+ int culled_projectile_visuals=0,culled_trace_visuals=0;
  // Presentation-only query, populated during the existing render traversal.
  godot::Rect2 hud_occlusion_rect;
  bool hud_occluded=false;
@@ -386,6 +388,7 @@ protected:
   ClassDB::bind_method(D_METHOD("set_health_style_cache","enabled"),&IndependentBattleHost::set_health_style_cache);
   ClassDB::bind_method(D_METHOD("set_sprite_lookup_reuse","enabled"),&IndependentBattleHost::set_sprite_lookup_reuse);
   ClassDB::bind_method(D_METHOD("set_snapshot_render_cache","enabled"),&IndependentBattleHost::set_snapshot_render_cache);
+  ClassDB::bind_method(D_METHOD("set_attack_visual_culling","enabled"),&IndependentBattleHost::set_attack_visual_culling);
   ClassDB::bind_method(D_METHOD("sprite_lookup_count"),&IndependentBattleHost::sprite_lookup_count);
   ClassDB::bind_method(D_METHOD("set_health_rect_trace","enabled"),&IndependentBattleHost::set_health_rect_trace);
   ClassDB::bind_method(D_METHOD("health_rect_trace"),&IndependentBattleHost::health_rect_trace);
@@ -519,6 +522,7 @@ public:
   void set_local_info_retention(bool enabled){use_local_info=enabled;}
   void set_lazy_ring_writes(bool enabled){lazy_ring_writes=enabled;}
   void set_sprite_lookup_reuse(bool enabled){if(enabled!=reuse_sprite_lookup)sprite_refs.clear();reuse_sprite_lookup=enabled;}
+  void set_attack_visual_culling(bool enabled){cull_offscreen_attacks=enabled;}
   void set_snapshot_render_cache(bool enabled){
    if(enabled!=use_sprite_index_cache)sprite_refs.clear();
    use_sprite_index_cache=cache_target_ring_style=enabled;
@@ -636,6 +640,12 @@ public:
   // camera, not a physics-tick or stage-name visibility approximation.
   const bool use_view=campaign&&view.has_area();
   const Rect2 body_view=view.grow(160.f),effect_view=view.grow(460.f);
+  // Presentation only. The ordinary projectile art fits inside 64 world
+  // units of its interpolated tip, including AA and camera-edge margin.
+  // Wide traces are bounded independently; warnings are never affected.
+  const bool cull_attacks=use_view&&cull_offscreen_attacks&&view.position.is_finite()&&view.get_end().is_finite();
+  const Rect2 attack_view=view.grow(64.f);
+  culled_projectile_visuals=culled_trace_visuals=0;
   bool ring_changed[2]{};
   const float* ring_read[2]={ring_capacity[0]>0?ring_buffer[0].ptr():nullptr,ring_capacity[1]>0?ring_buffer[1].ptr():nullptr};
   float* ring_data[2]={};
@@ -1061,6 +1071,12 @@ public:
   }
   for(const auto&t:s.traces){
    V start=vec(t.start),end=vec(t.end);
+   if(cull_attacks&&start.is_finite()&&end.is_finite()&&std::isfinite(t.width)){
+    Rect2 bounds;
+    if(t.type==0)bounds=Rect2(start,V()).expand(end).grow(std::max(3.f,std::abs(t.width)));
+    else{const float reach=(end-start).length()+5.f;bounds=Rect2(start-V(reach,reach),V(reach*2,reach*2));}
+    if(!attack_view.intersects(bounds,true)){++culled_trace_visuals;continue;}
+   }
    if(t.type==0){rs->canvas_item_add_line(attack_canvas,start,end,Color(.35,.85,1,.45),t.width*2,true);rs->canvas_item_add_line(attack_canvas,start,end,Color(.85,1,1,.95),3,true);}
    else{V axis=end-start;for(int k=-4;k<=4;++k)rs->canvas_item_add_line(attack_canvas,start,start+axis.rotated(k*t.width/4.f),Color(1,.48,.12,.28),5,true);}
   }
@@ -1072,6 +1088,9 @@ public:
   }
   for(const auto& b:s.bullets){
    const V point=vec(b.previous).lerp(vec(b.position),fraction);
+   // Do not cull unfamiliar oversized shell ranks. Full-field/debug
+   // presentation, gameplay snapshots and projectile lifetimes are unchanged.
+   if(cull_attacks&&b.shell_rank<=4&&point.is_finite()&&!attack_view.has_point(point)){++culled_projectile_visuals;continue;}
    const V axis=vec(b.velocity).normalized();
    if(campaign&&b.source!=0&&b.role==IndependentBattle::Archer&&projectile_atlas.is_valid()){
     // Arrow tip is the simulated contact point. The shared atlas includes
@@ -1363,7 +1382,7 @@ public:
   d["compute_us"]=int64_t(x.compute_us);d["compute_max_us"]=int64_t(x.compute_max_us);d["publish_us"]=int64_t(x.publish_us);d["buffer_reallocations"]=int64_t(x.buffer_reallocations);
   uint64_t layer_rebuilds=0,layer_reuses=0,layer_commands_reused=0;
   for(const auto& layer:combat_layers){layer_rebuilds+=layer.rebuilds;layer_reuses+=layer.reuses;layer_commands_reused+=layer.commands_reused;}
-  d["sprite_index_hits"]=int64_t(sprite_index_hits);d["target_ring_style_builds"]=int64_t(target_ring_style_builds);d["target_ring_style_hits"]=int64_t(target_ring_style_hits);
+  d["culled_projectile_visuals"]=culled_projectile_visuals;d["culled_trace_visuals"]=culled_trace_visuals;d["sprite_index_hits"]=int64_t(sprite_index_hits);d["target_ring_style_builds"]=int64_t(target_ring_style_builds);d["target_ring_style_hits"]=int64_t(target_ring_style_hits);
   d["fx_info_rebuilds"]=int64_t(info_rebuilds);d["fx_info_reuses"]=int64_t(info_reuses);d["fx_info_moves"]=int64_t(info_moves);d["fx_info_created"]=int64_t(info_created);d["fx_info_visible"]=int64_t(info_active.size());
   d["fx_layer_rebuilds"]=int64_t(layer_rebuilds);d["fx_layer_reuses"]=int64_t(layer_reuses);d["fx_layer_commands_reused"]=int64_t(layer_commands_reused);
   d["fx_cooldown_rings"]=unit_fx.cooldowns;d["fx_heal_beams"]=unit_fx.beams;d["fx_priest_casts"]=unit_fx.priest;d["fx_mage_charges"]=unit_fx.mage;d["fx_status_marks"]=unit_fx.status;d["fx_heal_bursts"]=unit_fx.heal_bursts;d["fx_giant_walk"]=unit_fx.giant_walk;d["fx_giant_sweep"]=unit_fx.giant_sweep;d["fx_dash_ghosts"]=unit_fx.dash_ghosts;d["fx_fall_dust"]=unit_fx.fall_dust;d["fx_rise"]=unit_fx.rise_fx;d["fx_health_bars"]=unit_fx.health_bars;d["fx_protected_marks"]=unit_fx.protected_marks;d["fx_danger_bars"]=unit_fx.danger_bars;d["fx_arc_calls"]=int64_t(arc_calls_total);d["fx_arc_hits"]=int64_t(arc_hits_total);d["fx_arc_points"]=int64_t(arc_points_total);d["fx_pose_builds"]=int64_t(pose_builds);d["fx_pose_reuses"]=int64_t(pose_reuses);d["fx_underlay_rebuilds"]=int64_t(underlay_rebuilds);d["fx_underlay_reuses"]=int64_t(underlay_reuses);d["fx_underlay_packets"]=int64_t(underlay_current.size());
