@@ -73,6 +73,10 @@ func run()->void:
 			check(st.culled_projectile_visuals>0,"offscreen projectiles actually excluded")
 			var old_draws:int=ref.render_draw_commands-before.render_draw_commands
 			var new_draws:int=candidate.render_draw_commands-ref.render_draw_commands
+			for stats in [before,ref,candidate]:
+				check(stats.render_draw_commands==stats.render_lines+stats.render_polylines+stats.render_circles+stats.render_rects+stats.render_texture_rects+stats.render_polygons+stats.render_triangle_arrays,"exact API command accounting")
+				check(stats.line_segments_submitted>=stats.render_lines and stats.multiline_commands_submitted<=stats.render_lines,"line geometry coverage")
+			check(candidate.line_segments_submitted-ref.line_segments_submitted==ref.line_segments_submitted-before.line_segments_submitted,"same submitted line segments")
 			check(new_draws<=old_draws,"no additional native commands")
 			var calls:=0
 			if rendered:

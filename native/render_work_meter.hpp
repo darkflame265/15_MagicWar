@@ -11,7 +11,7 @@ using namespace godot;
 // hardware draw calls, rasterized pixels, memory bandwidth or GPU time.
 struct Counts {
  uint64_t frames=0,clears=0,creates=0,property_sets=0,transforms=0,
- draw_commands=0,lines=0,polylines=0,polyline_points=0,circles=0,rects=0,
+ draw_commands=0,lines=0,line_segments=0,multiline_commands=0,polylines=0,polyline_points=0,circles=0,rects=0,
  texture_rects=0,polygons=0,polygon_points=0,triangle_arrays=0,
  triangle_vertices=0,triangle_indices=0,uploads=0,upload_bytes=0;
 };
@@ -38,10 +38,10 @@ struct LayerCommand {
   if(c)++c->draw_commands;
   switch(kind){
    case Rect:if(c)++c->rects;rs->canvas_item_add_rect(id,rect,color);break;
-   case Line:if(c)++c->lines;rs->canvas_item_add_line(id,a,b,color,width,aa);break;
+   case Line:if(c){++c->lines;++c->line_segments;}rs->canvas_item_add_line(id,a,b,color,width,aa);break;
    case Circle:if(c)++c->circles;rs->canvas_item_add_circle(id,a,width,color,aa);break;
    case Polyline:if(c){++c->polylines;c->polyline_points+=geometry->points.size();}rs->canvas_item_add_polyline(id,geometry->points,geometry->colors,width,aa);break;
-   case Multiline:if(c)c->lines+=geometry->points.size()/2;rs->canvas_item_add_multiline(id,geometry->points,geometry->colors,width,aa);break;
+   case Multiline:if(c){++c->lines;++c->multiline_commands;c->line_segments+=geometry->points.size()/2;}rs->canvas_item_add_multiline(id,geometry->points,geometry->colors,width,aa);break;
    case Polygon:if(c){++c->polygons;c->polygon_points+=geometry->points.size();}rs->canvas_item_add_polygon(id,geometry->points,geometry->colors);break;
    case StrokeTriangles:{
     if(c){++c->triangle_arrays;c->triangle_vertices+=geometry->points.size();c->triangle_indices+=geometry->indices.size();}
@@ -178,7 +178,7 @@ struct Server {
  }
  void canvas_item_add_line(RID id,Vector2 a,Vector2 b,Color color,float width,bool aa){
   flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Line;cmd.a=a;cmd.b=b;cmd.color=color;cmd.width=width;cmd.aa=aa;l->submit(rs,c,std::move(cmd));return;}
-  if(c){++c->draw_commands;++c->lines;}rs->canvas_item_add_line(id,a,b,color,width,aa);
+  if(c){++c->draw_commands;++c->lines;++c->line_segments;}rs->canvas_item_add_line(id,a,b,color,width,aa);
  }
  void canvas_item_add_circle(RID id,Vector2 a,float radius,Color color,bool aa){
   flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Circle;cmd.a=a;cmd.width=radius;cmd.color=color;cmd.aa=aa;l->submit(rs,c,std::move(cmd));return;}
@@ -194,7 +194,7 @@ struct Server {
  }
  void canvas_item_add_multiline(RID id,const PackedVector2Array& points,const PackedColorArray& colors,float width,bool aa){
   flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Multiline;cmd.geometry.emplace(LayerCommand::Geometry{points,colors});cmd.width=width;cmd.aa=aa;l->submit(rs,c,std::move(cmd));return;}
-  if(c){++c->draw_commands;c->lines+=points.size()/2;}rs->canvas_item_add_multiline(id,points,colors,width,aa);
+  if(c){++c->draw_commands;++c->lines;++c->multiline_commands;c->line_segments+=points.size()/2;}rs->canvas_item_add_multiline(id,points,colors,width,aa);
  }
  void canvas_item_add_polyline(RID id,const PackedVector2Array& points,const PackedColorArray& colors,float width,bool aa){
   flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Polyline;cmd.geometry.emplace(LayerCommand::Geometry{points,colors});cmd.width=width;cmd.aa=aa;l->submit(rs,c,std::move(cmd));return;}

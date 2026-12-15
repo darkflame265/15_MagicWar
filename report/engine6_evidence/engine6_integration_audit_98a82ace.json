@@ -1,0 +1,187 @@
+{
+  "build": "98a82acedd8b080a",
+  "functional_checks": [
+    {
+      "label": "content_scale_work",
+      "checks": 19740
+    },
+    {
+      "label": "owner",
+      "checks": 179
+    },
+    {
+      "label": "dynamic_pursuit",
+      "checks": 62
+    },
+    {
+      "label": "practice_pressure",
+      "checks": 41
+    },
+    {
+      "label": "campaign_practice_parity",
+      "checks": 121
+    },
+    {
+      "label": "gate_formation",
+      "checks": 70
+    },
+    {
+      "label": "route_native_minimum",
+      "checks": 131
+    },
+    {
+      "label": "village_warning",
+      "checks": 35
+    },
+    {
+      "label": "boss_eight_patterns",
+      "checks": 21
+    },
+    {
+      "label": "boss_beam_rebalance",
+      "checks": 42
+    },
+    {
+      "label": "boss_beam_trace_cache",
+      "checks": 997
+    },
+    {
+      "label": "campaign",
+      "checks": 732
+    },
+    {
+      "label": "target_recovery",
+      "checks": 45
+    },
+    {
+      "label": "civilian_recovery_natural",
+      "checks": 22
+    },
+    {
+      "label": "sparse_grid",
+      "checks": 488
+    },
+    {
+      "label": "native_operations",
+      "checks": 152
+    },
+    {
+      "label": "row_span_stress",
+      "checks": 159
+    },
+    {
+      "label": "inserted_row_span",
+      "checks": 161
+    },
+    {
+      "label": "shield_direction",
+      "checks": 163
+    },
+    {
+      "label": "duel_buffer",
+      "checks": 2246
+    },
+    {
+      "label": "wall_rows",
+      "checks": 167
+    },
+    {
+      "label": "shield_terms",
+      "checks": 265
+    },
+    {
+      "label": "local_raise",
+      "checks": 45
+    },
+    {
+      "label": "recruitment",
+      "checks": 103
+    },
+    {
+      "label": "recruitment_full_override",
+      "checks": 104
+    },
+    {
+      "label": "prob_recruitment",
+      "checks": 42547
+    },
+    {
+      "label": "run_progression",
+      "checks": 497
+    },
+    {
+      "label": "practice_exchange",
+      "checks": 27
+    },
+    {
+      "label": "practice_max_weapon",
+      "checks": 86
+    },
+    {
+      "label": "fast_deployment",
+      "checks": 1093
+    },
+    {
+      "label": "portal_release_safety",
+      "checks": 332
+    },
+    {
+      "label": "run_item_icon_ui",
+      "checks": 255
+    },
+    {
+      "label": "status_dashboard",
+      "checks": 563
+    },
+    {
+      "label": "stage_exit_zone",
+      "checks": 322
+    },
+    {
+      "label": "dual_portal_walk",
+      "checks": 25
+    },
+    {
+      "label": "portal_animation",
+      "checks": 580
+    },
+    {
+      "label": "health_style",
+      "checks": 113
+    },
+    {
+      "label": "village",
+      "checks": 9385
+    },
+    {
+      "label": "unit_fx",
+      "checks": 852
+    },
+    {
+      "label": "compact_buffer",
+      "checks": 436
+    },
+    {
+      "label": "attack_command_accounting",
+      "checks": 164
+    }
+  ],
+  "functional_total": 83568,
+  "split_runs": true,
+  "historical_reference_checked": true,
+  "historical_issues": [
+    "forest: workload or sampled output mismatch",
+    "entrance: workload or sampled output mismatch",
+    "village: workload or sampled output mismatch",
+    "gate: workload or sampled output mismatch",
+    "courtyard: workload or sampled output mismatch",
+    "hall: workload or sampled output mismatch",
+    "boss1: workload or sampled output mismatch",
+    "boss2: workload or sampled output mismatch"
+  ],
+  "current_repeat_equal": true,
+  "current_issues": [],
+  "full_integration_pass": false,
+  "fresh_all_map_30s": false,
+  "raw_evidence": "performance_reports/integration_20261215"
+}

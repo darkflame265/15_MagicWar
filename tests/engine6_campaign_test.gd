@@ -807,22 +807,22 @@ func test_native_lightning_knight_threshold() -> void:
 func test_native_mixed_player_damage() -> void:
 	var h := IndependentBattleHost.new()
 	var field := Rect2(0,0,1200,800)
-	# The knight and archer both connect on tick 26 in this fixture.
+	# The priority thrust and archer both connect on tick 37 in this fixture.
 	# Check both orders of damage magnitude, with the melee processed first.
 	var player := Vector2(500,300)
-	for damage in [1.0,9.0]:
+	for damage in [1.0,12.0]:
 		var meta := PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,damage,0,ROLE.SKELETON,2,0,1,500,14,500,1,1])
-		check(h.setup(PackedInt64Array([1,2,3]),PackedVector2Array([Vector2(440,300),Vector2(570,300),Vector2(460,295)]),PackedVector2Array([Vector2.RIGHT,Vector2.LEFT,Vector2.RIGHT]),meta,field,false,false,true,true),"mixed incidental sweep and ranged fixture")
+		check(h.setup(PackedInt64Array([1,2,3]),PackedVector2Array([Vector2(440,300),Vector2(730,300),Vector2(460,295)]),PackedVector2Array([Vector2.RIGHT,Vector2.LEFT,Vector2.RIGHT]),meta,field,false,false,true,true),"mixed priority thrust and ranged fixture")
 		h.campaign_player_init(player,30,14)
-		tick_host(h,25)
+		tick_host(h,36)
 		check(h.frame_info().player_hp==30.0 and h.frame_info().bullets==1,"one hostile shot in flight, no early damage")
 		tick_host(h,1)
-		var expected := maxf(7.0,damage)
+		var expected := maxf(10.0,damage)
 		var count := 0
 		for event in h.campaign_events():
 			if event[0]==1 and event[2]==0:
 				count+=1
-				check(event[3]==expected and event[1]==(1 if damage<7.0 else 2),"mixed contacts retain strongest damage and source")
+				check(event[3]==expected and event[1]==(1 if damage<10.0 else 2),"mixed contacts retain strongest damage and source")
 		check(h.frame_info().player_hp==30.0-expected and count==1 and h.frame_info().bullets==0,"mixed same-tick damage resolves once")
 		h.shutdown()
 
@@ -1103,11 +1103,27 @@ func test_rank_and_dash() -> void:
 	tick_host(h,60)
 	check(h.campaign_unit(2)[4]==88.0,"updated rank affects next native shot")
 	h.shutdown()
+	# Close opponents spend the independent thrust before movement.
 	points[1]=Vector2(300,300)
 	meta=PackedFloat64Array([0,ROLE.KNIGHT,0,0,1,96,20,96,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1])
-	check(h.setup(ids,points,faces,meta,Rect2(0,0,900,700),false,false,true,true),"pursuit dash setup")
+	check(h.setup(ids,points,faces,meta,Rect2(0,0,900,700),false,false,true,true),"priority thrust setup")
 	tick_host(h,1)
-	check(h.campaign_unit(1)[1].x>210.0,"knight uses pursuit dash near engagement")
+	check(h.campaign_special_visual(1)[0]==2 and h.campaign_unit(1)[1]==points[0],"close knight prioritizes thrust before pursuit")
+	h.shutdown()
+	# A genuine pursuit dash after spending thrust, without injecting timers.
+	check(h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(200,300)]),PackedVector2Array([Vector2.RIGHT]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1]),Rect2(0,0,1600,1000),false,false,true,true),"pursuit dash cooldown fixture")
+	h.campaign_player_init(Vector2(250,300),1000,14)
+	tick_host(h,61)
+	check(h.frame_info().player_hp==990 and h.campaign_special_visual(1)[0]==0,"thrust spent before pursuit")
+	var dash_start:Vector2=h.campaign_unit(1)[1]
+	h.campaign_player_body(dash_start+Vector2(125,0),14,false)
+	var dash_seen:=false
+	for i in 30:
+		tick_host(h,1)
+		if h.campaign_special_visual(1)[0]==5:
+			dash_seen=true
+			break
+	check(dash_seen and h.campaign_unit(1)[1].x>dash_start.x+10.0,"knight uses pursuit dash during thrust cooldown")
 	h.shutdown()
 
 func test_campaign_wards_disabled() -> void:
@@ -1210,16 +1226,16 @@ func test_native_melee_actions() -> void:
 	var ids:=PackedInt64Array([1])
 	var points:=PackedVector2Array([Vector2(300,300)])
 	var faces:=PackedVector2Array([Vector2.RIGHT])
-	var meta:=PackedFloat64Array([1,ROLE.SKELETON,0,0,0,100,14,100,1,1])
+	var meta:=PackedFloat64Array([1,ROLE.SKELETON,0,0,1,100,14,100,1,1])
 	check(h.setup(ids,points,faces,meta,Rect2(0,0,1000,800),false,false,true,true),"melee timing fixture")
 	h.campaign_player_init(Vector2(334,300),100,14)
 	tick_host(h,1)
 	var state:=h.campaign_melee_state(1)
-	check(state[0]==0 and is_equal_approx(state[5]-h.frame_info().clock,.23),"skeleton commits player with legacy windup")
+	check(state[0]==0 and is_equal_approx(state[5]-h.frame_info().clock,.23),"weak undead skeleton commits player with 0.23s windup")
 	tick_host(h,13)
 	check(h.frame_info().player_hp==100,"no damage before windup")
 	tick_host(h,1)
-	check(h.frame_info().player_hp==98,"contact at windup deals legacy damage")
+	check(h.frame_info().player_hp==98,"weak skeleton contact deals 2 damage")
 	state=h.campaign_melee_state(1)
 	check(is_equal_approx(state[6]-h.frame_info().clock,.18),"skeleton follow through")
 	tick_host(h,30)
@@ -1246,6 +1262,18 @@ func test_native_melee_actions() -> void:
 	check(is_finite(retained[5]) and h.frame_info().player_hp==100,"blink does not cancel a committed melee windup")
 	tick_host(h,15)
 	check(h.frame_info().player_hp==100,"committed melee misses distant blink destination")
+	h.shutdown()
+
+	# Human infantry and weak skeletons no longer share attack cadence.
+	meta=PackedFloat64Array([1,ROLE.SKELETON,0,0,0,100,14,100,1,1])
+	check(h.setup(ids,points,faces,meta,Rect2(0,0,1000,800),false,false,true,true),"human infantry timing fixture")
+	h.campaign_player_init(Vector2(334,300),100,14)
+	tick_host(h,1)
+	check(is_equal_approx(h.campaign_melee_state(1)[5]-h.frame_info().clock,.30),"human infantry 0.30s windup")
+	tick_host(h,17)
+	check(h.frame_info().player_hp==100,"human infantry no premature damage")
+	tick_host(h,2)
+	check(h.frame_info().player_hp==97,"human infantry 3 damage")
 	h.shutdown()
 
 func test_native_melee_lock_and_cover() -> void:
@@ -1758,6 +1786,9 @@ func run() -> void:
 	check(is_instance_valid(arena._engine6),"next stage imports survivor roster")
 	arena._development_maps._campaign_ai.select(5)
 	arena._start_development_map(LOC.LORD_DUEL)
+	arena.set_process(false)
+	arena.set_physics_process(false)
+	arena._begin_entry_combat()
 	check(arena._engine6_wants_map(),"duel selects native army adapter")
 	for i in 720:
 		if is_instance_valid(arena._engine6) or arena._engine6_failed:

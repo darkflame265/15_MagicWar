@@ -1,4 +1,4 @@
-﻿extends SceneTree
+extends SceneTree
 # Native state + real renderer acceptance, no legacy combat or injected visual timers.
 const ROLE=BattalionBattle.Role
 const FIELD=Rect2(0,0,900,700)
@@ -485,8 +485,17 @@ func giant_and_transitions() -> void:
 	check(h.campaign_visual_state(1)==1 and present().fx_rise==0,"active without lingering rise FX")
 	h.shutdown()
 func knight_dash_and_health() -> void:
-	if not setup(PackedVector2Array([Vector2(200,300),Vector2(300,300)]),PackedFloat64Array([0,ROLE.KNIGHT,0,0,1,96,20,96,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1])):return
-	tick(1)
+	# The close-range thrust has priority. Spend it through actual ticks,
+	# then induce a pursuit dash while the skill is on cooldown.
+	if not setup(PackedVector2Array([Vector2(120,300)]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1])):return
+	h.campaign_player_init(Vector2(170,300),1000,14)
+	tick(61)
+	check(h.frame_info().player_hp==990,"actual thrust before pursuit")
+	var point:Vector2=h.campaign_unit(1)[1]
+	h.campaign_player_body(point+Vector2(125,0),14,false)
+	for i in 30:
+		tick(1)
+		if h.campaign_special_visual(1)[0]==5:break
 	check(present().fx_dash_ghosts>0,"real native pursuit dash afterimages")
 	check(h.campaign_presentation_revision()>=3,"updated presentation ABI")
 	if rendered:await capture("knight_dash")

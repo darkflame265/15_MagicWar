@@ -153,6 +153,7 @@ func visit(spec: Array) -> void:
 	a.set_process_unhandled_input(false)
 	a.unlocks.saves_enabled=false
 	a.rng.seed=SEED
+	a._recruitment_session_seed=SEED
 	a._development_maps._campaign_ai.select(5)
 	a._development_maps._campaign_record.button_pressed=false
 	a._start_development_map(spec[1],true)

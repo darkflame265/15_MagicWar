@@ -650,6 +650,8 @@ public:
    MW_COUNT(draw_commands);MW_COUNT(lines);MW_COUNT(polylines);MW_COUNT(polyline_points);MW_COUNT(circles);MW_COUNT(rects);
    MW_COUNT(texture_rects);MW_COUNT(polygons);MW_COUNT(polygon_points);MW_COUNT(triangle_arrays);MW_COUNT(triangle_vertices);MW_COUNT(triangle_indices);MW_COUNT(uploads);MW_COUNT(upload_bytes);
 #undef MW_COUNT
+   // V1 render_lines counts submitted commands, not constituent segments.
+   out["line_segments_submitted"]=int64_t(render_work.line_segments);out["multiline_commands_submitted"]=int64_t(render_work.multiline_commands);
    return out;
   }
   void set_campaign_shield_visual(V center,double radius){visual_shield_center=center;visual_shield_radius=center.is_finite()&&std::isfinite(radius)&&radius>0?float(radius):0.f;}

@@ -6,6 +6,14 @@ var draw_count:=0
 func draw_probe():
 	a._draw_stage_exit_zones(canvas)
 	draw_count+=1
+# The draw fixture disables _process, so moving the player alone
+# leaves the actual camera stale. Test label submission inside the view.
+func place_observer(point:Vector2)->void:
+	a.bodies[0]=point
+	a.camera.position=a._bounded_camera_center(point)
+	a.camera.force_update_scroll()
+	check(a._view_bounds().grow(48.0).has_point(point),"observer in camera view")
+
 func idle_atlas_check():
 	var atlas:Texture2D=Z.VORTEX
 	var im:=atlas.get_image()
@@ -102,7 +110,7 @@ func run():
 	# proving that neither closed label is measured/submitted.
 	a._exit_zone._label_cache.clear()
 	for p in [marker[0].get_center(),portal]:
-		a.bodies[0]=p
+		place_observer(p)
 		canvas.queue_redraw()
 		await process_frame
 		await process_frame
@@ -140,7 +148,7 @@ func run():
 		for i in 24:a._physics_process(1.0/60)
 		check(a._stage_exit_regions().is_empty() and not a._exchange_portal_available(),"halfway opening still locked")
 		a._exit_zone._label_cache.clear()
-		a.bodies[0]=portal
+		place_observer(portal)
 		canvas.queue_redraw()
 		await process_frame
 		await process_frame
@@ -154,7 +162,7 @@ func run():
 		for i in 60:a._physics_process(1.0/60)
 		check(a._stage_exit_regions()==marker and a._exchange_portal_available(),"same anchors open after clear")
 		a._exit_zone._label_cache.clear()
-		a.bodies[0]=portal
+		place_observer(portal)
 		canvas.queue_redraw()
 		await process_frame
 		await process_frame

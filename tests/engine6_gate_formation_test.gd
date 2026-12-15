@@ -5,27 +5,29 @@ extends "res://tests/engine6_campaign_practice_parity_test.gd"
 func formation(a) -> void:
 	setup_mode(a,LOC.LORD_GATE,true)
 	var roles: Dictionary={}
-	var shields: Array[Vector2]=[]
+	var swords: Array[Vector2]=[]
 	var archers: Array[Vector2]=[]
-	for s in a.battle.squads:
-		for u in s.soldiers:
+	for squad in a.battle.squads:
+		for u in squad.soldiers:
 			if u.team!=1:continue
 			roles[u.field_role]=roles.get(u.field_role,0)+1
 			check(a.battle.cover.clear_travel(u.position,u.position+Vector2(0.1,0),u.hit_radius),"enemy spawn clear")
-			if u.field_role==ROLE.SHIELD:shields.append(u.position)
+			if u.field_role==ROLE.WARRIOR:swords.append(u.position)
 			if u.field_role==ROLE.RANGED:archers.append(u.position)
-	check(roles=={ROLE.SHIELD:8,ROLE.RANGED:6},"exact gate roster")
-	check(shields.size()==8 and archers.size()==6,"exact positions")
-	if shields.size()==8 and archers.size()==6:
-		for pt in shields:check(is_equal_approx(pt.x,1008.0),"single shield line")
-		for pt in archers:check(pt.x>1008.0,"archers behind shield line")
-		shields.sort_custom(func(x,y):return x.y<y.y)
-		check(is_equal_approx(shields[-1].y-shields[0].y,217.0),"shield line width")
+	# Approved sword infantry replacement (c3a51db, dfea7f3).
+	# Independent expected positions, not derived from production formation.
+	check(roles=={ROLE.WARRIOR:8,ROLE.RANGED:6},"exact gate roster")
+	var expected_swords: Array[Vector2]=[Vector2(1008,398),Vector2(1008,439),Vector2(1008,480),Vector2(1008,521),Vector2(1008,562),Vector2(1048,398),Vector2(1048,439),Vector2(1048,480)]
+	var expected_archers: Array[Vector2]=[Vector2(1140,359),Vector2(1140,400),Vector2(1140,441),Vector2(1150,519),Vector2(1150,560),Vector2(1150,601)]
+	check(swords.size()==8 and archers.size()==6,"exact positions")
+	for pt in expected_swords:check(swords.has(pt),"authored sword position "+str(pt))
+	for pt in expected_archers:check(archers.has(pt),"authored archer position "+str(pt))
+	check(swords.size()==expected_swords.size() and archers.size()==expected_archers.size(),"no extra position")
 	for y in [367.0,610.0]:
 		check(a.battle.cover.clear_travel(Vector2(610,y),Vector2(1250,y),18.0),"open flank "+str(y))
 	var roster: Dictionary={}
 	for group in Start.build(LOC.LORD_COURTYARD).roster:roster[group.role]=group.health.size()
-	check(roster.get(ROLE.SHIELD,0)==8 and roster.get(ROLE.RANGED,0)==8 and roster.get(ROLE.MAGE,0)==0,"courtyard Practice roster follows new gate")
+	check(roster=={ROLE.SKELETON:39,ROLE.WARRIOR:8,ROLE.RANGED:8},"courtyard Practice roster follows authored gate")
 
 func directional_hit(direction: Vector2,expected: float,guarded: bool) -> void:
 	var h:=IndependentBattleHost.new()

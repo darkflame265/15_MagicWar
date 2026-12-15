@@ -17,6 +17,7 @@ func schedule_sample(n:int,reference:bool)->Dictionary:
 	var first:=-1
 	var last:=-1
 	var waves:=0
+	var seen: Dictionary={}
 	for i in range(1,1801):
 		var t:=i/60.0
 		var wave:=d.propose_live_wave(b,player,t,PackedVector3Array())
@@ -25,9 +26,13 @@ func schedule_sample(n:int,reference:bool)->Dictionary:
 		last=i
 		waves+=1
 		check(wave.size()<=d.portals.size()*D.LANES,"bounded wave")
+		for j in wave.size():
+			var unit: BattalionBattle.Soldier=wave[j][0]
+			check(unit==d.queue[d.index+j] and unit.deployment_pending and not seen.has(unit),"unique pending queue member")
+			seen[unit]=true
 		check(d.commit_live_wave(wave,wave.size(),t,b),"commit unique prefix")
 		if d.pending()==0:break
-	check(d.pending()==0 and d.arrival_count==n,"unobstructed queue drains")
+	check(d.pending()==0 and d.arrival_count==n and seen.size()==n,"unobstructed queue drains exactly once")
 	return {"n":n,"first_ticks":first,"finish_ticks":last,"waves":waves,"probes":d.live_probes}
 
 func actual_sample(loc:int,reference:bool)->Dictionary:
@@ -72,7 +77,13 @@ func early_clear(loc:int)->void:
 	# Deterministic earliest-possible defeat: kill through C++ command queue,
 	# before all allies emerge. Separate from the real beam firing fixture.
 	for u in a._engine6.records:
-		if u.team==1:a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT)
+		if u.team==1:
+			check(a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT),"queued lethal contact")
+	# A human cleric can escape the first contact. A second actual
+	# contact in the same tick tests reserve handoff without disabling escape.
+	for u in a._engine6.records:
+		if u.team==1 and u.field_role==BattalionBattle.Role.CLERIC:
+			check(a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT),"queued followup after cleric escape")
 	a._physics_process(1.0/60.0)
 	var start:float=a.battle.clock
 	check(a.battle.counts.y==0,"actual enemy zero")
