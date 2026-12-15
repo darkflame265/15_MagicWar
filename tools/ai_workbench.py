@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 import uuid
-import zipfile
+import tarfile
 from contextlib import contextmanager, nullcontext
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -196,12 +196,38 @@ def matched_accel(visits):
 def runtime_path(path):
     return path.startswith(RUNTIME) or path in {"project.godot","arena.tscn","icon.svg","icon.svg.import"} or path.endswith(".gdextension")
 
-def safe_extract(archive,target):
-    with zipfile.ZipFile(archive) as z:
-        for member in z.infolist():
-            dest=(target/member.filename).resolve()
-            if not dest.is_relative_to(target.resolve()):raise ValueError("archive path escapes isolated project")
-        z.extractall(target)
+def extract_tar_stream(fileobj,target):
+    count=0;size=0
+    with tarfile.open(fileobj=fileobj,mode="r|") as archive:
+        for member in archive:
+            path=(target/member.name).resolve()
+            if not path.is_relative_to(target.resolve()):
+                raise ValueError("archive path escapes isolated project")
+            if member.isdir():
+                path.mkdir(parents=True,exist_ok=True)
+            elif member.isfile():
+                path.parent.mkdir(parents=True,exist_ok=True)
+                with archive.extractfile(member) as src,path.open("xb") as dst:
+                    shutil.copyfileobj(src,dst,1024*1024)
+                count+=1;size+=member.size
+            else:raise ValueError("unsupported archive member")
+    return count,size
+
+def stream_archive(revision,paths,target):
+    # Git emits an immutable tracked tree. Stream directly into a fresh
+    # directory, eliminating the redundant compressed archive on disk.
+    start=time.perf_counter()
+    with subprocess.Popen(["git","archive","--format=tar",revision,"--",*paths],cwd=ROOT,
+                          stdout=subprocess.PIPE,creationflags=FLAGS) as child:
+        try:
+            count,size=extract_tar_stream(child.stdout,target)
+        except BaseException:
+            if child.poll() is None:child.kill()
+            child.wait();raise
+        finally:
+            child.stdout.close()
+        if child.wait()!=0:raise RuntimeError("git archive failed")
+    return {"files":count,"bytes":size,"seconds":round(time.perf_counter()-start,3),"archive_on_disk":False}
 
 def prepare_project(folder,reference,candidate):
     # Compare ONLY DLLs. Refuse revisions with different gameplay/asset files.
@@ -211,13 +237,13 @@ def prepare_project(folder,reference,candidate):
     if any(runtime_path(p) for p in git("diff","--name-only",b,"--").splitlines()):
         raise ValueError("working runtime differs from candidate; import cache not safely reusable")
     project=folder/"isolated_project";project.mkdir()
-    archive=folder/"runtime.zip"
     paths=["project.godot","arena.tscn","icon.svg","icon.svg.import","art","battlefield","combat","player","systems","ui","tests","native/bullet_simulation.gdextension",DLL,"tools/run_quiet.py"]
-    subprocess.run(["git","archive","--format=zip","-o",str(archive),b,"--",*paths],cwd=ROOT,check=True,creationflags=FLAGS)
-    safe_extract(archive,project)
+    prepare_start=time.perf_counter()
+    extracted=stream_archive(b,paths,project)
     # Copy only existing imported resource cache and class metadata; no editor
     # state, user data, local saves, shader caches or live DLL are modified.
     cache=project/".godot";cache.mkdir()
+    cache_start=time.perf_counter()
     shutil.copytree(ROOT/".godot/imported",cache/"imported")
     for name in ("global_script_class_cache.cfg","uid_cache.bin","extension_list.cfg","scene_groups_cache.cfg",".gdignore"):
         if (ROOT/".godot"/name).is_file():shutil.copy2(ROOT/".godot"/name,cache/name)
@@ -230,14 +256,15 @@ def prepare_project(folder,reference,candidate):
         path=folder/(key+".dll");path.write_bytes(blob);hashes[key]=digest(path)
     if hashes["A"]==hashes["B"]:raise ValueError("identical DLL binaries")
     manifest={"reference":a,"candidate":b,"dll_sha256":hashes,
+              "preparation":{"extraction":extracted,"cache_and_dll_seconds":round(time.perf_counter()-cache_start,3),"total_seconds":round(time.perf_counter()-prepare_start,3)},
               "fixture_sha256":{n:digest(project/"tests"/n) for n in ("engine6_ai_accelerated.gd","engine6_ai_fixed_render.gd")},
               "isolated_project":relative(project),"runtime_paths_equal":True,"live_dll_sha256":digest(ROOT/DLL)}
     write_json(folder/"manifest.json",manifest)
     return project,manifest
 
-def render_visit(project,folder,name,stage,reverse):
+def render_visit(project,folder,name,stage,reverse,extra=()):
     from run_engine6_fixed_trace import validate_row,NvmlSampler
-    args=["--dev-maps",f"--stage={stage}"]+(["--reverse-first"] if reverse else [])
+    args=["--dev-maps",f"--stage={stage}"]+(["--reverse-first"] if reverse else [])+list(extra)
     with NvmlSampler() as monitor:
         run,log=godot_run(project,folder,name,"engine6_ai_fixed_render.gd",args,True,180)
     if run["exit"] or run["errors"]:raise RuntimeError(f"render visit failed: {run}")
@@ -245,6 +272,9 @@ def render_visit(project,folder,name,stage,reverse):
     expected=set(STAGES if stage=="all" else (stage,))
     if not data["complete"] or data["failed"] or data["cap"]!=0 or data["vsync"]!=0 or len(data["rows"])!=2*len(expected) or {r["label"] for r in data["rows"]}!=expected:
         raise ValueError("incomplete render experiment")
+    for label in expected:
+        if sorted(r["pass"] for r in data["rows"] if r["label"]==label)!=[0,1]:
+            raise ValueError("missing or duplicate fixed render pass")
     ids={l.split(" ",1)[1] for l in log.read_text(encoding="utf-8",errors="replace").splitlines() if l.startswith("AI_RENDER_BUILD ")}
     if len(ids)!=1:raise ValueError("missing/ambiguous render build identity")
     data["native_build"]=ids.pop()
@@ -271,7 +301,18 @@ def matched_render(visits):
         if match and telemetry:
             mean=100*(statistics.median(values("B","mean_ms"))/statistics.median(values("A","mean_ms"))-1)
             p99=100*(statistics.median(values("B","p99_ms"))/statistics.median(values("A","p99_ms"))-1)
+        def spread(mode):
+            v=values(mode,"mean_ms")
+            return 100*(max(v)-min(v))/statistics.median(v)
+        scopes={}
+        if match and telemetry:
+            for key in ("render_cpu","render_gpu","physics","draw_calls"):
+                if all(key in r and r[key].get("mean_ms",0)>0 for _,r,_ in rs):
+                    x,y=[statistics.median([r[key]["mean_ms"] for n,r,_ in rs if n==mode]) for mode in ("A","B")]
+                    scopes[key]={"A":x,"B":y,"change_percent":100*(y/x-1)}
         out.append({"stage":label,"matched":match,"telemetry_present":bool(telemetry),"visits":len(rs),
+            "repeat_mean_spread_percent":{"A":spread("A"),"B":spread("B")},
+            "matched_scopes":scopes,
             "mean_change_percent":mean,"p99_change_percent":p99,
             "decision":"inconclusive" if mean is None else ("regression" if mean>5 or p99>10 else "within_limits")})
     return out
@@ -293,6 +334,25 @@ def compare_builds(opt,folder):
     regression=any(r.get("decision")=="regression" for r in rows)
     return {"mode":"fixed_render" if opt.rendered else "headless_fixed_ticks","sequence":"ABBA","build_ids":ids,
             "manifest":manifest,"rows":rows,"runs":runs,"complete":complete,
+            "decision":"inconclusive" if not complete else ("regression" if regression else "diagnostic_pass"),
+            "live_fps_certified":False,"production_dll_untouched":True}
+
+def compare_switch(opt,folder):
+    # Explicit, allowlisted diagnostic switches; never mutate live settings.
+    before=digest(ROOT/DLL)
+    inputs={name:digest(ROOT/name) for name in ("tests/engine6_ai_fixed_render.gd","ui/skill_bar/battle_skill_bar.gd")}
+    visits=[];runs=[];ids=set()
+    for i,mode in enumerate("ABBA"):
+        flag=f"--{opt.switch}="+("on" if mode=="B" else "off")
+        data,run=render_visit(ROOT,folder,f"{i+1}_{mode}",opt.stage,i%2==1,(flag,))
+        visits.append((mode,data));runs.append(run);ids.add(data["native_build"])
+    if len(ids)!=1 or digest(ROOT/DLL)!=before or any(digest(ROOT/name)!=h for name,h in inputs.items()):
+        raise ValueError("build or diagnostic input changed during switch comparison")
+    rows=matched_render(visits)
+    complete=all(r["matched"] and r["decision"]!="inconclusive" for r in rows)
+    regression=any(r["decision"]=="regression" for r in rows)
+    return {"mode":"fixed_render_switch","switch":opt.switch,"sequence":"ABBA","native_build":ids.pop(),"source_sha256":inputs,
+            "rows":rows,"runs":runs,"complete":complete,
             "decision":"inconclusive" if not complete else ("regression" if regression else "diagnostic_pass"),
             "live_fps_certified":False,"production_dll_untouched":True}
 
@@ -371,6 +431,23 @@ def collect_rendered(opt,folder,profile=False):
         result["decision"]="floor_missed" if result["floor_failures"] else ("target_missed" if result["target_failures"] else "sample_targets_met")
     return result
 
+def collect_dense(folder):
+    run,log=godot_run(ROOT,folder,"dense1000","engine6_bounded_gpu_scale.gd",("--dev-maps","--batch-1000"),True,45)
+    if run["exit"] or run["errors"]:raise RuntimeError(f"dense collection failed: {run}")
+    data=isolated_evidence(ROOT,log,"engine6_bounded_gpu_batch.json")
+    if len(data)!=1:raise ValueError("invalid dense coverage")
+    r=data[0]
+    if r["units"]!=1000 or not r["active"] or not r["batch"] or not r["raised"] or not r["raise_complete"] or r["shots"]<10 or r["physics_ticks"]<350 or r["engine6"]["legacy_ai_ticks"]!=0:
+        raise ValueError("incomplete active dense workload")
+    if r["min_presented"]!=1000 or r["max_culled"]!=0:raise ValueError("dense roster not fully visible")
+    f=r["metrics"]["frame_interval"]
+    if any(not math.isfinite(f[k]) or f[k]<=0 for k in ("mean_ms","p99_ms","max_ms")):
+        raise ValueError("invalid dense frame statistics")
+    write_json(folder/"dense1000.json",data)
+    return {"mode":"active_dense_sample","units":1000,"mean_fps":1000/f["mean_ms"],"p99_ms":f["p99_ms"],"max_ms":f["max_ms"],
+            "ticks":r["physics_ticks"],"all_visible":True,"revived":True,"run":run,"p99_target_met":f["p99_ms"]<=16.67,
+            "release_certified":False,"matched_ab":False}
+
 def metrics():
     rows=[]
     for p in sorted(OUT.glob("*/result.json")):
@@ -391,10 +468,12 @@ def main():
     p=sub.add_parser("plan");p.add_argument("--base",default="HEAD")
     p=sub.add_parser("simulate");p.add_argument("--stage",choices=(*STAGES,"all"),default="all");p.add_argument("--ticks",type=int,choices=range(60,3601),metavar="60..3600",default=600);p.add_argument("--repeat",action="store_true")
     p=sub.add_parser("compare-builds");p.add_argument("--reference",required=True);p.add_argument("--candidate",default="HEAD");p.add_argument("--stage",choices=(*STAGES,"all"),default="hall");p.add_argument("--ticks",type=int,choices=range(60,3601),metavar="60..3600",default=600);p.add_argument("--rendered",action="store_true",help="requires explicit rendered test permission")
+    p=sub.add_parser("compare-switch");p.add_argument("--switch",choices=("hud-outer","pose-optimizations"),required=True);p.add_argument("--stage",choices=(*STAGES,"all"),default="hall");p.add_argument("--rendered",action="store_true",required=True)
     p=sub.add_parser("verify");p.add_argument("--level",choices=("quick","full"),default="quick");p.add_argument("--base",default="HEAD");p.add_argument("--case",action="append")
     p=sub.add_parser("diagnose");p.add_argument("evidence")
     p=sub.add_parser("history");p.add_argument("--query",default="")
     sub.add_parser("metrics")
+    p=sub.add_parser("dense");p.add_argument("--rendered",action="store_true",required=True)
     for command,seconds in (("live",(2,6,12,30)),("profile",(2,6,8,12))):
         p=sub.add_parser(command)
         p.add_argument("--stage",choices=(*STAGES,"all"),default="hall")
@@ -432,8 +511,11 @@ def main():
                         result["repeat"]=matched_accel([("A",data),("B",other)])
                         result["repeat_run"]=second
                         success=all(r["matched"] for r in result["repeat"])
-                elif opt.cmd=="compare-builds":
-                    result=compare_builds(opt,folder);success=result["complete"] and result["decision"]!="regression"
+                elif opt.cmd in ("compare-builds","compare-switch"):
+                    result=compare_builds(opt,folder) if opt.cmd=="compare-builds" else compare_switch(opt,folder)
+                    success=result["complete"] and result["decision"]!="regression"
+                elif opt.cmd=="dense":
+                    result=collect_dense(folder)
                 elif opt.cmd in ("live","profile"):
                     result=collect_rendered(opt,folder,opt.cmd=="profile")
                     success=opt.cmd=="profile" or not result["floor_failures"]

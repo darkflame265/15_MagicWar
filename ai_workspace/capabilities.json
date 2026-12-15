@@ -5,7 +5,7 @@
     "inspect": "tracked literal search",
     "plan": "conservative impact mapping",
     "simulate": "60Hz canonical headless fixed ticks, optional repeat",
-    "compare-builds": "isolated two DLLs, ABBA, exact traces, optional fixed rendered",
+    "compare-builds": "immutable streamed Git tree, isolated DLLs, ABBA, exact traces, GPU telemetry, scope and within-mode spread",
     "verify": "quick selected or full original gate",
     "diagnose": "existing live/tail JSON scopes",
     "history": "curated experiment lookup",
@@ -13,7 +13,9 @@
     "build": "explicit guarded native deployment",
     "finalize": "full headless gate, no auto commit",
     "profile": "bounded selected-stage real frame scopes and automatic summary, explicit rendered permission",
-    "live": "2/6/12/30-second selected-stage sample, all-stage 30-second required for full live target check"
+    "live": "2/6/12/30-second selected-stage sample, all-stage 30-second required for full live target check",
+    "compare-switch": "allowlisted same-build render switch ABBA, exact traces, source/DLL identity",
+    "dense": "bounded 1000-unit active full-visible sample with revival/legacy coverage, explicit rendered permission"
   },
   "limits": {
     "physics_tick_hz": 60,

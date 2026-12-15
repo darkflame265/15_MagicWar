@@ -35,6 +35,12 @@ var modern := true
 # never intersect, so only commands inside each slot constrain their order.
 var group_disjoint_slots := true
 var batch_slot_strokes:=true
+# Outer slot strokes are disjoint. Keep them before their own slot's
+# selection, alert, cooldown and flash; inline bases retain original order.
+var batch_outer_slot_strokes:=true
+var _outer_packet:Dictionary={}
+var outer_packet_builds:=0
+var outer_packet_hits:=0
 const SlotStrokeBatch=preload("res://ui/combat/aa_stroke_batch.gd")
 var reuse_key_geometry:=true
 var key_geometry_builds:=0
@@ -76,6 +82,9 @@ func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapon
 	var hovered := hovered_slot(size,cursor)
 	var grouped:=group_disjoint_slots and modern
 	var key_borders:=PackedColorArray()
+	var outer_group:=grouped and retained_base and batch_slot_strokes and batch_outer_slot_strokes
+	var outer_borders:=PackedColorArray()
+	var deferred:Array=[]
 	for i in KEY_LABELS.size():
 		var frame := Rect2(row + Vector2(i * (SLOT + GAP), 0), Vector2.ONE * SLOT)
 		var pointer_over := hovered == i
@@ -95,22 +104,48 @@ func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapon
 			_ready_until[i]=barriers.clock+0.25
 		_cooldown_seen[i]=remaining
 		var ready_flash:=clampf((_ready_until[i]-barriers.clock)/0.25,0.0,1.0) if modern and remaining<=0.0 and available else 0.0
-		var border:=_draw_slot(canvas, font, frame, i, remaining, duration, available, warn, pointer_over or selected or (i == WALL and shield.active), field_lightning and i == LIGHTNING_SLOT, selected, ready_flash,retained_base,grouped)
-		if grouped:key_borders.append(border)
+		var highlight:=pointer_over or selected or (i == WALL and shield.active)
+		if outer_group:
+			outer_borders.append(_slot_border(i,remaining,available,warn,highlight))
+			deferred.append([frame,remaining,duration,available,warn,highlight,field_lightning and i==LIGHTNING_SLOT,selected,ready_flash])
+		else:
+			var border:=_draw_slot(canvas,font,frame,i,remaining,duration,available,warn,highlight,field_lightning and i==LIGHTNING_SLOT,selected,ready_flash,retained_base,grouped)
+			if grouped:key_borders.append(border)
+	if outer_group:
+		_draw_outer_packet(canvas,row,outer_borders)
+		for i in deferred.size():
+			var d:Array=deferred[i]
+			var border:=_draw_slot(canvas,font,d[0],i,d[1],d[2],d[3],d[4],d[5],d[6],d[7],d[8],true,true,true)
+			key_borders.append(border)
 	if grouped:_draw_grouped_keys(canvas,font,row,key_borders)
 	if hovered >= 0:
 		_draw_tooltip(canvas, font, size, row + Vector2(hovered * (SLOT + GAP) + SLOT * 0.5, -10.0), hovered, weapons, field_lightning)
 
-func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remaining: float, duration: float, available: bool, shortage: bool, hovered: bool, field_lightning: bool, selected: bool, ready_flash: float, retained_base: bool, defer_key:=false) -> Color:
-	var border: Color = COLORS[index] if hovered else (FRAME_INK if modern else BRASS)
+func _slot_border(index:int,remaining:float,available:bool,shortage:bool,hovered:bool)->Color:
+	var border:Color=COLORS[index] if hovered else (FRAME_INK if modern else BRASS)
 	if shortage:
 		border = ALERT
 	elif remaining > 0.0 or not available:
 		border = border.darkened(0.28)
-	var outer := _bevel(frame, 9.0)
+	return border
+
+func _draw_outer_packet(canvas:CanvasItem,row:Vector2,borders:PackedColorArray)->void:
+	if _outer_packet.is_empty() or _outer_packet.row!=row or _outer_packet.borders!=borders:
+		var batch:=SlotStrokeBatch.new()
+		for i in borders.size():
+			batch.stroke(_bevel(Rect2(row+Vector2(i*(SLOT+GAP),0),Vector2.ONE*SLOT),9.0),borders[i],2.5)
+		_outer_packet={"row":row,"borders":borders.duplicate(),"stroke":batch}
+		outer_packet_builds+=1
+	else:outer_packet_hits+=1
+	_outer_packet.stroke.draw(canvas)
+
+func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remaining: float, duration: float, available: bool, shortage: bool, hovered: bool, field_lightning: bool, selected: bool, ready_flash: float, retained_base: bool, defer_key:=false,defer_outer:=false) -> Color:
+	var border:=_slot_border(index,remaining,available,shortage,hovered)
+	var outer:=PackedVector2Array()
+	if not defer_outer or ready_flash>0.0:outer=_bevel(frame,9.0)
 	if not retained_base:
 		_draw_slot_base(canvas,frame,index,available and remaining<=0.0,field_lightning)
-	canvas.draw_polyline(outer, border, 2.5, true)
+	if not defer_outer:canvas.draw_polyline(outer,border,2.5,true)
 	var inner := frame.grow(-5.0)
 	canvas.draw_rect(inner, Color(border, 0.63), false, 1.0)
 	if modern and selected:

@@ -2,8 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from ai_workbench import plan,matched_accel,matched_render,check_accel,safe_extract,diagnose,write_json,load_json
-import zipfile
+from ai_workbench import plan,matched_accel,matched_render,check_accel,extract_tar_stream,diagnose,write_json,load_json
+import tarfile
+import io
 
 def row(trace=None):
     trace=trace if trace is not None else [[1]]
@@ -33,10 +34,29 @@ class WorkbenchTests(unittest.TestCase):
         with self.assertRaises(ValueError):check_accel(d,"hall",2)
     def test_archive_traversal(self):
         with tempfile.TemporaryDirectory() as t:
-            p=Path(t);z=p/"x.zip";target=p/"isolated";target.mkdir()
-            with zipfile.ZipFile(z,"w") as f:f.writestr("../outside","bad")
-            with self.assertRaises(ValueError):safe_extract(z,target)
+            p=Path(t);target=p/"isolated";target.mkdir()
+            buf=io.BytesIO()
+            with tarfile.open(fileobj=buf,mode="w") as f:
+                member=tarfile.TarInfo("../outside");member.size=3
+                f.addfile(member,io.BytesIO(b"bad"))
+            buf.seek(0)
+            with self.assertRaises(ValueError):extract_tar_stream(buf,target)
             self.assertFalse((p/"outside").exists())
+    def test_archive_link_rejected(self):
+        with tempfile.TemporaryDirectory() as t:
+            buf=io.BytesIO()
+            with tarfile.open(fileobj=buf,mode="w") as f:
+                member=tarfile.TarInfo("link");member.type=tarfile.SYMTYPE;member.linkname="../outside";f.addfile(member)
+            buf.seek(0)
+            with self.assertRaises(ValueError):extract_tar_stream(buf,Path(t))
+    def test_stream_archive(self):
+        from ai_workbench import stream_archive,git,ROOT
+        with tempfile.TemporaryDirectory(dir=ROOT/"performance_reports") as t:
+            target=Path(t)
+            result=stream_archive("HEAD",["project.godot","arena.tscn"],target)
+            self.assertEqual(result["files"],2)
+            self.assertFalse(result["archive_on_disk"])
+            self.assertEqual((target/"project.godot").read_bytes(),git("show","HEAD:project.godot",binary=True))
     def test_json_write(self):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)/"result.json";write_json(p,{"success":True});self.assertEqual(load_json(p),{"success":True})

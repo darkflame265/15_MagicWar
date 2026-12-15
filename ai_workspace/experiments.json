@@ -166,6 +166,47 @@
       "method": "Isolated prior/current DLL fixed render ABBA",
       "evidence": "report/AI_WORKBENCH_BOOTSTRAP_20261215.md",
       "finding": "8 exact matched visits; mean -0.833%, P99 +0.796%. Prior unmatched live FPS decline not established as causal; other stages pending."
+    },
+    {
+      "id": "pose_full_abba_20261215",
+      "status": "inconclusive_causality",
+      "tags": [
+        "tooling",
+        "pose",
+        "gate",
+        "render",
+        "regression"
+      ],
+      "method": "Full eight-map previous/current DLL ABBA plus independent gate repeat",
+      "evidence": "report/AI_WORKBENCH_MATCHED_HUD_20261215.md",
+      "finding": "64 exact traces; initial gate mean +6.88% and P99 +12.99%, independent repeat -0.005% and +3.08%. Initial failure retained, no causal rollback."
+    },
+    {
+      "id": "hud_outer_strokes",
+      "status": "accepted_with_timing_variability",
+      "tags": [
+        "hud",
+        "render",
+        "AA",
+        "gate",
+        "hall"
+      ],
+      "method": "Exact ordered disjoint retained-base skill HUD outline packet",
+      "evidence": "report/AI_WORKBENCH_MATCHED_HUD_20261215.md",
+      "finding": "34/34 isolated checks, 20 fewer calls. Full ABBA gate/hall RS CPU -7.38/-9.07%; forest/village P99 failures not reproduced in independent repeats. No clean all-map timing certification."
+    },
+    {
+      "id": "streamed_git_snapshot",
+      "status": "accepted",
+      "tags": [
+        "tooling",
+        "archive",
+        "disk",
+        "performance"
+      ],
+      "method": "Stream tracked Git archive into isolated runtime, no intermediate compressed file",
+      "evidence": "report/AI_WORKBENCH_MATCHED_HUD_20261215.md",
+      "finding": "2.028s observed preparation; avoids 132401542-byte intermediate zip. 14/14 tool checks. Old overhead estimate not controlled A/B."
     }
   ]
 }
