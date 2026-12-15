@@ -1,0 +1,2956 @@
+{
+  "native_build": "12f035b283275ced",
+  "dll_sha256": "2cdbfdfc46fd1ce6992583763c3685f3642adc27c4c0922843613ad4000188fa",
+  "runs": [
+    {
+      "schema": 1,
+      "command": "dense-match",
+      "success": true,
+      "elapsed_seconds": 24.496,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "gpu-info",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "within_limits",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "a00d2bdcb38caaf2",
+        "scopes": {
+          "frame": {
+            "A": 12.341518333333351,
+            "B": 10.986088333333349,
+            "change_percent": -10.98268432935926
+          },
+          "physics": {
+            "A": 0.8688399999999995,
+            "B": 0.9026566666666664,
+            "change_percent": 3.8921627303838413
+          },
+          "render_cpu": {
+            "A": 2.769449991385145,
+            "B": 2.3887333337465897,
+            "change_percent": -13.747013263385888
+          },
+          "render_gpu": {
+            "A": 1.545113332768285,
+            "B": 1.468454999824365,
+            "change_percent": -4.961340460804653
+          },
+          "draw_calls": {
+            "A": 719.49,
+            "B": 509.8,
+            "change_percent": -29.144254958373295
+          }
+        },
+        "p99_ms": [
+          16.241,
+          15.0685
+        ],
+        "p99_change_percent": -7.219383042916072,
+        "live_fps_certified": false,
+        "environment": {
+          "A": {
+            "samples": 40,
+            "temperature.gpu": {
+              "min": 38,
+              "median": 39.5,
+              "max": 40
+            },
+            "clocks.current.graphics": {
+              "min": 480,
+              "median": 1095.0,
+              "max": 1485
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001.0,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 12,
+              "median": 23.5,
+              "max": 55
+            },
+            "power.draw": {
+              "min": 23.01,
+              "median": 47.799,
+              "max": 54.433
+            }
+          },
+          "B": {
+            "samples": 36,
+            "temperature.gpu": {
+              "min": 39,
+              "median": 40.0,
+              "max": 40
+            },
+            "clocks.current.graphics": {
+              "min": 855,
+              "median": 1200.0,
+              "max": 1260
+            },
+            "clocks.current.memory": {
+              "min": 5001,
+              "median": 5001.0,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 23,
+              "median": 29.0,
+              "max": 40
+            },
+            "power.draw": {
+              "min": 45.145,
+              "median": 50.041,
+              "max": 51.524
+            }
+          }
+        },
+        "mean_repeat_spread_percent": {
+          "A": 2.944073196828148,
+          "B": 12.174275557284638
+        },
+        "source_sha256": {
+          "native/bullet_simulation.dll": "e3c72e1104a6d76be59fe8bbf7118b66846eee93153c64167b93f3dfae7a16bf",
+          "tests/engine6_ai_dense_matched.gd": "16f54135bd4b4d0c4dc09aad126c9840a12cbee1bafa20b91fc00502a2e3995b",
+          "tests/engine6_bounded_gpu_scale.gd": "0893e55b26ecce4b3439d0e3ba3c758f0f202d7f3c6e60b097b400ae97688c53",
+          "battlefield/arena.gd": "1acadd767ea30870635e533e2d28dda29be3d35afc642f28f1698d6acd1ff459",
+          "ui/skill_bar/battle_skill_bar.gd": "9f235ebd7e32a445d06eab12b3b051593c5fa0a43e6f168ff5c4e9c4f9af4c24"
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 24.422,
+          "log": "performance_reports/ai_workbench/20261215_220201_dense-match_e68ff94e/dense_fixed.log",
+          "errors": []
+        },
+        "native_sections": [
+          {
+            "mode": "A",
+            "pass": 0,
+            "sections": {
+              "gpu_info_frames": 0,
+              "gpu_info_style_builds": 0,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 0,
+              "gpu_info_texture_bytes": 0,
+              "gpu_info_texture_uploads": 0
+            }
+          },
+          {
+            "mode": "B",
+            "pass": 1,
+            "sections": {
+              "gpu_info_frames": 421,
+              "gpu_info_style_builds": 94168,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 217,
+              "gpu_info_texture_bytes": 1689927680,
+              "gpu_info_texture_uploads": 421
+            }
+          },
+          {
+            "mode": "B",
+            "pass": 2,
+            "sections": {
+              "gpu_info_frames": 421,
+              "gpu_info_style_builds": 94168,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 217,
+              "gpu_info_texture_bytes": 1689927680,
+              "gpu_info_texture_uploads": 421
+            }
+          },
+          {
+            "mode": "A",
+            "pass": 3,
+            "sections": {
+              "gpu_info_frames": 0,
+              "gpu_info_style_builds": 0,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 0,
+              "gpu_info_texture_bytes": 0,
+              "gpu_info_texture_uploads": 0
+            }
+          }
+        ]
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_220201_dense-match_e68ff94e"
+    },
+    {
+      "schema": 1,
+      "command": "dense-match",
+      "success": true,
+      "elapsed_seconds": 23.045,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "gpu-info",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "within_limits",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "bd8a7d7155972644",
+        "scopes": {
+          "frame": {
+            "A": 12.25444333333335,
+            "B": 9.17197833333334,
+            "change_percent": -25.153855757897926
+          },
+          "physics": {
+            "A": 0.8719216666666665,
+            "B": 0.8528099999999995,
+            "change_percent": -2.1919017954594944
+          },
+          "render_cpu": {
+            "A": 2.7802866665522297,
+            "B": 2.242348335782685,
+            "change_percent": -19.348304519858374
+          },
+          "render_gpu": {
+            "A": 1.5331199991703,
+            "B": 1.375070000688235,
+            "change_percent": -10.309042903856124
+          },
+          "draw_calls": {
+            "A": 719.49,
+            "B": 509.81,
+            "change_percent": -29.142865084990753
+          }
+        },
+        "p99_ms": [
+          15.844999999999999,
+          12.7705
+        ],
+        "p99_change_percent": -19.403597349321544,
+        "live_fps_certified": false,
+        "environment": {
+          "A": {
+            "samples": 40,
+            "temperature.gpu": {
+              "min": 39,
+              "median": 40.0,
+              "max": 41
+            },
+            "clocks.current.graphics": {
+              "min": 495,
+              "median": 1027.5,
+              "max": 1155
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001.0,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 12,
+              "median": 25.5,
+              "max": 53
+            },
+            "power.draw": {
+              "min": 24.241,
+              "median": 44.836,
+              "max": 50.14
+            }
+          },
+          "B": {
+            "samples": 30,
+            "temperature.gpu": {
+              "min": 40,
+              "median": 41.0,
+              "max": 41
+            },
+            "clocks.current.graphics": {
+              "min": 735,
+              "median": 900.0,
+              "max": 1305
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001.0,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 14,
+              "median": 27.0,
+              "max": 66
+            },
+            "power.draw": {
+              "min": 44.943,
+              "median": 49.185,
+              "max": 51.392
+            }
+          }
+        },
+        "mean_repeat_spread_percent": {
+          "A": 1.1136096757287681,
+          "B": 1.7420087669201123
+        },
+        "source_sha256": {
+          "native/bullet_simulation.dll": "b08d861cdf6f1407960bd551729bbdefb593a628b73d06ff095e7a73e4304cea",
+          "tests/engine6_ai_dense_matched.gd": "2ef34b7cabfb2859410e59670e37b6c11843021bf9463f8eb44ea483e5330c07",
+          "tests/engine6_bounded_gpu_scale.gd": "0893e55b26ecce4b3439d0e3ba3c758f0f202d7f3c6e60b097b400ae97688c53",
+          "battlefield/arena.gd": "1acadd767ea30870635e533e2d28dda29be3d35afc642f28f1698d6acd1ff459",
+          "ui/skill_bar/battle_skill_bar.gd": "9f235ebd7e32a445d06eab12b3b051593c5fa0a43e6f168ff5c4e9c4f9af4c24"
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 22.972,
+          "log": "performance_reports/ai_workbench/20261215_220353_dense-match_4ddb4af8/dense_fixed.log",
+          "errors": []
+        },
+        "native_sections": [
+          {
+            "mode": "A",
+            "pass": 0,
+            "sections": {
+              "gpu_info_background_bytes": 0,
+              "gpu_info_background_uploads": 0,
+              "gpu_info_frames": 0,
+              "gpu_info_style_builds": 0,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 0,
+              "gpu_info_texture_bytes": 0,
+              "gpu_info_texture_uploads": 0
+            }
+          },
+          {
+            "mode": "B",
+            "pass": 1,
+            "sections": {
+              "gpu_info_background_bytes": 40570880,
+              "gpu_info_background_uploads": 327,
+              "gpu_info_frames": 421,
+              "gpu_info_style_builds": 94168,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 217,
+              "gpu_info_texture_bytes": 237154304,
+              "gpu_info_texture_uploads": 421
+            }
+          },
+          {
+            "mode": "B",
+            "pass": 2,
+            "sections": {
+              "gpu_info_background_bytes": 40570880,
+              "gpu_info_background_uploads": 327,
+              "gpu_info_frames": 421,
+              "gpu_info_style_builds": 94168,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 217,
+              "gpu_info_texture_bytes": 237154304,
+              "gpu_info_texture_uploads": 421
+            }
+          },
+          {
+            "mode": "A",
+            "pass": 3,
+            "sections": {
+              "gpu_info_background_bytes": 0,
+              "gpu_info_background_uploads": 0,
+              "gpu_info_frames": 0,
+              "gpu_info_style_builds": 0,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 0,
+              "gpu_info_texture_bytes": 0,
+              "gpu_info_texture_uploads": 0
+            }
+          }
+        ]
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_220353_dense-match_4ddb4af8"
+    },
+    {
+      "schema": 1,
+      "command": "dense-match",
+      "success": true,
+      "elapsed_seconds": 24.051,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "gpu-info",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "within_limits",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "12f035b283275ced",
+        "scopes": {
+          "frame": {
+            "A": 13.16268,
+            "B": 9.70307333333335,
+            "change_percent": -26.28345190087923
+          },
+          "physics": {
+            "A": 0.924956666666667,
+            "B": 0.901565,
+            "change_percent": -2.528947302035811
+          },
+          "render_cpu": {
+            "A": 3.008045001824695,
+            "B": 2.36649500052134,
+            "change_percent": -21.32780596414574
+          },
+          "render_gpu": {
+            "A": 1.51828666438659,
+            "B": 1.335176666677,
+            "change_percent": -12.060304684528667
+          },
+          "draw_calls": {
+            "A": 719.5,
+            "B": 509.81,
+            "change_percent": -29.143849895760944
+          }
+        },
+        "p99_ms": [
+          16.788,
+          14.2125
+        ],
+        "p99_change_percent": -15.341315225160823,
+        "live_fps_certified": false,
+        "environment": {
+          "A": {
+            "samples": 44,
+            "temperature.gpu": {
+              "min": 39,
+              "median": 41.0,
+              "max": 42
+            },
+            "clocks.current.graphics": {
+              "min": 435,
+              "median": 1125.0,
+              "max": 1335
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001.0,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 15,
+              "median": 25.0,
+              "max": 55
+            },
+            "power.draw": {
+              "min": 24.519,
+              "median": 46.1035,
+              "max": 51.47
+            }
+          },
+          "B": {
+            "samples": 31,
+            "temperature.gpu": {
+              "min": 40,
+              "median": 41,
+              "max": 41
+            },
+            "clocks.current.graphics": {
+              "min": 735,
+              "median": 1230,
+              "max": 1380
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 5,
+              "median": 22,
+              "max": 64
+            },
+            "power.draw": {
+              "min": 37.37,
+              "median": 49.139,
+              "max": 53.624
+            }
+          }
+        },
+        "mean_repeat_spread_percent": {
+          "A": 5.893227417718888,
+          "B": 11.36121132754534
+        },
+        "source_sha256": {
+          "native/bullet_simulation.dll": "2cdbfdfc46fd1ce6992583763c3685f3642adc27c4c0922843613ad4000188fa",
+          "tests/engine6_ai_dense_matched.gd": "d6b952b994a8515782ec7deb0d4f8d34d1fe3dbdf577cad502a72b1c77c9c11a",
+          "tests/engine6_bounded_gpu_scale.gd": "0893e55b26ecce4b3439d0e3ba3c758f0f202d7f3c6e60b097b400ae97688c53",
+          "battlefield/arena.gd": "1acadd767ea30870635e533e2d28dda29be3d35afc642f28f1698d6acd1ff459",
+          "ui/skill_bar/battle_skill_bar.gd": "9f235ebd7e32a445d06eab12b3b051593c5fa0a43e6f168ff5c4e9c4f9af4c24"
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 23.977,
+          "log": "performance_reports/ai_workbench/20261215_220759_dense-match_f2c6499f/dense_fixed.log",
+          "errors": []
+        },
+        "native_sections": [
+          {
+            "mode": "A",
+            "pass": 0,
+            "sections": {
+              "gpu_info_background_bytes": 0,
+              "gpu_info_background_uploads": 0,
+              "gpu_info_frames": 0,
+              "gpu_info_style_builds": 0,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 0,
+              "gpu_info_texture_bytes": 0,
+              "gpu_info_texture_uploads": 0
+            }
+          },
+          {
+            "mode": "B",
+            "pass": 1,
+            "sections": {
+              "gpu_info_background_bytes": 40570880,
+              "gpu_info_background_uploads": 327,
+              "gpu_info_frames": 421,
+              "gpu_info_style_builds": 94168,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 217,
+              "gpu_info_texture_bytes": 237154304,
+              "gpu_info_texture_uploads": 421
+            }
+          },
+          {
+            "mode": "B",
+            "pass": 2,
+            "sections": {
+              "gpu_info_background_bytes": 40570880,
+              "gpu_info_background_uploads": 327,
+              "gpu_info_frames": 421,
+              "gpu_info_style_builds": 94168,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 217,
+              "gpu_info_texture_bytes": 237154304,
+              "gpu_info_texture_uploads": 421
+            }
+          },
+          {
+            "mode": "A",
+            "pass": 3,
+            "sections": {
+              "gpu_info_background_bytes": 0,
+              "gpu_info_background_uploads": 0,
+              "gpu_info_frames": 0,
+              "gpu_info_style_builds": 0,
+              "gpu_info_style_hits": 0,
+              "gpu_info_styles": 0,
+              "gpu_info_texture_bytes": 0,
+              "gpu_info_texture_uploads": 0
+            }
+          }
+        ]
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_220759_dense-match_f2c6499f"
+    },
+    {
+      "schema": 1,
+      "command": "dense",
+      "success": true,
+      "elapsed_seconds": 11.157,
+      "result": {
+        "mode": "active_dense_sample",
+        "units": 1000,
+        "mean_fps": 115.39277641219664,
+        "p99_ms": 15.556,
+        "max_ms": 17.776,
+        "ticks": 419,
+        "all_visible": true,
+        "revived": true,
+        "resolution": "1440p",
+        "run": {
+          "exit": 0,
+          "seconds": 11.15,
+          "log": "performance_reports/ai_workbench/20261215_220823_dense_2dd6ee09/dense1000.log",
+          "errors": []
+        },
+        "p99_target_met": true,
+        "release_certified": false,
+        "matched_ab": false,
+        "gpu_info_frames": 996,
+        "gpu_info_failed": false
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_220823_dense_2dd6ee09"
+    },
+    {
+      "schema": 1,
+      "command": "verify",
+      "success": true,
+      "elapsed_seconds": 16.763,
+      "result": {
+        "mode": "quick_headless",
+        "complete": true,
+        "rows": [
+          {
+            "label": "content_scale_work",
+            "exit": 0,
+            "seconds": 2.067,
+            "log": "performance_reports/ai_workbench/20261215_220835_verify_289acfec/content_scale_work.log",
+            "errors": [],
+            "checks": 19740
+          },
+          {
+            "label": "owner",
+            "exit": 0,
+            "seconds": 4.768,
+            "log": "performance_reports/ai_workbench/20261215_220835_verify_289acfec/owner.log",
+            "errors": [],
+            "checks": 179
+          },
+          {
+            "label": "campaign_practice_parity",
+            "exit": 0,
+            "seconds": 7.98,
+            "log": "performance_reports/ai_workbench/20261215_220835_verify_289acfec/campaign_practice_parity.log",
+            "errors": [],
+            "checks": 121
+          },
+          {
+            "label": "unit_fx",
+            "exit": 0,
+            "seconds": 1.771,
+            "log": "performance_reports/ai_workbench/20261215_220835_verify_289acfec/unit_fx.log",
+            "errors": [],
+            "checks": 852
+          }
+        ],
+        "selection": {
+          "changed": [
+            "art/units/troops/royal_warrior_atlas.webp",
+            "art/units/troops/royal_warrior_atlas.webp.import",
+            "battlefield/army/engine6_campaign.gd",
+            "native/bullet_simulation.dll",
+            "native/independent_battle_host.hpp",
+            "native/info_gpu_batch.hpp",
+            "tests/engine6_ai_dense_matched.gd",
+            "tests/engine6_info_gpu_map_test.gd",
+            "tests/engine6_info_gpu_test.gd",
+            "tools/ai_workbench.py"
+          ],
+          "quick_cases": [
+            "campaign",
+            "campaign_practice_parity",
+            "content_scale_work",
+            "owner",
+            "run_item_icon_ui",
+            "status_dashboard",
+            "unit_fx"
+          ],
+          "native_build_required": true,
+          "full_gate_recommended": true,
+          "rendered_review_recommended": true,
+          "reasons": [
+            "visual path: art/units/troops/royal_warrior_atlas.webp",
+            "visual path: art/units/troops/royal_warrior_atlas.webp.import",
+            "gameplay shared path: battlefield/army/engine6_campaign.gd",
+            "native shared path: native/bullet_simulation.dll",
+            "native shared path: native/independent_battle_host.hpp",
+            "native shared path: native/info_gpu_batch.hpp",
+            "unregistered diagnostic; validate directly: tests/engine6_ai_dense_matched.gd",
+            "unregistered diagnostic; validate directly: tests/engine6_info_gpu_map_test.gd",
+            "unregistered diagnostic; validate directly: tests/engine6_info_gpu_test.gd",
+            "tooling: tools/ai_workbench.py"
+          ],
+          "quick_is_not_full_certification": true,
+          "unknown_or_tooling_tests_manual": true
+        },
+        "scale_reference_checked": false,
+        "release_certified": false
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_220835_verify_289acfec"
+    }
+  ],
+  "rasters": {
+    "info_gpu_raster": {
+      "log": "performance_reports/quiet/info_gpu_raster.log",
+      "raster": [
+        {
+          "calls": [
+            137,
+            137,
+            121,
+            121,
+            137
+          ],
+          "changed_channels": 0,
+          "label": "1",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            123,
+            123,
+            107,
+            107,
+            123
+          ],
+          "changed_channels": 0,
+          "label": "20",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            144,
+            144,
+            124,
+            124,
+            144
+          ],
+          "changed_channels": 0,
+          "label": "50",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            148,
+            148,
+            121,
+            121,
+            148
+          ],
+          "changed_channels": 0,
+          "label": "90",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            148,
+            148,
+            121,
+            121,
+            148
+          ],
+          "changed_channels": 0,
+          "label": "zoom",
+          "max_delta": 0
+        }
+      ],
+      "markers": [
+        "GPU_INFO_DONE checks=52 failures=0"
+      ]
+    },
+    "info_gpu_compact_raster": {
+      "log": "performance_reports/quiet/info_gpu_compact_raster.log",
+      "raster": [
+        {
+          "calls": [
+            137,
+            137,
+            121,
+            121,
+            137
+          ],
+          "changed_channels": 0,
+          "label": "1",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            123,
+            123,
+            107,
+            107,
+            123
+          ],
+          "changed_channels": 0,
+          "label": "20",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            144,
+            144,
+            124,
+            124,
+            144
+          ],
+          "changed_channels": 0,
+          "label": "50",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            148,
+            148,
+            121,
+            121,
+            148
+          ],
+          "changed_channels": 0,
+          "label": "90",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            148,
+            148,
+            121,
+            121,
+            148
+          ],
+          "changed_channels": 0,
+          "label": "zoom",
+          "max_delta": 0
+        }
+      ],
+      "markers": [
+        "GPU_INFO_DONE checks=52 failures=0"
+      ]
+    },
+    "info_gpu_map_raster": {
+      "log": "performance_reports/quiet/info_gpu_map_raster.log",
+      "raster": [
+        {
+          "gpu_frames": 0,
+          "gpu_style_builds": 0,
+          "gpu_texture_bytes": 0,
+          "label": "forest",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "coverage": [
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "coverage": [
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "coverage": [
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "coverage": [
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "coverage": [
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "coverage": [
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        },
+        {
+          "gpu_frames": 6,
+          "gpu_style_builds": 3,
+          "gpu_texture_bytes": 184064,
+          "label": "entrance",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                5,
+                5,
+                5,
+                5
+              ],
+              "coverage": [
+                1,
+                0,
+                0,
+                7,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                5,
+                5,
+                5,
+                5
+              ],
+              "coverage": [
+                1,
+                0,
+                0,
+                7,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                6,
+                6,
+                6,
+                6
+              ],
+              "coverage": [
+                1,
+                0,
+                0,
+                7,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                6,
+                6,
+                6,
+                6
+              ],
+              "coverage": [
+                1,
+                0,
+                0,
+                7,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                6,
+                6,
+                6,
+                6
+              ],
+              "coverage": [
+                1,
+                0,
+                0,
+                7,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                6,
+                6,
+                6,
+                6
+              ],
+              "coverage": [
+                1,
+                0,
+                0,
+                7,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        },
+        {
+          "gpu_frames": 6,
+          "gpu_style_builds": 2,
+          "gpu_texture_bytes": 125696,
+          "label": "village",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                4,
+                4,
+                4,
+                4
+              ],
+              "coverage": [
+                1,
+                0,
+                0,
+                13,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                4,
+                4,
+                4,
+                4
+              ],
+              "coverage": [
+                1,
+                0,
+                0,
+                13,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                5,
+                5,
+                5,
+                5
+              ],
+              "coverage": [
+                2,
+                0,
+                0,
+                13,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                5,
+                5,
+                5,
+                5
+              ],
+              "coverage": [
+                2,
+                0,
+                0,
+                13,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                4,
+                4,
+                4,
+                4
+              ],
+              "coverage": [
+                1,
+                0,
+                0,
+                13,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                4,
+                4,
+                4,
+                4
+              ],
+              "coverage": [
+                1,
+                0,
+                0,
+                13,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        },
+        {
+          "gpu_frames": 6,
+          "gpu_style_builds": 52,
+          "gpu_texture_bytes": 336384,
+          "label": "gate",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                49,
+                49,
+                33,
+                49
+              ],
+              "coverage": [
+                20,
+                0,
+                8,
+                55,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                49,
+                49,
+                33,
+                49
+              ],
+              "coverage": [
+                20,
+                0,
+                8,
+                55,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                49,
+                49,
+                33,
+                49
+              ],
+              "coverage": [
+                14,
+                0,
+                8,
+                55,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                49,
+                49,
+                33,
+                49
+              ],
+              "coverage": [
+                14,
+                0,
+                8,
+                55,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                64,
+                64,
+                50,
+                64
+              ],
+              "coverage": [
+                45,
+                0,
+                8,
+                55,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                63,
+                63,
+                49,
+                63
+              ],
+              "coverage": [
+                45,
+                0,
+                8,
+                55,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        },
+        {
+          "gpu_frames": 6,
+          "gpu_style_builds": 49,
+          "gpu_texture_bytes": 282624,
+          "label": "courtyard",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                58,
+                58,
+                40,
+                58
+              ],
+              "coverage": [
+                8,
+                0,
+                12,
+                67,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                58,
+                58,
+                40,
+                58
+              ],
+              "coverage": [
+                8,
+                0,
+                12,
+                67,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                86,
+                86,
+                67,
+                86
+              ],
+              "coverage": [
+                8,
+                0,
+                13,
+                67,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                86,
+                86,
+                67,
+                86
+              ],
+              "coverage": [
+                8,
+                0,
+                13,
+                67,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                81,
+                81,
+                58,
+                81
+              ],
+              "coverage": [
+                50,
+                0,
+                14,
+                67,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                79,
+                79,
+                56,
+                79
+              ],
+              "coverage": [
+                50,
+                0,
+                14,
+                67,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        },
+        {
+          "gpu_frames": 6,
+          "gpu_style_builds": 97,
+          "gpu_texture_bytes": 506880,
+          "label": "hall",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                101,
+                101,
+                71,
+                101
+              ],
+              "coverage": [
+                55,
+                0,
+                17,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                101,
+                101,
+                71,
+                101
+              ],
+              "coverage": [
+                55,
+                0,
+                17,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                107,
+                107,
+                76,
+                107
+              ],
+              "coverage": [
+                55,
+                0,
+                18,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                107,
+                107,
+                76,
+                107
+              ],
+              "coverage": [
+                55,
+                0,
+                18,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                174,
+                174,
+                144,
+                174
+              ],
+              "coverage": [
+                54,
+                0,
+                17,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                173,
+                173,
+                143,
+                173
+              ],
+              "coverage": [
+                54,
+                0,
+                17,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        },
+        {
+          "gpu_frames": 6,
+          "gpu_style_builds": 16,
+          "gpu_texture_bytes": 184064,
+          "label": "boss1",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                65,
+                65,
+                46,
+                65
+              ],
+              "coverage": [
+                1,
+                0,
+                19,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                65,
+                65,
+                46,
+                65
+              ],
+              "coverage": [
+                1,
+                0,
+                19,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                62,
+                62,
+                45,
+                62
+              ],
+              "coverage": [
+                0,
+                0,
+                17,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                63,
+                63,
+                46,
+                63
+              ],
+              "coverage": [
+                0,
+                0,
+                17,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                54,
+                54,
+                37,
+                54
+              ],
+              "coverage": [
+                0,
+                0,
+                18,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                54,
+                54,
+                37,
+                54
+              ],
+              "coverage": [
+                0,
+                0,
+                18,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        },
+        {
+          "gpu_frames": 6,
+          "gpu_style_builds": 50,
+          "gpu_texture_bytes": 184064,
+          "label": "boss2",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                62,
+                62,
+                37,
+                62
+              ],
+              "coverage": [
+                21,
+                0,
+                18,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                62,
+                62,
+                37,
+                62
+              ],
+              "coverage": [
+                21,
+                0,
+                18,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                51,
+                51,
+                30,
+                51
+              ],
+              "coverage": [
+                15,
+                0,
+                18,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                53,
+                53,
+                32,
+                53
+              ],
+              "coverage": [
+                15,
+                0,
+                18,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                54,
+                54,
+                33,
+                54
+              ],
+              "coverage": [
+                5,
+                0,
+                20,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                55,
+                55,
+                34,
+                55
+              ],
+              "coverage": [
+                5,
+                0,
+                20,
+                82,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        },
+        {
+          "gpu_frames": 6,
+          "gpu_style_builds": 379,
+          "gpu_texture_bytes": 1014528,
+          "label": "dense500",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                507,
+                507,
+                402,
+                507
+              ],
+              "coverage": [
+                36,
+                0,
+                98,
+                500,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                509,
+                509,
+                404,
+                509
+              ],
+              "coverage": [
+                36,
+                0,
+                98,
+                500,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                487,
+                487,
+                386,
+                487
+              ],
+              "coverage": [
+                28,
+                0,
+                96,
+                500,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                490,
+                490,
+                389,
+                490
+              ],
+              "coverage": [
+                28,
+                0,
+                96,
+                500,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                557,
+                557,
+                441,
+                557
+              ],
+              "coverage": [
+                60,
+                0,
+                95,
+                500,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                559,
+                559,
+                443,
+                559
+              ],
+              "coverage": [
+                60,
+                0,
+                95,
+                500,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        },
+        {
+          "gpu_frames": 6,
+          "gpu_style_builds": 668,
+          "gpu_texture_bytes": 1517312,
+          "label": "dense1000",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                447,
+                447,
+                234,
+                447
+              ],
+              "coverage": [
+                42,
+                0,
+                196,
+                1000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                447,
+                447,
+                234,
+                447
+              ],
+              "coverage": [
+                42,
+                0,
+                196,
+                1000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                395,
+                395,
+                193,
+                395
+              ],
+              "coverage": [
+                41,
+                0,
+                193,
+                1000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                395,
+                395,
+                193,
+                395
+              ],
+              "coverage": [
+                41,
+                0,
+                193,
+                1000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                568,
+                568,
+                345,
+                568
+              ],
+              "coverage": [
+                73,
+                0,
+                190,
+                1000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                568,
+                568,
+                345,
+                568
+              ],
+              "coverage": [
+                73,
+                0,
+                190,
+                1000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        }
+      ],
+      "markers": [
+        "GPU_INFO_COVERAGE hp=0 danger=0 cooldown=0 gpu_frames=0",
+        "GPU_INFO_COVERAGE hp=6 danger=0 cooldown=0 gpu_frames=6",
+        "GPU_INFO_COVERAGE hp=14 danger=0 cooldown=0 gpu_frames=12",
+        "GPU_INFO_COVERAGE hp=172 danger=0 cooldown=48 gpu_frames=18",
+        "GPU_INFO_COVERAGE hp=304 danger=0 cooldown=126 gpu_frames=24",
+        "GPU_INFO_COVERAGE hp=632 danger=0 cooldown=230 gpu_frames=30",
+        "GPU_INFO_COVERAGE hp=634 danger=0 cooldown=338 gpu_frames=36",
+        "GPU_INFO_COVERAGE hp=716 danger=0 cooldown=450 gpu_frames=42",
+        "GPU_INFO_COVERAGE hp=964 danger=0 cooldown=1028 gpu_frames=48",
+        "GPU_INFO_COVERAGE hp=1276 danger=0 cooldown=2186 gpu_frames=54",
+        "ISOLATED_NATIVE_DONE checks=560 failed=false"
+      ]
+    },
+    "info_gpu_final_raster": {
+      "log": "performance_reports/quiet/info_gpu_final_raster.log",
+      "raster": [
+        {
+          "calls": [
+            137,
+            137,
+            121,
+            121,
+            137
+          ],
+          "changed_channels": 0,
+          "label": "1",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            123,
+            123,
+            107,
+            107,
+            123
+          ],
+          "changed_channels": 0,
+          "label": "20",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            144,
+            144,
+            124,
+            124,
+            144
+          ],
+          "changed_channels": 0,
+          "label": "50",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            148,
+            148,
+            121,
+            121,
+            148
+          ],
+          "changed_channels": 0,
+          "label": "90",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            145,
+            145,
+            116,
+            116,
+            145
+          ],
+          "changed_channels": 0,
+          "label": "damage",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_channels": 0,
+          "label": "culled",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            145,
+            145,
+            116,
+            116,
+            145
+          ],
+          "changed_channels": 0,
+          "label": "restored",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            145,
+            145,
+            116,
+            116,
+            145
+          ],
+          "changed_channels": 0,
+          "label": "zoom",
+          "max_delta": 0
+        }
+      ],
+      "markers": [
+        "FAIL actual HP danger and cooldown coverage",
+        "GPU_INFO_DONE checks=78 failures=1"
+      ]
+    },
+    "info_gpu_final_raster_retry": {
+      "log": "performance_reports/quiet/info_gpu_final_raster_retry.log",
+      "raster": [
+        {
+          "calls": [
+            137,
+            137,
+            121,
+            121,
+            137
+          ],
+          "changed_channels": 0,
+          "label": "1",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            123,
+            123,
+            107,
+            107,
+            123
+          ],
+          "changed_channels": 0,
+          "label": "20",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            144,
+            144,
+            124,
+            124,
+            144
+          ],
+          "changed_channels": 0,
+          "label": "50",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            148,
+            148,
+            121,
+            121,
+            148
+          ],
+          "changed_channels": 0,
+          "label": "90",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            145,
+            145,
+            116,
+            116,
+            145
+          ],
+          "changed_channels": 0,
+          "label": "damage",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "changed_channels": 0,
+          "label": "culled",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            145,
+            145,
+            116,
+            116,
+            145
+          ],
+          "changed_channels": 0,
+          "label": "restored",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            145,
+            145,
+            116,
+            116,
+            145
+          ],
+          "changed_channels": 0,
+          "label": "zoom",
+          "max_delta": 0
+        },
+        {
+          "calls": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "changed_channels": 0,
+          "label": "danger",
+          "max_delta": 0
+        }
+      ],
+      "markers": [
+        "GPU_INFO_DAMAGE_COVERAGE 2 0 28",
+        "GPU_INFO_DONE checks=90 failures=0"
+      ]
+    },
+    "info_gpu_large_raster": {
+      "log": "performance_reports/quiet/info_gpu_large_raster.log",
+      "raster": [
+        {
+          "gpu_frames": 6,
+          "gpu_style_builds": 1216,
+          "gpu_texture_bytes": 2846464,
+          "label": "dense2000",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                682,
+                682,
+                300,
+                682
+              ],
+              "coverage": [
+                45,
+                0,
+                361,
+                2000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                682,
+                682,
+                300,
+                682
+              ],
+              "coverage": [
+                45,
+                0,
+                361,
+                2000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                624,
+                624,
+                248,
+                624
+              ],
+              "coverage": [
+                44,
+                0,
+                364,
+                2000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                624,
+                624,
+                248,
+                624
+              ],
+              "coverage": [
+                44,
+                0,
+                364,
+                2000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                765,
+                765,
+                376,
+                765
+              ],
+              "coverage": [
+                87,
+                0,
+                359,
+                2000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                765,
+                765,
+                376,
+                765
+              ],
+              "coverage": [
+                87,
+                0,
+                359,
+                2000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        },
+        {
+          "gpu_frames": 6,
+          "gpu_style_builds": 2733,
+          "gpu_texture_bytes": 5719808,
+          "label": "dense5000",
+          "samples": [
+            {
+              "advance": 0,
+              "calls": [
+                1691,
+                1691,
+                750,
+                1691
+              ],
+              "coverage": [
+                61,
+                0,
+                897,
+                5000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 0,
+              "calls": [
+                1691,
+                1691,
+                750,
+                1691
+              ],
+              "coverage": [
+                61,
+                0,
+                897,
+                5000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                1581,
+                1581,
+                647,
+                1581
+              ],
+              "coverage": [
+                66,
+                0,
+                897,
+                5000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 30,
+              "calls": [
+                1581,
+                1581,
+                647,
+                1581
+              ],
+              "coverage": [
+                66,
+                0,
+                897,
+                5000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                1806,
+                1806,
+                872,
+                1806
+              ],
+              "coverage": [
+                104,
+                0,
+                893,
+                5000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.37,
+              "repeat": true
+            },
+            {
+              "advance": 90,
+              "calls": [
+                1806,
+                1806,
+                872,
+                1806
+              ],
+              "coverage": [
+                104,
+                0,
+                893,
+                5000,
+                0
+              ],
+              "exact": true,
+              "fraction": 0.83,
+              "repeat": true
+            }
+          ]
+        }
+      ],
+      "markers": [
+        "GPU_INFO_COVERAGE hp=352 danger=0 cooldown=2168 gpu_frames=6",
+        "GPU_INFO_COVERAGE hp=814 danger=0 cooldown=7542 gpu_frames=12",
+        "GPU_INFO_LARGE checks=186 failed=false"
+      ]
+    }
+  },
+  "full_gate": {
+    "schema": 1,
+    "command": "finalize",
+    "success": true,
+    "elapsed_seconds": 141.128,
+    "result": {
+      "mode": "full_headless",
+      "complete": true,
+      "checks": 83695,
+      "suites": 42,
+      "run": {
+        "exit": 0,
+        "seconds": 141.107,
+        "log": "performance_reports/ai_workbench/20261215_221019_finalize_648d7822/full.runner.log",
+        "errors": []
+      },
+      "release_certified": false
+    },
+    "evidence": "performance_reports/ai_workbench/20261215_221019_finalize_648d7822"
+  },
+  "full_gate_work": {
+    "mode": "headless_fixed_work",
+    "fps_measured": false,
+    "gpu_visual_verified": false,
+    "release_certified": false,
+    "tests": [
+      {
+        "label": "content_scale_work",
+        "checks": 19740
+      },
+      {
+        "label": "owner",
+        "checks": 179
+      },
+      {
+        "label": "dynamic_pursuit",
+        "checks": 62
+      },
+      {
+        "label": "practice_pressure",
+        "checks": 41
+      },
+      {
+        "label": "campaign_practice_parity",
+        "checks": 121
+      },
+      {
+        "label": "gate_formation",
+        "checks": 70
+      },
+      {
+        "label": "route_native_minimum",
+        "checks": 131
+      },
+      {
+        "label": "village_warning",
+        "checks": 35
+      },
+      {
+        "label": "boss_eight_patterns",
+        "checks": 21
+      },
+      {
+        "label": "boss_beam_rebalance",
+        "checks": 42
+      },
+      {
+        "label": "boss_beam_trace_cache",
+        "checks": 997
+      },
+      {
+        "label": "campaign",
+        "checks": 732
+      },
+      {
+        "label": "target_recovery",
+        "checks": 45
+      },
+      {
+        "label": "civilian_recovery_natural",
+        "checks": 22
+      },
+      {
+        "label": "sparse_grid",
+        "checks": 488
+      },
+      {
+        "label": "native_operations",
+        "checks": 152
+      },
+      {
+        "label": "row_span_stress",
+        "checks": 159
+      },
+      {
+        "label": "inserted_row_span",
+        "checks": 161
+      },
+      {
+        "label": "shield_direction",
+        "checks": 163
+      },
+      {
+        "label": "duel_buffer",
+        "checks": 2246
+      },
+      {
+        "label": "wall_rows",
+        "checks": 167
+      },
+      {
+        "label": "shield_terms",
+        "checks": 265
+      },
+      {
+        "label": "local_raise",
+        "checks": 45
+      },
+      {
+        "label": "recruitment",
+        "checks": 103
+      },
+      {
+        "label": "recruitment_full_override",
+        "checks": 104
+      },
+      {
+        "label": "prob_recruitment",
+        "checks": 42547
+      },
+      {
+        "label": "run_progression",
+        "checks": 497
+      },
+      {
+        "label": "practice_exchange",
+        "checks": 27
+      },
+      {
+        "label": "practice_max_weapon",
+        "checks": 86
+      },
+      {
+        "label": "fast_deployment",
+        "checks": 1093
+      },
+      {
+        "label": "portal_release_safety",
+        "checks": 332
+      },
+      {
+        "label": "run_item_icon_ui",
+        "checks": 255
+      },
+      {
+        "label": "status_dashboard",
+        "checks": 563
+      },
+      {
+        "label": "stage_exit_zone",
+        "checks": 322
+      },
+      {
+        "label": "dual_portal_walk",
+        "checks": 25
+      },
+      {
+        "label": "portal_animation",
+        "checks": 580
+      },
+      {
+        "label": "health_style",
+        "checks": 113
+      },
+      {
+        "label": "village",
+        "checks": 9385
+      },
+      {
+        "label": "unit_fx",
+        "checks": 852
+      },
+      {
+        "label": "info_background",
+        "checks": 127
+      },
+      {
+        "label": "attack_command_accounting",
+        "checks": 164
+      },
+      {
+        "label": "compact_buffer",
+        "checks": 436
+      }
+    ],
+    "complete": true,
+    "contract": "report/engine6_evidence/engine6_current_work_contract_v1.json",
+    "historical_reference_checked": false,
+    "historical_reference": "report/engine6_evidence/engine6_work_cost_reference_v1.json",
+    "historical_accepted_reference": "report/engine6_evidence/engine6_work_cost_accepted_wall_rows_v1.json",
+    "content_contract": {
+      "stages": 7,
+      "scenarios": 8,
+      "roles": 11,
+      "scale_cases": 5,
+      "skill_families": 3,
+      "hud_skills": 7
+    },
+    "scale_work_reference_checked": true,
+    "current_aux_work": [
+      {
+        "label": "forest",
+        "sprite_lookups": 0,
+        "wall_work_proxy": 0
+      },
+      {
+        "label": "entrance",
+        "sprite_lookups": 14,
+        "wall_work_proxy": 0
+      },
+      {
+        "label": "village",
+        "sprite_lookups": 34,
+        "wall_work_proxy": 0
+      },
+      {
+        "label": "gate",
+        "sprite_lookups": 121,
+        "wall_work_proxy": 0
+      },
+      {
+        "label": "courtyard",
+        "sprite_lookups": 171,
+        "wall_work_proxy": 0
+      },
+      {
+        "label": "hall",
+        "sprite_lookups": 186,
+        "wall_work_proxy": 0
+      },
+      {
+        "label": "boss1",
+        "sprite_lookups": 164,
+        "wall_work_proxy": 53553
+      },
+      {
+        "label": "boss2",
+        "sprite_lookups": 164,
+        "wall_work_proxy": 38332
+      }
+    ],
+    "current_director_recovery": {
+      "forest": {
+        "anchors": 18,
+        "attachments": 33,
+        "candidates": 0,
+        "cells": 0,
+        "geometry_checks": 658,
+        "los_checks": 0,
+        "projection_rays": 253,
+        "pruned_cells": 0,
+        "queries": 0,
+        "replans": 0,
+        "targets": 0,
+        "threats": 0
+      },
+      "entrance": {
+        "anchors": 15,
+        "attachments": 54,
+        "candidates": 0,
+        "cells": 0,
+        "geometry_checks": 676,
+        "los_checks": 0,
+        "projection_rays": 344,
+        "pruned_cells": 0,
+        "queries": 0,
+        "replans": 0,
+        "targets": 0,
+        "threats": 0
+      },
+      "village": {
+        "anchors": 25,
+        "attachments": 251,
+        "candidates": 0,
+        "cells": 0,
+        "geometry_checks": 1199,
+        "los_checks": 0,
+        "projection_rays": 2016,
+        "pruned_cells": 0,
+        "queries": 0,
+        "replans": 0,
+        "targets": 0,
+        "threats": 0
+      },
+      "gate": {
+        "anchors": 9,
+        "attachments": 0,
+        "candidates": 0,
+        "cells": 0,
+        "geometry_checks": 332,
+        "los_checks": 0,
+        "projection_rays": 0,
+        "pruned_cells": 0,
+        "queries": 0,
+        "replans": 0,
+        "targets": 0,
+        "threats": 0
+      },
+      "courtyard": {
+        "anchors": 13,
+        "attachments": 27,
+        "candidates": 0,
+        "cells": 0,
+        "geometry_checks": 497,
+        "los_checks": 0,
+        "projection_rays": 177,
+        "pruned_cells": 0,
+        "queries": 0,
+        "replans": 0,
+        "targets": 0,
+        "threats": 0
+      },
+      "hall": {
+        "anchors": 3,
+        "attachments": 0,
+        "candidates": 0,
+        "cells": 0,
+        "geometry_checks": 136,
+        "los_checks": 0,
+        "projection_rays": 0,
+        "pruned_cells": 0,
+        "queries": 0,
+        "replans": 0,
+        "targets": 0,
+        "threats": 0
+      },
+      "boss1": {
+        "anchors": 24,
+        "attachments": 0,
+        "candidates": 369,
+        "cells": 766,
+        "geometry_checks": 598,
+        "los_checks": 22,
+        "projection_rays": 0,
+        "pruned_cells": 148,
+        "queries": 22,
+        "replans": 0,
+        "targets": 22,
+        "threats": 0
+      },
+      "boss2": {
+        "anchors": 24,
+        "attachments": 5,
+        "candidates": 1895,
+        "cells": 12432,
+        "geometry_checks": 598,
+        "los_checks": 24,
+        "projection_rays": 32,
+        "pruned_cells": 1935,
+        "queries": 217,
+        "replans": 0,
+        "targets": 11,
+        "threats": 0
+      }
+    },
+    "shield_term_reuses": {
+      "forest": 0,
+      "entrance": 0,
+      "village": 0,
+      "gate": 0,
+      "courtyard": 0,
+      "hall": 0,
+      "boss1": 47,
+      "boss2": 143
+    },
+    "current_director_work_checks": [
+      310,
+      310
+    ],
+    "work_changes": [
+      {
+        "label": "courtyard",
+        "metric": "native.render_draw_commands",
+        "before": 40681,
+        "after": 40389
+      },
+      {
+        "label": "courtyard",
+        "metric": "native.render_triangle_arrays",
+        "before": 5790,
+        "after": 5498
+      },
+      {
+        "label": "hall",
+        "metric": "native.render_draw_commands",
+        "before": 49252,
+        "after": 48902
+      },
+      {
+        "label": "hall",
+        "metric": "native.render_triangle_arrays",
+        "before": 7443,
+        "after": 7093
+      },
+      {
+        "label": "boss1",
+        "metric": "native.render_draw_commands",
+        "before": 21856,
+        "after": 21801
+      },
+      {
+        "label": "boss1",
+        "metric": "native.render_triangle_arrays",
+        "before": 4165,
+        "after": 4110
+      },
+      {
+        "label": "boss2",
+        "metric": "native.render_draw_commands",
+        "before": 24174,
+        "after": 23690
+      },
+      {
+        "label": "boss2",
+        "metric": "native.render_triangle_arrays",
+        "before": 5726,
+        "after": 5242
+      }
+    ],
+    "current_reference_checked": true,
+    "current_director_reference_rebaselined": false
+  },
+  "source_sha256": {
+    "native/info_gpu_batch.hpp": "dece3156ec00a37678e4b3c2105efbf4e68fc7753ec5dd487f6b1846cf6ada42",
+    "native/independent_battle_host.hpp": "c2452225e4462abc11f8cc3e1012cb2505655971c0e708dde1a47a41b213b421",
+    "battlefield/army/engine6_campaign.gd": "91c491f111e09144061d05213ebbc129633b9cedfcc7cef7d856176eb2f78f6b",
+    "native/bullet_simulation.dll": "2cdbfdfc46fd1ce6992583763c3685f3642adc27c4c0922843613ad4000188fa"
+  }
+}

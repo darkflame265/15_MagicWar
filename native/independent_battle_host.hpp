@@ -2,6 +2,7 @@
 #include "independent_battle_runner.hpp"
 #include "troop_pose_kernel.hpp"
 #include "campaign_unit_fx.hpp"
+#include "info_gpu_batch.hpp"
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -17,6 +18,7 @@
 #include <godot_cpp/variant/aabb.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <unordered_map>
+#include <godot_cpp/variant/utility_functions.hpp>
 #if __has_include(".objects/native_build_id.hpp")
 #include ".objects/native_build_id.hpp"
 #endif
@@ -135,6 +137,10 @@ class IndependentBattleHost : public godot::RefCounted {
   uint64_t seen=0;bool visible=false,initialized=false,batched_strokes=false,batched_circle=false;
  };
  bool use_local_info=true,local_info_active=false,use_info_stroke_batch=true;
+ // 0 reference, 1 explicit diagnostic, 2 common rendered dense policy.
+ int gpu_info_policy=0;
+ bool gpu_info_active=false;
+ InfoGpu::Batch gpu_info;
  std::vector<InfoSlot> info_slots;
  std::vector<size_t> info_active,info_next;
  uint64_t info_rebuilds=0,info_reuses=0,info_moves=0,info_created=0;
@@ -146,9 +152,15 @@ class IndependentBattleHost : public godot::RefCounted {
   const auto health=CampaignUnitFx::prepare_health(u,clock);
   const auto cooldown=CampaignUnitFx::prepare_cooldown(u,clock);
   if(!health.visible&&cooldown.kind==0)return;
-  auto& slot=info_slots[i];
   const V anchor=health.visible?point:hit_point;
   const V offset=cooldown.kind!=0?hit_point-anchor:V();
+  if(health.visible){++unit_fx.health_bars;if(health.danger>0)++unit_fx.danger_bars;}
+  if(cooldown.kind==1)++unit_fx.cooldowns;
+  if(gpu_info_active){gpu_info.add(health,cooldown,offset,anchor,i);return;}
+  emit_local_info(rs,i,health,cooldown,anchor,offset);
+ }
+ void emit_local_info(RenderWork::Server* rs,size_t i,const CampaignUnitFx::HealthStyle& health,const CampaignUnitFx::CooldownStyle& cooldown,V anchor,V offset){
+  auto& slot=info_slots[i];
   if(!slot.rid.is_valid()){
    slot.rid=rs->canvas_item_create();
    rs->canvas_item_set_parent(slot.rid,info_layer);
@@ -170,8 +182,6 @@ class IndependentBattleHost : public godot::RefCounted {
   }else ++info_reuses;
   if(!slot.visible){rs->canvas_item_set_visible(slot.rid,true);slot.visible=true;}
   slot.seen=frames;info_next.push_back(i);
-  if(health.visible){++unit_fx.health_bars;if(health.danger>0)++unit_fx.danger_bars;}
-  if(cooldown.kind==1)++unit_fx.cooldowns;
   // Diagnostic records the actual local geometry translated into world space.
   if(trace_health_rects&&health.visible){
    RenderWork::Server trace{rs->rs,nullptr};trace.trace_rect_target=slot.rid;trace.trace_rects=&health_trace;trace.trace_only=true;trace.trace_offset=anchor;
@@ -331,7 +341,7 @@ class IndependentBattleHost : public godot::RefCounted {
  static V vec(IndependentBattle::Vec p){return V(p.x,p.y);}
  static IndependentBattle::Vec pure(V p){return {float(p.x),float(p.y)};}
  void free_render(){
-  auto*rs=godot::RenderingServer::get_singleton();if(rs){for(auto& slot:info_slots)if(slot.rid.is_valid())rs->free_rid(slot.rid);for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);if(projectile_layer.is_valid())rs->free_rid(projectile_layer);if(warning_layer.is_valid())rs->free_rid(warning_layer);if(info_layer.is_valid())rs->free_rid(info_layer);}
+  auto*rs=godot::RenderingServer::get_singleton();gpu_info.release(rs);gpu_info_active=false;if(rs){for(auto& slot:info_slots)if(slot.rid.is_valid())rs->free_rid(slot.rid);for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);if(projectile_layer.is_valid())rs->free_rid(projectile_layer);if(warning_layer.is_valid())rs->free_rid(warning_layer);if(info_layer.is_valid())rs->free_rid(info_layer);}
   if(rs){
    // Remove retained references before releasing meshes. GL compatibility
    // can still have a queued canvas draw command on a same-frame map switch.
@@ -434,6 +444,8 @@ protected:
   ClassDB::bind_method(D_METHOD("set_overlay_rect_batch","enabled"),&IndependentBattleHost::set_overlay_rect_batch);
   ClassDB::bind_method(D_METHOD("set_combat_layer_retention","enabled"),&IndependentBattleHost::set_combat_layer_retention);
   ClassDB::bind_method(D_METHOD("set_local_info_retention","enabled"),&IndependentBattleHost::set_local_info_retention);
+  ClassDB::bind_method(D_METHOD("set_gpu_info","enabled"),&IndependentBattleHost::set_gpu_info);
+  ClassDB::bind_method(D_METHOD("set_gpu_info_policy","policy"),&IndependentBattleHost::set_gpu_info_policy);
   ClassDB::bind_method(D_METHOD("set_info_stroke_batch","enabled"),&IndependentBattleHost::set_info_stroke_batch);
   ClassDB::bind_method(D_METHOD("set_lazy_ring_writes","enabled"),&IndependentBattleHost::set_lazy_ring_writes);
   ClassDB::bind_method(D_METHOD("set_health_style_cache","enabled"),&IndependentBattleHost::set_health_style_cache);
@@ -588,6 +600,8 @@ public:
   void set_overlay_rect_batch(bool enabled){batch_overlay_rects=enabled;}
   void set_combat_layer_retention(bool enabled){retain_combat_layers=enabled;}
   void set_local_info_retention(bool enabled){use_local_info=enabled;}
+  void set_gpu_info(bool enabled){gpu_info_policy=enabled?1:0;}
+  void set_gpu_info_policy(int policy){gpu_info_policy=std::clamp(policy,0,2);}
   void set_info_stroke_batch(bool enabled){use_info_stroke_batch=enabled;}
   void set_lazy_ring_writes(bool enabled){lazy_ring_writes=enabled;}
   void set_sprite_lookup_reuse(bool enabled){if(enabled!=reuse_sprite_lookup)sprite_refs.clear();reuse_sprite_lookup=enabled;}
@@ -670,6 +684,9 @@ public:
    for(int i=0;i<4;++i)put(unit_names[i],unit_sections[i]);
    out["overwritten_basis_skips"]=int64_t(overwritten_basis_skips);out["info_background_hits"]=int64_t(info_background_hits);
    out["underlay_arc_batches"]=int64_t(underlay_arc_batches);
+   out["gpu_info_frames"]=int64_t(gpu_info.frames);out["gpu_info_styles"]=gpu_info.unique_styles;
+   out["gpu_info_style_builds"]=int64_t(gpu_info.style_builds);out["gpu_info_style_hits"]=int64_t(gpu_info.style_hits);
+   out["gpu_info_texture_uploads"]=int64_t(gpu_info.uploads);out["gpu_info_texture_bytes"]=int64_t(gpu_info.texture_bytes+gpu_info.background_bytes);out["gpu_info_background_uploads"]=int64_t(gpu_info.background_uploads);out["gpu_info_background_bytes"]=int64_t(gpu_info.background_bytes);
    out["basis_hits"]=int64_t(basis_hits);out["basis_builds"]=int64_t(basis_builds);out["flame_batches"]=int64_t(flame_batches);
    put("attack_traces",attack_traces_work);put("attack_bullets",attack_bullets_work);
    out["attack_texture_visits"]=int64_t(attack_texture_visits);out["attack_mage_visits"]=int64_t(attack_mage_visits);out["attack_line_visits"]=int64_t(attack_line_visits);out["attack_trace_visits"]=int64_t(attack_trace_visits);
@@ -745,6 +762,11 @@ public:
    local_info_active=local_info;
   }
   if(local_info&&info_slots.size()<s.units.size())info_slots.resize(s.units.size());
+  // Select by measured visible body workload, not authored map. A small
+  // hysteresis avoids toggling near the validated dense entry threshold.
+  const bool gpu_requested=gpu_info_policy==1||(gpu_info_policy==2&&presented_bodies>=(gpu_info_active?800:1000));
+  gpu_info_active=gpu_requested&&local_info&&use_info_stroke_batch&&use_info_circle_batch&&!trace_health_rects&&!trace_fx_geometry&&!gpu_info.failed;
+  if(gpu_info_active)gpu_info.begin();else gpu_info.hide(raw);
   // The diagnostic triangle batch remains independent of exact retention.
   if(campaign&&retain_combat_layers&&!batch_overlay_rects){
    combat_layers[0].begin(raw,server.c,overlay);
@@ -1352,6 +1374,16 @@ public:
   if(sections)attack_bullets_work.add(bullet_start,ThreadWork::now());
   section(3);
   rs->flush();
+  if(gpu_info_active&&!gpu_info.submit(rs,info_layer)){
+   // Fail closed to the original exact path in this very frame, not the
+   // next frame. All authoritative styles and roster order remain available.
+   gpu_info.failed=true;gpu_info.hide(raw);gpu_info_active=false;
+   for(const auto& e:gpu_info.entries){
+    const auto& style=gpu_info.styles[e.style];
+    emit_local_info(rs,e.roster_index,style.health,style.cooldown,e.anchor,style.offset);
+   }
+   godot::UtilityFunctions::push_warning("GPU info batching unavailable; retained local information restored");
+  }
   if(local_info)finish_local_info(rs);
   rs->finish_layers();
   arc_calls_total+=CampaignUnitFx::arc_calls;arc_hits_total+=CampaignUnitFx::arc_hits;arc_points_total+=CampaignUnitFx::arc_points;
@@ -1626,7 +1658,7 @@ public:
   uint64_t layer_rebuilds=0,layer_reuses=0,layer_commands_reused=0;
   for(const auto& layer:combat_layers){layer_rebuilds+=layer.rebuilds;layer_reuses+=layer.reuses;layer_commands_reused+=layer.commands_reused;}
   d["culled_projectile_visuals"]=culled_projectile_visuals;d["culled_trace_visuals"]=culled_trace_visuals;d["sprite_index_hits"]=int64_t(sprite_index_hits);d["target_ring_style_builds"]=int64_t(target_ring_style_builds);d["target_ring_style_hits"]=int64_t(target_ring_style_hits);
-  d["fx_info_rebuilds"]=int64_t(info_rebuilds);d["fx_info_reuses"]=int64_t(info_reuses);d["fx_info_moves"]=int64_t(info_moves);d["fx_info_created"]=int64_t(info_created);d["fx_info_visible"]=int64_t(info_active.size());
+  d["fx_info_rebuilds"]=int64_t(info_rebuilds);d["fx_info_reuses"]=int64_t(info_reuses);d["fx_info_moves"]=int64_t(info_moves);d["fx_info_created"]=int64_t(info_created);d["fx_info_visible"]=int64_t(gpu_info_active?gpu_info.entries.size():info_active.size());d["fx_gpu_info_frames"]=int64_t(gpu_info.frames);d["fx_gpu_info_failed"]=gpu_info.failed;
   d["fx_warning_packet_builds"]=int64_t(warning_packet_builds);d["fx_warning_packet_hits"]=int64_t(warning_packet_hits);d["fx_warning_packet_vertices"]=int64_t(warning_packet_vertices);
   d["fx_empty_layer_skips"]=int64_t(empty_fx_skips);d["fx_layer_rebuilds"]=int64_t(layer_rebuilds);d["fx_layer_reuses"]=int64_t(layer_reuses);d["fx_layer_commands_reused"]=int64_t(layer_commands_reused);
   d["fx_cooldown_rings"]=unit_fx.cooldowns;d["fx_heal_beams"]=unit_fx.beams;d["fx_priest_casts"]=unit_fx.priest;d["fx_mage_charges"]=unit_fx.mage;d["fx_status_marks"]=unit_fx.status;d["fx_heal_bursts"]=unit_fx.heal_bursts;d["fx_giant_walk"]=unit_fx.giant_walk;d["fx_giant_sweep"]=unit_fx.giant_sweep;d["fx_dash_ghosts"]=unit_fx.dash_ghosts;d["fx_fall_dust"]=unit_fx.fall_dust;d["fx_rise"]=unit_fx.rise_fx;d["fx_health_bars"]=unit_fx.health_bars;d["fx_protected_marks"]=unit_fx.protected_marks;d["fx_danger_bars"]=unit_fx.danger_bars;d["fx_arc_calls"]=int64_t(arc_calls_total);d["fx_arc_hits"]=int64_t(arc_hits_total);d["fx_arc_points"]=int64_t(arc_points_total);d["fx_pose_builds"]=int64_t(pose_builds);d["fx_pose_reuses"]=int64_t(pose_reuses);d["fx_underlay_rebuilds"]=int64_t(underlay_rebuilds);d["fx_underlay_reuses"]=int64_t(underlay_reuses);d["fx_underlay_packets"]=int64_t(underlay_current.size());

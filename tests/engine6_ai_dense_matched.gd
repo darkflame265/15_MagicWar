@@ -29,6 +29,7 @@ func visit(mode:String,pass_index:int,switch:String)->void:
 	a.combat_fx._rng.seed=20261210
 	var h:IndependentBattleHost=a._engine6.host
 	var enabled:=mode=="B"
+	if switch!="gpu-info":h.set_gpu_info(false)
 	if switch=="hud-outer":a._battle_skill_bar.batch_outer_slot_strokes=enabled
 	elif switch=="pose-optimizations":
 		h.set_overwritten_pose_skip(enabled)
@@ -42,6 +43,7 @@ func visit(mode:String,pass_index:int,switch:String)->void:
 	elif switch=="air-batch":h.set_air_circle_stroke_batch(enabled)
 	elif switch=="layer-retention":h.set_combat_layer_retention(enabled)
 	elif switch=="local-info":h.set_local_info_retention(enabled)
+	elif switch=="gpu-info":h.set_gpu_info(enabled)
 	var ids:Array[int]=[]
 	var enemy:=Vector2.INF
 	for u in a._engine6.records:
@@ -101,6 +103,11 @@ func visit(mode:String,pass_index:int,switch:String)->void:
 		max_culled=maxi(max_culled,int(stats.culled_bodies))
 	var finish:=Time.get_unix_time_from_system()
 	var sections:Dictionary={}
+	if switch=="gpu-info":
+		var gpu_work:=h.work_statistics()
+		for k in ["gpu_info_frames","gpu_info_styles","gpu_info_style_builds","gpu_info_style_hits","gpu_info_texture_uploads","gpu_info_texture_bytes","gpu_info_background_uploads","gpu_info_background_bytes"]:
+			sections[k]=gpu_work[k]
+		check(not h.statistics().fx_gpu_info_failed and (int(gpu_work.gpu_info_frames)>0)==enabled,"GPU info path coverage")
 	if switch=="profile-sections":
 		var work_after:=h.work_statistics()
 		for k in ["present","present_setup","present_units","present_underlay_rings_warnings","present_attacks","present_finish","unit_pose","unit_body","unit_info","unit_live_fx","attack_traces","attack_bullets"]:
@@ -124,7 +131,7 @@ func run()->void:
 	var switch:="control"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--switch="):switch=arg.trim_prefix("--switch=")
-	if not switch in ["control","hud-outer","pose-optimizations","profile","profile-sections","info-circle","air-batch","layer-retention","local-info"] or DisplayServer.get_name()=="headless":quit(2);return
+	if not switch in ["control","hud-outer","pose-optimizations","profile","profile-sections","info-circle","air-batch","layer-retention","local-info","gpu-info"] or DisplayServer.get_name()=="headless":quit(2);return
 	set_physics_interpolation_enabled(false)
 	a=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(a)

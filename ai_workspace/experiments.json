@@ -298,6 +298,32 @@
       "method": "Cache grey outline with already retained exact circle, compare circle-only vs combined packet",
       "evidence": "report/AI_WORKBENCH_DENSE_HISTORY_V13_20261215.md",
       "finding": "151/151 raster and work checks; isolated cycles -1.68%; active fixed mean +0.51%, P99 +6.24%, RS CPU +5.16%, same calls. No meaningful active improvement. Reverted candidate source and DLL; preserved patch and results."
+    },
+    {
+      "id": "gpu_info_exact_instancing_v1",
+      "status": "superseded",
+      "tags": [
+        "dense",
+        "gpu",
+        "info",
+        "instancing"
+      ],
+      "method": "Ordered single MultiMesh; authoritative CPU AA geometry fetched by exact style rows",
+      "evidence": "report/ENGINE6_GPU_INFO_BATCH_20261215.md",
+      "finding": "52/52 and five exact rasters; active fixed 12.342->10.986ms, calls 719.49->509.80; 1.69GB cumulative texture uploads/421 presents. Superseded by compact rows."
+    },
+    {
+      "id": "gpu_info_compact_instancing_v2",
+      "status": "accepted",
+      "tags": [
+        "dense",
+        "gpu",
+        "info",
+        "instancing"
+      ],
+      "method": "Split fixed background keyed by exact hit offset, dynamic rect bounds/AA arc rows and instance anchors; common adaptive policy",
+      "evidence": "report/ENGINE6_GPU_INFO_BATCH_20261215.md",
+      "finding": "Final fixed 13.163->9.703ms (-26.28%), P99 16.788->14.213ms, calls 719.50->509.81; actual 1440p live 115.39 FPS/P99 15.556ms. 2000/5000 all-visible exact raster. No new 500 FPS claim."
     }
   ]
 }

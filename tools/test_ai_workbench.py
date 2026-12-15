@@ -109,6 +109,15 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(dense_matched_summary(d,"control")["decision"],"inconclusive")
         d["rows"][1]["max_culled"]=1
         with self.assertRaises(ValueError):dense_matched_summary(d,"control")
+    def test_gpu_info_real_path_coverage(self):
+        from ai_workbench import dense_matched_summary
+        d=self.dense_data()
+        for r in d["rows"]:
+            r["switch"]="gpu-info"
+            r["native_sections"]={k:(421 if r["mode"]=="B" else 0) for k in ("gpu_info_frames","gpu_info_style_builds","gpu_info_texture_bytes","gpu_info_texture_uploads")}
+        self.assertEqual(dense_matched_summary(d,"gpu-info")["decision"],"within_limits")
+        d["rows"][1]["native_sections"]["gpu_info_frames"]=0
+        with self.assertRaises(ValueError):dense_matched_summary(d,"gpu-info")
     def test_dense_timing_regression(self):
         from ai_workbench import dense_matched_summary
         d=self.dense_data()

@@ -98,6 +98,10 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 	textures.append(BulletField.projectile_atlas().get_rid())
 	if not host.configure_render(get_canvas_item(),textures) or not host.configure_body_batch(sizes):
 		return false
+	# Same capability policy in normal campaign and Practice. The native
+	# host selects by visible workload, and keeps local rendering as fallback.
+	if host.has_method("set_gpu_info_policy") and DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="gl_compatibility":
+		host.set_gpu_info_policy(2)
 	if not ring_assets.is_empty() and not host.configure_team_rings(ring_assets,ring_caps.x,ring_caps.y,battle.field):
 		return false
 	_player_body_radius=body_radius if body_radius>0.0 else radius

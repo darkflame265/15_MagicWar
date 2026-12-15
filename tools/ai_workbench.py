@@ -550,6 +550,8 @@ def collect_dense(folder,resolution="1440p"):
     if r["units"]!=1000 or not r["active"] or not r["batch"] or not r["raised"] or not r["raise_complete"] or r["shots"]<10 or r["physics_ticks"]<350 or r["engine6"]["legacy_ai_ticks"]!=0:
         raise ValueError("incomplete active dense workload")
     if r["min_presented"]!=1000 or r["max_culled"]!=0:raise ValueError("dense roster not fully visible")
+    if r["engine6"].get("fx_gpu_info_failed",False) or ("fx_gpu_info_frames" in r["engine6"] and r["engine6"]["fx_gpu_info_frames"]<=0):
+        raise ValueError("production dense GPU info policy did not complete")
     expected_window={"1080p":"(1920, 1080)","1440p":"(2560, 1440)"}[resolution]
     if r["metadata"]["window"]!=expected_window:raise ValueError("dense resolution mismatch")
     f=r["metrics"]["frame_interval"]
@@ -558,7 +560,7 @@ def collect_dense(folder,resolution="1440p"):
     write_json(folder/"dense1000.json",data)
     return {"mode":"active_dense_sample","units":1000,"mean_fps":1000/f["mean_ms"],"p99_ms":f["p99_ms"],"max_ms":f["max_ms"],
             "ticks":r["physics_ticks"],"all_visible":True,"revived":True,"resolution":resolution,"run":run,"p99_target_met":f["p99_ms"]<=16.67,
-            "release_certified":False,"matched_ab":False}
+            "release_certified":False,"matched_ab":False,"gpu_info_frames":r["engine6"].get("fx_gpu_info_frames",0),"gpu_info_failed":r["engine6"].get("fx_gpu_info_failed",False)}
 
 def dense_matched_summary(data,switch):
     rows=data["rows"]
@@ -570,6 +572,11 @@ def dense_matched_summary(data,switch):
     for r in rows:
         if r["label"]!="dense1000" or r["switch"]!=switch or r["native_build"]!=ref["native_build"] or r["physics_ticks"]!=420 or r["warmup_ticks"]!=120 or r["frames_per_tick"]!=1 or len(r["trace"])!=420 or r["min_presented"]!=1000 or r["max_culled"]!=0 or not r["revived"] or r["shots"]<10 or r["legacy_ai_ticks"]!=0 or r["end_unix"]<=r["start_unix"]:
             raise ValueError("dense fixed coverage mismatch")
+        if switch=="gpu-info":
+            w=r.get("native_sections",{})
+            keys=("gpu_info_frames","gpu_info_style_builds","gpu_info_texture_bytes","gpu_info_texture_uploads")
+            if any(type(w.get(k)) is not int or w[k]<0 for k in keys) or any((w[k]>0)!=(r["mode"]=="B") for k in keys):
+                raise ValueError("missing actual GPU info comparison coverage")
         for key in ("frame","physics","render_cpu","render_gpu","draw_calls"):
             if r[key]["samples"]!=300 or not math.isfinite(r[key]["mean_ms"]) or r[key]["mean_ms"]<=0 or not math.isfinite(r[key]["p99_ms"]) or r[key]["p99_ms"]<=0:
                 raise ValueError("invalid dense fixed statistics")
@@ -591,7 +598,7 @@ def dense_matched_summary(data,switch):
 
 def dense_matched(opt,folder):
     from run_engine6_fixed_trace import NvmlSampler
-    inputs={name:digest(ROOT/name) for name in (DLL,"tests/engine6_ai_dense_matched.gd","tests/engine6_bounded_gpu_scale.gd","battlefield/arena.gd","ui/skill_bar/battle_skill_bar.gd")}
+    inputs={name:digest(ROOT/name) for name in (DLL,"tests/engine6_ai_dense_matched.gd","tests/engine6_bounded_gpu_scale.gd","battlefield/arena.gd","battlefield/army/engine6_campaign.gd","ui/skill_bar/battle_skill_bar.gd")}
     with NvmlSampler() as monitor:
         run,log=godot_run(ROOT,folder,"dense_fixed","engine6_ai_dense_matched.gd",("--dev-maps",f"--switch={opt.switch}"),True,100)
     if run["exit"] or run["errors"]:raise RuntimeError(f"dense fixed failed: {run}")
@@ -604,7 +611,7 @@ def dense_matched(opt,folder):
     if any(digest(ROOT/name)!=h for name,h in inputs.items()):raise ValueError("dense input changed during measurement")
     result["source_sha256"]=inputs
     result["run"]=run
-    if opt.switch=="profile-sections":
+    if opt.switch in ("profile-sections","gpu-info"):
         result["native_sections"]=[{"mode":r["mode"],"pass":r["pass"],"sections":r.get("native_sections",{})} for r in data["rows"]]
     return result
 
@@ -673,7 +680,7 @@ def main():
     p=sub.add_parser("diagnose");p.add_argument("evidence")
     p=sub.add_parser("history");p.add_argument("--query",default="")
     sub.add_parser("metrics")
-    p=sub.add_parser("dense-match");p.add_argument("--switch",choices=("control","hud-outer","pose-optimizations","profile","profile-sections","info-circle","air-batch","layer-retention","local-info"),default="control");p.add_argument("--rendered",action="store_true",required=True)
+    p=sub.add_parser("dense-match");p.add_argument("--switch",choices=("control","hud-outer","pose-optimizations","profile","profile-sections","info-circle","air-batch","layer-retention","local-info","gpu-info"),default="control");p.add_argument("--rendered",action="store_true",required=True)
     p=sub.add_parser("attribute");p.add_argument("--stage",choices=("gate-hall","gate","hall","dense1000"),default="gate-hall");p.add_argument("--rendered",action="store_true",required=True)
     p=sub.add_parser("dense");p.add_argument("--rendered",action="store_true",required=True);p.add_argument("--resolution",choices=("1080p","1440p"),default="1440p")
     p=sub.add_parser("dense-revisions");p.add_argument("--revisions",nargs="+",required=True);p.add_argument("--resolution",choices=("1080p","1440p"),default="1080p");p.add_argument("--rendered",action="store_true",required=True)
