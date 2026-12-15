@@ -297,14 +297,21 @@ inline CooldownStyle prepare_cooldown(const IndependentBattle::Pose& u,float clo
  }
  return {};
 }
-inline void draw_prepared_cooldown(RenderWork::Server* rs,RID id,const CooldownStyle& p,V point,Counts& counts,bool batch_strokes=false,bool batch_circle=false){
+inline void draw_prepared_cooldown(RenderWork::Server* rs,RID id,const CooldownStyle& p,V point,Counts& counts,bool batch_strokes=false,bool batch_circle=false,AaStroke::Batch* fixed_background=nullptr){
  const V center=point+V(0,-32);
  if(!p.kind)return;
  AaStroke::Batch batch;
  if(batch_strokes)stroke_collector=&batch;
  if(p.kind==1){
   if(batch_strokes&&batch_circle){
-   AaStroke::CircleBatch background;background.add(center,7,rgb(21,26,39,237/255.f));background.append_to(batch);
+   if(fixed_background&&center==V(0,-32)){
+    if(fixed_background->indices.is_empty()){
+     AaStroke::CircleBatch background;background.add(center,7,rgb(21,26,39,237/255.f));background.append_to(*fixed_background);
+    }
+    batch=*fixed_background;
+   }else{
+    AaStroke::CircleBatch background;background.add(center,7,rgb(21,26,39,237/255.f));background.append_to(batch);
+   }
    ring_strokes(rs,id,center,p.value,p.ink);
   }else ring(rs,id,center,p.value,p.ink);
   ++counts.cooldowns;

@@ -8,6 +8,12 @@ func prepare_fixture_entry(_location:int,phase:int)->void:
 		a.field_boss._pattern_rng.seed=20261210
 		a.field_boss.blades.rng.seed=20261211
 
+func configure_candidate(h:IndependentBattleHost,enabled:bool)->void:
+	h.set_air_circle_stroke_batch(enabled)
+
+func work_keys()->Array:
+	return ["air_circle_stroke_batches","present_cycles","render_draw_commands","render_clears","render_property_sets","render_creates"]
+
 func capture_native()->PackedByteArray:
 	for i in 3:await drawn()
 	return isolated.get_texture().get_image().get_data()
@@ -41,7 +47,7 @@ func audit(label:String,batch:bool)->void:
 	var parent:RID=h.diagnostic_move_render_root(native_canvas.get_canvas_item())
 	check(parent.is_valid(),"native root moved")
 	a.hide()
-	h.set_air_circle_stroke_batch(false)
+	configure_candidate(h,false)
 	h.present(.5,true,view,batch)
 	var original:=await capture_native()
 	check(original==await capture_native(),"passive isolated A/A "+label)
@@ -63,11 +69,11 @@ func audit(label:String,batch:bool)->void:
 			var checksum:String=h.statistics().checksum
 			var images:Array[PackedByteArray]=[]
 			for enabled in [false,false,true,false]:
-				h.set_air_circle_stroke_batch(enabled)
+				configure_candidate(h,enabled)
 				h.present(fraction,true,view,batch)
 				images.append(await capture_native())
 			check(images[0]==images[1] and images[1]==images[3],"isolated repeat "+label+" "+str(advance)+" "+str(fraction)+" first="+str(images[0]==images[1])+" last="+str(images[1]==images[3]))
-			check(images[1]==images[2],"ordered air circle and stroke pixels "+label)
+			check(images[1]==images[2],"candidate exact pixels "+label)
 			check(h.statistics().checksum==checksum,"same state")
 	var times:Array=[PackedFloat64Array(),PackedFloat64Array()]
 	var cpu:Array=[PackedFloat64Array(),PackedFloat64Array()]
@@ -79,7 +85,7 @@ func audit(label:String,batch:bool)->void:
 		var checksum:String=h.statistics().checksum
 		for k in 2:
 			var mode:int=(t+k)%2
-			h.set_air_circle_stroke_batch(mode==1)
+			configure_candidate(h,mode==1)
 			# Warm mode transition outside measurement.
 			h.present(0.0,true,view,batch)
 			h.set_work_profiling(true)
@@ -87,7 +93,7 @@ func audit(label:String,batch:bool)->void:
 			for f in 4:h.present(float(f)*.25,true,view,batch)
 			var next:=h.work_statistics()
 			h.set_work_profiling(false)
-			for key in ["air_circle_stroke_batches","present_cycles","render_draw_commands","render_clears","render_property_sets","render_creates"]:
+			for key in work_keys():
 				work[mode][key]=int(work[mode].get(key,0))+int(next[key])-int(old[key])
 			for f in 2:
 				var stamp:=Time.get_ticks_usec()
@@ -103,7 +109,7 @@ func audit(label:String,batch:bool)->void:
 	var row:Dictionary={"label":label,"baseline":baseline,"hidden":hidden,"modes":modes}
 	pairs.append(row)
 	print("ISOLATED_NATIVE ",JSON.stringify(row))
-	h.set_air_circle_stroke_batch(false)
+	configure_candidate(h,false)
 	h.diagnostic_move_render_root(parent)
 	a.show()
 	isolated.free()

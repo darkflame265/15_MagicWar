@@ -64,6 +64,7 @@ CASES=[
     ("health_style","engine6_health_style_test.gd","HEALTH_STYLE_TEST",63,(),False),
     ("village","engine6_village_depth_state_test.gd","VILLAGE_DEPTH_STATE",9385,("--dev-maps",),False),
     ("unit_fx","engine6_unit_fx_test.gd","UNIT_FX",852,(),True),
+    ("info_background","engine6_info_background_test.gd","INFO_BACKGROUND_TEST",127,(),True),
     ("attack_command_accounting","engine6_present_attack_packet_test.gd","PRESENT_ATTACK_PACKET",164,(),False),
     ("compact_buffer","engine6_compact_buffer_visual_test.gd","COMPACT_BUFFER_TEST",430,(),True),
 ]

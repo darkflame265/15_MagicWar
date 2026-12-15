@@ -102,6 +102,10 @@ class IndependentBattleHost : public godot::RefCounted {
  bool work_profiling=false;
  ThreadWork::Totals present_work;
  bool profile_present_sections=false,use_fast_stroke_storage=true,use_basis_reuse=true,use_flame_multiline=true;
+ bool skip_overwritten_pose=true,reuse_info_background=true,profile_unit_sections=false;
+ uint64_t overwritten_basis_skips=0,info_background_hits=0;
+ AaStroke::Batch fixed_info_background;
+ std::array<ThreadWork::Totals,4> unit_sections{};
  std::array<ThreadWork::Totals,5> present_sections{};
  uint64_t basis_hits=0,basis_builds=0,flame_batches=0;
  bool use_attack_runs=true,use_mage_circle_batch=true,use_info_circle_batch=true,use_live_circle_runs=true;
@@ -159,7 +163,9 @@ class IndependentBattleHost : public godot::RefCounted {
    rs->canvas_item_clear(slot.rid);
    CampaignUnitFx::Counts ignored;
    CampaignUnitFx::draw_prepared_health(rs,slot.rid,health,V(),ignored);
-   CampaignUnitFx::draw_prepared_cooldown(rs,slot.rid,cooldown,offset,ignored,use_info_stroke_batch,use_info_circle_batch);
+   const bool fixed_bg=reuse_info_background&&cooldown.kind==1&&offset==V()&&use_info_stroke_batch&&use_info_circle_batch;
+   if(fixed_bg&&work_profiling)++info_background_hits;
+   CampaignUnitFx::draw_prepared_cooldown(rs,slot.rid,cooldown,offset,ignored,use_info_stroke_batch,use_info_circle_batch,fixed_bg?&fixed_info_background:nullptr);
    slot.health=health;slot.cooldown=cooldown;slot.ring_offset=offset;slot.batched_strokes=use_info_stroke_batch;slot.batched_circle=use_info_circle_batch;slot.initialized=true;++info_rebuilds;
   }else ++info_reuses;
   if(!slot.visible){rs->canvas_item_set_visible(slot.rid,true);slot.visible=true;}
@@ -340,7 +346,8 @@ class IndependentBattleHost : public godot::RefCounted {
    ring_item[team]=ring_mesh[team]=RID();ring_buffer[team].clear();ring_capacity[team]=ring_visible[team]=0;
   }
   body_batch_item=grave_batch_item=RID();live_quads.clear();grave_quads.clear();live_attributes.clear();grave_attributes.clear();batch_configured=batch_visible=false;
-  work_profiling=false;present_work={};render_work={};present_sections={};basis_hits=basis_builds=flame_batches=0;
+  work_profiling=false;present_work={};render_work={};present_sections={};unit_sections={};basis_hits=basis_builds=flame_batches=overwritten_basis_skips=info_background_hits=0;
+  fixed_info_background.vertices.clear();fixed_info_background.colors.clear();fixed_info_background.indices.clear();
   combat_layers={};
   attack_texture_visits=attack_mage_visits=attack_line_visits=attack_trace_visits=attack_resets_saved=attack_line_batches=attack_circle_batches=0;attack_traces_work={};attack_bullets_work={};
   warning_packet_valid=false;warning_packet_owner.reset();warning_packet_segments.clear();warning_packet_locked.clear();
@@ -440,6 +447,9 @@ protected:
   ClassDB::bind_method(D_METHOD("work_thread_stamp"),&IndependentBattleHost::work_thread_stamp);
   ClassDB::bind_method(D_METHOD("work_statistics"),&IndependentBattleHost::work_statistics);
   ClassDB::bind_method(D_METHOD("set_present_sections","enabled"),&IndependentBattleHost::set_present_sections);
+  ClassDB::bind_method(D_METHOD("set_unit_sections","enabled"),&IndependentBattleHost::set_unit_sections);
+  ClassDB::bind_method(D_METHOD("set_overwritten_pose_skip","enabled"),&IndependentBattleHost::set_overwritten_pose_skip);
+  ClassDB::bind_method(D_METHOD("set_info_background_reuse","enabled"),&IndependentBattleHost::set_info_background_reuse);
   ClassDB::bind_method(D_METHOD("set_present_storage_optimizations","enabled"),&IndependentBattleHost::set_present_storage_optimizations);
   ClassDB::bind_method(D_METHOD("set_flame_multiline","enabled"),&IndependentBattleHost::set_flame_multiline);
   ClassDB::bind_method(D_METHOD("set_attack_runs","enabled"),&IndependentBattleHost::set_attack_runs);
@@ -624,6 +634,9 @@ public:
    return out;
   }
   void set_present_sections(bool enabled){profile_present_sections=enabled;}
+  void set_unit_sections(bool enabled){profile_unit_sections=enabled;}
+  void set_overwritten_pose_skip(bool enabled){skip_overwritten_pose=enabled;}
+  void set_info_background_reuse(bool enabled){reuse_info_background=enabled;}
   void set_present_storage_optimizations(bool enabled){use_fast_stroke_storage=enabled;use_basis_reuse=enabled;}
   void set_flame_multiline(bool enabled){use_flame_multiline=enabled;}
   void set_attack_runs(bool enabled){use_attack_runs=enabled;}
@@ -653,6 +666,9 @@ public:
    put("compute",stats.compute_work);put("publish",stats.publish_work);put("present",present_work);
    const char* names[]={"present_setup","present_units","present_underlay_rings_warnings","present_attacks","present_finish"};
    for(int i=0;i<5;++i)put(names[i],present_sections[i]);
+   const char* unit_names[]={"unit_pose","unit_body","unit_info","unit_live_fx"};
+   for(int i=0;i<4;++i)put(unit_names[i],unit_sections[i]);
+   out["overwritten_basis_skips"]=int64_t(overwritten_basis_skips);out["info_background_hits"]=int64_t(info_background_hits);
    out["underlay_arc_batches"]=int64_t(underlay_arc_batches);
    out["basis_hits"]=int64_t(basis_hits);out["basis_builds"]=int64_t(basis_builds);out["flame_batches"]=int64_t(flame_batches);
    put("attack_traces",attack_traces_work);put("attack_bullets",attack_bullets_work);
@@ -898,6 +914,9 @@ public:
    }
    if(!visible)continue;
    ++presented_bodies;
+   const bool unit_profile=work_profiling&&profile_unit_sections;
+   auto unit_stamp=unit_profile?ThreadWork::now():ThreadWork::Stamp{};
+   auto unit_section=[&](int i){if(unit_profile){auto now=ThreadWork::now();unit_sections[i].add(unit_stamp,now);unit_stamp=now;}};
    TroopPoseKernel::Input<V> d;
    TroopPoseKernel::Frame<V> f;
    PreparedPose* cached=prepare?&prepared_poses[&u-s.units.data()]:nullptr;
@@ -918,7 +937,7 @@ public:
    }
    d.hit_at=u.hit;d.swing=u.swing;d.strike=u.strike;d.pull=std::clamp(1.0-(u.fire-s.clock)/(u.role==IndependentBattle::Mage?.60:.32),0.0,1.0);d.recoil=std::clamp(double(u.flash-s.clock)/.12,0.0,1.0);
     if(phase!=1){d.velocity=V();d.swing=d.strike=-IndependentBattle::INF;d.hit_at=-IndependentBattle::INF;d.flags&=TroopPoseKernel::UNDEAD;d.recoil=0;}
-    f=TroopPoseKernel::evaluate(d,s.clock,s.clock,fraction,cached?&cached->terms:nullptr,u.role==IndependentBattle::Warrior&&u.undead,phase==1?u.walk_distance:-1.0);
+    f=TroopPoseKernel::evaluate(d,s.clock,s.clock,fraction,cached?&cached->terms:nullptr,u.role==IndependentBattle::Warrior&&u.undead,phase==1?u.walk_distance:-1.0,skip_overwritten_pose);
     ++pose_builds;
     if(cached){cached->tick=s.tick;cached->input=d;cached->frame=f;}
    }
@@ -938,8 +957,11 @@ public:
     }
     region=Rect2(f.column*192,row*192,192,192);
    }
+   const bool authored_pose=campaign&&(u.role==4||u.role==7||((u.role==IndependentBattle::Skeleton||u.role==IndependentBattle::Warrior)&&!u.undead));
    Transform2D t;
-   if(use_basis_reuse&&slot&&slot->basis_valid&&slot->basis_rotation==f.rotation&&slot->basis_mirror==f.mirror){
+   if(skip_overwritten_pose&&(authored_pose||phase==2||phase==3)){
+    if(work_profiling)++overwritten_basis_skips;
+   }else if(use_basis_reuse&&slot&&slot->basis_valid&&slot->basis_rotation==f.rotation&&slot->basis_mirror==f.mirror){
     t=slot->base_basis;t.set_origin(f.point);if(work_profiling)++basis_hits;
    }else{
     t=Transform2D(f.rotation,V(f.mirror,1),0,f.point);
@@ -949,10 +971,10 @@ public:
    Color color(f.brightness,f.brightness,f.brightness);
    V blade_axis;
    int knight_row=-1,knight_column=0;
-   if(campaign&&(u.role==4||u.role==7||((u.role==IndependentBattle::Skeleton||u.role==IndependentBattle::Warrior)&&!u.undead))){
+   if(authored_pose){
     constexpr double pi=3.14159265358979323846;
-    int sector=(int(std::round(d.front.angle()*4/pi))%8+8)%8;
-    double flip=sector>=3&&sector<=5?-1.:1.;
+    int sector=0;double flip=1.;
+    if(!skip_overwritten_pose||u.role==7){sector=(int(std::round(d.front.angle()*4/pi))%8+8)%8;flip=sector>=3&&sector<=5?-1.:1.;}
     if(u.role==7){
      constexpr int columns[]={1,3,0,3,1,2,2,2};
      int row=0;
@@ -1050,6 +1072,7 @@ public:
       color.a*=reveal*reveal*(3.f-2.f*reveal);
      }
     }
+   unit_section(0);
    // Use the actual drawn body rectangle and pose transform, not the
    // much smaller collision circle. No extra roster scan or bridge rows.
    if(check_hud&&!hud_occluded&&(phase==1||phase==4)&&color.a>.05f)
@@ -1066,6 +1089,7 @@ public:
     }
     if(!slot->initialized||slot->pose!=t){rs->canvas_item_set_transform(slot->rid,t);slot->pose=t;++transform_updates;}slot->initialized=true;
    }
+   unit_section(1);
    V point=render_point;
    if(campaign&&phase==1&&u.role==IndependentBattle::Warrior&&u.team==0&&u.undead&&(u.special_action==6||u.special_action==7)){
     ++special_visuals;
@@ -1178,8 +1202,11 @@ public:
      if(u.role==IndependentBattle::Mage&&!u.undead){UnderlayPacket packet;packet.point=point;underlay_current.push_back(packet);}
      const V hit_point=point+d.hit_direction*float(std::clamp(1.0-(s.clock-d.hit_at)/.12,0.0,1.0)*(u.guarded?2.0:5.0));
      CampaignUnitFx::draw_cast_warning(rs,warning_layer,u,s,point,fraction,view);
+     unit_stamp=unit_profile?ThreadWork::now():ThreadWork::Stamp{};
      if(local_info)present_local_info(rs,size_t(&u-s.units.data()),u,s.clock,point,hit_point);
+     unit_section(2);
      CampaignUnitFx::draw_live(rs,overlay,info_layer,u,s,f,t,hit_point,fraction,view,unit_fx,!local_info);
+     unit_section(3);
     }
     if(!campaign&&s.clock<u.ward)rs->canvas_item_add_line(overlay,point+d.front*26+d.front.orthogonal()*35,point+d.front*26-d.front.orthogonal()*35,Color(.3,.7,1,.8),3,true);
   }

@@ -21,7 +21,7 @@ template<class V> V place(const Input<V>&s,const PositionTerms<V>&t,double fract
  const V point=s.previous+(s.current-s.previous)*fraction+t.hit;
  return t.subtract?point-t.pose:point+t.pose;
 }
-template<class V> Frame<V> evaluate(const Input<V>&s,double clock,double now,double fraction,PositionTerms<V>* terms=nullptr,bool warrior=false,double walk_distance=0){
+template<class V> Frame<V> evaluate(const Input<V>&s,double clock,double now,double fraction,PositionTerms<V>* terms=nullptr,bool warrior=false,double walk_distance=0,bool skip_idle_wave=false){
  constexpr double pi=3.14159265358979323846;
  const auto has=[&](int bit){return (s.flags&bit)!=0;};
  const double hit=std::clamp(1.0-(now-s.hit_at)/0.12,0.0,1.0);
@@ -38,7 +38,7 @@ template<class V> Frame<V> evaluate(const Input<V>&s,double clock,double now,dou
  }
  V front=s.front;
  const bool moving=!has(STUNNED)&&s.velocity.length_squared()>256.0;
- const double wave=std::sin(clock*18.0+s.formation*1.7+s.squad);
+ const double wave=skip_idle_wave&&!moving?0.0:std::sin(clock*18.0+s.formation*1.7+s.squad);
  double phase=wave,stride=0;
  if(s.role==0){
   f.atlas=has(UNDEAD)?2:1;
