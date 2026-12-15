@@ -104,6 +104,10 @@ class IndependentBattleHost : public godot::RefCounted {
  bool profile_present_sections=false,use_fast_stroke_storage=true,use_basis_reuse=true,use_flame_multiline=true;
  std::array<ThreadWork::Totals,5> present_sections{};
  uint64_t basis_hits=0,basis_builds=0,flame_batches=0;
+ bool use_attack_runs=true,use_mage_circle_batch=true,use_info_circle_batch=true;
+ uint64_t attack_texture_visits=0,attack_mage_visits=0,attack_line_visits=0,attack_trace_visits=0,attack_resets_saved=0,attack_line_batches=0,attack_circle_batches=0;
+ ThreadWork::Totals attack_traces_work,attack_bullets_work;
+
 
  RenderWork::Counts render_work;
  bool batch_overlay_rects=false;
@@ -122,7 +126,7 @@ class IndependentBattleHost : public godot::RefCounted {
  struct InfoSlot {
   RID rid;V anchor,ring_offset;CampaignUnitFx::HealthStyle health;
   CampaignUnitFx::CooldownStyle cooldown;
-  uint64_t seen=0;bool visible=false,initialized=false,batched_strokes=false;
+  uint64_t seen=0;bool visible=false,initialized=false,batched_strokes=false,batched_circle=false;
  };
  bool use_local_info=true,local_info_active=false,use_info_stroke_batch=true;
  std::vector<InfoSlot> info_slots;
@@ -149,12 +153,12 @@ class IndependentBattleHost : public godot::RefCounted {
    rs->canvas_item_set_transform(slot.rid,godot::Transform2D(0,anchor));
    slot.anchor=anchor;++info_moves;
   }
-  if(!slot.initialized||!CampaignUnitFx::same_health(slot.health,health)||!(slot.cooldown==cooldown)||slot.ring_offset!=offset||slot.batched_strokes!=use_info_stroke_batch){
+  if(!slot.initialized||!CampaignUnitFx::same_health(slot.health,health)||!(slot.cooldown==cooldown)||slot.ring_offset!=offset||slot.batched_strokes!=use_info_stroke_batch||slot.batched_circle!=use_info_circle_batch){
    rs->canvas_item_clear(slot.rid);
    CampaignUnitFx::Counts ignored;
    CampaignUnitFx::draw_prepared_health(rs,slot.rid,health,V(),ignored);
-   CampaignUnitFx::draw_prepared_cooldown(rs,slot.rid,cooldown,offset,ignored,use_info_stroke_batch);
-   slot.health=health;slot.cooldown=cooldown;slot.ring_offset=offset;slot.batched_strokes=use_info_stroke_batch;slot.initialized=true;++info_rebuilds;
+   CampaignUnitFx::draw_prepared_cooldown(rs,slot.rid,cooldown,offset,ignored,use_info_stroke_batch,use_info_circle_batch);
+   slot.health=health;slot.cooldown=cooldown;slot.ring_offset=offset;slot.batched_strokes=use_info_stroke_batch;slot.batched_circle=use_info_circle_batch;slot.initialized=true;++info_rebuilds;
   }else ++info_reuses;
   if(!slot.visible){rs->canvas_item_set_visible(slot.rid,true);slot.visible=true;}
   slot.seen=frames;info_next.push_back(i);
@@ -322,6 +326,7 @@ class IndependentBattleHost : public godot::RefCounted {
   body_batch_item=grave_batch_item=RID();live_quads.clear();grave_quads.clear();live_attributes.clear();grave_attributes.clear();batch_configured=batch_visible=false;
   work_profiling=false;present_work={};render_work={};present_sections={};basis_hits=basis_builds=flame_batches=0;
   combat_layers={};
+  attack_texture_visits=attack_mage_visits=attack_line_visits=attack_trace_visits=attack_resets_saved=attack_line_batches=attack_circle_batches=0;attack_traces_work={};attack_bullets_work={};
   warning_packet_valid=false;warning_packet_owner.reset();warning_packet_segments.clear();warning_packet_locked.clear();
   warning_packet_builds=warning_packet_hits=warning_packet_vertices=0;
   info_slots.clear();info_active.clear();info_next.clear();local_info_active=false;info_rebuilds=info_reuses=info_moves=info_created=0;
@@ -420,6 +425,9 @@ protected:
   ClassDB::bind_method(D_METHOD("set_present_sections","enabled"),&IndependentBattleHost::set_present_sections);
   ClassDB::bind_method(D_METHOD("set_present_storage_optimizations","enabled"),&IndependentBattleHost::set_present_storage_optimizations);
   ClassDB::bind_method(D_METHOD("set_flame_multiline","enabled"),&IndependentBattleHost::set_flame_multiline);
+  ClassDB::bind_method(D_METHOD("set_attack_runs","enabled"),&IndependentBattleHost::set_attack_runs);
+  ClassDB::bind_method(D_METHOD("set_mage_circle_batch","enabled"),&IndependentBattleHost::set_mage_circle_batch);
+  ClassDB::bind_method(D_METHOD("set_info_circle_batch","enabled"),&IndependentBattleHost::set_info_circle_batch);
   ClassDB::bind_method(D_METHOD("diagnostic_visible_canvas_items"),&IndependentBattleHost::diagnostic_visible_canvas_items);
   ClassDB::bind_method(D_METHOD("set_unit_underlay_retention","enabled"),&IndependentBattleHost::set_unit_underlay_retention);
   ClassDB::bind_method(D_METHOD("set_empty_fx_retention","enabled"),&IndependentBattleHost::set_empty_fx_retention);
@@ -595,6 +603,9 @@ public:
   void set_present_sections(bool enabled){profile_present_sections=enabled;}
   void set_present_storage_optimizations(bool enabled){use_fast_stroke_storage=enabled;use_basis_reuse=enabled;}
   void set_flame_multiline(bool enabled){use_flame_multiline=enabled;}
+  void set_attack_runs(bool enabled){use_attack_runs=enabled;}
+  void set_mage_circle_batch(bool enabled){use_mage_circle_batch=enabled;}
+  void set_info_circle_batch(bool enabled){use_info_circle_batch=enabled;}
   godot::Dictionary work_statistics(){
    auto stats=runner.stats();godot::Dictionary out;
    const auto put=[&](const char* prefix,const ThreadWork::Totals& t){
@@ -605,6 +616,9 @@ public:
    const char* names[]={"present_setup","present_units","present_underlay_rings_warnings","present_attacks","present_finish"};
    for(int i=0;i<5;++i)put(names[i],present_sections[i]);
    out["basis_hits"]=int64_t(basis_hits);out["basis_builds"]=int64_t(basis_builds);out["flame_batches"]=int64_t(flame_batches);
+   put("attack_traces",attack_traces_work);put("attack_bullets",attack_bullets_work);
+   out["attack_texture_visits"]=int64_t(attack_texture_visits);out["attack_mage_visits"]=int64_t(attack_mage_visits);out["attack_line_visits"]=int64_t(attack_line_visits);out["attack_trace_visits"]=int64_t(attack_trace_visits);
+   out["attack_resets_saved"]=int64_t(attack_resets_saved);out["attack_line_batches"]=int64_t(attack_line_batches);out["attack_circle_batches"]=int64_t(attack_circle_batches);
 #define MW_COUNT(name) out["render_" #name]=int64_t(render_work.name)
    MW_COUNT(frames);MW_COUNT(clears);MW_COUNT(creates);MW_COUNT(property_sets);MW_COUNT(transforms);
    MW_COUNT(draw_commands);MW_COUNT(lines);MW_COUNT(polylines);MW_COUNT(polyline_points);MW_COUNT(circles);MW_COUNT(rects);
@@ -1162,6 +1176,7 @@ public:
    if(!warning_packet_locked.is_empty()){PackedColorArray colors;colors.append(Color(1.f,.84f,.95f,1.f));rs->canvas_item_add_multiline(warning_layer,warning_packet_locked,colors,2.8f,true);}
   }
   section(2);
+  const auto attack_start=sections?ThreadWork::now():ThreadWork::Stamp{};
   for(const auto&t:s.traces){
    V start=vec(t.start),end=vec(t.end);
    if(cull_attacks&&start.is_finite()&&end.is_finite()&&std::isfinite(t.width)){
@@ -1170,6 +1185,7 @@ public:
     else{const float reach=(end-start).length()+5.f;bounds=Rect2(start-V(reach,reach),V(reach*2,reach*2));}
     if(!attack_view.intersects(bounds,true)){++culled_trace_visuals;continue;}
    }
+   if(work_profiling)++attack_trace_visits;
    if(t.type==0){rs->canvas_item_add_line(attack_canvas,start,end,Color(.35,.85,1,.45),t.width*2,true);rs->canvas_item_add_line(attack_canvas,start,end,Color(.85,1,1,.95),3,true);}
    else{V axis=end-start;
     if(use_flame_multiline){
@@ -1186,6 +1202,31 @@ public:
    else color.a=.35f+.5f*w.hp/19.2f;
    for(int n=1;n<9;++n)rs->canvas_item_add_line(overlay,vec(w.points[n-1]),vec(w.points[n]),color,w.pending?2:5,true);
   }
+  const auto bullet_start=sections?ThreadWork::now():ThreadWork::Stamp{};
+  if(sections)attack_traces_work.add(attack_start,bullet_start);
+  // Preserve the original canvas and command order. A texture command
+  // overwrites the previous command transform; reset only before the
+  // next world-space primitive (or at the end). Adjacent equal-color
+  // straight lines may share one ordered multiline, never across textures.
+  const bool runs=campaign&&use_attack_runs;
+  bool texture_transform=false;
+  AaStroke::CircleBatch circles;
+  auto flush_circles=[&](){if(!circles.empty()){circles.draw(rs,attack_canvas);if(work_profiling)++attack_circle_batches;}};
+  PackedVector2Array line_points;
+  Color line_ink;float line_width=0;
+  auto flush_lines=[&](){
+   if(line_points.is_empty())return;
+   if(line_points.size()==2)rs->canvas_item_add_line(attack_canvas,line_points[0],line_points[1],line_ink,line_width,true);
+   else{PackedColorArray colors;colors.append(line_ink);rs->canvas_item_add_multiline(attack_canvas,line_points,colors,line_width,true);if(work_profiling)++attack_line_batches;}
+   line_points.clear();
+  };
+  auto reset_transform=[&](){if(texture_transform){rs->canvas_item_add_set_transform(attack_canvas,godot::Transform2D());texture_transform=false;}};
+  auto begin_texture=[&](const godot::Transform2D& t){
+   flush_circles();
+   if(runs){flush_lines();if(texture_transform&&work_profiling)++attack_resets_saved;texture_transform=true;}
+   rs->canvas_item_add_set_transform(attack_canvas,t);
+  };
+  auto end_texture=[&](){if(!runs)rs->canvas_item_add_set_transform(attack_canvas,godot::Transform2D());};
   for(const auto& b:s.bullets){
    const V point=vec(b.previous).lerp(vec(b.position),fraction);
    // Do not cull unfamiliar oversized shell ranks. Full-field/debug
@@ -1197,29 +1238,48 @@ public:
     // the short non-emissive wake, shaft, feathers and steel head.
     const V size(34.f,10.f);
     const godot::Rect2 region(V(1.f+64.f*float(b.team==0?8:9),1),V(62,62));
-    rs->canvas_item_add_set_transform(attack_canvas,godot::Transform2D(axis.angle(),point));
+    if(work_profiling)++attack_texture_visits;
+    begin_texture(godot::Transform2D(axis.angle(),point));
     rs->canvas_item_add_texture_rect_region(attack_canvas,godot::Rect2(V(-size.x*.94f,-size.y*.5f),size),projectile_atlas,region);
-    rs->canvas_item_add_set_transform(attack_canvas,godot::Transform2D());
+    end_texture();
     continue;
    }
    if(b.shell_rank>0&&projectile_atlas.is_valid()){
     const float rank=float(b.shell_rank-1);
     const V size=V(3.f+.44f*rank,1.72f+.39f*rank)*10.5f;
     const godot::Rect2 region(V(1.f+64.f*float(b.shell_rank+1),1),V(62,62));
-    rs->canvas_item_add_set_transform(attack_canvas,godot::Transform2D(axis.angle(),point));
+    if(work_profiling)++attack_texture_visits;
+    begin_texture(godot::Transform2D(axis.angle(),point));
     rs->canvas_item_add_texture_rect_region(attack_canvas,godot::Rect2(-size*.5f,size),projectile_atlas,region);
-    rs->canvas_item_add_set_transform(attack_canvas,godot::Transform2D());
+    end_texture();
     continue;
    }
+   reset_transform();
    if(b.mage_kind){
+    flush_lines();
+    if(work_profiling)++attack_mage_visits;
     const Color ink=b.mage_undead?Color(.25,.82,.65):Color(.72,.48,.96);
     const float radius=b.mage_kind==1?6.f:5.25f;
-    rs->canvas_item_add_circle(attack_canvas,point,radius,ink,true);
-    rs->canvas_item_add_circle(attack_canvas,point,radius*.46f,ink.lerp(Color(1,1,1),.72f),true);
+    if(campaign&&use_mage_circle_batch){
+     circles.add(point,radius,ink);circles.add(point,radius*.46f,ink.lerp(Color(1,1,1),.72f));
+     if(circles.entries.size()>=64)flush_circles();
+    }else{
+     rs->canvas_item_add_circle(attack_canvas,point,radius,ink,true);
+     rs->canvas_item_add_circle(attack_canvas,point,radius*.46f,ink.lerp(Color(1,1,1),.72f),true);
+    }
     continue;
    }
-   rs->canvas_item_add_line(attack_canvas,point-axis*12,point,campaign&&b.role==8?Color(.8,.95,1):campaign&&b.source==0&&b.team==0?Color(.4,.9,1):b.role==2?Color(.8,.5,1):Color(1,.8,.4),campaign&&b.role==8?5:campaign&&b.source==0&&b.team==0?3:b.role==2?4:2,true);
+   flush_circles();
+   if(work_profiling)++attack_line_visits;
+   const Color ink=campaign&&b.role==8?Color(.8,.95,1):campaign&&b.source==0&&b.team==0?Color(.4,.9,1):b.role==2?Color(.8,.5,1):Color(1,.8,.4);
+   const float width=campaign&&b.role==8?5:campaign&&b.source==0&&b.team==0?3:b.role==2?4:2;
+   if(runs){
+    if(!line_points.is_empty()&&(line_ink!=ink||line_width!=width))flush_lines();
+    line_ink=ink;line_width=width;line_points.append(point-axis*12);line_points.append(point);
+   }else rs->canvas_item_add_line(attack_canvas,point-axis*12,point,ink,width,true);
   }
+  reset_transform();flush_lines();flush_circles();
+  if(sections)attack_bullets_work.add(bullet_start,ThreadWork::now());
   section(3);
   rs->flush();
   if(local_info)finish_local_info(rs);

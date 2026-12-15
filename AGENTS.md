@@ -17,6 +17,11 @@
 - 승인된 현재 기능·밸런스·시각 품질을 보존한다. 폐기 기능, 거부된 최적화, 진단 전용 기능을 임의 복원하지 않는다. 게임 설계 변경은 사용자 승인 범위만.
 - 신규 콘텐츠는 기존 공간 격자·충돌·버퍼·보간·렌더 배치·HUD·스테이지 생명주기를 재사용한다. 별도 프레임별 전수 탐색/노드 생성/텍스처 읽기 금지. 기존 게임 품질을 낮추거나 발사체를 누락해 FPS를 올리지 않는다.
 
+## 2-1. Performance and scalability contract
+- Follow PERFORMANCE_CONTRACT.md and tools/engine6_content_contract.json. Run python tools/check_engine6_content_contract.py when adding stages/roles or changing common engine/render paths. Missing registrations or fixtures block completion.
+- Reuse verified shared spatial grids, rendering, state caches, buffers and AA batching. Batch only after checking order, blend, pixels and actual CPU/GPU costs. Select by capabilities and workload, never map names. Distinguish fixed work, real rendering and memory tests.
+- The 083d0de 30-second checkpoint is descriptive, not a matched trace. Keep it immutable; current-map mean FPS floor 500, next target 650. Fail comparable mean frame-time regressions >5% or P99 >10%. Require affected performance checks within the execution permissions above; do not infer causality from unmatched live FPS.
+
 ## 3. 실행·검증 범위
 - 현재 일반 작업 모드(DBD 종료 2026-12-13). 기본: tools/run_quiet.py --low-priority, 순차 headless, 격리된 테스트 저장 경로, 빌드 1 job. 실제 사용자 저장·다른 앱·에디터를 조작/종료하지 않는다. 무창 실행, 자동 GUI/무제한 FPS/스트레스 금지.
 - 사용자가 DBD/동시 플레이를 명시하면 종료를 명시할 때까지 짧은 headless 검사만. GUI/성능 벤치/대형 스트레스/내보내기/캐시 정리 금지. 네이티브 빌드는 필요한 경우 사용자 허용 범위 내에서만; 스크립트 변경은 빌드하지 않는다.

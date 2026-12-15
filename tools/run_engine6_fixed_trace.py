@@ -160,7 +160,7 @@ def run_one(directory, reverse):
     if not data_path.is_relative_to((ROOT/"performance_reports/test_user_data").resolve()):
         raise ValueError("unexpected evidence location")
     data = json.loads((data_path/"engine6_fixed_trace.json").read_text(encoding="utf-8"))
-    if not data["complete"] or data["failed"] or len(data["rows"]) != 16 or data["cap"]!=0 or data["vsync"]!=0 or not (data["renderer"].startswith("gl_compatibility ") and "RTX 3060 Ti" in data["renderer"]):
+    if not data["complete"] or data["failed"] or len(data["rows"]) != len(SCENARIOS)*2 or data["cap"]!=0 or data["vsync"]!=0 or not (data["renderer"].startswith("gl_compatibility ") and "RTX 3060 Ti" in data["renderer"]):
         raise ValueError("incomplete fixed experiment")
     telemetry = monitor.rows
     data['telemetry_error'] = monitor.error

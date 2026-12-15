@@ -6,3 +6,5 @@
 - 검증 부채: 과거 Hall/boss1/boss2 고정 작업량 기준 차이, 구형 village_entrance 테스트 오류. 새 실패와 구분, 기준 무단 수정 금지.
 - 공유 작업: 다른 미커밋/스테이징 파일 보존. 안전하게 분리 불가능한 커밋/Push는 보류.
 - 성문 입구: 8방패/3궁수 적용, F5 177/177·F10 추격40/40·모드 일치93/93·피드백124/124·전용56/56·편입103/103·성장445/445. 자동 정면10.6초/HP5, 후방12.4초/HP3, 측면15초에 적1 생존. 실제 사용자 학습·렌더/사운드 확인 미완료; 기존 변경과 섞인 테스트/문서 때문에 커밋·Push 보류.
+
+- Performance contract (2026-12-15): native build 7391cddb85c03fe5 deployed, 30s live 500 FPS 8/8, 650 FPS 4/8. Structural registry and scale v1 reference active; boss fixed-trace workload mismatch blocks full baseline. Remaining: dense unit traversal, boss physics/tail and determinism, village paths, runtime capability dispatch, collision-heavy GPU scale and repeated lifecycle checks. Preserve existing historical gates.

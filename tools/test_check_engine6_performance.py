@@ -1,6 +1,9 @@
 import copy
 import unittest
-from check_engine6_performance import check
+from check_engine6_performance import check, fixed_trace_check, live_target_check
+from test_run_engine6_fixed_trace import fixture as trace_fixture
+from check_engine6_content_contract import ROOT, validate, compare_scale
+import json
 
 
 def fixture():
@@ -67,6 +70,75 @@ class PerformanceGate(unittest.TestCase):
         issues=check(a,b,True)
         self.assertTrue(any("metadata mismatch" in x for x in issues))
         self.assertFalse(any("ms regression" in x for x in issues))
+
+
+class ContractTests(unittest.TestCase):
+    def fixed(self):
+        return {"rows":trace_fixture(),"complete":True,"failed":False,"cap":0,"vsync":0,
+                "renderer":"GL test","machine":"same machine","profile_schema":"fixed_trace_canvas_v2"}
+
+    def test_contract(self):
+        self.assertEqual(validate()["stages"],7)
+
+    def test_missing_stage_and_role(self):
+        c=json.loads((ROOT/"tools/engine6_content_contract.json").read_text())
+        a=copy.deepcopy(c)
+        a["stages"].pop()
+        with self.assertRaises(ValueError):validate(contract=a)
+        a=copy.deepcopy(c)
+        a["roles"].pop()
+        with self.assertRaises(ValueError):validate(contract=a)
+
+    def test_fixed_exact(self):
+        a=self.fixed()
+        self.assertEqual(fixed_trace_check(a,copy.deepcopy(a)),[])
+
+    def test_fixed_regression(self):
+        a=self.fixed()
+        b=copy.deepcopy(a)
+        for r in b["rows"]:r["frame"].update(mean_ms=1.1,p99_ms=2.3)
+        self.assertEqual(len(fixed_trace_check(a,b)),16)
+
+    def test_fixed_mismatch_not_regression(self):
+        a=self.fixed()
+        b=copy.deepcopy(a)
+        for r in b["rows"][:2]:
+            r["trace"][1][0]=9
+            r["frame"]["mean_ms"]=2.0
+        issues=fixed_trace_check(a,b)
+        self.assertEqual(len(issues),1)
+        self.assertIn("workload mismatch",issues[0])
+
+    def test_fixed_machine(self):
+        a=self.fixed()
+        b=copy.deepcopy(a)
+        b["machine"]="other"
+        b["rows"][0]["frame"]["mean_ms"]=2.0
+        self.assertEqual(fixed_trace_check(a,b),["metadata mismatch or missing: machine"])
+
+    def test_live_checkpoint(self):
+        a=json.loads((ROOT/"report/engine6_evidence/engine6_live_checkpoint_083d0de.json").read_text())
+        self.assertEqual(live_target_check(a,500),[])
+        self.assertEqual(len(live_target_check(a,650)),5)
+        a["live"].pop()
+        with self.assertRaises(ValueError):live_target_check(a,500)
+
+
+    def test_missing_skill(self):
+        c=json.loads((ROOT/"tools/engine6_content_contract.json").read_text())
+        c["hud_skills"].pop()
+        with self.assertRaises(ValueError):validate(contract=c)
+
+    def test_scale_reference(self):
+        a=json.loads((ROOT/"report/engine6_evidence/engine6_scale_work_reference_v1.json").read_text())
+        self.assertEqual(compare_scale(a,copy.deepcopy(a)),[])
+        b=copy.deepcopy(a)
+        b["rows"][0]["render_commands"]+=1
+        self.assertTrue(any("work regression" in x for x in compare_scale(a,b)))
+        b["rows"][0]["checksum"]="changed"
+        self.assertTrue(any("workload mismatch" in x for x in compare_scale(a,b)))
+        b["rows"].pop()
+        with self.assertRaises(ValueError):compare_scale(a,b)
 
 
 if __name__ == "__main__":

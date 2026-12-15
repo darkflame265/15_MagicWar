@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "minimum_mean_fps": 500,
+  "target_mean_fps": 650,
+  "mean_regression_ratio": 1.05,
+  "p99_regression_ratio": 1.1,
+  "stages": [
+    {
+      "id": "FOREST_PATH",
+      "scenarios": [
+        "forest"
+      ],
+      "owner": "native"
+    },
+    {
+      "id": "VILLAGE_ENTRANCE",
+      "scenarios": [
+        "entrance"
+      ],
+      "owner": "native+civilian"
+    },
+    {
+      "id": "VILLAGE_A",
+      "scenarios": [
+        "village"
+      ],
+      "owner": "native+civilian"
+    },
+    {
+      "id": "LORD_GATE",
+      "scenarios": [
+        "gate"
+      ],
+      "owner": "native"
+    },
+    {
+      "id": "LORD_COURTYARD",
+      "scenarios": [
+        "courtyard"
+      ],
+      "owner": "native"
+    },
+    {
+      "id": "LORD_HALL",
+      "scenarios": [
+        "hall"
+      ],
+      "owner": "native"
+    },
+    {
+      "id": "LORD_DUEL",
+      "scenarios": [
+        "boss1",
+        "boss2"
+      ],
+      "owner": "native+boss"
+    }
+  ],
+  "roles": [
+    {
+      "script": "SHIELD",
+      "native": "Shield",
+      "kind": "combat"
+    },
+    {
+      "script": "RANGED",
+      "native": "Archer",
+      "kind": "combat"
+    },
+    {
+      "script": "MAGE",
+      "native": "Mage",
+      "kind": "combat"
+    },
+    {
+      "script": "CLERIC",
+      "native": "Cleric",
+      "kind": "combat"
+    },
+    {
+      "script": "KNIGHT",
+      "native": "Knight",
+      "kind": "combat"
+    },
+    {
+      "script": "RETIRED_SLOT_5",
+      "native": "RetiredSlot5",
+      "kind": "reserved"
+    },
+    {
+      "script": "SKELETON",
+      "native": "Skeleton",
+      "kind": "combat"
+    },
+    {
+      "script": "GIANT_SKELETON",
+      "native": "Giant",
+      "kind": "combat"
+    },
+    {
+      "script": "TRAVELER",
+      "native": "Traveler",
+      "kind": "civilian"
+    },
+    {
+      "script": "RESERVED_BOSS_PROXY",
+      "native": "BossProxy",
+      "kind": "boss"
+    },
+    {
+      "script": "WARRIOR",
+      "native": "Warrior",
+      "kind": "combat"
+    }
+  ],
+  "scale_cases": [
+    {
+      "units": 50,
+      "projectiles": 100
+    },
+    {
+      "units": 100,
+      "projectiles": 500
+    },
+    {
+      "units": 200,
+      "projectiles": 1000
+    },
+    {
+      "units": 500,
+      "projectiles": 3000
+    },
+    {
+      "units": 1000,
+      "projectiles": 5000
+    }
+  ],
+  "skill_enums": [
+    {
+      "path": "player/battle_weapons.gd",
+      "enum": "Weapon",
+      "values": [
+        "LASER",
+        "VOLLEY",
+        "FLAME"
+      ],
+      "fixture": "engine6_campaign_test.gd"
+    },
+    {
+      "path": "combat/support_status.gd",
+      "enum": "Skill",
+      "values": [
+        "SHIELD",
+        "HEAL",
+        "POWER"
+      ],
+      "fixture": "engine6_unit_fx_test.gd"
+    },
+    {
+      "path": "battlefield/encounters/lord_mage.gd",
+      "enum": "Spell",
+      "values": [
+        "AIMED",
+        "CONVERGENCE",
+        "RING",
+        "BEAM",
+        "SPIRAL",
+        "BLADES",
+        "CROSS",
+        "WALLS"
+      ],
+      "fixture": "boss_eight_patterns_test.gd"
+    }
+  ],
+  "hud_skills": [
+    "Piercing Laser",
+    "Arcane Volley",
+    "Flame Fan",
+    "Aegis",
+    "Lightning",
+    "Raise Dead",
+    "Blink"
+  ]
+}

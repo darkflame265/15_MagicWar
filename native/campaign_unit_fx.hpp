@@ -118,10 +118,13 @@ inline void arc(RenderWork::Server* rs,RID id,V center,float radius,float start,
  PackedColorArray colors;colors.append(color);emit_path(rs,id,points,colors,width);
 }
 inline void circle(RenderWork::Server* rs,RID id,V p,float r,Color c,bool aa=true){rs->canvas_item_add_circle(id,p,r,c,aa);}
-inline void ring(RenderWork::Server* rs,RID id,V center,float progress,Color ink){
- circle(rs,id,center,7,rgb(21,26,39,237/255.f));
+inline void ring_strokes(RenderWork::Server* rs,RID id,V center,float progress,Color ink){
  arc(rs,id,center,5.7f,0,TAU,14,rgb(112,120,138),2.2f);
  if(progress>0)arc(rs,id,center,5.7f,-PI*.5f,-PI*.5f+TAU*clamp01(progress),14,ink,2.2f);
+}
+inline void ring(RenderWork::Server* rs,RID id,V center,float progress,Color ink){
+ circle(rs,id,center,7,rgb(21,26,39,237/255.f));
+ ring_strokes(rs,id,center,progress,ink);
 }
 inline V socket(const Transform2D& t,V cell){return t.xform(V(-27,-27)+cell*(54.f/128.f));}
 inline float smooth(float x){x=clamp01(x);return x*x*(3-2*x);}
@@ -270,12 +273,18 @@ inline CooldownStyle prepare_cooldown(const IndependentBattle::Pose& u,float clo
  }
  return {};
 }
-inline void draw_prepared_cooldown(RenderWork::Server* rs,RID id,const CooldownStyle& p,V point,Counts& counts,bool batch_strokes=false){
+inline void draw_prepared_cooldown(RenderWork::Server* rs,RID id,const CooldownStyle& p,V point,Counts& counts,bool batch_strokes=false,bool batch_circle=false){
  const V center=point+V(0,-32);
  if(!p.kind)return;
  AaStroke::Batch batch;
  if(batch_strokes)stroke_collector=&batch;
- if(p.kind==1){ring(rs,id,center,p.value,p.ink);++counts.cooldowns;}
+ if(p.kind==1){
+  if(batch_strokes&&batch_circle){
+   AaStroke::CircleBatch background;background.add(center,7,rgb(21,26,39,237/255.f));background.append_to(batch);
+   ring_strokes(rs,id,center,p.value,p.ink);
+  }else ring(rs,id,center,p.value,p.ink);
+  ++counts.cooldowns;
+ }
  else if(p.kind==2)arc(rs,id,center,5.7f+p.value*22,0,TAU,14,alpha(p.ink,1-p.value/.22f),1.6f);
  if(batch_strokes){stroke_collector=nullptr;batch.draw(rs,id);}
 }

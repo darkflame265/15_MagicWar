@@ -16,12 +16,14 @@ from run_engine6_operations import ROOT
 from run_engine6_gate import verify_native_ownership_log
 from run_engine6_work_cost import compare
 from run_engine6_map_operations import SCENARIOS
+from check_engine6_content_contract import validate as validate_content_contract, compare_scale
 
 WORK_REFERENCE="report/engine6_evidence/engine6_work_cost_reference_v1.json"
 ACCEPTED_REFERENCE="report/engine6_evidence/engine6_work_cost_accepted_wall_rows_v1.json"
 AUX_REFERENCE="report/engine6_evidence/engine6_wall_rows_sprite_aux.json"
 # Minimum functional coverage. Headless tests deliberately omit GPU pixels.
 CASES=[
+    ("content_scale_work","engine6_content_scale_work.gd","CONTENT_SCALE_WORK",19740,(),False),
     ("owner","engine6_default_route_test.gd","ENGINE6_DEFAULT_ROUTE",177,("--require-native-owner",),False),
     ("dynamic_pursuit","engine6_dynamic_pursuit_test.gd","ENGINE6_DYNAMIC_PURSUIT",21,("--dev-maps",),False),
     ("practice_pressure","engine6_practice_pressure_test.gd","ENGINE6_PRACTICE_PRESSURE",40,("--dev-maps",),False),
@@ -148,6 +150,7 @@ def main():
     result={"mode":"headless_fixed_work","fps_measured":False,"gpu_visual_verified":False,
             "release_certified":False,"tests":[],"complete":False,"work_reference":WORK_REFERENCE,"accepted_reference":ACCEPTED_REFERENCE}
     try:
+        result["content_contract"]=validate_content_contract(ROOT)
         for label,script,marker,minimum,args,headless in CASES:
             log=directory/(label+".log")
             cmd=[sys.executable,str(ROOT/"tools/run_quiet.py"),"--low-priority","--timeout",str(opt.timeout),
@@ -157,6 +160,15 @@ def main():
             if code:raise RuntimeError(f"{label}: incomplete or failed fixture (exit {code}); see {log}")
             count=validate_marker(log,marker,minimum,headless)
             if label=="owner":verify_native_ownership_log(log)
+            if label=="content_scale_work":
+                roots=[Path(line.removeprefix("ISOLATED_USER_DATA ")).resolve() for line in log.read_text(encoding="utf-8",errors="replace").splitlines() if line.startswith("ISOLATED_USER_DATA ")]
+                if len(roots)!=1 or not roots[0].is_relative_to((ROOT/"performance_reports/test_user_data").resolve()):
+                    raise ValueError("missing isolated scale evidence")
+                candidate=json.loads((roots[0]/"engine6_content_scale_work.json").read_text(encoding="utf-8"))
+                reference=json.loads((ROOT/"report/engine6_evidence/engine6_scale_work_reference_v1.json").read_text(encoding="utf-8"))
+                issues=compare_scale(reference,candidate,ROOT)
+                if issues:raise ValueError("scale work regression: "+"; ".join(issues))
+                result["scale_work_reference_checked"]=True
             result["tests"].append({"label":label,"checks":count})
         work_dir=directory/"fixed_work"
         code=subprocess.run([sys.executable,str(ROOT/"tools/run_engine6_work_cost.py"),"--output",str(work_dir),

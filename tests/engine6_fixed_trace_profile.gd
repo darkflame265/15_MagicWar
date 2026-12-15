@@ -97,7 +97,7 @@ func fixed_sample(spec: Array) -> void:
 				frames.append(elapsed)
 				cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()))
 				gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()))
-				calls.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+				calls.append(RenderingServer.viewport_get_render_info(root.get_viewport_rid(),RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS,RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME))
 	var finish:=Time.get_unix_time_from_system()
 	a._combat_profile.enabled=false
 	if not check(trace.size()==TICKS and frames.size()==(TICKS-WARMUP)*FRAMES,"complete fixed schedule "+label):return
@@ -153,8 +153,8 @@ func run() -> void:
 	await drawn()
 	var result:=FileAccess.open("user://engine6_fixed_trace.json",FileAccess.WRITE)
 	if result!=null:
-		result.store_string(JSON.stringify({"rows":fixed_rows,"checks":checks,"failed":failed,"complete":not failed and fixed_rows.size()==16,"renderer":RenderingServer.get_current_rendering_method()+" "+RenderingServer.get_video_adapter_name(),"cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode(),"reverse_first":reverse_order},"  "))
+		result.store_string(JSON.stringify({"rows":fixed_rows,"checks":checks,"failed":failed,"complete":not failed and fixed_rows.size()==case_specs.size()*2,"renderer":RenderingServer.get_current_rendering_method()+" "+RenderingServer.get_video_adapter_name(),"cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode(),"reverse_first":reverse_order,"profile_schema":"fixed_trace_canvas_v2","machine":OS.get_processor_name()+" / "+OS.get_name()+" / "+RenderingServer.get_video_adapter_api_version()},"  "))
 		result.close()
 	else:failed=true
 	print("FIXED_TRACE_TEST checks=",checks," failed=",failed," rows=",fixed_rows.size())
-	quit(int(failed or fixed_rows.size()!=16))
+	quit(int(failed or fixed_rows.size()!=case_specs.size()*2))

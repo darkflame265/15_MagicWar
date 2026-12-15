@@ -1,0 +1,127 @@
+{
+  "checks": 17,
+  "failed": false,
+  "gpu": "NVIDIA GeForce RTX 3060 Ti",
+  "live": [
+    {
+      "frame": {
+        "max_ms": 4.903,
+        "mean_ms": 1.37682542450665,
+        "n": 21790,
+        "p99_ms": 2.557
+      },
+      "label": "forest",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 0,
+      "ticks": 1919
+    },
+    {
+      "frame": {
+        "max_ms": 4.82,
+        "mean_ms": 1.04836332820799,
+        "n": 28616,
+        "p99_ms": 2.086
+      },
+      "label": "entrance",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 2,
+      "ticks": 1919
+    },
+    {
+      "frame": {
+        "max_ms": 7.09,
+        "mean_ms": 1.42896075256013,
+        "n": 20995,
+        "p99_ms": 3.679
+      },
+      "label": "village",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 2,
+      "ticks": 1919
+    },
+    {
+      "frame": {
+        "max_ms": 5.19,
+        "mean_ms": 1.74601658616074,
+        "n": 17183,
+        "p99_ms": 3.41
+      },
+      "label": "gate",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 7,
+      "ticks": 1920
+    },
+    {
+      "frame": {
+        "max_ms": 6.622,
+        "mean_ms": 1.83861077403935,
+        "n": 16317,
+        "p99_ms": 3.943
+      },
+      "label": "courtyard",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 21,
+      "ticks": 1919
+    },
+    {
+      "frame": {
+        "max_ms": 6.076,
+        "mean_ms": 1.95367322219328,
+        "n": 15356,
+        "p99_ms": 4.006
+      },
+      "label": "hall",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 27,
+      "ticks": 1919
+    },
+    {
+      "frame": {
+        "max_ms": 11.535,
+        "mean_ms": 1.70933770155546,
+        "n": 17551,
+        "p99_ms": 4.88
+      },
+      "label": "boss1",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 533,
+      "ticks": 1920
+    },
+    {
+      "frame": {
+        "max_ms": 9.464,
+        "mean_ms": 1.68433061980688,
+        "n": 17812,
+        "p99_ms": 4.833
+      },
+      "label": "boss2",
+      "legacy": 0,
+      "measure_usec": 30000000,
+      "peak_bullets": 1491,
+      "ticks": 1919
+    }
+  ],
+  "pixels": [],
+  "renderer": "gl_compatibility",
+  "rows": [],
+  "schema": 1,
+  "kind": "descriptive_live_checkpoint",
+  "commit": "083d0de",
+  "native_build_id": "7a48bf503d400d41",
+  "window": [
+    2560,
+    1440
+  ],
+  "cap": 0,
+  "vsync": 0,
+  "warmup_usec": 2000000,
+  "cpu": "Intel Core i5-12400F",
+  "comparison_policy": "Not a matched trace baseline. Do not infer regressions or causal gains from different live workloads."
+}
