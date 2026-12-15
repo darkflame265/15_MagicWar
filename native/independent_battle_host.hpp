@@ -10,6 +10,7 @@
 #include "engine7_projectile_resident.hpp"
 #include "engine7_warning_resident.hpp"
 #include "engine7_ring_resident.hpp"
+#include "engine7_underlay_resident.hpp"
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -45,6 +46,7 @@ class IndependentBattleHost : public godot::RefCounted {
  Engine7::ProjectileResident engine7_projectiles;
  Engine7::WarningResident engine7_warnings;
  Engine7::RingResident engine7_rings;
+ Engine7::UnderlayResident engine7_underlay;
  struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;int phase=-1,depth_key=0;godot::Transform2D base_basis;double basis_rotation=0,basis_mirror=0;bool basis_valid=false;};
  std::unordered_map<int64_t,Sprite> sprites;
  bool reuse_sprite_lookup=true, use_sprite_index_cache=true;
@@ -87,24 +89,14 @@ class IndependentBattleHost : public godot::RefCounted {
  // Presentation-only, common across campaign maps. Slots follow the
  // immutable imported roster, so no per-frame hash lookup is required.
  int target_ring_level=2,target_ring_count=0,target_ring_committed=0,target_ring_flashes=0;
- struct TargetRingState {
-  bool active=false,flash=false,committed=false;
-  float acquired=-IndependentBattle::INF,last_clock=-IndependentBattle::INF,alpha=0;
-  int level=0;
- };
+ using TargetRingState=Engine7::TargetRingState;
  bool cache_target_ring_style=true;
  uint64_t target_ring_style_builds=0,target_ring_style_hits=0;
  std::vector<TargetRingState> target_ring_states;
  CampaignUnitFx::Counts unit_fx{};
  // Exact ordered underlay packets. No per-unit CanvasItem allocation.
  // Only rebuild commands when the actual visual inputs change.
- struct UnderlayPacket {
-  int kind=0;V point;float progress=0;
-  godot::Transform2D transform;godot::Rect2 body,region;godot::Color ink;
-  bool operator==(const UnderlayPacket& o)const{
-   return kind==o.kind&&point==o.point&&progress==o.progress&&transform==o.transform&&body==o.body&&region==o.region&&ink==o.ink;
-  }
- };
+ using UnderlayPacket=Engine7::UnderlayPacket;
  std::vector<UnderlayPacket> underlay_current,underlay_previous;
  bool retain_unit_underlay=false,underlay_initialized=false;
  bool retain_empty_fx=true,projectile_was_empty=false,underlay_was_empty=false;
@@ -235,35 +227,8 @@ class IndependentBattleHost : public godot::RefCounted {
   if(retain_unit_underlay&&underlay_initialized&&underlay_current==underlay_previous){++underlay_reuses;return;}
   RenderWork::Server server{godot::RenderingServer::get_singleton(),work_profiling?&render_work:nullptr};auto*rs=&server;
   rs->canvas_item_clear(unit_underlay);
-  AaStroke::Batch arcs;int arc_count=0;
-  auto flush_arcs=[&](){
-   CampaignUnitFx::stroke_collector=nullptr;
-   if(arc_count){arcs.draw(rs,unit_underlay);arcs=AaStroke::Batch{};arc_count=0;if(work_profiling)++underlay_arc_batches;}
-  };
-  for(const auto& p:underlay_current){
-   if(batch_underlay_arcs&&(p.kind==3||p.kind==0)){
-    CampaignUnitFx::stroke_collector=&arcs;
-    if(p.kind==3)CampaignUnitFx::arc(rs,unit_underlay,p.point,23,.15f,CampaignUnitFx::PI-.15f,15,CampaignUnitFx::rgb(131,255,242,.75f),2.f);
-    else CampaignUnitFx::arc(rs,unit_underlay,p.point,18,0,CampaignUnitFx::TAU,18,CampaignUnitFx::rgb(217,169,255,128/255.f),1.6f);
-    if(++arc_count==32)flush_arcs();
-    continue;
-   }
-   flush_arcs();
-   if(p.kind==3)CampaignUnitFx::arc(rs,unit_underlay,p.point,23,.15f,CampaignUnitFx::PI-.15f,15,CampaignUnitFx::rgb(131,255,242,.75f),2.f);
-   else if(p.kind==0)CampaignUnitFx::arc(rs,unit_underlay,p.point,18,0,CampaignUnitFx::TAU,18,CampaignUnitFx::rgb(217,169,255,128/255.f),1.6f);
-   else if(p.kind==1){CampaignUnitFx::Counts ignored;CampaignUnitFx::draw_rise(rs,unit_underlay,p.point,p.progress,ignored);}
-   else if(p.kind==4){
-    rs->canvas_item_add_set_transform(unit_underlay,godot::Transform2D(0,V(1,.49f),0,p.point));
-    rs->canvas_item_add_circle(unit_underlay,V(),p.progress,p.ink,true);
-    rs->canvas_item_add_set_transform(unit_underlay,godot::Transform2D());
-   }
-   else{
-    rs->canvas_item_add_set_transform(unit_underlay,p.transform);
-    rs->canvas_item_add_texture_rect_region(unit_underlay,p.body,textures[10],p.region,p.ink,false,true);
-    rs->canvas_item_add_set_transform(unit_underlay,godot::Transform2D());
-   }
-  }
-  flush_arcs();
+  const int batches=Engine7::emit_underlay(rs,unit_underlay,textures[10],underlay_current,batch_underlay_arcs);
+  if(work_profiling)underlay_arc_batches+=batches;
   // Only the diagnostic full retention policy consumes a copy of the
   // moving packets. The default needs only the previous empty state.
   if(retain_unit_underlay||!retain_empty_fx)underlay_previous=underlay_current;
@@ -343,7 +308,7 @@ class IndependentBattleHost : public godot::RefCounted {
  static V vec(IndependentBattle::Vec p){return V(p.x,p.y);}
  static IndependentBattle::Vec pure(V p){return {float(p.x),float(p.y)};}
  void free_render(){
-  auto*rs=godot::RenderingServer::get_singleton();engine7_rings.release(rs);engine7_warnings.release(rs);engine7_projectiles.release(rs);engine7_info.release(rs);gpu_info.release(rs);gpu_info_active=false;if(rs){for(auto& slot:info_slots)if(slot.rid.is_valid())rs->free_rid(slot.rid);for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);if(projectile_layer.is_valid())rs->free_rid(projectile_layer);if(warning_layer.is_valid())rs->free_rid(warning_layer);if(info_layer.is_valid())rs->free_rid(info_layer);}
+  auto*rs=godot::RenderingServer::get_singleton();engine7_underlay.release(rs);engine7_rings.release(rs);engine7_warnings.release(rs);engine7_projectiles.release(rs);engine7_info.release(rs);gpu_info.release(rs);gpu_info_active=false;if(rs){for(auto& slot:info_slots)if(slot.rid.is_valid())rs->free_rid(slot.rid);for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);if(projectile_layer.is_valid())rs->free_rid(projectile_layer);if(warning_layer.is_valid())rs->free_rid(warning_layer);if(info_layer.is_valid())rs->free_rid(info_layer);}
   if(rs){
    // Remove retained references before releasing meshes. GL compatibility
    // can still have a queued canvas draw command on a same-frame map switch.
@@ -406,6 +371,8 @@ protected:
   ClassDB::bind_method(D_METHOD("engine7_warning_statistics"),&IndependentBattleHost::engine7_warning_statistics);
   ClassDB::bind_method(D_METHOD("engine7_present_rings","parent","assets","field","fraction","view"),&IndependentBattleHost::engine7_present_rings);
   ClassDB::bind_method(D_METHOD("engine7_ring_statistics"),&IndependentBattleHost::engine7_ring_statistics);
+  ClassDB::bind_method(D_METHOD("engine7_present_underlay","parent","atlas_size","fraction","view"),&IndependentBattleHost::engine7_present_underlay);
+  ClassDB::bind_method(D_METHOD("engine7_underlay_statistics"),&IndependentBattleHost::engine7_underlay_statistics);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
   ClassDB::bind_method(D_METHOD("campaign_external_pose","id","point","velocity","facing"),&IndependentBattleHost::campaign_external_pose);
   ClassDB::bind_method(D_METHOD("campaign_external_hit","source","target","damage","point","direction"),&IndependentBattleHost::campaign_external_hit);
@@ -506,7 +473,7 @@ public:
    const double*a=meta.ptr()+i*stride;
    units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride>=13?int(a[10]):-1,stride>=13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{},stride>=15?int(a[13]):0,stride>=15?float(a[14]):1.f,stride>=17?int(a[15]):-1,stride>=17?float(a[16]):100.f,stride==18&&a[17]!=0});
   }
-  commands.clear();displayed.reset();engine7_stream.reset();engine7_draw.reset();engine7_info.release(godot::RenderingServer::get_singleton());engine7_projectiles.release(godot::RenderingServer::get_singleton());engine7_warnings.release(godot::RenderingServer::get_singleton());engine7_rings.release(godot::RenderingServer::get_singleton());frames=draw_updates=transform_updates=events_drained=0;
+  commands.clear();displayed.reset();engine7_stream.reset();engine7_draw.reset();engine7_info.release(godot::RenderingServer::get_singleton());engine7_projectiles.release(godot::RenderingServer::get_singleton());engine7_warnings.release(godot::RenderingServer::get_singleton());engine7_rings.release(godot::RenderingServer::get_singleton());engine7_underlay.release(godot::RenderingServer::get_singleton());frames=draw_updates=transform_updates=events_drained=0;
   return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);
  }
  bool configure_render(RID root,const godot::Array&atlases){
@@ -874,14 +841,8 @@ public:
       threat_alpha=state.alpha;threat_flash=state.flash;
       if(work_profiling)++target_ring_style_hits;
      }else{
-      const float age=std::max(0.f,s.clock-state.acquired);
-      const float pulse=std::round((.5f+.5f*std::cos(age*CampaignUnitFx::TAU/.8f))*7.f)/7.f;
-      const float base=u.player_threat_committed?.40f:.28f;
-      threat_flash=age<.16f;
-      threat_alpha=base+.06f*pulse+(threat_flash?.10f*(1.f-age/.16f):0.f);
-      const float gain=target_ring_level==1?.65f:target_ring_level==3?1.30f:1.f;
-      threat_alpha=std::min(.60f,threat_alpha*gain);
-      state.last_clock=s.clock;state.level=target_ring_level;state.committed=u.player_threat_committed;state.alpha=threat_alpha;state.flash=threat_flash;
+      Engine7::prepare_threat(state,u,s.clock,target_ring_level);
+      threat_alpha=state.alpha;threat_flash=state.flash;
       if(work_profiling)++target_ring_style_builds;
      }
     }
@@ -1299,7 +1260,7 @@ public:
  // Read-only pick from the same published snapshot as the rendered bodies.
  void set_hud_occlusion_rect(godot::Rect2 rect){hud_occlusion_rect=rect;hud_occluded=false;}
  bool is_hud_occluded()const{return hud_occluded;}
- void set_target_ring_level(int level){const int next=std::clamp(level,0,3);if(next==0&&target_ring_level!=0)target_ring_states.clear();target_ring_level=next;}
+ void set_target_ring_level(int level){const int next=std::clamp(level,0,3);if(next==0&&target_ring_level!=0){target_ring_states.clear();engine7_underlay.clear_history();}target_ring_level=next;}
  godot::Array campaign_inspect_at(V cursor,double fraction)const{
   if(!campaign||!displayed||!cursor.is_finite())return {};
   const IndependentBattle::Pose* best=nullptr;V center;
@@ -1379,6 +1340,12 @@ public:
   return engine7_rings.present(rs,*displayed,engine7_stream.epoch,root,assets,ring_capacity,field,fraction,view);
  }
  godot::Dictionary engine7_ring_statistics()const{return engine7_rings.statistics();}
+ bool engine7_present_underlay(RID root,V size,double fraction,godot::Rect2 view){
+  auto* rs=godot::RenderingServer::get_singleton();
+  if(!rs||!campaign||!displayed){engine7_underlay.hide(rs);return false;}
+  return engine7_underlay.present(rs,*displayed,engine7_stream.epoch,root,projectile_atlas,size,textures[10],fraction,view,target_ring_level,visual_shield_center,visual_shield_radius,batch_underlay_arcs);
+ }
+ godot::Dictionary engine7_underlay_statistics()const{return engine7_underlay.statistics();}
  godot::Dictionary engine7_draw_packet(const godot::PackedVector2Array& sizes,bool individual){return campaign&&displayed?engine7_draw.publish(*displayed,engine7_stream.epoch,sizes,individual):godot::Dictionary();}
  godot::Dictionary engine7_draw_statistics()const{
   auto d=engine7_draw.statistics();d["displayed_epoch"]=engine7_stream.epoch;

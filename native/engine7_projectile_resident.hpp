@@ -36,7 +36,7 @@ struct ProjectileResident {
   return {a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,bounds.position.x,bounds.position.y,end.x,end.y,width_aa(width),0,0,0,4,1,0,0};
  }
  RID material,shader,state,atlas,parent;
- std::array<RID,4> meshes;
+ std::array<RID,5> meshes;
  std::vector<Run> runs;
  int height=0,active_runs=0,rows=0;
  int64_t tick=-1,epoch=-1,rejected_tick=-1,rejected_epoch=-1;
@@ -63,7 +63,7 @@ struct ProjectileResident {
  }
  bool initialize(RenderingServer* rs,RID root,RID source){
   if(material.is_valid())return true;
-  for(int kind=0;kind<4;++kind){
+  for(int kind=0;kind<5;++kind){
    PackedVector2Array v,uv;PackedInt32Array ix;PackedColorArray colors;
    if(kind==0){
     for(V p:{V(-1,-1),V(1,-1),V(1,1),V(-1,1)})v.append(p);
@@ -73,6 +73,21 @@ struct ProjectileResident {
     // Nine ordered quads: core, two sides, two caps, four corners.
     for(int i=0;i<36;++i){v.append(V(i&1?1:-1,i&2?1:-1));uv.append(V(i,0));}
     for(int q=0;q<9;++q)for(int j:{0,1,2,0,2,3})ix.append(q*4+j);
+   }else if(kind==4){
+    // One exact 64-segment AA circle topology, variable radius in shader.
+    constexpr int fan=66;
+    v.resize(196);uv.resize(196);colors.resize(196);
+    auto* points=v.ptrw();auto* tex=uv.ptrw();auto* ink=colors.ptrw();
+    for(int i=0;i<=64;++i){
+     const float angle=i*(6.2831853071795864769f/64.f);
+     const V axis(std::cos(angle),std::sin(angle));
+     points[i]=points[fan+2*i]=points[fan+2*i+1]=axis;
+     tex[i]=tex[fan+2*i]=V();tex[fan+2*i+1]=V(1,0);
+     ink[i]=ink[fan+2*i]=Color(1,1,1,1);ink[fan+2*i+1]=Color(1,1,1,0);
+    }
+    points[65]=V();tex[65]=V();ink[65]=Color(1,1,1,1);
+    for(int i=0;i<64;++i){ix.append(65);ix.append(i);ix.append(i+1);}
+    for(int i=0;i<128;++i){ix.append(fan+i+(i&1));ix.append(fan+i+1-(i&1));ix.append(fan+i+2);}
    }else{
     const float radius=kind==1?6.f:5.25f;
     AaCircle::append({{V(),radius,Color(1,1,1)},{V(),radius*.46f,Color(1,1,1)}},v,colors,ix);
@@ -80,7 +95,7 @@ struct ProjectileResident {
     for(int i=0;i<v.size();++i)data[i]=V(i>=196?1:0,0);
    }
    Array a;a.resize(RenderingServer::ARRAY_MAX);a[RenderingServer::ARRAY_VERTEX]=v;a[RenderingServer::ARRAY_TEX_UV]=uv;a[RenderingServer::ARRAY_INDEX]=ix;
-   if(kind==1||kind==2)a[RenderingServer::ARRAY_COLOR]=colors;
+   if(kind==1||kind==2||kind==4)a[RenderingServer::ARRAY_COLOR]=colors;
    meshes[kind]=rs->mesh_create();if(!meshes[kind].is_valid())return false;
    rs->mesh_add_surface_from_arrays(meshes[kind],RenderingServer::PRIMITIVE_TRIANGLES,a);
   }
@@ -92,6 +107,8 @@ uniform uint rounding_mask = 4294967295u;
 uniform float fraction=0.0;
 uniform bool cull_view=false;
 uniform vec4 view_bounds;
+uniform vec4 threat_body_bounds;
+uniform vec4 threat_effect_bounds;
 varying flat int kind;
 varying flat vec4 uv_region;
 // AA topology adapted from Godot renderer_canvas_cull.cpp (MIT):
@@ -154,6 +171,13 @@ void vertex(){
   vec2 local=vec2(UV.x<0.5?shape.x:shape.z,UV.y<0.5?shape.y:shape.w);
   VERTEX=basis.xy*local.x+basis.zw*local.y+point;
   UV=vec2(UV.x<0.5?region.x:region.z,UV.y<0.5?region.y:region.w);
+ }else if(kind==5){
+  vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
+  culled=cull_view&&(any(lessThan(point,bounds.xy))||any(greaterThanEqual(point,bounds.zw)));
+  vec2 anchor=point+vec2(0.0,shape.z);
+  vec2 local=rounded(VERTEX*(UV.x<0.5?shape.x:shape.y));
+  VERTEX=rounded(local*vec2(1.0,0.49))+anchor;
+  COLOR=vec4(basis.rgb,basis.a*COLOR.a);
  }else if(kind>=3){
   vec2 a=kind==3?point-shape.yz:motion.xy;
   vec2 b=kind==3?point:motion.zw;
@@ -309,6 +333,9 @@ void fragment(){
    rs->material_set_param(material,StringName("fraction"),std::clamp(f,0.0,1.0));
    rs->material_set_param(material,StringName("cull_view"),view.has_area());
    rs->material_set_param(material,StringName("view_bounds"),Vector4(v.position.x,v.position.y,end.x,end.y));
+   auto pack=[](Rect2 r){const auto e=r.get_end();return Vector4(r.position.x,r.position.y,e.x,e.y);};
+   rs->material_set_param(material,StringName("threat_body_bounds"),pack(view.grow(160.f)));
+   rs->material_set_param(material,StringName("threat_effect_bounds"),pack(view.grow(460.f)));
   }
   ++fractions;error="";return true;
  }
