@@ -30,7 +30,7 @@ class IndependentBattleHost : public godot::RefCounted {
  IndependentBattle::Runner runner;
  std::vector<IndependentBattle::Command> commands;
  std::shared_ptr<const IndependentBattle::Snapshot> displayed;
- struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;int phase=-1,depth_key=0;};
+ struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;int phase=-1,depth_key=0;godot::Transform2D base_basis;double basis_rotation=0,basis_mirror=0;bool basis_valid=false;};
  std::unordered_map<int64_t,Sprite> sprites;
  bool reuse_sprite_lookup=true, use_sprite_index_cache=true;
  uint64_t sprite_lookup_calls=0,sprite_index_hits=0;
@@ -101,6 +101,10 @@ class IndependentBattleHost : public godot::RefCounted {
  uint64_t fx_basis_vertices=0,fx_computed_vertices=0,fx_stun_builds=0,fx_stun_reuses=0,fx_path_array_reuses=0;
  bool work_profiling=false;
  ThreadWork::Totals present_work;
+ bool profile_present_sections=false,use_fast_stroke_storage=true,use_basis_reuse=true,use_flame_multiline=true;
+ std::array<ThreadWork::Totals,5> present_sections{};
+ uint64_t basis_hits=0,basis_builds=0,flame_batches=0;
+
  RenderWork::Counts render_work;
  bool batch_overlay_rects=false;
  bool retain_combat_layers=true;
@@ -316,7 +320,7 @@ class IndependentBattleHost : public godot::RefCounted {
    ring_item[team]=ring_mesh[team]=RID();ring_buffer[team].clear();ring_capacity[team]=ring_visible[team]=0;
   }
   body_batch_item=grave_batch_item=RID();live_quads.clear();grave_quads.clear();live_attributes.clear();grave_attributes.clear();batch_configured=batch_visible=false;
-  work_profiling=false;present_work={};render_work={};
+  work_profiling=false;present_work={};render_work={};present_sections={};basis_hits=basis_builds=flame_batches=0;
   combat_layers={};
   warning_packet_valid=false;warning_packet_owner.reset();warning_packet_segments.clear();warning_packet_locked.clear();
   warning_packet_builds=warning_packet_hits=warning_packet_vertices=0;
@@ -413,6 +417,9 @@ protected:
   ClassDB::bind_method(D_METHOD("health_style_statistics"),&IndependentBattleHost::health_style_statistics);
   ClassDB::bind_method(D_METHOD("work_thread_stamp"),&IndependentBattleHost::work_thread_stamp);
   ClassDB::bind_method(D_METHOD("work_statistics"),&IndependentBattleHost::work_statistics);
+  ClassDB::bind_method(D_METHOD("set_present_sections","enabled"),&IndependentBattleHost::set_present_sections);
+  ClassDB::bind_method(D_METHOD("set_present_storage_optimizations","enabled"),&IndependentBattleHost::set_present_storage_optimizations);
+  ClassDB::bind_method(D_METHOD("set_flame_multiline","enabled"),&IndependentBattleHost::set_flame_multiline);
   ClassDB::bind_method(D_METHOD("diagnostic_visible_canvas_items"),&IndependentBattleHost::diagnostic_visible_canvas_items);
   ClassDB::bind_method(D_METHOD("set_unit_underlay_retention","enabled"),&IndependentBattleHost::set_unit_underlay_retention);
   ClassDB::bind_method(D_METHOD("set_empty_fx_retention","enabled"),&IndependentBattleHost::set_empty_fx_retention);
@@ -585,6 +592,9 @@ public:
    out["underlay"]=underlay;out["warnings"]=warnings;out["projectiles"]=projectiles;out["info"]=info;
    return out;
   }
+  void set_present_sections(bool enabled){profile_present_sections=enabled;}
+  void set_present_storage_optimizations(bool enabled){use_fast_stroke_storage=enabled;use_basis_reuse=enabled;}
+  void set_flame_multiline(bool enabled){use_flame_multiline=enabled;}
   godot::Dictionary work_statistics(){
    auto stats=runner.stats();godot::Dictionary out;
    const auto put=[&](const char* prefix,const ThreadWork::Totals& t){
@@ -592,6 +602,9 @@ public:
     out[p+"_cycle_samples"]=int64_t(t.cycle_samples);out[p+"_cpu_ns"]=int64_t(t.cpu_ns);out[p+"_cycles"]=int64_t(t.cycles);
    };
    put("compute",stats.compute_work);put("publish",stats.publish_work);put("present",present_work);
+   const char* names[]={"present_setup","present_units","present_underlay_rings_warnings","present_attacks","present_finish"};
+   for(int i=0;i<5;++i)put(names[i],present_sections[i]);
+   out["basis_hits"]=int64_t(basis_hits);out["basis_builds"]=int64_t(basis_builds);out["flame_batches"]=int64_t(flame_batches);
 #define MW_COUNT(name) out["render_" #name]=int64_t(render_work.name)
    MW_COUNT(frames);MW_COUNT(clears);MW_COUNT(creates);MW_COUNT(property_sets);MW_COUNT(transforms);
    MW_COUNT(draw_commands);MW_COUNT(lines);MW_COUNT(polylines);MW_COUNT(polyline_points);MW_COUNT(circles);MW_COUNT(rects);
@@ -631,6 +644,10 @@ public:
   if(!configured||!draw_troops)return;
   auto*raw=RenderingServer::get_singleton();if(!raw)return;
   ThreadWork::Scope scope(work_profiling?&present_work:nullptr);
+  const bool sections=work_profiling&&profile_present_sections;
+  auto section_start=sections?ThreadWork::now():ThreadWork::Stamp{};
+  auto section=[&](int i){if(sections){const auto now=ThreadWork::now();present_sections[i].add(section_start,now);section_start=now;}};
+  AaStroke::direct_storage=use_fast_stroke_storage;
   if(work_profiling)++render_work.frames;
   RenderWork::Server server{raw,work_profiling?&render_work:nullptr};auto*rs=&server;
   if(batch_overlay_rects&&campaign){server.rect_target=info_layer;server.pending=&overlay_rects;overlay_rects.clear();}
@@ -707,6 +724,7 @@ public:
   const bool cache_warnings=campaign&&reuse_ranged_warning_packet;
   const bool reuse_warnings=cache_warnings&&warning_packet_valid&&warning_packet_tick==s.tick&&warning_packet_view==view&&warning_packet_limit==ranged_warning_limit&&!warning_packet_owner.owner_before(displayed)&&!displayed.owner_before(warning_packet_owner);
   const bool check_hud=campaign&&hud_occlusion_rect.has_area();
+  section(0);
   for(const auto&u:s.units){
    if(campaign&&u.role==IndependentBattle::Traveler){
     // Civilians are drawn by the authored encounter adapter. Same
@@ -863,7 +881,15 @@ public:
     }
     region=Rect2(f.column*192,row*192,192,192);
    }
-   Transform2D t(f.rotation,V(f.mirror,1),0,f.point);Color color(f.brightness,f.brightness,f.brightness);
+   Transform2D t;
+   if(use_basis_reuse&&slot&&slot->basis_valid&&slot->basis_rotation==f.rotation&&slot->basis_mirror==f.mirror){
+    t=slot->base_basis;t.set_origin(f.point);if(work_profiling)++basis_hits;
+   }else{
+    t=Transform2D(f.rotation,V(f.mirror,1),0,f.point);
+    if(use_basis_reuse&&slot){slot->base_basis=t;slot->basis_rotation=f.rotation;slot->basis_mirror=f.mirror;slot->basis_valid=true;}
+    if(work_profiling)++basis_builds;
+   }
+   Color color(f.brightness,f.brightness,f.brightness);
    V blade_axis;
    int knight_row=-1,knight_column=0;
    if(campaign&&(u.role==4||u.role==7||((u.role==IndependentBattle::Skeleton||u.role==IndependentBattle::Warrior)&&!u.undead))){
@@ -1100,6 +1126,7 @@ public:
     }
     if(!campaign&&s.clock<u.ward)rs->canvas_item_add_line(overlay,point+d.front*26+d.front.orthogonal()*35,point+d.front*26-d.front.orthogonal()*35,Color(.3,.7,1,.8),3,true);
   }
+  section(1);
   rs->flush();
   if(campaign)emit_unit_underlay();
   if(batch){emit_body_batches(grave_batch_item,grave_quads,grave_attributes);emit_body_batches(body_batch_item,live_quads,live_attributes);}
@@ -1134,6 +1161,7 @@ public:
    if(!warning_packet_segments.is_empty()){PackedColorArray colors;colors.append(Color(1.f,208.f/255.f,151.f/255.f,200.f/255.f));rs->canvas_item_add_multiline(warning_layer,warning_packet_segments,colors,2.f,true);}
    if(!warning_packet_locked.is_empty()){PackedColorArray colors;colors.append(Color(1.f,.84f,.95f,1.f));rs->canvas_item_add_multiline(warning_layer,warning_packet_locked,colors,2.8f,true);}
   }
+  section(2);
   for(const auto&t:s.traces){
    V start=vec(t.start),end=vec(t.end);
    if(cull_attacks&&start.is_finite()&&end.is_finite()&&std::isfinite(t.width)){
@@ -1143,7 +1171,14 @@ public:
     if(!attack_view.intersects(bounds,true)){++culled_trace_visuals;continue;}
    }
    if(t.type==0){rs->canvas_item_add_line(attack_canvas,start,end,Color(.35,.85,1,.45),t.width*2,true);rs->canvas_item_add_line(attack_canvas,start,end,Color(.85,1,1,.95),3,true);}
-   else{V axis=end-start;for(int k=-4;k<=4;++k)rs->canvas_item_add_line(attack_canvas,start,start+axis.rotated(k*t.width/4.f),Color(1,.48,.12,.28),5,true);}
+   else{V axis=end-start;
+    if(use_flame_multiline){
+     PackedVector2Array lines;lines.resize(18);auto* points=lines.ptrw();
+     for(int k=-4;k<=4;++k){*points++=start;*points++=start+axis.rotated(k*t.width/4.f);}
+     PackedColorArray colors;colors.append(Color(1,.48,.12,.28));
+     rs->canvas_item_add_multiline(attack_canvas,lines,colors,5,true);if(work_profiling)++flame_batches;
+    }else for(int k=-4;k<=4;++k)rs->canvas_item_add_line(attack_canvas,start,start+axis.rotated(k*t.width/4.f),Color(1,.48,.12,.28),5,true);
+   }
   }
   if(campaign)for(const auto&w:s.wards){
    Color color=w.team==0?Color(.3,.85,1,.8):Color(.76,.52,1,.8);
@@ -1185,13 +1220,14 @@ public:
    }
    rs->canvas_item_add_line(attack_canvas,point-axis*12,point,campaign&&b.role==8?Color(.8,.95,1):campaign&&b.source==0&&b.team==0?Color(.4,.9,1):b.role==2?Color(.8,.5,1):Color(1,.8,.4),campaign&&b.role==8?5:campaign&&b.source==0&&b.team==0?3:b.role==2?4:2,true);
   }
+  section(3);
   rs->flush();
   if(local_info)finish_local_info(rs);
   rs->finish_layers();
   arc_calls_total+=CampaignUnitFx::arc_calls;arc_hits_total+=CampaignUnitFx::arc_hits;arc_points_total+=CampaignUnitFx::arc_points;
   fx_basis_vertices+=CampaignUnitFx::basis_vertices;fx_computed_vertices+=CampaignUnitFx::computed_vertices;
   fx_stun_builds+=CampaignUnitFx::stun_axis_builds;fx_stun_reuses+=CampaignUnitFx::stun_axis_reuses;fx_path_array_reuses+=CampaignUnitFx::path_array_reuses;
-  CampaignUnitFx::geometry_trace=nullptr;
+  CampaignUnitFx::geometry_trace=nullptr;section(4);
  }
  void campaign_sync(){if(campaign)displayed=runner.read();}
  godot::Array campaign_events(){

@@ -36,6 +36,11 @@ var modern := true
 var group_disjoint_slots := true
 var batch_slot_strokes:=true
 const SlotStrokeBatch=preload("res://ui/combat/aa_stroke_batch.gd")
+var reuse_key_geometry:=true
+var key_geometry_builds:=0
+var key_geometry_hits:=0
+var _key_packet:Dictionary={}
+
 var _cooldown_seen := PackedFloat32Array([-1,-1,-1,-1,-1,-1,-1])
 var _ready_until := PackedFloat32Array([0,0,0,0,0,0,0])
 
@@ -148,28 +153,52 @@ func _draw_polygon_batch(canvas: CanvasItem,polygons: Array[PackedVector2Array],
 	if not indices.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,vertices,colors)
 
+# The layout and colors are exact draw arguments. Keep one packet only;
+# resize, hover/selection/shortage changes rebuild it, never quantize.
 func _draw_grouped_keys(canvas: CanvasItem,font: Font,row: Vector2,borders: PackedColorArray) -> void:
-	var plates: Array[PackedVector2Array]=[]
-	var polygons: Array[PackedVector2Array]=[]
-	var inks:=PackedColorArray()
-	var keys: Array[Rect2]=[]
-	for i in KEY_LABELS.size():
-		var frame:=Rect2(row+Vector2(i*(SLOT+GAP),0),Vector2.ONE*SLOT)
-		var key:=_key_rect(frame,i)
-		keys.append(key)
-		var plate:=_bevel(key,4.0)
-		plates.append(plate)
-		polygons.append(plate.slice(0,-1))
-		inks.append(Color("#0d1019"))
-	_draw_polygon_batch(canvas,polygons,inks)
-	if batch_slot_strokes:
-		var batch:=SlotStrokeBatch.new()
-		for i in plates.size():batch.stroke(plates[i],borders[i],1.4)
-		batch.draw(canvas)
-	else:
-		for i in plates.size():canvas.draw_polyline(plates[i],borders[i],1.4,true)
-	# Contiguous text uses the same font/material. No text crosses slots.
-	for i in keys.size():_draw_key_label(canvas,font,keys[i],i)
+	var reusable:=reuse_key_geometry and batch_slot_strokes
+	var same:bool=reusable and not _key_packet.is_empty() and _key_packet.row==row and _key_packet.borders==borders
+	if not same:
+		var plates: Array[PackedVector2Array]=[]
+		var polygons: Array[PackedVector2Array]=[]
+		var inks:=PackedColorArray()
+		var keys: Array[Rect2]=[]
+		for i in KEY_LABELS.size():
+			var frame:=Rect2(row+Vector2(i*(SLOT+GAP),0),Vector2.ONE*SLOT)
+			var key:=_key_rect(frame,i)
+			keys.append(key)
+			var plate:=_bevel(key,4.0)
+			plates.append(plate)
+			polygons.append(plate.slice(0,-1))
+			inks.append(Color("#0d1019"))
+		if reusable:
+			var fill_vertices:=PackedVector2Array()
+			var fill_indices:=PackedInt32Array()
+			var fill_colors:=PackedColorArray()
+			var batch:=SlotStrokeBatch.new()
+			for i in plates.size():
+				var polygon:=polygons[i]
+				var offset:=fill_vertices.size()
+				fill_vertices.append_array(polygon)
+				for v in polygon:fill_colors.append(inks[i])
+				for index in Geometry2D.triangulate_polygon(polygon):fill_indices.append(offset+index)
+				batch.stroke(plates[i],borders[i],1.4)
+			_key_packet={"row":row,"borders":borders.duplicate(),"keys":keys,"vertices":fill_vertices,"indices":fill_indices,"colors":fill_colors,"stroke":batch}
+			key_geometry_builds+=1
+		else:
+			_draw_polygon_batch(canvas,polygons,inks)
+			if batch_slot_strokes:
+				var batch:=SlotStrokeBatch.new()
+				for i in plates.size():batch.stroke(plates[i],borders[i],1.4)
+				batch.draw(canvas)
+			else:
+				for i in plates.size():canvas.draw_polyline(plates[i],borders[i],1.4,true)
+			for i in keys.size():_draw_key_label(canvas,font,keys[i],i)
+			return
+	else:key_geometry_hits+=1
+	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),_key_packet.indices,_key_packet.vertices,_key_packet.colors)
+	_key_packet.stroke.draw(canvas)
+	for i in _key_packet.keys.size():_draw_key_label(canvas,font,_key_packet.keys[i],i)
 
 # Only the icon's availability/cooldown state affects its dimming, not
 # the timer value. One compact signature controls the retained base layer.

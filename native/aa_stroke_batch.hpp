@@ -24,6 +24,7 @@
 
 namespace AaStroke {
 using namespace godot;
+inline thread_local bool direct_storage=true;
 struct Batch {
  PackedVector2Array vertices;
  PackedColorArray colors;
@@ -43,13 +44,22 @@ struct Batch {
   const float w=width<=2.50001f?width*.5f:width<=5.00001f?Math::remap(width,2.5f,5.f,width*.5f,width-.625f):width-.625f;
   const float feather=1.25f*std::min(w,1.f);
   Color clear=ink;clear.a=0;
+  const int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5);
   PackedVector2Array core,left,right;PackedColorArray cc,lc,rc;
-  core.resize(n*2+(loop?0:4));left.resize(n*2+(loop?0:5));right.resize(left.size());
-  cc.resize(core.size());lc.resize(left.size());rc.resize(right.size());
-  auto* cp=core.ptrw();auto* lp=left.ptrw();auto* rp=right.ptrw();
-  auto* ci=cc.ptrw();auto* li=lc.ptrw();auto* ri=rc.ptrw();
+  const int base=vertices.size();
+  Vector2 *cp,*lp,*rp;Color *ci,*li,*ri;
+  if(direct_storage){
+   vertices.resize(base+cn+sn*2);colors.resize(vertices.size());
+   cp=vertices.ptrw()+base;lp=cp+cn;rp=lp+sn;
+   ci=colors.ptrw()+base;li=ci+cn;ri=li+sn;
+  }else{
+   core.resize(cn);left.resize(sn);right.resize(sn);
+   cc.resize(cn);lc.resize(sn);rc.resize(sn);
+   cp=core.ptrw();lp=left.ptrw();rp=right.ptrw();ci=cc.ptrw();li=lc.ptrw();ri=rc.ptrw();
+  }
+  const auto* path_data=path.ptr();
   for(int i=0;i<n;++i){
-   Vector2 seg=i==n-1?prev:(path[i+1]-path[i]).normalized();
+   Vector2 seg=i==n-1?prev:(path_data[i+1]-path_data[i]).normalized();
    if(seg.is_zero_approx())seg=prev;
    if(loop&&i==0)prev=last;else if(loop&&i==n-1)prev=first;
    Vector2 miter=seg.orthogonal();
@@ -60,7 +70,7 @@ struct Batch {
     float sine=std::sin(std::atan2(bis.cross(prev),bis.dot(prev)));
     if(!Math::is_zero_approx(sine)&&!seg.is_equal_approx(prev)&&!bis.is_zero_approx())miter=bis*std::clamp(1.f/sine,-3.f,3.f);
    }
-   const Vector2 edge=miter*(w*.5f),border=miter*feather,a=path[i]+edge,b=path[i]-edge;
+   const Vector2 edge=miter*(w*.5f),border=miter*feather,a=path_data[i]+edge,b=path_data[i]-edge;
    const int j=i*2+(loop?0:2);
    cp[j]=lp[j]=a;cp[j+1]=rp[j]=b;lp[j+1]=a+border;rp[j+1]=b-border;
    ci[j]=ci[j+1]=li[j]=ri[j]=ink;li[j+1]=ri[j+1]=clear;
@@ -78,7 +88,15 @@ struct Batch {
    }
    prev=seg;
   }
-  strip(core,cc);strip(left,lc);strip(right,rc);
+  if(direct_storage){
+   const int offset=indices.size();indices.resize(offset+3*(cn+2*sn-6));
+   auto* out=indices.ptrw()+offset;
+   int start=base;
+   for(int count:{cn,sn,sn}){
+    for(int i=0;i<count-2;++i){*out++=start+i+(i&1);*out++=start+i+1-(i&1);*out++=start+i+2;}
+    start+=count;
+   }
+  }else{strip(core,cc);strip(left,lc);strip(right,rc);}
  }
  void draw(RenderWork::Server* rs,RID id){
   if(!indices.is_empty())rs->canvas_item_add_triangle_array(id,indices,vertices,colors);
