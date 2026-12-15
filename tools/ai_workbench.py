@@ -443,8 +443,41 @@ def collect_rendered(opt,folder,profile=False):
         result["decision"]="floor_missed" if result["floor_failures"] else ("target_missed" if result["target_failures"] else "sample_targets_met")
     return result
 
-def collect_dense(folder):
-    run,log=godot_run(ROOT,folder,"dense1000","engine6_bounded_gpu_scale.gd",("--dev-maps","--batch-1000"),True,45)
+def historical_dense_summary(reference,candidate,units=1000):
+    """Compare observations, never certify a regression across changed workloads."""
+    def pick(data):
+        if isinstance(data,dict):
+            if data.get("failed"):raise ValueError("failed historical fixture")
+            data=data["scale"]
+        rows=[r for r in data if r.get("units")==units and r.get("active") and r.get("batch")]
+        if len(rows)!=1:raise ValueError("expected one active batched roster per evidence file")
+        r=rows[0]
+        if not (r["raised"] and r["raise_complete"] and r["min_presented"]==units and r["max_culled"]==0 and r["physics_ticks"]>=350 and r["shots"]>=10 and r["engine6"]["legacy_ai_ticks"]==0):
+            raise ValueError("incomplete historical dense coverage")
+        return r
+    a,b=pick(reference),pick(candidate)
+    keys=("frame_interval","physics_total","battle_ai_total","engine6_present","process_cpu","render_server_cpu","render_server_gpu","world_draw_cpu")
+    def timing(r,k):
+        v=r["metrics"][k]["mean_ms"]
+        if not isinstance(v,(int,float)) or not math.isfinite(v) or v<=0:raise ValueError("invalid dense timing: "+k)
+        return v
+    scopes={}
+    for k in keys:
+        x,y=timing(a,k),timing(b,k)
+        scopes[k]={"reference_ms":x,"candidate_ms":y,"delta_ms":y-x,"ratio":y/x}
+    settings={k:[a["metadata"].get(k),b["metadata"].get(k)] for k in ("window","renderer","gpu","cpu","engine","debug_build","fps_cap","vsync")}
+    workload={k:[a.get(k),b.get(k)] for k in ("start_checksum","end_checksum","view","zoom","peak_bullets","physics_ticks","min_units","min_presented","max_culled","shots","fixture_deaths")}
+    return {"mode":"historical_dense_observations","units":units,"reference_fps":1000/scopes["frame_interval"]["reference_ms"],
+            "candidate_fps":1000/scopes["frame_interval"]["candidate_ms"],"scopes":scopes,"settings":settings,"workload":workload,
+            "settings_differences":[k for k,v in settings.items() if v[0]!=v[1]],
+            "workload_differences":[k for k,v in workload.items() if v[0]!=v[1]],
+            "matched_ab":False,"causal_regression_certified":False,
+            "largest_scope_increase":max((k for k in keys if k not in ("frame_interval","process_cpu")),key=lambda k:scopes[k]["delta_ms"]),
+            "note":"Nested and offset scopes are not additive; old/new gameplay and render workloads differ. Reproduce both revisions at equal resolution and test feature cohorts before attributing causality."}
+
+def collect_dense(folder,resolution="1440p"):
+
+    run,log=godot_run(ROOT,folder,"dense1000","engine6_bounded_gpu_scale.gd",("--dev-maps","--batch-1000",f"--resolution={resolution}"),True,45)
     if run["exit"] or run["errors"]:raise RuntimeError(f"dense collection failed: {run}")
     data=isolated_evidence(ROOT,log,"engine6_bounded_gpu_batch.json")
     if len(data)!=1:raise ValueError("invalid dense coverage")
@@ -452,12 +485,14 @@ def collect_dense(folder):
     if r["units"]!=1000 or not r["active"] or not r["batch"] or not r["raised"] or not r["raise_complete"] or r["shots"]<10 or r["physics_ticks"]<350 or r["engine6"]["legacy_ai_ticks"]!=0:
         raise ValueError("incomplete active dense workload")
     if r["min_presented"]!=1000 or r["max_culled"]!=0:raise ValueError("dense roster not fully visible")
+    expected_window={"1080p":"(1920, 1080)","1440p":"(2560, 1440)"}[resolution]
+    if r["metadata"]["window"]!=expected_window:raise ValueError("dense resolution mismatch")
     f=r["metrics"]["frame_interval"]
     if any(not math.isfinite(f[k]) or f[k]<=0 for k in ("mean_ms","p99_ms","max_ms")):
         raise ValueError("invalid dense frame statistics")
     write_json(folder/"dense1000.json",data)
     return {"mode":"active_dense_sample","units":1000,"mean_fps":1000/f["mean_ms"],"p99_ms":f["p99_ms"],"max_ms":f["max_ms"],
-            "ticks":r["physics_ticks"],"all_visible":True,"revived":True,"run":run,"p99_target_met":f["p99_ms"]<=16.67,
+            "ticks":r["physics_ticks"],"all_visible":True,"revived":True,"resolution":resolution,"run":run,"p99_target_met":f["p99_ms"]<=16.67,
             "release_certified":False,"matched_ab":False}
 
 def dense_matched_summary(data,switch):
@@ -573,7 +608,8 @@ def main():
     sub.add_parser("metrics")
     p=sub.add_parser("dense-match");p.add_argument("--switch",choices=("control","hud-outer","pose-optimizations","profile","profile-sections","info-circle","air-batch"),default="control");p.add_argument("--rendered",action="store_true",required=True)
     p=sub.add_parser("attribute");p.add_argument("--stage",choices=("gate-hall","gate","hall","dense1000"),default="gate-hall");p.add_argument("--rendered",action="store_true",required=True)
-    p=sub.add_parser("dense");p.add_argument("--rendered",action="store_true",required=True)
+    p=sub.add_parser("dense");p.add_argument("--rendered",action="store_true",required=True);p.add_argument("--resolution",choices=("1080p","1440p"),default="1440p")
+    p=sub.add_parser("historical-dense");p.add_argument("candidate",help="existing raw dense JSON under performance_reports");p.add_argument("--reference",default="7a0d863",help="Git revision containing historical render lifetime evidence")
     for command,seconds in (("live",(2,6,12,30)),("profile",(2,6,8,12))):
         p=sub.add_parser(command)
         p.add_argument("--stage",choices=(*STAGES,"all"),default="hall")
@@ -600,6 +636,16 @@ def main():
             rows=load_json(KNOWLEDGE)["experiments"];q=opt.query.casefold()
             result={"experiments":[r for r in rows if q in json.dumps(r,ensure_ascii=False).casefold()]}
         elif opt.cmd=="metrics":result=metrics()
+        elif opt.cmd=="historical-dense":
+            ref=git("rev-parse","--verify",opt.reference+"^{commit}")
+            path="report/engine6_evidence/engine6_render_lifetime_profile_final.json"
+            raw=git("show",ref+":"+path,binary=True)
+            candidate=record_path(opt.candidate)
+            result=historical_dense_summary(json.loads(raw.decode("utf-8-sig")),load_json(candidate))
+            result["reference_revision"]=ref
+            result["reference_sha256"]=hashlib.sha256(raw).hexdigest()
+            result["candidate_path"]=relative(candidate)
+            result["candidate_sha256"]=digest(candidate)
         else:
             with execution_lock():
                 folder=new_run(opt.cmd)
@@ -619,7 +665,7 @@ def main():
                 elif opt.cmd=="attribute":
                     result=attribute(opt,folder)
                 elif opt.cmd=="dense":
-                    result=collect_dense(folder)
+                    result=collect_dense(folder,opt.resolution)
                 elif opt.cmd in ("live","profile"):
                     result=collect_rendered(opt,folder,opt.cmd=="profile")
                     success=opt.cmd=="profile" or not result["floor_failures"]

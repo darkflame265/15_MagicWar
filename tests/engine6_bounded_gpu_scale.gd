@@ -141,7 +141,8 @@ func run() -> void:
 	if DisplayServer.get_name()!="headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
-		DisplayServer.window_set_size(Vector2i(2560,1440))
+		var resolution:=Vector2i(1920,1080) if "--resolution=1080p" in OS.get_cmdline_user_args() else Vector2i(2560,1440)
+		DisplayServer.window_set_size(resolution)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps=0
 	var batch_only:bool="--batch-1000" in OS.get_cmdline_user_args()

@@ -1,0 +1,159 @@
+{
+  "schema": 1,
+  "command": "historical-dense",
+  "success": true,
+  "elapsed_seconds": 0.078,
+  "result": {
+    "mode": "historical_dense_observations",
+    "units": 1000,
+    "reference_fps": 508.53220693982445,
+    "candidate_fps": 82.11852988603765,
+    "scopes": {
+      "frame_interval": {
+        "reference_ms": 1.96644378930818,
+        "candidate_ms": 12.1775195121951,
+        "delta_ms": 10.211075722886921,
+        "ratio": 6.192660872589349
+      },
+      "physics_total": {
+        "reference_ms": 0.858940199335548,
+        "candidate_ms": 0.892690000000001,
+        "delta_ms": 0.03374980066445299,
+        "ratio": 1.0392923752905743
+      },
+      "battle_ai_total": {
+        "reference_ms": 0.781375415282392,
+        "candidate_ms": 0.78853,
+        "delta_ms": 0.007154584717607992,
+        "ratio": 1.009156398547582
+      },
+      "engine6_present": {
+        "reference_ms": 0.265396070726916,
+        "candidate_ms": 6.98112165450122,
+        "delta_ms": 6.715725583774304,
+        "ratio": 26.304540362560864
+      },
+      "process_cpu": {
+        "reference_ms": 0.329610609037329,
+        "candidate_ms": 7.19779562043796,
+        "delta_ms": 6.868185011400631,
+        "ratio": 21.83726925980952
+      },
+      "render_server_cpu": {
+        "reference_ms": 0.79999253478172,
+        "candidate_ms": 2.8658004883142,
+        "delta_ms": 2.06580795353248,
+        "ratio": 3.5822840385581105
+      },
+      "render_server_gpu": {
+        "reference_ms": 0.562069941503828,
+        "candidate_ms": 1.47867883194392,
+        "delta_ms": 0.9166088904400919,
+        "ratio": 2.630773721839116
+      },
+      "world_draw_cpu": {
+        "reference_ms": 0.39866784591195,
+        "candidate_ms": 0.288280487804878,
+        "delta_ms": -0.11038735810707195,
+        "ratio": 0.7231094525454853
+      }
+    },
+    "settings": {
+      "window": [
+        "(1920, 1080)",
+        "(2560, 1440)"
+      ],
+      "renderer": [
+        "gl_compatibility",
+        "gl_compatibility"
+      ],
+      "gpu": [
+        "NVIDIA GeForce RTX 3060 Ti",
+        "NVIDIA GeForce RTX 3060 Ti"
+      ],
+      "cpu": [
+        "12th Gen Intel(R) Core(TM) i5-12400F",
+        "12th Gen Intel(R) Core(TM) i5-12400F"
+      ],
+      "engine": [
+        "4.7.2-stable (official)",
+        "4.7.2-stable (official)"
+      ],
+      "debug_build": [
+        true,
+        true
+      ],
+      "fps_cap": [
+        0,
+        0
+      ],
+      "vsync": [
+        0,
+        0
+      ]
+    },
+    "workload": {
+      "start_checksum": [
+        "7097389279995938781",
+        "9056160766314399214"
+      ],
+      "end_checksum": [
+        "5389662519258582408",
+        "12606892853527470888"
+      ],
+      "view": [
+        "[P: (0.0, 0.0), S: (1280.0, 720.0)]",
+        "[P: (0.0, 0.0), S: (1280.0, 720.0)]"
+      ],
+      "zoom": [
+        "(1.5, 1.5)",
+        "(1.5, 1.5)"
+      ],
+      "peak_bullets": [
+        340,
+        526
+      ],
+      "physics_ticks": [
+        420,
+        419
+      ],
+      "min_units": [
+        960,
+        960
+      ],
+      "min_presented": [
+        1000,
+        1000
+      ],
+      "max_culled": [
+        0,
+        0
+      ],
+      "shots": [
+        24,
+        24
+      ],
+      "fixture_deaths": [
+        40,
+        40
+      ]
+    },
+    "settings_differences": [
+      "window"
+    ],
+    "workload_differences": [
+      "start_checksum",
+      "end_checksum",
+      "peak_bullets",
+      "physics_ticks"
+    ],
+    "matched_ab": false,
+    "causal_regression_certified": false,
+    "largest_scope_increase": "engine6_present",
+    "note": "Nested and offset scopes are not additive; old/new gameplay and render workloads differ. Reproduce both revisions at equal resolution and test feature cohorts before attributing causality.",
+    "reference_revision": "7a0d8630e4391158ec7e283feef97065c11be9f8",
+    "reference_sha256": "3881aba9cb7004fba1c314cacf216d72937e18445def70c6705f8ebc5fcb08c4",
+    "candidate_path": "performance_reports/test_user_data/godot_82jsfh04/Godot/app_userdata/15_MagicWar/engine6_bounded_gpu_batch.json",
+    "candidate_sha256": "e9f63fb871919a0b12c81716defa654b799eea2f7328bd28ba6663b152b2d2a5"
+  }
+}

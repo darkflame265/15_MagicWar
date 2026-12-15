@@ -17,6 +17,8 @@ Run from the project root in Windows PowerShell. All commands return one compact
 | Common renderer attribution | `python tools/ai_workbench.py attribute --stage gate-hall --rendered` |
 | Dense renderer attribution | `python tools/ai_workbench.py attribute --stage dense1000 --rendered` |
 | Active dense 1000 | `python tools/ai_workbench.py dense --rendered` |
+| Repeat dense at historical resolution | `python tools/ai_workbench.py dense --resolution 1080p --rendered` |
+| Compare historical dense observations | `python tools/ai_workbench.py historical-dense <raw-json-under-performance_reports>` |
 | Selected checks | `python tools/ai_workbench.py verify --case owner --case campaign_practice_parity` |
 | Impact-selected checks | `python tools/ai_workbench.py verify --level quick --base HEAD` |
 | Detailed bottleneck | `python tools/ai_workbench.py profile --stage hall --seconds 2 --rendered` |
@@ -54,3 +56,5 @@ See RULES.md, capabilities.json, experiments.json and report/AI_WORKBENCH_BOOTST
 - `attribute`: current production frozen stage/group visibility, local visible-hidden-visible samples, exact restored draw counts and state. Rank by marginal draw calls; CPU/GPU effects have local drift flags, overlapping groups cannot be added. No permanent visibility change. The old historical fixtures retain their default behavior.
 - A/B environment summaries include temperature, graphics/memory clocks, GPU utilization and power distributions. Clock/power differences and control spread are descriptive, not automatic causal classification. Keep detailed counters/section profiling separate from acceptance runs. Do not change machine settings.
 - Evidence and remaining targets: report/AI_WORKBENCH_DENSE_ATTRIBUTION_20261215.md.
+
+Historical dense comparison reads the pinned 7a0d863 evidence from Git, validates active/all-visible/revival coverage, lists settings/workload differences, hashes both inputs, and reports nested scope deltas. It is descriptive even if settings agree; it cannot certify a cross-version causal regression. Use the 1080p option to remove the resolution confound; retain existing 1440p default and original evidence.

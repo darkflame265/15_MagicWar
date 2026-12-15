@@ -74,6 +74,23 @@ class WorkbenchTests(unittest.TestCase):
             p=Path(t)/"live.json"
             write_json(p,{"rows":[],"live":[{"label":"hall","frame":{"mean_ms":1.5,"p99_ms":3}}]})
             self.assertEqual(diagnose(p)["rows"][0]["stage"],"hall")
+    def test_historical_dense_never_certifies_unmatched(self):
+        from ai_workbench import historical_dense_summary
+        from copy import deepcopy
+        keys=("frame_interval","physics_total","battle_ai_total","engine6_present","process_cpu","render_server_cpu","render_server_gpu","world_draw_cpu")
+        a={"units":1000,"active":True,"batch":True,"raised":True,"raise_complete":True,"min_presented":1000,"max_culled":0,"physics_ticks":420,"shots":24,"engine6":{"legacy_ai_ticks":0},"metadata":{"window":"(1920, 1080)"},"start_checksum":"old","metrics":{k:{"mean_ms":1.0} for k in keys}}
+        b=deepcopy(a)
+        b["metadata"]["window"]="(2560, 1440)"
+        b["start_checksum"]="new"
+        b["metrics"]["engine6_present"]["mean_ms"]=7.0
+        d=historical_dense_summary({"scale":[a],"failed":False},[b])
+        self.assertFalse(d["matched_ab"] or d["causal_regression_certified"])
+        self.assertEqual(d["largest_scope_increase"],"engine6_present")
+        self.assertEqual(d["scopes"]["engine6_present"]["ratio"],7.0)
+        self.assertIn("window",d["settings_differences"])
+        self.assertIn("start_checksum",d["workload_differences"])
+        b["max_culled"]=1
+        with self.assertRaises(ValueError):historical_dense_summary([a],[b])
     def dense_data(self):
         from copy import deepcopy
         stats={"samples":300,"mean_ms":12.0,"p99_ms":16.0}
