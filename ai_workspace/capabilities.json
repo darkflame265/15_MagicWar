@@ -24,7 +24,9 @@
     "work-compare": "offline matched state and work comparison; no timing",
     "work-reuse": "explicit evidence reuse with input fingerprint and integrity checks",
     "work-state": "inspect saved tick summary without game launch",
-    "impact": "tracked direct literal resource/include references plus conservative existing verification plan"
+    "impact": "tracked direct literal resource/include references plus conservative existing verification plan",
+    "engine7-check": "bounded headless actual native packet ABI validation, no GPU",
+    "engine7-gpu": "experimental isolated body raster parity, explicit permission, no images saved; not production or FPS certification"
   },
   "limits": {
     "physics_tick_hz": 60,

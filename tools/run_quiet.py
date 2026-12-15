@@ -14,6 +14,7 @@ PLAY_MARKER = ROOT / "performance_reports" / "ai_concurrent_play.lock"
 SHORT_SCRIPTS = frozenset({
     "engine6_ai_accelerated.gd", "engine6_health_style_test.gd",
     "engine6_shield_term_test.gd", "engine6_local_raise_test.gd",
+    "engine7_packet_test.gd",
 })
 
 def play_mode():

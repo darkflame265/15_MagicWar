@@ -712,6 +712,7 @@ def play_guard(opt):
     if not play_mode():return
     if opt.cmd in ("status","inspect","plan","diagnose","history","metrics","historical-dense","play-mode","work-compare","work-reuse","work-state","impact"):
         return
+    if opt.cmd=="engine7-check":return
     if opt.cmd=="work" and opt.ticks<=120:return
     # replay derives its limits from validated evidence before any child launch.
     if opt.cmd=="work-replay":return
@@ -725,6 +726,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="cmd",required=True)
     sub.add_parser("status")
+    sub.add_parser("engine7-check",help="bounded native packet check; no GPU")
+    p=sub.add_parser("engine7-gpu");p.add_argument("--rendered",action="store_true",required=True,help="explicit permission, isolated actual GPU body raster gate")
     p=sub.add_parser("work");p.add_argument("--stage",choices=STAGES,default="hall");p.add_argument("--ticks",type=int,choices=range(60,3601),metavar="60..3600",default=60);p.add_argument("--reuse",action="store_true",help="reuse explicit exact-provenance local evidence, not a fresh run")
     p=sub.add_parser("work-replay");p.add_argument("evidence")
     p=sub.add_parser("work-compare");p.add_argument("reference");p.add_argument("candidate")
@@ -810,7 +813,20 @@ def main():
         else:
             with execution_lock():
                 folder=new_run(opt.cmd)
-                if opt.cmd=="work":
+                if opt.cmd=="engine7-check":
+                    run,log=godot_run(ROOT,folder,"packet","engine7_packet_test.gd",timeout=15)
+                    marker=re.findall(r"^ENGINE7_PACKET checks=(\d+) failures=(\d+) native_ticks=(\d+) builds=(\d+) repeated=(\d+) bytes=(\d+) gpu_verified=false",log.read_text(encoding="utf-8",errors="replace"),re.M)
+                    success=run["exit"]==0 and not run["errors"] and len(marker)==1 and int(marker[0][0])>=180 and int(marker[0][1])==0
+                    result={"run":run,"checks":int(marker[0][0]) if marker else 0,"complete":success,"gpu_verified":False,"production_activated":False}
+                elif opt.cmd=="engine7-gpu":
+                    run,log=godot_run(ROOT,folder,"body_gpu","engine7_body_gpu_probe.gd",rendered=True,timeout=45)
+                    data=isolated_evidence(ROOT,log,"engine7_body_gpu_probe.json")
+                    if (len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False):
+                        raise ValueError("invalid Engine 7 evidence")
+                    write_json(folder/"body_gpu.json",data)
+                    success=run["exit"]==0 and not run["errors"] and data["complete"] and len(data["samples"])==12 and all(x["exact"] and x["reference_repeat"] and x["draws_reference"]>0 and x["draws_gpu"]>0 for x in data["samples"])
+                    result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"fps_certified":False,"production_activated":False}
+                elif opt.cmd=="work":
                     current=work_evidence.inputs(ROOT)
                     cached,reason=find_work_cache(opt.stage,opt.ticks,current) if opt.reuse else (None,"fresh requested")
                     if cached is not None:

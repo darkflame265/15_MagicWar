@@ -16,8 +16,9 @@ class WorkbenchTests(unittest.TestCase):
         from ai_workbench import play_guard
         with patch("ai_workbench.play_mode",return_value=True):
             play_guard(Namespace(cmd="status"))
+            play_guard(Namespace(cmd="engine7-check"))
             play_guard(Namespace(cmd="simulate",stage="hall",ticks=120,repeat=False))
-            for opt in [Namespace(cmd="dense"),Namespace(cmd="build"),Namespace(cmd="finalize"),
+            for opt in [Namespace(cmd="dense"),Namespace(cmd="engine7-gpu"),Namespace(cmd="build"),Namespace(cmd="finalize"),
                         Namespace(cmd="simulate",stage="all",ticks=60,repeat=False),
                         Namespace(cmd="simulate",stage="hall",ticks=121,repeat=False)]:
                 with self.assertRaises(ValueError):play_guard(opt)
@@ -25,6 +26,8 @@ class WorkbenchTests(unittest.TestCase):
         from run_quiet import concurrent_guard,godot_command
         a=["--script","res://tests/engine6_ai_accelerated.gd","--","--stage=hall","--ticks=60"]
         concurrent_guard("godot",a,False,True)
+        concurrent_guard("godot",["--script","res://tests/engine7_packet_test.gd"],False,True)
+        with self.assertRaises(ValueError):concurrent_guard("godot",["--script","res://tests/engine7_body_gpu_probe.gd"],False,True)
         for mode,args,gui,low in [("godot",a,True,False),("build",[],False,True),("godot",a[:-1]+["--ticks=600"],False,True),
                                   ("godot",["--script","res://tests/engine6_bounded_gpu_scale.gd"],False,True)]:
             with self.assertRaises(ValueError):concurrent_guard(mode,args,gui,low)

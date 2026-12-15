@@ -89,3 +89,7 @@ Commands:
 - impact native/info_gpu_batch.hpp: direct tracked literal references and existing conservative plan. Not a complete dependency graph, dynamic loads/class names and untracked references can be missed.
 
 Measured concurrent-mode case: hall 60 ticks, 2,072 native commands, 113,872 submitted triangle vertices, 600 arc calls, 2,742 pose builds. Fresh/replay matched all 60 recorded rows and 31 work counts, same source fingerprint. 5.225s fresh replay versus 0.357s cached lookup (not faster engine execution). Tool tests cover trace mismatch, invalid work, tamper, stale fingerprint and play limits. Actual GPU offscreen rendering, complete snapshot restoration and isolated-hardware FPS remain unverified; do not attempt during concurrent play. Original production DLL unchanged.
+
+## Engine 7 migration checkpoint 1
+
+- python tools/ai_workbench.py engine7-check: bounded headless native state packet test, allowed in concurrent play. engine7-gpu --rendered: isolated exact body raster gate, blocked in concurrent play, requires explicit rendered permission. No screenshot files; bounded numerical output. GPU shader and native production publisher not yet validated. See report/ENGINE7_RESIDENT_RENDERER_20261215.md.
