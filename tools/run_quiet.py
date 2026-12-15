@@ -9,6 +9,52 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# Local machine preference, never shipped in game/export or Git.
+PLAY_MARKER = ROOT / "performance_reports" / "ai_concurrent_play.lock"
+SHORT_SCRIPTS = frozenset({
+    "engine6_ai_accelerated.gd", "engine6_health_style_test.gd",
+    "engine6_shield_term_test.gd", "engine6_local_raise_test.gd",
+})
+
+def play_mode():
+    return PLAY_MARKER.exists()
+
+def set_play_mode(enabled):
+    if enabled:
+        PLAY_MARKER.parent.mkdir(parents=True, exist_ok=True)
+        PLAY_MARKER.touch(exist_ok=True)
+    else:
+        PLAY_MARKER.unlink(missing_ok=True)
+
+def concurrent_guard(mode, args, allow_gui, low_priority):
+    """Permit only bounded, quiet validation when the user is playing."""
+    if mode != "godot" or allow_gui or not low_priority:
+        raise ValueError("concurrent play: only short low-priority headless Godot checks")
+    engine = args[:args.index("--")] if "--" in args else args
+    forbidden = {"--editor","-e","--project-manager","-p","--display-driver","--path",
+                 "--benchmark","--profiling","--remote-debug","--debug-server","--audio-driver"}
+    if any(a.split("=",1)[0] in forbidden or a.startswith(("--combat-profile","--campaign-profile","--war-")) for a in engine):
+        raise ValueError("concurrent play: prohibited engine override")
+    scripts = [a.split("=",1)[-1].replace("\\","/") for a in engine if a.startswith(("res://tests/","--script=res://tests/"))]
+    if len(scripts)!=1:
+        raise ValueError("concurrent play: exactly one project test script required")
+    if "--check-only" in engine:
+        return
+    if scripts[0].removeprefix("res://tests/") not in SHORT_SCRIPTS:
+        raise ValueError("concurrent play: test not in short allowlist; use --check-only")
+    if scripts[0].endswith("/engine6_ai_accelerated.gd"):
+        user=args[args.index("--")+1:] if "--" in args else []
+        stages=[a.split("=",1)[1] for a in user if a.startswith("--stage=")]
+        ticks=[a.split("=",1)[1] for a in user if a.startswith("--ticks=")]
+        if len(stages)!=1 or stages[0] not in ("forest","entrance","village","gate","courtyard","hall","boss1","boss2") or len(ticks)!=1 or not ticks[0].isdigit() or not 60<=int(ticks[0])<=120 or "--reverse-first" in user:
+            raise ValueError("concurrent play: one stage, 60..120 ticks, no repeat")
+
+def godot_command(exe, args, allow_gui=False):
+    engine=args[:args.index("--")] if "--" in args else args
+    if any(a.split("=",1)[0]=="--audio-driver" for a in engine):
+        raise ValueError("quiet runner always uses Dummy audio; audio override prohibited")
+    return [exe, *([] if allow_gui else ["--headless"]), "--audio-driver", "Dummy", "--path", str(ROOT), *args]
+
 def main():
     sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -27,6 +73,11 @@ def main():
         parser.error("--low-priority mode does not permit GUI runs")
     jobs = opt.jobs if opt.jobs is not None else (1 if opt.low_priority else 4)
     args = opt.args[1:] if opt.args[:1] == ["--"] else opt.args
+    concurrent=play_mode()
+    if concurrent:
+        try:concurrent_guard(opt.mode,args,opt.allow_gui,opt.low_priority)
+        except ValueError as exc:parser.error(str(exc))
+        opt.timeout=min(opt.timeout,15)
     env = os.environ.copy()
     isolated_data = None
     if opt.low_priority and jobs != 1:
@@ -64,7 +115,8 @@ def main():
             isolated_data = Path(tempfile.mkdtemp(prefix="godot_", dir=parent))
             env["APPDATA"] = str(isolated_data)
             env["MAGICWAR_TEST_USER_DIR"] = str(isolated_data / "Godot" / "app_userdata" / "15_MagicWar")
-        cmd = [exe, *([] if opt.allow_gui else ["--headless"]), "--path", str(ROOT), *args]
+        try:cmd = godot_command(exe,args,opt.allow_gui)
+        except ValueError as exc:parser.error(str(exc))
     else:
         if not args:
             parser.error("exec requires executable")
@@ -76,6 +128,8 @@ def main():
         flags |= subprocess.BELOW_NORMAL_PRIORITY_CLASS
     with log.open("wb") as output:
         output.write((repr(cmd) + "\n").encode())
+        if opt.mode=="godot":
+            output.write(("QUIET_POLICY audio=Dummy concurrent="+str(concurrent).lower()+"\n").encode())
         if isolated_data is not None:
             output.write(("ISOLATED_USER_DATA " + env["MAGICWAR_TEST_USER_DIR"] + "\n").encode())
         output.flush()

@@ -11,3 +11,5 @@ AGENTS.md and PERFORMANCE_CONTRACT.md remain authoritative. These rules apply to
 7. Preserve user files, editor, saves, staged changes and unrelated work. No autonomous background agent, self-modifying model or automatic commit/push. Scope and review any deployment or Git action explicitly.
 
 8. For dense changes, use dense-match control and allowlisted switch screening before expensive live measurements. Keep detailed profiler switches off for acceptance. For attribution use local visible/hidden/visible brackets, preserve noisy/failed results, and distinguish exact state/draw-call evidence from timing variability. A fixed-tick P99 cannot certify the real-time dense target.
+
+9. Read persistent local play-mode before execution. Keep diagnostic audio Dummy; do not bypass guarded concurrent-play restrictions or treat concurrent timings as acceptance. GPU offscreen output and physical resource isolation are distinct requirements.

@@ -11,6 +11,28 @@ def row(trace=None):
     return {"label":"hall","ticks":len(trace),"trace":trace,"trace_sha256":"abc","start_state":[0],"shots":0,"elapsed_usec":100,"native_build":"a"}
 
 class WorkbenchTests(unittest.TestCase):
+    def test_concurrent_workbench_guard(self):
+        from argparse import Namespace
+        from ai_workbench import play_guard
+        with patch("ai_workbench.play_mode",return_value=True):
+            play_guard(Namespace(cmd="status"))
+            play_guard(Namespace(cmd="simulate",stage="hall",ticks=120,repeat=False))
+            for opt in [Namespace(cmd="dense"),Namespace(cmd="build"),Namespace(cmd="finalize"),
+                        Namespace(cmd="simulate",stage="all",ticks=60,repeat=False),
+                        Namespace(cmd="simulate",stage="hall",ticks=121,repeat=False)]:
+                with self.assertRaises(ValueError):play_guard(opt)
+    def test_quiet_runner_policy(self):
+        from run_quiet import concurrent_guard,godot_command
+        a=["--script","res://tests/engine6_ai_accelerated.gd","--","--stage=hall","--ticks=60"]
+        concurrent_guard("godot",a,False,True)
+        for mode,args,gui,low in [("godot",a,True,False),("build",[],False,True),("godot",a[:-1]+["--ticks=600"],False,True),
+                                  ("godot",["--script","res://tests/engine6_bounded_gpu_scale.gd"],False,True)]:
+            with self.assertRaises(ValueError):concurrent_guard(mode,args,gui,low)
+        for gui in (False,True):
+            cmd=godot_command("godot",[],gui)
+            self.assertEqual(cmd[cmd.index("--audio-driver")+1],"Dummy")
+            self.assertEqual("--headless" in cmd,not gui)
+        with self.assertRaises(ValueError):godot_command("godot",["--audio-driver=wasapi"],True)
     def test_native_impact(self):
         p=plan(["native/independent_battle_host.hpp"])
         self.assertTrue(p["native_build_required"] and p["full_gate_recommended"] and p["rendered_review_recommended"])

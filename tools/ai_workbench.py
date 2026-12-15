@@ -19,6 +19,7 @@ import uuid
 import tarfile
 import tempfile
 from contextlib import contextmanager, nullcontext
+from run_quiet import play_mode,set_play_mode
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/"performance_reports"/"ai_workbench"
@@ -667,10 +668,21 @@ def metrics():
             "median_seconds":round(statistics.median(r["elapsed_seconds"] for r in rs),3),
             "failures":sum(not r["success"] for r in rs)} for k,rs in by.items()},"note":"local completed runs only; no projected savings"}
 
+def play_guard(opt):
+    if not play_mode():return
+    if opt.cmd in ("status","inspect","plan","diagnose","history","metrics","historical-dense","play-mode"):
+        return
+    if opt.cmd=="simulate" and opt.stage!="all" and opt.ticks<=120 and not opt.repeat:
+        return
+    if opt.cmd=="verify" and opt.level=="quick" and opt.case and len(opt.case)==1 and opt.case[0] in ("health_style","shield_terms","local_raise"):
+        return
+    raise ValueError("concurrent play active: no rendered runs, benchmarks, builds, full gates or multi-stage simulation; use short headless checks only")
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="cmd",required=True)
     sub.add_parser("status")
+    p=sub.add_parser("play-mode");p.add_argument("mode",choices=("on","off","status"))
     p=sub.add_parser("inspect");p.add_argument("term");p.add_argument("--limit",type=int,default=20)
     p=sub.add_parser("plan");p.add_argument("--base",default="HEAD")
     p=sub.add_parser("simulate");p.add_argument("--stage",choices=(*STAGES,"all"),default="all");p.add_argument("--ticks",type=int,choices=range(60,3601),metavar="60..3600",default=600);p.add_argument("--repeat",action="store_true")
@@ -696,8 +708,12 @@ def main():
     opt=parser.parse_args();start=time.perf_counter();folder=None
     success=True
     try:
-        if opt.cmd=="status":
-            result={"head":git("rev-parse","HEAD"),"dirty":git("status","--short").splitlines(),"dll_sha256":digest(ROOT/DLL),"contract":"PERFORMANCE_CONTRACT.md","knowledge":relative(KNOWLEDGE),"work_state":[x for x in (ROOT/"WORK_STATE.md").read_text(encoding="utf-8-sig").splitlines() if x.startswith("- Performance contract")]}
+        play_guard(opt)
+        if opt.cmd=="play-mode":
+            if opt.mode!="status":set_play_mode(opt.mode=="on")
+            result={"concurrent_play":play_mode(),"audio":"Dummy","rendered_allowed":False if play_mode() else "explicit_permission_required","timing_certification_allowed":False if play_mode() else "requires_clean_environment"}
+        elif opt.cmd=="status":
+            result={"concurrent_play":play_mode(),"head":git("rev-parse","HEAD"),"dirty":git("status","--short").splitlines(),"dll_sha256":digest(ROOT/DLL),"contract":"PERFORMANCE_CONTRACT.md","knowledge":relative(KNOWLEDGE),"work_state":[x for x in (ROOT/"WORK_STATE.md").read_text(encoding="utf-8-sig").splitlines() if x.startswith("- Performance contract")]}
         elif opt.cmd=="inspect":
             if not 1<=opt.limit<=100 or not opt.term or "\n" in opt.term:raise ValueError("invalid search")
             cmd=["git","grep","-n","-I","-F","-e",opt.term,"--","native","battlefield","combat","player","systems","ui","tests","tools"]
@@ -727,6 +743,10 @@ def main():
                 if opt.cmd=="simulate":
                     data,run=simulate(ROOT,folder,"forward",opt.stage,opt.ticks)
                     result=accel_summary(data,run)
+                    result["concurrent_play"]=play_mode()
+                    if play_mode():
+                        result.pop("effective_speedup",None)
+                        result["timing_certified"]=False
                     if opt.repeat:
                         other,second=simulate(ROOT,folder,"reverse",opt.stage,opt.ticks,True)
                         result["repeat"]=matched_accel([("A",data),("B",other)])
