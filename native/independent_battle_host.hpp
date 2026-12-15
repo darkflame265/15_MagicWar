@@ -412,6 +412,7 @@ protected:
   ClassDB::bind_method(D_METHOD("health_style_statistics"),&IndependentBattleHost::health_style_statistics);
   ClassDB::bind_method(D_METHOD("work_thread_stamp"),&IndependentBattleHost::work_thread_stamp);
   ClassDB::bind_method(D_METHOD("work_statistics"),&IndependentBattleHost::work_statistics);
+  ClassDB::bind_method(D_METHOD("diagnostic_visible_canvas_items"),&IndependentBattleHost::diagnostic_visible_canvas_items);
   ClassDB::bind_method(D_METHOD("set_unit_underlay_retention","enabled"),&IndependentBattleHost::set_unit_underlay_retention);
   ClassDB::bind_method(D_METHOD("set_empty_fx_retention","enabled"),&IndependentBattleHost::set_empty_fx_retention);
   ClassDB::bind_method(D_METHOD("frame_info"),&IndependentBattleHost::frame_info);
@@ -562,6 +563,25 @@ public:
   godot::PackedInt64Array work_thread_stamp()const{
    auto s=ThreadWork::now();godot::PackedInt64Array result;
    result.append(s.valid);result.append(int64_t(s.cpu_ns));result.append(int64_t(s.cycles));return result;
+  }
+  // Read-only diagnostic: callers may temporarily hide these items in a
+  // frozen render fixture. Never changes the simulation or production path.
+  godot::Dictionary diagnostic_visible_canvas_items()const{
+   godot::Dictionary out;
+   godot::Array bodies,graves,rings,air,underlay,warnings,projectiles,info;
+   for(const auto& e:sprites)if(e.second.visible){
+    if(e.second.phase==3)graves.append(e.second.rid);else bodies.append(e.second.rid);
+   }
+   if(batch_visible){if(body_batch_item.is_valid())bodies.append(body_batch_item);if(grave_batch_item.is_valid())graves.append(grave_batch_item);}
+   for(int i=0;i<2;++i)if(ring_item[i].is_valid())rings.append(ring_item[i]);
+   if(overlay.is_valid())air.append(overlay);
+   if(unit_underlay.is_valid())underlay.append(unit_underlay);
+   if(warning_layer.is_valid())warnings.append(warning_layer);
+   if(projectile_layer.is_valid())projectiles.append(projectile_layer);
+   if(info_layer.is_valid())info.append(info_layer);
+   out["bodies"]=bodies;out["graves"]=graves;out["rings"]=rings;out["air"]=air;
+   out["underlay"]=underlay;out["warnings"]=warnings;out["projectiles"]=projectiles;out["info"]=info;
+   return out;
   }
   godot::Dictionary work_statistics(){
    auto stats=runner.stats();godot::Dictionary out;

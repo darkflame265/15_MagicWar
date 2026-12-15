@@ -31,6 +31,9 @@ const PANEL_INK := Color("#16121fcc")
 const TEXT_INK := Color("#eee5d9")
 const HealthFeedback = preload("res://ui/skill_bar/health_feedback.gd")
 var modern := true
+# Separate reference for matched rendering tests. Adjacent slot rectangles
+# never intersect, so only commands inside each slot constrain their order.
+var group_disjoint_slots := true
 var _cooldown_seen := PackedFloat32Array([-1,-1,-1,-1,-1,-1,-1])
 var _ready_until := PackedFloat32Array([0,0,0,0,0,0,0])
 
@@ -64,6 +67,8 @@ func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapon
 	if not modern:
 		_draw_resources(canvas, font, row, health, mana, shield.active, dash_seconds, BarrierSystem.MAX_MANA)
 	var hovered := hovered_slot(size,cursor)
+	var grouped:=group_disjoint_slots and modern
+	var key_borders:=PackedColorArray()
 	for i in KEY_LABELS.size():
 		var frame := Rect2(row + Vector2(i * (SLOT + GAP), 0), Vector2.ONE * SLOT)
 		var pointer_over := hovered == i
@@ -83,11 +88,13 @@ func draw(canvas: CanvasItem, font: Font, size: Vector2, cursor: Vector2, weapon
 			_ready_until[i]=barriers.clock+0.25
 		_cooldown_seen[i]=remaining
 		var ready_flash:=clampf((_ready_until[i]-barriers.clock)/0.25,0.0,1.0) if modern and remaining<=0.0 and available else 0.0
-		_draw_slot(canvas, font, frame, i, remaining, duration, available, warn, pointer_over or selected or (i == WALL and shield.active), field_lightning and i == LIGHTNING_SLOT, selected, ready_flash,retained_base)
+		var border:=_draw_slot(canvas, font, frame, i, remaining, duration, available, warn, pointer_over or selected or (i == WALL and shield.active), field_lightning and i == LIGHTNING_SLOT, selected, ready_flash,retained_base,grouped)
+		if grouped:key_borders.append(border)
+	if grouped:_draw_grouped_keys(canvas,font,row,key_borders)
 	if hovered >= 0:
 		_draw_tooltip(canvas, font, size, row + Vector2(hovered * (SLOT + GAP) + SLOT * 0.5, -10.0), hovered, weapons, field_lightning)
 
-func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remaining: float, duration: float, available: bool, shortage: bool, hovered: bool, field_lightning: bool, selected: bool, ready_flash: float, retained_base: bool) -> void:
+func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remaining: float, duration: float, available: bool, shortage: bool, hovered: bool, field_lightning: bool, selected: bool, ready_flash: float, retained_base: bool, defer_key:=false) -> Color:
 	var border: Color = COLORS[index] if hovered else (FRAME_INK if modern else BRASS)
 	if shortage:
 		border = ALERT
@@ -108,13 +115,54 @@ func _draw_slot(canvas: CanvasItem, font: Font, frame: Rect2, index: int, remain
 		canvas.draw_string(font,frame.position+Vector2(5,16),"!",HORIZONTAL_ALIGNMENT_LEFT,-1,17,ALERT)
 	if remaining > 0.0:
 		_draw_cooldown(canvas, font, frame.get_center(), remaining, duration)
-	var key_label: String = KEY_LABELS[index]
-	var key_width := 41.0 if index == WALL else 28.0
-	var key := Rect2(frame.get_center().x - key_width * 0.5, frame.end.y - 9, key_width, 24.0)
-	var key_plate := _bevel(key, 4.0)
-	canvas.draw_colored_polygon(key_plate.slice(0, -1), Color("#0d1019"))
-	canvas.draw_polyline(key_plate, border, 1.4, true)
-	canvas.draw_string(font, key.position + Vector2(0, 17), key_label, HORIZONTAL_ALIGNMENT_CENTER, key_width, 15, Color("#f4ead4"))
+	if not defer_key:
+		var key:=_key_rect(frame,index)
+		var key_plate:=_bevel(key,4.0)
+		canvas.draw_colored_polygon(key_plate.slice(0,-1),Color("#0d1019"))
+		canvas.draw_polyline(key_plate,border,1.4,true)
+		_draw_key_label(canvas,font,key,index)
+	return border
+
+func _key_rect(frame: Rect2,index: int) -> Rect2:
+	var width:=41.0 if index==WALL else 28.0
+	return Rect2(frame.get_center().x-width*.5,frame.end.y-9,width,24.0)
+
+func _draw_key_label(canvas: CanvasItem,font: Font,key: Rect2,index: int) -> void:
+	canvas.draw_string(font,key.position+Vector2(0,17),KEY_LABELS[index],HORIZONTAL_ALIGNMENT_CENTER,key.size.x,15,Color("#f4ead4"))
+
+# Use the original polygon triangulation and vertex positions. These are
+# un-antialiased fills; outlines retain the existing AA polyline API.
+func _draw_polygon_batch(canvas: CanvasItem,polygons: Array[PackedVector2Array],inks: PackedColorArray) -> void:
+	var vertices:=PackedVector2Array()
+	var indices:=PackedInt32Array()
+	var colors:=PackedColorArray()
+	for i in polygons.size():
+		var polygon:=polygons[i]
+		var triangles:=Geometry2D.triangulate_polygon(polygon)
+		var offset:=vertices.size()
+		vertices.append_array(polygon)
+		for v in polygon:colors.append(inks[i])
+		for index in triangles:indices.append(offset+index)
+	if not indices.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,vertices,colors)
+
+func _draw_grouped_keys(canvas: CanvasItem,font: Font,row: Vector2,borders: PackedColorArray) -> void:
+	var plates: Array[PackedVector2Array]=[]
+	var polygons: Array[PackedVector2Array]=[]
+	var inks:=PackedColorArray()
+	var keys: Array[Rect2]=[]
+	for i in KEY_LABELS.size():
+		var frame:=Rect2(row+Vector2(i*(SLOT+GAP),0),Vector2.ONE*SLOT)
+		var key:=_key_rect(frame,i)
+		keys.append(key)
+		var plate:=_bevel(key,4.0)
+		plates.append(plate)
+		polygons.append(plate.slice(0,-1))
+		inks.append(Color("#0d1019"))
+	_draw_polygon_batch(canvas,polygons,inks)
+	for i in plates.size():canvas.draw_polyline(plates[i],borders[i],1.4,true)
+	# Contiguous text uses the same font/material. No text crosses slots.
+	for i in keys.size():_draw_key_label(canvas,font,keys[i],i)
 
 # Only the icon's availability/cooldown state affects its dimming, not
 # the timer value. One compact signature controls the retained base layer.
@@ -149,14 +197,31 @@ func static_overlay_key(size:Vector2,hovered:int,weapons:BattleWeapons,spells:Ba
 
 func draw_retained_bases(canvas: CanvasItem,size: Vector2,signature: int) -> void:
 	var row:=Vector2((size.x-WIDTH)*0.5,size.y-112.0)
-	for i in KEY_LABELS.size():
-		var frame:=Rect2(row+Vector2(i*(SLOT+GAP),0),Vector2.ONE*SLOT)
-		_draw_slot_base(canvas,frame,i,(signature&(1<<i))!=0,(signature&128)!=0 and i==LIGHTNING_SLOT)
+	if group_disjoint_slots and modern:
+		var polygons: Array[PackedVector2Array]=[]
+		var inks:=PackedColorArray()
+		for i in KEY_LABELS.size():
+			var frame:=Rect2(row+Vector2(i*(SLOT+GAP),0),Vector2.ONE*SLOT)
+			polygons.append(_bevel(Rect2(frame.position+Vector2(0,4),frame.size),10.0).slice(0,-1))
+			inks.append(Color("#080a11d9"))
+			polygons.append(_bevel(frame,9.0).slice(0,-1))
+			inks.append(Color("#201a2a"))
+		_draw_polygon_batch(canvas,polygons,inks)
+		for i in KEY_LABELS.size():
+			var frame:=Rect2(row+Vector2(i*(SLOT+GAP),0),Vector2.ONE*SLOT)
+			_draw_slot_icon(canvas,frame,i,(signature&(1<<i))!=0,(signature&128)!=0 and i==LIGHTNING_SLOT)
+	else:
+		for i in KEY_LABELS.size():
+			var frame:=Rect2(row+Vector2(i*(SLOT+GAP),0),Vector2.ONE*SLOT)
+			_draw_slot_base(canvas,frame,i,(signature&(1<<i))!=0,(signature&128)!=0 and i==LIGHTNING_SLOT)
 
 func _draw_slot_base(canvas: CanvasItem,frame: Rect2,index: int,bright: bool,field_lightning: bool) -> void:
 	var outer:=_bevel(frame,9.0)
 	canvas.draw_colored_polygon(_bevel(Rect2(frame.position+Vector2(0,4),frame.size),10.0).slice(0,-1),Color("#080a11d9"))
 	canvas.draw_colored_polygon(outer.slice(0,-1),Color("#201a2a") if modern else Color("#18151b"))
+	_draw_slot_icon(canvas,frame,index,bright,field_lightning)
+
+func _draw_slot_icon(canvas: CanvasItem,frame: Rect2,index: int,bright: bool,field_lightning: bool) -> void:
 	var inner:=frame.grow(-5.0)
 	var dim:=1.0 if bright else 0.58
 	if field_lightning:
