@@ -1,0 +1,41 @@
+# MagicWar AI Workbench v1
+
+Run from the project root in Windows PowerShell. All commands return one compact JSON result. Use the referenced raw evidence instead of repeatedly reading full logs. The Workbench is a wrapper around verified existing tools, not another game engine.
+
+| Need | Command |
+|---|---|
+| Resume work | `python tools/ai_workbench.py status` |
+| Find code | `python tools/ai_workbench.py inspect present_local_info --limit 15` |
+| Review changes | `python tools/ai_workbench.py plan --base HEAD` |
+| Search rejected ideas | `python tools/ai_workbench.py history --query cooldown` |
+| Fast simulation | `python tools/ai_workbench.py simulate --stage all --ticks 600 --repeat` |
+| Prior vs current DLL | `python tools/ai_workbench.py compare-builds --reference ef7f17b --candidate f78cdf6 --stage hall --ticks 600` |
+| Matched render | `python tools/ai_workbench.py compare-builds --reference ef7f17b --candidate f78cdf6 --stage hall --rendered` |
+| Selected checks | `python tools/ai_workbench.py verify --case owner --case campaign_practice_parity` |
+| Impact-selected checks | `python tools/ai_workbench.py verify --level quick --base HEAD` |
+| Detailed bottleneck | `python tools/ai_workbench.py profile --stage hall --seconds 2 --rendered` |
+| Short real FPS sample | `python tools/ai_workbench.py live --stage hall --seconds 6 --rendered` |
+| Full real FPS sample | `python tools/ai_workbench.py live --stage all --seconds 30 --rendered` |
+| Reuse existing evidence | `python tools/ai_workbench.py diagnose performance_reports/pose_submit_20261215/tail.json` |
+| Timing and failures | `python tools/ai_workbench.py metrics` |
+| Guarded native deployment | `python tools/ai_workbench.py build` |
+| Full headless gate | `python tools/ai_workbench.py finalize` |
+
+## Workflow
+
+1. Read status, current blocker and relevant experiment records. Use the quick impact plan; it includes unrelated dirty paths conservatively, so use explicit case selection for scoped edits.
+2. Accelerated simulation is fixed 60 Hz, 60-3600 ticks per stage, with a deterministic fixture and durable HP. It does not skip physics; it skips real-time pacing and rendering. A repeat compares every captured tick state, not just final HP. It is not normal-HP playability, human input or GPU evidence.
+3. DLL comparison creates an isolated tracked runtime snapshot and copies the existing imported/class cache only when tracked runtime paths are equal. It rejects changed runtime sources between revisions, verifies DLL hashes, alternates A/B/B/A in fresh processes and checks exact tick traces and loaded native build IDs. It never swaps the live DLL. Rendered mode uses the existing 240-tick/4-frame fixed trace and GPU telemetry, not real-time FPS. One stage by default, all stages explicitly selectable. Retain sandbox and archive for inspection; their disk and setup cost is a known limitation. Do not use this method to compare revisions with different gameplay/asset files.
+4. Rendered actions require explicit permission; default validation stays low-priority headless. Profile scope values overlap and are not an automatic causal diagnosis. Short live samples are triage only. Only 8 complete 30-second samples can pass the existing full live floor check. A missed 650 target is reported distinctly from a successful collection. Full headless finalization does not imply GPU, manual-play or release certification.
+5. Workbench does not launch background work, edit the model, auto-accept experiments, update pinned baselines, stage unrelated files or push. The AI makes a reviewed decision based on actual evidence and commits only relevant changes after technical verification.
+6. Each executing command stores its result and raw logs under performance_reports/ai_workbench/. Failed attempts are retained. Consult metrics for the slowest runs and failure counts; improve the tool when actual measurements justify it. Add curated findings to experiments.json with an existing evidence path, never invent results. Tool modifications require Python unit tests and a relevant real execution. Do not run the full game gate merely for a documentation/tool-only edit.
+
+## Known limits
+
+- First version uses a conservative path-based impact map, not a complete dependency graph.
+- Native build and full headless gate reuse guarded existing scripts; no fresh DLL is required for tool-only changes.
+- Cross-build timing still requires fresh processes and isolated project copies. A matched fixed render result is not a causal claim about an unmatched live run.
+- No new optimization of production combat/rendering in this bootstrap; all-map 650 FPS and dense P99 remain open.
+- AI self-improvement means versioned tools and documented, measured workflow changes, not autonomous model training.
+
+See RULES.md, capabilities.json, experiments.json and report/AI_WORKBENCH_BOOTSTRAP_20261215.md.

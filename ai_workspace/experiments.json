@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "experiments": [
+    {
+      "id": "dense_arc_sigil",
+      "status": "accepted",
+      "tags": [
+        "render",
+        "AA",
+        "dense",
+        "underlay"
+      ],
+      "method": "Ordered contiguous AA arcs and cast sigil packets",
+      "evidence": "report/ENGINE6_DENSE_RENDER_AND_ROW_SPAN_20261215.md",
+      "finding": "Exact raster, fewer draw calls at dense scale. No map-specific changes."
+    },
+    {
+      "id": "air_runs",
+      "status": "accepted",
+      "tags": [
+        "render",
+        "air",
+        "dense"
+      ],
+      "method": "Ordered identical-ink/width lines and AA triangle runs",
+      "evidence": "report/ENGINE6_AIR_FX_AND_SHIELD_DIRECTION_20261215.md",
+      "finding": "1000 matched mean 9.670 to 8.659 ms, P99 12.410 to 11.626; preserve draw order."
+    },
+    {
+      "id": "specialist_mirror",
+      "status": "accepted",
+      "tags": [
+        "bridge",
+        "boss",
+        "civilian",
+        "snapshot"
+      ],
+      "method": "Packed roster mirror instead of nested row arrays",
+      "evidence": "report/ENGINE6_SPECIALIST_MIRROR_AND_GATE_AUDIT_20261215.md",
+      "finding": "Exact row parity; mirror mean approximately 25% lower. Not a full-game FPS claim."
+    },
+    {
+      "id": "info_style_cache",
+      "status": "rejected",
+      "tags": [
+        "health",
+        "cooldown",
+        "cache",
+        "dense"
+      ],
+      "method": "Snapshot-wide per-unit style reuse",
+      "evidence": "report/ENGINE6_CURRENT_CONTRACT_AND_RESIDUAL_VERIFICATION_20261215.md",
+      "finding": "Fewer calculations but CPU cycles increased and whole-scene raster controls failed. Do not repeat without new hypothesis."
+    },
+    {
+      "id": "split_info",
+      "status": "rejected",
+      "tags": [
+        "health",
+        "cooldown",
+        "canvas",
+        "render"
+      ],
+      "method": "Separate health and cooldown CanvasItem",
+      "evidence": "report/ENGINE6_ISOLATED_NATIVE_AND_MAGE_GLOW_20261215.md",
+      "finding": "Exact pixels, negligible mean gain, more CanvasItems."
+    },
+    {
+      "id": "info_packet32",
+      "status": "rejected",
+      "tags": [
+        "health",
+        "cooldown",
+        "geometry",
+        "render",
+        "dense"
+      ],
+      "method": "32-entry ordered status geometry packet",
+      "evidence": "report/ENGINE6_ISOLATED_NATIVE_AND_MAGE_GLOW_20261215.md",
+      "finding": "1000 draw calls 600.25 to 388.83 but CPU cycles and mean interval rose. Do not equate fewer calls with speed."
+    },
+    {
+      "id": "mage_glow_batch",
+      "status": "accepted",
+      "tags": [
+        "mage",
+        "air",
+        "render"
+      ],
+      "method": "Combine already tessellated adjacent mage glow circles and arc strokes",
+      "evidence": "report/ENGINE6_ISOLATED_NATIVE_AND_MAGE_GLOW_20261215.md",
+      "finding": "670/670 isolated checks; 1181 fewer draw commands across fixed work. Full current gate passed."
+    },
+    {
+      "id": "exact_pose_background",
+      "status": "accepted_with_live_uncertainty",
+      "tags": [
+        "pose",
+        "cooldown",
+        "background",
+        "render"
+      ],
+      "method": "Skip overwritten pose math and reuse exact local cooldown background",
+      "evidence": "report/ENGINE6_POSE_AND_INFO_SUBMISSION_20261215.md",
+      "finding": "670/670 raster, 151/151 actual rebuild and 42/42 full gate. Unmatched live FPS decreased; matched comparison required."
+    },
+    {
+      "id": "collected_path_cross",
+      "status": "rejected",
+      "tags": [
+        "air",
+        "stroke",
+        "priest",
+        "render"
+      ],
+      "method": "Stack path arrays and cleric cross batching",
+      "evidence": "report/ENGINE6_CURRENT_CONTRACT_AND_RESIDUAL_VERIFICATION_20261215.md",
+      "finding": "Dense raster exact, full-map reference controls and P99 failed. Candidate removed."
+    },
+    {
+      "id": "body_packet_cache",
+      "status": "rejected",
+      "tags": [
+        "body",
+        "mesh",
+        "cache",
+        "dense"
+      ],
+      "method": "Cache whole dense body batch",
+      "evidence": "report/ENGINE6_DENSE_RENDER_AND_ROW_SPAN_20261215.md",
+      "finding": "Low hits and slightly higher mean. No speculative repeat."
+    },
+    {
+      "id": "fixed_work_contract",
+      "status": "accepted",
+      "tags": [
+        "verification",
+        "determinism",
+        "contract"
+      ],
+      "method": "Pin current campaign work reference separately from historical fixtures",
+      "evidence": "report/ENGINE6_CURRENT_CONTRACT_AND_RESIDUAL_VERIFICATION_20261215.md",
+      "finding": "Exact repeated workload; historical mismatches retained. Never update baselines automatically."
+    },
+    {
+      "id": "ai_workbench_fixed_ticks",
+      "status": "accepted",
+      "tags": [
+        "tooling",
+        "acceleration",
+        "determinism"
+      ],
+      "method": "Canonical 60Hz headless fixed-tick diagnostic with exact repeat state",
+      "evidence": "report/AI_WORKBENCH_BOOTSTRAP_20261215.md",
+      "finding": "80 game seconds in 7.700s, 8/8 matched reverse pass. No FPS claim."
+    },
+    {
+      "id": "pose_dll_hall_abba",
+      "status": "matched_within_limits",
+      "tags": [
+        "tooling",
+        "pose",
+        "hall",
+        "render"
+      ],
+      "method": "Isolated prior/current DLL fixed render ABBA",
+      "evidence": "report/AI_WORKBENCH_BOOTSTRAP_20261215.md",
+      "finding": "8 exact matched visits; mean -0.833%, P99 +0.796%. Prior unmatched live FPS decline not established as causal; other stages pending."
+    }
+  ]
+}

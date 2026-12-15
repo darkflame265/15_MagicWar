@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "commands": {
+    "status": "read-only",
+    "inspect": "tracked literal search",
+    "plan": "conservative impact mapping",
+    "simulate": "60Hz canonical headless fixed ticks, optional repeat",
+    "compare-builds": "isolated two DLLs, ABBA, exact traces, optional fixed rendered",
+    "verify": "quick selected or full original gate",
+    "diagnose": "existing live/tail JSON scopes",
+    "history": "curated experiment lookup",
+    "metrics": "completed local execution timing",
+    "build": "explicit guarded native deployment",
+    "finalize": "full headless gate, no auto commit",
+    "profile": "bounded selected-stage real frame scopes and automatic summary, explicit rendered permission",
+    "live": "2/6/12/30-second selected-stage sample, all-stage 30-second required for full live target check"
+  },
+  "limits": {
+    "physics_tick_hz": 60,
+    "ticks_min": 60,
+    "ticks_max": 3600,
+    "rendered_requires_explicit_permission": true,
+    "mean_regression_percent": 5,
+    "p99_regression_percent": 10,
+    "live_fps_floor": 500,
+    "live_fps_target": 650,
+    "dense_p99_ms_target": 16.67
+  }
+}

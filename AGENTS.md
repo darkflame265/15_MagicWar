@@ -18,6 +18,7 @@
 - 신규 콘텐츠는 기존 공간 격자·충돌·버퍼·보간·렌더 배치·HUD·스테이지 생명주기를 재사용한다. 별도 프레임별 전수 탐색/노드 생성/텍스처 읽기 금지. 기존 게임 품질을 낮추거나 발사체를 누락해 FPS를 올리지 않는다.
 
 ## 2-1. Performance and scalability contract
+- For AI performance/debug work, prefer `python tools/ai_workbench.py status/plan/history/simulate/verify` as documented in ai_workspace/README.md and RULES.md. Use measured tool metrics and curated evidence before repeating experiments. Headless fixed ticks are not FPS; GUI requires existing explicit permission. Quick selection never replaces required full validation. Keep all pinned references and user work intact.
 - Follow PERFORMANCE_CONTRACT.md and tools/engine6_content_contract.json. Run python tools/check_engine6_content_contract.py when adding stages/roles or changing common engine/render paths. Missing registrations or fixtures block completion.
 - Reuse verified shared spatial grids, rendering, state caches, buffers and AA batching. Batch only after checking order, blend, pixels and actual CPU/GPU costs. Select by capabilities and workload, never map names. Distinguish fixed work, real rendering and memory tests.
 - The 083d0de 30-second checkpoint is descriptive, not a matched trace. Keep it immutable; current-map mean FPS floor 500, next target 650. Fail comparable mean frame-time regressions >5% or P99 >10%. Require affected performance checks within the execution permissions above; do not infer causality from unmatched live FPS.

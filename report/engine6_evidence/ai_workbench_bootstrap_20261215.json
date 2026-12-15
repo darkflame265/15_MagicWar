@@ -1,0 +1,447 @@
+{
+  "schema": 1,
+  "game_parent": "f78cdf6",
+  "native_build": "a9730fea1973b9e8",
+  "tool_unit_checks": 12,
+  "runs": {
+    "accelerated": {
+      "schema": 1,
+      "command": "simulate",
+      "success": true,
+      "elapsed_seconds": 15.715,
+      "result": {
+        "mode": "headless_fixed_ticks",
+        "native_build": "a9730fea1973b9e8",
+        "checks": 26,
+        "rows": [
+          {
+            "stage": "forest",
+            "ticks": 600,
+            "game_seconds": 10.0,
+            "simulation_seconds": 0.151,
+            "setup_seconds": 0.05,
+            "trace": "f703dcc161dcf745bc89be7d0981bfcc7771fc6db95b30bea216bb45816e97df",
+            "peak_bullets": 0
+          },
+          {
+            "stage": "entrance",
+            "ticks": 600,
+            "game_seconds": 10.0,
+            "simulation_seconds": 0.196,
+            "setup_seconds": 0.348,
+            "trace": "7d131f57b75f516bdcf791844420e156a80078c1ec96897befcb09da4a7f2c6c",
+            "peak_bullets": 2
+          },
+          {
+            "stage": "village",
+            "ticks": 600,
+            "game_seconds": 10.0,
+            "simulation_seconds": 0.644,
+            "setup_seconds": 0.221,
+            "trace": "ba4622306e94f1177c17d594b2f2efb3598eb193b7e9e666272d49aeeb866744",
+            "peak_bullets": 1
+          },
+          {
+            "stage": "gate",
+            "ticks": 600,
+            "game_seconds": 10.0,
+            "simulation_seconds": 0.066,
+            "setup_seconds": 0.188,
+            "trace": "4e13953f7b74f68bd1504b4e101c6e3713d4d7165997a808bf4f1c24792abc8c",
+            "peak_bullets": 7
+          },
+          {
+            "stage": "courtyard",
+            "ticks": 600,
+            "game_seconds": 10.0,
+            "simulation_seconds": 0.074,
+            "setup_seconds": 0.12,
+            "trace": "08e7d895a8adafd52c83dad1bae0f75f4d5c2eb2bb0e54052e13bddcfcff6d00",
+            "peak_bullets": 15
+          },
+          {
+            "stage": "hall",
+            "ticks": 600,
+            "game_seconds": 10.0,
+            "simulation_seconds": 0.079,
+            "setup_seconds": 0.084,
+            "trace": "f229b57810484a50be359fb1666a943450c331cdad7f589d8a37e5d24bf460d6",
+            "peak_bullets": 27
+          },
+          {
+            "stage": "boss1",
+            "ticks": 600,
+            "game_seconds": 10.0,
+            "simulation_seconds": 0.543,
+            "setup_seconds": 0.477,
+            "trace": "7b54d02fd2ac98cc3fc3fb4b9f6d4794ca8b37846c52e30ea4bbc329ca819d2d",
+            "peak_bullets": 454
+          },
+          {
+            "stage": "boss2",
+            "ticks": 600,
+            "game_seconds": 10.0,
+            "simulation_seconds": 0.552,
+            "setup_seconds": 0.582,
+            "trace": "6dd9c69faf3cb2cee12961cae14adb6314faccbf02ccf9e02720ef9645f416a9",
+            "peak_bullets": 802
+          }
+        ],
+        "game_seconds": 80.0,
+        "process_seconds": 7.7,
+        "effective_speedup": 10.39,
+        "fps_measured": false,
+        "durable_hp": true,
+        "run": {
+          "exit": 0,
+          "seconds": 7.7,
+          "log": "performance_reports/ai_workbench/20261215_203311_simulate_a4d7ca11/forward.log",
+          "errors": []
+        },
+        "repeat": [
+          {
+            "stage": "boss1",
+            "matched": true,
+            "visits": 2,
+            "simulation_change_percent": 12.5
+          },
+          {
+            "stage": "boss2",
+            "matched": true,
+            "visits": 2,
+            "simulation_change_percent": 4.07
+          },
+          {
+            "stage": "courtyard",
+            "matched": true,
+            "visits": 2,
+            "simulation_change_percent": 20.74
+          },
+          {
+            "stage": "entrance",
+            "matched": true,
+            "visits": 2,
+            "simulation_change_percent": -3.23
+          },
+          {
+            "stage": "forest",
+            "matched": true,
+            "visits": 2,
+            "simulation_change_percent": 26.57
+          },
+          {
+            "stage": "gate",
+            "matched": true,
+            "visits": 2,
+            "simulation_change_percent": -2.64
+          },
+          {
+            "stage": "hall",
+            "matched": true,
+            "visits": 2,
+            "simulation_change_percent": 24.08
+          },
+          {
+            "stage": "village",
+            "matched": true,
+            "visits": 2,
+            "simulation_change_percent": 2.11
+          }
+        ],
+        "repeat_run": {
+          "exit": 0,
+          "seconds": 7.975,
+          "log": "performance_reports/ai_workbench/20261215_203311_simulate_a4d7ca11/reverse.log",
+          "errors": []
+        }
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_203311_simulate_a4d7ca11"
+    },
+    "dll_headless": {
+      "schema": 1,
+      "command": "compare-builds",
+      "success": true,
+      "elapsed_seconds": 21.081,
+      "result": {
+        "mode": "headless_fixed_ticks",
+        "sequence": "ABBA",
+        "build_ids": {
+          "A": "a030f0f1a2cff5f8",
+          "B": "a9730fea1973b9e8"
+        },
+        "manifest": {
+          "reference": "ef7f17bbcaa23e57b613f0936fd7416f6c3adc59",
+          "candidate": "f78cdf613cf20846b3a742ad77d0dd7efc8a4cb0",
+          "dll_sha256": {
+            "A": "2b9bef899be70527d2365e273f3090634ad68eb0c49ad5c8484e209a23d580e4",
+            "B": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619"
+          },
+          "fixture_sha256": {
+            "engine6_ai_accelerated.gd": "564ec8959604e9e6ea6be32e717946324e66093a8ba30a49970285cb27b43ec2",
+            "engine6_ai_fixed_render.gd": "e618300948e111d2e6535ef2dbe6319c41466d99e210fff1517033ae5b6bb763"
+          },
+          "isolated_project": "performance_reports/ai_workbench/20261215_203456_compare-builds_36fa71bd/isolated_project",
+          "runtime_paths_equal": true,
+          "live_dll_sha256": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619"
+        },
+        "rows": [
+          {
+            "stage": "hall",
+            "matched": true,
+            "visits": 4,
+            "simulation_change_percent": -0.48
+          }
+        ],
+        "runs": [
+          {
+            "exit": 0,
+            "seconds": 5.328,
+            "log": "performance_reports/ai_workbench/20261215_203456_compare-builds_36fa71bd/1_A.log",
+            "errors": []
+          },
+          {
+            "exit": 0,
+            "seconds": 3.553,
+            "log": "performance_reports/ai_workbench/20261215_203456_compare-builds_36fa71bd/2_B.log",
+            "errors": []
+          },
+          {
+            "exit": 0,
+            "seconds": 3.466,
+            "log": "performance_reports/ai_workbench/20261215_203456_compare-builds_36fa71bd/3_B.log",
+            "errors": []
+          },
+          {
+            "exit": 0,
+            "seconds": 3.636,
+            "log": "performance_reports/ai_workbench/20261215_203456_compare-builds_36fa71bd/4_A.log",
+            "errors": []
+          }
+        ],
+        "complete": true,
+        "decision": "diagnostic_pass",
+        "live_fps_certified": false,
+        "production_dll_untouched": true
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_203456_compare-builds_36fa71bd"
+    },
+    "dll_render": {
+      "schema": 1,
+      "command": "compare-builds",
+      "success": true,
+      "elapsed_seconds": 37.169,
+      "result": {
+        "mode": "fixed_render",
+        "sequence": "ABBA",
+        "build_ids": {
+          "A": "a030f0f1a2cff5f8",
+          "B": "a9730fea1973b9e8"
+        },
+        "manifest": {
+          "reference": "ef7f17bbcaa23e57b613f0936fd7416f6c3adc59",
+          "candidate": "f78cdf613cf20846b3a742ad77d0dd7efc8a4cb0",
+          "dll_sha256": {
+            "A": "2b9bef899be70527d2365e273f3090634ad68eb0c49ad5c8484e209a23d580e4",
+            "B": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619"
+          },
+          "fixture_sha256": {
+            "engine6_ai_accelerated.gd": "564ec8959604e9e6ea6be32e717946324e66093a8ba30a49970285cb27b43ec2",
+            "engine6_ai_fixed_render.gd": "e618300948e111d2e6535ef2dbe6319c41466d99e210fff1517033ae5b6bb763"
+          },
+          "isolated_project": "performance_reports/ai_workbench/20261215_203612_compare-builds_aa814ed7/isolated_project",
+          "runtime_paths_equal": true,
+          "live_dll_sha256": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619"
+        },
+        "rows": [
+          {
+            "stage": "hall",
+            "matched": true,
+            "telemetry_present": true,
+            "visits": 8,
+            "mean_change_percent": -0.8330661040728327,
+            "p99_change_percent": 0.7962053193291352,
+            "decision": "within_limits"
+          }
+        ],
+        "runs": [
+          {
+            "exit": 0,
+            "seconds": 9.199,
+            "log": "performance_reports/ai_workbench/20261215_203612_compare-builds_aa814ed7/1_A.log",
+            "errors": []
+          },
+          {
+            "exit": 0,
+            "seconds": 7.733,
+            "log": "performance_reports/ai_workbench/20261215_203612_compare-builds_aa814ed7/2_B.log",
+            "errors": []
+          },
+          {
+            "exit": 0,
+            "seconds": 7.711,
+            "log": "performance_reports/ai_workbench/20261215_203612_compare-builds_aa814ed7/3_B.log",
+            "errors": []
+          },
+          {
+            "exit": 0,
+            "seconds": 7.76,
+            "log": "performance_reports/ai_workbench/20261215_203612_compare-builds_aa814ed7/4_A.log",
+            "errors": []
+          }
+        ],
+        "complete": true,
+        "decision": "diagnostic_pass",
+        "live_fps_certified": false,
+        "production_dll_untouched": true
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_203612_compare-builds_aa814ed7"
+    },
+    "quick_gate": {
+      "schema": 1,
+      "command": "verify",
+      "success": true,
+      "elapsed_seconds": 12.98,
+      "result": {
+        "mode": "quick_headless",
+        "complete": true,
+        "rows": [
+          {
+            "label": "owner",
+            "exit": 0,
+            "seconds": 4.945,
+            "log": "performance_reports/ai_workbench/20261215_203906_verify_5ce94fe7/owner.log",
+            "errors": [],
+            "checks": 179
+          },
+          {
+            "label": "campaign_practice_parity",
+            "exit": 0,
+            "seconds": 7.884,
+            "log": "performance_reports/ai_workbench/20261215_203906_verify_5ce94fe7/campaign_practice_parity.log",
+            "errors": [],
+            "checks": 121
+          }
+        ],
+        "selection": {
+          "changed": [
+            "ai_workspace/RULES.md",
+            "ai_workspace/capabilities.json",
+            "ai_workspace/experiments.json",
+            "art/units/troops/royal_warrior_atlas.webp",
+            "art/units/troops/royal_warrior_atlas.webp.import",
+            "tests/engine6_ai_accelerated.gd",
+            "tests/engine6_ai_fixed_render.gd",
+            "tests/engine6_ai_live.gd",
+            "tests/engine6_ai_tail.gd",
+            "tools/ai_workbench.py",
+            "tools/test_ai_workbench.py"
+          ],
+          "quick_cases": [
+            "run_item_icon_ui",
+            "status_dashboard",
+            "unit_fx"
+          ],
+          "native_build_required": false,
+          "full_gate_recommended": false,
+          "rendered_review_recommended": true,
+          "reasons": [
+            "tooling: ai_workspace/RULES.md",
+            "tooling: ai_workspace/capabilities.json",
+            "tooling: ai_workspace/experiments.json",
+            "visual path: art/units/troops/royal_warrior_atlas.webp",
+            "visual path: art/units/troops/royal_warrior_atlas.webp.import",
+            "unregistered diagnostic; validate directly: tests/engine6_ai_accelerated.gd",
+            "unregistered diagnostic; validate directly: tests/engine6_ai_fixed_render.gd",
+            "unregistered diagnostic; validate directly: tests/engine6_ai_live.gd",
+            "unregistered diagnostic; validate directly: tests/engine6_ai_tail.gd",
+            "tooling: tools/ai_workbench.py",
+            "tooling: tools/test_ai_workbench.py"
+          ],
+          "quick_is_not_full_certification": true,
+          "unknown_or_tooling_tests_manual": true
+        },
+        "scale_reference_checked": false,
+        "release_certified": false
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_203906_verify_5ce94fe7"
+    },
+    "profile": {
+      "schema": 1,
+      "command": "profile",
+      "success": true,
+      "elapsed_seconds": 9.768,
+      "result": {
+        "rows": [
+          {
+            "stage": "hall",
+            "mean_fps": 588.33,
+            "p99_ms": 3.126,
+            "largest_measured_scope": "render_server_cpu",
+            "mean_scope_ms": {
+              "engine6_present": 0.298195246179966,
+              "physics_total": 0.180561983471074,
+              "process_cpu": 0.475546689303905,
+              "render_server_cpu": 0.833975383553319,
+              "render_server_gpu": 0.429065365312662
+            }
+          }
+        ],
+        "scope_warning": "nested/offset scopes are not additive; descriptive only, not causal",
+        "evidence": "performance_reports/ai_workbench/20261215_203919_profile_548f6b3f/engine6_tail_profile.json",
+        "mode": "detailed_live_profile",
+        "run": {
+          "exit": 0,
+          "seconds": 9.753,
+          "log": "performance_reports/ai_workbench/20261215_203919_profile_548f6b3f/profile.log",
+          "errors": []
+        },
+        "sample_seconds_per_stage": 2,
+        "release_certified": false
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_203919_profile_548f6b3f"
+    },
+    "live_failed_summary": {
+      "schema": 1,
+      "command": "live",
+      "success": false,
+      "elapsed_seconds": 12.063,
+      "error": "unsupported or empty diagnostic JSON",
+      "evidence": "performance_reports/ai_workbench/20261215_203929_live_2b105b0f"
+    },
+    "live": {
+      "schema": 1,
+      "command": "live",
+      "success": true,
+      "elapsed_seconds": 12.084,
+      "result": {
+        "rows": [
+          {
+            "stage": "hall",
+            "mean_fps": 579.22,
+            "p99_ms": 3.057,
+            "largest_measured_scope": null,
+            "mean_scope_ms": {}
+          }
+        ],
+        "scope_warning": "nested/offset scopes are not additive; descriptive only, not causal",
+        "evidence": "performance_reports/ai_workbench/20261215_204039_live_2ac4a56e/engine6_live_fps.json",
+        "mode": "live_fps_sample",
+        "run": {
+          "exit": 0,
+          "seconds": 12.071,
+          "log": "performance_reports/ai_workbench/20261215_204039_live_2ac4a56e/live.log",
+          "errors": []
+        },
+        "sample_seconds_per_stage": 6,
+        "release_certified": false,
+        "floor_failures": [],
+        "target_failures": [
+          "hall"
+        ],
+        "full_live_sample": false,
+        "decision": "target_missed"
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_204039_live_2ac4a56e"
+    }
+  }
+}
