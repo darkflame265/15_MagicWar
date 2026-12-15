@@ -187,7 +187,7 @@ func run() -> void:
 	# Independent descriptive real-time runs, not matched traces. No
 	# detailed instrumentation for the primary FPS number.
 	var live: Array=[]
-	var sample_usec:=6000000 if "--long-live" in OS.get_cmdline_user_args() else 2000000
+	var sample_usec:=12000000 if "--endurance-live" in OS.get_cmdline_user_args() else (6000000 if "--long-live" in OS.get_cmdline_user_args() else 2000000)
 	if not failed:
 		for spec in specs:
 			var label: String=spec[0]

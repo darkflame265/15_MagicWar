@@ -34,6 +34,8 @@ var modern := true
 # Separate reference for matched rendering tests. Adjacent slot rectangles
 # never intersect, so only commands inside each slot constrain their order.
 var group_disjoint_slots := true
+var batch_slot_strokes:=true
+const SlotStrokeBatch=preload("res://ui/combat/aa_stroke_batch.gd")
 var _cooldown_seen := PackedFloat32Array([-1,-1,-1,-1,-1,-1,-1])
 var _ready_until := PackedFloat32Array([0,0,0,0,0,0,0])
 
@@ -160,7 +162,12 @@ func _draw_grouped_keys(canvas: CanvasItem,font: Font,row: Vector2,borders: Pack
 		polygons.append(plate.slice(0,-1))
 		inks.append(Color("#0d1019"))
 	_draw_polygon_batch(canvas,polygons,inks)
-	for i in plates.size():canvas.draw_polyline(plates[i],borders[i],1.4,true)
+	if batch_slot_strokes:
+		var batch:=SlotStrokeBatch.new()
+		for i in plates.size():batch.stroke(plates[i],borders[i],1.4)
+		batch.draw(canvas)
+	else:
+		for i in plates.size():canvas.draw_polyline(plates[i],borders[i],1.4,true)
 	# Contiguous text uses the same font/material. No text crosses slots.
 	for i in keys.size():_draw_key_label(canvas,font,keys[i],i)
 
