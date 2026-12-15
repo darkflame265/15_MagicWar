@@ -133,6 +133,49 @@ func previous_float(fraction:float)->float:
 	bytes.encode_u32(0,bits-1)
 	return bytes.decode_float(0)
 
+func attack_cases()->void:
+	# Current mage barrage, not retired ward. Use native clocks/FX counts
+	# to prove the attack atlas state was actually exercised.
+	var point:=PackedVector2Array([Vector2(200,300)])
+	var face:=PackedVector2Array([Vector2.RIGHT])
+	if setup(point,face,PackedFloat64Array([1,2,0,0,0,100,14,100,1,1])):
+		host.campaign_player_init(Vector2(500,300),10000,14)
+		check(host.campaign_set_mage_projectiles(true),"current barrage enabled")
+		var found:=false
+		for i in 900:
+			tick(1)
+			if i%5==4 and is_finite(host.campaign_ranged_state(1)[3]):
+				host.present(.37,true,FIELD,true)
+				if host.statistics().fx_mage_charges>0:
+					found=true;break
+		if check(found,"actual mage windup") and check(batch.publish_tick(),"mage packet"):
+			await sample("mage_windup",.37)
+			await sample("mage_windup",.83)
+		clear_stage()
+	var giant_points:=PackedVector2Array([Vector2(400,300),Vector2(443,300),Vector2(444,323),Vector2(348,300)])
+	var giant_faces:=PackedVector2Array([Vector2.RIGHT,Vector2.LEFT,Vector2.LEFT,Vector2.RIGHT])
+	var giant_meta:=PackedFloat64Array([0,7,0,0,1,80,26,80,1,1,1,1,1,0,0,100,14,100,1,1,1,1,2,0,0,100,14,100,1,1,1,1,3,0,0,100,14,100,1,1])
+	if setup(giant_points,giant_faces,giant_meta):
+		host.campaign_lightning_field(Vector2(400,300))
+		tick(31)
+		host.present(.37,true,FIELD,true)
+		if check(host.statistics().fx_giant_sweep>0,"actual giant strike") and check(batch.publish_tick(),"giant strike packet"):
+			await sample("giant_strike",.37)
+			await sample("giant_strike",.83)
+		clear_stage()
+	if setup(PackedVector2Array([Vector2(120,300)]),face,PackedFloat64Array([1,4,0,0,0,96,20,96,1,1])):
+		host.campaign_player_init(Vector2(170,300),1000,14)
+		tick(61)
+		var pos:Vector2=host.campaign_unit(1)[1]
+		host.campaign_player_body(pos+Vector2(125,0),14,false)
+		for i in 30:
+			tick(1)
+			if host.campaign_special_visual(1)[0]==5:break
+		if check(host.campaign_special_visual(1)[0]==5,"actual knight dash") and check(batch.publish_tick(),"knight dash packet"):
+			await sample("knight_dash",.37)
+			await sample("knight_dash",.83)
+		clear_stage()
+
 func run()->void:
 	if DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_method()!="gl_compatibility":quit(2);return
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
@@ -206,9 +249,10 @@ func run()->void:
 		tick(12)
 		if check(batch.publish_tick(),"midrise publication "+batch.native_error):await sample("midrise",.83)
 		clear_stage()
-	check(samples.size()==20,"all mixed samples")
+	await attack_cases()
+	check(samples.size()==26,"all mixed samples")
 	view.free()
-	var evidence:=JSON.stringify({"complete":failures==0 and samples.size()==20,"checks":checks,"failures":failures,"samples":samples,"images_saved":0,"fps_certified":false})
+	var evidence:=JSON.stringify({"complete":failures==0 and samples.size()==26,"checks":checks,"failures":failures,"samples":samples,"images_saved":0,"fps_certified":false})
 	if evidence.to_utf8_buffer().size()>32768:printerr("FAIL mixed evidence budget");quit(1);return
 	var f:=FileAccess.open("user://engine7_mixed_body_gpu_probe.json",FileAccess.WRITE)
 	if f==null:quit(1);return

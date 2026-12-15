@@ -727,6 +727,8 @@ def main():
     sub=parser.add_subparsers(dest="cmd",required=True)
     sub.add_parser("status")
     p=sub.add_parser("engine7-check",help="bounded packet checks; report whether native schema 2 was exercised");p.add_argument("--require-native",action="store_true",help="fail unless the loaded DLL provides schema 2")
+    p=sub.add_parser("engine7-projectile-gpu");p.add_argument("--rendered",action="store_true",required=True,help="isolated resident projectile exact raster gate")
+    p=sub.add_parser("engine7-info-gpu");p.add_argument("--rendered",action="store_true",required=True,help="isolated resident information exact raster gate")
     p=sub.add_parser("engine7-mixed-gpu");p.add_argument("--rendered",action="store_true",required=True,help="isolated native mixed-body exact raster gate")
     p=sub.add_parser("engine7-gpu");p.add_argument("--rendered",action="store_true",required=True,help="explicit permission, isolated actual GPU body raster gate")
     p=sub.add_parser("work");p.add_argument("--stage",choices=STAGES,default="hall");p.add_argument("--ticks",type=int,choices=range(60,3601),metavar="60..3600",default=60);p.add_argument("--reuse",action="store_true",help="reuse explicit exact-provenance local evidence, not a fresh run")
@@ -824,13 +826,31 @@ def main():
                     draw_required=opt.require_native and (ROOT/"native/engine7_draw_stream.hpp").is_file()
                     success=(native_draw or not draw_required) and run["exit"]==0 and not run["errors"] and len(marker)==1 and int(marker[0][0])>=247 and int(marker[0][1])==0 and len(native_marker)==1 and (native_v2 or not opt.require_native)
                     result={"run":run,"checks":int(marker[0][0]) if marker else 0,"complete":success,"native_schema2_verified":success and native_v2,"native_schema2_required":opt.require_native,"native_draw_verified":success and native_draw,"native_draw_required":draw_required,"native_schema2_status":native_marker[0] if len(native_marker)==1 else "missing","gpu_verified":False,"production_activated":False}
+                elif opt.cmd=="engine7-projectile-gpu":
+                    run,log=godot_run(ROOT,folder,"projectile_gpu","engine7_projectile_gpu_probe.gd",rendered=True,timeout=60)
+                    data=isolated_evidence(ROOT,log,"engine7_projectile_gpu_probe.json")
+                    if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
+                        raise ValueError("invalid Engine 7 projectile evidence")
+                    write_json(folder/"projectile_gpu.json",data)
+                    expected=["shells"]*4+["advanced","culled","restored","zoom","after_trace"]+["arrow_shell"]*2+["mage_shell"]*2
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
+                    result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"fps_certified":False,"production_activated":False}
+                elif opt.cmd=="engine7-info-gpu":
+                    run,log=godot_run(ROOT,folder,"resident_info","engine7_info_resident_gpu_probe.gd",rendered=True,timeout=60)
+                    data=isolated_evidence(ROOT,log,"engine7_info_resident_gpu_probe.json")
+                    if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
+                        raise ValueError("invalid Engine 7 information evidence")
+                    write_json(folder/"resident_info.json",data)
+                    expected=["cooldown"]*4+["advance","culled","restored","zoom"]+["mixed_damage"]*4+["empty"]+["danger"]*4
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
+                    result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-mixed-gpu":
                     run,log=godot_run(ROOT,folder,"mixed_body","engine7_mixed_body_gpu_probe.gd",rendered=True,timeout=60)
                     data=isolated_evidence(ROOT,log,"engine7_mixed_body_gpu_probe.json")
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid Engine 7 mixed evidence")
                     write_json(folder/"mixed_body.json",data)
-                    expected=["mixed_idle"]*3+["mixed_move"]*4+["mixed_depth"]+["depth_crossing"]*6+["hit","fall","midfall","grave","raise","midrise"]
+                    expected=["mixed_idle"]*3+["mixed_move"]*4+["mixed_depth"]+["depth_crossing"]*6+["hit","fall","midfall","grave","raise","midrise"]+["mage_windup"]*2+["giant_strike"]*2+["knight_dash"]*2
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] and x["draws_reference"]>0 and x["draws_gpu"]>0 for x in data["samples"])
                     result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-gpu":

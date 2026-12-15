@@ -6,6 +6,8 @@
 #include "engine7_state_stream.hpp"
 #include "campaign_body_pose.hpp"
 #include "engine7_draw_stream.hpp"
+#include "engine7_info_resident.hpp"
+#include "engine7_projectile_resident.hpp"
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -37,6 +39,8 @@ class IndependentBattleHost : public godot::RefCounted {
  std::shared_ptr<const IndependentBattle::Snapshot> displayed;
  Engine7::StateStream engine7_stream;
  Engine7::BodyDrawStream engine7_draw;
+ Engine7::InfoResident engine7_info;
+ Engine7::ProjectileResident engine7_projectiles;
  struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;int phase=-1,depth_key=0;godot::Transform2D base_basis;double basis_rotation=0,basis_mirror=0;bool basis_valid=false;};
  std::unordered_map<int64_t,Sprite> sprites;
  bool reuse_sprite_lookup=true, use_sprite_index_cache=true;
@@ -335,7 +339,7 @@ class IndependentBattleHost : public godot::RefCounted {
  static V vec(IndependentBattle::Vec p){return V(p.x,p.y);}
  static IndependentBattle::Vec pure(V p){return {float(p.x),float(p.y)};}
  void free_render(){
-  auto*rs=godot::RenderingServer::get_singleton();gpu_info.release(rs);gpu_info_active=false;if(rs){for(auto& slot:info_slots)if(slot.rid.is_valid())rs->free_rid(slot.rid);for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);if(projectile_layer.is_valid())rs->free_rid(projectile_layer);if(warning_layer.is_valid())rs->free_rid(warning_layer);if(info_layer.is_valid())rs->free_rid(info_layer);}
+  auto*rs=godot::RenderingServer::get_singleton();engine7_projectiles.release(rs);engine7_info.release(rs);gpu_info.release(rs);gpu_info_active=false;if(rs){for(auto& slot:info_slots)if(slot.rid.is_valid())rs->free_rid(slot.rid);for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);if(projectile_layer.is_valid())rs->free_rid(projectile_layer);if(warning_layer.is_valid())rs->free_rid(warning_layer);if(info_layer.is_valid())rs->free_rid(info_layer);}
   if(rs){
    // Remove retained references before releasing meshes. GL compatibility
    // can still have a queued canvas draw command on a same-frame map switch.
@@ -390,6 +394,10 @@ protected:
   ClassDB::bind_method(D_METHOD("engine7_state_statistics"),&IndependentBattleHost::engine7_state_statistics);
   ClassDB::bind_method(D_METHOD("engine7_draw_packet","atlas_sizes","individual"),&IndependentBattleHost::engine7_draw_packet);
   ClassDB::bind_method(D_METHOD("engine7_draw_statistics"),&IndependentBattleHost::engine7_draw_statistics);
+  ClassDB::bind_method(D_METHOD("engine7_present_info","parent","fraction","view"),&IndependentBattleHost::engine7_present_info);
+  ClassDB::bind_method(D_METHOD("engine7_info_statistics"),&IndependentBattleHost::engine7_info_statistics);
+  ClassDB::bind_method(D_METHOD("engine7_present_projectiles","parent","atlas_size","fraction","view"),&IndependentBattleHost::engine7_present_projectiles);
+  ClassDB::bind_method(D_METHOD("engine7_projectile_statistics"),&IndependentBattleHost::engine7_projectile_statistics);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
   ClassDB::bind_method(D_METHOD("campaign_external_pose","id","point","velocity","facing"),&IndependentBattleHost::campaign_external_pose);
   ClassDB::bind_method(D_METHOD("campaign_external_hit","source","target","damage","point","direction"),&IndependentBattleHost::campaign_external_hit);
@@ -490,7 +498,7 @@ public:
    const double*a=meta.ptr()+i*stride;
    units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride>=13?int(a[10]):-1,stride>=13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{},stride>=15?int(a[13]):0,stride>=15?float(a[14]):1.f,stride>=17?int(a[15]):-1,stride>=17?float(a[16]):100.f,stride==18&&a[17]!=0});
   }
-  commands.clear();displayed.reset();engine7_stream.reset();engine7_draw.reset();frames=draw_updates=transform_updates=events_drained=0;
+  commands.clear();displayed.reset();engine7_stream.reset();engine7_draw.reset();engine7_info.release(godot::RenderingServer::get_singleton());engine7_projectiles.release(godot::RenderingServer::get_singleton());frames=draw_updates=transform_updates=events_drained=0;
   return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);
  }
  bool configure_render(RID root,const godot::Array&atlases){
@@ -1217,26 +1225,12 @@ public:
    // presentation, gameplay snapshots and projectile lifetimes are unchanged.
    if(cull_attacks&&b.shell_rank<=4&&point.is_finite()&&!attack_view.has_point(point)){++culled_projectile_visuals;continue;}
    const V axis=vec(b.velocity).normalized();
-   if(campaign&&b.source!=0&&b.role==IndependentBattle::Archer&&projectile_atlas.is_valid()){
-    // Arrow tip is the simulated contact point. The shared atlas includes
-    // the short non-emissive wake, shaft, feathers and steel head.
-    const V size(34.f,10.f);
-    const godot::Rect2 region(V(1.f+64.f*float(b.team==0?8:9),1),V(62,62));
+   Engine7::ProjectileStyle projectile_style;
+   if(projectile_atlas.is_valid()&&Engine7::ProjectileStyle::textured(b,projectile_style,campaign)){
     if(work_profiling)++attack_texture_visits;
     begin_texture(godot::Transform2D(axis.angle(),point));
-    rs->canvas_item_add_texture_rect_region(attack_canvas,godot::Rect2(V(-size.x*.94f,-size.y*.5f),size),projectile_atlas,region);
-    end_texture();
-    continue;
-   }
-   if(b.shell_rank>0&&projectile_atlas.is_valid()){
-    const float rank=float(b.shell_rank-1);
-    const V size=V(3.f+.44f*rank,1.72f+.39f*rank)*10.5f;
-    const godot::Rect2 region(V(1.f+64.f*float(b.shell_rank+1),1),V(62,62));
-    if(work_profiling)++attack_texture_visits;
-    begin_texture(godot::Transform2D(axis.angle(),point));
-    rs->canvas_item_add_texture_rect_region(attack_canvas,godot::Rect2(-size*.5f,size),projectile_atlas,region);
-    end_texture();
-    continue;
+    rs->canvas_item_add_texture_rect_region(attack_canvas,projectile_style.body,projectile_atlas,projectile_style.region);
+    end_texture();continue;
    }
    reset_transform();
    if(b.mage_kind){
@@ -1353,6 +1347,18 @@ public:
  godot::Array campaign_roster()const{
   godot::Array out;if(campaign&&displayed)for(auto&u:displayed->units)out.append(unit_row(u));return out;
  }
+ bool engine7_present_info(RID root,double fraction,godot::Rect2 view){
+  auto* rs=godot::RenderingServer::get_singleton();
+  if(!rs||!campaign||!displayed){engine7_info.hide(rs);return false;}
+  return engine7_info.present(rs,*displayed,engine7_stream.epoch,root,fraction,view);
+ }
+ godot::Dictionary engine7_info_statistics()const{return engine7_info.statistics();}
+ bool engine7_present_projectiles(RID root,V size,double fraction,godot::Rect2 view){
+  auto* rs=godot::RenderingServer::get_singleton();
+  if(!rs||!campaign||!displayed){engine7_projectiles.hide(rs);return false;}
+  return engine7_projectiles.present(rs,*displayed,engine7_stream.epoch,root,projectile_atlas,size,fraction,cull_offscreen_attacks?view:godot::Rect2());
+ }
+ godot::Dictionary engine7_projectile_statistics()const{return engine7_projectiles.statistics();}
  godot::Dictionary engine7_draw_packet(const godot::PackedVector2Array& sizes,bool individual){return campaign&&displayed?engine7_draw.publish(*displayed,engine7_stream.epoch,sizes,individual):godot::Dictionary();}
  godot::Dictionary engine7_draw_statistics()const{
   auto d=engine7_draw.statistics();d["displayed_epoch"]=engine7_stream.epoch;

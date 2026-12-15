@@ -42,7 +42,7 @@ struct Batch {
  static constexpr int ARC_START=16,WIDTH=ARC_START+OPEN,BG_WIDTH=(CIRCLE+CLOSED)*2,MAX_STYLES=2048;
  RID item,mesh,instances,material,shader,texture,background_texture;
  int capacity=0,style_capacity=0,background_capacity=0,visible=0;
- bool ready=false,failed=false;
+ bool ready=false,failed=false,resident_shader=false;
  AABB last_bounds;bool bounds_valid=false;
  std::vector<Style> styles,previous;
  std::unordered_map<Style,int,Hash> lookup;
@@ -91,7 +91,7 @@ struct Batch {
   arrays[RenderingServer::ARRAY_VERTEX]=vertices;arrays[RenderingServer::ARRAY_TEX_UV]=uv;arrays[RenderingServer::ARRAY_INDEX]=ix;
   mesh=rs->mesh_create();rs->mesh_add_surface_from_arrays(mesh,RenderingServer::PRIMITIVE_TRIANGLES,arrays);
   shader=rs->shader_create();
-  rs->shader_set_code(shader,R"SHADER(shader_type canvas_item;
+  String code=R"SHADER(shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D geometry_rows : filter_nearest, repeat_disable;
 uniform sampler2D background_rows : filter_nearest, repeat_disable;
@@ -132,7 +132,34 @@ void vertex() {
  COLOR *= ink;
 }
 void fragment() { COLOR = COLOR; }
-)SHADER");
+)SHADER";
+  if(resident_shader){
+   code=code.replace("void vertex() {",R"SHADER(// Opt-in Engine 7 resident anchors. The Engine 6 route retains its
+// original instance transforms and never uses these uniforms.
+uniform bool resident_mode = false;
+uniform sampler2D motion_rows : filter_nearest, repeat_disable;
+uniform float fraction = 0.0;
+// Runtime integer mask prevents the GPU from contracting the rounded
+// multiplication into the addition (native Vector2::lerp float32 steps).
+uniform uint rounding_mask = 4294967295u;
+uniform bool cull_view = false;
+uniform vec4 body_bounds;
+uniform vec4 effect_bounds;
+void vertex() {)SHADER");
+   code=code.replace(" VERTEX = pos;",R"SHADER( if (resident_mode) {
+  vec4 motion = texelFetch(motion_rows, ivec2(0, INSTANCE_ID), 0);
+  vec4 state = texelFetch(motion_rows, ivec2(1, INSTANCE_ID), 0);
+  vec2 delta = uintBitsToFloat(floatBitsToUint((motion.zw - motion.xy) * fraction) & uvec2(rounding_mask));
+  vec2 point = motion.xy + delta;
+  vec4 bounds = state.z > 0.5 ? effect_bounds : body_bounds;
+  bool culled = cull_view && (any(lessThan(point, bounds.xy)) || any(greaterThanEqual(point, bounds.zw)));
+  vec2 anchor = point + state.xy;
+  pos = culled ? vec2(0.0) : pos + anchor;
+  if (culled) ink = vec4(0.0);
+ }
+ VERTEX = pos;)SHADER");
+  }
+  rs->shader_set_code(shader,code);
   material=rs->material_create();rs->material_set_shader(material,shader);
   instances=rs->multimesh_create();item=rs->canvas_item_create();
   rs->canvas_item_set_parent(item,parent);rs->canvas_item_set_material(item,material);
