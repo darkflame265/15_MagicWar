@@ -71,24 +71,22 @@ func run()->void:
 		canvas.scale=Vector2.ONE;candidate.scale=canvas.scale;canvas.position=Vector2.ZERO;candidate.position=Vector2.ZERO
 		check(h.campaign_player_weapon(0,Vector2(100,500),Vector2.RIGHT,1,200,1,2),"actual trace")
 		tick(1)
-		check(not h.call("engine7_present_projectiles",candidate.get_canvas_item(),BulletField.projectile_atlas().get_size(),.37,FIELD),"unmigrated trace rejects whole layer")
-		check(h.call("engine7_projectile_statistics").error=="trace_not_migrated","trace rejection reason")
-		var rejected:Dictionary=h.call("engine7_projectile_statistics")
-		check(not h.call("engine7_present_projectiles",candidate.get_canvas_item(),BulletField.projectile_atlas().get_size(),.83,FIELD),"same rejected snapshot")
-		check(h.call("engine7_projectile_statistics").rejections==rejected.rejections,"same rejected tick not rebuilt")
-		canvas.hide();candidate.show()
-		var blank:=await pixels()
-		check(blank.count(0)==blank.size(),"rejected layer has no stale projectiles")
-		canvas.show();candidate.hide()
+		check(h.campaign_player_weapon(2,Vector2(530,480),Vector2.LEFT,1,200,1,PI/4),"actual flame trace")
+		check(h.campaign_player_weapon(1,Vector2(100,500),Vector2.RIGHT,1,200,1,2),"actual line shot")
+		check(h.campaign_player_weapon(3,Vector2(400,480),Vector2(.9,.1),1,200,1,2),"actual wide line shot")
+		tick(1)
+		check(h.engine7_state_packet().traces.size()>=16,"laser and flame actual traces")
+		for f in [0.0,.37,.83,1.0]:await sample_projectile("trace_line",f)
+		await sample_projectile("trace_cull",.37,Rect2(400,400,200,150))
+		canvas.scale=Vector2.ONE*.75;candidate.scale=canvas.scale
+		canvas.position=Vector2(.37,.83);candidate.position=canvas.position
+		await sample_projectile("trace_zoom",.37)
+		canvas.scale=Vector2.ONE;candidate.scale=canvas.scale;canvas.position=Vector2.ZERO;candidate.position=Vector2.ZERO
 		for i in 30:
 			if h.engine7_state_packet().traces.is_empty():break
 			tick(1)
 		check(h.engine7_state_packet().traces.is_empty(),"actual trace expired")
 		await sample_projectile("after_trace",.37)
-		check(h.campaign_player_weapon(1,Vector2(100,500),Vector2.RIGHT,1,200,1,2),"actual line shot")
-		tick(1)
-		check(not h.call("engine7_present_projectiles",candidate.get_canvas_item(),BulletField.projectile_atlas().get_size(),.37,FIELD),"unmigrated line rejects whole layer")
-		check(h.call("engine7_projectile_statistics").error=="line_not_migrated","line rejection reason")
 		h.shutdown()
 		check(h.call("engine7_projectile_statistics").tick==-1,"stage releases projectile resources")
 	# Live troop arrow + actual shell, retain source ordering.
@@ -116,9 +114,23 @@ func run()->void:
 		tick(1)
 		for f in [.37,.83]:await sample_projectile("mage_shell",f)
 		h.shutdown()
-	check(samples.size()==13,"complete projectile samples")
+	# Actual row >2048: GL instance custom data stores binary16, so a
+	# single float row index would silently alias the odd high row.
+	# Only the final shot is inside the camera; not a scale/FPS benchmark.
+	if setup(PackedVector2Array([Vector2(100,650)]),PackedFloat64Array([0,ROLE.WARRIOR,0,0,1,10000,14,10000,1,1])):
+		h.campaign_player_init(Vector2(100,620),10000,14)
+		var accepted:=true
+		for i in 2049:
+			accepted=accepted and h.campaign_arcane_projectile(1,Vector2(750,600),Vector2(850,600),1,100,2,false,FIELD,false,0.0,-1)
+		check(accepted,"actual high-index shell inputs")
+		check(h.campaign_arcane_projectile(4,Vector2(230,180),Vector2(700,180),1,400,2,false,FIELD,false,0.0,-1),"distinct visible row 2049")
+		tick(1)
+		check(h.frame_info().bullets==2050,"high-index actual native count")
+		await sample_projectile("high_row",.37,Rect2(100,100,300,250))
+		h.shutdown()
+	check(samples.size()==20,"complete projectile samples")
 	viewport.free()
-	var evidence:=JSON.stringify({"complete":failures==0 and samples.size()==13,"checks":checks,"failures":failures,"samples":samples,"images_saved":0,"fps_certified":false})
+	var evidence:=JSON.stringify({"complete":failures==0 and samples.size()==20,"checks":checks,"failures":failures,"samples":samples,"images_saved":0,"fps_certified":false})
 	if evidence.to_utf8_buffer().size()>32768:quit(1);return
 	var file:=FileAccess.open("user://engine7_projectile_gpu_probe.json",FileAccess.WRITE)
 	if file==null:quit(1);return

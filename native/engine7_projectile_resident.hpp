@@ -1,7 +1,7 @@
 #pragma once
 // Isolated tick-resident projectile path. One state texture, one shared
-// material, ordered contiguous mesh runs. Reject unsupported primitives
-// rather than dropping them; trace and line integration is a later gate.
+// material, ordered contiguous mesh runs. AA lines and static traces use
+// the same nine-quad topology as Godot canvas lines. Bounded admission.
 #include "engine7_state_stream.hpp"
 #include "aa_circle_geometry.hpp"
 #include <godot_cpp/classes/image.hpp>
@@ -24,11 +24,19 @@ struct ProjectileStyle {
 };
 struct ProjectileResident {
  using V=Vector2;
- static constexpr int WIDTH=5,MAX_RUNS=512;
+ static constexpr int WIDTH=5,MAX_RUNS=512,MAX_ROWS=65536;
  struct Run {RID item,mm;int capacity=0,kind=-1;};
  struct Span {int begin,count,kind;};
+ using Row=std::array<float,20>;
+ static float width_aa(float w){
+  return w<=2.50001f?w*.5f:w<=5.00001f?Math::remap(w,2.5f,5.f,w*.5f,w-.625f):w-.625f;
+ }
+ static Row static_line(V a,V b,Color ink,float width,Rect2 bounds){
+  const V end=bounds.get_end();
+  return {a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,bounds.position.x,bounds.position.y,end.x,end.y,width_aa(width),0,0,0,4,1,0,0};
+ }
  RID material,shader,state,atlas,parent;
- std::array<RID,3> meshes;
+ std::array<RID,4> meshes;
  std::vector<Run> runs;
  int height=0,active_runs=0,rows=0;
  int64_t tick=-1,epoch=-1,rejected_tick=-1,rejected_epoch=-1;
@@ -55,12 +63,16 @@ struct ProjectileResident {
  }
  bool initialize(RenderingServer* rs,RID root,RID source){
   if(material.is_valid())return true;
-  for(int kind=0;kind<3;++kind){
+  for(int kind=0;kind<4;++kind){
    PackedVector2Array v,uv;PackedInt32Array ix;PackedColorArray colors;
    if(kind==0){
     for(V p:{V(-1,-1),V(1,-1),V(1,1),V(-1,1)})v.append(p);
     for(V p:{V(0,0),V(1,0),V(1,1),V(0,1)})uv.append(p);
     for(int i:{0,1,2,0,2,3})ix.append(i);
+   }else if(kind==3){
+    // Nine ordered quads: core, two sides, two caps, four corners.
+    for(int i=0;i<36;++i){v.append(V(i&1?1:-1,i&2?1:-1));uv.append(V(i,0));}
+    for(int q=0;q<9;++q)for(int j:{0,1,2,0,2,3})ix.append(q*4+j);
    }else{
     const float radius=kind==1?6.f:5.25f;
     AaCircle::append({{V(),radius,Color(1,1,1)},{V(),radius*.46f,Color(1,1,1)}},v,colors,ix);
@@ -68,7 +80,7 @@ struct ProjectileResident {
     for(int i=0;i<v.size();++i)data[i]=V(i>=196?1:0,0);
    }
    Array a;a.resize(RenderingServer::ARRAY_MAX);a[RenderingServer::ARRAY_VERTEX]=v;a[RenderingServer::ARRAY_TEX_UV]=uv;a[RenderingServer::ARRAY_INDEX]=ix;
-   if(kind)a[RenderingServer::ARRAY_COLOR]=colors;
+   if(kind==1||kind==2)a[RenderingServer::ARRAY_COLOR]=colors;
    meshes[kind]=rs->mesh_create();if(!meshes[kind].is_valid())return false;
    rs->mesh_add_surface_from_arrays(meshes[kind],RenderingServer::PRIMITIVE_TRIANGLES,a);
   }
@@ -82,8 +94,49 @@ uniform bool cull_view=false;
 uniform vec4 view_bounds;
 varying flat int kind;
 varying flat vec4 uv_region;
+// AA topology adapted from Godot renderer_canvas_cull.cpp (MIT):
+// Copyright (c) 2014-present Godot Engine contributors,
+// Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+// License notice retained in aa_circle_geometry.hpp.
+vec2 rounded(vec2 v){return uintBitsToFloat(floatBitsToUint(v)&uvec2(rounding_mask));}
+vec2 unit(vec2 d){
+ float len=sqrt(dot(d,d));
+ return len>0.0?d/len:vec2(0.0);
+}
+void line_vertex(vec2 a,vec2 b,float width,vec4 ink,int id,out vec2 vertex,out vec4 color){
+ int quad=id/4;
+ int corner=id%4;
+ vec2 diff=a-b;
+ vec2 normal=unit(vec2(diff.y,-diff.x));
+ vec2 t=rounded(normal*width)*0.5;
+ float feather=1.25*min(width,1.0);
+ vec2 side=normal*feather;
+ vec2 cap=unit(diff)*feather;
+ vec2 al=a+t,ar=a-t,bl=b+t,br=b-t;
+ vec2 p=vec2(0.0);
+ float alpha=1.0;
+ if(quad==0){
+  p=corner==0?al:corner==1?ar:corner==2?br:bl;
+ }else if(quad<5){
+  vec2 start=quad==1||quad==3?al:quad==2?ar:bl;
+  vec2 end=quad==1?bl:quad==2?br:quad==3?ar:br;
+  vec2 shift=quad==1?side:quad==2?-side:quad==3?cap:-cap;
+  p=corner==0?start:corner==1?start+shift:corner==2?end+shift:end;
+  alpha=corner==0||corner==3?1.0:0.0;
+ }else{
+  vec2 base=quad==5?al:quad==6?ar:quad==7?bl:br;
+  vec2 x=quad<=6?cap:-cap;
+  vec2 y=quad==5||quad==7?side:-side;
+  p=corner==0?base:corner==1?base+x:corner==2?rounded(base+y)+x:base+y;
+  alpha=corner==0?1.0:0.0;
+ }
+ vertex=p;
+ // Canvas primitive colors are truncated to binary16 in GL Compatibility.
+ vec4 packed_ink=uintBitsToFloat(floatBitsToUint(ink)&uvec4(0xffffe000u));
+ color=vec4(packed_ink.rgb,packed_ink.a*alpha);
+}
 void vertex(){
- int row=int(INSTANCE_CUSTOM.x+0.5);
+ int row=int(INSTANCE_CUSTOM.x+0.5)+256*int(INSTANCE_CUSTOM.y+0.5);
  // Flatten rows to keep texture height bounded even at 20k projectiles.
  int x=(row%256)*5;
  int y=row/256;
@@ -101,6 +154,13 @@ void vertex(){
   vec2 local=vec2(UV.x<0.5?shape.x:shape.z,UV.y<0.5?shape.y:shape.w);
   VERTEX=basis.xy*local.x+basis.zw*local.y+point;
   UV=vec2(UV.x<0.5?region.x:region.z,UV.y<0.5?region.y:region.w);
+ }else if(kind>=3){
+  vec2 a=kind==3?point-shape.yz:motion.xy;
+  vec2 b=kind==3?point:motion.zw;
+  if(kind==4){
+   culled=cull_view && (any(lessThan(region.zw,view_bounds.xy))||any(greaterThan(region.xy,view_bounds.zw)));
+  }
+  line_vertex(a,b,shape.x,basis,int(UV.x+0.5),VERTEX,COLOR);
  }else{
   VERTEX+=point;
   vec4 ink=UV.x<0.5?basis:region;
@@ -124,10 +184,34 @@ void fragment(){
   if(parent.is_valid()&&(parent!=root||atlas!=source||epoch!=stage||source_size!=atlas_size))return reject(rs,"owner");
   if(tick==int64_t(s.tick)&&epoch==stage&&clock==s.clock)return true;
   if(tick>int64_t(s.tick))return reject(rs,"stale_tick");
-  if(!s.traces.empty())return reject(rs,"trace_not_migrated");
-  const int count=int(s.bullets.size());std::vector<Span> spans;
-  std::vector<std::array<float,20>> data;data.reserve(count);
+  if(s.traces.size()>StateStream::MAX_TRACES)return reject(rs,"trace_budget");
+  std::vector<Span> spans;
+  std::vector<std::array<float,20>> data;data.reserve(s.bullets.size()+s.traces.size());
   V lo,hi;bool first=true;
+  auto expand=[&](V a,V b){
+   if(first){lo=a.min(b);hi=a.max(b);first=false;}
+   else{lo=lo.min(a).min(b);hi=hi.max(a).max(b);}
+  };
+  auto append=[&](const std::array<float,20>& r,int kind){
+   if(data.size()>=MAX_ROWS)return false;
+   if(spans.empty()||spans.back().kind!=kind){if(spans.size()>=MAX_RUNS)return false;spans.push_back({int(data.size()),0,kind});}
+   ++spans.back().count;data.push_back(r);return true;
+  };
+  // Trace segments precede all bullets exactly as the reference canvas.
+  auto trace_line=[&](V a,V b,Color ink,float width,Rect2 bounds){
+   if(!a.is_finite()||!b.is_finite()||!bounds.is_finite()||!std::isfinite(width)||width<0)return false;
+   expand(bounds.position,bounds.get_end());return append(static_line(a,b,ink,width,bounds),3);
+  };
+  for(const auto& t:s.traces){
+   const V a(t.start.x,t.start.y),b(t.end.x,t.end.y),axis=b-a;
+   if(t.type==0){
+    const Rect2 bounds=Rect2(a,V()).expand(b).grow(std::max(3.f,std::abs(t.width)));
+    if(!trace_line(a,b,Color(.35,.85,1,.45),t.width*2,bounds)||!trace_line(a,b,Color(.85,1,1,.95),3,bounds))return reject(rs,"trace_geometry");
+   }else{
+    const float reach=axis.length()+5.f;const Rect2 bounds(a-V(reach,reach),V(reach*2,reach*2));
+    for(int k=-4;k<=4;++k)if(!trace_line(a,a+axis.rotated(k*t.width/4.f),Color(1,.48,.12,.28),5,bounds))return reject(rs,"trace_geometry");
+   }
+  }
   for(const auto& b:s.bullets){
    const V p(b.previous.x,b.previous.y),q(b.position.x,b.position.y),axis=V(b.velocity.x,b.velocity.y).normalized();
    if(!p.is_finite()||!q.is_finite()||!axis.is_finite())return reject(rs,"motion");
@@ -146,13 +230,25 @@ void fragment(){
     kind=b.mage_kind==1?1:2;
     const Color ink=b.mage_undead?Color(.25,.82,.65):Color(.72,.48,.96),core=ink.lerp(Color(1,1,1),.72f);
     r[4]=ink.r;r[5]=ink.g;r[6]=ink.b;r[7]=ink.a;r[8]=core.r;r[9]=core.g;r[10]=core.b;r[11]=core.a;
-   }else return reject(rs,"line_not_migrated");
+   }else{
+    kind=3;
+    const Color ink=b.role==8?Color(.8,.95,1):b.source==0&&b.team==0?Color(.4,.9,1):b.role==2?Color(.8,.5,1):Color(1,.8,.4);
+    const float width=b.role==8?5:b.source==0&&b.team==0?3:b.role==2?4:2;
+    const V travel=axis*12;
+    r[4]=ink.r;r[5]=ink.g;r[6]=ink.b;r[7]=ink.a;r[12]=width_aa(width);r[13]=travel.x;r[14]=travel.y;
+   }
    r[16]=float(kind);r[17]=b.shell_rank<=4?1.f:0.f;
-   if(spans.empty()||spans.back().kind!=kind){if(spans.size()>=MAX_RUNS)return reject(rs,"run_budget");spans.push_back({int(data.size()),0,kind});}
-   ++spans.back().count;data.push_back(r);
-   if(first){lo=p.min(q);hi=p.max(q);first=false;}else{lo=lo.min(p).min(q);hi=hi.max(p).max(q);}
+   if(!append(r,kind))return reject(rs,"run_budget");
+   expand(p,q);
   }
-  if(!count){hide(rs);active_runs=rows=0;parent=root;atlas=source;source_size=atlas_size;epoch=stage;tick=int64_t(s.tick);clock=s.clock;++builds;error="";return true;}
+  return submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,atlas_size,data,spans,lo,hi,30);
+ }
+ // Reused by independent semantic layers. The caller owns the cache key
+ // and exact order; no work here is performed in an unchanged frame.
+ bool submit_rows(RenderingServer* rs,int64_t stage,int64_t next_tick,float next_clock,RID root,RID source,V atlas_size,
+                  const std::vector<Row>& data,const std::vector<Span>& spans,V lo,V hi,int z){
+  const int count=int(data.size());
+  if(!count){hide(rs);active_runs=rows=0;parent=root;atlas=source;source_size=atlas_size;epoch=stage;tick=int64_t(next_tick);clock=next_clock;++builds;error="";return true;}
   if(!initialize(rs,root,source))return reject(rs,"initialize");
   const int needed=(count+255)/256,old_height=height;
   if(height<needed){height=1;while(height<needed)height*=2;}
@@ -169,7 +265,7 @@ void fragment(){
   while(runs.size()<spans.size()){
    Run r;r.item=rs->canvas_item_create();r.mm=rs->multimesh_create();
    rs->canvas_item_set_parent(r.item,root);rs->canvas_item_set_material(r.item,material);
-   rs->canvas_item_set_z_as_relative_to_parent(r.item,false);rs->canvas_item_set_z_index(r.item,30);
+   rs->canvas_item_set_z_as_relative_to_parent(r.item,false);rs->canvas_item_set_z_index(r.item,z);
    rs->canvas_item_set_interpolated(r.item,false);rs->canvas_item_set_draw_index(r.item,int(runs.size()));
    runs.push_back(r);
   }
@@ -187,12 +283,12 @@ void fragment(){
    }
    PackedFloat32Array transforms;if(transforms.resize(run.capacity*12)!=OK)return reject(rs,"instance_allocation");
    transforms.fill(0);auto* out=transforms.ptrw();
-   for(int j=0;j<span.count;++j){out[j*12]=out[j*12+5]=1;out[j*12+8]=float(span.begin+j);}
+   for(int j=0;j<span.count;++j){out[j*12]=out[j*12+5]=1;out[j*12+8]=float((span.begin+j)%256);out[j*12+9]=float((span.begin+j)/256);}
    rs->multimesh_set_buffer(run.mm,transforms);rs->multimesh_set_visible_instances(run.mm,span.count);rs->multimesh_set_custom_aabb(run.mm,bounds);
    rs->canvas_item_set_visible(run.item,true);
   }
   for(size_t i=spans.size();i<runs.size();++i)rs->canvas_item_set_visible(runs[i].item,false);
-  active_runs=int(spans.size());rows=count;parent=root;atlas=source;source_size=atlas_size;epoch=stage;hidden=false;tick=int64_t(s.tick);clock=s.clock;++builds;++uploads;bytes+=packed.size();error="";return true;
+  active_runs=int(spans.size());rows=count;parent=root;atlas=source;source_size=atlas_size;epoch=stage;hidden=false;tick=int64_t(next_tick);clock=next_clock;++builds;++uploads;bytes+=packed.size();error="";return true;
  }
  bool publish(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V size){
   if(rejected_epoch==stage&&rejected_tick==int64_t(s.tick)&&rejected_parent==root&&rejected_atlas==source&&rejected_size==size){
@@ -204,6 +300,9 @@ void fragment(){
  bool present(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V atlas_size,double f,Rect2 view){
   if(!std::isfinite(f)||!view.is_finite())return reject(rs,"frame");
   if(!publish(rs,s,stage,root,source,atlas_size))return false;
+  return update_frame(rs,f,view);
+ }
+ bool update_frame(RenderingServer* rs,double f,Rect2 view){
   if(rows){
    if(hidden){for(int i=0;i<active_runs;++i)rs->canvas_item_set_visible(runs[i].item,true);hidden=false;}
    const auto v=view.grow(64.f);const auto end=v.get_end();

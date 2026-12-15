@@ -1,0 +1,175 @@
+#pragma once
+// Tick-published ranged warning candidates, ordered by original arrival/id.
+// Selection is by attack (not individual ray); all rays of selected attacks
+// are emitted. Camera updates inspect only cached warning candidates, not
+// the unit roster, and only changed selections rebuild the GPU rows.
+#include "engine7_projectile_resident.hpp"
+namespace Engine7 {
+struct WarningStyle {
+ using V=Vector2;
+ static bool append_ray(V start,V end,PackedVector2Array& lines,int max_points=131072){
+  const V delta=end-start;const float length=delta.length();
+  if(!std::isfinite(length))return false;
+  if(length<=.01f)return true;
+  if(double(length)/24.0>max_points/2||lines.size()+2*std::ceil(double(length)/24.0)>max_points)return false;
+  const V axis=delta/length;
+  for(float d=0;d<length;d+=24.f){lines.append(start+axis*d);lines.append(start+axis*std::min(d+12.f,length));}
+  return true;
+ }
+};
+struct WarningResident {
+ using V=Vector2;
+ struct Candidate {
+  int64_t id;float arrival;bool locked;int count;
+  V origin;std::array<V,5> ends;
+ };
+ // Temporary exact cast adapter: retained native canvas commands for
+ // visible casting subset. Moving cast geometry is not GPU-resident yet.
+ struct CastKey {
+  size_t slot;V point,target;bool target_visible;
+  bool operator==(const CastKey& b)const{return slot==b.slot&&point==b.point&&target==b.target&&target_visible==b.target_visible;}
+ };
+ ProjectileResident lines;
+ RID cast_item;
+ std::vector<size_t> cast_candidates;
+ std::vector<CastKey> cast_keys;
+ bool cast_valid=false,cast_batch=true;
+ int64_t cast_tick=-1;
+ double cast_fraction=-1;
+ Rect2 cast_view;
+ uint64_t cast_builds=0,cast_hits=0,cast_visits=0;
+ std::vector<Candidate> candidates;
+ std::vector<int64_t> selected;
+ int64_t tick=-1,epoch=-1,rejected_tick=-1;
+ RID parent,atlas;
+ V source_size;
+ Rect2 last_view;
+ int last_limit=-1;
+ bool selection_valid=false;
+ uint64_t scans=0,selections=0,selection_hits=0,selected_reuses=0;
+ int locked_count=0;
+ String error;
+ void hide(RenderingServer* rs){
+  lines.hide(rs);if(rs&&cast_item.is_valid())rs->canvas_item_set_visible(cast_item,false);
+ }
+ void release(RenderingServer* rs){
+  lines.release(rs);if(rs&&cast_item.is_valid()){rs->canvas_item_clear(cast_item);rs->free_rid(cast_item);}
+  *this=WarningResident{};
+ }
+ bool reject(RenderingServer* rs,const char* why){hide(rs);selection_valid=false;cast_valid=false;error=why;return false;}
+ bool present_casts(RenderingServer* rs,const IndependentBattle::Snapshot& s,RID root,double fraction,Rect2 view,bool batch_sigils){
+  if(cast_valid&&cast_tick==int64_t(s.tick)&&cast_fraction==fraction&&cast_view==view&&cast_batch==batch_sigils){++cast_hits;return true;}
+  std::vector<CastKey> keys;
+  keys.reserve(cast_candidates.size());
+  const bool use_view=view.has_area();
+  const auto body=view.grow(160.f),effect=view.grow(460.f),patient_view=view.grow(20.f);
+  for(size_t i:cast_candidates){
+   ++cast_visits;
+   const auto& u=s.units[i];
+   const V point=V(u.previous.x,u.previous.y).lerp(V(u.position.x,u.position.y),fraction);
+   const bool long_effect=u.visual_patient>=0||u.healing_active||u.special_action!=0||s.clock-u.priest_escape_at<.35f;
+   if(!point.is_finite())return false;
+   if(use_view&&!(long_effect?effect:body).has_point(point))continue;
+   CastKey key{i,point,V(),false};
+   if(u.role==IndependentBattle::Cleric){
+    if(u.visual_patient<0||size_t(u.visual_patient)>=s.units.size())return false;
+    const auto& patient=s.units[size_t(u.visual_patient)];
+    const V target=V(patient.previous.x,patient.previous.y).lerp(V(patient.position.x,patient.position.y),float(fraction))+V(0,11);
+    if(!target.is_finite())return false;
+    key.target_visible=!use_view||patient_view.has_point(target);
+    if(key.target_visible)key.target=target;
+   }
+   keys.push_back(key);
+  }
+  if(!cast_valid||cast_tick!=int64_t(s.tick)||cast_batch!=batch_sigils||keys!=cast_keys){
+   if(!keys.empty()&&!cast_item.is_valid()){
+    cast_item=rs->canvas_item_create();if(!cast_item.is_valid())return false;
+    rs->canvas_item_set_parent(cast_item,root);rs->canvas_item_set_z_as_relative_to_parent(cast_item,false);
+    rs->canvas_item_set_z_index(cast_item,-10);rs->canvas_item_set_draw_index(cast_item,-1);
+    rs->canvas_item_set_interpolated(cast_item,false);
+   }
+   if(cast_item.is_valid()){
+    rs->canvas_item_clear(cast_item);
+    RenderWork::Server server{rs,nullptr};
+    const bool previous=CampaignUnitFx::batch_cast_sigils;
+    CampaignUnitFx::batch_cast_sigils=batch_sigils;
+    for(const auto& key:keys)CampaignUnitFx::draw_cast_warning(&server,cast_item,s.units[key.slot],s,key.point,float(fraction),view);
+    CampaignUnitFx::batch_cast_sigils=previous;
+   }
+   cast_keys=std::move(keys);++cast_builds;
+  }else ++cast_hits;
+  if(cast_item.is_valid())rs->canvas_item_set_visible(cast_item,!cast_keys.empty());
+  cast_tick=int64_t(s.tick);cast_fraction=fraction;cast_view=view;cast_batch=batch_sigils;cast_valid=true;return true;
+ }
+ bool present(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V size,double fraction,Rect2 view,int limit,bool batch_sigils){
+  if(!s.campaign||!std::isfinite(s.clock)||!std::isfinite(fraction)||!view.is_finite()||!root.is_valid()||!source.is_valid()||!size.is_finite()||size.x<=0||size.y<=0||stage<=0||s.units.size()>StateStream::MAX_UNITS||limit<0||limit>4)return reject(rs,"input");
+  if(parent.is_valid()&&(parent!=root||atlas!=source||source_size!=size||epoch!=stage))return reject(rs,"owner");
+  const int64_t next=int64_t(s.tick);
+  if(next<tick)return reject(rs,"stale_tick");
+  if(rejected_tick==next)return reject(rs,"invalid_snapshot");
+  if(next!=tick){
+   candidates.clear();cast_candidates.clear();
+   for(const auto& u:s.units){
+    if(u.active&&u.hp>0&&!u.deployment_pending&&s.clock>=u.stun_until){
+     const bool mage=u.role==IndependentBattle::Mage&&u.mage_barrage&&std::isfinite(u.fire)&&u.fire>s.clock;
+     const bool priest=u.role==IndependentBattle::Cleric&&u.visual_patient>=0&&size_t(u.visual_patient)<s.units.size()&&!u.heal_reconnecting&&std::isfinite(u.heal)&&s.clock<u.heal;
+     if(mage||priest)cast_candidates.push_back(size_t(&u-s.units.data()));
+    }
+    if(!u.aim_ray_count||u.role==IndependentBattle::Traveler||u.role==IndependentBattle::BossProxy)continue;
+    Candidate c{u.id,u.aim_arrival,u.mage_locked,int(u.aim_ray_count),V(u.aim_origin.x,u.aim_origin.y),{}};
+    if(c.count>5||!std::isfinite(c.arrival)||!c.origin.is_finite()){rejected_tick=next;return reject(rs,"warning_input");}
+    for(int k=0;k<c.count;++k){
+     c.ends[k]=V(u.aim_ends[k].x,u.aim_ends[k].y);
+     if(!c.ends[k].is_finite()){rejected_tick=next;return reject(rs,"warning_endpoint");}
+    }
+    candidates.push_back(c);
+   }
+   std::sort(candidates.begin(),candidates.end(),[](const Candidate&a,const Candidate&b){return a.arrival!=b.arrival?a.arrival<b.arrival:a.id<b.id;});
+   tick=next;epoch=stage;parent=root;atlas=source;source_size=size;++scans;selection_valid=false;
+  }
+  fraction=std::clamp(fraction,0.0,1.0);
+  if(!present_casts(rs,s,root,fraction,view,batch_sigils))return reject(rs,"cast_adapter");
+  if(selection_valid&&last_view==view&&last_limit==limit){++selection_hits;return lines.update_frame(rs,fraction,Rect2());}
+  std::vector<const Candidate*> chosen;
+  std::vector<int64_t> ids;
+  for(const auto& c:candidates){
+   if(int(chosen.size())>=limit)break;
+   bool visible=!view.has_area();
+   for(int k=0;k<c.count&&!visible;++k)visible=view.intersects(Rect2(c.origin,V()).expand(c.ends[k]).grow(2.f),true);
+   if(visible){chosen.push_back(&c);ids.push_back(c.id);}
+  }
+  ++selections;
+  if(selection_valid&&ids==selected){last_view=view;last_limit=limit;++selected_reuses;return lines.update_frame(rs,fraction,Rect2());}
+  PackedVector2Array segments,locked;
+  int locks=0;
+  for(const auto* c:chosen){
+   locks+=c->locked;
+   auto& out=c->locked?locked:segments;
+   for(int k=0;k<c->count;++k)if(!WarningStyle::append_ray(c->origin,c->ends[k],out))return reject(rs,"segment_budget");
+  }
+  if((segments.size()+locked.size())/2>ProjectileResident::MAX_ROWS)return reject(rs,"row_budget");
+  std::vector<ProjectileResident::Row> rows;
+  rows.reserve((segments.size()+locked.size())/2);
+  V lo,hi;bool first=true;
+  auto append=[&](const PackedVector2Array& points,Color color,float width){
+   for(int i=0;i<points.size();i+=2){
+    const V a=points[i],b=points[i+1];const Rect2 bounds=Rect2(a,V()).expand(b);
+    rows.push_back(ProjectileResident::static_line(a,b,color,width,bounds));
+    if(first){lo=a.min(b);hi=a.max(b);first=false;}else{lo=lo.min(a).min(b);hi=hi.max(a).max(b);}
+   }
+  };
+  append(segments,Color(1.f,208.f/255.f,151.f/255.f,200.f/255.f),2.f);
+  append(locked,Color(1.f,.84f,.95f,1.f),2.8f);
+  std::vector<ProjectileResident::Span> spans;
+  if(!rows.empty())spans.push_back({0,int(rows.size()),3});
+  if(!lines.submit_rows(rs,stage,next,s.clock,root,source,size,rows,spans,lo,hi,-10))return reject(rs,"line_submit");
+  selected=std::move(ids);locked_count=locks;last_view=view;last_limit=limit;selection_valid=true;error="";
+  return lines.update_frame(rs,fraction,Rect2());
+ }
+ Dictionary statistics()const{
+  auto d=lines.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["selections"]=int64_t(selections);d["selection_hits"]=int64_t(selection_hits);d["selected_reuses"]=int64_t(selected_reuses);
+  d["casts"]=int64_t(cast_keys.size());d["cast_builds"]=int64_t(cast_builds);d["cast_hits"]=int64_t(cast_hits);d["cast_visits"]=int64_t(cast_visits);d["cast_gpu_resident"]=false;
+  d["selected"]=int64_t(selected.size());d["locked"]=locked_count;d["candidates"]=int64_t(candidates.size());d["error"]=error;return d;
+ }
+};
+}
