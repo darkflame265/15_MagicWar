@@ -141,5 +141,11 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):compare_scale(a,b)
 
 
+    def test_wrong_runtime_capability(self):
+        c=json.loads((ROOT/"tools/engine6_content_contract.json").read_text())
+        c["stages"][0]["native_mode"]="STANDARD"
+        with self.assertRaises(ValueError):validate(contract=c)
+
+
 if __name__ == "__main__":
     unittest.main()

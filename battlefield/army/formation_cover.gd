@@ -861,7 +861,8 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int, budget: RouteWor
 			return true
 	var checked := 0
 	var count := query.nodes.size()
-	var native_scan:=campaign_fast_geometry and use_native_route_scan and count>=NATIVE_ROUTE_SCAN_MIN and deadline_usec<0
+	var native_minimum:=campaign_fast_geometry and use_native_route_scan and count>=NATIVE_ROUTE_SCAN_MIN
+	var native_scan:=native_minimum and deadline_usec<0
 	while true:
 		if deadline_usec >= 0 and checked % 12 == 0 and Time.get_ticks_usec() >= deadline_usec:
 			return false
@@ -869,7 +870,7 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int, budget: RouteWor
 			if budget==null and query.selection_cursor==0:
 				var best := INF
 				if operation_ledger!=null:operation_ledger.add("route.selection_slots",count)
-				if native_scan:
+				if native_minimum:
 					query.current=BulletSimulation.route_minimum_index(query.costs,query.heuristic,query.visited,0,count,best)
 					if operation_ledger!=null:route_native_selection_slots+=count
 				else:
@@ -887,7 +888,7 @@ func _advance_route_impl(query: RouteQuery, deadline_usec: int, budget: RouteWor
 				var slots:=end-query.selection_cursor
 				if budget!=null:budget.take(slots)
 				if operation_ledger!=null:operation_ledger.add("route.selection_slots",slots)
-				if native_scan and slots>=NATIVE_ROUTE_SCAN_MIN:
+				if native_minimum and slots>=NATIVE_ROUTE_SCAN_MIN:
 					var index:=BulletSimulation.route_minimum_index(query.costs,query.heuristic,query.visited,query.selection_cursor,end,query.selection_best)
 					if index>=0:
 						query.selection_best=query.costs[index]+query.heuristic[index]

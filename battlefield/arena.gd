@@ -3433,22 +3433,30 @@ func _finish_live_profile(reason: String) -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
 
 func _engine6_civilian_map() -> bool:
-	return forest_start or (_village_active and not village is LordGate and not village is LORD_DUEL)
+	var map := _entry_map()
+	return map!=null and map.native_combat_mode==BattleStage.NativeCombatMode.CIVILIAN
 
 func _engine6_duel_map() -> bool:
-	return _village_active and village is LORD_DUEL and field_boss is LORD_DUEL.LordMage
+	var map := _entry_map()
+	# The current duel adapter consumes LordMage-specific state. Other
+	# boss types must implement a compatible adapter before registration.
+	return map!=null and map.native_combat_mode==BattleStage.NativeCombatMode.DUEL and field_boss is LORD_DUEL.LordMage
 
 func _engine6_wants_map() -> bool:
-	if not _engine6_selected or _engine6_failed or battle==null or (field_boss!=null and not _engine6_duel_map()):
+	if not _engine6_selected or _engine6_failed or battle==null:
 		return false
 	var map := _entry_map()
-	if map==null or map.cleared:
+	if map==null or map.cleared or (field_boss!=null and not _engine6_duel_map()):
 		return false
-	if _engine6_civilian_map():
-		# After all opponents die automatic victory recruitment owns the
-		# peaceful phase; never re-import an already defeated encounter.
-		return battle.counts.y>0 or is_instance_valid(_engine6)
-	return _village_active and (village is LordGate or _engine6_duel_map())
+	match map.native_combat_mode:
+		BattleStage.NativeCombatMode.CIVILIAN:
+			# Do not re-import a defeated encounter after its handoff.
+			return battle.counts.y>0 or is_instance_valid(_engine6)
+		BattleStage.NativeCombatMode.STANDARD:
+			return true
+		BattleStage.NativeCombatMode.DUEL:
+			return _engine6_duel_map()
+	return false
 
 func _stop_engine6() -> void:
 	_navigation_debug_id=0
@@ -3963,12 +3971,16 @@ func _advance_battle(delta: float) -> void:
 	if live_boss != null:
 		if live_boss is LORD_DUEL.LordMage:
 			live_boss.legion = battle
-		var front := battle.front_position(live_boss.position, bodies[0])
-		var fire_line := battle.front_position(live_boss.position, bodies[0], true)
-		var boss_taunted := spells.taunts(live_boss.position)
-		if boss_taunted:
-			front = spells.point
-			fire_line = spells.point
+		var front: Vector2 = bodies[0]
+		var fire_line: Vector2 = bodies[0]
+		var boss_taunted := false
+		if live_boss.uses_army_front_targets():
+			front = battle.front_position(live_boss.position, bodies[0])
+			fire_line = battle.front_position(live_boss.position, bodies[0], true)
+			boss_taunted = spells.taunts(live_boss.position)
+			if boss_taunted:
+				front = spells.point
+				fire_line = spells.point
 		live_boss.advance(delta, bodies[0], front, fire_line, barriers, bullets, battle.collision_positions,
 			battle.rally_count > 0, boss_taunted, battle.cover, battle.field)
 	_combat_profile.record("boss_logic",boss_started)

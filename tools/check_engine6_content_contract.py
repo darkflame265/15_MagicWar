@@ -49,6 +49,12 @@ def validate(root=ROOT, contract=None):
     for x in c["stages"]:
         if x["owner"] not in {"native", "native+civilian", "native+boss"}:
             raise ValueError("unsupported stage ownership")
+        mode={"native":"STANDARD","native+civilian":"CIVILIAN","native+boss":"DUEL"}[x["owner"]]
+        if x["native_mode"]!=mode:
+            raise ValueError("stage adapter mismatch: "+x["id"])
+        assignments=re.findall(r"map\.native_combat_mode\s*=\s*BattleStage\.NativeCombatMode\.(\w+)",read(root,x["setup_source"]))
+        if assignments!=[mode]:
+            raise ValueError("missing or incorrect native capability: "+x["id"])
         cases = x["scenarios"]
         if len(cases) != (2 if x["owner"] == "native+boss" else 1):
             raise ValueError("missing scenario/phase registration")

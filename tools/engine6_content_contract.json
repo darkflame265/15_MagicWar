@@ -10,42 +10,54 @@
       "scenarios": [
         "forest"
       ],
-      "owner": "native"
+      "owner": "native+civilian",
+      "setup_source": "battlefield/forest_path.gd",
+      "native_mode": "CIVILIAN"
     },
     {
       "id": "VILLAGE_ENTRANCE",
       "scenarios": [
         "entrance"
       ],
-      "owner": "native+civilian"
+      "owner": "native+civilian",
+      "setup_source": "battlefield/village_entrance.gd",
+      "native_mode": "CIVILIAN"
     },
     {
       "id": "VILLAGE_A",
       "scenarios": [
         "village"
       ],
-      "owner": "native+civilian"
+      "owner": "native+civilian",
+      "setup_source": "battlefield/village_a.gd",
+      "native_mode": "CIVILIAN"
     },
     {
       "id": "LORD_GATE",
       "scenarios": [
         "gate"
       ],
-      "owner": "native"
+      "owner": "native",
+      "setup_source": "battlefield/lord_gate.gd",
+      "native_mode": "STANDARD"
     },
     {
       "id": "LORD_COURTYARD",
       "scenarios": [
         "courtyard"
       ],
-      "owner": "native"
+      "owner": "native",
+      "setup_source": "battlefield/lord_gate.gd",
+      "native_mode": "STANDARD"
     },
     {
       "id": "LORD_HALL",
       "scenarios": [
         "hall"
       ],
-      "owner": "native"
+      "owner": "native",
+      "setup_source": "battlefield/lord_gate.gd",
+      "native_mode": "STANDARD"
     },
     {
       "id": "LORD_DUEL",
@@ -53,7 +65,9 @@
         "boss1",
         "boss2"
       ],
-      "owner": "native+boss"
+      "owner": "native+boss",
+      "setup_source": "battlefield/lord_duel_arena.gd",
+      "native_mode": "DUEL"
     }
   ],
   "roles": [

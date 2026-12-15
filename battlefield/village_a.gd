@@ -402,6 +402,7 @@ func prepare_village_art(full_village: bool) -> void:
 		EXTRA_BUILDINGS=null
 
 func setup(map: BattleStage) -> void:
+	map.native_combat_mode=BattleStage.NativeCombatMode.CIVILIAN
 	prepare_village_art(true)
 	area = map
 	var battle := map.battle

@@ -47,6 +47,9 @@ func _init(spawn_point: Vector2, arrival_time: float) -> void:
 	arrives_at = arrival_time
 	_entry = Vector2(minf(spawn_point.x, 1760.0), clampf(spawn_point.y, 570.0, 1430.0))
 
+func uses_army_front_targets() -> bool:
+	return true
+
 func advance(delta: float, player: Vector2, front: Vector2, fire_line: Vector2, barriers: BarrierSystem, bullets: BulletField,
 		bodies: PackedVector2Array, rallied := false, taunted := false, cover: FormationCover = null, field := Rect2()) -> void:
 	previous = position

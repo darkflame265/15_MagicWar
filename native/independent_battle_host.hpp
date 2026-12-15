@@ -104,7 +104,7 @@ class IndependentBattleHost : public godot::RefCounted {
  bool profile_present_sections=false,use_fast_stroke_storage=true,use_basis_reuse=true,use_flame_multiline=true;
  std::array<ThreadWork::Totals,5> present_sections{};
  uint64_t basis_hits=0,basis_builds=0,flame_batches=0;
- bool use_attack_runs=true,use_mage_circle_batch=true,use_info_circle_batch=true;
+ bool use_attack_runs=true,use_mage_circle_batch=true,use_info_circle_batch=true,use_live_circle_runs=true;
  uint64_t attack_texture_visits=0,attack_mage_visits=0,attack_line_visits=0,attack_trace_visits=0,attack_resets_saved=0,attack_line_batches=0,attack_circle_batches=0;
  ThreadWork::Totals attack_traces_work,attack_bullets_work;
 
@@ -428,6 +428,7 @@ protected:
   ClassDB::bind_method(D_METHOD("set_attack_runs","enabled"),&IndependentBattleHost::set_attack_runs);
   ClassDB::bind_method(D_METHOD("set_mage_circle_batch","enabled"),&IndependentBattleHost::set_mage_circle_batch);
   ClassDB::bind_method(D_METHOD("set_info_circle_batch","enabled"),&IndependentBattleHost::set_info_circle_batch);
+  ClassDB::bind_method(D_METHOD("set_live_circle_runs","enabled"),&IndependentBattleHost::set_live_circle_runs);
   ClassDB::bind_method(D_METHOD("diagnostic_visible_canvas_items"),&IndependentBattleHost::diagnostic_visible_canvas_items);
   ClassDB::bind_method(D_METHOD("set_unit_underlay_retention","enabled"),&IndependentBattleHost::set_unit_underlay_retention);
   ClassDB::bind_method(D_METHOD("set_empty_fx_retention","enabled"),&IndependentBattleHost::set_empty_fx_retention);
@@ -606,6 +607,7 @@ public:
   void set_attack_runs(bool enabled){use_attack_runs=enabled;}
   void set_mage_circle_batch(bool enabled){use_mage_circle_batch=enabled;}
   void set_info_circle_batch(bool enabled){use_info_circle_batch=enabled;}
+  void set_live_circle_runs(bool enabled){use_live_circle_runs=enabled;}
   godot::Dictionary work_statistics(){
    auto stats=runner.stats();godot::Dictionary out;
    const auto put=[&](const char* prefix,const ThreadWork::Totals& t){
@@ -675,7 +677,7 @@ public:
   const bool prepare=campaign&&(prepared_pose_policy==1||(prepared_pose_policy==2&&presented_bodies>=64))&&s.units.size()<=10000;
   if(prepare&&prepared_poses.size()!=s.units.size())prepared_poses.resize(s.units.size());
   CampaignUnitFx::fast_arcs=use_exact_arc_cache;CampaignUnitFx::arc_calls=CampaignUnitFx::arc_hits=CampaignUnitFx::arc_points=0;
-  CampaignUnitFx::fast_geometry=use_fx_geometry;
+  CampaignUnitFx::fast_geometry=use_fx_geometry;CampaignUnitFx::batch_live_circles=use_live_circle_runs;
   CampaignUnitFx::basis_vertices=CampaignUnitFx::computed_vertices=CampaignUnitFx::stun_axis_builds=CampaignUnitFx::stun_axis_reuses=CampaignUnitFx::path_array_reuses=0;
   CampaignUnitFx::geometry_trace=trace_fx_geometry?&fx_geometry_paths:nullptr;
   if(trace_fx_geometry)fx_geometry_paths.clear();

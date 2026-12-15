@@ -9,6 +9,16 @@ var fixed_rows: Array=[]
 var pass_index:=0
 var reverse_order:=false
 
+func prepare_fixture_entry(_location: int, phase: int) -> void:
+	# Pre-import deployment uses incremental route searches; use the
+	# existing fixed operation budget, not elapsed wall time, in this fixture.
+	a.battle.cover.use_route_operation_budget=true
+	if a._village_active and a._engine6_civilian_map():
+		a.village.use_escape_operation_budget=true
+	if phase>0:
+		a.field_boss._pattern_rng.seed=SEED
+		a.field_boss.blades.rng.seed=SEED+1
+
 func prepare_fixture_boss() -> void:
 	a.field_boss._pattern_rng.seed=SEED
 	a.field_boss.blades.rng.seed=SEED+1
@@ -153,7 +163,7 @@ func run() -> void:
 	await drawn()
 	var result:=FileAccess.open("user://engine6_fixed_trace.json",FileAccess.WRITE)
 	if result!=null:
-		result.store_string(JSON.stringify({"rows":fixed_rows,"checks":checks,"failed":failed,"complete":not failed and fixed_rows.size()==case_specs.size()*2,"renderer":RenderingServer.get_current_rendering_method()+" "+RenderingServer.get_video_adapter_name(),"cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode(),"reverse_first":reverse_order,"profile_schema":"fixed_trace_canvas_v2","machine":OS.get_processor_name()+" / "+OS.get_name()+" / "+RenderingServer.get_video_adapter_api_version()},"  "))
+		result.store_string(JSON.stringify({"rows":fixed_rows,"checks":checks,"failed":failed,"complete":not failed and fixed_rows.size()==case_specs.size()*2,"renderer":RenderingServer.get_current_rendering_method()+" "+RenderingServer.get_video_adapter_name(),"cap":Engine.max_fps,"vsync":DisplayServer.window_get_vsync_mode(),"reverse_first":reverse_order,"profile_schema":"fixed_trace_canvas_v4","machine":OS.get_processor_name()+" / "+OS.get_name()+" / "+RenderingServer.get_video_adapter_api_version()},"  "))
 		result.close()
 	else:failed=true
 	print("FIXED_TRACE_TEST checks=",checks," failed=",failed," rows=",fixed_rows.size())

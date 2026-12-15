@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
 #include "render_work_meter.hpp"
+#include "aa_circle_geometry.hpp"
 #include <array>
 #include <cmath>
 #include <algorithm>
@@ -107,40 +108,12 @@ struct Batch {
 // Keep fill/feather order per circle; never move across other commands.
 // Bounded input storage, one final packed allocation per run.
 struct CircleBatch {
- struct Entry {Vector2 point;float radius;Color ink;};
- std::vector<Entry> entries;
+ std::vector<AaCircle::Entry> entries;
  bool empty()const{return entries.empty();}
  void add(Vector2 point,float radius,Color ink){entries.push_back({point,radius,ink});}
  void append_to(Batch& batch){
   if(entries.empty())return;
-  constexpr int segments=64,fan=66,feather=130,vertex_count=196,index_count=576;
-  static const auto axes=[](){
-   std::array<Vector2,65> result{};
-   const float step=6.2831853071795864769f/64.f;
-   for(int i=0;i<=64;++i){float angle=i*step;result[i]=Vector2(std::cos(angle),std::sin(angle));}
-   return result;
-  }();
-  auto& vertices=batch.vertices;auto& colors=batch.colors;auto& indices=batch.indices;
-  int base=vertices.size();const int offset=indices.size();
-  vertices.resize(base+entries.size()*vertex_count);colors.resize(vertices.size());indices.resize(offset+entries.size()*index_count);
-  auto* v=vertices.ptrw();auto* c=colors.ptrw();auto* ix=indices.ptrw()+offset;
-  for(const auto& e:entries){
-   const float r=std::max(0.f,e.radius-1.25f*.25f);
-   const float size=2.f*r,border=size<1.f?1.25f*size*.5f:1.25f;
-   const float outer=r+border;
-   Color clear=e.ink;clear.a=0.f;
-   for(int i=0;i<=segments;++i){
-    const auto a=axes[i];
-    const Vector2 inner=Vector2(a.x*r,a.y*r)+e.point;
-    v[base+i]=inner;c[base+i]=e.ink;
-    v[base+fan+2*i]=inner;c[base+fan+2*i]=e.ink;
-    v[base+fan+2*i+1]=Vector2(a.x*outer,a.y*outer)+e.point;c[base+fan+2*i+1]=clear;
-   }
-   v[base+fan-1]=e.point;c[base+fan-1]=e.ink;
-   for(int i=0;i<segments;++i){*ix++=base+fan-1;*ix++=base+i;*ix++=base+i+1;}
-   for(int i=0;i<feather-2;++i){*ix++=base+fan+i+(i&1);*ix++=base+fan+i+1-(i&1);*ix++=base+fan+i+2;}
-   base+=vertex_count;
-  }
+  AaCircle::append(entries,batch.vertices,batch.colors,batch.indices);
   entries.clear();
  }
  void draw(RenderWork::Server* rs,RID id){Batch batch;append_to(batch);batch.draw(rs,id);}

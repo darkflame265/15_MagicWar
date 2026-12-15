@@ -165,6 +165,9 @@ func activate_for_combat(now:float) -> void:
 	next_at=now+2.15
 	opening_at=now+1.5
 
+func uses_army_front_targets() -> bool:
+	return false
+
 func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2, barriers: BarrierSystem, bullets: BulletField,
 		bodies: PackedVector2Array, _rallied := false, _taunted := false, _cover: FormationCover = null, field := Rect2()) -> void:
 	previous = position

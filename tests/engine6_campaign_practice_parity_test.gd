@@ -29,6 +29,13 @@ func setup_mode(a,loc: int,practice: bool) -> void:
 	check(a._practice==practice,"mode "+str(loc)+" "+str(practice))
 	check(a._campaign_location()==loc,"canonical location "+str(loc))
 	check(a._engine6_selected and a._run_progression_active(),"same engine and progression "+str(loc))
+	var contract:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://tools/engine6_content_contract.json"))
+	var name:String=LOC.keys()[loc]
+	var registration:Array=contract.stages.filter(func(row:Dictionary)->bool:return row.id==name)
+	check(registration.size()==1,"registered native stage "+name)
+	if registration.size()==1:
+		var actual:String=BattleStage.NativeCombatMode.keys()[a._entry_map().native_combat_mode]
+		check(actual==registration[0].native_mode and a._engine6_wants_map(),"runtime native capability "+name)
 	if practice:
 		check(not a.unlocks.saves_enabled and a.unlocks!=a._campaign_unlocks,"isolated Practice profile")
 	if a.field_boss!=null:

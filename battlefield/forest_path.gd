@@ -90,6 +90,7 @@ func deploy_travelers(battle: BattalionBattle) -> void:
 	travel_conversation.begin([travelers[0].body,travelers[3].body],battle.clock)
 
 func setup_obstacles(map: BattleStage) -> void:
+	map.native_combat_mode=BattleStage.NativeCombatMode.CIVILIAN
 	area = map
 	# Keep cart and trunk indices unchanged for their independent depth rendering.
 	map.battle.cover.add_footprint(PackedVector2Array(GRAVE_FOOTPRINT))

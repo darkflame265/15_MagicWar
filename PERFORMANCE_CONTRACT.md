@@ -3,6 +3,7 @@
 ## Baseline
 - 083d0de / native build 7a48bf503d400d41, 2560x1440 GL Compatibility, RTX 3060 Ti/i5-12400F, uncapped/VSync off, 2s warmup +30s measure. Immutable descriptive evidence: report/engine6_evidence/engine6_live_checkpoint_083d0de.json. Not a matched-trace reference.
 - Current authored seven maps/eight conditions: mean FPS floor 500, next target 650. New content may increase necessary work; identical FPS is not guaranteed. Register new fixed fixtures and workload budgets.
+- Each authored stage must assign BattleStage.NativeCombatMode in its setup; registry checks the declared adapter and source assignment. F5/F10 runtime parity verifies the actual adapter. UNSUPPORTED is reserved for non-campaign/diagnostic modes. The duel mode still requires the compatible current boss adapter.
 - F5/F10 share production engine/data/render paths; existing civilian/boss adapters and explicit diagnostics are the only existing exceptions.
 
 ## Mandatory reuse
@@ -11,7 +12,7 @@
 | AI/movement/collision | native/independent_battle_* and spatial grids | No independent all-pairs scans, duplicate simulations or map-specific replacement AI |
 | Body presentation | native/independent_battle_host.hpp, troop_pose_kernel.hpp | Register role/atlas/pose; preserve position, rotation, depth and attribute retention |
 | Health/cooldown | native/campaign_unit_fx.hpp and local info slots | Rebuild only changed geometry; preserve alpha/order/interpolation |
-| AA strokes | native/aa_stroke_batch.hpp, ui/combat/aa_stroke_batch.gd | Combine compatible ordered geometry only; verify pixels and cost; rejected candidates stay off |
+| AA strokes | native/aa_stroke_batch.hpp, ui/combat/aa_stroke_batch.gd | Combine compatible ordered geometry only; verify pixels and cost; rejected candidates stay off. Use aa_circle_geometry.hpp for AA circles; retained CircleRun compares semantic inputs before expanding geometry |
 | Projectiles | common native attack path / combat/bullet_field.gd boss buffer | Preserve physics, collision, lifetime, atlas/material, blending and order; only conservative visibility culling |
 | Environment | BattleStage/FormationCover, world packets and depth owners | Retain unchanged commands, invalidate on view/state/resource/lifecycle change; no per-frame nodes |
 | HUD | ui/skill_bar/battle_skill_bar.gd and common HUD | Separate static/dynamic geometry; preserve input and readable appearance |
@@ -23,4 +24,5 @@
 4. Verify rendered A/A stability and A/B pixels for overlap, visibility edges, zoom, state change and transition; unexplained visual differences or demonstrated cost regression block default activation. No quality reductions to hit FPS.
 5. Scalability cases in tools/engine6_content_contract.json define 50/100/200/500/1000 units and 100/500/1000/3000/5000 projectiles. Measure independent axes and mixed load; count candidates, submissions, allocations, buffers, costs per unit and memory lifecycle. Planned workload is not a certified capacity.
 6. New skills must use shared visual/projectile types and registered stage/role paths. Register new types with game-state, visual and load fixtures. Retain the original evidence and record the actual exercised content.
-7. Rendered tests only with explicit permission under AGENTS.md; quick headless structural checks do not imply GPU acceptance.
+7. Fixed traces seed the boss before pre-import deployment and use existing deterministic route/escape operation budgets in the fixture only. Schema v4 records this workload; do not compare it to v2/v3 or live production timing as identical work.
+8. Rendered tests only with explicit permission under AGENTS.md; quick headless structural checks do not imply GPU acceptance.

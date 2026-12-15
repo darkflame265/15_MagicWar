@@ -56,6 +56,7 @@ var replacement_pixels := {}
 var replacement_textures: Dictionary[int, Texture2D] = {}
 
 func setup(map: BattleStage) -> void:
+	map.native_combat_mode=BattleStage.NativeCombatMode.CIVILIAN
 	prepare_village_art(false)
 	ENTRANCE_GROUND=load(ENTRANCE_GROUND_PATH) as Texture2D
 	STRUCTURES=load(STRUCTURES_PATH) as Texture2D

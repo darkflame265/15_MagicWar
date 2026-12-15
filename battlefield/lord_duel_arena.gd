@@ -42,6 +42,7 @@ var layered := false
 const AWAKEN_FLOOR := preload("res://art/environment/lord_duel/awakening_floor_fx.svg")
 
 func setup(map: BattleStage) -> void:
+	map.native_combat_mode=BattleStage.NativeCombatMode.DUEL
 	area = map
 	area.combat_mode = BattleStage.CombatMode.BULLET_HELL
 	landscape = ResourceLoader.exists(BACKGROUND_PATH)

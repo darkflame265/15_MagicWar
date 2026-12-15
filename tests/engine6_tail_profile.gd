@@ -17,6 +17,9 @@ var case_specs: Array=[
 func prepare_fixture_boss() -> void:
 	pass
 
+func prepare_fixture_entry(_location: int, _phase: int) -> void:
+	pass
+
 func setup_normal(location: int,phase: int) -> bool:
 	seed(20261210)
 	a.rng.seed=20261210
@@ -32,6 +35,7 @@ func setup_normal(location: int,phase: int) -> bool:
 		for u in squad.soldiers:
 			u.max_hp=10000.0
 			u.hp=10000.0
+	prepare_fixture_entry(location,phase)
 	a._begin_entry_combat()
 	if not wait_native():
 		return false

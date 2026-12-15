@@ -38,6 +38,11 @@ inline thread_local float stun_turn=0;
 inline thread_local std::array<V,2> stun_axes;
 inline thread_local godot::Array* geometry_trace=nullptr;
 inline thread_local AaStroke::Batch* stroke_collector=nullptr;
+inline thread_local bool batch_live_circles=true;
+inline void emit_circle_run(RenderWork::Server* rs,RID id,std::vector<AaCircle::Entry> entries){
+ if(batch_live_circles)rs->canvas_item_add_circle_run(id,std::move(entries));
+ else for(const auto& e:entries)rs->canvas_item_add_circle(id,e.point,e.radius,e.ink,true);
+}
 template<int N> inline std::array<V,N> directions(float start,float end){
  std::array<V,N> out;for(int i=0;i<N;++i)out[i]=axis(start+(end-start)*float(i)/float(N-1));return out;
 }
@@ -312,22 +317,21 @@ inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBa
    if(u.undead){
     static const V lantern[2][5]={{V(96,32.4),V(97.5,33),V(101.6,33),V(92.5,28.5),V(36.9,29.3)},{V(95.8,61.5),V(104.9,60),V(106.4,56.3),V(109.2,49.5),V(30.9,48.1)}};
     const V origin=socket(t,lantern[f.row-3][f.column]);
-    circle(rs,id,origin,3.5f+progress*2,alpha(jade,.18f+progress*.28f));
-    circle(rs,id,origin,1.7f+progress,alpha(jade,.55f+progress*.40f));
+    std::vector<AaCircle::Entry> circles{{origin,3.5f+progress*2,alpha(jade,.18f+progress*.28f)},{origin,1.7f+progress,alpha(jade,.55f+progress*.40f)}};
     if(progress>=.58f){
      const float flight=(progress-.58f)/.42f;
      const V foot=target+V(0,8);
-     for(int i=6;i>=0;--i){const float tail=std::max(0.f,flight-i*.053f);circle(rs,id,origin.lerp(foot,tail)+V(0,-std::sin(tail*PI)*19),3.f-i*.33f,alpha(jade,.95f-i*.115f));}
+     for(int i=6;i>=0;--i){const float tail=std::max(0.f,flight-i*.053f);circles.push_back({origin.lerp(foot,tail)+V(0,-std::sin(tail*PI)*19),3.f-i*.33f,alpha(jade,.95f-i*.115f)});}
+     emit_circle_run(rs,id,std::move(circles));
      const float x=clamp01((flight-.48f)/.52f),fill=x*x*(3-2*x);
      arc(rs,id,foot,14,-PI*.5f,-PI*.5f+TAU*std::max(.02f,fill),20,alpha(jade,fill*.86f),2,.48f);
-    }
+    }else emit_circle_run(rs,id,std::move(circles));
     ++counts.priest;
    }else{
     static const V staff[2][5]={{V(96.6,53),V(95.9,45.8),V(103.5,41.2),V(90.5,33.1),V(29.8,23.8)},{V(100.7,70.9),V(107.2,57),V(110.7,54.9),V(104.7,33.6),V(46.7,18.4)}};
     const V origin=socket(t,staff[f.row-3][f.column]);
     const float strength=u.heal_reconnecting?.18f:progress;
-    circle(rs,id,origin,2.4f+strength*2.5f,alpha(gold,strength*.40f));
-    circle(rs,id,origin,1.2f+strength*1.5f,rgb(255,247,212,.30f+strength*.66f));
+    emit_circle_run(rs,id,{{origin,2.4f+strength*2.5f,alpha(gold,strength*.40f)},{origin,1.2f+strength*1.5f,rgb(255,247,212,.30f+strength*.66f)}});
     if(u.healing_active&&patient.active&&patient.hp>0){
      const Rect2 bounds=Rect2(origin,V()).expand(target).grow(20);
      if(!view.has_area()||view.intersects(bounds,true)){
@@ -363,8 +367,7 @@ inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBa
   const float charge=f.row==4?clamp01((u.flash-clock)/.12f):clamp01(1-(u.fire-clock)/.80f);
   const float scale=1.35f;
   const V origin=socket(t,(u.undead?undead:royal)[f.row-3][f.column]);
-  circle(rs,id,origin,2.5f+2.4f*charge,Color(.72,.44,1,.18f+charge*.36f));
-  circle(rs,id,origin,1.2f+charge,Color(.95,.8,1,.25f+charge*.66f));
+  emit_circle_run(rs,id,{{origin,2.5f+2.4f*charge,Color(.72,.44,1,.18f+charge*.36f)},{origin,1.2f+charge,Color(.95,.8,1,.25f+charge*.66f)}});
   const V center=point+v(u.facing)*29.f;
   arc(rs,id,center,14+4*charge,0,TAU,22,rgb(224,179,255),3);
   arc(rs,id,center,9,clock*5,clock*5+TAU*.72f,14,Color(1,1,1),1.6f);

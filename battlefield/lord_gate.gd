@@ -197,6 +197,7 @@ func _init(interior := false, audience_hall := false) -> void:
 	inside = interior or hall
 
 func setup(map: BattleStage) -> void:
+	map.native_combat_mode=BattleStage.NativeCombatMode.STANDARD
 	area = map
 	map_field = INTERIOR_FIELD if inside else APPROACH_FIELD
 	entry_point = INTERIOR_START if inside else APPROACH_START

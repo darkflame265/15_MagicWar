@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 #include <optional>
+#include "aa_circle_geometry.hpp"
 namespace RenderWork {
 using namespace godot;
 // These counters measure submitted API commands and input geometry, NOT
@@ -18,9 +19,9 @@ struct Counts {
 // first difference replay the matching prefix once, then submit the suffix.
 // An unchanged (including empty) layer needs no RenderingServer calls.
 struct LayerCommand {
- enum Kind { Rect, Line, Circle, Polyline, Multiline, Polygon } kind=Rect;
+ enum Kind { Rect, Line, Circle, Polyline, Multiline, Polygon, CircleRun } kind=Rect;
  Rect2 rect; Vector2 a,b; Color color; float width=0; bool aa=false;
- struct Geometry { PackedVector2Array points; PackedColorArray colors; };
+ struct Geometry { PackedVector2Array points; PackedColorArray colors; std::vector<AaCircle::Entry> circles; };
  std::optional<Geometry> geometry;
  bool operator==(const LayerCommand& o)const{
   if(kind!=o.kind)return false;
@@ -28,6 +29,7 @@ struct LayerCommand {
    case Rect:return rect==o.rect&&color==o.color;
    case Line:return a==o.a&&b==o.b&&color==o.color&&width==o.width&&aa==o.aa;
    case Circle:return a==o.a&&color==o.color&&width==o.width&&aa==o.aa;
+   case CircleRun:return geometry->circles==o.geometry->circles;
    default:return width==o.width&&aa==o.aa&&geometry->points==o.geometry->points&&geometry->colors==o.geometry->colors;
   }
  }
@@ -40,6 +42,12 @@ struct LayerCommand {
    case Polyline:if(c){++c->polylines;c->polyline_points+=geometry->points.size();}rs->canvas_item_add_polyline(id,geometry->points,geometry->colors,width,aa);break;
    case Multiline:if(c)c->lines+=geometry->points.size()/2;rs->canvas_item_add_multiline(id,geometry->points,geometry->colors,width,aa);break;
    case Polygon:if(c){++c->polygons;c->polygon_points+=geometry->points.size();}rs->canvas_item_add_polygon(id,geometry->points,geometry->colors);break;
+   case CircleRun:{
+    PackedVector2Array vertices;PackedColorArray colors;PackedInt32Array indices;
+    AaCircle::append(geometry->circles,vertices,colors,indices);
+    if(c){++c->triangle_arrays;c->triangle_vertices+=vertices.size();c->triangle_indices+=indices.size();}
+    rs->canvas_item_add_triangle_array(id,indices,vertices,colors);break;
+   }
   }
  }
 };
@@ -170,6 +178,14 @@ struct Server {
  void canvas_item_add_circle(RID id,Vector2 a,float radius,Color color,bool aa){
   flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Circle;cmd.a=a;cmd.width=radius;cmd.color=color;cmd.aa=aa;l->submit(rs,c,std::move(cmd));return;}
   if(c){++c->draw_commands;++c->circles;}rs->canvas_item_add_circle(id,a,radius,color,aa);
+ }
+ // Semantic retained command: compare original circles, not expanded triangles.
+ void canvas_item_add_circle_run(RID id,std::vector<AaCircle::Entry> circles){
+  if(circles.empty())return;
+  flush();LayerCommand cmd;cmd.kind=LayerCommand::CircleRun;
+  cmd.geometry.emplace();cmd.geometry->circles=std::move(circles);
+  if(auto* l=layer(id)){l->submit(rs,c,std::move(cmd));return;}
+  cmd.emit(rs,c,id);
  }
  void canvas_item_add_multiline(RID id,const PackedVector2Array& points,const PackedColorArray& colors,float width,bool aa){
   flush();if(auto* l=layer(id)){LayerCommand cmd;cmd.kind=LayerCommand::Multiline;cmd.geometry.emplace(LayerCommand::Geometry{points,colors});cmd.width=width;cmd.aa=aa;l->submit(rs,c,std::move(cmd));return;}
