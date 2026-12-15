@@ -27,6 +27,9 @@ var _forward_cache:Dictionary={}
 var _portal_cache:Dictionary={}
 var _label_cache:Dictionary={}
 var visual_builds:=0
+var use_stroke_batch:=true
+var _stroke_cache:Dictionary={}
+const StrokeBatch=preload("res://ui/combat/aa_stroke_batch.gd")
 
 func reset()->void:
 	elapsed=0.0
@@ -170,23 +173,44 @@ func draw_forward(canvas:CanvasItem,font:Font,region:Rect2,title:String,clock:fl
 	var style:=forward_style(state,openness,progress)
 	var alpha:=style.y*appearance
 	if style.x>0:canvas.draw_rect(region,Color(ink,style.x*appearance))
-	for edge in g.edges:
-		canvas.draw_polyline(edge,Color(.08,.055,.035,.78*alpha),4.5,true)
-		canvas.draw_polyline(edge,Color(ink,alpha),2.0,true)
 	var shift:=Vector2(minf(5.0,region.size.x*.06)*sin(clock*2.8),0) if open else Vector2.ZERO
-	for arrow in g.arrows:
-		var points: PackedVector2Array=arrow
-		if shift!=Vector2.ZERO:
-			points=PackedVector2Array()
-			for v in arrow:points.append(v+shift)
-		canvas.draw_polyline(points,Color(.08,.055,.035,.85*alpha),5.0,true)
-		canvas.draw_polyline(points,Color(ink,alpha),2.8,true)
+	var batch_key: Array=[shift,ink,alpha]
+	var cached: Dictionary=_stroke_cache.get(region,{}) if use_stroke_batch else {}
+	var reuse: bool=not cached.is_empty() and cached.key==batch_key
+	var batch= cached.batch if reuse else (StrokeBatch.new() if use_stroke_batch else null)
+	if not reuse:
+		_build_forward_strokes(canvas,g,ink,alpha,shift,batch)
+		if batch!=null:
+			if _stroke_cache.size()>=8 and not _stroke_cache.has(region):_stroke_cache.clear()
+			_stroke_cache[region]={"key":batch_key,"batch":batch}
+	if batch!=null:batch.draw(canvas)
 	if open and progress>0:
 		var end:=Vector2(region.end.x-4,lerpf(region.end.y-4,region.position.y+4,clampf(progress,0,1)))
 		canvas.draw_line(region.end-Vector2(4,4),end,ink.lightened(.55),3.0,true)
 	var closest:=observer.clamp(region.position,region.end) if observer.is_finite() else region.get_center()
 	var near:=label_opacity(state,observer,closest)
 	if near>0:_label(canvas,font,g.label_center,title,ink,near,observer,true,view)
+
+func _build_forward_strokes(canvas:CanvasItem,g:Dictionary,ink:Color,alpha:float,shift:Vector2,batch) -> void:
+	for edge in g.edges:
+		if batch!=null:
+			batch.stroke(edge,Color(.08,.055,.035,.78*alpha),4.5)
+			batch.stroke(edge,Color(ink,alpha),2.0)
+		else:
+			canvas.draw_polyline(edge,Color(.08,.055,.035,.78*alpha),4.5,true)
+			canvas.draw_polyline(edge,Color(ink,alpha),2.0,true)
+	for arrow in g.arrows:
+		var points: PackedVector2Array=arrow
+		if shift!=Vector2.ZERO:
+			points=PackedVector2Array()
+			for v in arrow:points.append(v+shift)
+		if batch!=null:
+			batch.stroke(points,Color(.08,.055,.035,.85*alpha),5.0)
+			batch.stroke(points,Color(ink,alpha),2.8)
+		else:
+			canvas.draw_polyline(points,Color(.08,.055,.035,.85*alpha),5.0,true)
+			canvas.draw_polyline(points,Color(ink,alpha),2.8,true)
+
 
 func draw_portal(canvas:CanvasItem,font:Font,center:Vector2,radius:float,clock:float,progress:=0.0,appearance:=1.0,observer:=Vector2.INF,state:Phase=Phase.OPEN_IDLE,openness:=1.0,view:=Rect2())->void:
 	var g:=portal_geometry(center,radius)

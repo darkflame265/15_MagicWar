@@ -883,11 +883,36 @@ func _sigil(canvas: CanvasItem, point: Vector2, radius: float, angle: float, ink
 	_sigil_circles(canvas,point,radius,ink)
 	_sigil_spokes(canvas,point,radius,angle,ink)
 
+const StrokeBatch=preload("res://ui/combat/aa_stroke_batch.gd")
+var use_sigil_stroke_batch:=true
+
 func _sigil_circles(canvas: CanvasItem,point: Vector2,radius: float,ink: Color) -> void:
-	canvas.draw_arc(point, radius, 0, TAU, 64, ink, 1.5, true)
-	canvas.draw_arc(point, radius * 0.82, 0, TAU, 48, Color(ink, ink.a * 0.6), 1.0, true)
+	if use_sigil_stroke_batch:
+		var batch:=StrokeBatch.new()
+		_append_sigil_circles(batch,point,radius,ink)
+		batch.draw(canvas)
+	else:
+		canvas.draw_arc(point, radius, 0, TAU, 64, ink, 1.5, true)
+		canvas.draw_arc(point, radius * 0.82, 0, TAU, 48, Color(ink, ink.a * 0.6), 1.0, true)
+
+func _append_sigil_circles(batch,point: Vector2,radius:float,ink:Color) -> void:
+	batch.arc(point,radius,0,TAU,64,ink,1.5)
+	batch.arc(point,radius*.82,0,TAU,48,Color(ink,ink.a*.6),1.0)
+
 
 func _sigil_spokes(canvas: CanvasItem,point: Vector2,radius: float,angle: float,ink: Color) -> void:
+	# For authored radii >=32 the six spokes (including diamonds and
+	# feather) are disjoint. Only reorder across different spokes.
+	if use_sigil_stroke_batch and radius>=32.0:
+		var batch:=StrokeBatch.new()
+		for i in 6:
+			var axis:=Vector2.RIGHT.rotated(angle+i*TAU/6.0)
+			canvas.draw_line(point+axis*radius*.84,point+axis*radius,ink,2.0,true)
+			var side:=axis.orthogonal()*4.0
+			var tip:=point+axis*radius
+			batch.stroke(PackedVector2Array([tip-axis*7.0,tip+side,tip+axis*7.0,tip-side,tip-axis*7.0]),ink,1.3)
+		batch.draw(canvas)
+		return
 	for i in 6:
 		var axis := Vector2.RIGHT.rotated(angle + i * TAU / 6.0)
 		canvas.draw_line(point + axis * radius * 0.84, point + axis * radius, ink, 2.0, true)

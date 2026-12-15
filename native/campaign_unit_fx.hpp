@@ -4,6 +4,7 @@
 #include "independent_battle_core.hpp"
 #include "troop_pose_kernel.hpp"
 #include "render_work_meter.hpp"
+#include "aa_stroke_batch.hpp"
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
@@ -36,6 +37,7 @@ inline thread_local bool stun_valid=false;
 inline thread_local float stun_turn=0;
 inline thread_local std::array<V,2> stun_axes;
 inline thread_local godot::Array* geometry_trace=nullptr;
+inline thread_local AaStroke::Batch* stroke_collector=nullptr;
 template<int N> inline std::array<V,N> directions(float start,float end){
  std::array<V,N> out;for(int i=0;i<N;++i)out[i]=axis(start+(end-start)*float(i)/float(N-1));return out;
 }
@@ -53,12 +55,12 @@ inline const V* fixed_basis(float start,float end,int n){
 }
 inline void emit_path(RenderWork::Server* rs,RID id,const PackedVector2Array& points,const PackedColorArray& colors,float width){
  if(geometry_trace){godot::Array row;row.append(id);row.append(points);row.append(colors);row.append(width);geometry_trace->append(row);}
- rs->canvas_item_add_polyline(id,points,colors,width,true);
+ if(stroke_collector)stroke_collector->stroke(points,colors[0],width);else rs->canvas_item_add_polyline(id,points,colors,width,true);
 }
 // This only advances an exact retained prefix. It does not skip any
 // drawing on a changed layer, or change the order of translucent FX.
 inline bool reuse_path(RenderWork::Server* rs,RID id,const V* points,int n,Color color,float width){
- if(geometry_trace)return false;
+ if(geometry_trace||stroke_collector)return false;
  auto* layer=rs->layer(id);
  if(layer&&layer->reuse_path(points,n,color,width,true)){++path_array_reuses;return true;}
  return false;
@@ -268,10 +270,14 @@ inline CooldownStyle prepare_cooldown(const IndependentBattle::Pose& u,float clo
  }
  return {};
 }
-inline void draw_prepared_cooldown(RenderWork::Server* rs,RID id,const CooldownStyle& p,V point,Counts& counts){
+inline void draw_prepared_cooldown(RenderWork::Server* rs,RID id,const CooldownStyle& p,V point,Counts& counts,bool batch_strokes=false){
  const V center=point+V(0,-32);
+ if(!p.kind)return;
+ AaStroke::Batch batch;
+ if(batch_strokes)stroke_collector=&batch;
  if(p.kind==1){ring(rs,id,center,p.value,p.ink);++counts.cooldowns;}
  else if(p.kind==2)arc(rs,id,center,5.7f+p.value*22,0,TAU,14,alpha(p.ink,1-p.value/.22f),1.6f);
+ if(batch_strokes){stroke_collector=nullptr;batch.draw(rs,id);}
 }
 inline bool same_health(const HealthStyle& a,const HealthStyle& b){
  return a.visible==b.visible&&(!a.visible||(a.size==b.size&&a.offset==b.offset&&a.fill_width==b.fill_width&&a.danger==b.danger&&a.ink==b.ink&&(a.danger<=0||a.warning==b.warning)));

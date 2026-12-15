@@ -118,9 +118,9 @@ class IndependentBattleHost : public godot::RefCounted {
  struct InfoSlot {
   RID rid;V anchor,ring_offset;CampaignUnitFx::HealthStyle health;
   CampaignUnitFx::CooldownStyle cooldown;
-  uint64_t seen=0;bool visible=false,initialized=false;
+  uint64_t seen=0;bool visible=false,initialized=false,batched_strokes=false;
  };
- bool use_local_info=true,local_info_active=false;
+ bool use_local_info=true,local_info_active=false,use_info_stroke_batch=true;
  std::vector<InfoSlot> info_slots;
  std::vector<size_t> info_active,info_next;
  uint64_t info_rebuilds=0,info_reuses=0,info_moves=0,info_created=0;
@@ -145,12 +145,12 @@ class IndependentBattleHost : public godot::RefCounted {
    rs->canvas_item_set_transform(slot.rid,godot::Transform2D(0,anchor));
    slot.anchor=anchor;++info_moves;
   }
-  if(!slot.initialized||!CampaignUnitFx::same_health(slot.health,health)||!(slot.cooldown==cooldown)||slot.ring_offset!=offset){
+  if(!slot.initialized||!CampaignUnitFx::same_health(slot.health,health)||!(slot.cooldown==cooldown)||slot.ring_offset!=offset||slot.batched_strokes!=use_info_stroke_batch){
    rs->canvas_item_clear(slot.rid);
    CampaignUnitFx::Counts ignored;
    CampaignUnitFx::draw_prepared_health(rs,slot.rid,health,V(),ignored);
-   CampaignUnitFx::draw_prepared_cooldown(rs,slot.rid,cooldown,offset,ignored);
-   slot.health=health;slot.cooldown=cooldown;slot.ring_offset=offset;slot.initialized=true;++info_rebuilds;
+   CampaignUnitFx::draw_prepared_cooldown(rs,slot.rid,cooldown,offset,ignored,use_info_stroke_batch);
+   slot.health=health;slot.cooldown=cooldown;slot.ring_offset=offset;slot.batched_strokes=use_info_stroke_batch;slot.initialized=true;++info_rebuilds;
   }else ++info_reuses;
   if(!slot.visible){rs->canvas_item_set_visible(slot.rid,true);slot.visible=true;}
   slot.seen=frames;info_next.push_back(i);
@@ -401,6 +401,7 @@ protected:
   ClassDB::bind_method(D_METHOD("set_overlay_rect_batch","enabled"),&IndependentBattleHost::set_overlay_rect_batch);
   ClassDB::bind_method(D_METHOD("set_combat_layer_retention","enabled"),&IndependentBattleHost::set_combat_layer_retention);
   ClassDB::bind_method(D_METHOD("set_local_info_retention","enabled"),&IndependentBattleHost::set_local_info_retention);
+  ClassDB::bind_method(D_METHOD("set_info_stroke_batch","enabled"),&IndependentBattleHost::set_info_stroke_batch);
   ClassDB::bind_method(D_METHOD("set_lazy_ring_writes","enabled"),&IndependentBattleHost::set_lazy_ring_writes);
   ClassDB::bind_method(D_METHOD("set_health_style_cache","enabled"),&IndependentBattleHost::set_health_style_cache);
   ClassDB::bind_method(D_METHOD("set_sprite_lookup_reuse","enabled"),&IndependentBattleHost::set_sprite_lookup_reuse);
@@ -539,6 +540,7 @@ public:
   void set_overlay_rect_batch(bool enabled){batch_overlay_rects=enabled;}
   void set_combat_layer_retention(bool enabled){retain_combat_layers=enabled;}
   void set_local_info_retention(bool enabled){use_local_info=enabled;}
+  void set_info_stroke_batch(bool enabled){use_info_stroke_batch=enabled;}
   void set_lazy_ring_writes(bool enabled){lazy_ring_writes=enabled;}
   void set_sprite_lookup_reuse(bool enabled){if(enabled!=reuse_sprite_lookup)sprite_refs.clear();reuse_sprite_lookup=enabled;}
   void set_attack_visual_culling(bool enabled){cull_offscreen_attacks=enabled;}
