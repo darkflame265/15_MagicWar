@@ -31,14 +31,21 @@ def concurrent_guard(mode, args, allow_gui, low_priority):
     if mode != "godot" or allow_gui or not low_priority:
         raise ValueError("concurrent play: only short low-priority headless Godot checks")
     engine = args[:args.index("--")] if "--" in args else args
-    forbidden = {"--editor","-e","--project-manager","-p","--display-driver","--path",
-                 "--benchmark","--profiling","--remote-debug","--debug-server","--audio-driver"}
-    if any(a.split("=",1)[0] in forbidden or a.startswith(("--combat-profile","--campaign-profile","--war-")) for a in engine):
-        raise ValueError("concurrent play: prohibited engine override")
-    scripts = [a.split("=",1)[-1].replace("\\","/") for a in engine if a.startswith(("res://tests/","--script=res://tests/"))]
-    if len(scripts)!=1:
-        raise ValueError("concurrent play: exactly one project test script required")
+    script_args=engine.copy()
+    if script_args.count("--check-only")>1:
+        raise ValueError("concurrent play: duplicate check-only flag")
+    if "--check-only" in script_args:script_args.remove("--check-only")
+    if len(script_args)==2 and script_args[0]=="--script":
+        script=script_args[1]
+    elif len(script_args)==1 and script_args[0].startswith("--script="):
+        script=script_args[0].split("=",1)[1]
+    else:
+        raise ValueError("concurrent play: only a single test script and optional check-only")
+    if not script.startswith("res://tests/") or not script.endswith(".gd") or any(x in script.removeprefix("res://tests/") for x in ("/","\\","..",":")):
+        raise ValueError("concurrent play: invalid project test script")
+    scripts=[script]
     if "--check-only" in engine:
+        if "--" in args:raise ValueError("concurrent play: check-only accepts no user arguments")
         return
     if scripts[0].removeprefix("res://tests/") not in SHORT_SCRIPTS:
         raise ValueError("concurrent play: test not in short allowlist; use --check-only")
@@ -46,8 +53,9 @@ def concurrent_guard(mode, args, allow_gui, low_priority):
         user=args[args.index("--")+1:] if "--" in args else []
         stages=[a.split("=",1)[1] for a in user if a.startswith("--stage=")]
         ticks=[a.split("=",1)[1] for a in user if a.startswith("--ticks=")]
-        if len(stages)!=1 or stages[0] not in ("forest","entrance","village","gate","courtyard","hall","boss1","boss2") or len(ticks)!=1 or not ticks[0].isdigit() or not 60<=int(ticks[0])<=120 or "--reverse-first" in user:
+        if len(stages)!=1 or stages[0] not in ("forest","entrance","village","gate","courtyard","hall","boss1","boss2") or len(ticks)!=1 or not ticks[0].isdigit() or not 60<=int(ticks[0])<=120 or any(not (a.startswith(("--stage=","--ticks=")) or a in ("--dev-maps","--work-counts")) for a in user):
             raise ValueError("concurrent play: one stage, 60..120 ticks, no repeat")
+    elif "--" in args:raise ValueError("concurrent play: short fixture accepts no user arguments")
 
 def godot_command(exe, args, allow_gui=False):
     engine=args[:args.index("--")] if "--" in args else args

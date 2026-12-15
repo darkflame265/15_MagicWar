@@ -324,6 +324,20 @@
       "method": "Split fixed background keyed by exact hit offset, dynamic rect bounds/AA arc rows and instance anchors; common adaptive policy",
       "evidence": "report/ENGINE6_GPU_INFO_BATCH_20261215.md",
       "finding": "Final fixed 13.163->9.703ms (-26.28%), P99 16.788->14.213ms, calls 719.50->509.81; actual 1440p live 115.39 FPS/P99 15.556ms. 2000/5000 all-visible exact raster. No new 500 FPS claim."
+    },
+    {
+      "id": "workbench_deterministic_work_replay_v16",
+      "status": "accepted",
+      "tags": [
+        "tooling",
+        "headless",
+        "concurrent",
+        "work-counts",
+        "replay"
+      ],
+      "method": "One stage, fixed 60 Hz with explicit headless native submissions; exact recorded state and counter comparison, conservative input fingerprint, local evidence index",
+      "evidence": "ai_workspace/README.md",
+      "finding": "Hall 60 ticks, 31 counters exactly repeated, 2072 native commands, 113872 triangle vertices. 5.225s replay vs .357s reuse; no GPU or timing certification, not full snapshot restore."
     }
   ]
 }

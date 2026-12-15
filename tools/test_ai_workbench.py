@@ -28,11 +28,48 @@ class WorkbenchTests(unittest.TestCase):
         for mode,args,gui,low in [("godot",a,True,False),("build",[],False,True),("godot",a[:-1]+["--ticks=600"],False,True),
                                   ("godot",["--script","res://tests/engine6_bounded_gpu_scale.gd"],False,True)]:
             with self.assertRaises(ValueError):concurrent_guard(mode,args,gui,low)
+        for args in (["--check-only","--script","res://tests/../project.gd"],["--display-driver","windows",*a],["--script","res://tests/engine6_health_style_test.gd","--","--stress"]):
+            with self.assertRaises(ValueError):concurrent_guard("godot",args,False,True)
         for gui in (False,True):
             cmd=godot_command("godot",[],gui)
             self.assertEqual(cmd[cmd.index("--audio-driver")+1],"Dummy")
             self.assertEqual("--headless" in cmd,not gui)
         with self.assertRaises(ValueError):godot_command("godot",["--audio-driver=wasapi"],True)
+    def test_work_compare_replay_and_integrity(self):
+        from ai_work_evidence import COUNTERS,SAMPLES,compare,package,unpack,reuse,state_at
+        from copy import deepcopy
+        row={"label":"hall","ticks":60,"native_build":"a","start_state":[0]*15,
+             "trace":[[i]*15 for i in range(60)],"shots":1,"peak_bullets":1,
+             "work":{"schema":1,"present_fraction":.5,"gpu_rendered":False,"gpu_info":False,"view":[0,0,100,100],
+                     "counters":{k:(60 if k=="render_frames" else 1) for k in COUNTERS},
+                     "samples":{k:1 for k in SAMPLES}}}
+        data={"schema":1,"complete":True,"rendered":False,"tick_hz":60,"durable_hp":True,"native_build":"a","rows":[row],"checks":100}
+        packed=package(data,{"id":"a"})
+        self.assertEqual(unpack(packed),data)
+        self.assertEqual(state_at(packed,4)["state"]["native_checksum"],3)
+        with self.assertRaises(ValueError):state_at(packed,61)
+        self.assertFalse(reuse(packed,{"id":"a"})["fresh_execution"])
+        with self.assertRaises(ValueError):reuse(packed,{"id":"b"})
+        new=deepcopy(data);new["rows"][0]["work"]["counters"]["render_draw_commands"]=0
+        with self.assertRaises(ValueError):compare(data,new)
+        new["rows"][0]["work"]["counters"]["render_draw_commands"]=2
+        result=compare(data,new)
+        self.assertTrue(result["matched"])
+        self.assertFalse(result["work_equal"])
+        self.assertEqual(result["metrics"]["render_draw_commands"]["delta"],1)
+        new["rows"][0]["trace"][3][0]=99
+        result=compare(data,new)
+        self.assertEqual(result["first_difference"],4)
+        self.assertEqual(result["metrics"],{})
+        bad=deepcopy(packed);bad["data"]["rows"][0]["trace"][0][0]=9
+        with self.assertRaises(ValueError):unpack(bad)
+    def test_work_concurrent_limit(self):
+        from argparse import Namespace
+        from ai_workbench import play_guard
+        with patch("ai_workbench.play_mode",return_value=True):
+            play_guard(Namespace(cmd="work",ticks=60))
+            play_guard(Namespace(cmd="work-replay"))
+            with self.assertRaises(ValueError):play_guard(Namespace(cmd="work",ticks=121))
     def test_native_impact(self):
         p=plan(["native/independent_battle_host.hpp"])
         self.assertTrue(p["native_build_required"] and p["full_gate_recommended"] and p["rendered_review_recommended"])

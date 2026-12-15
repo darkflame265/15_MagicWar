@@ -20,6 +20,7 @@ import tarfile
 import tempfile
 from contextlib import contextmanager, nullcontext
 from run_quiet import play_mode,set_play_mode
+import ai_work_evidence as work_evidence
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/"performance_reports"/"ai_workbench"
@@ -164,9 +165,10 @@ def check_accel(data,stage,ticks):
             raise ValueError("incomplete tick/build evidence")
     return data
 
-def simulate(project,folder,name,stage,ticks,reverse=False):
+def simulate(project,folder,name,stage,ticks,reverse=False,work=False):
     args=["--dev-maps",f"--stage={stage}",f"--ticks={ticks}"]
     if reverse:args.append("--reverse-first")
+    if work:args.append("--work-counts")
     run,log=godot_run(project,folder,name,"engine6_ai_accelerated.gd",args,timeout=120)
     if run["exit"] or run["errors"]:raise RuntimeError(f"{name} failed: {run}")
     data=check_accel(isolated_evidence(project,log,"engine6_ai_accelerated.json"),stage,ticks)
@@ -668,10 +670,51 @@ def metrics():
             "median_seconds":round(statistics.median(r["elapsed_seconds"] for r in rs),3),
             "failures":sum(not r["success"] for r in rs)} for k,rs in by.items()},"note":"local completed runs only; no projected savings"}
 
+def work_index(stage,ticks):
+    return OUT/"work_cache"/f"{stage}_{ticks}.json"
+
+def find_work_cache(stage,ticks,current):
+    index=work_index(stage,ticks)
+    if not index.is_file():return None,"no prior indexed evidence"
+    try:
+        entry=load_json(index)
+        path=record_path(entry["path"])
+        if entry["sha256"]!=digest(path):raise ValueError("cache file digest changed")
+        value=load_json(path)
+        recipe=value["recipe"]
+        if (recipe["stage"],recipe["ticks"])!=(stage,ticks):raise ValueError("cache workload mismatch")
+        result=work_evidence.reuse(value,current)
+        result["source_evidence"]=relative(path)
+        return result,None
+    except (RuntimeError,ValueError,KeyError,OSError,TypeError) as e:
+        return None,str(e)
+
+def run_work(folder,stage,ticks,reference=None,before=None):
+    if before is None:before=work_evidence.inputs(ROOT)
+    data,run=simulate(ROOT,folder,"work",stage,ticks,work=True)
+    after=work_evidence.inputs(ROOT)
+    if before!=after:raise ValueError("work inputs changed during execution")
+    packed=work_evidence.package(data,before)
+    write_json(folder/"work_evidence.json",packed)
+    result={"recipe":packed["recipe"],"work":work_evidence.validate(data)["work"],"inputs":before,"run":run,
+            "concurrent_play":play_mode(),"timing_certified":False,"fps_measured":False,"fresh_execution":True}
+    if reference is not None:
+        result["comparison"]=work_evidence.compare(work_evidence.unpack(reference),data)
+        result["same_inputs"]=before==reference["inputs"]
+        result["repeatable"]=result["comparison"]["work_equal"] if result["same_inputs"] else None
+    # Index only a valid fresh result; do not promote a failed repeat.
+    if reference is None or (result["comparison"]["matched"] and result["repeatable"] is not False):
+        path=folder/"work_evidence.json"
+        write_json(work_index(stage,ticks),{"path":relative(path),"sha256":digest(path)})
+    return result
+
 def play_guard(opt):
     if not play_mode():return
-    if opt.cmd in ("status","inspect","plan","diagnose","history","metrics","historical-dense","play-mode"):
+    if opt.cmd in ("status","inspect","plan","diagnose","history","metrics","historical-dense","play-mode","work-compare","work-reuse","work-state","impact"):
         return
+    if opt.cmd=="work" and opt.ticks<=120:return
+    # replay derives its limits from validated evidence before any child launch.
+    if opt.cmd=="work-replay":return
     if opt.cmd=="simulate" and opt.stage!="all" and opt.ticks<=120 and not opt.repeat:
         return
     if opt.cmd=="verify" and opt.level=="quick" and opt.case and len(opt.case)==1 and opt.case[0] in ("health_style","shield_terms","local_raise"):
@@ -682,6 +725,12 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="cmd",required=True)
     sub.add_parser("status")
+    p=sub.add_parser("work");p.add_argument("--stage",choices=STAGES,default="hall");p.add_argument("--ticks",type=int,choices=range(60,3601),metavar="60..3600",default=60);p.add_argument("--reuse",action="store_true",help="reuse explicit exact-provenance local evidence, not a fresh run")
+    p=sub.add_parser("work-replay");p.add_argument("evidence")
+    p=sub.add_parser("work-compare");p.add_argument("reference");p.add_argument("candidate")
+    p=sub.add_parser("work-reuse");p.add_argument("evidence")
+    p=sub.add_parser("work-state");p.add_argument("evidence");p.add_argument("--tick",type=int,required=True)
+    p=sub.add_parser("impact");p.add_argument("path")
     p=sub.add_parser("play-mode");p.add_argument("mode",choices=("on","off","status"))
     p=sub.add_parser("inspect");p.add_argument("term");p.add_argument("--limit",type=int,default=20)
     p=sub.add_parser("plan");p.add_argument("--base",default="HEAD")
@@ -722,6 +771,27 @@ def main():
             lines=q.stdout.decode("utf-8",errors="replace").splitlines()
             result={"matches":len(lines),"shown":[x[:500] for x in lines[:opt.limit]],"tracked_only":True}
         elif opt.cmd=="plan":result=plan(changed(opt.base))
+        elif opt.cmd=="impact":
+            path=Path(opt.path)
+            if path.is_absolute() or ".." in path.parts or not (ROOT/path).is_file():
+                raise ValueError("impact requires existing project-relative file")
+            name=path.as_posix()
+            terms=["res://"+name]
+            if path.suffix in (".hpp",".h",".gd"):terms.append('"'+path.name+'"')
+            cmd=["git","grep","-l","-I","-F",*[a for term in terms for a in ("-e",term)],"--","native","battlefield","combat","player","systems","ui","tests","tools","project.godot"]
+            q=subprocess.run(cmd,cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=FLAGS)
+            if q.returncode not in (0,1):raise ValueError("reference search failed")
+            hits=sorted(set(q.stdout.decode("utf-8",errors="replace").splitlines())-{name})
+            result={"path":name,"direct_literal_references":hits,"plan":plan([name,*hits]),"complete_dependency_graph":False,"tracked_only":True}
+        elif opt.cmd=="work-compare":
+            a=work_evidence.unpack(load_json(record_path(opt.reference)))
+            b=work_evidence.unpack(load_json(record_path(opt.candidate)))
+            result=work_evidence.compare(a,b);success=result["matched"]
+        elif opt.cmd=="work-state":
+            result=work_evidence.state_at(load_json(record_path(opt.evidence)),opt.tick)
+        elif opt.cmd=="work-reuse":
+            result=work_evidence.reuse(load_json(record_path(opt.evidence)),work_evidence.inputs(ROOT))
+            result["source_evidence"]=relative(record_path(opt.evidence))
         elif opt.cmd=="diagnose":result=diagnose(record_path(opt.evidence))
         elif opt.cmd=="history":
             rows=load_json(KNOWLEDGE)["experiments"];q=opt.query.casefold()
@@ -740,7 +810,21 @@ def main():
         else:
             with execution_lock():
                 folder=new_run(opt.cmd)
-                if opt.cmd=="simulate":
+                if opt.cmd=="work":
+                    current=work_evidence.inputs(ROOT)
+                    cached,reason=find_work_cache(opt.stage,opt.ticks,current) if opt.reuse else (None,"fresh requested")
+                    if cached is not None:
+                        result=cached
+                    else:
+                        result=run_work(folder,opt.stage,opt.ticks,before=current)
+                        result["cache_miss_reason"]=reason
+                elif opt.cmd=="work-replay":
+                    ref=load_json(record_path(opt.evidence))
+                    row=work_evidence.validate(work_evidence.unpack(ref))
+                    if play_mode() and row["ticks"]>120:raise ValueError("concurrent play: replay exceeds 120 ticks")
+                    result=run_work(folder,row["label"],row["ticks"],ref)
+                    success=result["comparison"]["matched"] and result["repeatable"] is not False
+                elif opt.cmd=="simulate":
                     data,run=simulate(ROOT,folder,"forward",opt.stage,opt.ticks)
                     result=accel_summary(data,run)
                     result["concurrent_play"]=play_mode()

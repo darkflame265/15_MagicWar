@@ -31,8 +31,13 @@ func setup_normal(location:int,phase:int)->bool:
 	ticks(165 if phase==2 else 60)
 	return is_instance_valid(a._engine6) and (phase==0 or (a.field_boss.phase==phase and not a.field_boss.awakening))
 
+# Fixed work is presentation submission, NOT actual GPU draw calls.
+# Explicitly exclude all time/cycle values and use an identical field view.
+const WORK_KEYS=["render_frames","render_clears","render_creates","render_property_sets","render_transforms","render_draw_commands","render_lines","render_polylines","render_polyline_points","render_circles","render_rects","render_texture_rects","render_polygons","render_polygon_points","render_triangle_arrays","render_triangle_vertices","render_triangle_indices","render_uploads","render_upload_bytes","line_segments_submitted","multiline_commands_submitted"]
+const STAT_KEYS=["fx_arc_calls","fx_arc_points","fx_pose_builds","fx_info_rebuilds","fx_info_reuses","buffer_reallocations"]
 func run()->void:
 	var args:=OS.get_cmdline_user_args()
+	var work_enabled:bool="--work-counts" in args
 	var count:=600
 	var selected:="all"
 	for arg in args:
@@ -71,6 +76,15 @@ func run()->void:
 				target=h.campaign_unit(a._engine6.ids_by_unit[u])[1]
 				break
 		var start_state:=snapshot(phase)
+		var work_before:Dictionary={}
+		var stat_before:Dictionary={}
+		var work_view:Rect2=a.battle.field
+		var samples:Dictionary={"projectile_candidates":0,"live_bullets":0,"presented_bodies":0,"culled_bodies":0}
+		if work_enabled:
+			h.set_gpu_info(false)
+			h.set_work_profiling(true)
+			work_before=h.work_statistics()
+			stat_before=h.statistics()
 		var trace:Array=[]
 		var shots:=0
 		var peak:=0
@@ -89,11 +103,35 @@ func run()->void:
 			var state:=snapshot(phase)
 			trace.append(state)
 			peak=maxi(peak,int(state[6]))
+			if work_enabled:
+				var before:Dictionary=h.statistics()
+				h.present(.5,true,work_view)
+				var after:Dictionary=h.statistics()
+				check(before.checksum==after.checksum,"presentation preserves state")
+				samples.projectile_candidates+=int(before.projectile_candidates)
+				samples.live_bullets+=int(h.frame_info().bullets)
+				samples.presented_bodies+=int(after.presented_bodies)
+				samples.culled_bodies+=int(after.culled_bodies)
 		var elapsed:=Time.get_ticks_usec()-tick_start
 		check(trace.size()==count,"exact tick coverage "+label)
 		check(a._engine6.statistics().legacy_ai_ticks==0,"native only "+label)
 		if phase>0:check(a.field_boss.phase==phase,"boss phase "+label)
-		results.append({"label":label,"ticks":trace.size(),"game_seconds":trace.size()*DT,"setup_usec":setup_usec,"elapsed_usec":elapsed,"trace":trace,"trace_sha256":JSON.stringify(trace).sha256_text(),"start_state":start_state,"shots":shots,"peak_bullets":peak,"native_build":build_id})
+		var row:Dictionary={"label":label,"ticks":trace.size(),"game_seconds":trace.size()*DT,"setup_usec":setup_usec,"elapsed_usec":elapsed,"trace":trace,"trace_sha256":JSON.stringify(trace).sha256_text(),"start_state":start_state,"shots":shots,"peak_bullets":peak,"native_build":build_id}
+		if work_enabled:
+			var after:Dictionary=h.work_statistics()
+			var st:Dictionary=h.statistics()
+			var counters:Dictionary={}
+			for key in WORK_KEYS:
+				counters[key]=int(after[key])-int(work_before[key])
+				check(counters[key]>=0,"nonnegative work "+key)
+			for key in STAT_KEYS:
+				counters[key]=int(st[key])-int(stat_before[key])
+				check(counters[key]>=0,"nonnegative stat "+key)
+			check(counters.render_frames==count,"one native presentation per tick")
+			check(samples.presented_bodies==0 or counters.render_draw_commands>0,"real submission coverage")
+			row["work"]={"schema":1,"counters":counters,"samples":samples,"present_fraction":.5,"view":[work_view.position.x,work_view.position.y,work_view.size.x,work_view.size.y],"gpu_rendered":false,"gpu_info":false}
+			h.set_work_profiling(false)
+		results.append(row)
 		a._stop_engine6()
 		await process_frame
 		if failed:break
