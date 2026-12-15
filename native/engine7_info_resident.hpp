@@ -55,7 +55,7 @@ struct InfoResident {
    const auto cooldown=CampaignUnitFx::prepare_cooldown(u,s.clock);
    if(!health.visible&&!cooldown.kind)continue;
    const V previous(u.previous.x,u.previous.y),current(u.position.x,u.position.y);
-   const V hit=V(u.hit_direction.x,u.hit_direction.y)*float(std::clamp(1.0-(s.clock-u.hit)/.12,0.0,1.0))*(u.guarded?2.0:5.0);
+   const V hit=V(u.hit_direction.x,u.hit_direction.y)*float(std::clamp(1.0-(s.clock-u.hit)/.12,0.0,1.0)*(u.guarded?2.0:5.0));
    if(!previous.is_finite()||!current.is_finite()||!hit.is_finite())return reject(rs,"motion");
    // Native local geometry uses (point+hit)-point. If both layers are
    // visible and a moving hit changes this rounded offset, a single

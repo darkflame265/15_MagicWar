@@ -11,6 +11,7 @@
 #include "engine7_warning_resident.hpp"
 #include "engine7_ring_resident.hpp"
 #include "engine7_underlay_resident.hpp"
+#include "engine7_air_resident.hpp"
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -47,6 +48,7 @@ class IndependentBattleHost : public godot::RefCounted {
  Engine7::WarningResident engine7_warnings;
  Engine7::RingResident engine7_rings;
  Engine7::UnderlayResident engine7_underlay;
+ Engine7::AirResident engine7_air;
  struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;int phase=-1,depth_key=0;godot::Transform2D base_basis;double basis_rotation=0,basis_mirror=0;bool basis_valid=false;};
  std::unordered_map<int64_t,Sprite> sprites;
  bool reuse_sprite_lookup=true, use_sprite_index_cache=true;
@@ -308,7 +310,7 @@ class IndependentBattleHost : public godot::RefCounted {
  static V vec(IndependentBattle::Vec p){return V(p.x,p.y);}
  static IndependentBattle::Vec pure(V p){return {float(p.x),float(p.y)};}
  void free_render(){
-  auto*rs=godot::RenderingServer::get_singleton();engine7_underlay.release(rs);engine7_rings.release(rs);engine7_warnings.release(rs);engine7_projectiles.release(rs);engine7_info.release(rs);gpu_info.release(rs);gpu_info_active=false;if(rs){for(auto& slot:info_slots)if(slot.rid.is_valid())rs->free_rid(slot.rid);for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);if(projectile_layer.is_valid())rs->free_rid(projectile_layer);if(warning_layer.is_valid())rs->free_rid(warning_layer);if(info_layer.is_valid())rs->free_rid(info_layer);}
+  auto*rs=godot::RenderingServer::get_singleton();engine7_air.release(rs);engine7_underlay.release(rs);engine7_rings.release(rs);engine7_warnings.release(rs);engine7_projectiles.release(rs);engine7_info.release(rs);gpu_info.release(rs);gpu_info_active=false;if(rs){for(auto& slot:info_slots)if(slot.rid.is_valid())rs->free_rid(slot.rid);for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);if(projectile_layer.is_valid())rs->free_rid(projectile_layer);if(warning_layer.is_valid())rs->free_rid(warning_layer);if(info_layer.is_valid())rs->free_rid(info_layer);}
   if(rs){
    // Remove retained references before releasing meshes. GL compatibility
    // can still have a queued canvas draw command on a same-frame map switch.
@@ -373,6 +375,8 @@ protected:
   ClassDB::bind_method(D_METHOD("engine7_ring_statistics"),&IndependentBattleHost::engine7_ring_statistics);
   ClassDB::bind_method(D_METHOD("engine7_present_underlay","parent","atlas_size","fraction","view"),&IndependentBattleHost::engine7_present_underlay);
   ClassDB::bind_method(D_METHOD("engine7_underlay_statistics"),&IndependentBattleHost::engine7_underlay_statistics);
+  ClassDB::bind_method(D_METHOD("engine7_present_air","parent","atlas_size","fraction","view"),&IndependentBattleHost::engine7_present_air);
+  ClassDB::bind_method(D_METHOD("engine7_air_statistics"),&IndependentBattleHost::engine7_air_statistics);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
   ClassDB::bind_method(D_METHOD("campaign_external_pose","id","point","velocity","facing"),&IndependentBattleHost::campaign_external_pose);
   ClassDB::bind_method(D_METHOD("campaign_external_hit","source","target","damage","point","direction"),&IndependentBattleHost::campaign_external_hit);
@@ -473,7 +477,7 @@ public:
    const double*a=meta.ptr()+i*stride;
    units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride>=13?int(a[10]):-1,stride>=13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{},stride>=15?int(a[13]):0,stride>=15?float(a[14]):1.f,stride>=17?int(a[15]):-1,stride>=17?float(a[16]):100.f,stride==18&&a[17]!=0});
   }
-  commands.clear();displayed.reset();engine7_stream.reset();engine7_draw.reset();engine7_info.release(godot::RenderingServer::get_singleton());engine7_projectiles.release(godot::RenderingServer::get_singleton());engine7_warnings.release(godot::RenderingServer::get_singleton());engine7_rings.release(godot::RenderingServer::get_singleton());engine7_underlay.release(godot::RenderingServer::get_singleton());frames=draw_updates=transform_updates=events_drained=0;
+  commands.clear();displayed.reset();engine7_stream.reset();engine7_draw.reset();engine7_info.release(godot::RenderingServer::get_singleton());engine7_projectiles.release(godot::RenderingServer::get_singleton());engine7_warnings.release(godot::RenderingServer::get_singleton());engine7_rings.release(godot::RenderingServer::get_singleton());engine7_underlay.release(godot::RenderingServer::get_singleton());engine7_air.release(godot::RenderingServer::get_singleton());frames=draw_updates=transform_updates=events_drained=0;
   return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);
  }
  bool configure_render(RID root,const godot::Array&atlases){
@@ -956,8 +960,6 @@ public:
      }
     }
    }
-   V blade_axis=extras.blade_axis;
-   const int knight_row=extras.knight_row,knight_column=extras.knight_column;
    CampaignBodyPose::apply_phase(s,u,d,phase,render_point,f,body,region,t,color);
    if(phase==2&&campaign)CampaignUnitFx::draw_fall_dust(rs,overlay,u,std::clamp((s.clock-u.hit)/.44f,0.f,1.f),unit_fx);
    if(phase==4&&!u.player_raised){
@@ -982,89 +984,7 @@ public:
    }
    unit_section(1);
    V point=render_point;
-   if(campaign&&phase==1&&u.role==IndependentBattle::Warrior&&u.team==0&&u.undead&&(u.special_action==6||u.special_action==7)){
-    ++special_visuals;
-    const V axis=vec(u.special_axis),side=axis.orthogonal();
-    const Color jade(.44,.86,.66);
-    auto line=[&](V a,V b,Color c,float w){rs->canvas_item_add_line(overlay,a,b,c,w,true);};
-    if(u.special_action==6){
-     const V origin=vec(u.special_origin),end=vec(u.special_end);
-     // Ally cue is intentionally quieter than the hostile filled warning.
-     if(origin.distance_squared_to(end)>.01f){
-      line(origin,end,Color(jade.r,jade.g,jade.b,.22f+.15f*u.special_progress),1.4f);
-      line(end,end-axis*12+side*7,Color(jade.r,jade.g,jade.b,.4f),1.4f);
-      line(end,end-axis*12-side*7,Color(jade.r,jade.g,jade.b,.4f),1.4f);
-     }
-    }else{
-     {PackedVector2Array lines;for(int n=-1;n<=1;++n){lines.append(point-axis*8+side*(n*7));lines.append(point-axis*34+side*(n*7));}CampaignUnitFx::same_lines(rs,overlay,lines,Color(jade.r,jade.g,jade.b,.40f),1.5f);}
-     PackedVector2Array slash;for(int n=0;n<=8;++n)slash.append(point+axis.rotated(-.9f+1.8f*float(n)/8.f)*28.f);
-     PackedColorArray colors;colors.append(Color(jade.r,jade.g,jade.b,.65f));
-     rs->canvas_item_add_polyline(overlay,slash,colors,2.4f,true);
-    }
-   }
-   if(campaign&&phase==1&&(u.role==IndependentBattle::Knight||((u.role==IndependentBattle::Skeleton||u.role==IndependentBattle::Warrior)&&!u.undead))){
-    // Draw the existing knight sword from the painted glove socket. Telegraphs
-    // use the actual native action phase, not a second attack simulation.
-    const Color team_color=u.team==0?Color(.44,.86,.66):Color(1,.45,.48);
-    const Color warning=u.special_locked?Color(1,.61,.52):team_color;
-    auto line=[&](V a,V b,Color c,float w){rs->canvas_item_add_line(overlay,a,b,c,w,true);};
-    auto poly=[&](const PackedVector2Array& points,Color c,float w){PackedColorArray colors;colors.append(c);rs->canvas_item_add_polyline(overlay,points,colors,w,true);};
-    if(u.special_action!=0)++special_visuals;
-    if(knight_row>=0){
-     static const V grip[4][4]={{V(1.1,-10.4),V(9.6,-12.4),V(14.9,-13.1),V(5.6,-12)},
-      {V(1.6,-15.6),V(11.4,-15.6),V(15.6,-14.7),V(6,-16.2)},
-      {V(-12.3,-30),V(-8.9,-29),V(-3.3,-27),V(12.5,-30)},
-      {V(-8.9,-10.2),V(-2.5,-12.2),V(15.4,-14.9),V(12.3,-16.2)}};
-     V hand=t.xform(grip[knight_row][knight_column]);
-     const bool swordsman=u.role!=IndependentBattle::Knight;
-     if(swordsman)blade_axis=vec(u.facing).rotated(u.special_action==6?-.95f:u.special_action==7?(-.9f+1.8f*u.special_progress):u.swing!=-IndependentBattle::INF?-.8f:s.clock<u.strike?.85f:.42f);
-     V tip=u.special_action==3?vec(u.special_origin)+blade_axis*95.f:hand+blade_axis*(swordsman?24.f:u.special_action==2||u.special_action==4?48.f:38.f);
-     V direction=hand.direction_to(tip),side=direction.orthogonal();
-     line(hand-direction*6,hand+direction*3,Color(.49,.31,.25),4.5f);
-     line(hand,tip,Color(.88,.90,.94),4.f);
-     line(hand,tip,Color(1,.98,.90),1.5f);
-     line(hand-side*5,hand+side*5,Color(1,.78,.42),2.5f);
-     if(u.special_action==1||u.special_action==3){
-      const V origin=vec(u.special_origin),axis=vec(u.special_axis);
-      const int steps=u.special_action==1?24:10;
-      PackedVector2Array points;
-      for(int n=0;n<=steps;++n){
-       const float p=float(n)/steps;
-       const float progress=u.special_action==1?p:std::max(0.f,u.special_progress-.30f)+p*std::min(.30f,u.special_progress);
-       points.append(origin+axis.rotated(progress*6.2831853f)*95.f);
-      }
-      // Contrast under-stroke keeps the authored boundary legible on
-      // both pale stone and dark ground. Same radius and action clock.
-      if(u.special_action==1){
-       poly(points,Color(.07,.05,.08,.68),4.f);
-       poly(points,Color(team_color.r,team_color.g,team_color.b,.42f+.26f*u.special_progress),2.f);
-      }else poly(points,Color(1,.85,.65,.65),4.5f);
-     }
-     if(u.special_action==2||u.special_action==6){
-      V origin=vec(u.special_origin),end=vec(u.special_end),side=vec(u.special_axis).orthogonal()*(u.special_action==6?28.f:35.f);
-      if(origin.distance_squared_to(end)>.01f){
-       PackedVector2Array outline;outline.append(origin+side);outline.append(end+side);outline.append(end-side);outline.append(origin-side);
-       PackedColorArray colors;colors.append(Color(warning.r,warning.g,warning.b,.10f+.12f*u.special_progress));
-       rs->canvas_item_add_polygon(overlay,outline,colors);
-       outline.append(origin+side);
-       poly(outline,Color(.07,.05,.08,.68),4.f);
-       poly(outline,Color(warning.r,warning.g,warning.b,.56f+.30f*u.special_progress),2.f);
-       line(origin,end,Color(.07,.05,.08,.55),3.5f);
-       line(origin,end,Color(warning.r,warning.g,warning.b,.75f),1.8f);
-      }
-     }
-    }
-    if(u.special_action==7){
-     const V axis=vec(u.special_axis),side=axis.orthogonal();
-     {PackedVector2Array lines;for(int n=-1;n<=1;++n){lines.append(point-axis*8+side*(n*7));lines.append(point-axis*34+side*(n*7));}CampaignUnitFx::same_lines(rs,overlay,lines,Color(1,.85,.62,.58),1.6f);}
-     PackedVector2Array slash;for(int n=0;n<=8;++n)slash.append(point+axis.rotated(-.9f+1.8f*float(n)/8.f)*28.f);
-     poly(slash,Color(1,.9,.72,.80),3.f);
-    }
-    if(u.special_action==4||u.special_action==5){
-     V axis=vec(u.special_axis),side=axis.orthogonal();
-     {PackedVector2Array lines;for(int n=-1;n<=1;++n){lines.append(point-axis*15+side*(n*11));lines.append(point-axis*45+side*(n*11));}CampaignUnitFx::same_lines(rs,overlay,lines,Color(1,.84,.59,.48),1.5f);}
-    }
-   }
+   if(campaign&&phase==1)Engine7::draw_air_weapon(rs,overlay,s,u,point,t,extras,special_visuals);
     if(campaign&&phase==1){
      if(!local_info){
       if(work_profiling)++health_style_requests;
@@ -1346,6 +1266,12 @@ public:
   return engine7_underlay.present(rs,*displayed,engine7_stream.epoch,root,projectile_atlas,size,textures[10],fraction,view,target_ring_level,visual_shield_center,visual_shield_radius,batch_underlay_arcs);
  }
  godot::Dictionary engine7_underlay_statistics()const{return engine7_underlay.statistics();}
+ bool engine7_present_air(RID root,V size,double fraction,godot::Rect2 view){
+  auto* rs=godot::RenderingServer::get_singleton();
+  if(!rs||!campaign||!displayed){engine7_air.hide(rs);return false;}
+  return engine7_air.present(rs,*displayed,engine7_stream.epoch,root,projectile_atlas,size,fraction,view,batch_air_runs,use_live_circle_runs,batch_air_circle_stroke,skip_overwritten_pose);
+ }
+ godot::Dictionary engine7_air_statistics()const{return engine7_air.statistics();}
  godot::Dictionary engine7_draw_packet(const godot::PackedVector2Array& sizes,bool individual){return campaign&&displayed?engine7_draw.publish(*displayed,engine7_stream.epoch,sizes,individual):godot::Dictionary();}
  godot::Dictionary engine7_draw_statistics()const{
   auto d=engine7_draw.statistics();d["displayed_epoch"]=engine7_stream.epoch;

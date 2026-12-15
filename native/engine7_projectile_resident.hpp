@@ -36,7 +36,7 @@ struct ProjectileResident {
   return {a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,bounds.position.x,bounds.position.y,end.x,end.y,width_aa(width),0,0,0,4,1,0,0};
  }
  RID material,shader,state,atlas,parent,arc_offsets;
- std::array<RID,14> meshes;
+ std::array<RID,18> meshes;
  std::vector<Run> runs;
  int height=0,active_runs=0,rows=0;
  int64_t tick=-1,epoch=-1,rejected_tick=-1,rejected_epoch=-1;
@@ -63,7 +63,7 @@ struct ProjectileResident {
  }
  bool initialize(RenderingServer* rs,RID root,RID source){
   if(material.is_valid())return true;
-  for(int kind=0;kind<14;++kind){
+  for(int kind=0;kind<18;++kind){
    PackedVector2Array v,uv;PackedInt32Array ix;PackedColorArray colors;
    if(kind==0){
     for(V p:{V(-1,-1),V(1,-1),V(1,1),V(-1,1)})v.append(p);
@@ -99,8 +99,8 @@ struct ProjectileResident {
    }else if(kind>=5){
     // Exact AaStroke strip topology. The shader reconstructs each
     // world-space path point and miter (not a translated local stroke).
-    const bool loop=kind!=6&&kind!=10;
-    const int n=kind==7?24:kind==9||kind==10?32:kind==11?24:kind==12?4:kind==13?20:loop?18:15;
+    const bool loop=kind!=6&&kind!=10&&kind!=14&&kind!=16&&kind!=17;
+    const int n=kind==14?4:kind==15?22:kind==16?16:kind==17?14:kind==7?24:kind==9||kind==10?32:kind==11?24:kind==12?4:kind==13?20:loop?18:15;
     const int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5);
     for(int i=0;i<cn+2*sn;++i){v.append(V(i&1?1:-1,i&2?1:-1));uv.append(V(i,0));}
     int start=0;
@@ -261,6 +261,29 @@ void vertex(){
   vec2 local=vec2(UV.x<0.5?shape.x:shape.z,UV.y<0.5?shape.y:shape.w);
   VERTEX=basis.xy*local.x+basis.zw*local.y+point;
   UV=vec2(UV.x<0.5?region.x:region.z,UV.y<0.5?region.y:region.w);
+ }else if(kind>=19&&kind<=22){
+  vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
+  culled=cull_view&&(any(lessThan(point,bounds.xy))||any(greaterThanEqual(point,bounds.zw)));
+  if(kind==22){
+   arc_vertex(region.xy,3,int(UV.x+0.5),basis,shape.x,1.0,int(shape.y),int(shape.z),shape.w>0.5,VERTEX,COLOR);
+  }else{
+   vec2 center=kind==19?((point+region.xy)-region.zw)+shape.zw:kind==20?(point+region.xy)+region.zw:region.xy;
+   float radius=kind==20?shape.x:UV.x<0.5?shape.x:shape.y;
+   VERTEX=rounded(VERTEX*radius)+center;
+   COLOR=vec4(basis.rgb,basis.a*COLOR.a);
+  }
+ }else if(kind>=16&&kind<=18){
+  vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
+  culled=cull_view&&meta.w<0.5&&(any(lessThan(point,bounds.xy))||any(greaterThanEqual(point,bounds.zw)));
+  if(kind==16){
+   vec2 center=(point+region.xy)+region.zw;
+   arc_vertex(center,3,int(UV.x+0.5),basis,shape.x,1.0,int(shape.y),int(shape.z),shape.w>0.5,VERTEX,COLOR);
+  }else if(kind==17){
+   vec2 a=((point+shape.yz)+region.xy)+vec2(0.0,shape.w);
+   line_vertex(a,a+region.zw,shape.x,basis,int(UV.x+0.5),VERTEX,COLOR);
+  }else{
+   line_vertex(region.xy,region.zw,shape.x,basis,int(UV.x+0.5),VERTEX,COLOR);
+  }
  }else if(kind>=12&&kind<=15){
   bool patient=kind>=14;
   vec2 center=point+vec2(0.0,11.0);

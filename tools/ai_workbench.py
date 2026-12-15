@@ -727,6 +727,7 @@ def main():
     sub=parser.add_subparsers(dest="cmd",required=True)
     sub.add_parser("status")
     p=sub.add_parser("engine7-check",help="bounded packet checks; report whether native schema 2 was exercised");p.add_argument("--require-native",action="store_true",help="fail unless the loaded DLL provides schema 2")
+    p=sub.add_parser("engine7-air-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident air status and ordered native subset gate")
     p=sub.add_parser("engine7-underlay-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident threat and exact mixed underlay gate")
     p=sub.add_parser("engine7-ring-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident team ring exact raster gate")
     p=sub.add_parser("engine7-warning-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident ranged warning exact raster gate")
@@ -829,6 +830,15 @@ def main():
                     draw_required=opt.require_native and (ROOT/"native/engine7_draw_stream.hpp").is_file()
                     success=(native_draw or not draw_required) and run["exit"]==0 and not run["errors"] and len(marker)==1 and int(marker[0][0])>=247 and int(marker[0][1])==0 and len(native_marker)==1 and (native_v2 or not opt.require_native)
                     result={"run":run,"checks":int(marker[0][0]) if marker else 0,"complete":success,"native_schema2_verified":success and native_v2,"native_schema2_required":opt.require_native,"native_draw_verified":success and native_draw,"native_draw_required":draw_required,"native_schema2_status":native_marker[0] if len(native_marker)==1 else "missing","gpu_verified":False,"production_activated":False}
+                elif opt.cmd=="engine7-air-gpu":
+                    run,log=godot_run(ROOT,folder,"air_gpu","engine7_air_gpu_probe.gd",rendered=True,timeout=90)
+                    data=isolated_evidence(ROOT,log,"engine7_air_gpu_probe.json")
+                    if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
+                        raise ValueError("invalid Engine 7 air evidence")
+                    write_json(folder/"air_gpu.json",data)
+                    expected=["slow"]*4+["slow_cull","slow_zoom","slow_expired"]+["stun"]*2+["stun_zoom","stun_expired"]+["heal_windup"]+["heal_beam"]*2+["heal_burst"]*2+["heal_zoom","heal_expired"]+["sweep"]*2+["sweep_zoom"]+["fall"]*2+["fall_zoom","fall_expired"]+["mage"]*2+["mage_zoom","mage_progress"]+["escape"]*2+["escape_zoom"]+["weapon_mixed"]*2+["weapon_zoom"]
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
+                    result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"all_air_gpu_resident":False,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-underlay-gpu":
                     run,log=godot_run(ROOT,folder,"underlay_gpu","engine7_underlay_gpu_probe.gd",rendered=True,timeout=60)
                     data=isolated_evidence(ROOT,log,"engine7_underlay_gpu_probe.json")
