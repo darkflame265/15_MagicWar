@@ -181,7 +181,9 @@ func run() -> void:
 	await drawn()
 	await drawn()
 	check(DisplayServer.window_get_size()==Vector2i(2560,1440),"actual resolution")
-	for spec in specs:await pair(spec)
+	var live_only: bool="--live-only" in OS.get_cmdline_user_args()
+	if not live_only:
+		for spec in specs:await pair(spec)
 	# Independent descriptive real-time runs, not matched traces. No
 	# detailed instrumentation for the primary FPS number.
 	var live: Array=[]
@@ -234,10 +236,10 @@ func run() -> void:
 	CombatEffects._profile_clock_usec=-1
 	a.free()
 	await drawn()
-	var f:=FileAccess.open("user://engine6_dynamic_retention_profile.json",FileAccess.WRITE)
+	var f:=FileAccess.open("user://engine6_live_fps.json" if live_only else "user://engine6_dynamic_retention_profile.json",FileAccess.WRITE)
 	if f!=null:
 		f.store_string(JSON.stringify({"rows":pairs,"pixels":pixels,"live":live,"checks":checks,"failed":failed,"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name()},"  "))
 		f.close()
 	else:failed=true
 	print("DYNAMIC_RETENTION_DONE rows=",pairs.size()," checks=",checks," failed=",failed)
-	quit(int(failed or pairs.size()!=specs.size() or live.size()!=specs.size()))
+	quit(int(failed or (not live_only and pairs.size()!=specs.size()) or live.size()!=specs.size()))

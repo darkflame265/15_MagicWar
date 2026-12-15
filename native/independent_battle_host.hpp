@@ -179,6 +179,14 @@ class IndependentBattleHost : public godot::RefCounted {
  std::vector<PreparedPose> prepared_poses;
  int prepared_pose_policy=0;
  int ranged_warning_limit=4;
+ // The selected ray telegraphs depend on the immutable snapshot and
+ // actual view, not the display interpolation fraction.
+ bool reuse_ranged_warning_packet=true,warning_packet_valid=false;
+ std::weak_ptr<const IndependentBattle::Snapshot> warning_packet_owner;
+ uint64_t warning_packet_tick=0,warning_packet_builds=0,warning_packet_hits=0,warning_packet_vertices=0;
+ godot::Rect2 warning_packet_view;
+ int warning_packet_limit=0;
+ godot::PackedVector2Array warning_packet_segments,warning_packet_locked;
  uint64_t pose_builds=0,pose_reuses=0;
  uint64_t arc_calls_total=0,arc_hits_total=0,arc_points_total=0;
  uint64_t underlay_rebuilds=0,underlay_reuses=0;
@@ -310,6 +318,8 @@ class IndependentBattleHost : public godot::RefCounted {
   body_batch_item=grave_batch_item=RID();live_quads.clear();grave_quads.clear();live_attributes.clear();grave_attributes.clear();batch_configured=batch_visible=false;
   work_profiling=false;present_work={};render_work={};
   combat_layers={};
+  warning_packet_valid=false;warning_packet_owner.reset();warning_packet_segments.clear();warning_packet_locked.clear();
+  warning_packet_builds=warning_packet_hits=warning_packet_vertices=0;
   info_slots.clear();info_active.clear();info_next.clear();local_info_active=false;info_rebuilds=info_reuses=info_moves=info_created=0;
   health_styles.clear();health_trace.clear();health_style_requests=health_style_evaluations=health_style_reuses=0;sprite_lookup_calls=sprite_index_hits=0;sprite_refs.clear();target_ring_style_builds=target_ring_style_hits=0;
   sprites.clear();overlay=unit_underlay=projectile_layer=warning_layer=info_layer=RID();parent=RID();configured=false;underlay_current.clear();underlay_previous.clear();target_ring_states.clear();target_ring_count=target_ring_committed=target_ring_flashes=0;prepared_poses.clear();pose_builds=pose_reuses=0;underlay_initialized=false;underlay_was_empty=projectile_was_empty=false;empty_fx_skips=0;underlay_rebuilds=underlay_reuses=0;visual_shield_radius=0;
@@ -377,6 +387,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_support_visual","id"),&IndependentBattleHost::campaign_support_visual);
   ClassDB::bind_method(D_METHOD("campaign_presentation_revision"),&IndependentBattleHost::campaign_presentation_revision);
   ClassDB::bind_method(D_METHOD("set_ranged_warning_limit","limit"),&IndependentBattleHost::set_ranged_warning_limit);
+  ClassDB::bind_method(D_METHOD("set_ranged_warning_packet_reuse","enabled"),&IndependentBattleHost::set_ranged_warning_packet_reuse);
   ClassDB::bind_method(D_METHOD("set_campaign_shield_visual","center","radius"),&IndependentBattleHost::set_campaign_shield_visual);
   ClassDB::bind_method(D_METHOD("set_exact_arc_cache","enabled"),&IndependentBattleHost::set_exact_arc_cache);
   ClassDB::bind_method(D_METHOD("set_fx_geometry","enabled"),&IndependentBattleHost::set_fx_geometry);
@@ -585,6 +596,10 @@ public:
    return row;
   }
   void set_ranged_warning_limit(int limit){ranged_warning_limit=std::clamp(limit,0,4);}
+  void set_ranged_warning_packet_reuse(bool enabled){
+   if(reuse_ranged_warning_packet!=enabled){warning_packet_valid=false;warning_packet_owner.reset();}
+   reuse_ranged_warning_packet=enabled;
+  }
   void set_body_attribute_reuse(bool enabled){reuse_body_attributes=enabled;if(!enabled){live_attributes.clear();grave_attributes.clear();}}
   void present(double fraction,bool draw_troops,godot::Rect2 view=godot::Rect2(),bool batch=false){
   using namespace godot;
@@ -667,6 +682,8 @@ public:
    if(work_profiling)++ring_write_acquires;
   }
   std::array<const IndependentBattle::Pose*,4> warnings{};int warning_count=0;
+  const bool cache_warnings=campaign&&reuse_ranged_warning_packet;
+  const bool reuse_warnings=cache_warnings&&warning_packet_valid&&warning_packet_tick==s.tick&&warning_packet_view==view&&warning_packet_limit==ranged_warning_limit&&!warning_packet_owner.owner_before(displayed)&&!displayed.owner_before(warning_packet_owner);
   const bool check_hud=campaign&&hud_occlusion_rect.has_area();
   for(const auto&u:s.units){
    if(campaign&&u.role==IndependentBattle::Traveler){
@@ -680,7 +697,7 @@ public:
    }
    if(campaign&&u.role==IndependentBattle::BossProxy)continue;
    // Select at most four attacks, not four rays. Even offscreen shooters may threaten the view.
-   if(campaign&&u.aim_ray_count&&ranged_warning_limit>0){
+   if(campaign&&!reuse_warnings&&u.aim_ray_count&&ranged_warning_limit>0){
     const V start=vec(u.aim_origin);bool visible_ray=!use_view;
     for(int k=0;k<u.aim_ray_count&&!visible_ray;++k)visible_ray=view.intersects(Rect2(start,V()).expand(vec(u.aim_ends[k])).grow(2.f),true);
     if(visible_ray){
@@ -1068,7 +1085,9 @@ public:
    if(ring_changed[team]){rs->multimesh_set_buffer(ring_mesh[team],ring_buffer[team]);++ring_uploads;}
    if(ring_visible[team]!=ring_count[team]){ring_visible[team]=ring_count[team];rs->multimesh_set_visible_instances(ring_mesh[team],ring_visible[team]);}
   }
-  if(warning_count>0){
+  if(reuse_warnings){
+   ++warning_packet_hits;
+  }else{
    PackedVector2Array segments,locked_segments;
    for(int n=0;n<warning_count;++n){
     const auto& u=*warnings[n];const V start=vec(u.aim_origin);
@@ -1079,8 +1098,19 @@ public:
      for(float d=0;d<length;d+=24.f){lines.append(start+axis*d);lines.append(start+axis*std::min(d+12.f,length));}
     }
    }
-   if(!segments.is_empty()){PackedColorArray colors;colors.append(Color(1.f,208.f/255.f,151.f/255.f,200.f/255.f));rs->canvas_item_add_multiline(warning_layer,segments,colors,2.f,true);}
-   if(!locked_segments.is_empty()){PackedColorArray colors;colors.append(Color(1.f,.84f,.95f,1.f));rs->canvas_item_add_multiline(warning_layer,locked_segments,colors,2.8f,true);}
+   if(cache_warnings){
+    warning_packet_owner=displayed;warning_packet_tick=s.tick;warning_packet_view=view;warning_packet_limit=ranged_warning_limit;warning_packet_valid=true;
+    warning_packet_segments=segments;warning_packet_locked=locked_segments;
+   }
+   ++warning_packet_builds;warning_packet_vertices+=segments.size()+locked_segments.size();
+   if(!cache_warnings){
+    if(!segments.is_empty()){PackedColorArray colors;colors.append(Color(1.f,208.f/255.f,151.f/255.f,200.f/255.f));rs->canvas_item_add_multiline(warning_layer,segments,colors,2.f,true);}
+    if(!locked_segments.is_empty()){PackedColorArray colors;colors.append(Color(1.f,.84f,.95f,1.f));rs->canvas_item_add_multiline(warning_layer,locked_segments,colors,2.8f,true);}
+   }
+  }
+  if(cache_warnings){
+   if(!warning_packet_segments.is_empty()){PackedColorArray colors;colors.append(Color(1.f,208.f/255.f,151.f/255.f,200.f/255.f));rs->canvas_item_add_multiline(warning_layer,warning_packet_segments,colors,2.f,true);}
+   if(!warning_packet_locked.is_empty()){PackedColorArray colors;colors.append(Color(1.f,.84f,.95f,1.f));rs->canvas_item_add_multiline(warning_layer,warning_packet_locked,colors,2.8f,true);}
   }
   for(const auto&t:s.traces){
    V start=vec(t.start),end=vec(t.end);
@@ -1397,6 +1427,7 @@ public:
   for(const auto& layer:combat_layers){layer_rebuilds+=layer.rebuilds;layer_reuses+=layer.reuses;layer_commands_reused+=layer.commands_reused;}
   d["culled_projectile_visuals"]=culled_projectile_visuals;d["culled_trace_visuals"]=culled_trace_visuals;d["sprite_index_hits"]=int64_t(sprite_index_hits);d["target_ring_style_builds"]=int64_t(target_ring_style_builds);d["target_ring_style_hits"]=int64_t(target_ring_style_hits);
   d["fx_info_rebuilds"]=int64_t(info_rebuilds);d["fx_info_reuses"]=int64_t(info_reuses);d["fx_info_moves"]=int64_t(info_moves);d["fx_info_created"]=int64_t(info_created);d["fx_info_visible"]=int64_t(info_active.size());
+  d["fx_warning_packet_builds"]=int64_t(warning_packet_builds);d["fx_warning_packet_hits"]=int64_t(warning_packet_hits);d["fx_warning_packet_vertices"]=int64_t(warning_packet_vertices);
   d["fx_empty_layer_skips"]=int64_t(empty_fx_skips);d["fx_layer_rebuilds"]=int64_t(layer_rebuilds);d["fx_layer_reuses"]=int64_t(layer_reuses);d["fx_layer_commands_reused"]=int64_t(layer_commands_reused);
   d["fx_cooldown_rings"]=unit_fx.cooldowns;d["fx_heal_beams"]=unit_fx.beams;d["fx_priest_casts"]=unit_fx.priest;d["fx_mage_charges"]=unit_fx.mage;d["fx_status_marks"]=unit_fx.status;d["fx_heal_bursts"]=unit_fx.heal_bursts;d["fx_giant_walk"]=unit_fx.giant_walk;d["fx_giant_sweep"]=unit_fx.giant_sweep;d["fx_dash_ghosts"]=unit_fx.dash_ghosts;d["fx_fall_dust"]=unit_fx.fall_dust;d["fx_rise"]=unit_fx.rise_fx;d["fx_health_bars"]=unit_fx.health_bars;d["fx_protected_marks"]=unit_fx.protected_marks;d["fx_danger_bars"]=unit_fx.danger_bars;d["fx_arc_calls"]=int64_t(arc_calls_total);d["fx_arc_hits"]=int64_t(arc_hits_total);d["fx_arc_points"]=int64_t(arc_points_total);d["fx_pose_builds"]=int64_t(pose_builds);d["fx_pose_reuses"]=int64_t(pose_reuses);d["fx_underlay_rebuilds"]=int64_t(underlay_rebuilds);d["fx_underlay_reuses"]=int64_t(underlay_reuses);d["fx_underlay_packets"]=int64_t(underlay_current.size());
   d["render_frames"]=int64_t(frames);d["command_updates"]=int64_t(draw_updates);d["transforms"]=int64_t(transform_updates);d["events_drained"]=int64_t(events_drained);d["ring_uploads"]=int64_t(ring_uploads);d["ring_component_tests"]=int64_t(ring_component_tests);d["ring_write_acquires"]=int64_t(ring_write_acquires);d["ring_instances"]=ring_visible[0]+ring_visible[1];d["target_ring_count"]=target_ring_count;d["target_ring_committed"]=target_ring_committed;d["target_ring_flashes"]=target_ring_flashes;d["presented_bodies"]=presented_bodies;d["culled_bodies"]=culled_bodies;d["special_visuals"]=special_visuals;d["body_batches"]=body_batches;d["batch_sprites"]=batch_sprites;
