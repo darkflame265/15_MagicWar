@@ -12,6 +12,10 @@ Run from the project root in Windows PowerShell. All commands return one compact
 | Prior vs current DLL | `python tools/ai_workbench.py compare-builds --reference ef7f17b --candidate f78cdf6 --stage hall --ticks 600` |
 | Matched render | `python tools/ai_workbench.py compare-builds --reference ef7f17b --candidate f78cdf6 --stage hall --rendered` |
 | Matched diagnostic switch | `python tools/ai_workbench.py compare-switch --switch hud-outer --stage gate --rendered` |
+| Matched active dense control | `python tools/ai_workbench.py dense-match --switch control --rendered` |
+| Existing dense optimization comparison | `python tools/ai_workbench.py dense-match --switch info-circle --rendered` |
+| Common renderer attribution | `python tools/ai_workbench.py attribute --stage gate-hall --rendered` |
+| Dense renderer attribution | `python tools/ai_workbench.py attribute --stage dense1000 --rendered` |
 | Active dense 1000 | `python tools/ai_workbench.py dense --rendered` |
 | Selected checks | `python tools/ai_workbench.py verify --case owner --case campaign_practice_parity` |
 | Impact-selected checks | `python tools/ai_workbench.py verify --level quick --base HEAD` |
@@ -42,3 +46,11 @@ Run from the project root in Windows PowerShell. All commands return one compact
 - AI self-improvement means versioned tools and documented, measured workflow changes, not autonomous model training.
 
 See RULES.md, capabilities.json, experiments.json and report/AI_WORKBENCH_BOOTSTRAP_20261215.md.
+
+
+## v1.2 active dense and renderer diagnostics
+
+- `dense-match`: ABBA in one process, fresh 1000-unit native roster per visit, 420 fixed 60Hz ticks, 120 warmup ticks, 300 measured presentations. One explicit interpolation fraction per tick; exact state/event trace and all-visible/revival/legacy checks. The control must be evaluated before candidate timing. Supported switches: control, hud-outer, pose-optimizations, info-circle, air-batch, profile, profile-sections. These are diagnostic toggles only; no production flag or DLL change. Match timing and separate raster checks before acceptance. Do not use this fixed P99 to certify the live dense target.
+- `attribute`: current production frozen stage/group visibility, local visible-hidden-visible samples, exact restored draw counts and state. Rank by marginal draw calls; CPU/GPU effects have local drift flags, overlapping groups cannot be added. No permanent visibility change. The old historical fixtures retain their default behavior.
+- A/B environment summaries include temperature, graphics/memory clocks, GPU utilization and power distributions. Clock/power differences and control spread are descriptive, not automatic causal classification. Keep detailed counters/section profiling separate from acceptance runs. Do not change machine settings.
+- Evidence and remaining targets: report/AI_WORKBENCH_DENSE_ATTRIBUTION_20261215.md.

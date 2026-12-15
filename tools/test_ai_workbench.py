@@ -74,6 +74,51 @@ class WorkbenchTests(unittest.TestCase):
             p=Path(t)/"live.json"
             write_json(p,{"rows":[],"live":[{"label":"hall","frame":{"mean_ms":1.5,"p99_ms":3}}]})
             self.assertEqual(diagnose(p)["rows"][0]["stage"],"hall")
+    def dense_data(self):
+        from copy import deepcopy
+        stats={"samples":300,"mean_ms":12.0,"p99_ms":16.0}
+        row={"label":"dense1000","switch":"control","native_build":"a","physics_ticks":420,
+             "warmup_ticks":120,"frames_per_tick":1,"trace":[[1]]*420,"start_state":[0],
+             "trace_sha256":"x","shots":24,"window":"2560","min_presented":1000,"max_culled":0,
+             "revived":True,"legacy_ai_ticks":0,"start_unix":1,"end_unix":2,"gpu_samples":[{}]}
+        row.update({k:stats.copy() for k in ("frame","physics","render_cpu","render_gpu","draw_calls")})
+        return {"complete":True,"checks":24,"cap":0,"vsync":0,"profile_schema":"dense_fixed_v1",
+                "rows":[dict(deepcopy(row),mode=m,**{"pass":i}) for i,m in enumerate("ABBA")]}
+    def test_dense_trace_and_coverage(self):
+        from ai_workbench import dense_matched_summary
+        d=self.dense_data()
+        self.assertEqual(dense_matched_summary(d,"control")["decision"],"within_limits")
+        d["rows"][1]["trace"][1]=[2]
+        self.assertEqual(dense_matched_summary(d,"control")["decision"],"inconclusive")
+        d["rows"][1]["max_culled"]=1
+        with self.assertRaises(ValueError):dense_matched_summary(d,"control")
+    def test_dense_timing_regression(self):
+        from ai_workbench import dense_matched_summary
+        d=self.dense_data()
+        for r in d["rows"]:
+            if r["mode"]=="B":r["frame"]["mean_ms"]=13
+        self.assertEqual(dense_matched_summary(d,"control")["decision"],"regression")
+    def test_dense_telemetry_missing(self):
+        from ai_workbench import dense_matched_summary
+        d=self.dense_data();d["rows"][0]["gpu_samples"]=[]
+        self.assertEqual(dense_matched_summary(d,"control")["decision"],"inconclusive")
+    def test_marginal_local_control(self):
+        from ai_workbench import marginal_summary
+        def row(cpu,gpu,calls):return {k:{"mean_ms":v} for k,v in (("cpu",cpu),("gpu",gpu),("calls",calls))}
+        d={"rows":[{"label":"hall","units":82,"baseline":row(1,1,100),"restored":row(1,1,100),
+            "hidden":{"info":row(.5,.8,70),"noise":row(.7,.8,90)},
+            "brackets":{"info":[row(1,1,100),row(.98,1,100)],"noise":[row(.7,1,100),row(1.2,1,100)]}}]}
+        r=marginal_summary(d)[0]["groups"]
+        self.assertEqual(r[0]["cpu_evidence"],"stable_positive")
+        self.assertEqual(r[1]["cpu_evidence"],"noisy_or_unresolved")
+        d["rows"][0]["brackets"]["info"][1]["calls"]["mean_ms"]=99
+        with self.assertRaises(ValueError):marginal_summary(d)
+    def test_environment_summary(self):
+        from ai_workbench import environment_summary
+        d=[{"mode":"A","gpu_samples":[{"temperature.gpu":40},{"temperature.gpu":44}]},{"mode":"B","gpu_samples":[{"temperature.gpu":43}]}]
+        r=environment_summary(d,lambda x:x["mode"])
+        self.assertEqual(r["A"]["temperature.gpu"]["median"],42)
+        self.assertEqual(r["B"]["samples"],1)
     def test_render_missing_telemetry(self):
         r={"label":"hall","frame":{"mean_ms":1,"p99_ms":2},"gpu_samples":[]}
         d={"rows":[r],"renderer":"gl","machine":"pc","cap":0,"vsync":0,"profile_schema":"v5","telemetry_error":None}

@@ -15,7 +15,9 @@
     "profile": "bounded selected-stage real frame scopes and automatic summary, explicit rendered permission",
     "live": "2/6/12/30-second selected-stage sample, all-stage 30-second required for full live target check",
     "compare-switch": "allowlisted same-build render switch ABBA, exact traces, source/DLL identity",
-    "dense": "bounded 1000-unit active full-visible sample with revival/legacy coverage, explicit rendered permission"
+    "dense": "bounded 1000-unit active full-visible sample with revival/legacy coverage, explicit rendered permission",
+    "dense-match": "single process ABBA, fresh 1000-unit active roster each visit, 420 fixed ticks/120 warmup/300 renders, exact trace, all-visible and revival checks, allowlisted switches, telemetry; not live certification",
+    "attribute": "current frozen stage or dense renderer groups, local visible-hidden-visible controls and drift, marginal draw calls"
   },
   "limits": {
     "physics_tick_hz": 60,

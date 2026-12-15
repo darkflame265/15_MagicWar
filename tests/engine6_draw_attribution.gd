@@ -13,11 +13,20 @@ func collect() -> Dictionary:
 		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()))
 	return {"calls":dist(calls),"cpu":dist(cpu),"gpu":dist(gpu)}
 
+func bracket_groups()->bool:
+	return false
+
+func configure_attribution()->void:
+	a._battle_skill_bar.group_disjoint_slots=false
+
+func selected_specs()->Array:
+	return specs.slice(5)
+
 func pair(spec: Array) -> void:
 	var label: String=spec[0]
 	CombatEffects._profile_clock_usec=100000000
 	if not check(setup_normal(spec[1],spec[2]),"setup "+label):return
-	a._battle_skill_bar.group_disjoint_slots=false
+	configure_attribution()
 	a._hud_metrics_at=Time.get_ticks_usec()+100000000
 	a._combat_profile.enabled=false
 	a._perf_render_fraction_override=.5
@@ -36,13 +45,17 @@ func pair(spec: Array) -> void:
 		nodes["lord_warnings"]=[a._convergence_warning,a._blade_warning]
 		for j in a._lord_tick_layers.size():nodes["lord_tick_"+str(j)]=[a._lord_tick_layers[j]]
 	var rows: Dictionary={}
+	var brackets:Dictionary={}
 	var baseline:=await collect()
 	check(baseline.calls.mean_ms>0,"canvas draw counters available "+label)
 	for key in groups:
+		var local_before:Dictionary=await collect() if bracket_groups() else {}
 		for rid in groups[key]:RenderingServer.canvas_item_set_visible(rid,false)
 		rows[key]=await collect()
 		for rid in groups[key]:RenderingServer.canvas_item_set_visible(rid,true)
+		if bracket_groups():brackets[key]=[local_before,await collect()]
 	for key in nodes:
+		var local_before:Dictionary=await collect() if bracket_groups() else {}
 		var changed: Array[CanvasItem]=[]
 		for n in nodes[key]:
 			if is_instance_valid(n) and n.visible:
@@ -50,14 +63,17 @@ func pair(spec: Array) -> void:
 				n.hide()
 		rows[key]=await collect()
 		for n in changed:n.show()
+		if bracket_groups():brackets[key]=[local_before,await collect()]
+	var local_before:Dictionary=await collect() if bracket_groups() else {}
 	var tint: Color=a.self_modulate
 	a.self_modulate=Color(tint,0)
 	rows["arena_root_only"]=await collect()
 	a.self_modulate=tint
+	if bracket_groups():brackets["arena_root_only"]=[local_before,await collect()]
 	var restored:=await collect()
 	check(checksum==h.statistics().checksum,"same native state "+label)
 	check(baseline.calls.mean_ms==restored.calls.mean_ms,"restored calls "+label)
-	var row: Dictionary={"label":label,"baseline":baseline,"restored":restored,"hidden":rows,"units":a._engine6.records.size(),"bullets":a.bullets.count if spec[2]>0 else a._engine6.bullet_count}
+	var row: Dictionary={"label":label,"baseline":baseline,"restored":restored,"hidden":rows,"brackets":brackets,"units":a._engine6.records.size(),"bullets":a.bullets.count if spec[2]>0 else a._engine6.bullet_count}
 	pairs.append(row)
 	print("DRAW_ATTRIBUTION ",JSON.stringify(row))
 	a._perf_render_fraction_override=-1
@@ -86,7 +102,7 @@ func run() -> void:
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	await drawn()
 	await drawn()
-	for spec in specs.slice(5):await pair(spec)
+	for spec in selected_specs():await pair(spec)
 	CombatEffects._profile_clock_usec=-1
 	a.free()
 	await drawn()
@@ -96,4 +112,4 @@ func run() -> void:
 		f.close()
 	else:failed=true
 	print("DRAW_ATTRIBUTION_DONE checks=",checks," failed=",failed)
-	quit(int(failed or pairs.size()!=3))
+	quit(int(failed or pairs.size()!=selected_specs().size()))

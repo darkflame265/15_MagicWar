@@ -285,6 +285,17 @@ def render_visit(project,folder,name,stage,reverse,extra=()):
     write_json(folder/(name+".json"),data)
     return data,run
 
+def environment_summary(rows,mode_key):
+    keys=("temperature.gpu","clocks.current.graphics","clocks.current.memory","utilization.gpu","power.draw")
+    result={}
+    for mode in "AB":
+        samples=[x for r in rows if mode_key(r)==mode for x in r["gpu_samples"]]
+        result[mode]={"samples":len(samples)}
+        for key in keys:
+            v=[x[key] for x in samples if isinstance(x.get(key),(int,float)) and math.isfinite(x[key])]
+            if v:result[mode][key]={"min":min(v),"median":statistics.median(v),"max":max(v)}
+    return result
+
 def matched_render(visits):
     from run_engine6_fixed_trace import same_trace
     groups={}
@@ -313,6 +324,7 @@ def matched_render(visits):
         out.append({"stage":label,"matched":match,"telemetry_present":bool(telemetry),"visits":len(rs),
             "repeat_mean_spread_percent":{"A":spread("A"),"B":spread("B")},
             "matched_scopes":scopes,
+            "environment":environment_summary([dict(r,_mode=n) for n,r,_ in rs],lambda r:r["_mode"]),
             "mean_change_percent":mean,"p99_change_percent":p99,
             "decision":"inconclusive" if mean is None else ("regression" if mean>5 or p99>10 else "within_limits")})
     return out
@@ -448,6 +460,92 @@ def collect_dense(folder):
             "ticks":r["physics_ticks"],"all_visible":True,"revived":True,"run":run,"p99_target_met":f["p99_ms"]<=16.67,
             "release_certified":False,"matched_ab":False}
 
+def dense_matched_summary(data,switch):
+    rows=data["rows"]
+    if not data["complete"] or data["checks"]<24 or data["cap"]!=0 or data["vsync"]!=0 or data["profile_schema"]!="dense_fixed_v1" or len(rows)!=4:
+        raise ValueError("incomplete dense fixed run")
+    if [r["mode"] for r in rows]!=list("ABBA") or [r["pass"] for r in rows]!=list(range(4)):
+        raise ValueError("dense mode order mismatch")
+    ref=rows[0]
+    for r in rows:
+        if r["label"]!="dense1000" or r["switch"]!=switch or r["native_build"]!=ref["native_build"] or r["physics_ticks"]!=420 or r["warmup_ticks"]!=120 or r["frames_per_tick"]!=1 or len(r["trace"])!=420 or r["min_presented"]!=1000 or r["max_culled"]!=0 or not r["revived"] or r["shots"]<10 or r["legacy_ai_ticks"]!=0 or r["end_unix"]<=r["start_unix"]:
+            raise ValueError("dense fixed coverage mismatch")
+        for key in ("frame","physics","render_cpu","render_gpu","draw_calls"):
+            if r[key]["samples"]!=300 or not math.isfinite(r[key]["mean_ms"]) or r[key]["mean_ms"]<=0 or not math.isfinite(r[key]["p99_ms"]) or r[key]["p99_ms"]<=0:
+                raise ValueError("invalid dense fixed statistics")
+    match=all(all(r[k]==ref[k] for k in ("start_state","trace","trace_sha256","shots","window")) for r in rows)
+    scopes={}
+    telemetry=all(r.get("gpu_samples") for r in rows) and not data.get("telemetry_error")
+    if match and telemetry:
+        for key in ("frame","physics","render_cpu","render_gpu","draw_calls"):
+            a,b=[statistics.median([r[key]["mean_ms"] for r in rows if r["mode"]==m]) for m in "AB"]
+            scopes[key]={"A":a,"B":b,"change_percent":100*(b/a-1)}
+    p99=([statistics.median([r["frame"]["p99_ms"] for r in rows if r["mode"]==m]) for m in "AB"] if scopes else None)
+    p99_change=100*(p99[1]/p99[0]-1) if p99 else None
+    decision="inconclusive" if not scopes else ("regression" if scopes["frame"]["change_percent"]>5 or p99_change>10 else "within_limits")
+    return {"mode":"dense_fixed_matched","switch":switch,"matched":match,"telemetry_present":bool(telemetry),"decision":decision,
+            "ticks_per_visit":420,"visits":4,"samples_per_visit":300,"native_build":ref["native_build"],"scopes":scopes,
+            "p99_ms":p99,"p99_change_percent":p99_change,"live_fps_certified":False,
+            "environment":environment_summary(rows,lambda r:r["mode"]),
+            "mean_repeat_spread_percent":{m:100*(max(v)-min(v))/statistics.median(v) for m in "AB" for v in [[r["frame"]["mean_ms"] for r in rows if r["mode"]==m]]}}
+
+def dense_matched(opt,folder):
+    from run_engine6_fixed_trace import NvmlSampler
+    inputs={name:digest(ROOT/name) for name in (DLL,"tests/engine6_ai_dense_matched.gd","tests/engine6_bounded_gpu_scale.gd","battlefield/arena.gd","ui/skill_bar/battle_skill_bar.gd")}
+    with NvmlSampler() as monitor:
+        run,log=godot_run(ROOT,folder,"dense_fixed","engine6_ai_dense_matched.gd",("--dev-maps",f"--switch={opt.switch}"),True,100)
+    if run["exit"] or run["errors"]:raise RuntimeError(f"dense fixed failed: {run}")
+    data=isolated_evidence(ROOT,log,"engine6_ai_dense_matched.json")
+    data["telemetry_error"]=monitor.error
+    for r in data["rows"]:
+        r["gpu_samples"]=[x for x in monitor.rows if r["start_unix"]<=x["unix"]<=r["end_unix"]]
+    write_json(folder/"dense_fixed.json",data)
+    result=dense_matched_summary(data,opt.switch)
+    if any(digest(ROOT/name)!=h for name,h in inputs.items()):raise ValueError("dense input changed during measurement")
+    result["source_sha256"]=inputs
+    result["run"]=run
+    return result
+
+def marginal_summary(data):
+    rows=data if isinstance(data,list) else data["rows"]
+    out=[]
+    def mean(v):return v.get("mean_ms",v.get("mean"))
+    for r in rows:
+        a,b=r["baseline"],r["restored"]
+        if mean(a["calls"])!=mean(b["calls"]):raise ValueError("layer visibility restoration failed")
+        center={k:(mean(a[k])+mean(b[k]))/2 for k in ("cpu","gpu","calls")}
+        hidden=[]
+        for k,x in r["hidden"].items():
+            bracket=r.get("brackets",{}).get(k)
+            local_a,local_b=bracket if bracket else (a,b)
+            if mean(local_a["calls"])!=mean(local_b["calls"]):raise ValueError("group restoration calls differ: "+k)
+            local={name:(mean(local_a[name])+mean(local_b[name]))/2 for name in center}
+            delta={name:local[name]-mean(x[name]) for name in center}
+            drift={name:abs(mean(local_a[name])-mean(local_b[name])) for name in ("cpu","gpu")}
+            reliable=bool(bracket) and all(drift[name]<=local[name]*.10 and delta[name]>drift[name] for name in ("cpu","gpu"))
+            hidden.append({"group":k,**{name+"_removed":round(delta[name],4) for name in center},
+                           "local_cpu_drift_ms":round(drift["cpu"],4),"local_gpu_drift_ms":round(drift["gpu"],4),
+                           "cpu_evidence":"stable_positive" if bracket and drift["cpu"]<=local["cpu"]*.10 and delta["cpu"]>drift["cpu"] and delta["calls"]>0 else "noisy_or_unresolved",
+                           "both_timing_scopes_stable_positive":reliable and delta["calls"]>0})
+        out.append({"stage":r.get("label","dense"+str(r["units"])),"units":r["units"],"baseline":center,
+                    "restore_cpu_delta_ms":round(mean(b["cpu"])-mean(a["cpu"]),4),
+                    "groups":sorted(hidden,key=lambda x:-x["calls_removed"])})
+    return out
+
+def attribute(opt,folder):
+    dense=opt.stage=="dense1000"
+    script="engine6_dense_render_profile.gd" if dense else "engine6_ai_attribution.gd"
+    filename="engine6_dense_render_profile.json" if dense else "engine6_draw_attribution.json"
+    args=("--dev-maps","--only-1000","--bracket") if dense else ("--dev-maps",f"--stage={opt.stage}")
+    run,log=godot_run(ROOT,folder,"attribution",script,args,True,90)
+    if run["exit"] or run["errors"]:raise RuntimeError(f"attribution failed: {run}")
+    data=isolated_evidence(ROOT,log,filename)
+    rows=marginal_summary(data)
+    expected={"gate","hall"} if opt.stage=="gate-hall" else {opt.stage}
+    if {r["stage"] for r in rows}!=expected or len(rows)!=len(expected):raise ValueError("incomplete attribution")
+    write_json(folder/filename,data)
+    return {"mode":"frozen_layer_marginal","rows":rows,"run":run,"note":"local visible/hidden/visible controls; timing marked noisy if drift exceeds 10% or the measured effect; overlapping groups are not additive; not causal live FPS"}
+
 def metrics():
     rows=[]
     for p in sorted(OUT.glob("*/result.json")):
@@ -473,6 +571,8 @@ def main():
     p=sub.add_parser("diagnose");p.add_argument("evidence")
     p=sub.add_parser("history");p.add_argument("--query",default="")
     sub.add_parser("metrics")
+    p=sub.add_parser("dense-match");p.add_argument("--switch",choices=("control","hud-outer","pose-optimizations","profile","profile-sections","info-circle","air-batch"),default="control");p.add_argument("--rendered",action="store_true",required=True)
+    p=sub.add_parser("attribute");p.add_argument("--stage",choices=("gate-hall","gate","hall","dense1000"),default="gate-hall");p.add_argument("--rendered",action="store_true",required=True)
     p=sub.add_parser("dense");p.add_argument("--rendered",action="store_true",required=True)
     for command,seconds in (("live",(2,6,12,30)),("profile",(2,6,8,12))):
         p=sub.add_parser(command)
@@ -514,6 +614,10 @@ def main():
                 elif opt.cmd in ("compare-builds","compare-switch"):
                     result=compare_builds(opt,folder) if opt.cmd=="compare-builds" else compare_switch(opt,folder)
                     success=result["complete"] and result["decision"]!="regression"
+                elif opt.cmd=="dense-match":
+                    result=dense_matched(opt,folder);success=result["decision"]=="within_limits"
+                elif opt.cmd=="attribute":
+                    result=attribute(opt,folder)
                 elif opt.cmd=="dense":
                     result=collect_dense(folder)
                 elif opt.cmd in ("live","profile"):

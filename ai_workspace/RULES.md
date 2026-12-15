@@ -9,3 +9,5 @@ AGENTS.md and PERFORMANCE_CONTRACT.md remain authoritative. These rules apply to
 5. Preserve the pinned references; no automatic rebaselining, quality cuts, false pass or bypass. Quick selection is conservative and never release certification.
 6. Record runtime, coverage, error and evidence per run. Investigate slow/repeated tasks with metrics. Add only measured useful tools; test tool changes, document their limitations and retain failed experiments. Avoid reimplementing the actual combat engine.
 7. Preserve user files, editor, saves, staged changes and unrelated work. No autonomous background agent, self-modifying model or automatic commit/push. Scope and review any deployment or Git action explicitly.
+
+8. For dense changes, use dense-match control and allowlisted switch screening before expensive live measurements. Keep detailed profiler switches off for acceptance. For attribution use local visible/hidden/visible brackets, preserve noisy/failed results, and distinguish exact state/draw-call evidence from timing variability. A fixed-tick P99 cannot certify the real-time dense target.

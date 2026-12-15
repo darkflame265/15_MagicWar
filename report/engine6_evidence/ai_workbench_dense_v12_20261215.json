@@ -1,0 +1,1939 @@
+{
+  "schema": 1,
+  "parent": "a0045a0",
+  "native_build": "a9730fea1973b9e8",
+  "native_dll_unchanged": true,
+  "tool_unit_checks": 19,
+  "initial_control_log": "performance_reports/ai_dense_20261215/control.log",
+  "runs": {
+    "initial_gate_hall": {
+      "schema": 1,
+      "command": "attribute",
+      "success": true,
+      "elapsed_seconds": 5.936,
+      "result": {
+        "mode": "frozen_layer_marginal",
+        "rows": [
+          {
+            "stage": "gate",
+            "units": 55,
+            "baseline": {
+              "cpu": 0.5627916666368645,
+              "gpu": 0.7900624920924509,
+              "calls": 191.0
+            },
+            "restore_cpu_delta_ms": -0.161,
+            "groups": [
+              {
+                "group": "hud_all",
+                "cpu_removed": 0.2981,
+                "gpu_removed": 0.5879,
+                "calls_removed": 122.0
+              },
+              {
+                "group": "hud_info",
+                "cpu_removed": 0.0816,
+                "gpu_removed": 0.5015,
+                "calls_removed": 30.0
+              },
+              {
+                "group": "lord_tick_6",
+                "cpu_removed": 0.0726,
+                "gpu_removed": 0.4718,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_tick_3",
+                "cpu_removed": 0.0719,
+                "gpu_removed": 0.4676,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "info",
+                "cpu_removed": 0.0712,
+                "gpu_removed": 0.4481,
+                "calls_removed": 11.0
+              },
+              {
+                "group": "lord_all",
+                "cpu_removed": 0.0681,
+                "gpu_removed": 0.4441,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_tick_2",
+                "cpu_removed": 0.0652,
+                "gpu_removed": 0.4518,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_tick_4",
+                "cpu_removed": 0.0647,
+                "gpu_removed": 0.479,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "hud_resource",
+                "cpu_removed": 0.0604,
+                "gpu_removed": 0.4549,
+                "calls_removed": 15.0
+              },
+              {
+                "group": "lord_tick_5",
+                "cpu_removed": 0.0599,
+                "gpu_removed": 0.4624,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "world_markers",
+                "cpu_removed": 0.0591,
+                "gpu_removed": 0.4379,
+                "calls_removed": 1.0
+              },
+              {
+                "group": "lord_warnings",
+                "cpu_removed": 0.0572,
+                "gpu_removed": 0.441,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "bodies",
+                "cpu_removed": 0.0556,
+                "gpu_removed": -0.3511,
+                "calls_removed": 25.0
+              },
+              {
+                "group": "lord_shield",
+                "cpu_removed": 0.0543,
+                "gpu_removed": 0.4692,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "world_floor",
+                "cpu_removed": 0.0528,
+                "gpu_removed": 0.4532,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "world_props",
+                "cpu_removed": 0.048,
+                "gpu_removed": 0.45,
+                "calls_removed": 8.0
+              },
+              {
+                "group": "damage",
+                "cpu_removed": 0.0382,
+                "gpu_removed": 0.4088,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "hud_skill",
+                "cpu_removed": 0.0336,
+                "gpu_removed": 0.5,
+                "calls_removed": 71.0
+              },
+              {
+                "group": "lord_tick_1",
+                "cpu_removed": 0.0251,
+                "gpu_removed": 0.417,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_tick_0",
+                "cpu_removed": 0.0235,
+                "gpu_removed": 0.4207,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "world_background",
+                "cpu_removed": 0.0228,
+                "gpu_removed": 0.4084,
+                "calls_removed": 9.0
+              },
+              {
+                "group": "arena_root_only",
+                "cpu_removed": 0.0134,
+                "gpu_removed": 0.4178,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "script_skills",
+                "cpu_removed": 0.0118,
+                "gpu_removed": 0.4213,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "rings",
+                "cpu_removed": -0.005,
+                "gpu_removed": -0.3244,
+                "calls_removed": 2.0
+              },
+              {
+                "group": "script_bullets",
+                "cpu_removed": -0.0129,
+                "gpu_removed": 0.4133,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "air",
+                "cpu_removed": -0.0178,
+                "gpu_removed": -0.2905,
+                "calls_removed": 1.0
+              },
+              {
+                "group": "projectiles",
+                "cpu_removed": -0.0215,
+                "gpu_removed": 0.3877,
+                "calls_removed": 1.0
+              },
+              {
+                "group": "hud_motion",
+                "cpu_removed": -0.0332,
+                "gpu_removed": 0.3948,
+                "calls_removed": 6.0
+              },
+              {
+                "group": "player_shield",
+                "cpu_removed": -0.0354,
+                "gpu_removed": 0.3688,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "script_impacts",
+                "cpu_removed": -0.0368,
+                "gpu_removed": 0.381,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "warnings",
+                "cpu_removed": -0.0387,
+                "gpu_removed": 0.2665,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "graves",
+                "cpu_removed": -0.043,
+                "gpu_removed": -0.2686,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "underlay",
+                "cpu_removed": -0.0549,
+                "gpu_removed": -0.2343,
+                "calls_removed": 2.0
+              },
+              {
+                "group": "script_attacks",
+                "cpu_removed": -0.0847,
+                "gpu_removed": 0.3396,
+                "calls_removed": 0.0
+              }
+            ]
+          },
+          {
+            "stage": "hall",
+            "units": 82,
+            "baseline": {
+              "cpu": 0.6303125011424224,
+              "gpu": 0.3270833337058625,
+              "calls": 231.0
+            },
+            "restore_cpu_delta_ms": -0.006,
+            "groups": [
+              {
+                "group": "hud_all",
+                "cpu_removed": 0.2335,
+                "gpu_removed": 0.136,
+                "calls_removed": 122.0
+              },
+              {
+                "group": "hud_skill",
+                "cpu_removed": 0.1418,
+                "gpu_removed": 0.1116,
+                "calls_removed": 71.0
+              },
+              {
+                "group": "info",
+                "cpu_removed": 0.0704,
+                "gpu_removed": 0.0093,
+                "calls_removed": 29.0
+              },
+              {
+                "group": "warnings",
+                "cpu_removed": 0.0663,
+                "gpu_removed": 0.0183,
+                "calls_removed": 2.0
+              },
+              {
+                "group": "projectiles",
+                "cpu_removed": 0.045,
+                "gpu_removed": 0.0282,
+                "calls_removed": 5.0
+              },
+              {
+                "group": "bodies",
+                "cpu_removed": 0.039,
+                "gpu_removed": -0.0464,
+                "calls_removed": 45.0
+              },
+              {
+                "group": "hud_info",
+                "cpu_removed": 0.0379,
+                "gpu_removed": 0.0297,
+                "calls_removed": 30.0
+              },
+              {
+                "group": "rings",
+                "cpu_removed": 0.0307,
+                "gpu_removed": 0.0147,
+                "calls_removed": 2.0
+              },
+              {
+                "group": "player_shield",
+                "cpu_removed": 0.0189,
+                "gpu_removed": 0.0093,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "hud_resource",
+                "cpu_removed": 0.0182,
+                "gpu_removed": 0.0295,
+                "calls_removed": 15.0
+              },
+              {
+                "group": "script_impacts",
+                "cpu_removed": 0.0147,
+                "gpu_removed": 0.0062,
+                "calls_removed": 1.0
+              },
+              {
+                "group": "world_markers",
+                "cpu_removed": 0.0069,
+                "gpu_removed": 0.0047,
+                "calls_removed": 2.0
+              },
+              {
+                "group": "air",
+                "cpu_removed": 0.0057,
+                "gpu_removed": -0.0037,
+                "calls_removed": 7.0
+              },
+              {
+                "group": "lord_tick_6",
+                "cpu_removed": 0.0055,
+                "gpu_removed": -0.0295,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "hud_motion",
+                "cpu_removed": -0.0068,
+                "gpu_removed": 0.0051,
+                "calls_removed": 6.0
+              },
+              {
+                "group": "world_props",
+                "cpu_removed": -0.0077,
+                "gpu_removed": -0.0138,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_tick_4",
+                "cpu_removed": -0.0126,
+                "gpu_removed": -0.0162,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "arena_root_only",
+                "cpu_removed": -0.0192,
+                "gpu_removed": 0.0145,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "script_skills",
+                "cpu_removed": -0.026,
+                "gpu_removed": 0.0048,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_tick_5",
+                "cpu_removed": -0.0284,
+                "gpu_removed": -0.0093,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "underlay",
+                "cpu_removed": -0.0408,
+                "gpu_removed": -0.0397,
+                "calls_removed": 1.0
+              },
+              {
+                "group": "world_background",
+                "cpu_removed": -0.0436,
+                "gpu_removed": -0.034,
+                "calls_removed": 2.0
+              },
+              {
+                "group": "lord_tick_3",
+                "cpu_removed": -0.0489,
+                "gpu_removed": -0.034,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "damage",
+                "cpu_removed": -0.0505,
+                "gpu_removed": -0.058,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_tick_1",
+                "cpu_removed": -0.0572,
+                "gpu_removed": -0.031,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "graves",
+                "cpu_removed": -0.0611,
+                "gpu_removed": -0.0674,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_tick_0",
+                "cpu_removed": -0.0667,
+                "gpu_removed": -0.0579,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "script_bullets",
+                "cpu_removed": -0.0684,
+                "gpu_removed": -0.0854,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_shield",
+                "cpu_removed": -0.0726,
+                "gpu_removed": -0.0543,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "script_attacks",
+                "cpu_removed": -0.0787,
+                "gpu_removed": -0.0542,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_tick_2",
+                "cpu_removed": -0.087,
+                "gpu_removed": -0.0573,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_warnings",
+                "cpu_removed": -0.089,
+                "gpu_removed": -0.0471,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "lord_all",
+                "cpu_removed": -0.1124,
+                "gpu_removed": -0.05,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "world_floor",
+                "cpu_removed": -0.1525,
+                "gpu_removed": -0.0763,
+                "calls_removed": 0.0
+              }
+            ]
+          }
+        ],
+        "run": {
+          "exit": 0,
+          "seconds": 5.924,
+          "log": "performance_reports/ai_workbench/20261215_211859_attribute_d04d2bc6/attribution.log",
+          "errors": []
+        },
+        "note": "one group hidden at a time; overlapping groups and renderer batching are not additive; not causal live FPS"
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_211859_attribute_d04d2bc6"
+    },
+    "initial_dense": {
+      "schema": 1,
+      "command": "attribute",
+      "success": true,
+      "elapsed_seconds": 4.691,
+      "result": {
+        "mode": "frozen_layer_marginal",
+        "rows": [
+          {
+            "stage": "dense1000",
+            "units": 1000,
+            "baseline": {
+              "cpu": 2.219125010073185,
+              "gpu": 1.365791669736305,
+              "calls": 617.0
+            },
+            "restore_cpu_delta_ms": -0.4594,
+            "groups": [
+              {
+                "group": "air",
+                "cpu_removed": 0.7768,
+                "gpu_removed": -0.1443,
+                "calls_removed": 177.0
+              },
+              {
+                "group": "warnings",
+                "cpu_removed": 0.5986,
+                "gpu_removed": 0.7303,
+                "calls_removed": 30.0
+              },
+              {
+                "group": "info",
+                "cpu_removed": 0.5293,
+                "gpu_removed": 0.7073,
+                "calls_removed": 214.0
+              },
+              {
+                "group": "underlay",
+                "cpu_removed": 0.2952,
+                "gpu_removed": 0.4586,
+                "calls_removed": 13.0
+              },
+              {
+                "group": "projectiles",
+                "cpu_removed": 0.2811,
+                "gpu_removed": 0.699,
+                "calls_removed": 3.0
+              },
+              {
+                "group": "graves",
+                "cpu_removed": 0.2168,
+                "gpu_removed": -0.1185,
+                "calls_removed": 0.0
+              },
+              {
+                "group": "bodies",
+                "cpu_removed": 0.1245,
+                "gpu_removed": -0.2002,
+                "calls_removed": 11.0
+              },
+              {
+                "group": "rings",
+                "cpu_removed": -0.0034,
+                "gpu_removed": -0.102,
+                "calls_removed": 2.0
+              }
+            ]
+          }
+        ],
+        "run": {
+          "exit": 0,
+          "seconds": 4.682,
+          "log": "performance_reports/ai_workbench/20261215_211905_attribute_58b093f8/attribution.log",
+          "errors": []
+        },
+        "note": "one group hidden at a time; overlapping groups and renderer batching are not additive; not causal live FPS"
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_211905_attribute_58b093f8"
+    },
+    "profile_counters": {
+      "schema": 1,
+      "command": "dense-match",
+      "success": true,
+      "elapsed_seconds": 25.476,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "profile",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "within_limits",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "a9730fea1973b9e8",
+        "scopes": {
+          "frame": {
+            "A": 12.238150000000001,
+            "B": 12.34245666666665,
+            "change_percent": 0.8523074702193378
+          },
+          "physics": {
+            "A": 0.857019999999999,
+            "B": 0.8645949999999996,
+            "change_percent": 0.8838766889921468
+          },
+          "render_cpu": {
+            "A": 2.750996665557225,
+            "B": 2.8034549975395198,
+            "change_percent": 1.9068846080069424
+          },
+          "render_gpu": {
+            "A": 1.69332333147526,
+            "B": 1.72774999976158,
+            "change_percent": 2.0330829704169107
+          },
+          "draw_calls": {
+            "A": 719.51,
+            "B": 719.51,
+            "change_percent": 0.0
+          }
+        },
+        "p99_ms": [
+          16.282,
+          16.6035
+        ],
+        "p99_change_percent": 1.9745731482618822,
+        "live_fps_certified": false,
+        "mean_repeat_spread_percent": {
+          "A": 2.346487554627116,
+          "B": 1.2481577816623222
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 25.428,
+          "log": "performance_reports/ai_workbench/20261215_211910_dense-match_b44408ce/dense_fixed.log",
+          "errors": []
+        }
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_211910_dense-match_b44408ce"
+    },
+    "bracketed_gate_hall": {
+      "schema": 1,
+      "command": "attribute",
+      "success": true,
+      "elapsed_seconds": 8.769,
+      "result": {
+        "mode": "frozen_layer_marginal",
+        "rows": [
+          {
+            "stage": "gate",
+            "units": 55,
+            "baseline": {
+              "cpu": 0.5995833321164055,
+              "gpu": 0.714770831478139,
+              "calls": 191.0
+            },
+            "restore_cpu_delta_ms": -0.1622,
+            "groups": [
+              {
+                "group": "hud_all",
+                "cpu_removed": 0.242,
+                "gpu_removed": 0.1645,
+                "calls_removed": 122.0,
+                "local_cpu_drift_ms": 0.0454,
+                "local_gpu_drift_ms": 0.0153,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": true
+              },
+              {
+                "group": "hud_skill",
+                "cpu_removed": 0.1956,
+                "gpu_removed": 0.165,
+                "calls_removed": 71.0,
+                "local_cpu_drift_ms": 0.1616,
+                "local_gpu_drift_ms": 0.1246,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "hud_info",
+                "cpu_removed": 0.0566,
+                "gpu_removed": 0.0645,
+                "calls_removed": 30.0,
+                "local_cpu_drift_ms": 0.0358,
+                "local_gpu_drift_ms": 0.032,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": true
+              },
+              {
+                "group": "bodies",
+                "cpu_removed": 0.0422,
+                "gpu_removed": 0.0265,
+                "calls_removed": 25.0,
+                "local_cpu_drift_ms": 0.0072,
+                "local_gpu_drift_ms": 0.0661,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "hud_resource",
+                "cpu_removed": 0.0273,
+                "gpu_removed": -0.0042,
+                "calls_removed": 15.0,
+                "local_cpu_drift_ms": 0.0587,
+                "local_gpu_drift_ms": 0.0283,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "info",
+                "cpu_removed": 0.0073,
+                "gpu_removed": -0.0315,
+                "calls_removed": 11.0,
+                "local_cpu_drift_ms": 0.0421,
+                "local_gpu_drift_ms": 0.0357,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "world_background",
+                "cpu_removed": 0.0432,
+                "gpu_removed": 0.001,
+                "calls_removed": 9.0,
+                "local_cpu_drift_ms": 0.0083,
+                "local_gpu_drift_ms": 0.0002,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": true
+              },
+              {
+                "group": "world_props",
+                "cpu_removed": -0.0125,
+                "gpu_removed": -0.0265,
+                "calls_removed": 8.0,
+                "local_cpu_drift_ms": 0.0286,
+                "local_gpu_drift_ms": 0.0049,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "hud_motion",
+                "cpu_removed": -0.0355,
+                "gpu_removed": -0.0551,
+                "calls_removed": 6.0,
+                "local_cpu_drift_ms": 0.027,
+                "local_gpu_drift_ms": 0.0425,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "rings",
+                "cpu_removed": -0.0336,
+                "gpu_removed": -0.0329,
+                "calls_removed": 2.0,
+                "local_cpu_drift_ms": 0.0822,
+                "local_gpu_drift_ms": 0.0698,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "underlay",
+                "cpu_removed": -0.0082,
+                "gpu_removed": -0.0161,
+                "calls_removed": 2.0,
+                "local_cpu_drift_ms": 0.0007,
+                "local_gpu_drift_ms": 0.0114,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "air",
+                "cpu_removed": -0.0024,
+                "gpu_removed": -0.0161,
+                "calls_removed": 1.0,
+                "local_cpu_drift_ms": 0.0166,
+                "local_gpu_drift_ms": 0.0131,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "projectiles",
+                "cpu_removed": -0.1011,
+                "gpu_removed": -0.0847,
+                "calls_removed": 1.0,
+                "local_cpu_drift_ms": 0.0065,
+                "local_gpu_drift_ms": 0.003,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "world_markers",
+                "cpu_removed": -0.0182,
+                "gpu_removed": -0.0141,
+                "calls_removed": 1.0,
+                "local_cpu_drift_ms": 0.0461,
+                "local_gpu_drift_ms": 0.0577,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "arena_root_only",
+                "cpu_removed": -0.0009,
+                "gpu_removed": 0.0034,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0469,
+                "local_gpu_drift_ms": 0.0419,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "damage",
+                "cpu_removed": 0.0406,
+                "gpu_removed": 0.0331,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0635,
+                "local_gpu_drift_ms": 0.0679,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "graves",
+                "cpu_removed": 0.0877,
+                "gpu_removed": -0.0086,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.01,
+                "local_gpu_drift_ms": 0.4574,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_all",
+                "cpu_removed": 0.0139,
+                "gpu_removed": 0.0136,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0125,
+                "local_gpu_drift_ms": 0.0135,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_shield",
+                "cpu_removed": 0.0082,
+                "gpu_removed": 0.0008,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0021,
+                "local_gpu_drift_ms": 0.0085,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_0",
+                "cpu_removed": 0.0262,
+                "gpu_removed": 0.0275,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0141,
+                "local_gpu_drift_ms": 0.0184,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_1",
+                "cpu_removed": 0.0208,
+                "gpu_removed": 0.0075,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.035,
+                "local_gpu_drift_ms": 0.0561,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_2",
+                "cpu_removed": -0.0729,
+                "gpu_removed": -0.0637,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0255,
+                "local_gpu_drift_ms": 0.0165,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_3",
+                "cpu_removed": 0.0209,
+                "gpu_removed": 0.0443,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0373,
+                "local_gpu_drift_ms": 0.0734,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_4",
+                "cpu_removed": 0.0161,
+                "gpu_removed": 0.0203,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0232,
+                "local_gpu_drift_ms": 0.0182,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_5",
+                "cpu_removed": -0.0924,
+                "gpu_removed": -0.096,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0106,
+                "local_gpu_drift_ms": 0.0092,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_6",
+                "cpu_removed": 0.0347,
+                "gpu_removed": 0.0286,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0563,
+                "local_gpu_drift_ms": 0.0465,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_warnings",
+                "cpu_removed": -0.0428,
+                "gpu_removed": -0.0688,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0463,
+                "local_gpu_drift_ms": 0.001,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "player_shield",
+                "cpu_removed": 0.0516,
+                "gpu_removed": 0.0435,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.1005,
+                "local_gpu_drift_ms": 0.0665,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "script_attacks",
+                "cpu_removed": -0.0519,
+                "gpu_removed": -0.0396,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0135,
+                "local_gpu_drift_ms": 0.0329,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "script_bullets",
+                "cpu_removed": 0.0152,
+                "gpu_removed": 0.0109,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0215,
+                "local_gpu_drift_ms": 0.0113,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "script_impacts",
+                "cpu_removed": -0.0057,
+                "gpu_removed": -0.012,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0177,
+                "local_gpu_drift_ms": 0.0294,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "script_skills",
+                "cpu_removed": -0.0137,
+                "gpu_removed": -0.0039,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0396,
+                "local_gpu_drift_ms": 0.0658,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "warnings",
+                "cpu_removed": 0.0299,
+                "gpu_removed": 0.0378,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.086,
+                "local_gpu_drift_ms": 0.0582,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "world_floor",
+                "cpu_removed": -0.0374,
+                "gpu_removed": -0.0331,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0413,
+                "local_gpu_drift_ms": 0.0239,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              }
+            ]
+          },
+          {
+            "stage": "hall",
+            "units": 82,
+            "baseline": {
+              "cpu": 0.6797708372275031,
+              "gpu": 0.38108333231260405,
+              "calls": 231.0
+            },
+            "restore_cpu_delta_ms": 0.0343,
+            "groups": [
+              {
+                "group": "hud_all",
+                "cpu_removed": 0.2545,
+                "gpu_removed": 0.1465,
+                "calls_removed": 122.0,
+                "local_cpu_drift_ms": 0.1045,
+                "local_gpu_drift_ms": 0.081,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "hud_skill",
+                "cpu_removed": 0.1647,
+                "gpu_removed": 0.1458,
+                "calls_removed": 71.0,
+                "local_cpu_drift_ms": 0.0249,
+                "local_gpu_drift_ms": 0.0204,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": true
+              },
+              {
+                "group": "bodies",
+                "cpu_removed": 0.0916,
+                "gpu_removed": 0.0218,
+                "calls_removed": 45.0,
+                "local_cpu_drift_ms": 0.0595,
+                "local_gpu_drift_ms": 0.0468,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "hud_info",
+                "cpu_removed": 0.0724,
+                "gpu_removed": 0.0613,
+                "calls_removed": 30.0,
+                "local_cpu_drift_ms": 0.0189,
+                "local_gpu_drift_ms": 0.0404,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "info",
+                "cpu_removed": 0.0516,
+                "gpu_removed": -0.0026,
+                "calls_removed": 29.0,
+                "local_cpu_drift_ms": 0.012,
+                "local_gpu_drift_ms": 0.0002,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "hud_resource",
+                "cpu_removed": 0.0368,
+                "gpu_removed": 0.0284,
+                "calls_removed": 15.0,
+                "local_cpu_drift_ms": 0.0276,
+                "local_gpu_drift_ms": 0.0331,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "air",
+                "cpu_removed": 0.0691,
+                "gpu_removed": 0.0402,
+                "calls_removed": 7.0,
+                "local_cpu_drift_ms": 0.102,
+                "local_gpu_drift_ms": 0.0672,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "hud_motion",
+                "cpu_removed": -0.0989,
+                "gpu_removed": -0.0225,
+                "calls_removed": 6.0,
+                "local_cpu_drift_ms": 0.0172,
+                "local_gpu_drift_ms": 0.0292,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "projectiles",
+                "cpu_removed": -0.0774,
+                "gpu_removed": -0.0783,
+                "calls_removed": 5.0,
+                "local_cpu_drift_ms": 0.0334,
+                "local_gpu_drift_ms": 0.0218,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "rings",
+                "cpu_removed": -0.0621,
+                "gpu_removed": -0.0589,
+                "calls_removed": 2.0,
+                "local_cpu_drift_ms": 0.0778,
+                "local_gpu_drift_ms": 0.0911,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "warnings",
+                "cpu_removed": -0.0173,
+                "gpu_removed": -0.0245,
+                "calls_removed": 2.0,
+                "local_cpu_drift_ms": 0.0045,
+                "local_gpu_drift_ms": 0.0107,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "world_background",
+                "cpu_removed": 0.1778,
+                "gpu_removed": 0.0645,
+                "calls_removed": 2.0,
+                "local_cpu_drift_ms": 0.1732,
+                "local_gpu_drift_ms": 0.0928,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "world_markers",
+                "cpu_removed": 0.0037,
+                "gpu_removed": 0.0064,
+                "calls_removed": 2.0,
+                "local_cpu_drift_ms": 0.0292,
+                "local_gpu_drift_ms": 0.0206,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "script_impacts",
+                "cpu_removed": 0.0426,
+                "gpu_removed": 0.0362,
+                "calls_removed": 1.0,
+                "local_cpu_drift_ms": 0.1204,
+                "local_gpu_drift_ms": 0.0882,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "underlay",
+                "cpu_removed": 0.0052,
+                "gpu_removed": -0.0064,
+                "calls_removed": 1.0,
+                "local_cpu_drift_ms": 0.0064,
+                "local_gpu_drift_ms": 0.0061,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "arena_root_only",
+                "cpu_removed": 0.055,
+                "gpu_removed": 0.0428,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0806,
+                "local_gpu_drift_ms": 0.0585,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "damage",
+                "cpu_removed": -0.1043,
+                "gpu_removed": -0.0551,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.2017,
+                "local_gpu_drift_ms": 0.1402,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "graves",
+                "cpu_removed": 0.0079,
+                "gpu_removed": -0.002,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0223,
+                "local_gpu_drift_ms": 0.0226,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_all",
+                "cpu_removed": -0.003,
+                "gpu_removed": 0.0001,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0502,
+                "local_gpu_drift_ms": 0.0276,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_shield",
+                "cpu_removed": -0.1115,
+                "gpu_removed": -0.0288,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0414,
+                "local_gpu_drift_ms": 0.0345,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_0",
+                "cpu_removed": -0.0228,
+                "gpu_removed": -0.0035,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0289,
+                "local_gpu_drift_ms": 0.014,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_1",
+                "cpu_removed": 0.0092,
+                "gpu_removed": 0.0168,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.008,
+                "local_gpu_drift_ms": 0.0135,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_2",
+                "cpu_removed": -0.006,
+                "gpu_removed": 0.0091,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.04,
+                "local_gpu_drift_ms": 0.0141,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_3",
+                "cpu_removed": 0.0744,
+                "gpu_removed": 0.0516,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0122,
+                "local_gpu_drift_ms": 0.0182,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_4",
+                "cpu_removed": 0.0585,
+                "gpu_removed": 0.0411,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0261,
+                "local_gpu_drift_ms": 0.0008,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_5",
+                "cpu_removed": 0.0407,
+                "gpu_removed": 0.027,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0284,
+                "local_gpu_drift_ms": 0.0116,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_tick_6",
+                "cpu_removed": -0.1218,
+                "gpu_removed": -0.0942,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0851,
+                "local_gpu_drift_ms": 0.0176,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "lord_warnings",
+                "cpu_removed": 0.015,
+                "gpu_removed": 0.01,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0293,
+                "local_gpu_drift_ms": 0.009,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "player_shield",
+                "cpu_removed": 0.0068,
+                "gpu_removed": -0.0125,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0575,
+                "local_gpu_drift_ms": 0.0561,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "script_attacks",
+                "cpu_removed": 0.0033,
+                "gpu_removed": -0.005,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.023,
+                "local_gpu_drift_ms": 0.0166,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "script_bullets",
+                "cpu_removed": -0.0175,
+                "gpu_removed": -0.011,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0023,
+                "local_gpu_drift_ms": 0.0001,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "script_skills",
+                "cpu_removed": -0.017,
+                "gpu_removed": -0.0237,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0102,
+                "local_gpu_drift_ms": 0.0297,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "world_floor",
+                "cpu_removed": -0.0835,
+                "gpu_removed": -0.0412,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0072,
+                "local_gpu_drift_ms": 0.0222,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "world_props",
+                "cpu_removed": 0.0094,
+                "gpu_removed": 0.0482,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0626,
+                "local_gpu_drift_ms": 0.0488,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              }
+            ]
+          }
+        ],
+        "run": {
+          "exit": 0,
+          "seconds": 8.757,
+          "log": "performance_reports/ai_workbench/20261215_212143_attribute_c2382a13/attribution.log",
+          "errors": []
+        },
+        "note": "local visible/hidden/visible controls; timing marked noisy if drift exceeds 10% or the measured effect; overlapping groups are not additive; not causal live FPS"
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_212143_attribute_c2382a13"
+    },
+    "bracketed_dense": {
+      "schema": 1,
+      "command": "attribute",
+      "success": true,
+      "elapsed_seconds": 5.795,
+      "result": {
+        "mode": "frozen_layer_marginal",
+        "rows": [
+          {
+            "stage": "dense1000",
+            "units": 1000,
+            "baseline": {
+              "cpu": 2.258749981721245,
+              "gpu": 2.2310208305716532,
+              "calls": 617.0
+            },
+            "restore_cpu_delta_ms": 0.0233,
+            "groups": [
+              {
+                "group": "info",
+                "cpu_removed": 0.4549,
+                "gpu_removed": 0.0263,
+                "calls_removed": 214.0,
+                "local_cpu_drift_ms": 0.1687,
+                "local_gpu_drift_ms": 0.0197,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": true
+              },
+              {
+                "group": "air",
+                "cpu_removed": 0.556,
+                "gpu_removed": 0.035,
+                "calls_removed": 177.0,
+                "local_cpu_drift_ms": 0.0963,
+                "local_gpu_drift_ms": 0.0062,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": true
+              },
+              {
+                "group": "warnings",
+                "cpu_removed": 0.3456,
+                "gpu_removed": 0.0467,
+                "calls_removed": 30.0,
+                "local_cpu_drift_ms": 0.017,
+                "local_gpu_drift_ms": 0.0154,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": true
+              },
+              {
+                "group": "underlay",
+                "cpu_removed": -0.0612,
+                "gpu_removed": -0.0139,
+                "calls_removed": 13.0,
+                "local_cpu_drift_ms": 0.1217,
+                "local_gpu_drift_ms": 0.002,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "bodies",
+                "cpu_removed": 0.0897,
+                "gpu_removed": 0.1174,
+                "calls_removed": 11.0,
+                "local_cpu_drift_ms": 0.0874,
+                "local_gpu_drift_ms": 0.0218,
+                "cpu_evidence": "stable_positive",
+                "both_timing_scopes_stable_positive": true
+              },
+              {
+                "group": "projectiles",
+                "cpu_removed": -0.0227,
+                "gpu_removed": 0.0015,
+                "calls_removed": 3.0,
+                "local_cpu_drift_ms": 0.1323,
+                "local_gpu_drift_ms": 0.0016,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "rings",
+                "cpu_removed": 0.0216,
+                "gpu_removed": 0.0326,
+                "calls_removed": 2.0,
+                "local_cpu_drift_ms": 0.0326,
+                "local_gpu_drift_ms": 0.004,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              },
+              {
+                "group": "graves",
+                "cpu_removed": -0.0117,
+                "gpu_removed": -0.0049,
+                "calls_removed": 0.0,
+                "local_cpu_drift_ms": 0.0136,
+                "local_gpu_drift_ms": 0.0008,
+                "cpu_evidence": "noisy_or_unresolved",
+                "both_timing_scopes_stable_positive": false
+              }
+            ]
+          }
+        ],
+        "run": {
+          "exit": 0,
+          "seconds": 5.786,
+          "log": "performance_reports/ai_workbench/20261215_212152_attribute_726ea625/attribution.log",
+          "errors": []
+        },
+        "note": "local visible/hidden/visible controls; timing marked noisy if drift exceeds 10% or the measured effect; overlapping groups are not additive; not causal live FPS"
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_212152_attribute_726ea625"
+    },
+    "air_batch": {
+      "schema": 1,
+      "command": "dense-match",
+      "success": true,
+      "elapsed_seconds": 25.82,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "air-batch",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "within_limits",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "a9730fea1973b9e8",
+        "scopes": {
+          "frame": {
+            "A": 12.6735,
+            "B": 12.26261333333335,
+            "change_percent": -3.2420930813638726
+          },
+          "physics": {
+            "A": 0.8704849999999991,
+            "B": 0.85378,
+            "change_percent": -1.919045130013619
+          },
+          "render_cpu": {
+            "A": 2.8879566633701304,
+            "B": 2.75992000301679,
+            "change_percent": -4.43346889436792
+          },
+          "render_gpu": {
+            "A": 1.637906666199365,
+            "B": 1.69524500588576,
+            "change_percent": 3.500708609938319
+          },
+          "draw_calls": {
+            "A": 748.78,
+            "B": 719.49,
+            "change_percent": -3.9116963594113097
+          }
+        },
+        "p99_ms": [
+          17.811,
+          16.2885
+        ],
+        "p99_change_percent": -8.548088260064013,
+        "live_fps_certified": false,
+        "environment": {
+          "A": {
+            "samples": 41,
+            "temperature.gpu": {
+              "min": 41,
+              "median": 42,
+              "max": 43
+            },
+            "clocks.current.graphics": {
+              "min": 450,
+              "median": 990,
+              "max": 1125
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 11,
+              "median": 26,
+              "max": 55
+            },
+            "power.draw": {
+              "min": 32.895,
+              "median": 45.309,
+              "max": 50.169
+            }
+          },
+          "B": {
+            "samples": 41,
+            "temperature.gpu": {
+              "min": 41,
+              "median": 42,
+              "max": 42
+            },
+            "clocks.current.graphics": {
+              "min": 705,
+              "median": 945,
+              "max": 1035
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 8,
+              "median": 26,
+              "max": 53
+            },
+            "power.draw": {
+              "min": 31.995,
+              "median": 45.204,
+              "max": 49.455
+            }
+          }
+        },
+        "mean_repeat_spread_percent": {
+          "A": 5.201877934272298,
+          "B": 0.9241640716065503
+        },
+        "source_sha256": {
+          "native/bullet_simulation.dll": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619",
+          "tests/engine6_ai_dense_matched.gd": "0080b4b6cd7eee5cc35c0aef470a23db39afa455dbf16590527b19fe33550dea",
+          "tests/engine6_bounded_gpu_scale.gd": "b1e93f7d482eff76d1a5f5ea50ff7e5afe8c8b072b01d0dd0d413728d0380f3c",
+          "battlefield/arena.gd": "1acadd767ea30870635e533e2d28dda29be3d35afc642f28f1698d6acd1ff459",
+          "ui/skill_bar/battle_skill_bar.gd": "9f235ebd7e32a445d06eab12b3b051593c5fa0a43e6f168ff5c4e9c4f9af4c24"
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 25.765,
+          "log": "performance_reports/ai_workbench/20261215_212158_dense-match_a744333f/dense_fixed.log",
+          "errors": []
+        }
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_212158_dense-match_a744333f"
+    },
+    "control": {
+      "schema": 1,
+      "command": "dense-match",
+      "success": true,
+      "elapsed_seconds": 24.05,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "control",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "within_limits",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "a9730fea1973b9e8",
+        "scopes": {
+          "frame": {
+            "A": 11.694811666666649,
+            "B": 11.4522433333333,
+            "change_percent": -2.074153395943379
+          },
+          "physics": {
+            "A": 0.828418333333333,
+            "B": 0.80272,
+            "change_percent": -3.1020961631703425
+          },
+          "render_cpu": {
+            "A": 2.62359499414762,
+            "B": 2.56643166899681,
+            "change_percent": -2.1788166724788893
+          },
+          "render_gpu": {
+            "A": 2.1950533322493246,
+            "B": 2.7199266709884,
+            "change_percent": 23.91164401464565
+          },
+          "draw_calls": {
+            "A": 719.49,
+            "B": 719.48,
+            "change_percent": -0.00138987338252905
+          }
+        },
+        "p99_ms": [
+          16.029,
+          14.557500000000001
+        ],
+        "p99_change_percent": -9.18023582257158,
+        "live_fps_certified": false,
+        "environment": {
+          "A": {
+            "samples": 38,
+            "temperature.gpu": {
+              "min": 39,
+              "median": 40.0,
+              "max": 41
+            },
+            "clocks.current.graphics": {
+              "min": 345,
+              "median": 870.0,
+              "max": 1095
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 810.0,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 16,
+              "median": 32.5,
+              "max": 50
+            },
+            "power.draw": {
+              "min": 20.453,
+              "median": 30.744,
+              "max": 49.928
+            }
+          },
+          "B": {
+            "samples": 37,
+            "temperature.gpu": {
+              "min": 39,
+              "median": 40,
+              "max": 41
+            },
+            "clocks.current.graphics": {
+              "min": 645,
+              "median": 765,
+              "max": 1005
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 810,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 9,
+              "median": 35,
+              "max": 47
+            },
+            "power.draw": {
+              "min": 24.96,
+              "median": 32.965,
+              "max": 49.806
+            }
+          }
+        },
+        "mean_repeat_spread_percent": {
+          "A": 3.3858034196643145,
+          "B": 0.6278245921541394
+        },
+        "source_sha256": {
+          "native/bullet_simulation.dll": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619",
+          "tests/engine6_ai_dense_matched.gd": "8e51f46f1ca60a28551b4c757f8844e11c7e4f7732d8188fb00162be01491021",
+          "tests/engine6_bounded_gpu_scale.gd": "b1e93f7d482eff76d1a5f5ea50ff7e5afe8c8b072b01d0dd0d413728d0380f3c",
+          "battlefield/arena.gd": "1acadd767ea30870635e533e2d28dda29be3d35afc642f28f1698d6acd1ff459",
+          "ui/skill_bar/battle_skill_bar.gd": "9f235ebd7e32a445d06eab12b3b051593c5fa0a43e6f168ff5c4e9c4f9af4c24"
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 23.978,
+          "log": "performance_reports/ai_workbench/20261215_212557_dense-match_02807578/dense_fixed.log",
+          "errors": []
+        }
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_212557_dense-match_02807578"
+    },
+    "info_circle": {
+      "schema": 1,
+      "command": "dense-match",
+      "success": true,
+      "elapsed_seconds": 27.315,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "info-circle",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "within_limits",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "a9730fea1973b9e8",
+        "scopes": {
+          "frame": {
+            "A": 15.31253833333335,
+            "B": 11.524245,
+            "change_percent": -24.73981289625079
+          },
+          "physics": {
+            "A": 0.8162866666666665,
+            "B": 0.8097300000000001,
+            "change_percent": -0.8032308911084862
+          },
+          "render_cpu": {
+            "A": 3.5523083305358902,
+            "B": 2.5569516702493003,
+            "change_percent": -28.01999622978768
+          },
+          "render_gpu": {
+            "A": 3.263825001716615,
+            "B": 2.3313799963394803,
+            "change_percent": -28.569087033977414
+          },
+          "draw_calls": {
+            "A": 1098.75333333333,
+            "B": 719.48,
+            "change_percent": -34.51851492297311
+          }
+        },
+        "p99_ms": [
+          18.564,
+          14.378
+        ],
+        "p99_change_percent": -22.549019607843135,
+        "live_fps_certified": false,
+        "environment": {
+          "A": {
+            "samples": 49,
+            "temperature.gpu": {
+              "min": 40,
+              "median": 40,
+              "max": 40
+            },
+            "clocks.current.graphics": {
+              "min": 420,
+              "median": 705,
+              "max": 840
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 810,
+              "max": 810
+            },
+            "utilization.gpu": {
+              "min": 7,
+              "median": 37,
+              "max": 44
+            },
+            "power.draw": {
+              "min": 23.254,
+              "median": 23.801,
+              "max": 52.268
+            }
+          },
+          "B": {
+            "samples": 38,
+            "temperature.gpu": {
+              "min": 40,
+              "median": 40.0,
+              "max": 41
+            },
+            "clocks.current.graphics": {
+              "min": 570,
+              "median": 787.5,
+              "max": 1110
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 810.0,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 3,
+              "median": 35.0,
+              "max": 54
+            },
+            "power.draw": {
+              "min": 23.455,
+              "median": 36.242,
+              "max": 49.989
+            }
+          }
+        },
+        "mean_repeat_spread_percent": {
+          "A": 2.775133188781997,
+          "B": 1.3498787411530992
+        },
+        "source_sha256": {
+          "native/bullet_simulation.dll": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619",
+          "tests/engine6_ai_dense_matched.gd": "8e51f46f1ca60a28551b4c757f8844e11c7e4f7732d8188fb00162be01491021",
+          "tests/engine6_bounded_gpu_scale.gd": "b1e93f7d482eff76d1a5f5ea50ff7e5afe8c8b072b01d0dd0d413728d0380f3c",
+          "battlefield/arena.gd": "1acadd767ea30870635e533e2d28dda29be3d35afc642f28f1698d6acd1ff459",
+          "ui/skill_bar/battle_skill_bar.gd": "9f235ebd7e32a445d06eab12b3b051593c5fa0a43e6f168ff5c4e9c4f9af4c24"
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 27.25,
+          "log": "performance_reports/ai_workbench/20261215_212621_dense-match_bfc34e3d/dense_fixed.log",
+          "errors": []
+        }
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_212621_dense-match_bfc34e3d"
+    },
+    "profile_sections": {
+      "schema": 1,
+      "command": "dense-match",
+      "success": false,
+      "elapsed_seconds": 25.049,
+      "result": {
+        "mode": "dense_fixed_matched",
+        "switch": "profile-sections",
+        "matched": true,
+        "telemetry_present": true,
+        "decision": "regression",
+        "ticks_per_visit": 420,
+        "visits": 4,
+        "samples_per_visit": 300,
+        "native_build": "a9730fea1973b9e8",
+        "scopes": {
+          "frame": {
+            "A": 11.55569333333335,
+            "B": 12.72803833333335,
+            "change_percent": 10.145172307560934
+          },
+          "physics": {
+            "A": 0.8180383333333335,
+            "B": 0.7962683333333335,
+            "change_percent": -2.6612444812081026
+          },
+          "render_cpu": {
+            "A": 2.5769966657956447,
+            "B": 2.54953833182653,
+            "change_percent": -1.065516860520932
+          },
+          "render_gpu": {
+            "A": 2.0050583289066948,
+            "B": 2.953588331540425,
+            "change_percent": 47.30685331987019
+          },
+          "draw_calls": {
+            "A": 719.49,
+            "B": 719.48,
+            "change_percent": -0.00138987338252905
+          }
+        },
+        "p99_ms": [
+          14.35,
+          14.9685
+        ],
+        "p99_change_percent": 4.310104529616732,
+        "live_fps_certified": false,
+        "environment": {
+          "A": {
+            "samples": 37,
+            "temperature.gpu": {
+              "min": 40,
+              "median": 41,
+              "max": 42
+            },
+            "clocks.current.graphics": {
+              "min": 390,
+              "median": 750,
+              "max": 1095
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 5001,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 10,
+              "median": 26,
+              "max": 52
+            },
+            "power.draw": {
+              "min": 23.167,
+              "median": 36.879,
+              "max": 49.994
+            }
+          },
+          "B": {
+            "samples": 41,
+            "temperature.gpu": {
+              "min": 40,
+              "median": 40,
+              "max": 42
+            },
+            "clocks.current.graphics": {
+              "min": 690,
+              "median": 900,
+              "max": 1095
+            },
+            "clocks.current.memory": {
+              "min": 810,
+              "median": 810,
+              "max": 5001
+            },
+            "utilization.gpu": {
+              "min": 21,
+              "median": 38,
+              "max": 45
+            },
+            "power.draw": {
+              "min": 23.741,
+              "median": 24.863,
+              "max": 49.495
+            }
+          }
+        },
+        "mean_repeat_spread_percent": {
+          "A": 2.667833575830722,
+          "B": 1.057010225325644
+        },
+        "source_sha256": {
+          "native/bullet_simulation.dll": "af044249c6f037d736039e3bbbc7ca8bb16b3802ed1803801f35f3084622c619",
+          "tests/engine6_ai_dense_matched.gd": "8e51f46f1ca60a28551b4c757f8844e11c7e4f7732d8188fb00162be01491021",
+          "tests/engine6_bounded_gpu_scale.gd": "b1e93f7d482eff76d1a5f5ea50ff7e5afe8c8b072b01d0dd0d413728d0380f3c",
+          "battlefield/arena.gd": "1acadd767ea30870635e533e2d28dda29be3d35afc642f28f1698d6acd1ff459",
+          "ui/skill_bar/battle_skill_bar.gd": "9f235ebd7e32a445d06eab12b3b051593c5fa0a43e6f168ff5c4e9c4f9af4c24"
+        },
+        "run": {
+          "exit": 0,
+          "seconds": 24.982,
+          "log": "performance_reports/ai_workbench/20261215_212648_dense-match_394d8003/dense_fixed.log",
+          "errors": []
+        }
+      },
+      "evidence": "performance_reports/ai_workbench/20261215_212648_dense-match_394d8003"
+    }
+  }
+}

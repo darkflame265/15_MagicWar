@@ -37,7 +37,8 @@ func run()->void:
 	Engine.max_fps=0
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	await drawn()
-	for count in [200,500,1000]:
+	var counts:Array=[1000] if "--only-1000" in OS.get_cmdline_user_args() else [200,500,1000]
+	for count in counts:
 		seed(20261210)
 		CombatEffects._profile_clock_usec=100000000
 		if not setup_roster(count):failed=true;break
@@ -54,14 +55,17 @@ func run()->void:
 		var groups:Dictionary=h.diagnostic_visible_canvas_items()
 		var baseline:=await measure(24)
 		var hidden:Dictionary={}
+		var brackets:Dictionary={}
 		for key in groups:
+			var local_before:Dictionary=await measure(24) if "--bracket" in OS.get_cmdline_user_args() else {}
 			for rid in groups[key]:RenderingServer.canvas_item_set_visible(rid,false)
 			hidden[key]=await measure(24)
 			for rid in groups[key]:RenderingServer.canvas_item_set_visible(rid,true)
+			if "--bracket" in OS.get_cmdline_user_args():brackets[key]=[local_before,await measure(24)]
 		var restored:=await measure(24)
 		failed=failed or before!=h.statistics().checksum or baseline.calls.mean!=restored.calls.mean
 		var stats:=h.statistics()
-		var row:Dictionary={"units":count,"baseline":baseline,"hidden":hidden,"restored":restored,"body_batches":stats.body_batches,"batch_sprites":stats.batch_sprites,"info_visible":stats.fx_info_visible,"checksum":before}
+		var row:Dictionary={"units":count,"baseline":baseline,"hidden":hidden,"brackets":brackets,"restored":restored,"body_batches":stats.body_batches,"batch_sprites":stats.batch_sprites,"info_visible":stats.fx_info_visible,"checksum":before}
 		rows.append(row)
 		print("DENSE_ATTRIBUTION ",JSON.stringify(row))
 		a._stop_engine6()
@@ -72,4 +76,4 @@ func run()->void:
 	if f!=null:f.store_string(JSON.stringify(rows,"  "));f.close()
 	else:failed=true
 	print("DENSE_ATTRIBUTION_DONE rows=",rows.size()," failed=",failed)
-	quit(int(failed or rows.size()!=3))
+	quit(int(failed or rows.size()!=counts.size()))

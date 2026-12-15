@@ -207,6 +207,58 @@
       "method": "Stream tracked Git archive into isolated runtime, no intermediate compressed file",
       "evidence": "report/AI_WORKBENCH_MATCHED_HUD_20261215.md",
       "finding": "2.028s observed preparation; avoids 132401542-byte intermediate zip. 14/14 tool checks. Old overhead estimate not controlled A/B."
+    },
+    {
+      "id": "active_dense_matched_v12",
+      "status": "accepted",
+      "tags": [
+        "tooling",
+        "dense",
+        "determinism",
+        "render"
+      ],
+      "method": "ABBA active 1000-unit fresh roster fixed tick replay",
+      "evidence": "report/AI_WORKBENCH_DENSE_ATTRIBUTION_20261215.md",
+      "finding": "420 ticks per visit, 24/24 control, exact traces, all visible and revived; final control 24.05s. Not live FPS or raster certification."
+    },
+    {
+      "id": "local_render_attribution_v12",
+      "status": "accepted",
+      "tags": [
+        "tooling",
+        "dense",
+        "hud",
+        "render"
+      ],
+      "method": "Bracket each frozen layer with adjacent visible controls",
+      "evidence": "report/AI_WORKBENCH_DENSE_ATTRIBUTION_20261215.md",
+      "finding": "Gate/hall HUD 122 calls; dense info 214 and air 177; flag drift, do not add marginal costs."
+    },
+    {
+      "id": "dense_existing_air_info_recheck",
+      "status": "existing_optimization_reconfirmed",
+      "tags": [
+        "dense",
+        "render",
+        "cooldown",
+        "air"
+      ],
+      "method": "Active matched recheck of existing air and info circle batching",
+      "evidence": "report/AI_WORKBENCH_DENSE_ATTRIBUTION_20261215.md",
+      "finding": "Air 748.78->719.49 calls; info 1098.75->719.48 calls, exact traces. Timing affected by environment, no new deployed optimization."
+    },
+    {
+      "id": "dense_profile_overhead_v12",
+      "status": "diagnostic_regression",
+      "tags": [
+        "tooling",
+        "dense",
+        "profiling",
+        "telemetry"
+      ],
+      "method": "Counters versus counters plus detailed section instrumentation",
+      "evidence": "report/AI_WORKBENCH_DENSE_ATTRIBUTION_20261215.md",
+      "finding": "Observed mean +10.15%, P99 +4.31%; GPU clock/power varied, do not claim pure overhead. Keep profiling separate from acceptance timing."
     }
   ]
 }
