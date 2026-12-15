@@ -93,3 +93,7 @@ Measured concurrent-mode case: hall 60 ticks, 2,072 native commands, 113,872 sub
 ## Engine 7 migration checkpoint 1
 
 - python tools/ai_workbench.py engine7-check: bounded headless native state packet test, allowed in concurrent play. engine7-gpu --rendered: isolated exact body raster gate, blocked in concurrent play, requires explicit rendered permission. No screenshot files; bounded numerical output. GPU shader and native production publisher not yet validated. See report/ENGINE7_RESIDENT_RENDERER_20261215.md.
+
+Engine 7 schema 2 continuation: engine7-check also verifies the isolated consumer against synthetic schema-2 fixtures and reports native_schema2_verified separately. Use engine7-check --require-native after guarded deployment; a legacy DLL must fail that acceptance option. engine7-gpu --rendered now requires native schema 2 and 17 exact raster samples (including zoom/culling/restore/overlap), still blocked while DBD is active. See report/ENGINE7_RESUME_HANDOFF.md.
+
+Engine 7 mixed-body checkpoint: engine7-check --require-native now requires state schema 2 and native draw schema 2 (403 checks when draw header exists). engine7-gpu --rendered has 19 exact shield samples; engine7-mixed-gpu --rendered has 20 exact mixed-body samples including float32 moving-depth transitions and actual hit/fall/grave/raise. Both rendered gates remain blocked in concurrent mode. Production remains Engine 6; no FPS certification. See latest report/ENGINE7_RESUME_HANDOFF.md.

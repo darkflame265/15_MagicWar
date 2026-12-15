@@ -1,0 +1,197 @@
+#pragma once
+// Tick-published body style. Uses the same pure rules as Engine 6.
+// Separate from gameplay, semantic state and all FX submission.
+#include "campaign_body_pose.hpp"
+#include "engine7_state_stream.hpp"
+#include <godot_cpp/variant/packed_vector2_array.hpp>
+#include <algorithm>
+namespace Engine7 {
+struct BodyDrawStream {
+ using V=godot::Vector2;using Rect2=godot::Rect2;using Transform2D=godot::Transform2D;
+ static constexpr int SCHEMA=2, STRIDE=28, ATLASES=12;
+ static constexpr size_t MAX_DEPTH_EVENTS=32768,MAX_ORDER_HISTORY=131072;
+ struct Row {
+  int64_t id=0,start=0,low=0,high=0;
+  int slot=0;float y0=0,y1=0,foot=0;
+  std::array<float,STRIDE> data{};
+ };
+ int64_t tick=-1,epoch=-1;
+ uint64_t builds=0,hits=0;
+ float clock=0;bool individual=false;
+ PackedVector2Array sizes;
+ Dictionary packet;
+ godot::String error;
+ void reset(){tick=epoch=-1;builds=hits=0;clock=0;packet=Dictionary();sizes.clear();error="";}
+ Dictionary fail(const char* why){error=why;return {};}
+ Dictionary copy()const{
+  Dictionary out=packet.duplicate();
+  for(const char* key:{"live","graves","live_order","grave_order"})if(!StateStream::copy_field<PackedFloat32Array>(packet,out,key))return {};
+  for(const char* key:{"live_ids","grave_ids"})if(!StateStream::copy_field<PackedInt64Array>(packet,out,key))return {};
+  return out;
+ }
+ // Exact quantized depth schedule for all representable float32
+ // interpolation fractions. A stable initial order is the packet row
+ // order. Histories record only changed draw ranks, not N*events copies.
+ static uint32_t bits(float f){uint32_t b;std::memcpy(&b,&f,sizeof(b));return b;}
+ static float fraction(uint32_t b){float f;std::memcpy(&f,&b,sizeof(f));return f;}
+ static int64_t depth_key(const Row& r,float f){
+  const float y=V(0,r.y0).lerp(V(0,r.y1),f).y+r.foot;
+  return int64_t(int(std::clamp(y,-30000.f,30000.f)))*32768+r.slot;
+ }
+ struct DepthEvent {uint32_t fraction_bits;int row;int64_t key;};
+ struct History {uint32_t fraction_bits;int row;};
+ static bool order(std::vector<Row>& rows,bool individual,PackedFloat32Array& schedule){
+  if(!individual||rows.size()<2)return true;
+  std::sort(rows.begin(),rows.end(),[](const Row&a,const Row&b){return a.start<b.start;});
+  bool fixed=true;
+  for(size_t i=1;i<rows.size();++i){
+   const auto&a=rows[i-1];const auto&b=rows[i];
+   if(a.high>b.low&&!(a.slot<b.slot&&a.y0==b.y0&&a.y1==b.y1&&a.foot==b.foot)){fixed=false;break;}
+  }
+  if(fixed)return true;
+  const auto last=bits(1.f);const int n=int(rows.size());
+  std::vector<DepthEvent> events;events.reserve(rows.size()*2);
+  for(int i=0;i<n;++i){
+   const auto&r=rows[i];uint32_t previous=0;
+   auto key=depth_key(r,0.f);const auto end=depth_key(r,1.f);
+   while(key!=end){
+    if(previous>=last||events.size()>=MAX_DEPTH_EVENTS)return false;
+    uint32_t lo=previous+1,hi=last;
+    while(lo<hi){
+     const auto mid=lo+(hi-lo)/2;
+     if(depth_key(r,fraction(mid))==key)lo=mid+1;else hi=mid;
+    }
+    const auto next=depth_key(r,fraction(lo));
+    if(next==key)return false;
+    events.push_back({lo,i,next});previous=lo;key=next;
+   }
+  }
+  std::sort(events.begin(),events.end(),[](const DepthEvent&a,const DepthEvent&b){
+   return a.fraction_bits!=b.fraction_bits?a.fraction_bits<b.fraction_bits:a.row<b.row;
+  });
+  std::vector<int> ranks(n),where(n),dirty;
+  std::vector<int64_t> keys(n);
+  std::vector<uint8_t> marked(n,0);
+  std::vector<std::vector<History>> histories(n);
+  size_t count=size_t(n);
+  for(int i=0;i<n;++i){ranks[i]=where[i]=i;keys[i]=depth_key(rows[i],0.f);histories[i].push_back({0,i});}
+  auto mark=[&](int i){if(!marked[i]){dirty.push_back(i);marked[i]=1;}};
+  auto swap_rank=[&](int a,int b){
+   std::swap(ranks[a],ranks[b]);where[ranks[a]]=a;where[ranks[b]]=b;mark(a);mark(b);
+  };
+  // Bounded adjacent rank movements. Never hide a body or approximate an
+  // order if pathological teleports exceed the tick's work budget.
+  size_t swaps=0;
+  for(size_t first=0;first<events.size();){
+   size_t end=first+1;while(end<events.size()&&events[end].fraction_bits==events[first].fraction_bits)++end;
+   for(size_t j=first;j<end;++j){
+    const auto&e=events[j];keys[e.row]=e.key;int at=where[e.row];
+    while(at>0&&keys[ranks[at-1]]>e.key){if(++swaps>MAX_ORDER_HISTORY*4)return false;swap_rank(at-1,at);--at;}
+    while(at+1<n&&keys[ranks[at+1]]<e.key){if(++swaps>MAX_ORDER_HISTORY*4)return false;swap_rank(at,at+1);++at;}
+   }
+   for(int rank:dirty){
+    if(histories[rank].back().row!=ranks[rank]){
+     if(++count>MAX_ORDER_HISTORY)return false;
+     histories[rank].push_back({events[first].fraction_bits,ranks[rank]});
+    }
+    marked[rank]=0;
+   }
+   dirty.clear();first=end;
+  }
+  if(count==size_t(n))return true;
+  if(schedule.resize(int64_t((count+size_t(n))*4))!=OK)return false;
+  auto* dst=schedule.ptrw();size_t cursor=size_t(n);
+  for(int rank=0;rank<n;++rank){
+   dst[rank*4]=float(cursor);dst[rank*4+1]=float(histories[rank].size());dst[rank*4+2]=dst[rank*4+3]=0;
+   for(const auto& e:histories[rank]){
+    auto* at=dst+cursor++*4;at[0]=fraction(e.fraction_bits);at[1]=float(e.row);at[2]=at[3]=0;
+   }
+  }
+  return cursor==count+size_t(n);
+ }
+ static bool pack(const std::vector<Row>& rows,PackedFloat32Array& data,PackedInt64Array& ids){
+  if(data.resize(int64_t(rows.size())*STRIDE)!=OK||ids.resize(int64_t(rows.size()))!=OK)return false;
+  auto* dst=data.ptrw();auto* ip=ids.ptrw();
+  for(const auto& r:rows){*ip++=r.id;std::copy(r.data.begin(),r.data.end(),dst);dst+=STRIDE;}
+  return true;
+ }
+ Dictionary publish(const IndependentBattle::Snapshot& s,int64_t stage_epoch,const PackedVector2Array& atlas_sizes,bool use_individual){
+  using namespace CampaignBodyPose;
+  if(!s.campaign||stage_epoch<=0||s.units.size()>StateStream::MAX_UNITS||atlas_sizes.size()!=ATLASES||!std::isfinite(s.clock))return fail("input");
+  for(int i=0;i<ATLASES;++i){
+   const V size=atlas_sizes[i];
+   if(!size.is_finite()||size.x<=0||size.y<=0)return fail("atlas_size");
+  }
+  const int64_t next=int64_t(s.tick);
+  if(stage_epoch==epoch&&next==tick&&clock==s.clock&&individual==use_individual&&sizes==atlas_sizes){
+   ++hits;error="";return copy();
+  }
+  if(stage_epoch==epoch&&next<tick)return fail("stale_tick");
+  std::vector<Row> live,graves;live.reserve(s.units.size());graves.reserve(s.units.size()/8);
+  int slot=0,external=0,hidden=0;
+  for(const auto& u:s.units){
+   if(u.role==IndependentBattle::Traveler||u.role==IndependentBattle::BossProxy){++external;continue;}
+   ++slot;
+   const int phase=visual_phase(u,s.clock,true);
+   if(phase==0){++hidden;continue;}
+   if(u.visual_patient>=0&&size_t(u.visual_patient)>=s.units.size())return fail("patient");
+   const auto d=input(s,u,phase,true);
+   // Ward facing depends on interpolated origin. Never draw a frozen or
+   // approximate direction. General dynamic ward support is a later gate.
+   if(d.role==IndependentBattle::Mage&&(d.flags&TroopPoseKernel::WARD)&&d.previous!=d.current)return fail("fraction_dependent_ward");
+   TroopPoseKernel::PositionTerms<V> terms;
+   auto f=TroopPoseKernel::evaluate(d,s.clock,s.clock,0.0,&terms,u.role==IndependentBattle::Warrior&&u.undead,phase==1?u.walk_distance:-1.0,false);
+   PositionChain chain{d.previous,d.current,terms.hit,terms.pose,V(),terms.subtract,false};
+   const V point=d.previous.lerp(d.current,0.0);
+   Rect2 body,region;layout(u,true,phase,point,f,body,region,&chain);
+   Transform2D t(f.rotation,V(f.mirror,1),0,f.point);
+   godot::Color color(f.brightness,f.brightness,f.brightness);
+   if(authored(u,true))apply_authored(s,u,d,phase,point,f,body,region,t,color,false,&chain);
+   apply_phase(s,u,d,phase,point,f,body,region,t,color,&chain);
+   if(f.atlas<0||f.atlas>=ATLASES)return fail("atlas_index");
+   const V size=atlas_sizes[f.atlas],inset=use_individual?V():V(.5,.5);
+   if(region.position.x<0||region.position.y<0||region.get_end().x>size.x||region.get_end().y>size.y)return fail("atlas_region");
+   // Canvas rect normalization uses reciprocal scale and adds the
+   // normalized extent; triangle-array UVs use endpoint division.
+   const V pixel=V(1,1)/size;
+   const V lo=use_individual?region.position*pixel:(region.position+inset)/size;
+   const V hi=use_individual?lo+region.size*pixel:(region.get_end()-inset)/size;
+   Row row;row.id=u.id;row.slot=slot;row.y0=u.previous.y;row.y1=u.position.y;
+   row.foot=u.role==IndependentBattle::Giant?33.f:u.role==IndependentBattle::Skeleton?10.f:12.f;
+   if(use_individual){
+    if(!std::isfinite(row.y0)||!std::isfinite(row.y1)||std::abs(row.y0)>30000||std::abs(row.y1)>30000)return fail("depth_range");
+    auto key=[&](float y){return int64_t(int(std::clamp(y,-30000.f,30000.f)))*32768+slot;};
+    const float margin=row.y0==row.y1?0.f:.02f;
+    row.start=depth_key(row,0.f);
+    row.low=key(std::min(row.y0,row.y1)+row.foot-margin);row.high=key(std::max(row.y0,row.y1)+row.foot+margin);
+   }
+   const V end=body.get_end();
+   const auto& x=t.columns[0];const auto& y=t.columns[1];
+   row.data={chain.previous.x,chain.previous.y,chain.current.x,chain.current.y,
+    x.x,x.y,y.x,y.y,lo.x,lo.y,hi.x,hi.y,body.position.x,body.position.y,end.x,end.y,
+    chain.hit.x,chain.hit.y,chain.pose.x,chain.pose.y,chain.extra.x,chain.extra.y,float(f.atlas),
+    float((chain.subtract_pose?1:0)|(chain.subtract_extra?2:0)),color.r,color.g,color.b,color.a};
+   for(float v:row.data)if(!std::isfinite(v))return fail("nonfinite");
+   (phase==3?graves:live).push_back(row);
+  }
+  PackedFloat32Array live_order,grave_order;
+  if(!order(live,use_individual,live_order)||!order(graves,use_individual,grave_order))return fail("depth_schedule_budget");
+  PackedFloat32Array live_data,grave_data;PackedInt64Array live_ids,grave_ids;
+  if(!pack(live,live_data,live_ids)||!pack(graves,grave_data,grave_ids))return fail("allocation");
+  Dictionary fresh;
+  fresh["schema"]=SCHEMA;fresh["epoch"]=stage_epoch;fresh["tick"]=next;fresh["clock"]=s.clock;
+  fresh["individual"]=use_individual;fresh["capacity"]=int64_t(s.units.size());
+  fresh["external"]=external;fresh["hidden"]=hidden;fresh["live"]=live_data;fresh["graves"]=grave_data;
+  fresh["live_ids"]=live_ids;fresh["grave_ids"]=grave_ids;
+  fresh["live_order"]=live_order;fresh["grave_order"]=grave_order;
+  fresh["payload_bytes"]=int64_t((live_data.size()+grave_data.size()+live_order.size()+grave_order.size())*4);
+  PackedVector2Array cached_sizes;if(cached_sizes.resize(ATLASES)!=OK)return fail("allocation");
+  std::copy_n(atlas_sizes.ptr(),ATLASES,cached_sizes.ptrw());
+  packet=fresh;tick=next;epoch=stage_epoch;clock=s.clock;individual=use_individual;sizes=cached_sizes;++builds;error="";
+  return copy();
+ }
+ Dictionary statistics()const{
+  Dictionary d;d["schema"]=SCHEMA;d["epoch"]=epoch;d["tick"]=tick;d["builds"]=int64_t(builds);d["hits"]=int64_t(hits);d["error"]=error;return d;
+ }
+};
+}

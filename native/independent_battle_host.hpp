@@ -3,6 +3,9 @@
 #include "troop_pose_kernel.hpp"
 #include "campaign_unit_fx.hpp"
 #include "info_gpu_batch.hpp"
+#include "engine7_state_stream.hpp"
+#include "campaign_body_pose.hpp"
+#include "engine7_draw_stream.hpp"
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -32,6 +35,8 @@ class IndependentBattleHost : public godot::RefCounted {
  IndependentBattle::Runner runner;
  std::vector<IndependentBattle::Command> commands;
  std::shared_ptr<const IndependentBattle::Snapshot> displayed;
+ Engine7::StateStream engine7_stream;
+ Engine7::BodyDrawStream engine7_draw;
  struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;int phase=-1,depth_key=0;godot::Transform2D base_basis;double basis_rotation=0,basis_mirror=0;bool basis_valid=false;};
  std::unordered_map<int64_t,Sprite> sprites;
  bool reuse_sprite_lookup=true, use_sprite_index_cache=true;
@@ -326,18 +331,7 @@ class IndependentBattleHost : public godot::RefCounted {
  uint64_t frames=0,draw_updates=0,transform_updates=0,events_drained=0;
  bool configured=false;
  // Presentation only: 0 hidden, 1 live, 2 falling, 3 grave, 4 rising.
- static int visual_phase(const IndependentBattle::Pose& u,float clock,bool campaign){
-  if(u.deployment_pending)return 0;
-  if(u.hp>0&&u.active)return 1;
-  if(!campaign)return 0;
-  if(u.hp>0&&u.undead&&std::isfinite(u.rise_until))return 4;
-  if(u.hp<=0&&std::isfinite(u.hit)){
-   if(clock<u.hit+.44f)return 2;
-   // A reserved grave is still visible until a successful landing changes its state.
-   if(u.team==0&&u.undead)return 3;
-  }
-  return 0;
- }
+ static int visual_phase(const IndependentBattle::Pose& u,float clock,bool campaign){return CampaignBodyPose::visual_phase(u,clock,campaign);}
  static V vec(IndependentBattle::Vec p){return V(p.x,p.y);}
  static IndependentBattle::Vec pure(V p){return {float(p.x),float(p.y)};}
  void free_render(){
@@ -392,6 +386,10 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_wards"),&IndependentBattleHost::campaign_wards);
   ClassDB::bind_method(D_METHOD("campaign_roster"),&IndependentBattleHost::campaign_roster);
   ClassDB::bind_method(D_METHOD("campaign_roster_packet"),&IndependentBattleHost::campaign_roster_packet);
+  ClassDB::bind_method(D_METHOD("engine7_state_packet"),&IndependentBattleHost::engine7_state_packet);
+  ClassDB::bind_method(D_METHOD("engine7_state_statistics"),&IndependentBattleHost::engine7_state_statistics);
+  ClassDB::bind_method(D_METHOD("engine7_draw_packet","atlas_sizes","individual"),&IndependentBattleHost::engine7_draw_packet);
+  ClassDB::bind_method(D_METHOD("engine7_draw_statistics"),&IndependentBattleHost::engine7_draw_statistics);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
   ClassDB::bind_method(D_METHOD("campaign_external_pose","id","point","velocity","facing"),&IndependentBattleHost::campaign_external_pose);
   ClassDB::bind_method(D_METHOD("campaign_external_hit","source","target","damage","point","direction"),&IndependentBattleHost::campaign_external_hit);
@@ -492,7 +490,7 @@ public:
    const double*a=meta.ptr()+i*stride;
    units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride>=13?int(a[10]):-1,stride>=13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{},stride>=15?int(a[13]):0,stride>=15?float(a[14]):1.f,stride>=17?int(a[15]):-1,stride>=17?float(a[16]):100.f,stride==18&&a[17]!=0});
   }
-  commands.clear();displayed.reset();frames=draw_updates=transform_updates=events_drained=0;
+  commands.clear();displayed.reset();engine7_stream.reset();engine7_draw.reset();frames=draw_updates=transform_updates=events_drained=0;
   return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);
  }
  bool configure_render(RID root,const godot::Array&atlases){
@@ -945,41 +943,14 @@ public:
    if(cached&&cached->tick==s.tick&&!(cached->input.flags&TroopPoseKernel::WARD)){
     d=cached->input;f=cached->frame;f.point=TroopPoseKernel::place(d,cached->terms,fraction);++pose_reuses;
    }else{
-   d.previous=vec(u.previous);d.current=vec(u.position);d.velocity=vec(u.velocity);d.front=vec(u.facing);d.locked=d.front;
-   d.target=vec(u.aim);d.hit_direction=vec(u.hit_direction);d.role=u.role==IndependentBattle::Warrior?IndependentBattle::Skeleton:u.role;d.team=u.team;d.formation=u.formation;d.squad=u.squad;
-   d.flags=(u.undead?1:0)|(u.guarded?2:0);
-   if(s.clock<u.stun_until)d.flags|=TroopPoseKernel::STUNNED;
-    if(u.fire!=-IndependentBattle::INF)d.flags|=TroopPoseKernel::AIMING;
-   if(s.clock<u.ward){d.flags|=TroopPoseKernel::WARD;d.target=d.current+d.front*85;}
-   if(u.role==3&&u.heal!=-IndependentBattle::INF&&(!campaign||u.visual_patient>=0)){
-    d.flags|=u.undead?TroopPoseKernel::CASTING:TroopPoseKernel::TREATING;
-    if(s.clock>=u.heal-(u.undead&&campaign?.6f*(1.f-.58f):0.f))d.flags|=TroopPoseKernel::HEAL;
-    d.target=d.front;
-    if(campaign&&u.visual_patient>=0){const auto& patient=s.units[size_t(u.visual_patient)];d.target=vec(patient.position-u.position).normalized();}
-   }
-   d.hit_at=u.hit;d.swing=u.swing;d.strike=u.strike;d.pull=std::clamp(1.0-(u.fire-s.clock)/(u.role==IndependentBattle::Mage?.60:.32),0.0,1.0);d.recoil=std::clamp(double(u.flash-s.clock)/.12,0.0,1.0);
-    if(phase!=1){d.velocity=V();d.swing=d.strike=-IndependentBattle::INF;d.hit_at=-IndependentBattle::INF;d.flags&=TroopPoseKernel::UNDEAD;d.recoil=0;}
+   d=CampaignBodyPose::input(s,u,phase,campaign);
     f=TroopPoseKernel::evaluate(d,s.clock,s.clock,fraction,cached?&cached->terms:nullptr,u.role==IndependentBattle::Warrior&&u.undead,phase==1?u.walk_distance:-1.0,skip_overwritten_pose);
     ++pose_builds;
     if(cached){cached->tick=s.tick;cached->input=d;cached->frame=f;}
    }
-   Rect2 body=f.atlas==0?Rect2(-20.5,-25,41,41):Rect2(-27,-27,54,54);
-   Rect2 region(f.column*128,f.row*128,128,128);
-   if(f.atlas==11){
-    body=Rect2(-30,-39,60,60);
-    // The existing five directional sword cells already include a
-    // committed forward cut. Hold it through the entire charge, with
-    // the original anchor/scale; no new art or extra sword overlay.
-    int row=f.row;
-    if(campaign&&phase==1){
-     if(u.special_action==6)row=3;
-     else if(u.special_action==7)row=4;
-     else if(u.sword_charge_recover)row=5;
-     if(u.special_action==7||u.sword_charge_recover){f.point=render_point;f.rotation=0;}
-    }
-    region=Rect2(f.column*192,row*192,192,192);
-   }
-   const bool authored_pose=campaign&&(u.role==4||u.role==7||((u.role==IndependentBattle::Skeleton||u.role==IndependentBattle::Warrior)&&!u.undead));
+   Rect2 body,region;
+   CampaignBodyPose::layout(u,campaign,phase,render_point,f,body,region);
+   const bool authored_pose=CampaignBodyPose::authored(u,campaign);
    Transform2D t;
    if(skip_overwritten_pose&&(authored_pose||phase==2||phase==3)){
     if(work_profiling)++overwritten_basis_skips;
@@ -991,109 +962,30 @@ public:
     if(work_profiling)++basis_builds;
    }
    Color color(f.brightness,f.brightness,f.brightness);
-   V blade_axis;
-   int knight_row=-1,knight_column=0;
+   CampaignBodyPose::Extras extras;
    if(authored_pose){
-    constexpr double pi=3.14159265358979323846;
-    int sector=0;double flip=1.;
-    if(!skip_overwritten_pose||u.role==7){sector=(int(std::round(d.front.angle()*4/pi))%8+8)%8;flip=sector>=3&&sector<=5?-1.:1.;}
-    if(u.role==7){
-     constexpr int columns[]={1,3,0,3,1,2,2,2};
-     int row=0;
-     const V at=render_point+d.hit_direction*(phase==1?std::clamp(1.f-(s.clock-u.hit)/.12f,0.f,1.f)*5.f:0.f);
-     V feet=at+V(0,33);float rotation=0,scale=1;
-     if(phase==1&&std::isfinite(u.swing)){
-      const float load=CampaignUnitFx::clamp01(1-(u.swing-s.clock)/.43f);
-      feet-=d.front*(4*load);rotation=-d.front.x*load*.13f;scale-=.045f*load;
-     }else if(phase==1&&s.clock<u.strike){
-      const float elapsed=std::max(0.f,.32f-(u.strike-s.clock));
-      if(elapsed<.19f){row=1;CampaignUnitFx::draw_giant_sweep(rs,overlay,u,at,elapsed,unit_fx);}
-      const float follow=1-CampaignUnitFx::clamp01(elapsed/.32f);
-      feet+=d.front*(5.5f*follow);rotation=d.front.x*.13f*follow;
-     }else if(phase==1&&d.previous.distance_to(d.current)>.05f){
-      row=2+std::min(3,int(u.walk_distance/20.f));++unit_fx.giant_walk;
-     }
-     f.atlas=9;body=Rect2(-70,-119.22,140,140);region=Rect2(columns[sector]*640,row*640,640,640);
-     const float slant=sector==5?-.16f:sector==7?.16f:0.f;
-     t=Transform2D(rotation+slant,V(flip,scale),0,feet);
-     color=Color(1+(f.brightness-1)*(.5/.55),1+(f.brightness-1)*(.5/.55),1+(f.brightness-1)*(.5/.55));
-    }else{
-     constexpr int columns[]={2,1,0,1,2,3,3,3};
-     int row=phase==1&&(u.swing!=-IndependentBattle::INF||s.clock<u.strike)?2:d.velocity.length_squared()>25?int(s.clock*5)%2:0;
-     V front=d.front;
-     blade_axis=front.rotated(.42);
-     if(phase==1&&u.special_action!=0){
-      V axis=vec(u.special_axis);
-      if(axis.length_squared()<.001)axis=front;
-      if(u.special_action==1){
-       blade_axis=axis.rotated(.42*(1-u.special_progress));row=2;
-      }else if(u.special_action==3){
-       blade_axis=axis.rotated(u.special_progress*2*pi);front=blade_axis;row=2;
-      }else if(u.special_action==2||u.special_action==4||u.special_action==5||u.special_action==6||u.special_action==7){
-       blade_axis=axis;front=axis;row=(u.special_action==2||u.special_action==6)?2:3;
-      }
-     }
-     sector=(int(std::round(front.angle()*4/pi))%8+8)%8;flip=sector>=3&&sector<=5?-1.:1.;
-     f.mirror=flip;
-     knight_row=row;knight_column=columns[sector];
-     f.atlas=10;body=Rect2(-34,-51,68,68);region=Rect2(knight_column*192,(row+(u.team==0?4:0))*192,192,192);
-     const V at=render_point+d.hit_direction*(phase==1?std::clamp(1.f-(s.clock-u.hit)/.12f,0.f,1.f)*5.f:0.f);
-     const float lean=sector==5?-.14f:sector==7?.14f:0.f;
-     const float rotation=(phase==1&&(u.special_action==4||u.special_action==5))?front.x*.15f:0.f;
-     t=Transform2D(rotation+lean,V(flip,1)*(u.role==IndependentBattle::Knight?1.f:.73f),0,at);
-     if(phase==1&&(u.special_action==4||u.special_action==5)){
-      const V axis=vec(u.special_axis);
-      const float travelled=at.distance_to(vec(u.special_origin));
-      const Color ink=u.team==0?CampaignUnitFx::rgb(211,228,249):CampaignUnitFx::rgb(255,228,190);
-      for(int i=3;i>=1;--i){
-       const float distance=std::min(travelled,18.f*i);if(distance<3)continue;
-       const Transform2D ghost(rotation+lean,V(flip,1),0,at-axis*distance);
-       UnderlayPacket packet;packet.kind=2;packet.transform=ghost;packet.body=body;packet.region=region;packet.ink=CampaignUnitFx::alpha(ink,.35f/i);
-       underlay_current.push_back(packet);++unit_fx.dash_ghosts;
-      }
+    extras=CampaignBodyPose::apply_authored(s,u,d,phase,render_point,f,body,region,t,color,skip_overwritten_pose);
+    if(extras.giant_sweep>=0)CampaignUnitFx::draw_giant_sweep(rs,overlay,u,extras.at,extras.giant_sweep,unit_fx);
+    if(extras.giant_walk)++unit_fx.giant_walk;
+    if(extras.ghosts){
+     const V axis=vec(u.special_axis);
+     const float travelled=extras.at.distance_to(vec(u.special_origin));
+     const Color ink=u.team==0?CampaignUnitFx::rgb(211,228,249):CampaignUnitFx::rgb(255,228,190);
+     for(int i=3;i>=1;--i){
+      const float distance=std::min(travelled,18.f*i);if(distance<3)continue;
+      const Transform2D ghost(extras.ghost_rotation,V(extras.ghost_flip,1),0,extras.at-axis*distance);
+      UnderlayPacket packet;packet.kind=2;packet.transform=ghost;packet.body=body;packet.region=region;packet.ink=CampaignUnitFx::alpha(ink,.35f/i);
+      underlay_current.push_back(packet);++unit_fx.dash_ghosts;
      }
     }
    }
-    // Existing approved skeleton grave and rise cells. Other undead use
-    // the existing directional idle art revealed from the ground up.
-    if(phase==3){
-     f.atlas=0;body=Rect2(-25.5,-36,51,51);region=Rect2(0,1152,128,128);
-     color=Color(1,1,1);t=Transform2D(0,vec(u.position));
-    }else if(phase==2){
-     const float p=std::clamp((s.clock-u.hit)/.44f,0.f,1.f);
-     const bool giant=u.role==IndependentBattle::Giant;
-     const float fall=CampaignUnitFx::ease_out(p,giant?.58f:.55f);
-     const float scale=giant?1.f:41.f/51.f;
-     const V point=vec(u.position)+(-vec(u.facing)*fall*(giant?10.f:13.f)+V(0,giant?33.f:fall*7))*scale;
-     const int sector=(int(std::round(d.front.angle()*4/CampaignUnitFx::PI))%8+8)%8;
-     const float slant=giant?(sector==5?-.16f:sector==7?.16f:0.f):float(f.rotation);
-     t=Transform2D(slant-(d.front.x>0?1.f:d.front.x<0?-1.f:0.f)*fall*(giant?.65f:1.f),V(f.mirror,1.f-fall*(giant?.76f:.72f)),0,point);
-     color=giant?CampaignUnitFx::rgb(226,209,188,1-p*p):Color(.84,.78,.69,1-p*p);
-     if(campaign)CampaignUnitFx::draw_fall_dust(rs,overlay,u,p,unit_fx);
-    }else if(phase==4){
-     const float p=std::clamp(1.f-(u.rise_until-s.clock)/.4f,0.f,1.f);
-     const float rise=std::max(.01f,p*p*(3.f-2.f*p));
-     if(!u.player_raised){UnderlayPacket packet;packet.kind=1;packet.point=render_point;packet.progress=p;underlay_current.push_back(packet);++unit_fx.rise_fx;}
-     if(f.atlas==11){
-      region.position.y=(p<.38f?6:p<.75f?7:0)*192;
-      color.a=std::min(1.f,p/.24f);
-     }else if(u.role==IndependentBattle::Skeleton){
-      region.position.y=(6+std::min(2,int(p*3)))*128;
-     }else if(u.role==IndependentBattle::Giant){
-      const float expansion=CampaignUnitFx::ease_out(p,.48f);
-      const int sector=(int(std::round(d.front.angle()*4/CampaignUnitFx::PI))%8+8)%8;
-      t=Transform2D(sector==5?-.16f:sector==7?.16f:0.f,V(f.mirror,.3f+.7f*expansion),0,render_point+V(0,33));
-      color=Color(1,1,1,expansion);
-     }else{
-      const float base=body.get_end().y;
-      body.size.y*=rise;body.position.y=9+(base-9)*rise*rise-body.size.y;
-      region.size.y*=rise;color=Color(1,1,1,std::min(1.f,p/.55f));
-     }
-     if(u.player_raised){
-      const float reveal=std::clamp((p-.24f)/.30f,0.f,1.f);
-      color.a*=reveal*reveal*(3.f-2.f*reveal);
-     }
-    }
+   V blade_axis=extras.blade_axis;
+   const int knight_row=extras.knight_row,knight_column=extras.knight_column;
+   CampaignBodyPose::apply_phase(s,u,d,phase,render_point,f,body,region,t,color);
+   if(phase==2&&campaign)CampaignUnitFx::draw_fall_dust(rs,overlay,u,std::clamp((s.clock-u.hit)/.44f,0.f,1.f),unit_fx);
+   if(phase==4&&!u.player_raised){
+    UnderlayPacket packet;packet.kind=1;packet.point=render_point;packet.progress=std::clamp(1.f-(u.rise_until-s.clock)/.4f,0.f,1.f);underlay_current.push_back(packet);++unit_fx.rise_fx;
+   }
    unit_section(0);
    // Use the actual drawn body rectangle and pose transform, not the
    // much smaller collision circle. No extra roster scan or bridge rows.
@@ -1461,6 +1353,20 @@ public:
  godot::Array campaign_roster()const{
   godot::Array out;if(campaign&&displayed)for(auto&u:displayed->units)out.append(unit_row(u));return out;
  }
+ godot::Dictionary engine7_draw_packet(const godot::PackedVector2Array& sizes,bool individual){return campaign&&displayed?engine7_draw.publish(*displayed,engine7_stream.epoch,sizes,individual):godot::Dictionary();}
+ godot::Dictionary engine7_draw_statistics()const{
+  auto d=engine7_draw.statistics();d["displayed_epoch"]=engine7_stream.epoch;
+  d["displayed_tick"]=campaign&&displayed?int64_t(displayed->tick):int64_t(-1);
+  d["displayed_clock"]=campaign&&displayed?double(displayed->clock):0.0;
+  return d;
+ }
+ godot::Dictionary engine7_state_packet(){return campaign&&displayed?engine7_stream.publish(*displayed):godot::Dictionary();}
+ godot::Dictionary engine7_state_statistics()const{
+  auto d=engine7_stream.statistics();
+  d["displayed_tick"]=campaign&&displayed?int64_t(displayed->tick):int64_t(-1);
+  d["displayed_clock"]=campaign&&displayed?double(displayed->clock):0.0;
+  return d;
+ }
  godot::Array campaign_roster_packet()const{
   using namespace godot;Array out;PackedInt64Array ids;PackedFloat64Array values;
   if(campaign&&displayed){
@@ -1672,5 +1578,5 @@ public:
    godot::PackedInt64Array counts;for(auto n:s->event_counts)counts.append(int64_t(n));d["event_counts"]=counts;}
   return d;
  }
- void shutdown(){runner.shutdown();displayed.reset();commands.clear();free_render();}
+ void shutdown(){runner.shutdown();displayed.reset();engine7_stream.reset();engine7_draw.reset();commands.clear();free_render();}
 };

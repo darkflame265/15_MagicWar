@@ -3,11 +3,12 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
+from run_quiet import play_mode
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native"
@@ -16,6 +17,36 @@ LIVE = NATIVE / "bullet_simulation.dll"
 CANDIDATE = CACHE / "deploy_candidate" / LIVE.name
 LOGS = ROOT / "performance_reports" / "quiet"
 FLAGS = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 0
+
+# No native build, isolated Godot process or replacement during DBD.
+def require_deploy_allowed():
+    if play_mode():
+        raise RuntimeError("concurrent play active: native deployment prohibited")
+
+ENGINE7_FIXTURE = (
+    "tests/engine7_packet_test.gd",
+    "battlefield/rendering/engine7/state_packet.gd",
+    "battlefield/rendering/engine7/body_batch.gd",
+    "battlefield/rendering/engine7/body.gdshader",
+)
+
+def engine7_inputs_id():
+    h = hashlib.sha256()
+    for name in ENGINE7_FIXTURE:
+        h.update(name.encode() + b"\0" + (ROOT / name).read_bytes() + b"\0")
+    return h.hexdigest()
+
+def validate_engine7_probe(output, build_id, require_draw=False):
+    builds = re.findall(r"^ENGINE7_LOADED_BUILD (\S+)\s*$", output, re.M)
+    modes = re.findall(r"^ENGINE7_NATIVE_V2 (exercised|legacy_dll)\s*$", output, re.M)
+    rows = re.findall(r"^ENGINE7_PACKET checks=(\d+) failures=(\d+) native_ticks=\d+ builds=\d+ repeated=\d+ bytes=\d+ gpu_verified=false\s*$", output, re.M)
+    draw = re.findall(r"^ENGINE7_NATIVE_DRAW (exercised|missing)\s*$", output, re.M)
+    if require_draw and (draw != ["exercised"] or len(rows) != 1 or int(rows[0][0]) < 403):
+        raise RuntimeError("Engine 7 candidate did not pass actual native draw packet checks")
+    if (builds != [build_id] or modes != ["exercised"] or len(rows) != 1
+        or int(rows[0][0]) < 247 or int(rows[0][1]) != 0
+        or re.search(r"^\s*(?:FAIL\b|(?:SCRIPT |SHADER )?ERROR:)", output, re.M)):
+        raise RuntimeError("Engine 7 candidate did not pass actual native schema-2 packet checks")
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -32,6 +63,7 @@ def write_if_changed(path, data):
         path.write_bytes(data)
 
 def run(cmd, log, timeout, env=None):
+    require_deploy_allowed()
     with log.open("wb") as stream:
         result = subprocess.run(cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, creationflags=FLAGS, timeout=timeout)
     output = log.read_text(encoding="utf-8", errors="replace")
@@ -83,7 +115,8 @@ func run() -> void:
     quit(0)
 """
 
-def probe(dll, build_id, log):
+def probe(dll, build_id, log, engine7_log=None):
+    require_deploy_allowed()
     exe = os.environ.get("MAGICWAR_GODOT", str(Path.home() / "Downloads/Godot_v4.7.2-stable_win64.exe/Godot_v4.7.2-stable_win64_console.exe"))
     with tempfile.TemporaryDirectory(prefix="MagicWar-native-load-") as tmp:
         p = Path(tmp)
@@ -96,15 +129,33 @@ def probe(dll, build_id, log):
         (p / "probe.gd").write_text(PROBE, encoding="utf-8")
         env = os.environ.copy()
         env["APPDATA"] = str(p / "appdata")
-        output = run([exe, "--headless", "--path", str(p), "--script", "res://probe.gd", "--", build_id], log, 30, env)
+        output = run([exe, "--headless", "--audio-driver", "Dummy", "--path", str(p), "--script", "res://probe.gd", "--", build_id], log, 30, env)
         if "NATIVE_DEPLOY_PROBE_OK " + build_id not in output:
             raise RuntimeError("load probe did not confirm build ID")
+        if engine7_log is not None:
+            require_deploy_allowed()
+            # Only the exact existing fixture and its three dependencies;
+            # no production assets, caches, or user saves copied.
+            for name in ENGINE7_FIXTURE:
+                dst = p / name
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / name, dst)
+            output = run([exe, "--headless", "--audio-driver", "Dummy", "--path", str(p),
+                          "--script", "res://tests/engine7_packet_test.gd"],
+                         engine7_log, 30, env)
+            validate_engine7_probe(output, build_id, (NATIVE / "engine7_draw_stream.hpp").is_file())
 
 def main():
-    sys.stdout.reconfigure(errors="backslashreplace")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=int, default=480)
     args = parser.parse_args()
+    try:
+        require_deploy_allowed()
+    except RuntimeError as exc:
+        print("DEPLOY_FAILED", exc, flush=True)
+        return 1
     CACHE.mkdir(exist_ok=True)
     LOGS.mkdir(parents=True, exist_ok=True)
     CANDIDATE.parent.mkdir(exist_ok=True)
@@ -116,7 +167,14 @@ def main():
         return 2
     os.close(fd)
     try:
+        run_logs = Path(tempfile.mkdtemp(prefix="native_deploy_", dir=LOGS))
+        print("DEPLOY_EVIDENCE", run_logs, flush=True)
         manifest = source_id()
+        engine7_required = (NATIVE / "engine7_state_stream.hpp").is_file()
+        engine7_manifest = engine7_inputs_id() if engine7_required else None
+        def verify_inputs():
+            if source_id() != manifest or (engine7_required and engine7_inputs_id() != engine7_manifest):
+                raise RuntimeError("native or Engine 7 fixture sources changed during verification; retry")
         build_id = manifest[:16]
         write_if_changed(CACHE / "native_build_id.hpp", ('#define MAGICWAR_NATIVE_BUILD_ID "' + build_id + '"\n').encode())
         env = os.environ.copy()
@@ -130,12 +188,15 @@ def main():
                     break
         if not (Path(env.get("MAGICWAR_GODOT_CPP", "")) / "SConstruct").is_file():
             raise RuntimeError("Godot C++ SDK missing; set MAGICWAR_GODOT_CPP to the SDK root")
-        run([sys.executable, str(ROOT / "tools/run_quiet.py"), "--low-priority", "--timeout", str(args.timeout), "--log", str(LOGS / "native_deploy_build.log"), "build"], LOGS / "native_deploy_runner.log", args.timeout + 20, env)
+        require_deploy_allowed()
+        run([sys.executable, str(ROOT / "tools/run_quiet.py"), "--low-priority", "--timeout", str(args.timeout), "--log", str(run_logs / "native_deploy_build.log"), "build"], run_logs / "native_deploy_runner.log", args.timeout + 20, env)
         if not CANDIDATE.is_file() or source_id() != manifest:
             raise RuntimeError("candidate missing or native sources changed during build; retry")
-        probe(CANDIDATE, build_id, LOGS / "native_deploy_candidate.log")
-        if source_id() != manifest:
-            raise RuntimeError("native sources changed during verification; retry")
+        verify_inputs()
+        probe(CANDIDATE, build_id, run_logs / "native_deploy_candidate.log",
+              run_logs / "native_deploy_engine7_candidate.log" if engine7_required else None)
+        verify_inputs()
+        require_deploy_allowed()
         backup_dir = LOGS / "native_dll_backups"
         backup_dir.mkdir(exist_ok=True)
         backup = backup_dir / (digest(LIVE) + ".dll") if LIVE.is_file() else None
@@ -144,13 +205,17 @@ def main():
         staged = CACHE / "deploy_staged.dll"
         shutil.copy2(CANDIDATE, staged)
         try:
+            require_deploy_allowed()
+            verify_inputs()
             os.replace(staged, LIVE)
         except OSError as exc:
             raise RuntimeError(f"DLL locked; existing file preserved. Close Godot manually if necessary and rerun: {exc}") from exc
         try:
             if digest(LIVE) != digest(CANDIDATE):
                 raise RuntimeError("deployed hash mismatch")
-            probe(LIVE, build_id, LOGS / "native_deploy_installed.log")
+            probe(LIVE, build_id, run_logs / "native_deploy_installed.log",
+                  run_logs / "native_deploy_engine7_installed.log" if engine7_required else None)
+            verify_inputs()
         except Exception:
             if backup:
                 shutil.copy2(backup, staged)
