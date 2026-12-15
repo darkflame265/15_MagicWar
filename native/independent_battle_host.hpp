@@ -105,7 +105,7 @@ class IndependentBattleHost : public godot::RefCounted {
  std::array<ThreadWork::Totals,5> present_sections{};
  uint64_t basis_hits=0,basis_builds=0,flame_batches=0;
  bool use_attack_runs=true,use_mage_circle_batch=true,use_info_circle_batch=true,use_live_circle_runs=true;
- bool batch_underlay_arcs=true,batch_cast_sigils=true,batch_air_runs=true;
+ bool batch_underlay_arcs=true,batch_cast_sigils=true,batch_air_runs=true,batch_air_circle_stroke=true;
  uint64_t underlay_arc_batches=0;
  uint64_t attack_texture_visits=0,attack_mage_visits=0,attack_line_visits=0,attack_trace_visits=0,attack_resets_saved=0,attack_line_batches=0,attack_circle_batches=0;
  ThreadWork::Totals attack_traces_work,attack_bullets_work;
@@ -449,6 +449,8 @@ protected:
   ClassDB::bind_method(D_METHOD("set_underlay_arc_batch","enabled"),&IndependentBattleHost::set_underlay_arc_batch);
   ClassDB::bind_method(D_METHOD("set_cast_sigil_batch","enabled"),&IndependentBattleHost::set_cast_sigil_batch);
   ClassDB::bind_method(D_METHOD("set_air_runs","enabled"),&IndependentBattleHost::set_air_runs);
+  ClassDB::bind_method(D_METHOD("diagnostic_move_render_root","root"),&IndependentBattleHost::diagnostic_move_render_root);
+  ClassDB::bind_method(D_METHOD("set_air_circle_stroke_batch","enabled"),&IndependentBattleHost::set_air_circle_stroke_batch);
   ClassDB::bind_method(D_METHOD("diagnostic_visible_canvas_items"),&IndependentBattleHost::diagnostic_visible_canvas_items);
   ClassDB::bind_method(D_METHOD("set_unit_underlay_retention","enabled"),&IndependentBattleHost::set_unit_underlay_retention);
   ClassDB::bind_method(D_METHOD("set_empty_fx_retention","enabled"),&IndependentBattleHost::set_empty_fx_retention);
@@ -631,6 +633,17 @@ public:
   void set_underlay_arc_batch(bool enabled){if(batch_underlay_arcs!=enabled){underlay_initialized=false;batch_underlay_arcs=enabled;}}
   void set_cast_sigil_batch(bool enabled){batch_cast_sigils=enabled;}
   void set_air_runs(bool enabled){batch_air_runs=enabled;}
+  // Isolated diagnostic viewport only. Move top-level items, preserve
+  // relative child hierarchy and Z/draw index. Future slots use same root.
+  RID diagnostic_move_render_root(RID root){
+   if(!configured||!root.is_valid())return RID();
+   auto* rs=godot::RenderingServer::get_singleton();RID previous=parent;
+   for(auto& e:sprites)if(e.second.rid.is_valid())rs->canvas_item_set_parent(e.second.rid,root);
+   for(RID item:{overlay,unit_underlay,warning_layer,projectile_layer,info_layer,body_batch_item,grave_batch_item,ring_item[0],ring_item[1]})
+    if(item.is_valid())rs->canvas_item_set_parent(item,root);
+   parent=root;return previous;
+  }
+  void set_air_circle_stroke_batch(bool enabled){batch_air_circle_stroke=enabled;}
   godot::Dictionary work_statistics(){
    auto stats=runner.stats();godot::Dictionary out;
    const auto put=[&](const char* prefix,const ThreadWork::Totals& t){
@@ -651,6 +664,7 @@ public:
    MW_COUNT(texture_rects);MW_COUNT(polygons);MW_COUNT(polygon_points);MW_COUNT(triangle_arrays);MW_COUNT(triangle_vertices);MW_COUNT(triangle_indices);MW_COUNT(uploads);MW_COUNT(upload_bytes);
 #undef MW_COUNT
    // V1 render_lines counts submitted commands, not constituent segments.
+   out["air_circle_stroke_batches"]=int64_t(CampaignUnitFx::air_circle_stroke_batches);
    out["line_segments_submitted"]=int64_t(render_work.line_segments);out["multiline_commands_submitted"]=int64_t(render_work.multiline_commands);
    return out;
   }
@@ -690,7 +704,7 @@ public:
   auto section_start=sections?ThreadWork::now():ThreadWork::Stamp{};
   auto section=[&](int i){if(sections){const auto now=ThreadWork::now();present_sections[i].add(section_start,now);section_start=now;}};
   AaStroke::direct_storage=use_fast_stroke_storage;
-  CampaignUnitFx::batch_cast_sigils=batch_cast_sigils;CampaignUnitFx::batch_air_runs=batch_air_runs;
+  CampaignUnitFx::batch_cast_sigils=batch_cast_sigils;CampaignUnitFx::batch_air_runs=batch_air_runs;CampaignUnitFx::batch_air_circle_stroke=batch_air_circle_stroke;
   if(work_profiling)++render_work.frames;
   RenderWork::Server server{raw,work_profiling?&render_work:nullptr};auto*rs=&server;
   if(batch_overlay_rects&&campaign){server.rect_target=info_layer;server.pending=&overlay_rects;overlay_rects.clear();}

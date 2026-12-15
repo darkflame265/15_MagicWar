@@ -29,3 +29,5 @@
 8. Rendered tests only with explicit permission under AGENTS.md; quick headless structural checks do not imply GPU acceptance.
 
 - Measurement contract: render_lines is submitted single/multiline API command count (v1); line_segments_submitted and multiline_commands_submitted separately measure constituent straight segments and batch submissions. Never sum segments as draw commands. Fixed-work fixtures seed recruitment session before stage construction. Keep historical references unchanged; mismatched workloads fail comparison, and a current repeat pass is not historical or release certification.
+
+- Native raster A/B: use tests/engine6_isolated_native_profile.gd with separate World2D/SubViewport and fixed explicit native fractions; do not mix with wall-clock interpolation. Restore native root before shutdown. Production interpolation unchanged. Merge adjacent mage glow CircleRun and AA arc triangles only when both already use exact shared geometry and original ordering; do not convert other primitive types merely to reduce command count. Keep original fixed-work and scale references pinned.

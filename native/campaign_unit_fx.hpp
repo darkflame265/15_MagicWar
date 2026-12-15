@@ -38,7 +38,8 @@ inline thread_local float stun_turn=0;
 inline thread_local std::array<V,2> stun_axes;
 inline thread_local godot::Array* geometry_trace=nullptr;
 inline thread_local AaStroke::Batch* stroke_collector=nullptr;
-inline thread_local bool batch_live_circles=true,batch_cast_sigils=true,batch_air_runs=true;
+inline thread_local bool batch_live_circles=true,batch_cast_sigils=true,batch_air_runs=true,batch_air_circle_stroke=true;
+inline thread_local uint64_t air_circle_stroke_batches=0;
 inline void emit_circle_run(RenderWork::Server* rs,RID id,std::vector<AaCircle::Entry> entries){
  if(batch_live_circles)rs->canvas_item_add_circle_run(id,std::move(entries));
  else for(const auto& e:entries)rs->canvas_item_add_circle(id,e.point,e.radius,e.ink,true);
@@ -385,10 +386,15 @@ inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBa
   const float charge=f.row==4?clamp01((u.flash-clock)/.12f):clamp01(1-(u.fire-clock)/.80f);
   const float scale=1.35f;
   const V origin=socket(t,(u.undead?undead:royal)[f.row-3][f.column]);
-  emit_circle_run(rs,id,{{origin,2.5f+2.4f*charge,Color(.72,.44,1,.18f+charge*.36f)},{origin,1.2f+charge,Color(.95,.8,1,.25f+charge*.66f)}});
+  std::vector<AaCircle::Entry> glow{{origin,2.5f+2.4f*charge,Color(.72,.44,1,.18f+charge*.36f)},{origin,1.2f+charge,Color(.95,.8,1,.25f+charge*.66f)}};
   const V center=point+v(u.facing)*29.f;
-  {AirStrokeRun run(rs,id);arc(rs,id,center,14+4*charge,0,TAU,22,rgb(224,179,255),3);
-  arc(rs,id,center,9,clock*5,clock*5+TAU*.72f,14,Color(1,1,1),1.6f);}
+  const bool combine=batch_air_circle_stroke&&batch_live_circles&&batch_air_runs&&!stroke_collector&&!geometry_trace;
+  if(!combine)emit_circle_run(rs,id,std::move(glow));
+  {AirStrokeRun run(rs,id);
+   if(combine){AaCircle::append(glow,run.batch.vertices,run.batch.colors,run.batch.indices);++air_circle_stroke_batches;}
+   arc(rs,id,center,14+4*charge,0,TAU,22,rgb(224,179,255),3);
+   arc(rs,id,center,9,clock*5,clock*5+TAU*.72f,14,Color(1,1,1),1.6f);
+  }
   circle(rs,id,center,(2+6*charge)*scale,rgb(244,217,255),false);++counts.mage;
  }
  if(clock-u.support.heal_completed>=0&&clock-u.support.heal_completed<.48f){
