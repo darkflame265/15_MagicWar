@@ -283,6 +283,8 @@ class BulletSimulation : public RefCounted {
 	bool use_sparse_grid=true;
 	bool use_row_span=true;
 	bool reuse_inserted_row_span=true;
+	bool reuse_shield_direction=true;
+	uint64_t shield_direction_builds=0,shield_direction_hits=0;
 	bool use_body_bounds=true;
 	uint64_t body_bounds_builds=0,body_bounds_queries=0,body_bounds_rejected=0;
 	// Explicit test-only peer; production never runs a duplicate simulation.
@@ -411,6 +413,8 @@ protected:
 		ClassDB::bind_method(D_METHOD("set_sparse_grid","enabled"), &BulletSimulation::set_sparse_grid);
 		ClassDB::bind_method(D_METHOD("set_row_span","enabled"), &BulletSimulation::set_row_span);
 		ClassDB::bind_method(D_METHOD("set_inserted_row_span","enabled"), &BulletSimulation::set_inserted_row_span);
+		ClassDB::bind_method(D_METHOD("set_shield_direction_reuse","enabled"), &BulletSimulation::set_shield_direction_reuse);
+		ClassDB::bind_method(D_METHOD("shield_direction_statistics"), &BulletSimulation::shield_direction_statistics);
 		ClassDB::bind_method(D_METHOD("set_body_bounds","enabled"), &BulletSimulation::set_body_bounds);
 		ClassDB::bind_method(D_METHOD("body_bounds_enabled"), &BulletSimulation::body_bounds_enabled);
 		ClassDB::bind_method(D_METHOD("body_bounds_statistics"), &BulletSimulation::body_bounds_statistics);
@@ -1059,6 +1063,8 @@ public:
 	void set_sparse_grid(bool enabled){use_sparse_grid=enabled;}
 	void set_row_span(bool enabled){use_row_span=enabled;}
 	void set_inserted_row_span(bool enabled){reuse_inserted_row_span=enabled;}
+	void set_shield_direction_reuse(bool enabled){reuse_shield_direction=enabled;shield_direction_builds=shield_direction_hits=0;}
+	Dictionary shield_direction_statistics()const{Dictionary d;d["builds"]=int64_t(shield_direction_builds);d["hits"]=int64_t(shield_direction_hits);return d;}
 	void set_body_bounds(bool enabled){use_body_bounds=enabled;}
 	bool body_bounds_enabled()const{return use_body_bounds;}
 	Dictionary body_bounds_statistics()const{
@@ -1409,6 +1415,7 @@ public:
 			const Vector2 low = sweep_low - Vector2(reach, reach);
 			const Vector2 high = sweep_high + Vector2(reach, reach);
 			float body_time = infinity;
+			bool incoming_valid=false;Vector2 incoming;
 			const auto try_body = [&](int target) {
 				if constexpr(Count)++operation_counts.body_candidates;
 				if (bullet.excluded_body != 0 && body_keys != nullptr && body_keys[target] == bullet.excluded_body) {
@@ -1435,7 +1442,11 @@ public:
 				if (mixed_teams && unit_data[target].w > 0.0f) {
 					if constexpr(Count)++operation_counts.directional_shield_tests;
 					const Vector2 facing(unit_data[target].y, unit_data[target].z);
-					hit = std::min(hit, shield_contact(bullet.previous, bullet.position, center, facing));
+					if(reuse_shield_direction){
+						if(!incoming_valid){incoming=(bullet.previous-bullet.position).normalized();incoming_valid=true;if constexpr(Count)++shield_direction_builds;}
+						else if constexpr(Count)++shield_direction_hits;
+						hit=std::min(hit,ProjectileContact::shield_with_direction(bullet.previous,bullet.position,center,facing,incoming));
+					}else hit = std::min(hit, shield_contact(bullet.previous, bullet.position, center, facing));
 				}
 
 				// Ordinary boss shots use the same first-body contact as other shots.

@@ -38,7 +38,7 @@ inline thread_local float stun_turn=0;
 inline thread_local std::array<V,2> stun_axes;
 inline thread_local godot::Array* geometry_trace=nullptr;
 inline thread_local AaStroke::Batch* stroke_collector=nullptr;
-inline thread_local bool batch_live_circles=true,batch_cast_sigils=true;
+inline thread_local bool batch_live_circles=true,batch_cast_sigils=true,batch_air_runs=true;
 inline void emit_circle_run(RenderWork::Server* rs,RID id,std::vector<AaCircle::Entry> entries){
  if(batch_live_circles)rs->canvas_item_add_circle_run(id,std::move(entries));
  else for(const auto& e:entries)rs->canvas_item_add_circle(id,e.point,e.radius,e.ink,true);
@@ -122,6 +122,15 @@ inline void arc(RenderWork::Server* rs,RID id,V center,float radius,float start,
  }
  PackedColorArray colors;colors.append(color);emit_path(rs,id,points,colors,width);
 }
+inline void same_lines(RenderWork::Server* rs,RID id,const PackedVector2Array& points,Color ink,float width){
+ if(batch_air_runs&&points.size()>2){PackedColorArray colors;colors.append(ink);rs->canvas_item_add_multiline(id,points,colors,width,true);}
+ else for(int i=0;i+1<points.size();i+=2)rs->canvas_item_add_line(id,points[i],points[i+1],ink,width,true);
+}
+struct AirStrokeRun {
+ RenderWork::Server* rs;RID id;AaStroke::Batch batch;bool enabled;
+ AirStrokeRun(RenderWork::Server* r,RID target):rs(r),id(target),enabled(batch_air_runs&&!stroke_collector&&!geometry_trace){if(enabled)stroke_collector=&batch;}
+ ~AirStrokeRun(){if(enabled){stroke_collector=nullptr;rs->canvas_item_add_stroke_triangles(id,batch.indices,batch.vertices,batch.colors);}}
+};
 inline void circle(RenderWork::Server* rs,RID id,V p,float r,Color c,bool aa=true){rs->canvas_item_add_circle(id,p,r,c,aa);}
 inline void ring_strokes(RenderWork::Server* rs,RID id,V center,float progress,Color ink){
  arc(rs,id,center,5.7f,0,TAU,14,rgb(112,120,138),2.2f);
@@ -138,6 +147,7 @@ inline void draw_giant_sweep(RenderWork::Server* rs,RID id,const IndependentBatt
  const float swing=clamp01(elapsed/.19f),half=std::acos(.56f),facing=v(u.facing).angle();
  const float end=facing+(-.8f*half+1.8f*half*swing);
  const float start=std::max(facing-half,end-half),fade=1-smooth((swing-.38f)/.62f);
+ AirStrokeRun run(rs,id);
  arc(rs,id,point,u.radius+22,start,end,16,rgb(184,133,80,.45f*fade),4.5f);
  arc(rs,id,point,u.radius+23,start+.10f,end,14,rgb(255,240,209,.78f*fade),2.2f);
  ++counts.giant_sweep;
@@ -145,13 +155,15 @@ inline void draw_giant_sweep(RenderWork::Server* rs,RID id,const IndependentBatt
 inline void draw_fall_dust(RenderWork::Server* rs,RID id,const IndependentBattle::Pose& u,float progress,Counts& counts){
  const bool giant=u.role==IndependentBattle::Giant;
  const float fall=ease_out(progress,giant?.58f:.55f),scale=giant?1.f:41.f/51.f;
+ PackedVector2Array lines;
  for(int i=0;i<(giant?7:5);++i){
   static const auto giant_axes=radial_directions<7>(.4f);
   static const auto small_axes=radial_directions<5>(.7f);
   V direction=fast_geometry?(giant?giant_axes[i]:small_axes[i]):axis(i*TAU/(giant?7:5)+(giant?.4f:.7f));
   V p=v(u.position)+(direction*((giant?10:5)+(giant?19:17)*fall)-V(0,std::sin(progress*PI)*(giant?9:12)))*scale;
-  rs->canvas_item_add_line(id,p,p+direction.orthogonal()*((5-2*(giant?fall:progress))*scale),rgb(227,198,146,1-progress),(giant?1.8f:2.1f)*scale,true);
+  lines.append(p);lines.append(p+direction.orthogonal()*((5-2*(giant?fall:progress))*scale));
  }
+ same_lines(rs,id,lines,rgb(227,198,146,1-progress),(giant?1.8f:2.1f)*scale);
  ++counts.fall_dust;
 }
 inline void draw_rise(RenderWork::Server* rs,RID id,V point,float progress,Counts& counts){
@@ -375,8 +387,8 @@ inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBa
   const V origin=socket(t,(u.undead?undead:royal)[f.row-3][f.column]);
   emit_circle_run(rs,id,{{origin,2.5f+2.4f*charge,Color(.72,.44,1,.18f+charge*.36f)},{origin,1.2f+charge,Color(.95,.8,1,.25f+charge*.66f)}});
   const V center=point+v(u.facing)*29.f;
-  arc(rs,id,center,14+4*charge,0,TAU,22,rgb(224,179,255),3);
-  arc(rs,id,center,9,clock*5,clock*5+TAU*.72f,14,Color(1,1,1),1.6f);
+  {AirStrokeRun run(rs,id);arc(rs,id,center,14+4*charge,0,TAU,22,rgb(224,179,255),3);
+  arc(rs,id,center,9,clock*5,clock*5+TAU*.72f,14,Color(1,1,1),1.6f);}
   circle(rs,id,center,(2+6*charge)*scale,rgb(244,217,255),false);++counts.mage;
  }
  if(clock-u.support.heal_completed>=0&&clock-u.support.heal_completed<.48f){
@@ -384,10 +396,13 @@ inline void draw_live(RenderWork::Server* rs,RID id,RID info,const IndependentBa
   const Color ink=rgb(255,234,185,fade);
   arc(rs,id,point,8+age*62,0,TAU,22,ink,2.3f);
   static const auto heal_axes=[](){std::array<V,8> a;for(int i=0;i<8;++i)a[i]=axis(i*TAU/8);return a;}();
-  for(int i=0;i<8;++i){const V direction=fast_geometry?heal_axes[i]:axis(i*TAU/8);const V mote=point+direction*(10+age*(40+i%3*10))+V(0,-age*28);rs->canvas_item_add_line(id,mote,mote-direction*(5*fade),ink,2.2f,true);}
+  PackedVector2Array lines;
+  for(int i=0;i<8;++i){const V direction=fast_geometry?heal_axes[i]:axis(i*TAU/8);const V mote=point+direction*(10+age*(40+i%3*10))+V(0,-age*28);lines.append(mote);lines.append(mote-direction*(5*fade));}
+  same_lines(rs,id,lines,ink,2.2f);
   ++counts.heal_bursts;
  }
  if(clock<u.stun_until){
+  AirStrokeRun run(rs,id);
   const float turn=std::floor(clock*12)*.37f;
   if(fast_geometry){
    if(!stun_valid||stun_turn!=turn){stun_valid=true;stun_turn=turn;for(int i=0;i<2;++i)stun_axes[i]=axis(turn+i*PI);++stun_axis_builds;}

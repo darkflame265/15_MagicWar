@@ -105,7 +105,7 @@ class IndependentBattleHost : public godot::RefCounted {
  std::array<ThreadWork::Totals,5> present_sections{};
  uint64_t basis_hits=0,basis_builds=0,flame_batches=0;
  bool use_attack_runs=true,use_mage_circle_batch=true,use_info_circle_batch=true,use_live_circle_runs=true;
- bool batch_underlay_arcs=true,batch_cast_sigils=true;
+ bool batch_underlay_arcs=true,batch_cast_sigils=true,batch_air_runs=true;
  uint64_t underlay_arc_batches=0;
  uint64_t attack_texture_visits=0,attack_mage_visits=0,attack_line_visits=0,attack_trace_visits=0,attack_resets_saved=0,attack_line_batches=0,attack_circle_batches=0;
  ThreadWork::Totals attack_traces_work,attack_bullets_work;
@@ -447,6 +447,7 @@ protected:
   ClassDB::bind_method(D_METHOD("set_live_circle_runs","enabled"),&IndependentBattleHost::set_live_circle_runs);
   ClassDB::bind_method(D_METHOD("set_underlay_arc_batch","enabled"),&IndependentBattleHost::set_underlay_arc_batch);
   ClassDB::bind_method(D_METHOD("set_cast_sigil_batch","enabled"),&IndependentBattleHost::set_cast_sigil_batch);
+  ClassDB::bind_method(D_METHOD("set_air_runs","enabled"),&IndependentBattleHost::set_air_runs);
   ClassDB::bind_method(D_METHOD("diagnostic_visible_canvas_items"),&IndependentBattleHost::diagnostic_visible_canvas_items);
   ClassDB::bind_method(D_METHOD("set_unit_underlay_retention","enabled"),&IndependentBattleHost::set_unit_underlay_retention);
   ClassDB::bind_method(D_METHOD("set_empty_fx_retention","enabled"),&IndependentBattleHost::set_empty_fx_retention);
@@ -628,6 +629,7 @@ public:
   void set_live_circle_runs(bool enabled){use_live_circle_runs=enabled;}
   void set_underlay_arc_batch(bool enabled){if(batch_underlay_arcs!=enabled){underlay_initialized=false;batch_underlay_arcs=enabled;}}
   void set_cast_sigil_batch(bool enabled){batch_cast_sigils=enabled;}
+  void set_air_runs(bool enabled){batch_air_runs=enabled;}
   godot::Dictionary work_statistics(){
    auto stats=runner.stats();godot::Dictionary out;
    const auto put=[&](const char* prefix,const ThreadWork::Totals& t){
@@ -685,7 +687,7 @@ public:
   auto section_start=sections?ThreadWork::now():ThreadWork::Stamp{};
   auto section=[&](int i){if(sections){const auto now=ThreadWork::now();present_sections[i].add(section_start,now);section_start=now;}};
   AaStroke::direct_storage=use_fast_stroke_storage;
-  CampaignUnitFx::batch_cast_sigils=batch_cast_sigils;
+  CampaignUnitFx::batch_cast_sigils=batch_cast_sigils;CampaignUnitFx::batch_air_runs=batch_air_runs;
   if(work_profiling)++render_work.frames;
   RenderWork::Server server{raw,work_profiling?&render_work:nullptr};auto*rs=&server;
   if(batch_overlay_rects&&campaign){server.rect_target=info_layer;server.pending=&overlay_rects;overlay_rects.clear();}
@@ -1062,7 +1064,7 @@ public:
       line(end,end-axis*12-side*7,Color(jade.r,jade.g,jade.b,.4f),1.4f);
      }
     }else{
-     for(int n=-1;n<=1;++n)line(point-axis*8+side*(n*7),point-axis*34+side*(n*7),Color(jade.r,jade.g,jade.b,.40f),1.5f);
+     {PackedVector2Array lines;for(int n=-1;n<=1;++n){lines.append(point-axis*8+side*(n*7));lines.append(point-axis*34+side*(n*7));}CampaignUnitFx::same_lines(rs,overlay,lines,Color(jade.r,jade.g,jade.b,.40f),1.5f);}
      PackedVector2Array slash;for(int n=0;n<=8;++n)slash.append(point+axis.rotated(-.9f+1.8f*float(n)/8.f)*28.f);
      PackedColorArray colors;colors.append(Color(jade.r,jade.g,jade.b,.65f));
      rs->canvas_item_add_polyline(overlay,slash,colors,2.4f,true);
@@ -1122,13 +1124,13 @@ public:
     }
     if(u.special_action==7){
      const V axis=vec(u.special_axis),side=axis.orthogonal();
-     for(int n=-1;n<=1;++n)line(point-axis*8+side*(n*7),point-axis*34+side*(n*7),Color(1,.85,.62,.58),1.6f);
+     {PackedVector2Array lines;for(int n=-1;n<=1;++n){lines.append(point-axis*8+side*(n*7));lines.append(point-axis*34+side*(n*7));}CampaignUnitFx::same_lines(rs,overlay,lines,Color(1,.85,.62,.58),1.6f);}
      PackedVector2Array slash;for(int n=0;n<=8;++n)slash.append(point+axis.rotated(-.9f+1.8f*float(n)/8.f)*28.f);
      poly(slash,Color(1,.9,.72,.80),3.f);
     }
     if(u.special_action==4||u.special_action==5){
      V axis=vec(u.special_axis),side=axis.orthogonal();
-     for(int n=-1;n<=1;++n)line(point-axis*15+side*(n*11),point-axis*45+side*(n*11),Color(1,.84,.59,.48),1.5f);
+     {PackedVector2Array lines;for(int n=-1;n<=1;++n){lines.append(point-axis*15+side*(n*11));lines.append(point-axis*45+side*(n*11));}CampaignUnitFx::same_lines(rs,overlay,lines,Color(1,.84,.59,.48),1.5f);}
     }
    }
     if(campaign&&phase==1){

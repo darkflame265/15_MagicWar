@@ -40,6 +40,8 @@ CASES=[
     ("sparse_grid","engine6_sparse_grid_test.gd","SPARSE_GRID",488,(),False),
     ("native_operations","engine6_native_operation_test.gd","NATIVE_OPERATION_TEST",124,(),False),
     ("row_span_stress","engine6_row_span_stress_test.gd","ROW_SPAN_STRESS",159,(),False),
+    ("inserted_row_span","engine6_inserted_row_span_test.gd","INSERTED_ROW_SPAN",161,(),False),
+    ("shield_direction","engine6_shield_direction_test.gd","SHIELD_DIRECTION",163,(),False),
     ("wall_rows","engine6_wall_row_test.gd","WALL_ROW_TEST",167,(),False),
     ("shield_terms","engine6_shield_term_test.gd","SHIELD_TERM_TEST",81,(),False),
     ("local_raise","engine6_local_raise_test.gd","LOCAL_RAISE_TEST",23,(),False),

@@ -41,8 +41,8 @@ template<class V> float capsule(V from,V travel,V start,V end,V axis,V normal,fl
  return t;
 }
 
-template<class V> float shield(V from,V to,V center,V facing){
- if((from-to).normalized().dot(facing)<=0.58f)return std::numeric_limits<float>::infinity();
+template<class V> float shield_with_direction(V from,V to,V center,V facing,V incoming){
+ if(incoming.dot(facing)<=0.58f)return std::numeric_limits<float>::infinity();
  const V front=center+facing*13.f;
  const V side=facing.orthogonal()*17.f;
  const V start=front-side,end=front+side;
@@ -53,4 +53,5 @@ template<class V> float shield(V from,V to,V center,V facing){
  const V axis=segment/length;
  return capsule(from,to-from,start,end,axis,axis.orthogonal(),length,radius);
 }
+template<class V> float shield(V from,V to,V center,V facing){return shield_with_direction(from,to,center,facing,(from-to).normalized());}
 }

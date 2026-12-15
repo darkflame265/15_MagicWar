@@ -12,8 +12,8 @@
 | AI/movement/collision | native/independent_battle_* and spatial grids | No independent all-pairs scans, duplicate simulations or map-specific replacement AI |
 | Body presentation | native/independent_battle_host.hpp, troop_pose_kernel.hpp | Register role/atlas/pose; preserve position, rotation, depth and attribute retention |
 | Health/cooldown | native/campaign_unit_fx.hpp and local info slots | Rebuild only changed geometry; preserve alpha/order/interpolation |
-| AA strokes | native/aa_stroke_batch.hpp, ui/combat/aa_stroke_batch.gd | Combine compatible ordered geometry only; verify pixels and cost; rejected candidates stay off. Use aa_circle_geometry.hpp for AA circles; retained CircleRun compares semantic inputs before expanding geometry |
-| Projectiles | common native attack path / combat/bullet_field.gd boss buffer | Preserve physics, collision, lifetime, atlas/material, blending and order; only conservative visibility culling |
+| AA strokes | native/aa_stroke_batch.hpp, ui/combat/aa_stroke_batch.gd | Combine compatible ordered geometry only; verify pixels and cost; rejected candidates stay off. Use aa_circle_geometry.hpp for AA circles; retained CircleRun compares semantic inputs before expanding geometry; use same_lines for adjacent equal-color/width segments and AirStrokeRun for contiguous ordered AA strokes, without crossing another primitive. Retain exact StrokeTriangles commands |
+| Projectiles | common native attack path / combat/bullet_field.gd boss buffer | Preserve physics, collision, lifetime, atlas/material, blending and order; only conservative visibility culling; reuse per-projectile incoming direction only inside the same immutable sweep, preserving shield tests and candidate order |
 | Environment | BattleStage/FormationCover, world packets and depth owners | Retain unchanged commands, invalidate on view/state/resource/lifecycle change; no per-frame nodes |
 | HUD | ui/skill_bar/battle_skill_bar.gd and common HUD | Separate static/dynamic geometry; preserve input and readable appearance |
 
