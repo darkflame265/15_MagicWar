@@ -15,6 +15,7 @@ func sample_underlay(label:String,f:float,view:Rect2=FIELD,gpu:bool=false,visibl
 	var rd:=RenderingServer.viewport_get_render_info(viewport.get_viewport_rid(),RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS,RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
 	canvas.hide();candidate.show()
 	var size:=BulletField.projectile_atlas().get_size()
+	var pre:Dictionary=h.call("engine7_underlay_statistics")
 	check(h.call("engine7_present_underlay",candidate.get_canvas_item(),size,f,view),"underlay publication "+label)
 	var st:Dictionary=h.call("engine7_underlay_statistics")
 	check(st.gpu_mode==gpu,"expected backend "+label)
@@ -41,13 +42,11 @@ func sample_underlay(label:String,f:float,view:Rect2=FIELD,gpu:bool=false,visibl
 	check(h.statistics().checksum==checksum,"immutable combat")
 	check((a.count(0)!=a.size())==visible,"reference actual raster coverage "+label)
 	if visible:check(rd>0 and gd>0,"visible draw coverage")
-	if gpu and visible:check(st.gpu_rows>0 and st.cpu_visits==0,"actual GPU threat only")
+	if gpu and visible:check(st.gpu_rows>0 and st.cpu_visits==pre.cpu_visits and st.cpu_runs==0,"actual GPU only, no new CPU visits")
 	if not gpu:
-		if label in ["mixed","shield_off","ghost"]:
-			check(st.gpu_rows>0 and st.gpu_runs>0 and st.cpu_runs>0,"actual mixed GPU and native runs")
-		check(st.protected==ref_stats.fx_protected_marks and st.ghost==ref_stats.fx_dash_ghosts and st.rise==ref_stats.fx_rise and st.threats==st.gpu_rows,"actual ordered effect counts")
+		check(st.protected==ref_stats.fx_protected_marks and st.ghost==ref_stats.fx_dash_ghosts and st.rise==ref_stats.fx_rise and st.threats+st.gpu_mage_rows+st.gpu_protected_rows==st.gpu_rows,"actual ordered effect counts")
 	print("UNDERLAY_RESIDENT ",label," ",f," gpu=",st.gpu_mode," delta=",changed," max=",maximum," rows=",st.gpu_rows," kinds=",[st.mage,st.rise,st.ghost,st.protected,st.threat_rows]," examples=",examples)
-	underlay_samples.append({"case":label,"fraction":f,"gpu_mode":st.gpu_mode,"exact":a==b,"reference_repeat":a==aa and a==aaa,"candidate_repeat":b==bb,"reference_sha256":sha(a),"candidate_sha256":sha(b),"changed_channels":changed,"max_delta":maximum,"rows":st.gpu_rows,"gpu_runs":st.gpu_runs,"cpu_runs":st.cpu_runs,"cpu_candidates":st.cpu_candidates,"draws_reference":rd,"draws_gpu":gd,"scans":st.scans,"cpu_visits":st.cpu_visits,"cpu_builds":st.cpu_builds,"gpu_uploads":st.gpu_uploads})
+	underlay_samples.append({"case":label,"fraction":f,"gpu_mode":st.gpu_mode,"exact":a==b,"reference_repeat":a==aa and a==aaa,"candidate_repeat":b==bb,"reference_sha256":sha(a),"candidate_sha256":sha(b),"changed_channels":changed,"max_delta":maximum,"rows":st.gpu_rows,"ghost_preparations":st.ghost_preparations,"gpu_mage_rows":st.gpu_mage_rows,"gpu_protected_rows":st.gpu_protected_rows,"gpu_runs":st.gpu_runs,"cpu_runs":st.cpu_runs,"cpu_candidates":st.cpu_candidates,"draws_reference":rd,"draws_gpu":gd,"scans":st.scans,"cpu_visits":st.cpu_visits,"cpu_builds":st.cpu_builds,"gpu_uploads":st.gpu_uploads})
 func run()->void:
 	if DisplayServer.get_name()=="headless":quit(2);return
 	set_physics_interpolation_enabled(false)
@@ -91,11 +90,23 @@ func run()->void:
 		tick(1)
 		h.set_campaign_shield_visual(Vector2(190,300),96.0)
 		check(present().fx_protected_marks>=1,"actual shield protection")
-		for f in [.37,.83]:await sample_underlay("mixed",f)
-		check(h.call("engine7_underlay_statistics").gpu_runs==2,"interleaved threat-native-threat order")
+		for f in [.37,.83]:await sample_underlay("mixed",f,FIELD,true)
+		var mixed:Dictionary=h.call("engine7_underlay_statistics")
+		check(mixed.gpu_runs>=3 and mixed.gpu_mage_rows==1 and mixed.gpu_protected_rows>=1 and mixed.cpu_runs==0,"interleaved all GPU threat/protected/mage order")
 		h.set_campaign_shield_visual(Vector2.ZERO,0.0)
-		await sample_underlay("shield_off",.37)
-		await sample_underlay("mixed_cull",.37,Rect2(0,0,1,1),false,false)
+		await sample_underlay("shield_off",.37,FIELD,true)
+		await sample_underlay("mixed_cull",.37,Rect2(0,0,1,1),true,false)
+		tick(8)
+		h.set_campaign_shield_visual(Vector2(190,300),96.0)
+		for f in [0.0,.37,.83,1.0]:await sample_underlay("arc_move",f,FIELD,true)
+		canvas.scale=Vector2.ONE*.75;candidate.scale=canvas.scale
+		canvas.position=Vector2(.37,.83);candidate.position=canvas.position
+		await sample_underlay("arc_zoom",.37,FIELD,true)
+		canvas.scale=Vector2.ONE;candidate.scale=canvas.scale;canvas.position=Vector2.ZERO;candidate.position=Vector2.ZERO
+		h.set_underlay_arc_batch(false)
+		await sample_underlay("unbatched",.83,FIELD,false)
+		h.set_underlay_arc_batch(true)
+		await sample_underlay("batched_restore",.83,FIELD,true)
 		h.shutdown()
 	if setup(PackedVector2Array([Vector2(120,300)]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1])):
 		h.campaign_player_init(Vector2(170,300),1000,14)
@@ -106,7 +117,13 @@ func run()->void:
 			tick(1)
 			if h.campaign_special_visual(1)[0]==5:break
 		check(present().fx_dash_ghosts>0,"actual dash ghost")
-		for f in [.37,.83]:await sample_underlay("ghost",f)
+		for f in [0.0,.37,.83,1.0]:await sample_underlay("ghost",f,FIELD,false)
+		check(h.call("engine7_underlay_statistics").ghost_preparations==1,"one tick-only ghost style preparation")
+		canvas.scale=Vector2.ONE*.75;candidate.scale=canvas.scale
+		canvas.position=Vector2(.37,.83);candidate.position=canvas.position
+		await sample_underlay("ghost_zoom",.37,FIELD,false)
+		check(h.call("engine7_underlay_statistics").ghost_preparations==1,"zoom retains prepared ghost style")
+		canvas.scale=Vector2.ONE;candidate.scale=canvas.scale;canvas.position=Vector2.ZERO;candidate.position=Vector2.ZERO
 		h.shutdown()
 	if setup(PackedVector2Array([Vector2(200,300),Vector2(300,300),Vector2(260,360),Vector2(200,420)]),PackedFloat64Array([0,ROLE.CLERIC,0,0,1,100,14,100,1,1,0,ROLE.SKELETON,1,0,1,10,14,10,1,1,0,ROLE.SHIELD,2,0,0,10,14,10,1,1,0,ROLE.SKELETON,3,0,1,10,14,0,0,1])):
 		h.campaign_player_init(Vector2(300,300),30,14)
@@ -118,9 +135,9 @@ func run()->void:
 		check(present().fx_rise>0,"actual priest rise")
 		for f in [.37,.83]:await sample_underlay("rise",f)
 		h.shutdown()
-	check(underlay_samples.size()==19,"complete underlay samples")
+	check(underlay_samples.size()==29,"complete underlay samples")
 	viewport.free()
-	var evidence:=JSON.stringify({"complete":failures==0 and underlay_samples.size()==19,"checks":checks,"failures":failures,"samples":underlay_samples,"images_saved":0,"fps_certified":false})
+	var evidence:=JSON.stringify({"complete":failures==0 and underlay_samples.size()==29,"checks":checks,"failures":failures,"samples":underlay_samples,"images_saved":0,"fps_certified":false})
 	var file:=FileAccess.open("user://engine7_underlay_gpu_probe.json",FileAccess.WRITE)
 	if file==null or evidence.to_utf8_buffer().size()>32768:quit(1);return
 	file.store_string(evidence);file.close()

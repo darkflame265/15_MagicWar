@@ -35,8 +35,8 @@ struct ProjectileResident {
   const V end=bounds.get_end();
   return {a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,bounds.position.x,bounds.position.y,end.x,end.y,width_aa(width),0,0,0,4,1,0,0};
  }
- RID material,shader,state,atlas,parent;
- std::array<RID,5> meshes;
+ RID material,shader,state,atlas,parent,arc_offsets;
+ std::array<RID,7> meshes;
  std::vector<Run> runs;
  int height=0,active_runs=0,rows=0;
  int64_t tick=-1,epoch=-1,rejected_tick=-1,rejected_epoch=-1;
@@ -57,13 +57,13 @@ struct ProjectileResident {
   if(rs){
    for(auto& r:runs){if(r.item.is_valid()){rs->canvas_item_clear(r.item);rs->free_rid(r.item);}if(r.mm.is_valid())rs->free_rid(r.mm);}
    for(auto m:meshes)if(m.is_valid())rs->free_rid(m);
-   for(RID r:{material,shader,state})if(r.is_valid())rs->free_rid(r);
+   for(RID r:{material,shader,state,arc_offsets})if(r.is_valid())rs->free_rid(r);
   }
   *this=ProjectileResident{};
  }
  bool initialize(RenderingServer* rs,RID root,RID source){
   if(material.is_valid())return true;
-  for(int kind=0;kind<5;++kind){
+  for(int kind=0;kind<7;++kind){
    PackedVector2Array v,uv;PackedInt32Array ix;PackedColorArray colors;
    if(kind==0){
     for(V p:{V(-1,-1),V(1,-1),V(1,1),V(-1,1)})v.append(p);
@@ -88,6 +88,17 @@ struct ProjectileResident {
     points[65]=V();tex[65]=V();ink[65]=Color(1,1,1,1);
     for(int i=0;i<64;++i){ix.append(65);ix.append(i);ix.append(i+1);}
     for(int i=0;i<128;++i){ix.append(fan+i+(i&1));ix.append(fan+i+1-(i&1));ix.append(fan+i+2);}
+   }else if(kind>=5){
+    // Exact AaStroke strip topology. The shader reconstructs each
+    // world-space path point and miter (not a translated local stroke).
+    const bool loop=kind==5;const int n=loop?18:15;
+    const int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5);
+    for(int i=0;i<cn+2*sn;++i){v.append(V(i&1?1:-1,i&2?1:-1));uv.append(V(i,0));}
+    int start=0;
+    for(int count:{cn,sn,sn}){
+     for(int i=0;i<count-2;++i){ix.append(start+i+(i&1));ix.append(start+i+1-(i&1));ix.append(start+i+2);}
+     start+=count;
+    }
    }else{
     const float radius=kind==1?6.f:5.25f;
     AaCircle::append({{V(),radius,Color(1,1,1)},{V(),radius*.46f,Color(1,1,1)}},v,colors,ix);
@@ -99,10 +110,27 @@ struct ProjectileResident {
    meshes[kind]=rs->mesh_create();if(!meshes[kind].is_valid())return false;
    rs->mesh_add_surface_from_arrays(meshes[kind],RenderingServer::PRIMITIVE_TRIANGLES,a);
   }
+  PackedByteArray offsets; if(offsets.resize(18*2*16)!=OK)return false;offsets.fill(0);
+  auto* out=reinterpret_cast<float*>(offsets.ptrw());
+  constexpr float pi=3.14159265358979323846f;
+  for(int kind=0;kind<2;++kind){
+   const int n=kind==0?18:15;
+   const float start=kind==0?0.f:.15f,end=kind==0?2*pi:pi-.15f,radius=kind==0?18.f:23.f;
+   for(int i=0;i<n;++i){
+    const float angle=start+(end-start)*float(i)/float(n-1);
+    const V p=V(std::cos(angle),std::sin(angle))*radius;
+    const int base=(kind*18+i)*4;out[base]=p.x;out[base+1]=p.y;
+   }
+  }
+  Ref<Image> offset_image=Image::create_from_data(18,2,false,Image::FORMAT_RGBAF,offsets);
+  arc_offsets=rs->texture_2d_create(offset_image);if(!arc_offsets.is_valid())return false;
   shader=rs->shader_create();rs->shader_set_code(shader,R"SHADER(shader_type canvas_item;
-render_mode unshaded;
+render_mode unshaded, skip_vertex_transform;
 uniform sampler2D state_rows : filter_nearest, repeat_disable;
 uniform sampler2D projectile_atlas : filter_linear, repeat_disable;
+uniform sampler2D arc_offsets : filter_nearest, repeat_disable;
+uniform vec2 shield_center;
+uniform float shield_radius_squared=0.0;
 uniform uint rounding_mask = 4294967295u;
 uniform float fraction=0.0;
 uniform bool cull_view=false;
@@ -119,6 +147,56 @@ vec2 rounded(vec2 v){return uintBitsToFloat(floatBitsToUint(v)&uvec2(rounding_ma
 vec2 unit(vec2 d){
  float len=sqrt(dot(d,d));
  return len>0.0?d/len:vec2(0.0);
+}
+vec2 arc_point(vec2 point,int i,int style){
+ return point+texelFetch(arc_offsets,ivec2(i,style),0).xy;
+}
+vec2 ortho(vec2 p){return vec2(p.y,-p.x);}
+float cross2(vec2 a,vec2 b){return a.x*b.y-a.y*b.x;}
+void arc_vertex(vec2 point,int style,int id,vec4 ink,float w,out vec2 vertex,out vec4 color){
+ bool loop=style==0;
+ int n=loop?18:15;
+ int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5);
+ int strip=id<cn?0:id<cn+sn?1:2;
+ int j=strip==0?id:strip==1?id-cn:id-cn-sn;
+ int i=loop?j/2:clamp((j-2)/2,0,n-1);
+ vec2 p=arc_point(point,i,style);
+ vec2 first=unit(arc_point(point,1,style)-arc_point(point,0,style));
+ vec2 last=unit(arc_point(point,n-1,style)-arc_point(point,n-2,style));
+ vec2 prev=i==0?(loop?last:vec2(0.0)):unit(p-arc_point(point,i-1,style));
+ vec2 seg=i==n-1?prev:unit(arc_point(point,i+1,style)-p);
+ if(loop&&i==n-1)prev=first;
+ vec2 miter=ortho(seg);
+ if(!loop&&i==0)miter=ortho(first);
+ else if(!loop&&i==n-1)miter=ortho(last);
+ else{
+  vec2 bis=unit(rounded(prev*length(seg))-rounded(seg*length(prev)));
+  float sine=sin(atan(cross2(bis,prev),dot(bis,prev)));
+  bool same=all(lessThanEqual(abs(seg-prev),max(abs(seg)*0.00001,vec2(0.00001))));
+  if(abs(sine)>=0.00001&&!same&&any(greaterThan(abs(bis),vec2(0.00001))))miter=bis*clamp(1.0/sine,-3.0,3.0);
+ }
+ float feather=1.25*min(w,1.0);
+ vec2 edge=rounded(miter*(w*0.5));
+ vec2 border=rounded(miter*feather);
+ vec2 a=p+edge,b=p-edge;
+ float alpha=1.0;
+ if(strip==0)vertex=j%2==0?a:b;
+ else if(strip==1){vertex=j%2==0?a:a+border;alpha=j%2==0?1.0:0.0;}
+ else{vertex=j%2==0?b:b-border;alpha=j%2==0?1.0:0.0;}
+ if(!loop&&j<2){
+  vec2 cap=rounded(-first*feather);
+  if(strip==0)vertex=(j==0?a:b)+cap;
+  else if(strip==1)vertex=j==0?a+cap:rounded(a+cap)+border;
+  else vertex=j==0?b+cap:rounded(b+cap)-border;
+  alpha=0.0;
+ }else if(!loop&&j>=n*2+2){
+  vec2 cap=rounded(last*feather);
+  int k=j-(n*2+2);
+  if(strip==0){vertex=(k==0?a:b)+cap;alpha=0.0;}
+  else if(strip==1){vertex=k==0?a:k==1?rounded(a+cap)+border:a+cap;alpha=k==0?1.0:0.0;}
+  else{vertex=k==0?b:k==1?rounded(b+cap)-border:b+cap;alpha=k==0?1.0:0.0;}
+ }
+ color=vec4(ink.rgb,ink.a*alpha);
 }
 void line_vertex(vec2 a,vec2 b,float width,vec4 ink,int id,out vec2 vertex,out vec4 color){
  int quad=id/4;
@@ -176,8 +254,21 @@ void vertex(){
   culled=cull_view&&(any(lessThan(point,bounds.xy))||any(greaterThanEqual(point,bounds.zw)));
   vec2 anchor=point+vec2(0.0,shape.z);
   vec2 local=rounded(VERTEX*(UV.x<0.5?shape.x:shape.y));
-  VERTEX=rounded(local*vec2(1.0,0.49))+anchor;
+  // Godot's circle primitive uses the composed canvas transform.
+  vec2 bx=MODEL_MATRIX[0].xy;
+  vec2 by=rounded(MODEL_MATRIX[1].xy*0.49);
+  vec2 world_anchor=(MODEL_MATRIX*vec4(anchor,0.0,1.0)).xy;
+  VERTEX=bx*local.x+by*local.y+world_anchor;
   COLOR=vec4(basis.rgb,basis.a*COLOR.a);
+ }else if(kind==6||kind==7){
+  vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
+  culled=cull_view&&(any(lessThan(point,bounds.xy))||any(greaterThanEqual(point,bounds.zw)));
+  if(kind==7){
+   vec2 d=point-shield_center;
+   vec2 sq=rounded(d*d);
+   culled=culled||sq.x+sq.y>shield_radius_squared;
+  }
+  arc_vertex(point,kind-6,int(UV.x+0.5),basis,shape.x,VERTEX,COLOR);
  }else if(kind>=3){
   vec2 a=kind==3?point-shape.yz:motion.xy;
   vec2 b=kind==3?point:motion.zw;
@@ -190,6 +281,7 @@ void vertex(){
   vec4 ink=UV.x<0.5?basis:region;
   COLOR=vec4(ink.rgb,ink.a*COLOR.a);
  }
+ if(kind!=5)VERTEX=(MODEL_MATRIX*vec4(VERTEX,0.0,1.0)).xy;
  if(culled){VERTEX=vec2(0.0);COLOR=vec4(0.0);}
 }
 void fragment(){
@@ -201,7 +293,8 @@ void fragment(){
 }
 )SHADER");
   material=rs->material_create();rs->material_set_shader(material,shader);
-  rs->material_set_param(material,StringName("projectile_atlas"),source);return true;
+  rs->material_set_param(material,StringName("projectile_atlas"),source);
+  rs->material_set_param(material,StringName("arc_offsets"),arc_offsets);return true;
  }
  bool publish_impl(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V atlas_size){
   if(!s.campaign||stage<=0||s.bullets.size()>StateStream::MAX_BULLETS||!root.is_valid()||!source.is_valid()||!atlas_size.is_finite()||atlas_size.x<=0||atlas_size.y<=0)return reject(rs,"input");
