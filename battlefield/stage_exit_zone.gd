@@ -175,8 +175,10 @@ func draw_forward(canvas:CanvasItem,font:Font,region:Rect2,title:String,clock:fl
 		canvas.draw_polyline(edge,Color(ink,alpha),2.0,true)
 	var shift:=Vector2(minf(5.0,region.size.x*.06)*sin(clock*2.8),0) if open else Vector2.ZERO
 	for arrow in g.arrows:
-		var points:=PackedVector2Array()
-		for v in arrow:points.append(v+shift)
+		var points: PackedVector2Array=arrow
+		if shift!=Vector2.ZERO:
+			points=PackedVector2Array()
+			for v in arrow:points.append(v+shift)
 		canvas.draw_polyline(points,Color(.08,.055,.035,.85*alpha),5.0,true)
 		canvas.draw_polyline(points,Color(ink,alpha),2.8,true)
 	if open and progress>0:

@@ -271,6 +271,12 @@ var _world_ground_packet:=Node2D.new()
 var _world_skill_packet:=Node2D.new()
 var _world_attack_packet:=Node2D.new()
 var _world_impact_packet:=Node2D.new()
+# Diagnostic reference preserves the previous per-frame scheduling.
+var _perf_retain_world_commands:=true
+var _common_ground_was_active:=true
+var _common_ground_callbacks:=0
+var _native_world_background_draws:=0
+var _native_world_background_key: Array=[]
 
 func _setup_world_layers() -> void:
 	for packet in [_world_ground_packet,_world_skill_packet,_world_attack_packet,_world_impact_packet]:
@@ -2973,7 +2979,10 @@ func _process(delta: float) -> void:
 		_engine2_layer.prepare(frame_fraction,old_player.lerp(bodies[0],frame_fraction))
 	_sync_village_depth(delta)
 	_sync_native_world_packets()
-	_world_ground_packet.queue_redraw()
+	var common_ground_active:=_common_ground_draw_active()
+	if not _perf_retain_world_commands or common_ground_active or _common_ground_was_active:
+		_world_ground_packet.queue_redraw()
+	_common_ground_was_active=common_ground_active
 	_world_skill_packet.queue_redraw()
 	_world_attack_packet.queue_redraw()
 	_world_impact_packet.queue_redraw()
@@ -4598,6 +4607,7 @@ func _clear_native_world_packets() -> void:
 	_forest_split_points=null
 	_forest_occlusion_cache.clear()
 	_native_world_floor_key.clear()
+	_native_world_background_key.clear()
 	_native_world_portal_key.clear()
 	_native_world_portal.hide()
 	_native_world_prefix.hide()
@@ -4623,6 +4633,7 @@ func _sync_native_world_packets() -> void:
 		_native_world_owner=next_owner
 		_native_world_forest_owner=next_forest
 		_native_world_floor_key.clear()
+		_native_world_background_key.clear()
 	_native_world_prefix.show()
 	_native_world_fraction=_render_fraction()
 	_native_world_point=old_player.lerp(bodies[0],_native_world_fraction)
@@ -4632,7 +4643,14 @@ func _sync_native_world_packets() -> void:
 		if key!=_native_world_floor_key:
 			_native_world_floor_key=key
 			_native_world_floor.queue_redraw()
-	_native_world_background.queue_redraw()
+	if not _perf_retain_world_commands or not _perf_retain_native_portal:
+		_native_world_background_key.clear()
+		_native_world_background.queue_redraw()
+	else:
+		var background_key:=_native_background_render_key()
+		if background_key!=_native_world_background_key:
+			_native_world_background_key=background_key
+			_native_world_background.queue_redraw()
 	# All eligible native prefixes are forest/village paths (no inline
 	# terrain wall commands between portal and shield). Preserve layer order.
 	var deployment_map:=_entry_map()
@@ -4641,8 +4659,12 @@ func _sync_native_world_packets() -> void:
 		_native_world_portal_key=portal_key
 		if not portal_key.is_empty():_native_world_portal.queue_redraw()
 	_native_world_portal.visible=not portal_key.is_empty()
-	_native_world_underlay.visible=not forest_prefix
-	if not forest_prefix:_native_world_underlay.queue_redraw()
+	# Normal native underlays are owned by the host; the script callback
+	# immediately returns. The duel still draws its specialist grave layer.
+	var underlay_active:=not forest_prefix and (not _perf_retain_world_commands or duel)
+	if underlay_active or _native_world_underlay.visible:
+		_native_world_underlay.queue_redraw()
+	_native_world_underlay.visible=underlay_active
 	_forest_player_split_active=forest_prefix and _forest_can_split_player()
 	_native_world_before_props.visible=gate or _forest_player_split_active
 	_native_world_after_props.visible=gate or _forest_player_split_active
@@ -4674,8 +4696,49 @@ func _draw_native_world_floor() -> void:
 		_native_world_floor_draws+=1
 		_combat_profile.record("native_world_floor_draw",started)
 
+# Exact visual inputs of the eligible native prefix. Its terrain-wall
+# branch is inactive (forest or village); deployment and shield are separate
+# existing packets. The key ignores real time for a closed forward exit.
+func _native_background_render_key() -> Array:
+	var map:=_entry_map()
+	var opacity:=_entry_boundary_opacity(_native_world_point)
+	var key: Array=[map,opacity]
+	if opacity>0.015 and map!=null:key.append(map.entry_safe_zone)
+	if _native_world_forest_owner!=null and barriers.clock<0.95:
+		key.append(barriers.clock)
+	else:key.append(null)
+	var view:=_view_bounds()
+	var zones:=_stage_exit_regions(true)
+	var age:=_exit_clear_age()
+	var ready:=not _stage_exit_regions().is_empty()
+	var state:=ExitZone.phase(ready,age)
+	var openness:=ExitZone.opening_fraction(age,ready)
+	var open:=state==ExitZone.Phase.OPEN_IDLE or state==ExitZone.Phase.ENTER_REACT
+	for i in zones.size():
+		var region: Rect2=zones[i]
+		if not ExitZone.visual_visible(region,view):continue
+		var progress:=clampf(_exit_zone.elapsed/ExitZone.DWELL,0.0,1.0) if _exit_zone.active_index==i else 0.0
+		var row: Array=[region,_forward_destination(i),state,ExitZone.forward_style(state,openness,progress)]
+		if open:
+			row.append_array([barriers.clock,progress,bodies[0],view,village.exit_label if _village_active else ""])
+		key.append(row)
+	if _exchange_portal_present():
+		var portal_bounds: Rect2=_exit_zone.portal_geometry(EXCHANGE_PORTAL_CENTER,EXCHANGE_PORTAL_RADIUS).bounds
+		if ExitZone.visual_visible(portal_bounds,view):
+			var available:=_exchange_portal_available()
+			var portal_state:=ExitZone.phase(available,age)
+			var progress:=clampf(_exit_zone.elapsed/ExitZone.DWELL,0.0,1.0) if available and _exit_zone.active_index==zones.size() else 0.0
+			# Seal/vortex/motes use the simulation clock. Labels depend on
+			# observer position only once the portal is actually open.
+			var portal_row: Array=[portal_bounds,portal_state,ExitZone.opening_fraction(age,available),barriers.clock,progress]
+			if portal_state==ExitZone.Phase.OPEN_IDLE or portal_state==ExitZone.Phase.ENTER_REACT:
+				portal_row.append(bodies[0])
+			key.append(portal_row)
+	return key
+
 func _draw_native_world_background() -> void:
 	if _native_world_owner!=null or _native_world_forest_owner!=null:
+		_native_world_background_draws+=1
 		var started:=_combat_profile.stamp()
 		_draw_world_background(_native_world_background,_native_world_point,_native_world_forest_owner!=null,false,not _perf_retain_native_portal)
 		_combat_profile.record("native_world_background_draw",started)
@@ -4815,19 +4878,22 @@ func _draw_field(canvas: CanvasItem = null) -> void:
 			canvas.draw_line(Vector2(field.position.x, y), Vector2(field.end.x, y), Color("#1d2a40"))
 	canvas.draw_rect(field, Color("#314764"), false, 2.0)
 
+func _entry_boundary_opacity(player: Vector2) -> float:
+	var map := _entry_map()
+	if map == null or map.cleared or not _playing():
+		return 0.0
+	if not _entry_preparing() and not map.combat_started:
+		return 0.0
+	var opacity:=map.entry_opacity(player)
+	return opacity if opacity>0.015 else 0.0
+
 # Render the exact activation rectangle, under units, without tinting the interior.
 func _draw_entry_boundary(player: Vector2, canvas: CanvasItem = null) -> void:
 	if canvas == null:
 		canvas = self
-	var map := _entry_map()
-	if map == null or map.cleared or not _playing():
-		return
-	if not _entry_preparing() and not map.combat_started:
-		return
-	var opacity := map.entry_opacity(player)
-	if opacity <= 0.015:
-		return
-	var zone := map.entry_safe_zone
+	var opacity:=_entry_boundary_opacity(player)
+	if opacity<=0.015:return
+	var zone := _entry_map().entry_safe_zone
 	var points := PackedVector2Array([zone.position, Vector2(zone.end.x, zone.position.y), zone.end,
 		Vector2(zone.position.x, zone.end.y), zone.position])
 	# Broad faint feathering plus a narrow readable core; no opaque fence or filled rectangle.
@@ -5483,11 +5549,16 @@ func _draw() -> void:
 
 
 # These four packets are reused across stages; no per-unit Node allocation.
+func _common_ground_draw_active() -> bool:
+	if not is_instance_valid(_engine6):return false
+	if is_instance_valid(_engine2_layer) and _engine2_layer._prepared:return false
+	if _village_depth.visible and _village_depth.village==village:return false
+	if _native_world_prefix.visible and ((_native_world_owner!=null and _native_world_owner==village) or (forest_start and _native_world_forest_owner!=null and _native_world_forest_owner==forest)):return false
+	return true
+
 func _draw_common_ground() -> void:
-	if not is_instance_valid(_engine6):return
-	if is_instance_valid(_engine2_layer) and _engine2_layer._prepared:return
-	if _village_depth.visible and _village_depth.village==village:return
-	if _native_world_prefix.visible and ((_native_world_owner!=null and _native_world_owner==village) or (forest_start and _native_world_forest_owner!=null and _native_world_forest_owner==forest)):return
+	_common_ground_callbacks+=1
+	if not _common_ground_draw_active():return
 	_draw_world_background(_world_ground_packet,old_player.lerp(bodies[0],_render_fraction()))
 
 func _draw_common_ground_skills() -> void:
