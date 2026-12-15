@@ -88,7 +88,7 @@ struct UnderlayResident {
  float clock=0;
  int level=-1;
  bool gpu_arcs=true;
- int mage_rows=0,protected_rows=0;
+ int mage_rows=0,protected_rows=0,ghost_rows=0,rise_rows=0;
  bool selection_valid=false,gpu_mode=false,cpu_valid=false,last_batch=true;
  double last_fraction=-1;
  Rect2 last_view;
@@ -131,8 +131,7 @@ struct UnderlayResident {
    const V a=CampaignBodyPose::vec(u.previous),b=CampaignBodyPose::vec(u.position);
    if(!a.is_finite()||!b.is_finite()||!std::isfinite(u.radius)||u.radius<=0)return false;
    if(ghost){
-    // Keep the original canvas rectangle path (zoom raster mismatch in
-    // the instanced prototype), but prepare authored style just once per tick.
+    // Prepare the authored dash style once per tick.
     const auto d=CampaignBodyPose::input(s,u,phase,true);
     auto pose=TroopPoseKernel::evaluate<V>(d,s.clock,s.clock,0.0,nullptr,false,u.walk_distance,true);
     Rect2 body,region;CampaignBodyPose::layout(u,true,phase,a,pose,body,region);
@@ -162,7 +161,7 @@ struct UnderlayResident {
     const Rect2 box(a.min(b),a.max(b)-a.min(b));
     c.ally=box.grow(radius+.02f).has_point(center);
    }else c.ally=false;
-   if(c.threat||c.mage||c.rise||c.ghost||c.ally){selected.push_back(c);mixed|=c.rise||c.ghost||(!gpu_arcs&&(c.mage||c.ally));}
+   if(c.threat||c.mage||c.rise||c.ghost||c.ally){selected.push_back(c);mixed|=(!gpu_arcs&&(c.rise||c.mage||c.ally));}
   }
   gpu_mode=!mixed;++selections;return true;
  }
@@ -176,7 +175,7 @@ struct UnderlayResident {
   std::vector<int> gpu_orders;
   cpu_candidates.clear();active_cpu_runs=0;
   int order=0,last_kind=-1,last_mesh=-1;
-  mage_rows=protected_rows=0;
+  mage_rows=protected_rows=ghost_rows=rise_rows=0;
   V lo,hi;bool first=true;
   auto append_gpu=[&](const ProjectileResident::Row& row,int mesh,V a,V b){
    if(rows.size()>=ProjectileResident::MAX_ROWS)return false;
@@ -207,9 +206,33 @@ struct UnderlayResident {
     const float foot=u.role==IndependentBattle::Giant?33.f:u.role==IndependentBattle::Skeleton?10.f:12.f;
     if(!append_gpu({a.x,a.y,b.x,b.y,.93f,.24f,.29f,state.alpha,0,0,0,0,r,r+border,foot,0,5,1,long_effect,0},4,a,b))return false;
    }
-   if(c.rise||c.ghost||(!gpu_arcs&&(c.mage||c.ally))){
-    auto native=c;
-    if(gpu_arcs)native.mage=native.ally=false;
+   if(c.ghost){
+    const auto& g=ghost_styles[c.slot];
+    if(!g.valid||g.body!=Rect2(-34,-51,68,68)||g.region.size!=V(192,192))return false;
+    for(int i=3;i>=1;--i){
+     if(!append_gpu({a.x,a.y,b.x,b.y,g.basis.columns[0].x,g.basis.columns[0].y,g.basis.columns[1].x,g.basis.columns[1].y,
+      g.region.position.x,g.region.position.y,g.axis.x,g.axis.y,g.hit.x,g.hit.y,g.origin.x,g.origin.y,8,float(i),long_effect,float(u.team)},0,a,b))return false;
+     ++ghost_rows;
+    }
+   }
+   if(c.rise&&gpu_arcs){
+    const float progress=std::clamp(1.f-(u.rise_until-s.clock)/.4f,0.f,1.f),fade=1-progress;
+    auto ink=CampaignUnitFx::rgb(147,245,205,fade*.82f);
+    if(!append_gpu({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,0,0,0,0,ProjectileResident::width_aa(2.8f),13+progress*11,0,0,9,1,0,0},7,a,b))return false;
+    ink=CampaignUnitFx::rgb(183,155,120,fade*.76f);
+    for(int i=0;i<7;++i){
+     V direction=CampaignUnitFx::axis(i*CampaignUnitFx::TAU/7+.6f);direction.y*=.5f;
+     const V offset=direction*(7+progress*(15+i%3*4));
+     if(!append_gpu({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,0,0,0,0,2.7f-progress*1.5f,offset.x,offset.y,std::sin(progress*CampaignUnitFx::PI)*(8+i%4*4),10,1,0,0},8,a,b))return false;
+    }
+    ink=CampaignUnitFx::rgb(147,245,205,fade*.85f);
+    for(int i=0;i<3;++i){
+     if(!append_gpu({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,float(-12+i*12),-progress*(22+i*8),1,-6,ProjectileResident::width_aa(1.75f),0,0,0,11,1,0,0},3,a,b))return false;
+    }
+    rise_rows+=11;
+   }
+   if(!gpu_arcs&&(c.rise||c.mage||c.ally)){
+    auto native=c;native.ghost=false;
     if(!append_cpu(native))return false;
    }
    if(gpu_arcs){
@@ -231,6 +254,7 @@ struct UnderlayResident {
    rs->canvas_item_set_z_index(layer_root,-30);rs->canvas_item_set_draw_index(layer_root,-3);rs->canvas_item_set_interpolated(layer_root,false);
   }
   if(!threat_gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,layer_root,atlas,atlas_size,rows,spans,lo,hi,-30))return false;
+  if(threat_gpu.material.is_valid())rs->material_set_param(threat_gpu.material,StringName("ghost_atlas"),ghost_atlas);
   for(size_t i=0;i<gpu_orders.size();++i){
    const RID item=threat_gpu.runs[i].item;
    rs->canvas_item_set_z_as_relative_to_parent(item,true);rs->canvas_item_set_z_index(item,0);rs->canvas_item_set_draw_index(item,gpu_orders[i]);
@@ -261,15 +285,6 @@ struct UnderlayResident {
    ++cpu_visits;
    const auto& u=s.units[c.slot];const V point=CampaignBodyPose::vec(u.previous).lerp(CampaignBodyPose::vec(u.position),float(f));
    if(use_view&&!(c.long_effect?effect_view:body_view).has_point(point))continue;
-   if(c.ghost){
-    const auto& g=ghost_styles[c.slot];if(!g.valid)return false;
-    const V at=point+g.hit;const float travelled=at.distance_to(g.origin);
-    for(int i=3;i>=1;--i){
-     const float distance=std::min(travelled,18.f*i);if(distance<3)continue;
-     UnderlayPacket p;p.kind=2;p.transform=g.basis;p.transform.set_origin(at-g.axis*distance);
-     p.body=g.body;p.region=g.region;p.ink=CampaignUnitFx::alpha(g.ink,.35f/i);add(p);
-    }
-   }
    if(c.rise){UnderlayPacket p;p.kind=1;p.point=point;p.progress=std::clamp(1.f-(u.rise_until-s.clock)/.4f,0.f,1.f);add(p);}
    if(c.ally&&point.distance_squared_to(shield_center)<=shield_radius*shield_radius){UnderlayPacket p;p.kind=3;p.point=point;add(p);}
    if(c.mage){UnderlayPacket p;p.point=point;add(p);}
@@ -317,7 +332,7 @@ struct UnderlayResident {
   d["cpu_visits"]=int64_t(cpu_visits);d["cpu_builds"]=int64_t(cpu_builds);d["cpu_hits"]=int64_t(cpu_hits);
   d["gpu_mode"]=gpu_mode;d["gpu_rows"]=threat_gpu.rows;d["gpu_runs"]=threat_gpu.active_runs;d["cpu_runs"]=active_cpu_runs;d["cpu_candidates"]=int64_t(cpu_candidates.size());d["gpu_uploads"]=int64_t(threat_gpu.uploads);
   d["candidates"]=int64_t(selected.size());d["threats"]=threat_count;d["committed"]=committed_count;d["flashes"]=flash_count;
-  d["ghost_preparations"]=int64_t(ghost_preparations);d["gpu_mage_rows"]=mage_rows;d["gpu_protected_rows"]=protected_rows;d["mage"]=kinds[0];d["rise"]=kinds[1];d["ghost"]=kinds[2];d["protected"]=kinds[3];d["threat_rows"]=kinds[4];
+  d["ghost_preparations"]=int64_t(ghost_preparations);d["gpu_ghost_rows"]=ghost_rows;d["gpu_rise_rows"]=rise_rows;d["gpu_mage_rows"]=mage_rows;d["gpu_protected_rows"]=protected_rows;d["mage"]=kinds[0];d["rise"]=kinds[1];d["ghost"]=kinds[2];d["protected"]=kinds[3];d["threat_rows"]=kinds[4];
   d["frames"]=int64_t(frames);d["rejections"]=int64_t(rejections);d["error"]=error;return d;
  }
 };

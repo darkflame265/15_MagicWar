@@ -835,9 +835,9 @@ def main():
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid Engine 7 underlay evidence")
                     write_json(folder/"underlay_gpu.json",data)
-                    expected=["threat"]*4+["threat_cull","threat_zoom","threat_low","threat_high","threat_off","threat_reacquire","threat_pulse"]+["mixed"]*2+["shield_off","mixed_cull"]+["arc_move"]*4+["arc_zoom","unbatched","batched_restore"]+["ghost"]*4+["ghost_zoom"]+["rise"]*2
-                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] and x["gpu_mode"]==(x["case"] not in {"unbatched","ghost","ghost_zoom","rise"}) for i,x in enumerate(data["samples"]))
-                    result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"all_underlay_gpu_resident":False,"fps_certified":False,"production_activated":False}
+                    expected=["threat"]*4+["threat_cull","threat_zoom","threat_low","threat_high","threat_off","threat_reacquire","threat_pulse"]+["mixed"]*2+["shield_off","mixed_cull"]+["arc_move"]*4+["arc_zoom","unbatched","batched_restore"]+["ghost"]*4+["ghost_zoom"]+["rise"]*4+["rise_zoom","rise_progress"]
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] and x["gpu_mode"]==(x["case"] not in {"unbatched"}) for i,x in enumerate(data["samples"]))
+                    result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"default_underlay_gpu_verified":success,"all_underlay_gpu_resident":False,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-ring-gpu":
                     run,log=godot_run(ROOT,folder,"ring_gpu","engine7_ring_gpu_probe.gd",rendered=True,timeout=60)
                     data=isolated_evidence(ROOT,log,"engine7_ring_gpu_probe.json")
@@ -853,9 +853,9 @@ def main():
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid Engine 7 warning evidence")
                     write_json(folder/"warning_gpu.json",data)
-                    expected=["initial","fraction","same_selection","limit_one","limit_zero","outside","restored","zoom","locked","locked_fraction","priest","priest_fraction","priest_target_cull"]
+                    expected=["initial","fraction","same_selection","limit_one","limit_zero","outside","restored","zoom","locked","locked_fraction","locked_zoom","priest","priest_fraction","priest_target_cull","priest_zoom"]
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
-                    result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"fps_certified":False,"production_activated":False}
+                    result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"default_cast_gpu_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-projectile-gpu":
                     run,log=godot_run(ROOT,folder,"projectile_gpu","engine7_projectile_gpu_probe.gd",rendered=True,timeout=60)
                     data=isolated_evidence(ROOT,log,"engine7_projectile_gpu_probe.json")

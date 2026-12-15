@@ -105,3 +105,5 @@ Engine 7 AA/warning/ring checkpoint: engine7-projectile-gpu --rendered requires 
 Engine 7 underlay checkpoint: engine7-underlay-gpu --rendered requires 19 exact samples, including actual threat pulses/settings and interleaved GPU threat + retained native mage/protected/ghost/rise runs. Same-frame no scans/visits/geometry/uploads. Entire underlay GPU residency and production activation are false; bounded run budget and exact raster evidence apply.
 
 Engine 7 underlay AA checkpoint: engine7-underlay-gpu --rendered requires 29 exact samples, including GPU mage/protected arcs, moving/zoom, unbatched restore, tick-prepared native ghost and rise. Entire underlay GPU residency remains false. Existing exact evidence and failed experiments retained.
+
+Engine 7 ghost/rise/cast checkpoint: engine7-underlay-gpu --rendered requires 33 exact samples, default batch path includes all underlay kinds; engine7-warning-gpu --rendered requires 15 exact samples including GPU dynamic mage/priest casts and target cross, same-tick no CPU cast visits/uploads. Unbatched diagnostics remain native. Full scale/production/FPS certification not implied.

@@ -36,7 +36,7 @@ struct ProjectileResident {
   return {a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,bounds.position.x,bounds.position.y,end.x,end.y,width_aa(width),0,0,0,4,1,0,0};
  }
  RID material,shader,state,atlas,parent,arc_offsets;
- std::array<RID,7> meshes;
+ std::array<RID,14> meshes;
  std::vector<Run> runs;
  int height=0,active_runs=0,rows=0;
  int64_t tick=-1,epoch=-1,rejected_tick=-1,rejected_epoch=-1;
@@ -63,7 +63,7 @@ struct ProjectileResident {
  }
  bool initialize(RenderingServer* rs,RID root,RID source){
   if(material.is_valid())return true;
-  for(int kind=0;kind<7;++kind){
+  for(int kind=0;kind<14;++kind){
    PackedVector2Array v,uv;PackedInt32Array ix;PackedColorArray colors;
    if(kind==0){
     for(V p:{V(-1,-1),V(1,-1),V(1,1),V(-1,1)})v.append(p);
@@ -88,10 +88,19 @@ struct ProjectileResident {
     points[65]=V();tex[65]=V();ink[65]=Color(1,1,1,1);
     for(int i=0;i<64;++i){ix.append(65);ix.append(i);ix.append(i+1);}
     for(int i=0;i<128;++i){ix.append(fan+i+(i&1));ix.append(fan+i+1-(i&1));ix.append(fan+i+2);}
+   }else if(kind==8){
+    // Filled circle without AA, matching the reference fan.
+    for(int i=0;i<=64;++i){
+     const float angle=i*(6.2831853071795864769f/64.f);
+     v.append(V(std::cos(angle),std::sin(angle)));uv.append(V());
+    }
+    v.append(V());uv.append(V());
+    for(int i=0;i<64;++i){ix.append(65);ix.append(i);ix.append(i+1);}
    }else if(kind>=5){
     // Exact AaStroke strip topology. The shader reconstructs each
     // world-space path point and miter (not a translated local stroke).
-    const bool loop=kind==5;const int n=loop?18:15;
+    const bool loop=kind!=6&&kind!=10;
+    const int n=kind==7?24:kind==9||kind==10?32:kind==11?24:kind==12?4:kind==13?20:loop?18:15;
     const int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5);
     for(int i=0;i<cn+2*sn;++i){v.append(V(i&1?1:-1,i&2?1:-1));uv.append(V(i,0));}
     int start=0;
@@ -110,25 +119,28 @@ struct ProjectileResident {
    meshes[kind]=rs->mesh_create();if(!meshes[kind].is_valid())return false;
    rs->mesh_add_surface_from_arrays(meshes[kind],RenderingServer::PRIMITIVE_TRIANGLES,a);
   }
-  PackedByteArray offsets; if(offsets.resize(18*2*16)!=OK)return false;offsets.fill(0);
+  PackedByteArray offsets; if(offsets.resize(24*3*16)!=OK)return false;offsets.fill(0);
   auto* out=reinterpret_cast<float*>(offsets.ptrw());
   constexpr float pi=3.14159265358979323846f;
-  for(int kind=0;kind<2;++kind){
-   const int n=kind==0?18:15;
-   const float start=kind==0?0.f:.15f,end=kind==0?2*pi:pi-.15f,radius=kind==0?18.f:23.f;
+  for(int kind=0;kind<3;++kind){
+   const int n=kind==2?24:kind==0?18:15;
+   const float start=kind!=1?0.f:.15f,end=kind!=1?2*pi:pi-.15f,radius=kind==2?1.f:kind==0?18.f:23.f;
    for(int i=0;i<n;++i){
     const float angle=start+(end-start)*float(i)/float(n-1);
     const V p=V(std::cos(angle),std::sin(angle))*radius;
-    const int base=(kind*18+i)*4;out[base]=p.x;out[base+1]=p.y;
+    const int base=(kind*24+i)*4;out[base]=p.x;out[base+1]=p.y;
    }
   }
-  Ref<Image> offset_image=Image::create_from_data(18,2,false,Image::FORMAT_RGBAF,offsets);
+  Ref<Image> offset_image=Image::create_from_data(24,3,false,Image::FORMAT_RGBAF,offsets);
   arc_offsets=rs->texture_2d_create(offset_image);if(!arc_offsets.is_valid())return false;
   shader=rs->shader_create();rs->shader_set_code(shader,R"SHADER(shader_type canvas_item;
 render_mode unshaded, skip_vertex_transform;
 uniform sampler2D state_rows : filter_nearest, repeat_disable;
 uniform sampler2D projectile_atlas : filter_linear, repeat_disable;
+uniform sampler2D ghost_atlas : filter_linear, repeat_disable;
 uniform sampler2D arc_offsets : filter_nearest, repeat_disable;
+uniform sampler2D custom_paths : filter_nearest, repeat_disable;
+uniform vec4 patient_bounds;
 uniform vec2 shield_center;
 uniform float shield_radius_squared=0.0;
 uniform uint rounding_mask = 4294967295u;
@@ -148,23 +160,23 @@ vec2 unit(vec2 d){
  float len=sqrt(dot(d,d));
  return len>0.0?d/len:vec2(0.0);
 }
-vec2 arc_point(vec2 point,int i,int style){
- return point+texelFetch(arc_offsets,ivec2(i,style),0).xy;
+vec2 arc_point(vec2 point,int i,int style,float radius,int path){
+ vec2 p=style==3?texelFetch(custom_paths,ivec2((path%128)*32+i,path/128),0).xy:texelFetch(arc_offsets,ivec2(i,style),0).xy;
+ if(style==2){p=rounded(p*radius);p.y*=0.48;}
+ return point+p;
 }
 vec2 ortho(vec2 p){return vec2(p.y,-p.x);}
 float cross2(vec2 a,vec2 b){return a.x*b.y-a.y*b.x;}
-void arc_vertex(vec2 point,int style,int id,vec4 ink,float w,out vec2 vertex,out vec4 color){
- bool loop=style==0;
- int n=loop?18:15;
+void arc_vertex(vec2 point,int style,int id,vec4 ink,float w,float radius,int path,int n,bool loop,out vec2 vertex,out vec4 color){
  int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5);
  int strip=id<cn?0:id<cn+sn?1:2;
  int j=strip==0?id:strip==1?id-cn:id-cn-sn;
  int i=loop?j/2:clamp((j-2)/2,0,n-1);
- vec2 p=arc_point(point,i,style);
- vec2 first=unit(arc_point(point,1,style)-arc_point(point,0,style));
- vec2 last=unit(arc_point(point,n-1,style)-arc_point(point,n-2,style));
- vec2 prev=i==0?(loop?last:vec2(0.0)):unit(p-arc_point(point,i-1,style));
- vec2 seg=i==n-1?prev:unit(arc_point(point,i+1,style)-p);
+ vec2 p=arc_point(point,i,style,radius,path);
+ vec2 first=unit(arc_point(point,1,style,radius,path)-arc_point(point,0,style,radius,path));
+ vec2 last=unit(arc_point(point,n-1,style,radius,path)-arc_point(point,n-2,style,radius,path));
+ vec2 prev=i==0?(loop?last:vec2(0.0)):unit(p-arc_point(point,i-1,style,radius,path));
+ vec2 seg=i==n-1?prev:unit(arc_point(point,i+1,style,radius,path)-p);
  if(loop&&i==n-1)prev=first;
  vec2 miter=ortho(seg);
  if(!loop&&i==0)miter=ortho(first);
@@ -249,6 +261,48 @@ void vertex(){
   vec2 local=vec2(UV.x<0.5?shape.x:shape.z,UV.y<0.5?shape.y:shape.w);
   VERTEX=basis.xy*local.x+basis.zw*local.y+point;
   UV=vec2(UV.x<0.5?region.x:region.z,UV.y<0.5?region.y:region.w);
+ }else if(kind>=12&&kind<=15){
+  bool patient=kind>=14;
+  vec2 center=point+vec2(0.0,11.0);
+  vec2 caster=patient?region.xy+rounded((region.zw-region.xy)*fraction):point;
+  vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
+  culled=cull_view&&(any(lessThan(caster,bounds.xy))||any(greaterThanEqual(caster,bounds.zw)));
+  if(patient&&cull_view)culled=culled||any(lessThan(center,patient_bounds.xy))||any(greaterThanEqual(center,patient_bounds.zw));
+  if(kind==12||kind==14){
+   arc_vertex(center,3,int(UV.x+0.5),basis,shape.x,1.0,int(shape.y),int(shape.z),shape.w>0.5,VERTEX,COLOR);
+  }else{
+   line_vertex(center-shape.yz,center+shape.yz,shape.x,basis,int(UV.x+0.5),VERTEX,COLOR);
+  }
+ }else if(kind==8){
+  vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
+  culled=cull_view&&(any(lessThan(point,bounds.xy))||any(greaterThanEqual(point,bounds.zw)));
+  vec2 at=point+shape.xy;
+  vec2 travel=at-shape.zw;
+  vec2 sq=rounded(travel*travel);
+  float distance=min(sqrt(sq.x+sq.y),18.0*meta.y);
+  culled=culled||distance<3.0;
+  vec2 anchor=at-rounded(region.zw*distance);
+  vec2 local=vec2(UV.x<0.5?-34.0:34.0,UV.y<0.5?-51.0:17.0);
+  VERTEX=rounded(rounded(basis.xy*local.x)+rounded(basis.zw*local.y))+anchor;
+  vec2 pixel=vec2(1.0)/vec2(textureSize(ghost_atlas,0));
+  vec2 lo=rounded(region.xy*pixel);
+  vec2 hi=lo+rounded(vec2(192.0)*pixel);
+  uv_region=vec4(lo,hi);
+  UV=vec2(UV.x<0.5?lo.x:hi.x,UV.y<0.5?lo.y:hi.y);
+  COLOR=vec4(meta.w<0.5?vec3(211.0,228.0,249.0)/255.0:vec3(255.0,228.0,190.0)/255.0,0.35/meta.y);
+ }else if(kind==9||kind==10||kind==11){
+  culled=cull_view&&(any(lessThan(point,threat_body_bounds.xy))||any(greaterThanEqual(point,threat_body_bounds.zw)));
+  vec2 y=point+vec2(0.0,9.0);
+  if(kind==9){
+   arc_vertex(y,2,int(UV.x+0.5),basis,shape.x,shape.y,0,24,true,VERTEX,COLOR);
+  }else if(kind==10){
+   vec2 center=(y+shape.yz)-vec2(0.0,shape.w);
+   VERTEX=rounded(VERTEX*shape.x)+center;
+   COLOR=basis;
+  }else{
+   vec2 a=y+region.xy;
+   line_vertex(a,a+region.zw,shape.x,basis,int(UV.x+0.5),VERTEX,COLOR);
+  }
  }else if(kind==5){
   vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
   culled=cull_view&&(any(lessThan(point,bounds.xy))||any(greaterThanEqual(point,bounds.zw)));
@@ -268,7 +322,7 @@ void vertex(){
    vec2 sq=rounded(d*d);
    culled=culled||sq.x+sq.y>shield_radius_squared;
   }
-  arc_vertex(point,kind-6,int(UV.x+0.5),basis,shape.x,VERTEX,COLOR);
+  arc_vertex(point,kind-6,int(UV.x+0.5),basis,shape.x,1.0,0,kind==6?18:15,kind==6,VERTEX,COLOR);
  }else if(kind>=3){
   vec2 a=kind==3?point-shape.yz:motion.xy;
   vec2 b=kind==3?point:motion.zw;
@@ -288,6 +342,10 @@ void fragment(){
  if(kind==0){
   vec2 half_texel=0.5/vec2(textureSize(projectile_atlas,0));
   COLOR=texture(projectile_atlas,clamp(UV,uv_region.xy+half_texel,uv_region.zw-half_texel))*COLOR;
+ }
+ else if(kind==8){
+  vec2 half_texel=0.5/vec2(textureSize(ghost_atlas,0));
+  COLOR=texture(ghost_atlas,clamp(UV,uv_region.xy+half_texel,uv_region.zw-half_texel))*COLOR;
  }
  else COLOR=COLOR;
 }
@@ -429,6 +487,7 @@ void fragment(){
    auto pack=[](Rect2 r){const auto e=r.get_end();return Vector4(r.position.x,r.position.y,e.x,e.y);};
    rs->material_set_param(material,StringName("threat_body_bounds"),pack(view.grow(160.f)));
    rs->material_set_param(material,StringName("threat_effect_bounds"),pack(view.grow(460.f)));
+   rs->material_set_param(material,StringName("patient_bounds"),pack(view.grow(20.f)));
   }
   ++fractions;error="";return true;
  }

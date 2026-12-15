@@ -23,13 +23,17 @@ struct WarningResident {
   int64_t id;float arrival;bool locked;int count;
   V origin;std::array<V,5> ends;
  };
- // Temporary exact cast adapter: retained native canvas commands for
- // visible casting subset. Moving cast geometry is not GPU-resident yet.
+ // Unbatched diagnostic mode retains the original canvas path.
  struct CastKey {
   size_t slot;V point,target;bool target_visible;
   bool operator==(const CastKey& b)const{return slot==b.slot&&point==b.point&&target==b.target&&target_visible==b.target_visible;}
  };
- ProjectileResident lines;
+ ProjectileResident lines,cast_gpu;
+ RID cast_paths;
+ int path_height=0;
+ bool gpu_cast_mode=false;
+ uint64_t cast_uploads=0;
+ int gpu_cast_count=0;
  RID cast_item;
  std::vector<size_t> cast_candidates;
  std::vector<CastKey> cast_keys;
@@ -50,14 +54,98 @@ struct WarningResident {
  int locked_count=0;
  String error;
  void hide(RenderingServer* rs){
-  lines.hide(rs);if(rs&&cast_item.is_valid())rs->canvas_item_set_visible(cast_item,false);
+  lines.hide(rs);cast_gpu.hide(rs);if(rs&&cast_item.is_valid())rs->canvas_item_set_visible(cast_item,false);
  }
  void release(RenderingServer* rs){
-  lines.release(rs);if(rs&&cast_item.is_valid()){rs->canvas_item_clear(cast_item);rs->free_rid(cast_item);}
+  lines.release(rs);cast_gpu.release(rs);if(rs&&cast_paths.is_valid())rs->free_rid(cast_paths);if(rs&&cast_item.is_valid()){rs->canvas_item_clear(cast_item);rs->free_rid(cast_item);}
   *this=WarningResident{};
  }
  bool reject(RenderingServer* rs,const char* why){hide(rs);selection_valid=false;cast_valid=false;error=why;return false;}
+ bool publish_cast_gpu(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V size){
+  std::vector<ProjectileResident::Row> rows;
+  std::vector<ProjectileResident::Span> spans;
+  std::vector<std::array<V,32>> paths;
+  V lo,hi;bool first=true;
+  auto append=[&](const ProjectileResident::Row& row,int mesh,V a,V b){
+   if(rows.size()>=ProjectileResident::MAX_ROWS)return false;
+   if(spans.empty()||spans.back().kind!=mesh){
+    if(spans.size()>=ProjectileResident::MAX_RUNS)return false;
+    spans.push_back({int(rows.size()),0,mesh});
+   }
+   rows.push_back(row);++spans.back().count;
+   if(first){lo=a.min(b);hi=a.max(b);first=false;}else{lo=lo.min(a).min(b);hi=hi.max(a).max(b);}
+   return true;
+  };
+  for(size_t i:cast_candidates){
+   const auto& u=s.units[i];
+   const bool priest=u.role==IndependentBattle::Cleric;
+   const float progress=CampaignUnitFx::clamp01(1-(priest?(u.heal-s.clock)/.6f:(u.fire-s.clock)/.8f));
+   const float opacity=.35f+.55f*progress;
+   const Color ink=u.undead?CampaignUnitFx::rgb(147,245,205):priest?CampaignUnitFx::rgb(255,211,115):CampaignUnitFx::rgb(190,105,255);
+   const V a=CampaignUnitFx::v(u.previous),b=CampaignUnitFx::v(u.position);
+   const bool long_effect=u.visual_patient>=0||u.healing_active||u.special_action!=0||s.clock-u.priest_escape_at<.35f;
+   if(!a.is_finite()||!b.is_finite())return false;
+   V p=a,q=b;
+   bool target=false;
+   auto arc=[&](int n,int mesh,float radius,float start,float end,float flatten,Color color,float width,bool triangle=false){
+    if(paths.size()>=20000)return false;
+    const int path=int(paths.size());paths.emplace_back();
+    for(int k=0;k<n;++k){
+     const float angle=triangle?-CampaignUnitFx::PI*.5f+CampaignUnitFx::TAU*k/3.f:start+(end-start)*float(k)/float(n-1);
+     V offset=CampaignUnitFx::axis(angle)*radius;offset.y*=flatten;paths.back()[k]=offset;
+    }
+    // Match the world-space loop test, not a rounded progress threshold.
+    const bool loop=mesh!=10;
+    if(mesh==10&&progress==1.f)return false; // open topology cannot represent closed stroke
+    return append({p.x,p.y,q.x,q.y,color.r,color.g,color.b,color.a,a.x,a.y,b.x,b.y,ProjectileResident::width_aa(width),float(path),float(n),loop?1.f:0.f,target?14.f:12.f,1,long_effect?1.f:0.f,0},mesh,p,q);
+   };
+   auto line=[&](V half,Color color,float width){
+    return append({p.x,p.y,q.x,q.y,color.r,color.g,color.b,color.a,a.x,a.y,b.x,b.y,ProjectileResident::width_aa(width),half.x,half.y,0,target?15.f:13.f,1,long_effect?1.f:0.f,0},3,p,q);
+   };
+   using namespace CampaignUnitFx;
+   if(!arc(32,9,31,0,TAU,.52f,alpha(ink,opacity),2.3f)||
+      !arc(24,11,24,0,TAU,.52f,alpha(ink,opacity*.65f),1.2f)||
+      !arc(32,10,34,-PI*.5f,-PI*.5f+TAU*std::max(.02f,progress),.52f,alpha(ink,opacity),2.8f))return false;
+   if(!priest){
+    if(!arc(4,12,23,0,TAU,.52f,alpha(ink,opacity),1.5f,true))return false;
+   }else{
+    if(!line(V(8,0),alpha(ink,opacity),2)||!line(V(0,5),alpha(ink,opacity),2))return false;
+    const auto& patient=s.units[size_t(u.visual_patient)];p=v(patient.previous);q=v(patient.position);target=true;
+    if(!p.is_finite()||!q.is_finite())return false;
+    if(!arc(20,13,16,0,TAU,.55f,alpha(ink,.65f),1.6f)||!line(V(6,0),ink,1.8f)||!line(V(0,6),ink,1.8f))return false;
+   }
+  }
+  if(!cast_gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,size,rows,spans,lo,hi,-10))return false;
+  if(!paths.empty()){
+   const int need=(int(paths.size())+127)/128,old=path_height;
+   if(path_height<need){path_height=1;while(path_height<need)path_height*=2;}
+   PackedByteArray data;if(data.resize(int64_t(4096)*path_height*16)!=OK)return false;data.fill(0);
+   auto* out=reinterpret_cast<float*>(data.ptrw());
+   for(size_t j=0;j<paths.size();++j)for(int k=0;k<32;++k){
+    const size_t index=(j*32+k)*4;out[index]=paths[j][k].x;out[index+1]=paths[j][k].y;
+   }
+   Ref<Image> image=Image::create_from_data(4096,path_height,false,Image::FORMAT_RGBAF,data);
+   if(image.is_null()||image->is_empty())return false;
+   if(!cast_paths.is_valid()||path_height!=old){
+    RID next=rs->texture_2d_create(image);if(!next.is_valid())return false;
+    rs->material_set_param(cast_gpu.material,StringName("custom_paths"),next);
+    if(cast_paths.is_valid())rs->free_rid(cast_paths);cast_paths=next;
+   }else rs->texture_2d_update(cast_paths,image,0);
+   for(size_t j=0;j<spans.size();++j)rs->canvas_item_set_draw_index(cast_gpu.runs[j].item,-ProjectileResident::MAX_RUNS+int(j));
+   ++cast_uploads;
+  }
+  gpu_cast_count=int(cast_candidates.size());++cast_builds;return true;
+ }
+ bool present_gpu_casts(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V size,double fraction,Rect2 view){
+  if(cast_item.is_valid())rs->canvas_item_set_visible(cast_item,false);
+  if(!cast_valid||cast_tick!=int64_t(s.tick)||!gpu_cast_mode){
+   if(!publish_cast_gpu(rs,s,stage,root,source,size))return false;
+   cast_valid=true;cast_tick=int64_t(s.tick);gpu_cast_mode=true;
+  }else ++cast_hits;
+  return cast_gpu.update_frame(rs,fraction,view);
+ }
  bool present_casts(RenderingServer* rs,const IndependentBattle::Snapshot& s,RID root,double fraction,Rect2 view,bool batch_sigils){
+  if(gpu_cast_mode){cast_gpu.hide(rs);gpu_cast_mode=false;cast_valid=false;}
   if(cast_valid&&cast_tick==int64_t(s.tick)&&cast_fraction==fraction&&cast_view==view&&cast_batch==batch_sigils){++cast_hits;return true;}
   std::vector<CastKey> keys;
   keys.reserve(cast_candidates.size());
@@ -128,7 +216,9 @@ struct WarningResident {
    tick=next;epoch=stage;parent=root;atlas=source;source_size=size;++scans;selection_valid=false;
   }
   fraction=std::clamp(fraction,0.0,1.0);
-  if(!present_casts(rs,s,root,fraction,view,batch_sigils))return reject(rs,"cast_adapter");
+  if(batch_sigils){
+   if(!present_gpu_casts(rs,s,stage,root,source,size,fraction,view))return reject(rs,"cast_gpu");
+  }else if(!present_casts(rs,s,root,fraction,view,batch_sigils))return reject(rs,"cast_adapter");
   if(selection_valid&&last_view==view&&last_limit==limit){++selection_hits;return lines.update_frame(rs,fraction,Rect2());}
   std::vector<const Candidate*> chosen;
   std::vector<int64_t> ids;
@@ -168,7 +258,7 @@ struct WarningResident {
  }
  Dictionary statistics()const{
   auto d=lines.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["selections"]=int64_t(selections);d["selection_hits"]=int64_t(selection_hits);d["selected_reuses"]=int64_t(selected_reuses);
-  d["casts"]=int64_t(cast_keys.size());d["cast_builds"]=int64_t(cast_builds);d["cast_hits"]=int64_t(cast_hits);d["cast_visits"]=int64_t(cast_visits);d["cast_gpu_resident"]=false;
+  d["casts"]=gpu_cast_mode?gpu_cast_count:int64_t(cast_keys.size());d["cast_builds"]=int64_t(cast_builds);d["cast_hits"]=int64_t(cast_hits);d["cast_visits"]=int64_t(cast_visits);d["cast_gpu_resident"]=gpu_cast_mode;d["cast_gpu_rows"]=gpu_cast_mode?cast_gpu.rows:0;d["cast_uploads"]=int64_t(cast_uploads);
   d["selected"]=int64_t(selected.size());d["locked"]=locked_count;d["candidates"]=int64_t(candidates.size());d["error"]=error;return d;
  }
 };

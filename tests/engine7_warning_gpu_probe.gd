@@ -17,12 +17,13 @@ func sample_warning(label:String,f:float,view:Rect2,limit:int,expect_visible:boo
 	var size:=BulletField.projectile_atlas().get_size()
 	check(h.call("engine7_present_warnings",candidate.get_canvas_item(),size,f,view),"warning publication "+label)
 	var st:Dictionary=h.call("engine7_warning_statistics")
+	check(st.cast_gpu_resident and st.cast_visits==0,"GPU cast path, no CPU cast traversal")
 	var b:=await pixels()
 	check(h.call("engine7_present_warnings",candidate.get_canvas_item(),size,f,view),"warning repeat")
 	var bb:=await pixels()
 	var gpu_draws:=RenderingServer.viewport_get_render_info(viewport.get_viewport_rid(),RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS,RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
 	var after:Dictionary=h.call("engine7_warning_statistics")
-	check(st.scans==after.scans and st.uploads==after.uploads and st.selections==after.selections and st.cast_builds==after.cast_builds and st.cast_visits==after.cast_visits and after.selection_hits==st.selection_hits+1,"unchanged frame no roster or geometry")
+	check(st.scans==after.scans and st.uploads==after.uploads and st.selections==after.selections and st.cast_builds==after.cast_builds and st.cast_visits==after.cast_visits and st.cast_uploads==after.cast_uploads and after.selection_hits==st.selection_hits+1,"unchanged frame no roster or geometry")
 	canvas.show();candidate.hide()
 	var aaa:=await pixels()
 	check(a==aa and a==aaa,"reference stable")
@@ -41,7 +42,7 @@ func sample_warning(label:String,f:float,view:Rect2,limit:int,expect_visible:boo
 		if different and examples.size()<6:examples.append([int(i/4)%viewport.size.x,int(i/4/viewport.size.x),Array(a.slice(i,i+4)),Array(b.slice(i,i+4))])
 	if delta>0:print("WARNING_DELTA max=",max_delta," examples=",examples)
 	print("WARNING_RESIDENT ",label," rows=",st.rows," selected=",st.selected," locked=",st.locked," delta=",delta)
-	warning_samples.append({"case":label,"exact":a==b,"reference_repeat":a==aa and a==aaa,"candidate_repeat":b==bb,"reference_sha256":sha(a),"candidate_sha256":sha(b),"changed_channels":delta,"selected":st.selected,"locked":st.locked,"rows":st.rows,"casts":st.casts,"cast_builds":st.cast_builds,"scans":st.scans,"uploads":st.uploads,"draws_reference":ref_draws,"draws_gpu":gpu_draws})
+	warning_samples.append({"case":label,"exact":a==b,"reference_repeat":a==aa and a==aaa,"candidate_repeat":b==bb,"reference_sha256":sha(a),"candidate_sha256":sha(b),"changed_channels":delta,"selected":st.selected,"locked":st.locked,"rows":st.rows,"casts":st.casts,"cast_gpu_rows":st.cast_gpu_rows,"cast_uploads":st.cast_uploads,"cast_builds":st.cast_builds,"scans":st.scans,"uploads":st.uploads,"draws_reference":ref_draws,"draws_gpu":gpu_draws})
 func run()->void:
 	if DisplayServer.get_name()=="headless":quit(2);return
 	set_physics_interpolation_enabled(false)
@@ -88,7 +89,13 @@ func run()->void:
 					locked=true;break
 			if check(locked,"actual locked warning"):
 				await sample_warning("locked",.37,FIELD,4,true)
+				var locked_before:Dictionary=h.call("engine7_warning_statistics")
 				await sample_warning("locked_fraction",.83,FIELD,4,true)
+				check(h.call("engine7_warning_statistics").cast_uploads==locked_before.cast_uploads,"locked fraction retains GPU data")
+				canvas.scale=Vector2.ONE*.75;candidate.scale=canvas.scale
+				canvas.position=Vector2(.37,.83);candidate.position=canvas.position
+				await sample_warning("locked_zoom",.37,FIELD,4,true)
+				canvas.scale=Vector2.ONE;candidate.scale=canvas.scale;canvas.position=Vector2.ZERO;candidate.position=Vector2.ZERO
 				check(h.call("engine7_warning_statistics").casts>0,"actual cast glyph included")
 		h.shutdown()
 		check(h.call("engine7_warning_statistics").snapshot_tick==-1,"warning resources released")
@@ -102,10 +109,14 @@ func run()->void:
 		await sample_warning("priest",.37,FIELD,4,true)
 		await sample_warning("priest_fraction",.83,FIELD,4,true)
 		await sample_warning("priest_target_cull",.37,Rect2(175,280,50,50),4,true)
+		canvas.scale=Vector2.ONE*.75;candidate.scale=canvas.scale
+		canvas.position=Vector2(.37,.83);candidate.position=canvas.position
+		await sample_warning("priest_zoom",.37,FIELD,4,true)
+		canvas.scale=Vector2.ONE;candidate.scale=canvas.scale;canvas.position=Vector2.ZERO;candidate.position=Vector2.ZERO
 		h.shutdown()
-	check(warning_samples.size()==13,"complete warning samples")
+	check(warning_samples.size()==15,"complete warning samples")
 	viewport.free()
-	var evidence:=JSON.stringify({"complete":failures==0 and warning_samples.size()==13,"checks":checks,"failures":failures,"samples":warning_samples,"images_saved":0,"fps_certified":false})
+	var evidence:=JSON.stringify({"complete":failures==0 and warning_samples.size()==15,"checks":checks,"failures":failures,"samples":warning_samples,"images_saved":0,"fps_certified":false})
 	var file:=FileAccess.open("user://engine7_warning_gpu_probe.json",FileAccess.WRITE)
 	if file==null or evidence.to_utf8_buffer().size()>32768:quit(1);return
 	file.store_string(evidence);file.close()
