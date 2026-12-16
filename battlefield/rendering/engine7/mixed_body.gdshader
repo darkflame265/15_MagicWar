@@ -62,7 +62,7 @@ void vertex() {
 	origin = (flags & 1) != 0 ? origin - offsets.zw : origin + offsets.zw;
 	origin = (flags & 2) != 0 ? origin - extra.xy : origin + extra.xy;
 	vec2 local = vec2(UV.x < 0.5 ? rect.x : rect.z, UV.y < 0.5 ? rect.y : rect.w);
-	VERTEX = basis.xy * local.x + basis.zw * local.y + origin;
+	VERTEX = rounded(rounded(basis.xy * local.x) + rounded(basis.zw * local.y)) + origin;
 	UV = vec2(UV.x < 0.5 ? region.x : region.z, UV.y < 0.5 ? region.y : region.w);
  if(cull_view){
   vec4 raw=texelFetch(cull_rows,ivec2(0,row_id),0);

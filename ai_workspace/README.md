@@ -119,3 +119,5 @@ Engine 7 common route diagnostic: engine7-campaign-route --rendered exercises ac
 Engine 7 ordered topology: engine7-packed-scale --rendered tests 1000/2000/5000 mixed shots and 600 protected mages (7 exact samples). Existing engine7-{projectile,air,underlay,warning}-gpu --rendered --packed forces diagnostic pages; adaptive uses fragmented short spans only. Draw calls are not FPS. Combined strict parity remains 16/17; production Engine 6.
 
 Engine 7 full mixed scale: engine7-mixed-scale --rendered exercises 1000/2000/5000 all-visible bodies and actual mixed effects at 1440p, 6 samples, isolated groups and upload counters; currently 2/6 exact with 6/6 admission. Do not infer FPS from draw counts. Production Engine6 until strict parity/scale/timing acceptance.
+
+Engine7 mixed scale strict raster now 4/6 exact. Optional engine7-mixed-scale --rendered --profile measures bounded matched frozen snapshot CPU/GPU timing (60FPS cap, 24 measured frames per route, memory includes both paths). Not live FPS certification; strict raster failure remains visible. Engine6 default.

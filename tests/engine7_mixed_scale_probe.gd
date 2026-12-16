@@ -4,6 +4,7 @@ extends "res://tests/engine7_composition_gpu_probe.gd"
 const SCALE_FIELD=Rect2(0,0,6400,3600)
 var scale_rows:Array=[]
 var isolates:Array=[]
+var profiles:Array=[]
 func setup_scale(count:int)->bool:
 	h=IndependentBattleHost.new()
 	var ids:=PackedInt64Array()
@@ -72,6 +73,45 @@ func isolate(count:int,label:String,f:float)->void:
 	for key in groups:
 		for rid in groups[key]:RenderingServer.canvas_item_set_visible(rid,true)
 	h.present(f,true,SCALE_FIELD,true)
+func summary(values:Array)->Dictionary:
+	values.sort()
+	var total:=0.0
+	for v in values:total+=float(v)
+	return {"samples":values.size(),"mean":total/values.size(),"p99":values[ceili(values.size()*.99)-1],"min":values[0],"max":values[-1]}
+func matched_profile(count:int)->void:
+	# Frozen snapshot, same fractions, same viewport, alternating order.
+	# Bounded 60Hz cap: report actual renderer metrics, NOT live FPS.
+	var checksum:String=h.statistics().checksum
+	var rid:=viewport.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid,true)
+	var by_mode:Array=[{"present":[],"cpu":[],"gpu":[]},{"present":[],"cpu":[],"gpu":[]}]
+	for block in 4:
+		var mode:=block%2 if count!=2000 else 1-block%2
+		for n in 24:
+			var f:=float(n%8)/8.0
+			var start:=Time.get_ticks_usec()
+			if mode==0:
+				composition.hide();canvas.show()
+				h.present(f,true,SCALE_FIELD,true)
+			else:
+				check(composition.present(f,SCALE_FIELD),"profile admission")
+			var elapsed:=float(Time.get_ticks_usec()-start)/1000.0
+			await RenderingServer.frame_post_draw
+			if n<12:continue
+			by_mode[mode].present.append(elapsed)
+			by_mode[mode].cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(rid))
+			by_mode[mode].gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+	var out:={"count":count,"snapshot":"active_frozen","fps_cap":60,"warmup_frames_per_block":12,"timing_scope":"frozen snapshot; not live FPS; GPU timer latency possible; memory includes both paths","reference":{},"candidate":{},"checksum":checksum}
+	for mode in 2:
+		var key:="reference" if mode==0 else "candidate"
+		for metric in ["present","cpu","gpu"]:out[key][metric+"_ms"]=summary(by_mode[mode][metric])
+	out["tracked_video_bytes"]=RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)
+	out["tracked_texture_bytes"]=RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)
+	out["tracked_buffer_bytes"]=RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED)
+	check(h.statistics().checksum==checksum,"profile immutable snapshot")
+	profiles.append(out)
+	print("MIXED_SCALE_PROFILE ",JSON.stringify(out))
+	RenderingServer.viewport_set_measure_render_time(rid,false)
 func sample_scale(count:int,label:String,f:float)->void:
 	var checksum:String=h.statistics().checksum
 	composition.hide();canvas.show()
@@ -141,12 +181,13 @@ func run()->void:
 			tick(12)
 			await sample_scale(count,"active",.83)
 			if count in [1000,5000]:await isolate(count,"active",.83)
+			if "--engine7-matched-profile" in OS.get_cmdline_user_args():await matched_profile(count)
 			clear_composition()
 		else:h.shutdown()
 	check(scale_rows.size()==6,"all scale samples")
 	viewport.free()
 	var file:=FileAccess.open("user://engine7_mixed_scale_probe.json",FileAccess.WRITE)
 	if file==null:quit(1);return
-	file.store_string(JSON.stringify({"complete":failures==0 and scale_rows.size()==6,"checks":checks,"failures":failures,"samples":scale_rows,"isolates":isolates,"images_saved":0,"fps_certified":false}));file.close()
+	file.store_string(JSON.stringify({"complete":failures==0 and scale_rows.size()==6,"checks":checks,"failures":failures,"samples":scale_rows,"isolates":isolates,"profiles":profiles,"images_saved":0,"fps_certified":false}));file.close()
 	print("ENGINE7_MIXED_SCALE checks=",checks," failures=",failures)
 	quit(int(failures>0))

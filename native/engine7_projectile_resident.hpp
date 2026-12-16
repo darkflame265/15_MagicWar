@@ -331,7 +331,12 @@ void vertex(){
  bool culled=cull_view && meta.y>0.5 && (any(lessThan(point,view_bounds.xy))||any(greaterThanEqual(point,view_bounds.zw)));
  if(kind==0){
   vec2 local=vec2(UV.x<0.5?shape.x:shape.z,UV.y<0.5?shape.y:shape.w);
-  VERTEX=basis.xy*local.x+basis.zw*local.y+point;
+  // Textured canvas commands compose their local rotation/translation
+  // with the canvas matrix before the quad's local coordinates.
+  vec2 bx=(MODEL_MATRIX*vec4(basis.xy,0.0,0.0)).xy;
+  vec2 by=(MODEL_MATRIX*vec4(basis.zw,0.0,0.0)).xy;
+  vec2 anchor=(MODEL_MATRIX*vec4(point,0.0,1.0)).xy;
+  VERTEX=bx*local.x+by*local.y+anchor;
   UV=vec2(UV.x<0.5?region.x:region.z,UV.y<0.5?region.y:region.w);
  }else if(kind>=29&&kind<=33){
   vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
@@ -477,7 +482,7 @@ void vertex(){
   vec4 ink=UV.x<0.5?basis:region;
   COLOR=vec4(ink.rgb,ink.a*COLOR.a);
  }
- if(kind!=5)VERTEX=(MODEL_MATRIX*vec4(VERTEX,0.0,1.0)).xy;
+ if(kind!=5&&kind!=0)VERTEX=(MODEL_MATRIX*vec4(VERTEX,0.0,1.0)).xy;
  if(culled){VERTEX=vec2(0.0);COLOR=vec4(0.0);}
 }
 void fragment(){
