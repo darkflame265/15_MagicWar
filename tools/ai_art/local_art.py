@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 from art_job import ROOT, verified_manifest, sha, read_json, write_json
+from robe_direction_profiles import POLYGONS as EXTRA_ROBE_DIRECTIONS
 
 MODEL = "flux2_klein_4b"
 INSTALL = Path(r"C:\AI\WanGP\app")
@@ -59,13 +60,14 @@ def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layo
     if m["kind"]!="player" or m["frames"]!=1:
         raise ValueError("pilot: use a one-frame player art job")
     if effort_strength not in (0.75,1.0) or (not effort and effort_strength!=0.75):raise ValueError("invalid effort strength")
-    if cloth_strength not in (0.75,1.0) or (cloth_strength!=1.0 and (not masked or m["direction"]!="southeast")):
-        raise ValueError("reduced cloth strength requires southeast masked edit")
+    extra_robe = m["direction"] in EXTRA_ROBE_DIRECTIONS
+    if cloth_strength not in (0.75,1.0) or (cloth_strength!=1.0 and (not masked or not (extra_robe or m["direction"]=="southeast"))):
+        raise ValueError("reduced cloth strength requires a supported non-east masked robe edit")
     if sum((focus,masked,upper,layout,effort,cast_reference))>1:raise ValueError("choose one edit mode")
     masked=masked or upper or effort
     if (focus or upper or effort or layout or cast_reference) and m["direction"]!="east":
         raise ValueError("focused trial currently restricted to east")
-    if masked and m["direction"] not in ("east","southeast"):raise ValueError("no reviewed robe mask for this direction")
+    if masked and m["direction"] not in ("east","southeast") and not extra_robe:raise ValueError("no reviewed robe mask for this direction")
     if not 0<=seed<2**32:
         raise ValueError("fixed seed required")
     references=[next(r for r in m["references"] if r["attachment"]==name)
@@ -88,8 +90,8 @@ def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layo
                          "resolution":"768x768","num_inference_steps":4,"prompt_enhancer":""}}
     if masked:
         from masked_sprite import prepare_media
-        prepare_media(job,"effort" if effort else "upper" if upper else "robe_southeast" if m["direction"]=="southeast" else "robe")
-        request["schema"]=5 if effort else 3 if upper else (7 if cloth_strength!=1.0 else 6) if m["direction"]=="southeast" else 2
+        prepare_media(job,"effort" if effort else "upper" if upper else "robe_"+m["direction"] if m["direction"]!="east" else "robe")
+        request["schema"]=5 if effort else 3 if upper else 8 if extra_robe else (7 if cloth_strength!=1.0 else 6) if m["direction"]=="southeast" else 2
         request["inputs"]=[{"file":name,"sha256":sha(job/name)} for name in ("direction.png","masked_guide.png","edit_mask.png")]
         request["settings"].pop("image_refs")
         request["settings"].update(image_mode=2,video_prompt_type="VAG",image_guide=str(job/"masked_guide.png"),
@@ -100,7 +102,9 @@ def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layo
     if request["schema"] in (6,7):
         request["settings"]["prompt"]=("Redraw only the trailing lower left cloak of this exact southeast-facing hovering mage. "+m["action"]+
           ". Preserve the canonical three-quarter southeast angle, both hands, front gold panel, hood and original dark navy painted cloth. No new limbs, no shadow, same neutral gray background.")
-    if request["schema"]==7:
+    if request["schema"]==8:
+        request["settings"]["prompt"]=("Redraw ONLY the selected lower outer robe panels of this exact "+m["direction"]+"-facing hovering mage. "+m["action"]+". Preserve the original camera angle, hood, hands, feet, central ornaments, navy fabric and gold edging. No new limbs, no cast or walking pose, no shadow. Uniform neutral gray background.")
+    if request["schema"] in (7,8):
         request["settings"]["denoising_strength"]=cloth_strength
     if upper:
         request["settings"]["prompt"]=("Redraw the selected hood, shoulders and upper torso in a coherent new pose: "+m["action"]+
@@ -129,19 +133,20 @@ def read_request(root,job):
     job=Path(job).resolve()
     m=verified_manifest(root,job)
     q=read_json(job/"local_request.json")
-    if q.get("schema") in (2,3,5,6,7):
+    if q.get("schema") in (2,3,5,6,7,8):
         from masked_sprite import verify_media
-        if q["job"]!=m["job"] or q["model"]!=MODEL or q["manifest_sha256"]!=sha(job/"manifest.json") or m["kind"]!="player" or m["frames"]!=1 or m["direction"]!=("southeast" if q["schema"] in (6,7) else "east"):
+        directions = EXTRA_ROBE_DIRECTIONS if q["schema"]==8 else ("southeast",) if q["schema"] in (6,7) else ("east",)
+        if q["job"]!=m["job"] or q["model"]!=MODEL or q["manifest_sha256"]!=sha(job/"manifest.json") or m["kind"]!="player" or m["frames"]!=1 or m["direction"] not in directions:
             raise ValueError("invalid masked job")
         names=["direction.png","masked_guide.png","edit_mask.png"]
         if q["inputs"]!=[{"file":n,"sha256":sha(job/n)} for n in names]:
             raise ValueError("masked input changed")
-        verify_media(job,"robe_southeast" if q["schema"] in (6,7) else "effort" if q["schema"]==5 else "upper" if q["schema"]==3 else "robe")
+        verify_media(job,"robe_"+m["direction"] if q["schema"] in (6,7,8) else "effort" if q["schema"]==5 else "upper" if q["schema"]==3 else "robe")
         s=q["settings"]
-        if q["schema"]==5 and s.get("denoising_strength") not in (0.75,1.0):raise ValueError("invalid effort strength")
+        if q["schema"] in (5,8) and s.get("denoising_strength") not in (0.75,1.0):raise ValueError("invalid edit strength")
         if q["schema"]==7 and s.get("denoising_strength")!=0.75:raise ValueError("invalid reduced cloth strength")
         expected={"model_type":MODEL,"image_mode":2,"video_prompt_type":"VAG","image_guide":str(job/"masked_guide.png"),
-                  "image_mask":str(job/"edit_mask.png"),"model_mode":0,"denoising_strength":s["denoising_strength"] if q["schema"] in (5,7) else 1.0,"masking_strength":1.0,
+                  "image_mask":str(job/"edit_mask.png"),"model_mode":0,"denoising_strength":s["denoising_strength"] if q["schema"] in (5,7,8) else 1.0,"masking_strength":1.0,
                   "mask_expand":0,"batch_size":1,"repeat_generation":1,"resolution":"768x768","num_inference_steps":4,"prompt_enhancer":""}
         if set(s)!=set(expected)|{"seed","prompt"} or any(s[k]!=v for k,v in expected.items()) or not 0<=s["seed"]<2**32 or not isinstance(s["prompt"],str) or not s["prompt"].strip():
             raise ValueError("masked settings changed")
@@ -179,7 +184,7 @@ def build_settings(session,request):
     if not schema or "image" not in schema.get("main_output",[]):
         raise ValueError("model is not a supported image output")
     roles=schema.get("media_inputs",{}).get("image",[])
-    if request["schema"] in (2,3,5,6,7):
+    if request["schema"] in (2,3,5,6,7,8):
         if not isinstance(roles,dict) or not roles.get("mask",False) or not schema.get("capabilities",{}).get("inpainting",False):
             raise ValueError("model does not declare inpainting support")
     elif not isinstance(roles,dict) or not roles.get("reference",False) or (len(request["inputs"])>1 and not roles.get("multiple_references",False)):
