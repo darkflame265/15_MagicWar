@@ -54,3 +54,31 @@ def preserve(original,candidate):
     result[~editable]=original_bytes[~editable]
     changed=np.any(result!=original_bytes,axis=2)
     return Image.fromarray(result,"RGBA"),{"protected_pixels":int((~editable).sum()),"protected_changed":int((changed&~editable).sum()),"editable_changed":int((changed&editable).sum()),"mask_pixels":int(editable.sum())}
+
+def clean_detached_fringe(original,candidate):
+    """Remove only tiny detached translucent islands inside the edit mask.
+    Never touch protected RGBA, opaque components or the principal silhouette.
+    """
+    if original.size!=(192,192) or candidate.size!=(192,192):
+        raise ValueError("expected aligned player sprites")
+    _,_,mask=media(original)
+    editable=np.asarray(mask)>0
+    pixels=np.array(candidate.convert("RGBA"))
+    alpha=pixels[:,:,3]
+    labels,n=ndi.label(alpha>=16,structure=np.ones((3,3)))
+    if not n:raise ValueError("empty sprite")
+    sizes=np.bincount(labels.ravel());sizes[0]=0
+    main=labels==sizes.argmax()
+    distance=ndi.distance_transform_edt(~main)
+    remove=np.zeros_like(editable)
+    islands=0
+    for k in np.flatnonzero(sizes):
+        if k==sizes.argmax() or sizes[k]>32:continue
+        region=labels==k
+        if not editable[region].all() or alpha[region].max()>=128 or distance[region].min()<3:continue
+        fringe=ndi.binary_dilation(region,structure=np.ones((3,3)),iterations=1)
+        remove|=region|(fringe & editable & (alpha>0)&(alpha<16)&(distance>=2))
+        islands+=1
+    removed=int(remove.sum())
+    pixels[remove]=0
+    return Image.fromarray(pixels,"RGBA"),{"removed_islands":islands,"removed_pixels":removed}

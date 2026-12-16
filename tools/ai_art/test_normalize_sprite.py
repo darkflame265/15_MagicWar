@@ -35,6 +35,24 @@ class NormalizeSpriteTests(unittest.TestCase):
         self.assertGreater(stats["editable_changed"],0)
         self.assertEqual(result.getpixel((50,125)),(99,60,40,255))
 
+    def test_detached_fringe_preserves_opaque_and_protected(self):
+        from masked_sprite import clean_detached_fringe
+        original=Image.new("RGBA",(192,192))
+        candidate=original.copy()
+        d=ImageDraw.Draw(candidate)
+        d.rectangle((65,105,125,160),fill=(35,44,81,255))
+        d.rectangle((44,158,47,160),fill=(120,100,80,85))
+        d.point((44,157),fill=(120,100,80,7))
+        d.point((40,150),fill=(120,100,80,255))
+        d.point((44,30),fill=(120,100,80,85))
+        result,stats=clean_detached_fringe(original,candidate)
+        self.assertEqual(stats["removed_islands"],1)
+        self.assertEqual(stats["removed_pixels"],13)
+        self.assertEqual(result.getpixel((44,158)),(0,0,0,0))
+        self.assertEqual(result.getpixel((40,150)),candidate.getpixel((40,150)))
+        self.assertEqual(result.getpixel((44,30)),candidate.getpixel((44,30)))
+        self.assertEqual(result.getpixel((65,105)),candidate.getpixel((65,105)))
+
     def test_nonuniform_and_multiple(self):
         im=self.fixture()
         ImageDraw.Draw(im).rectangle((0,0,200,20),fill=(25,20,20))

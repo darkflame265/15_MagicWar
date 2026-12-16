@@ -96,11 +96,13 @@ def normalize(root,job,offset=(0,0)):
     mask_stats=None
     if read_json(job/"local_request.json").get("schema")==2:
         from local_art import read_request
-        from masked_sprite import preserve
+        from masked_sprite import preserve,clean_detached_fringe
         read_request(root,job)
         if offset!=(0,0):raise ValueError("masked edit must preserve exact canvas alignment")
         with Image.open(job/"direction.png") as original:
             frame,mask_stats=preserve(original,frame)
+            frame,fringe_stats=clean_detached_fringe(original,frame)
+            mask_stats.update(fringe_stats)
         frame,bbox=align(frame)
         if mask_stats["protected_changed"] or not mask_stats["editable_changed"]:
             raise ValueError("masked preservation failed or no change")
