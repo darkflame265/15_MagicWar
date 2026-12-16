@@ -6,6 +6,16 @@ const GROWTH_OWNED:=1
 const GROWTH_NEXT:=2
 # Hand-authored geometric placeholders. No generated art or external images.
 const PATHS = {
+	"play": '<path d="M21 10L52 32 21 54Z"/>',
+	"settings": '<circle cx="32" cy="32" r="11"/><path d="M25 6h14l2 8 7 4 8-2 7 12-6 6v8l6 6-7 12-8-2-7 4-2 8H25l-2-8-7-4-8 2-7-12 6-6v-8l-6-6 7-12 8 2 7-4Z" transform="translate(4 1) scale(.87)"/>',
+	"controls": '<path d="M18 18h28c9 0 14 10 15 24 1 9-5 12-11 7l-9-8H23l-9 8C8 54 2 51 3 42c1-14 6-24 15-24Z M18 25v14m-7-7h14m20-5h1m6 8h1"/>',
+	"restart": '<path d="M12 24A22 22 0 1 1 12 42M12 9v15h15"/>',
+	"quit": '<path d="M32 10H10v44h22M23 32h34m-12-12 12 12-12 12"/>',
+	"monitor": '<path d="M5 9h54v36H5zM32 45v10M20 55h24"/>',
+	"gauge": '<path d="M8 49a25 25 0 1 1 48 0H8zM32 32l15-13"/><circle cx="32" cy="32" r="3"/>',
+	"move": '<path d="M32 5v54M5 32h54M24 13l8-8 8 8M13 24l-8 8 8 8M24 51l8 8 8-8M51 24l8 8-8 8"/>',
+	"pause": '<path d="M19 10h8v44h-8zM37 10h8v44h-8z"/>',
+	"mouse": '<rect x="17" y="6" width="30" height="52" rx="15"/><path d="M17 27h30M32 6v21"/>',
 	"hp": '<path d="M32 54L9 31C-1 13 20 4 32 19C44 4 65 13 55 31Z"/>',
 	"mana": '<path d="M32 6C25 19 12 30 12 41a20 20 0 0 0 40 0C52 30 39 19 32 6Z"/>',
 	"sword": '<path d="M12 53l9-9M12 36l16 16M20 44L48 8l9-1-1 9-28 36"/>',
@@ -49,7 +59,13 @@ static func functional_accent(series: String) -> Color:
 		"hp", "heal", "health":return Color("#8bd7a4")
 		"raise", "army", "crown", "soul":return Color("#77d6c2")
 		"bow", "tracking":return Color("#e6c986")
-		"speed", "flight":return Color("#8bd5ef")
+		"speed", "flight", "move":return Color("#8bd5ef")
+		"play", "gauge":return Color("#8bd7a4")
+		"settings", "monitor":return Color("#91b9fa")
+		"controls", "mouse":return Color("#e6c986")
+		"restart":return Color("#e7b478")
+		"quit":return Color("#e88b96")
+		"book":return Color("#c5acf2")
 		"beam", "shell", "circles", "bolt", "mana", "ricochet", "lightning", "slow":return Color("#c5acf2")
 	return Color("#b9b6d3")
 

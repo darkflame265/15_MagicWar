@@ -1,4 +1,6 @@
 extends Control
+const Visuals=preload("res://ui/pause/menu_visuals.gd")
+const Icons=preload("res://ui/upgrades/run_item_icons.gd")
 signal back_requested
 
 var _mode := OptionButton.new()
@@ -52,7 +54,7 @@ func _ready() -> void:
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation",12)
 	_scroll.add_child(rows)
-	_section(rows,"화면 설정")
+	_section(rows,"화면 설정","monitor")
 	_add_row(rows,"화면 모드","전체 화면 / 테두리 없는 창 / 창 모드",_mode)
 	for name in ["전체 화면","테두리 없는 창","창 모드"]:
 		_mode.add_item(name)
@@ -63,15 +65,15 @@ func _ready() -> void:
 	_add_row(rows,"적군 타겟 강조","플레이어를 노리는 적의 발밑 원을 강조합니다.",_target_ring)
 	for label in ["끄기","낮음","보통 (기본)","높음"]:
 		_target_ring.add_item(label)
-	_section(rows,"프레임 설정")
+	_section(rows,"성능 설정","gauge")
 	_add_row(rows,"최대 FPS","전투 및 물리 연산 주기는 변하지 않습니다.",_fps)
 	for cap in GameSettings.FPS_LIMITS:
 		_fps.add_item("제한 없음" if cap == 0 else "%d FPS" % cap)
 	_add_row(rows,"수직 동기화 (VSync)","켜면 모니터 주사율에 의해 FPS가 제한될 수 있습니다.",_vsync)
-	_add_row(rows,"FPS 표시","현재 FPS 및 탄환 수 · F9",_show_fps)
+	_add_row(rows,"FPS 표시","현재 FPS 및 탄환 수",_show_fps,"F9")
 	_vsync.text = "켜기"
 	_show_fps.text = "켜기"
-	_section(rows,"조작 설정")
+	_section(rows,"조작 설정","controls")
 	_add_row(rows,"정지 상태 대시 방향","이동키 없이 Shift를 누를 때 적용됩니다. 마지막 이동 입력은 공격 방향과 무관합니다.",_dash_direction)
 	_dash_direction.add_item("마지막 이동 방향 (기본)")
 	_dash_direction.add_item("마우스 커서 방향")
@@ -92,6 +94,9 @@ func _ready() -> void:
 	_defaults.text = "기본값"
 	_back.text = "돌아가기"
 	_apply_button.text = "적용"
+	Visuals.button_style(_defaults,Color("#aeb8ce"))
+	Visuals.button_style(_back,Icons.functional_accent("monitor"))
+	Visuals.button_style(_apply_button,Icons.functional_accent("play"))
 	_defaults.pressed.connect(_reset_defaults)
 	_back.pressed.connect(back)
 	_apply_button.pressed.connect(_apply)
@@ -104,15 +109,20 @@ func _resize() -> void:
 	_panel.custom_minimum_size.x = minf(850.0,maxf(280.0,available.x-64.0))
 	_scroll.custom_minimum_size.y = minf(545.0,maxf(150.0,available.y-260.0))
 
-func _section(parent: VBoxContainer, title: String) -> void:
+func _section(parent: VBoxContainer,title: String,key: String)->void:
 	parent.add_child(HSeparator.new())
-	var heading := Label.new()
-	heading.text = title
+	var row:=HBoxContainer.new()
+	row.add_theme_constant_override("separation",10)
+	parent.add_child(row)
+	var ink:=Icons.functional_accent(key)
+	row.add_child(Visuals.icon(key,ink,28))
+	var heading:=Label.new()
+	heading.text=title
 	heading.add_theme_font_size_override("font_size",22)
-	heading.add_theme_color_override("font_color",Color("#c4afe7"))
-	parent.add_child(heading)
+	heading.add_theme_color_override("font_color",ink)
+	row.add_child(heading)
 
-func _add_row(parent: VBoxContainer, title: String, hint: String, control: Control) -> void:
+func _add_row(parent: VBoxContainer, title: String, hint: String, control: Control,shortcut: String="") -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",16)
 	parent.add_child(row)
@@ -121,7 +131,10 @@ func _add_row(parent: VBoxContainer, title: String, hint: String, control: Contr
 	row.add_child(labels)
 	var name_label := Label.new()
 	name_label.text = title
-	labels.add_child(name_label)
+	var heading:=HBoxContainer.new()
+	labels.add_child(heading)
+	heading.add_child(name_label)
+	if not shortcut.is_empty():heading.add_child(Visuals.keycap(shortcut))
 	var detail := Label.new()
 	detail.text = hint
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -58,6 +58,7 @@ CASES=[
     ("portal_release_safety","engine6_live_portal_release_test.gd","LIVE_PORTAL_RELEASE",300,("--require-native",),False),
     ("run_item_icon_ui","engine6_run_item_icon_ui_test.gd","RUN_ITEM_ICON_UI",255,(),False),
     ("status_dashboard","engine6_status_dashboard_test.gd","STATUS_DASHBOARD",536,("--dev-maps",),False),
+    ("pause_status_navigation","pause_status_navigation_test.gd","PAUSE_STATUS_NAVIGATION",74,("--dev-maps",),False),
     ("stage_exit_zone","stage_exit_zone_test.gd","STAGE_EXIT_ZONE",322,(),False),
     ("dual_portal_walk","engine6_dual_portal_walk_test.gd","DUAL_PORTAL_WALK",25,("--dev-maps",),False),
     ("portal_animation","engine6_portal_animation_test.gd","PORTAL_ANIMATION",580,("--dev-maps",),False),

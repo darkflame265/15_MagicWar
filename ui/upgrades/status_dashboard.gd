@@ -19,6 +19,7 @@ var army_page:=0
 var selected_unit:=-1
 var hover_unit:=-1
 var hover_close:=false
+var return_to_pause:=false
 
 func reset_codex()->void:
 	army_page=0
@@ -293,7 +294,7 @@ func draw(c:CanvasItem,f:Font,panel:Rect2)->void:
 			plate(c,arrow,Color("#293341"),Color("#61717e"),8)
 			txt(c,f,arrow.position+Vector2(0,29),"‹" if direction<0 else "›",arrow.size.x,26,MINT,HORIZONTAL_ALIGNMENT_CENTER)
 	r=g.footer
-	txt(c,f,r.position+Vector2(0,23),"유닛 클릭: 군단 도감    ·    TAB / ESC: 전장으로 돌아가기",r.size.x,20,MUTED,HORIZONTAL_ALIGNMENT_CENTER)
+	txt(c,f,r.position+Vector2(0,23),"유닛 클릭: 군단 도감    ·    TAB / ESC: "+("일시정지 메뉴로 돌아가기" if return_to_pause else "전장으로 돌아가기"),r.size.x,20,MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 	if selected_unit>=0:
 		draw_codex(c,f,panel)
 
@@ -320,7 +321,7 @@ func draw_codex(c:CanvasItem,f:Font,panel:Rect2)->void:
 	var right:=Rect2(Vector2(left.end.x+24,left.position.y),left.size)
 	_draw_profile(c,f,left,row.ally,false,row)
 	_draw_profile(c,f,right,row.human,true,row)
-	txt(c,f,Vector2(d.position.x,d.end.y-19),"ESC: 목록으로  ·  TAB: 전장으로 돌아가기",d.size.x,19,MUTED,HORIZONTAL_ALIGNMENT_CENTER)
+	txt(c,f,Vector2(d.position.x,d.end.y-19),"ESC: 목록으로  ·  TAB: "+("일시정지 메뉴로 돌아가기" if return_to_pause else "전장으로 돌아가기"),d.size.x,19,MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _draw_profile(c:CanvasItem,f:Font,b:Rect2,info:Dictionary,human:bool,row:Dictionary)->void:
 	var accent:=GOLD if human else MINT

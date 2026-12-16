@@ -1,29 +1,37 @@
 extends Control
+const Visuals=preload("res://ui/pause/menu_visuals.gd")
+const Icons=preload("res://ui/upgrades/run_item_icons.gd")
 
 signal resume_requested
 signal restart_requested
 signal quit_requested
+signal status_requested
 
 enum Action { NONE, RESTART, QUIT, CONTROLS, SETTINGS }
 
 const BATTLE_CONTROLS := [
-	["WASD / 방향키", "이동"],
-	["Shift", "대시 (이동키 없이도 가능)"],
-	["마우스 좌클릭", "공격"],
-	["1 / 2 / 3", "무기 교체"],
-	["마우스 우클릭", "누르는 동안 방패 유지"],
-	["Q / E / F", "번개 / 사자 소생 / 순간이동"],
-	["Tab", "업그레이드"],
-	["Alt / 마우스 오버", "정보 확인 모드 (설정에서 방식 변경)"],
-	["마우스 휠 / Home", "줌 / 줌 초기화"],
-	["R / Esc", "새 런 / 일시정지"],
-	["F9", "FPS · 투사체 수 표시"],
-	["Ctrl + F9", "전투 디버그 표시"],
+	["WASD / 방향키","이동","move"],
+	["Shift","대시 (이동키 없이도 가능)","speed"],
+	["마우스 좌클릭","공격","sword"],
+	["1 / 2 / 3","무기 교체","bolt"],
+	["마우스 우클릭","누르는 동안 방패 유지","shield"],
+	["Q","번개 (해금 시)","lightning"],
+	["E","사자 소생","raise"],
+	["F","순간이동","flight"],
+	["Tab","상태창","book"],
+	["마우스 오버","전투 준비 중 유닛 정보 확인","book"],
+	["마우스 휠 / Home","줌 / 줌 초기화","monitor"],
+	["R","재시작 (상황별)","restart"],
+	["Esc","일시정지","pause"],
+	["F9","FPS · 투사체 수 표시","gauge"],
+	["Ctrl + F9","전투 디버그 표시","settings"],
 ]
 
 var _action := Action.NONE
 var _can_restart := false
 var _campaign := false
+var _can_status:=false
+var _status:=Button.new()
 var _title := Label.new()
 var _detail := Label.new()
 var _resume := Button.new()
@@ -36,7 +44,7 @@ var _settings := Button.new()
 var _settings_menu := preload("res://ui/settings/settings_menu.gd").new()
 var _main_center := CenterContainer.new()
 var _control_grid := GridContainer.new()
-var _upgrade_control: Label
+var _menu_scroll:=ScrollContainer.new()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
@@ -59,54 +67,61 @@ func _ready() -> void:
 	add_child(_main_center)
 	_main_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 490.0
+	panel.custom_minimum_size.x = 0.0
 	var frame := _button_style(Color("#161c30"), Color("#8476bb"))
-	frame.content_margin_left = 38.0
-	frame.content_margin_right = 38.0
-	frame.content_margin_top = 30.0
-	frame.content_margin_bottom = 32.0
+	frame.content_margin_left = 20.0
+	frame.content_margin_right = 20.0
+	frame.content_margin_top = 20.0
+	frame.content_margin_bottom = 20.0
 	frame.shadow_size = 16
 	frame.shadow_color = Color("#080b16a6")
 	panel.add_theme_stylebox_override("panel", frame)
 	_main_center.add_child(panel)
 
+	panel.add_child(_menu_scroll)
+	_menu_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	_menu_scroll.follow_focus=true
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 13)
-	panel.add_child(column)
+	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 8)
+	_menu_scroll.add_child(column)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_font_size_override("font_size", 36)
 	_title.add_theme_color_override("font_color", Color("#f1eaff"))
 	column.add_child(_title)
 
-	_detail.custom_minimum_size = Vector2(0.0, 55.0)
+	_detail.custom_minimum_size = Vector2(0.0, 36.0)
+	_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_detail.add_theme_font_size_override("font_size", 20)
 	_detail.add_theme_color_override("font_color", Color("#c9cde3"))
 	column.add_child(_detail)
 
-	_control_grid.columns = 2
-	_control_grid.add_theme_constant_override("h_separation", 24)
-	_control_grid.add_theme_constant_override("v_separation", 8)
+	_control_grid.columns=3
+	_control_grid.add_theme_constant_override("h_separation",12)
+	_control_grid.add_theme_constant_override("v_separation",6)
 	for row in BATTLE_CONTROLS:
-		for cell in row.size():
-			var label := Label.new()
-			label.text = row[cell]
-			if cell == 0 and row[0] == "Tab":
-				_upgrade_control = label
-			label.add_theme_font_size_override("font_size", 19)
-			label.add_theme_color_override("font_color", Color("#decaff") if cell == 0 else Color("#e0e8f6"))
-			_control_grid.add_child(label)
+		_control_grid.add_child(Visuals.keycap(row[0]))
+		_control_grid.add_child(Visuals.icon(row[2],Icons.functional_accent(row[2]),25))
+		var label:=Label.new()
+		label.text=row[1]
+		label.add_theme_font_size_override("font_size",17)
+		label.add_theme_color_override("font_color",Icons.functional_accent(row[2]))
+		_control_grid.add_child(label)
 	column.add_child(_control_grid)
-	for button in [_resume, _settings, _controls, _restart, _quit, _confirm, _back]:
-		button.custom_minimum_size.y = 56.0
+	for button in [_resume,_status,_settings,_controls,_restart,_quit,_confirm,_back]:
+		button.custom_minimum_size.y=48
 		column.add_child(button)
-	_resume.text = "계속하기"
-	_settings.text = "설정"
-	_controls.text = "조작 안내"
-	_restart.text = "현재 맵 다시 시작"
-	_quit.text = "게임 종료"
-	_back.text = "돌아가기"
+	Visuals.action_button(_resume,"계속하기","전투로 돌아가기","play","Esc")
+	Visuals.action_button(_status,"상태창","능력치 · 마법서 · 군단 현황","book","Tab")
+	Visuals.action_button(_settings,"설정","그래픽 및 조작 환경","settings")
+	Visuals.action_button(_controls,"조작 안내","전투 조작법 확인","controls")
+	Visuals.action_button(_restart,"현재 맵 다시 시작","현재 스테이지 재도전","restart")
+	Visuals.action_button(_quit,"게임 종료","MagicWar 종료","quit")
+	_back.text="돌아가기"
+	Visuals.button_style(_back,Color("#91b9fa"))
+	_status.pressed.connect(func(): status_requested.emit())
 	_resume.pressed.connect(func(): resume_requested.emit())
 	_controls.pressed.connect(_show_controls)
 	_settings.pressed.connect(_show_settings)
@@ -116,12 +131,18 @@ func _ready() -> void:
 	_quit.pressed.connect(func(): _show_confirmation(Action.QUIT))
 	_confirm.pressed.connect(_confirm_action)
 	_back.pressed.connect(_back_to_menu)
+	get_viewport().size_changed.connect(_resize)
+	_resize()
 	hide()
 
-func open(can_restart: bool, campaign: bool) -> void:
-	_can_restart = can_restart
-	_campaign = campaign
-	_upgrade_control.text = "Tab"
+func _resize()->void:
+	var available:=get_viewport_rect().size
+	_menu_scroll.custom_minimum_size=Vector2(minf(530.0,maxf(240.0,available.x-64.0)),minf(570.0,maxf(180.0,available.y-64.0)))
+
+func open(can_restart: bool, campaign: bool, can_status:=true) -> void:
+	_can_restart=can_restart
+	_campaign=campaign
+	_can_status=campaign and can_status
 	show()
 	_show_main()
 
@@ -134,12 +155,14 @@ func _show_main() -> void:
 	_detail.show()
 	_control_grid.hide()
 	_resume.show()
+	_status.visible=_can_status
 	_settings.show()
 	_controls.visible = _campaign
 	_restart.visible = _can_restart
 	_quit.show()
 	_confirm.hide()
 	_back.hide()
+	_menu_scroll.scroll_vertical=0
 	_resume.grab_focus()
 
 func _show_confirmation(action: Action) -> void:
@@ -148,7 +171,9 @@ func _show_confirmation(action: Action) -> void:
 	_title.text = "현재 맵 다시 시작" if restarting else "게임 종료"
 	_detail.text = "연습 모드로 전환하여 전투를 다시 시작합니다.\n이번 회차의 보상은 지급되지 않습니다." if restarting else "게임을 종료하시겠습니까?"
 	_confirm.text = "다시 시작" if restarting else "종료"
+	Visuals.button_style(_confirm,Icons.functional_accent("restart" if restarting else "quit"))
 	_resume.hide()
+	_status.hide()
 	_settings.hide()
 	_controls.hide()
 	_restart.hide()
@@ -162,6 +187,7 @@ func _show_controls() -> void:
 	_title.text = "전투 조작"
 	_detail.hide()
 	_resume.hide()
+	_status.hide()
 	_settings.hide()
 	_controls.hide()
 	_restart.hide()
@@ -194,9 +220,19 @@ func _confirm_action() -> void:
 	elif _action == Action.QUIT:
 		quit_requested.emit()
 
+func focus_status()->void:
+	if _status.visible:_status.grab_focus()
+
 func _input(event: InputEvent) -> void:
-	if not visible or not event is InputEventKey or not event.pressed or event.echo or event.physical_keycode != KEY_ESCAPE:
+	if not visible or not event is InputEventKey or not event.pressed or event.echo:return
+	if event.physical_keycode==KEY_TAB and event.alt_pressed:
+		get_viewport().set_input_as_handled()
 		return
+	if event.physical_keycode==KEY_TAB and _action==Action.NONE and _can_status:
+		get_viewport().set_input_as_handled()
+		status_requested.emit()
+		return
+	if event.physical_keycode!=KEY_ESCAPE:return
 	get_viewport().set_input_as_handled()
 	if _action == Action.NONE:
 		resume_requested.emit()

@@ -254,6 +254,8 @@ const EXCHANGE_PORTAL_CENTER:=Vector2(1380,720)
 const EXCHANGE_PORTAL_RADIUS:=ExitZone.EXCHANGE_RADIUS
 
 var pause_menu := preload("res://ui/pause/pause_menu.gd").new()
+const StatusIcons=preload("res://ui/upgrades/run_item_icons.gd")
+var _status_from_pause:=false
 var _development_maps: DevelopmentMapMenu
 var _development_location := DevelopmentMapMenu.Location.CAMPAIGN
 # Explicit measurement fixtures only. Interactive Practice tests real progression.
@@ -391,6 +393,7 @@ func _ready() -> void:
 	pause_menu.name = "PauseMenu"
 	menu_layer.add_child(pause_menu)
 	pause_menu.resume_requested.connect(_close_pause_menu)
+	pause_menu.status_requested.connect(_open_status_from_pause)
 	pause_menu.restart_requested.connect(_restart_from_pause)
 	pause_menu.quit_requested.connect(get_tree().quit)
 	GameSettings.changed.connect(hud.queue_redraw)
@@ -1294,7 +1297,13 @@ func _input(event: InputEvent) -> void:
 			elif event.physical_keycode == KEY_ESCAPE:
 				_open_pause_menu()
 		return
-	if battle != null and not stress and not shop_open and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
+	# Consume the real HUD click before any combat input (including counter fire).
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed and _status_hud_visible() and _status_hud_rect(get_viewport_rect().size).has_point(event.position):
+		get_viewport().set_input_as_handled()
+		_wait_for_attack_release=true
+		_open_upgrade_menu()
+		return
+	if _can_open_status() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
 		get_viewport().set_input_as_handled()
 		_open_upgrade_menu()
 		return
@@ -1784,6 +1793,15 @@ func _active_map() -> BattleStage:
 func _run_won() -> bool:
 	return maps[0] != null and maps[1] != null and maps[0].cleared and maps[1].cleared
 
+func _can_open_status()->bool:
+	return battle!=null and not stress and not shop_open and not (player_hp<=0.0 and _can_retry_campaign_stage())
+
+func _open_status_from_pause()->void:
+	if not pause_menu.visible or not _can_open_status() or upgrade_menu.visible:return
+	_status_from_pause=true
+	pause_menu.hide()
+	_open_upgrade_menu()
+
 func _open_upgrade_menu() -> void:
 	_exit_zone.reset()
 	weapons.volley.cancel_pending()
@@ -1803,9 +1821,10 @@ func _open_upgrade_menu() -> void:
 	upgrade_menu.arcane_ricochet = weapons.volley.ricochet
 	upgrade_menu.flight_inertia = _base_flight_inertia()
 	upgrade_menu.run_xp = floori(_run_xp())
+	upgrade_menu.dashboard.return_to_pause=_status_from_pause
 	_sync_army_menu()
 	upgrade_menu.show()
-	_pause_combat()
+	if not _status_from_pause:_pause_combat()
 
 func _sync_army_menu() -> void:
 	var army := battle
@@ -1842,12 +1861,17 @@ func _close_upgrade_menu() -> void:
 		return
 	upgrade_menu.hide()
 	weapons.volley.cancel_pending()
+	if _status_from_pause:
+		_status_from_pause=false
+		pause_menu.open(_can_restart_current_map(),battle!=null and not stress,_can_open_status())
+		pause_menu.focus_status()
+		return
 	_resume_combat()
 
 func _open_pause_menu() -> void:
 	_exit_zone.reset()
 	_pause_combat()
-	pause_menu.open(_can_restart_current_map(), battle != null and not stress)
+	pause_menu.open(_can_restart_current_map(), battle != null and not stress,_can_open_status())
 
 func _close_pause_menu() -> void:
 	pause_menu.hide()
@@ -6763,8 +6787,32 @@ func _draw_campaign_hud() -> void:
 	if _bullet_hell_mode():
 		_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN + 42.0), "CTRL: FOCUS  /  SHIFT: DASH", Color("#f5d1de"))
 	_draw_campaign_notice(size)
+	if _status_hud_visible():_draw_status_hud(size)
 	if shop_open:
 		BattleGrowthView.draw(hud, _font, size, weapons.growth, unlocks, true)
+
+# Screen-space retained command in the existing campaign HUD refresh.
+# No independent frame callback or per-unit work.
+func _status_hud_visible()->bool:
+	return _can_open_status() and not get_tree().paused and _playing() and not benchmark and not _profile_fixture and not _campaign_profile and not _war_test and not _courtyard_core_play and tactics==null and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and not pause_menu.visible and (_development_maps==null or not _development_maps.visible)
+
+func _status_hud_rect(size: Vector2)->Rect2:
+	var y:=HUD_MARGIN+84.0 if size.x<1200.0 or _bullet_hell_mode() else HUD_MARGIN+42.0
+	if size.x<720.0:y=HUD_MARGIN+168.0
+	return Rect2(Vector2(HUD_MARGIN,y),Vector2(164,35))
+
+func _draw_status_hud(size: Vector2)->void:
+	var r:=_status_hud_rect(size)
+	var ink:=StatusIcons.functional_accent("book")
+	var hovered:=r.has_point(get_viewport().get_mouse_position())
+	hud.draw_rect(r,Color("#2d2941") if hovered else Color("#201c30"))
+	hud.draw_rect(r,ink if hovered else Color(ink,.65),false,1.0)
+	StatusIcons.draw(hud,Rect2(r.position+Vector2(6,5),Vector2(25,25)),"book",ink)
+	hud.draw_string(_font,r.position+Vector2(38,24),"상태창",HORIZONTAL_ALIGNMENT_LEFT,66,18,ink)
+	var cap:=Rect2(r.position+Vector2(112,6),Vector2(45,23))
+	hud.draw_rect(cap,Color("#373144"))
+	hud.draw_rect(cap,Color("#77658f"),false,1.0)
+	hud.draw_string(_font,cap.position+Vector2(0,17),"Tab",HORIZONTAL_ALIGNMENT_CENTER,cap.size.x,15,Color("#e6edf6"))
 
 func _hud_label_width(label: String) -> float:
 	return ceili(_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x) + 28.0
@@ -6927,7 +6975,7 @@ func _troop_at(cursor: Vector2, fraction: float) -> BattalionBattle.Soldier:
 
 func _over_battle_hud(cursor: Vector2) -> bool:
 	var viewport := get_viewport_rect()
-	return not viewport.has_point(cursor) or BattleSkillBar.screen_rect(viewport.size,_combat_hud_scale).has_point(cursor)
+	return not viewport.has_point(cursor) or BattleSkillBar.screen_rect(viewport.size,_combat_hud_scale).has_point(cursor) or (_status_hud_visible() and _status_hud_rect(viewport.size).has_point(cursor))
 
 func _clear_inspection_input() -> void:
 	_inspection_visible = false
