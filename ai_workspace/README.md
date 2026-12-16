@@ -121,3 +121,5 @@ Engine 7 ordered topology: engine7-packed-scale --rendered tests 1000/2000/5000 
 Engine 7 full mixed scale: engine7-mixed-scale --rendered exercises 1000/2000/5000 all-visible bodies and actual mixed effects at 1440p, 6 samples, isolated groups and upload counters; currently 2/6 exact with 6/6 admission. Do not infer FPS from draw counts. Production Engine6 until strict parity/scale/timing acceptance.
 
 Engine7 mixed scale strict raster now 4/6 exact. Optional engine7-mixed-scale --rendered --profile measures bounded matched frozen snapshot CPU/GPU timing (60FPS cap, 24 measured frames per route, memory includes both paths). Not live FPS certification; strict raster failure remains visible. Engine6 default.
+
+Engine7 changing-tick gate: engine7-live-scale --rendered compares isolated host lifetimes, 4 warm +12 measured ticks, 2 fractions per tick, 60Hz cap, matched checksums, new-tick and interpolation timing, memory and transfer counters. 187/187, immutable quad pages eliminate measured projectile mesh churn; not uncapped FPS or raster acceptance. Strict mixed scale4/6 and composition16/17 remain blockers.

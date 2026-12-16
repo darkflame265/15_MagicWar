@@ -727,6 +727,7 @@ def main():
     sub=parser.add_subparsers(dest="cmd",required=True)
     sub.add_parser("status")
     p=sub.add_parser("engine7-check",help="bounded packet checks; report whether native schema 2 was exercised");p.add_argument("--require-native",action="store_true",help="fail unless the loaded DLL provides schema 2")
+    p=sub.add_parser("engine7-live-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded matched real tick and renderer workload")
     p=sub.add_parser("engine7-mixed-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded all-visible mixed army composition gate");p.add_argument("--profile",action="store_true",help="bounded matched frozen-snapshot renderer timing; not live FPS certification")
     p=sub.add_parser("engine7-packed-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded packed topology fragmentation raster gate")
     p=sub.add_parser("engine7-campaign-route");p.add_argument("--rendered",action="store_true",required=True,help="bounded opt-in F5/F10 shared renderer gate")
@@ -834,6 +835,14 @@ def main():
                     draw_required=opt.require_native and (ROOT/"native/engine7_draw_stream.hpp").is_file()
                     success=(native_draw or not draw_required) and run["exit"]==0 and not run["errors"] and len(marker)==1 and int(marker[0][0])>=247 and int(marker[0][1])==0 and len(native_marker)==1 and (native_v2 or not opt.require_native)
                     result={"run":run,"checks":int(marker[0][0]) if marker else 0,"complete":success,"native_schema2_verified":success and native_v2,"native_schema2_required":opt.require_native,"native_draw_verified":success and native_draw,"native_draw_required":draw_required,"native_schema2_status":native_marker[0] if len(native_marker)==1 else "missing","gpu_verified":False,"production_activated":False}
+                elif opt.cmd=="engine7-live-scale":
+                    run,log=godot_run(ROOT,folder,"live_scale","engine7_live_scale_probe.gd",rendered=True,timeout=120)
+                    data=isolated_evidence(ROOT,log,"engine7_live_scale_probe.json")
+                    if len(json.dumps(data).encode())>32768 or data.get("fps_certified") is not False:
+                        raise ValueError("invalid live scale evidence")
+                    write_json(folder/"live_scale.json",data)
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x["count"] for x in data["samples"]]==[1000,2000,5000] and all(x["matched"] and x["reference"]["checksums"]==x["candidate"]["checksums"] and x["candidate"]["fallbacks"]==0 for x in data["samples"])
+                    result={"run":run,"workload":data,"complete":success,"matched_ticks_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-mixed-scale":
                     run,log=godot_run(ROOT,folder,"mixed_scale","engine7_mixed_scale_probe.gd",args=("--engine7-matched-profile",) if opt.profile else (),rendered=True,timeout=150 if opt.profile else 120)
                     data=isolated_evidence(ROOT,log,"engine7_mixed_scale_probe.json")

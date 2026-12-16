@@ -69,6 +69,7 @@ func run()->void:
 		var before:=await sample_scale("shots_"+str(count),"projectiles",.37,count)
 		tick(2)
 		var after:=await sample_scale("shots_move_"+str(count),"projectiles",.83,count)
+		check(before.quad_pages==before.packed_pages and before.quad_page_builds==1 and after.quad_page_builds==1,"one shared quad template across all pages")
 		check(before.page_builds==after.page_builds and after.page_reuses>before.page_reuses and before.instance_uploads==after.instance_uploads,"retained page and instance buffer across ticks")
 		h.shutdown()
 		check(h.call("engine7_projectile_statistics").tick==-1,"release packed resources")

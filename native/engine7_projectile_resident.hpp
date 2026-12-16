@@ -56,7 +56,7 @@ struct PathPool {
 struct ProjectileResident {
  using V=Vector2;
  static constexpr int WIDTH=5,MAX_RUNS=512,MAX_ROWS=65536;
- static constexpr int PAGE_ROWS=256,PACKED_KIND=24,PACK_MIN_SPANS=32,LONG_SPAN=64,VERTEX_STRIDE=512;
+ static constexpr int PAGE_ROWS=256,PACKED_KIND=24,QUAD_PAGE_KIND=25,PACK_MIN_SPANS=32,LONG_SPAN=64,VERTEX_STRIDE=512;
  static constexpr size_t MAX_PACKED_VERTICES=4000000,MAX_PACKED_INDICES=12000000;
  struct Run {
   RID item,mm,packed_mesh;
@@ -73,12 +73,12 @@ struct ProjectileResident {
   const V end=bounds.get_end();
   return {a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,bounds.position.x,bounds.position.y,end.x,end.y,width_aa(width),0,0,0,4,1,0,0};
  }
- RID material,shader,state,atlas,parent,arc_offsets,topology_texture;
+ RID material,shader,state,atlas,parent,arc_offsets,topology_texture,quad_page_mesh;
  std::array<RID,24> meshes;
  std::array<Topology,24> topologies;
  bool force_packed=false;
- int source_runs=0,packed_pages=0;
- uint64_t page_builds=0,page_reuses=0,page_bytes=0;
+ int source_runs=0,packed_pages=0,quad_pages=0;
+ uint64_t page_builds=0,page_reuses=0,page_bytes=0,quad_page_builds=0,quad_page_reuses=0;
  std::vector<Run> runs;
  int height=0,active_runs=0,rows=0;
  int64_t tick=-1,epoch=-1,rejected_tick=-1,rejected_epoch=-1;
@@ -99,7 +99,7 @@ struct ProjectileResident {
   if(rs){
    for(auto& r:runs){if(r.item.is_valid()){rs->canvas_item_clear(r.item);rs->free_rid(r.item);}if(r.mm.is_valid())rs->free_rid(r.mm);if(r.packed_mesh.is_valid())rs->free_rid(r.packed_mesh);}
    for(auto m:meshes)if(m.is_valid())rs->free_rid(m);
-   for(RID r:{material,shader,state,arc_offsets,topology_texture})if(r.is_valid())rs->free_rid(r);
+   for(RID r:{material,shader,state,arc_offsets,topology_texture,quad_page_mesh})if(r.is_valid())rs->free_rid(r);
   }
   *this=ProjectileResident{};
  }
@@ -308,7 +308,12 @@ void line_vertex(vec2 a,vec2 b,float width,vec4 ink,int id,out vec2 vertex,out v
 }
 void vertex(){
  int row=int(INSTANCE_CUSTOM.x+0.5)+256*int(INSTANCE_CUSTOM.y+0.5);
- if(INSTANCE_CUSTOM.z>0.5){
+ bool quad_page=INSTANCE_CUSTOM.z>1.5;
+ int slot=0,quad_vertex=0;
+ if(quad_page){
+  slot=int(UV.x+0.5);quad_vertex=int(UV.y+0.5);
+  row+=min(slot,int(INSTANCE_CUSTOM.w+0.5)-1);
+ }else if(INSTANCE_CUSTOM.z>0.5){
   row+=int(UV.x+0.5);
   int key=int(UV.y+0.5);
   int mesh_kind=key/512,vertex_id=key%512;
@@ -327,6 +332,14 @@ void vertex(){
  vec2 delta=uintBitsToFloat(floatBitsToUint((motion.zw-motion.xy)*fraction)&uvec2(rounding_mask));
  vec2 point=motion.xy+delta;
  kind=int(meta.x);
+ bool empty_quad=false;
+ if(quad_page){
+  int mesh_kind=(kind==0||kind==8)?0:kind==33?23:3;
+  empty_quad=slot>=int(INSTANCE_CUSTOM.w+0.5)||(mesh_kind!=3&&quad_vertex>=4);
+  int vertex_id=mesh_kind==3?quad_vertex:quad_vertex%4;
+  vec4 source=texelFetch(topology_rows,ivec2(vertex_id,mesh_kind*2),0);
+  VERTEX=source.xy;UV=source.zw;
+ }
  uv_region=region;
  bool culled=cull_view && meta.y>0.5 && (any(lessThan(point,view_bounds.xy))||any(greaterThanEqual(point,view_bounds.zw)));
  if(kind==0){
@@ -483,7 +496,7 @@ void vertex(){
   COLOR=vec4(ink.rgb,ink.a*COLOR.a);
  }
  if(kind!=5&&kind!=0)VERTEX=(MODEL_MATRIX*vec4(VERTEX,0.0,1.0)).xy;
- if(culled){VERTEX=vec2(0.0);COLOR=vec4(0.0);}
+ if(culled||empty_quad){VERTEX=vec2(0.0);COLOR=vec4(0.0);}
 }
 void fragment(){
  if(kind==0){
@@ -595,8 +608,23 @@ void fragment(){
   ++page_builds;page_bytes+=nv*16+ni*4;
   return true;
  }
+ bool ensure_quad_page(RenderingServer* rs){
+  if(quad_page_mesh.is_valid()){++quad_page_reuses;return true;}
+  constexpr int nv=PAGE_ROWS*36,ni=PAGE_ROWS*54;
+  PackedVector2Array positions,uv;PackedInt32Array indices;
+  if(positions.resize(nv)!=OK||uv.resize(nv)!=OK||indices.resize(ni)!=OK)return false;
+  auto* p=positions.ptrw();auto* t=uv.ptrw();auto* ix=indices.ptrw();
+  for(int j=0;j<PAGE_ROWS;++j){
+   for(int v=0;v<36;++v){*p++=V(v&1?1:-1,v&2?1:-1);*t++=V(j,v);}
+   for(int q=0;q<9;++q)for(int k:{0,1,2,0,2,3})*ix++=j*36+q*4+k;
+  }
+  Array a;a.resize(RenderingServer::ARRAY_MAX);a[RenderingServer::ARRAY_VERTEX]=positions;a[RenderingServer::ARRAY_TEX_UV]=uv;a[RenderingServer::ARRAY_INDEX]=indices;
+  quad_page_mesh=rs->mesh_create();if(!quad_page_mesh.is_valid())return false;
+  rs->mesh_add_surface_from_arrays(quad_page_mesh,RenderingServer::PRIMITIVE_TRIANGLES,a);
+  ++quad_page_builds;++page_builds;page_bytes+=nv*16+ni*4;return true;
+ }
  bool plan_runs(const std::vector<Span>& spans,int count,bool allow_packed,std::vector<Span>& plan,std::vector<uint8_t>& kinds){
-  source_runs=int(spans.size());packed_pages=0;
+  source_runs=int(spans.size());packed_pages=quad_pages=0;
   if(!allow_packed||(!force_packed&&spans.size()<=PACK_MIN_SPANS)){plan=spans;return plan.size()<=MAX_RUNS;}
   kinds.resize(count);
   int end=0;
@@ -613,9 +641,11 @@ void fragment(){
    while(i<spans.size()&&(force_packed||spans[i].count<LONG_SPAN)){stop=spans[i].begin+spans[i].count;++i;}
    for(int j=begin;j<stop;){
     const int n=std::min(PAGE_ROWS,stop-j);
-    for(int k=j;k<j+n;++k){const auto& t=topologies[kinds[k]];nv+=t.vertices;ni+=t.indices.size();}
+    const bool quad=std::all_of(kinds.begin()+j,kinds.begin()+j+n,[](uint8_t k){return k==0||k==3;});
+    if(quad){nv+=PAGE_ROWS*36;ni+=PAGE_ROWS*54;++quad_pages;}
+    else for(int k=j;k<j+n;++k){const auto& t=topologies[kinds[k]];nv+=t.vertices;ni+=t.indices.size();}
     if(nv>MAX_PACKED_VERTICES||ni>MAX_PACKED_INDICES)return false;
-    plan.push_back({j,n,PACKED_KIND});++packed_pages;j+=n;
+    plan.push_back({j,n,quad?QUAD_PAGE_KIND:PACKED_KIND});++packed_pages;j+=n;
    }
   }
   return plan.size()<=MAX_RUNS;
@@ -625,7 +655,7 @@ void fragment(){
  bool submit_rows(RenderingServer* rs,int64_t stage,int64_t next_tick,float next_clock,RID root,RID source,V atlas_size,
                   const std::vector<Row>& data,const std::vector<Span>& source_spans,V lo,V hi,int z,bool allow_packed=true){
   const int count=int(data.size());
-  if(!count){hide(rs);active_runs=rows=source_runs=packed_pages=0;parent=root;atlas=source;source_size=atlas_size;epoch=stage;tick=int64_t(next_tick);clock=next_clock;++builds;error="";return true;}
+  if(!count){hide(rs);active_runs=rows=source_runs=packed_pages=quad_pages=0;parent=root;atlas=source;source_size=atlas_size;epoch=stage;tick=int64_t(next_tick);clock=next_clock;++builds;error="";return true;}
   if(!initialize(rs,root,source))return reject(rs,"initialize");
   std::vector<Span> spans;std::vector<uint8_t> kinds;
   if(!plan_runs(source_spans,count,allow_packed,spans,kinds))return reject(rs,"topology_budget");
@@ -651,14 +681,21 @@ void fragment(){
   active_runs=int(runs.size());hidden=false;
   for(size_t i=0;i<spans.size();++i){
    const auto& span=spans[i];auto& run=runs[i];
-   const bool packed_run=span.kind==PACKED_KIND;
+   const bool quad_run=span.kind==QUAD_PAGE_KIND;
+   const bool packed_run=span.kind==PACKED_KIND||quad_run;
    const int instance_count=packed_run?1:span.count;
-   if(run.capacity<instance_count||(packed_run!=(run.kind==PACKED_KIND))){
+   if(run.capacity<instance_count||(packed_run!=(run.kind==PACKED_KIND||run.kind==QUAD_PAGE_KIND))){
     run.capacity=1;while(run.capacity<instance_count)run.capacity*=2;
     rs->multimesh_allocate_data(run.mm,run.capacity,RenderingServer::MULTIMESH_TRANSFORM_2D,false,true);
     run.kind=-1;run.uploaded_begin=-1;run.uploaded_count=0;
    }
-   if(packed_run){
+   if(quad_run){
+    const bool was_valid=quad_page_mesh.is_valid();
+    if(!ensure_quad_page(rs))return reject(rs,"quad_page_mesh");
+    if(was_valid)++page_reuses;
+    if(run.kind!=QUAD_PAGE_KIND)rs->multimesh_set_mesh(run.mm,quad_page_mesh);
+    if(run.packed_mesh.is_valid()){rs->free_rid(run.packed_mesh);run.packed_mesh=RID();run.layout.clear();}
+   }else if(packed_run){
     if(!make_page(rs,run,kinds,span.begin,span.count))return reject(rs,"page_mesh");
    }else{
     if(run.packed_mesh.is_valid()){
@@ -667,16 +704,17 @@ void fragment(){
     if(run.kind!=span.kind)rs->multimesh_set_mesh(run.mm,meshes[span.kind]);
    }
    if(run.kind!=span.kind){
+    run.uploaded_begin=-1;run.uploaded_count=0;
     rs->canvas_item_clear(run.item);rs->canvas_item_add_multimesh(run.item,run.mm,RID());run.kind=span.kind;
    }
-   if(run.uploaded_begin!=span.begin||run.uploaded_count<instance_count){
+   if(run.uploaded_begin!=span.begin||(quad_run?run.uploaded_count!=span.count:run.uploaded_count<instance_count)){
     PackedFloat32Array transforms;if(transforms.resize(run.capacity*12)!=OK)return reject(rs,"instance_allocation");
     transforms.fill(0);auto* out=transforms.ptrw();
     for(int j=0;j<run.capacity;++j){
-     out[j*12]=out[j*12+5]=1;out[j*12+8]=float((span.begin+j)%256);out[j*12+9]=float((span.begin+j)/256);out[j*12+10]=packed_run?1.f:0.f;
+     out[j*12]=out[j*12+5]=1;out[j*12+8]=float((span.begin+j)%256);out[j*12+9]=float((span.begin+j)/256);out[j*12+10]=quad_run?2.f:packed_run?1.f:0.f;out[j*12+11]=quad_run?float(span.count):0.f;
     }
     rs->multimesh_set_buffer(run.mm,transforms);
-    run.uploaded_begin=span.begin;run.uploaded_count=run.capacity;
+    run.uploaded_begin=span.begin;run.uploaded_count=quad_run?span.count:run.capacity;
     ++instance_uploads;instance_bytes+=uint64_t(transforms.size())*sizeof(float);
    }else ++instance_reuses;
    rs->multimesh_set_visible_instances(run.mm,instance_count);rs->multimesh_set_custom_aabb(run.mm,bounds);
@@ -720,7 +758,7 @@ void fragment(){
  Dictionary statistics()const{
   Dictionary d;d["tick"]=tick;d["epoch"]=epoch;d["builds"]=int64_t(builds);d["uploads"]=int64_t(uploads);d["bytes"]=int64_t(bytes);
   d["instance_uploads"]=int64_t(instance_uploads);d["instance_bytes"]=int64_t(instance_bytes);d["instance_reuses"]=int64_t(instance_reuses);
-  d["source_runs"]=source_runs;d["packed_pages"]=packed_pages;d["page_builds"]=int64_t(page_builds);d["page_reuses"]=int64_t(page_reuses);d["page_bytes"]=int64_t(page_bytes);
+  d["source_runs"]=source_runs;d["packed_pages"]=packed_pages;d["quad_pages"]=quad_pages;d["quad_page_builds"]=int64_t(quad_page_builds);d["quad_page_reuses"]=int64_t(quad_page_reuses);d["page_builds"]=int64_t(page_builds);d["page_reuses"]=int64_t(page_reuses);d["page_bytes"]=int64_t(page_bytes);
   d["fractions"]=int64_t(fractions);d["runs"]=active_runs;d["rows"]=rows;d["rejections"]=int64_t(rejections);d["error"]=error;return d;
  }
 };
