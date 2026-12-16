@@ -22,6 +22,7 @@ int main(){
   if(p.knight_combo_count>legs){legs=p.knight_combo_count;std::cout<<"leg "<<legs<<" tick "<<s.tick<<"\n";}
   if(p.special_action==4){assert(p.velocity.length()<=1200.1f);++travel_ticks;}
   if(p.special_action==8){
+   assert(p.knight_combo_completed==3);
    ++rest_samples;
    if(!rest){rest=s.tick;rest_at=p.position;}
    assert((p.position-rest_at).length()<.01f&&p.velocity.length()<.01f);
@@ -36,17 +37,30 @@ int main(){
  assert(rest_samples==151&&a.snapshot().tick>=rest+150);
  Core wall;assert(wall.setup(units,{0,0},{1800,800},false,true,true));
  wall.set_terrain({{780,0},{780,800}},true,true,true);
- bool stopped=false;
- for(int t=0;t<120;++t){wall.step();auto p=wall.snapshot().units[0];assert(p.position.x<=756.1f);if(p.special_action==8){assert(p.knight_combo_count<3);stopped=true;}}
- assert(stopped);
+ bool touched_wall=false;
+ for(int t=0;t<310;++t){
+  wall.step();auto p=wall.snapshot().units[0];
+  assert(p.position.x<=756.1f);
+  assert(p.special_action!=8||p.knight_combo_completed==3);
+  if(p.knight_combo_reason==2)touched_wall=true;
+ }
+ assert(touched_wall);
  Core stun;auto enemies=roster(false);enemies[0].team=1;for(int i=1;i<4;++i)enemies[i].team=0;
  assert(stun.setup(enemies,{0,0},{1800,800},false,true,true));
- bool interrupted=false;
- for(int t=0;t<90;++t){stun.step();auto p=stun.snapshot().units[0];if(p.special_action==4){
-  auto deadline=p.knight_combo_ready;stun.step({{LightningField,0,0,{},p.position}});
-  auto q=stun.snapshot().units[0];assert(q.special_action==8&&q.knight_combo_ready==deadline&&(q.position-p.position).length()<.01f);interrupted=true;break;
- }}
- assert(interrupted);
+ bool interrupted=false,resumed=false,rested=false;
+ for(int t=0;t<380;++t){
+  stun.step();auto p=stun.snapshot().units[0];
+  assert(p.special_action!=8||p.knight_combo_completed==3);
+  if(!interrupted&&p.special_action==4){
+   auto deadline=p.knight_combo_ready;
+   stun.step({{LightningField,0,0,{},p.position}});
+   auto q=stun.snapshot().units[0];
+   assert(q.special_action==9&&q.knight_combo_ready==deadline&&(q.position-p.position).length()<.01f);
+   interrupted=true;
+  }else if(interrupted&&p.special_action==4)resumed=true;
+  if(interrupted&&p.special_action==8)rested=true;
+ }
+ assert(interrupted&&resumed&&rested);
  // A lone player can be struck by each of the three legs, with repeat
  // damage reduced rather than stacking full damage.
  Core duel;
@@ -74,11 +88,16 @@ int main(){
   checked=true;break;
  }
  assert(checked);
- // Front shield absorbs the charge and ends the remaining combo.
+ // Shield interrupts one leg, not the remaining sequence.
  Core guard;auto shield=units;shield.resize(2);shield[1].role=Shield;
  assert(guard.setup(shield,{0,0},{1800,800},false,true,true));
- bool guarded=false;
- for(int t=0;t<120;++t){guard.step();auto p=guard.snapshot().units[0];if(p.special_action==8){assert(p.knight_combo_count==1);guarded=true;break;}}
- assert(guarded);
+ bool guarded=false,continued=false;
+ for(int t=0;t<320;++t){
+  guard.step();auto p=guard.snapshot().units[0];
+  assert(p.special_action!=8||p.knight_combo_completed==3);
+  if(p.knight_combo_reason==3)guarded=true;
+  if(guarded&&p.knight_combo_count>=2)continued=true;
+ }
+ assert(guarded&&continued);
  std::cout<<"PASS knight triple combo, rest, repeat damage, wall, shield, stun, revive, deterministic replay\n";
 }

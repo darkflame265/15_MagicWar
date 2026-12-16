@@ -50,6 +50,11 @@ var _duel_beam_revision := -1
 var duel_finalized:=false
 var live_portal_release:=false
 var _portal_wave: Array=[]
+# Opt-in, bounded diagnostic for F5/F10. No roster scans on the default path.
+var _knight_trace_ids: Array[int]=[]
+var _knight_trace_state: Dictionary={}
+var _knight_trace_lines:=0
+
 
 func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: FieldBoss=null,ring_assets: Array[RID]=[],allow_pending:=false, director_recovery:=true, body_radius:float=-1.0) -> bool:
 	if not host.has_method("campaign_sync") or not host.has_method("campaign_presentation_revision") or host.campaign_presentation_revision()<4 or battle.cover==null or hp<=0.0:
@@ -61,6 +66,7 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 	var facings:=PackedVector2Array()
 	var meta:=PackedFloat64Array()
 	var ring_caps:=Vector2i.ZERO
+	var knight_trace_enabled:=OS.get_environment("MAGICWAR_KNIGHT_TRACE")=="1"
 	for squad in battle.squads:
 		for unit in squad.soldiers:
 			if (unit.deployment_pending and not live_portal_release) or unit.resurrection_pending or unit.max_hp<=0.0:
@@ -72,6 +78,8 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 			if unit.field_role==BattalionBattle.Role.TRAVELER:
 				civilian_records.append(unit)
 			ids_by_unit[unit]=id
+			if knight_trace_enabled and unit.field_role==BattalionBattle.Role.KNIGHT and _knight_trace_ids.size()<8:
+				_knight_trace_ids.append(id)
 			ids.append(id)
 			points.append(unit.position)
 			facings.append(unit.attack_direction if unit.field_role==BattalionBattle.Role.TRAVELER else (unit.skeleton.facing if unit.skeleton!=null else squad.facing))
@@ -190,9 +198,26 @@ func advance(point: Vector2,radius: float,protected: bool,dash_time: float=0.0) 
 	step_count+=1
 	host.campaign_sync()
 	_sync_frame()
+	_trace_knight_combo()
 	_last_events=host.campaign_events()
 	event_count+=_last_events.size()
 	return true
+
+func _trace_knight_combo() -> void:
+	if _knight_trace_ids.is_empty() or _knight_trace_lines>=256:
+		return
+	for id in _knight_trace_ids:
+		var row: Array=host.campaign_special_visual(id)
+		if row.size()<11:
+			continue
+		var state: Array=[row[0],row[6],row[7],row[8],row[9]]
+		if _knight_trace_state.get(id,[])==state:
+			continue
+		_knight_trace_state[id]=state
+		print("KNIGHT_COMBO_TRACE time=",current_clock," id=",id," mode=",row[0]," started=",row[6]," completed=",row[7]," reason=",row[8]," target=",row[9]," distance=",row[10])
+		_knight_trace_lines+=1
+		if _knight_trace_lines>=256:
+			break
 
 # The small specialist encounters retain their authored script decisions.
 # Only their movement and attack intents cross the boundary; no legacy

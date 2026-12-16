@@ -710,7 +710,12 @@ public:
    if(!displayed)return row;
    for(const auto& u:displayed->units)if(u.id==id){
     row.append(u.special_action);row.append(vec(u.special_origin));row.append(vec(u.special_axis));row.append(vec(u.special_end));
-    row.append(u.special_progress);row.append(u.special_locked);return row;
+    row.append(u.special_progress);row.append(u.special_locked);
+     if(u.role==IndependentBattle::Knight){
+      row.append(u.knight_combo_count);row.append(u.knight_combo_completed);
+      row.append(u.knight_combo_reason);row.append(u.knight_combo_target);row.append(u.knight_combo_distance);
+     }
+     return row;
    }
    return row;
   }

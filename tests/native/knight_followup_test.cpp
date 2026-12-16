@@ -13,7 +13,7 @@ static void distant_player(float gap){
    const Vec remote={860+gap,400};
    c.step({{PlayerBody,0,16,{},remote}});shifted=true;
   }else c.step();
-  auto q=c.snapshot().units[0];legs=std::max(legs,q.knight_combo_count);
+  auto q=c.snapshot().units[0];legs=std::max(legs,q.knight_combo_count);assert(q.special_action!=8||q.knight_combo_completed==3);
   if(q.special_action==2&&q.knight_combo_count==1)first_end=q.position.x;
   if(q.special_action==8){third_end=q.position.x;break;}
  }
@@ -32,7 +32,7 @@ static void remote_soldier(bool kill_during_windup){
   if(kill_during_windup&&!killed&&p.special_action==2&&p.knight_combo_count==1){
    c.step({{Hit,2,5000,{1,0},s.units[1].position}});killed=true;
   }else c.step();
-  auto q=c.snapshot().units[0];legs=std::max(legs,q.knight_combo_count);
+  auto q=c.snapshot().units[0];legs=std::max(legs,q.knight_combo_count);assert(q.special_action!=8||q.knight_combo_completed==3);
   if(q.special_action==8){end=q.position.x;break;}
  }
  std::cout<<"remote soldier legs "<<legs<<" end "<<end<<" killed in windup "<<killed<<"\n";
@@ -72,8 +72,39 @@ static void route_and_locked_target(){
  }
  assert(killed&&continued);
 }
+static void no_false_completion(){
+ std::vector<UnitInit> units={{1,0,Knight,0,0,true,{500,400},{1,0},1000,24},
+ {2,1,Mage,1,0,false,{690,400},{-1,0},1000,16}};
+ Core blocked;assert(blocked.setup(units,{0,0},{1800,800},false,true,true));
+ bool wall_set=false,attempted=false;
+ for(int t=0;t<280;++t){
+  auto p=blocked.snapshot().units[0];
+  if(!wall_set&&p.special_action==2&&p.special_locked){
+   // Insert a wall at the leading contact radius AFTER direction lock.
+   blocked.set_terrain({{p.position.x+24,0},{p.position.x+24,800}},true,true,true);
+   wall_set=true;
+  }
+  blocked.step();auto q=blocked.snapshot().units[0];
+  assert(q.special_action!=8||q.knight_combo_completed==3);
+  if(wall_set&&q.knight_combo_reason==2&&!attempted){
+   assert(q.knight_combo_completed==0);attempted=true;
+  }
+ }
+ assert(wall_set&&attempted);
+ // Enemy wiped out: no purposeless movement or premature 2.5s rest.
+ Core empty;units[1].hp=1;
+ assert(empty.setup(units,{0,0},{1800,800},false,true,true));
+ bool cleared=false;
+ for(int t=0;t<250;++t){
+  empty.step();auto s=empty.snapshot();auto p=s.units[0];
+  assert(p.special_action!=8||p.knight_combo_completed==3);
+  if(s.units[1].hp<=0&&p.special_action==0){cleared=true;break;}
+ }
+ assert(cleared);
+ std::cout<<"PASS zero-step does not count, enemy wipe cancels without rest\n";
+}
 int main(){
  distant_player(500);distant_player(1000);
- remote_soldier(false);remote_soldier(true);route_and_locked_target();
+ remote_soldier(false);remote_soldier(true);route_and_locked_target();no_false_completion();
  std::cout<<"PASS remote followups and dead-target reselection\n";
 }
