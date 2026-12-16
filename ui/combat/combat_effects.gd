@@ -140,8 +140,8 @@ func emit_terrain_impact(point: Vector2, axis: Vector2, time: float) -> bool:
 	_last_wall_at = time
 	_last_wall_point = point
 	var direction := axis if axis != Vector2.ZERO else Vector2.RIGHT
-	_burst(point, direction, time, 5, Color("#c6b49a"), 92.0, false, false)
-	_burst(point, direction, time, 3, Color("#f1dbb4"), 145.0, true, false)
+	_burst(point, direction, time, 5, Color("#c6b49a"), 78.0, false, false, 1.55, 1.25)
+	_burst(point, direction, time, 3, Color("#f5dfb5"), 162.0, true, false, 1.20)
 	return true
 
 func emit_impact(point: Vector2, axis: Vector2, kind: int, time: float) -> bool:
@@ -279,7 +279,7 @@ func emit_final_beam_finish(id: int, point: Vector2, axis: Vector2, relay: bool,
 	flash.time = time
 	_last_flash_emit=maxf(_last_flash_emit,time)
 
-func _burst(point: Vector2, axis: Vector2, time: float, amount: int, ink: Color, speed: float, along_wall: bool, priority: bool) -> void:
+func _burst(point: Vector2, axis: Vector2, time: float, amount: int, ink: Color, speed: float, along_wall: bool, priority: bool, width_scale:=1.0, life_scale:=1.0) -> void:
 	_last_spark_emit=maxf(_last_spark_emit,time)
 	for i in amount:
 		var slot := _priority_head if priority else _regular_head
@@ -293,9 +293,9 @@ func _burst(point: Vector2, axis: Vector2, time: float, amount: int, ink: Color,
 		spark.point = point
 		spark.velocity = facing.rotated(_rng.randf_range(-spread, spread)) * speed * _rng.randf_range(0.55, 1.25)
 		spark.time = time
-		spark.life = _rng.randf_range(0.11, 0.23) if priority else _rng.randf_range(0.08, 0.15)
+		spark.life = minf(0.23, (_rng.randf_range(0.11, 0.23) if priority else _rng.randf_range(0.08, 0.15))*life_scale)
 		spark.ink = ink
-		spark.width = _rng.randf_range(2.5, 4.8) if priority else _rng.randf_range(1.4, 2.6)
+		spark.width = (_rng.randf_range(2.5, 4.8) if priority else _rng.randf_range(1.4, 2.6))*width_scale
 
 func prepare_batched_sparks() -> void:
 	if _spark_mesh != null:

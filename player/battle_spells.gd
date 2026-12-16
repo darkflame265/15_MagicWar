@@ -205,6 +205,10 @@ func _set_golem_route(cover: FormationCover, target: Vector2, attack: bool, cloc
 	_golem_destination = target
 
 static func blink_landing(cursor: Vector2, occupied: PackedVector3Array, bounds: Rect2, cover: FormationCover) -> Vector2:
+	# Forgive only a slight off-field aim; the original clearance and
+	# authoritative landing checks still decide the final point.
+	if cursor.is_finite() and not bounds.has_point(cursor) and bounds.grow(12.0).has_point(cursor):
+		cursor=cursor.clamp(bounds.position+Vector2.ONE,bounds.end-Vector2.ONE)
 	return nearby_landing(cursor, occupied, bounds, cover, CombatTarget.DEFAULT_HIT_RADIUS)
 
 static func nearby_landing(cursor: Vector2, occupied: PackedVector3Array, bounds: Rect2,

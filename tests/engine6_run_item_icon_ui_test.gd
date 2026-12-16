@@ -29,6 +29,22 @@ func run():
 	for id in Items.SINGLE:items.acquire(id)
 	var exchange:=Exchange.new()
 	root.add_child(exchange)
+	var build:=Items.new()
+	build.reset(21)
+	build.acquire("beam_1")
+	exchange.display("shop",["beam_2","shell_1","health"],[],build,wallet)
+	check(exchange._recommended("beam_2") and not exchange._recommended("shell_1") and not exchange._recommended("health"),"only affordable eligible next rank recommended")
+	exchange.sold=["beam_2"]
+	check(not exchange._recommended("beam_2"),"sold upgrade never recommended")
+	exchange.sold=[]
+	var poor:=SoulEconomy.new()
+	exchange.display("shop",["beam_2"],[],build,poor)
+	check(not exchange._recommended("beam_2"),"unaffordable upgrade never recommended")
+	exchange.display("reward",["beam_2"],[],build,poor)
+	check(exchange._recommended("beam_2") and build.rank_of("beam")==1,"free eligible upgrade recommended without mutation")
+	exchange.hide()
+	check(Icons.role_icon(BattalionBattle.Role.CLERIC,true)=="raise" and Icons.role_icon(BattalionBattle.Role.CLERIC,false)=="heal","cleric faction action identity")
+	check(Icons.role_icon(BattalionBattle.Role.RANGED,true)=="bow" and Icons.functional_accent("heal")!=Icons.functional_accent("raise"),"distinct role symbols and colors")
 	for resolution in [Vector2i(1920,1080),Vector2i(1280,720),Vector2i(1024,768)]:
 		root.size=resolution
 		await process_frame

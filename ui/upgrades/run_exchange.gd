@@ -48,6 +48,13 @@ func feedback(message: String) -> void:
 	queue_redraw()
 func _enabled(id: String) -> bool:
 	return items!=null and items.eligible(id) and not sold.has(id) and (mode=="reward" or (wallet!=null and wallet.balance>=int(items.definition(id).price)))
+# A recommendation is a factual continuation of the current build, not
+# a guessed optimum. Never alter stock, prices, eligibility or reward RNG.
+func _recommended(id: String) -> bool:
+	if not _enabled(id):return false
+	var d:Dictionary=items.definition(id)
+	return int(d.rank)>1 and items.rank_of(d.series)==int(d.rank)-1
+
 func _line(at: Vector2,value: String,px:=22,ink:=Color.WHITE,width:=-1.0) -> void:
 	draw_string(_font,at,value,HORIZONTAL_ALIGNMENT_LEFT,width,px,ink)
 func _button(r: Rect2,label: String,enabled:=true) -> void:
@@ -78,22 +85,26 @@ func _draw() -> void:
 		var r:=Rect2(Vector2(left+(i%columns)*(cw+16),top+114+floori(float(i)/columns)*(ch+12)),Vector2(cw,ch))
 		_cards.append(r)
 		var enabled:=_enabled(id)
-		var accent:=Icons.accent(d.kind)
+		var accent:=Icons.functional_accent(d.series)
+		var recommended:=_recommended(id)
+		var recommend_ink:=Color("#f2ba69")
 		if not enabled:accent=accent.lerp(Color("#728096"),.65)
 		var hovered:=i==_hover and enabled
-		Icons.plate(self,r,Color("#344359") if hovered else (Color("#273344") if enabled else Color("#202735")),accent if hovered else Color("#47566e"),12)
-		draw_rect(Rect2(r.position+Vector2(12,1),Vector2(r.size.x-24,3)),accent)
+		Icons.plate(self,r,Color("#344359") if hovered else (Color("#273344") if enabled else Color("#202735")),recommend_ink if recommended else accent if hovered else Color("#47566e"),12)
+		draw_rect(Rect2(r.position+Vector2(12,1),Vector2(r.size.x-24,3)),recommend_ink if recommended else accent)
 		if mode=="reward":
 			Icons.draw(self,Rect2(r.position+Vector2((cw-104)*.5,40),Vector2(104,104)),d.series,accent)
 			_line(r.position+Vector2(18,29),"[%d]  %s" % [i+1,d.kind],19,accent,cw-36)
 			_line(r.position+Vector2(18,190),d.name,24,Color("#f0e7d7"),cw-36)
 			_line(r.position+Vector2(18,227),d.effect,20,Color("#c9d2df"),cw-36)
 			if int(d.rank)>1:_line(r.position+Vector2(18,259),"단계 %d → %d" % [int(d.rank)-1,d.rank],20,accent)
+			if recommended:_line(r.position+Vector2(18,292),"보유 마법 다음 단계",19,recommend_ink,cw-36)
 		else:
 			Icons.draw(self,Rect2(r.position+Vector2(16,25),Vector2(90,90)),d.series,accent)
 			_line(r.position+Vector2(122,30),"[%d]  %s" % [i+1,d.kind],18,accent,cw-140)
 			_line(r.position+Vector2(122,66),d.name,24,Color("#f0e7d7"),cw-140)
 			_line(r.position+Vector2(122,100),d.effect,20,Color("#c9d2df"),cw-140)
+			if recommended:_line(r.position+Vector2(122,124),"보유 마법 다음 단계",17,recommend_ink,cw-140)
 		var label: String="선택하기" if mode=="reward" else ("품절" if sold.has(id) else ("%d 영혼  /  구매" % d.price if enabled else "%d 영혼  /  구매 불가" % d.price))
 		_button(Rect2(r.position+Vector2(16,r.size.y-57),Vector2(r.size.x-32,44)),label,enabled)
 	if ids.is_empty():_line(Vector2(left,top+180),"구매할 수 있는 아이템이 없습니다.",26)

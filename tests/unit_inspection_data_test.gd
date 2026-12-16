@@ -36,6 +36,7 @@ func run() -> void:
 			check(info.attack==(ally_expected if team==0 else enemy_expected)[kind],"actual damage "+str(team)+"/"+str(kind))
 			var modern:=Data.describe(soldier,battle,null,null,[],true)
 			if kind!=role.TRAVELER:
+				check(modern.icon!= "book","functional class icon")
 				check(not modern.actions.is_empty(),"categorized actions "+str(team)+"/"+str(kind))
 			if kind==role.WARRIOR:
 				check(modern.actions[0].metric==Data.damage(2.0 if team==0 else 3.0) and modern.actions.size()==2 and modern.actions[1].metric==modern.actions[0].metric,"warrior separate basic and charge")

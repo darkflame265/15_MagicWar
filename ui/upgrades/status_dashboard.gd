@@ -220,9 +220,10 @@ func item_group(c:CanvasItem,f:Font,r:Rect2,entries:Array,heading:String,id:Stri
 	for i in entries.size():
 		var d:Dictionary=entries[i]
 		var b:=rects[i]
-		plate(c,b,Color("#242d3d"),Color(ink,.40),8)
+		var feature_ink:=Icons.functional_accent(d.series)
+		plate(c,b,Color("#242d3d"),Color(feature_ink,.40),8)
 		var side:=minf(60,b.size.y-20)
-		Icons.draw(c,Rect2(b.position+Vector2(12,(b.size.y-side)*.5),Vector2.ONE*side),d.series,ink)
+		Icons.draw(c,Rect2(b.position+Vector2(12,(b.size.y-side)*.5),Vector2.ONE*side),d.series,feature_ink)
 		var p:=b.position+Vector2(side+24,30)
 		txt(c,f,p,d.name,b.size.x-side-38,23)
 		txt(c,f,p+Vector2(0,28),d.effect,b.size.x-side-38,20,MUTED)
@@ -274,11 +275,15 @@ func draw(c:CanvasItem,f:Font,panel:Rect2)->void:
 		var row:Dictionary=s.army[i]
 		var b:=army_card_rect(panel,i)
 		var active:=hover_unit==i
-		plate(c,b,Color("#304353") if active else Color("#24313d"),MINT if active else Color("#415a62"),8)
+		var icon_key:=Icons.role_icon(ROLES[i],true)
+		var role_ink:=Icons.functional_accent(icon_key) if row.discovered else MUTED
+		plate(c,b,Color("#304353") if active else Color("#24313d"),role_ink if active else Color(role_ink,.48),8)
+		if row.discovered:c.draw_rect(Rect2(b.position+Vector2(6,1),Vector2(b.size.x-12,3)),role_ink)
 		var sprite:Array=Codex.portrait(i,false)
 		var tint:=Color.WHITE if row.owned>0 else Color(.7,.7,.7,.70) if row.discovered else Color(.13,.18,.23,.85)
 		c.draw_texture_rect_region(sprite[0],Rect2(b.position+Vector2(5,13),Vector2(72,72)),sprite[1],tint)
-		txt(c,f,b.position+Vector2(80,30),NAMES[i] if row.discovered else "미발견",b.size.x-90,20)
+		if row.discovered:Icons.draw(c,Rect2(b.position+Vector2(5,73),Vector2(21,21)),icon_key,role_ink)
+		txt(c,f,b.position+Vector2(80,30),NAMES[i] if row.discovered else "미발견",b.size.x-90,20,role_ink)
 		txt(c,f,b.position+Vector2(80,60),"%d기 보유"%row.owned if row.discovered else "???",b.size.x-90,25,MINT if row.owned>0 else MUTED)
 		txt(c,f,b.position+Vector2(80,83),"상세 보기  ›" if row.discovered else "도감 잠금",b.size.x-90,16,MINT if active else MUTED)
 	if army_page_count()>1:
@@ -333,7 +338,7 @@ func _draw_profile(c:CanvasItem,f:Font,b:Rect2,info:Dictionary,human:bool,row:Di
 	var x:=b.position.x+208
 	var w:=b.end.x-x-18
 	txt(c,f,Vector2(x,b.position.y+86),str(info.name),w,28,accent)
-	txt(c,f,Vector2(x,b.position.y+118),str(info.role),w,20,MUTED)
+	txt(c,f,Vector2(x,b.position.y+118),str(info.role),w,20,Icons.functional_accent(info.get("icon","book")))
 	txt(c,f,Vector2(x,b.position.y+154),"최대 체력  %.0f"%info.max_hp,w,24)
 	if not human:
 		txt(c,f,Vector2(x,b.position.y+190),"보유 %d기 · 전장 %d · 예비 %d"%[row.owned,row.live,row.reserve],w,18,MINT)

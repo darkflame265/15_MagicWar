@@ -23,5 +23,12 @@ func run() -> void:
 				for target in [bounds.position,bounds.end,Vector2(bounds.position.x,bounds.end.y),Vector2(bounds.end.x,bounds.position.y),bounds.get_center()]:
 					var center: Vector2=Arena.bounded_camera_center(target,bounds,size,z)
 					assert(bounds.grow(.002).encloses(Rect2(center-half,half*2)))
+	var cover:=FormationCover.new(BarrierSystem.new(),false,false,false,true)
+	var empty:=PackedVector3Array()
+	var edge:=BattleSpells.blink_landing(Vector2(field.position.x-8.0,field.get_center().y),empty,field,cover)
+	assert(edge.is_finite() and field.grow(-CombatTarget.DEFAULT_HIT_RADIUS).has_point(edge))
+	assert(not BattleSpells.blink_landing(Vector2(field.position.x-13.0,field.get_center().y),empty,field,cover).is_finite())
+	assert(not BattleSpells.blink_landing(Vector2.INF,empty,field,cover).is_finite())
+	assert(BattleSpells.blink_landing(field.get_center(),empty,field,cover)==field.get_center())
 	print("BLINK CAMERA BOUNDS PASS")
 	quit()

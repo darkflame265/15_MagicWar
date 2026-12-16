@@ -1,5 +1,6 @@
 extends RefCounted
 const Data = preload("res://ui/combat/unit_inspection_data.gd")
+const Icons = preload("res://ui/upgrades/run_item_icons.gd")
 const WIDTH := 420.0
 const BOSS_WIDTH := 740.0
 const HEADER := 92.0
@@ -59,12 +60,19 @@ static func draw_actions(canvas:CanvasItem,font:Font,origin:Vector2,width:float,
 			var p:=Vector2(origin.x+(i%columns)*(col_width+8*scale),y+floori(float(i)/columns)*ROW*scale)
 			var b:=Rect2(p,Vector2(col_width,(ROW-5)*scale))
 			canvas.draw_rect(b,Color("#242b3d") if group.name in [Data.SPECIAL,Data.PATTERN] else Color("#1c2635"))
+			var icon_key:String=info.get("icon","book")
+			if group.name==Data.PATTERN:icon_key="bolt"
+			elif group.name==Data.PASSIVE:icon_key="shield" if icon_key=="shield" else "gem"
+			elif group.name==Data.SPECIAL and icon_key in ["sword","charge","heal","raise"]:icon_key="charge"
+			if not str(entry.get("icon","")).is_empty():icon_key=entry.icon
+			var action_ink:=Icons.functional_accent(icon_key)
+			Icons.draw(canvas,Rect2(p+Vector2(8,9)*scale,Vector2.ONE*22*scale),icon_key,action_ink)
 			var pad:=10.0*scale
 			var fs:=maxi(1,roundi(17*scale))
 			var small:=maxi(1,roundi(15*scale))
 			var right:=str(entry.timing)
 			var right_width:=minf(col_width*0.46,font.get_string_size(right,HORIZONTAL_ALIGNMENT_LEFT,-1,small).x+2*scale) if not right.is_empty() else 0.0
-			_line(canvas,font,p+Vector2(pad,22*scale),entry.name,col_width-2*pad-right_width-4*scale,fs,Color("#e6edf6"))
+			_line(canvas,font,p+Vector2(36*scale,22*scale),entry.name,maxf(1.0,col_width-36*scale-pad-right_width-4*scale),fs,action_ink)
 			if not right.is_empty():
 				_line(canvas,font,p+Vector2(col_width-pad-right_width,22*scale),right,right_width,small,accent,HORIZONTAL_ALIGNMENT_RIGHT)
 			var desc_y:=41.0
@@ -86,8 +94,10 @@ static func draw(canvas:CanvasItem,font:Font,cursor:Vector2,safe:Rect2,info:Dict
 	canvas.draw_rect(frame,Color("#101624f5"))
 	canvas.draw_rect(frame,Color("#465568"),false,1.0)
 	canvas.draw_rect(Rect2(p,Vector2(3*scale,frame.size.y)),ink)
-	_line(canvas,font,p+Vector2(pad,26*scale),info.name,w,roundi(22*scale),ink.lightened(0.2))
-	_line(canvas,font,p+Vector2(pad,47*scale),info.faction+" · "+info.role,w,roundi(15*scale),Color("#b6c2d3"))
+	var icon_key:String=info.get("icon","book")
+	Icons.draw(canvas,Rect2(p+Vector2(pad,7*scale),Vector2.ONE*40*scale),icon_key,Icons.functional_accent(icon_key))
+	_line(canvas,font,p+Vector2(pad+48*scale,26*scale),info.name,w-48*scale,roundi(22*scale),ink.lightened(0.2))
+	_line(canvas,font,p+Vector2(pad+48*scale,47*scale),info.faction+" · "+info.role,w-48*scale,roundi(15*scale),Color("#b6c2d3"))
 	canvas.draw_line(p+Vector2(pad,55*scale),p+Vector2(frame.size.x-pad,55*scale),Color("#374453"),1.0)
 	var wounded:=not is_equal_approx(float(info.hp),float(info.max_hp))
 	var health:=CombatHealthView.format_amount(info.max_hp)+" HP"

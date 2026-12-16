@@ -4,6 +4,7 @@ const ARENA := Rect2(48, 130, 1824, 902)
 const LegacyProfileCatalog = preload("res://battlefield/diagnostics/legacy_profile_catalog.gd")
 const LegacyWarOptions = preload("res://battlefield/diagnostics/legacy_war_options.gd")
 const CampaignRoute = preload("res://battlefield/campaign_route.gd")
+const FunctionIcons = preload("res://ui/upgrades/run_item_icons.gd")
 const PracticeStart = preload("res://battlefield/diagnostics/practice_start.gd")
 const BODY_RADIUS := CombatTarget.DEFAULT_HIT_RADIUS
 const DUEL_OPPONENT_HP := 52.0
@@ -6852,6 +6853,31 @@ func _campaign_notice() -> String:
 static func boss_hud_offset(width: float) -> float:
 	return 84.0 if width<1200.0 else (42.0 if width<1600.0 else 0.0)
 
+# Real one-shot settlement data; no additional roster scan or reward logic.
+func _draw_recruitment_summary(size: Vector2, settlement: BattleStage) -> void:
+	var roles:=settlement.victory_recruit_roles.keys()
+	roles.sort()
+	var width:=minf(560.0,maxf(1.0,size.x-2.0*HUD_MARGIN))
+	var columns:=maxi(1,mini(roles.size(),floori((width-24.0)/68.0)))
+	var rows:=ceili(float(roles.size())/columns)
+	var frame:=Rect2(Vector2((size.x-width)*0.5,HUD_MARGIN+42.0),Vector2(width,54.0+rows*36.0))
+	var mint:=Color("#77d6c2")
+	hud.draw_rect(frame,Color("#101624f5"))
+	hud.draw_rect(frame,Color(mint,.65),false,1.0)
+	hud.draw_rect(Rect2(frame.position,Vector2(frame.size.x,3.0)),mint)
+	var title: String="군단 성장  +%d기"%settlement.victory_recruits
+	var title_size:=mini(24,maxi(10,floori(24.0*(width-16.0)/maxf(1.0,_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x))))
+	hud.draw_string(_font,frame.position+Vector2(0,28),title,HORIZONTAL_ALIGNMENT_CENTER,width,title_size,mint)
+	var detail: String="%d기 중 %.1f%% 편입"%[settlement.victory_eligible,settlement.victory_recruit_rate]
+	hud.draw_string(_font,frame.position+Vector2(0,47),detail,HORIZONTAL_ALIGNMENT_CENTER,width,15,Color("#c5d4db"))
+	var chip_width: float=(width-24.0)/columns
+	for i in roles.size():
+		var key:=FunctionIcons.role_icon(int(roles[i]),true)
+		var ink:=FunctionIcons.functional_accent(key)
+		var p:=frame.position+Vector2(12.0+(i%columns)*chip_width,54.0+floori(float(i)/columns)*36.0)
+		FunctionIcons.draw(hud,Rect2(p+Vector2(3,3),Vector2(25,25)),key,ink)
+		hud.draw_string(_font,p+Vector2(31,23),"+%d"%int(settlement.victory_recruit_roles[roles[i]]),HORIZONTAL_ALIGNMENT_LEFT,maxf(1.0,chip_width-34.0),18,ink)
+
 func _draw_campaign_notice(size: Vector2) -> void:
 	var label := _campaign_notice()
 	if _playing() and _entry_preparing():
@@ -6863,6 +6889,10 @@ func _draw_campaign_notice(size: Vector2) -> void:
 		var hint_size:=mini(17,maxi(10,floori(17.0*(width-16.0)/maxf(1.0,_font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x))))
 		hud.draw_string(_font,frame.position+Vector2(0,21),label,HORIZONTAL_ALIGNMENT_CENTER,width,title_size,Color("#ffce84"))
 		hud.draw_string(_font,frame.position+Vector2(0,43),hint,HORIZONTAL_ALIGNMENT_CENTER,width,hint_size,Color("#a7e0f1"))
+		return
+	var settlement:=_entry_map()
+	if player_hp>0.0 and settlement!=null and settlement.cleared and settlement.victory_recruits>0 and label==settlement.victory_recruit_notice:
+		_draw_recruitment_summary(size,settlement)
 		return
 	if not label.is_empty():
 		var opacity := 1.0

@@ -123,8 +123,8 @@ const SPECIAL="특수 스킬"
 const PASSIVE="패시브"
 const PATTERN="공격 패턴"
 
-static func action(group:String,name:String,description:String,metric:="",timing:="")->Dictionary:
-	return {"group":group,"name":name,"description":description,"metric":metric,"timing":timing}
+static func action(group:String,name:String,description:String,metric:="",timing:="",icon:="")->Dictionary:
+	return {"group":group,"name":name,"description":description,"metric":metric,"timing":timing,"icon":icon}
 
 static func damage(power:float)->String:
 	return "피해 "+CombatHealthView.format_amount(power)
@@ -152,6 +152,7 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 	info.faction="아군" if target.team==0 else "적군"
 	info.role="전투 유닛"
 	info.boss=target is FieldBoss
+	info.icon="bolt" if info.boss else "book"
 	if target is Mage:
 		var t:Dictionary=target.tuning
 		info.role="보스 · 마법 공격형"
@@ -159,7 +160,7 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 		var powers:=[t.aimed[4],t.convergence[5],t.ring[4],t.beam[4],t.spiral.damage,t.blade.damage,t.cross[3],t.wall[5]]
 		for i in LORD_SKILLS.size():
 			actions.append(action(PATTERN,LORD_SKILLS[i],descriptions[i],damage(float(powers[i])),"패턴"))
-		actions.append(action(SPECIAL,"개인 보호막","공격을 보호막으로 방어한다.","",cooldown(MageShield.cooldown_for(target.phase))))
+		actions.append(action(SPECIAL,"개인 보호막","공격을 보호막으로 방어한다.","",cooldown(MageShield.cooldown_for(target.phase)),"shield"))
 		actions.append(action(PASSIVE,"각성","체력 50%에서 2페이즈로 전환.","","1회"))
 		return
 	if target is FieldBoss:
@@ -171,6 +172,7 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 	if not target is BattalionBattle.Soldier:return
 	var unit:=target as BattalionBattle.Soldier
 	var role:=unit.field_role
+	info.icon=preload("res://ui/upgrades/run_item_icons.gd").role_icon(role,unit.undead)
 	match role:
 		R.SKELETON,R.WARRIOR:
 			var sword:=role==R.WARRIOR or not unit.undead
@@ -191,7 +193,7 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 			if mage and modern:
 				actions.append(action(SPECIAL,"조준 탄막","5방향으로 3회 발사한다.",damage(_power(unit,battle,row,true,1.0,1.0,-1))+" / 발","10초"))
 			elif mage and battle.wards.enabled:
-				actions.append(action(SPECIAL,"방어 장벽","아군을 보호하는 장벽을 설치한다.","",cooldown(WardPlanner.COOLDOWN)))
+				actions.append(action(SPECIAL,"방어 장벽","아군을 보호하는 장벽을 설치한다.","",cooldown(WardPlanner.COOLDOWN),"shield"))
 		R.CLERIC:
 			info.role="지원 · 부활" if unit.undead else "지원 · 치료"
 			if unit.undead:
@@ -199,7 +201,7 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 			else:
 				actions.append(action(SUPPORT,"치료","부상병을 지속 치료한다. 범위 %dpx."%ClericAi.HEAL_RANGE,"%s HP/초"%str(ClericAi.HEAL_PER_SECOND),"" if native else cooldown(ClericAi.HEAL_COOLDOWN)))
 			if native or battle.priest_escape_duel:
-				actions.append(action(SPECIAL,"긴급 탈출","피격 직전 후방 이동. 기절·고립 시 발동 불가.","180~360px",cooldown(BattalionBattle.PRIEST_ESCAPE_COOLDOWN)))
+				actions.append(action(SPECIAL,"긴급 탈출","피해를 받으면 후방 이동. 기절·고립 시 발동 불가.","180~360px",cooldown(BattalionBattle.PRIEST_ESCAPE_COOLDOWN),"flight"))
 		R.KNIGHT:
 			info.role="근접 · 돌격"
 			actions.append(action(BASIC,"회전 베기","주변 적을 회전하며 공격한다.",damage(_power(unit,battle,row,true,7.0,3.0) if native else info.attack.x),""))

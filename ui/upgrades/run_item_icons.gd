@@ -22,6 +22,11 @@ const PATHS = {
 	"crown": '<path d="M8 19l13 14 11-22 11 22 13-14-6 34H14zM14 45h36"/><circle cx="8" cy="15" r="3"/><circle cx="32" cy="7" r="3"/><circle cx="56" cy="15" r="3"/>',
 	"soul": '<path d="M32 5C39 19 50 25 50 40a18 18 0 0 1-36 0C14 28 23 24 22 15c6 2 10 8 10 12z"/><path d="M32 35c-8 8-5 16 0 16s8-8 0-16z"/>',
 	"book": '<path d="M8 12h17l7 5 7-5h17v40H39l-7 4-7-4H8zM32 17v39M14 23h10m-10 10h10m16-10h10m-10 10h10"/>',
+	"bow": '<path d="M14 6Q57 32 14 58L23 32Z M7 32h47m-9-7 9 7-9 7"/>',
+	"heal": '<path d="M25 9h14v16h16v14H39v16H25V39H9V25h16z"/>',
+	"raise": '<path d="M13 54h38M20 46V29a12 12 0 0 1 24 0v17M32 5v19m-8-8 8 8 8-8M26 35h12"/>',
+	"charge": '<path d="M5 21h21M5 32h15M5 43h21M32 10l25 22-25 22 7-22z"/>',
+	"giant": '<path d="M9 39V21l7-7 7 7v-9l7-5 7 5v9l7-7 10 8v18L40 56H24z"/>',
 	"army": '<path d="M32 7c-14 0-23 10-23 23 0 9 5 15 12 17v10h22V47c7-2 12-8 12-17C55 17 46 7 32 7zM26 48v9m12-9v9M28 41l4-5 4 5z"/><circle cx="22" cy="29" r="6"/><circle cx="42" cy="29" r="6"/>',
 }
 static var _cache: Dictionary={}
@@ -31,6 +36,30 @@ static func accent(kind: String) -> Color:
 		"보물":return Color("#78d4b9")
 		"유물":return Color("#e7be75")
 	return Color("#b9b6d3")
+# Functional palette is separate from faction colors and item rarity.
+static func functional_accent(series: String) -> Color:
+	match series:
+		"sword", "charge", "giant", "flame":return Color("#ec9b83")
+		"shield":return Color("#83b8f5")
+		"hp", "heal", "health":return Color("#8bd7a4")
+		"raise", "army", "crown", "soul":return Color("#77d6c2")
+		"bow", "tracking":return Color("#e6c986")
+		"speed", "flight":return Color("#8bd5ef")
+		"beam", "shell", "circles", "bolt", "mana", "ricochet", "lightning", "slow":return Color("#c5acf2")
+	return Color("#b9b6d3")
+
+static func role_icon(role: int, undead: bool) -> String:
+	match role:
+		BattalionBattle.Role.SHIELD:return "shield"
+		BattalionBattle.Role.RANGED:return "bow"
+		BattalionBattle.Role.MAGE:return "bolt"
+		BattalionBattle.Role.CLERIC:return "raise" if undead else "heal"
+		BattalionBattle.Role.KNIGHT:return "charge"
+		BattalionBattle.Role.GIANT_SKELETON:return "giant"
+		BattalionBattle.Role.WARRIOR:return "sword"
+		BattalionBattle.Role.SKELETON:return "army" if undead else "sword"
+	return "book"
+
 static func texture(series: String) -> Texture2D:
 	var key:=series if PATHS.has(series) else "book"
 	if not _cache.has(key):
