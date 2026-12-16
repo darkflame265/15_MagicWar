@@ -186,12 +186,17 @@ def verify_reference_sheet(root,folder,received=None):
     return {"job":m["job"],"file":str(selected),"sha256":sha(selected),"references":len(names),
             "exact_reference_pixels":True,"generator_acceptance_verified":False}
 
-def export_handoff(root,folder):
+def export_handoff(root,folder,focus=False):
     """Expose only the image(s) to attach, never job metadata or drafts."""
     root=Path(root).resolve()
     folder=Path(folder).resolve()
     m=verified_manifest(root,folder)
-    if m["kind"]=="player":
+    if focus:
+        if m["kind"]!="player":
+            raise ValueError("direction focus is only available for player jobs")
+        # Supplement to the full reference already attached in the chat.
+        names=["direction.png"]
+    elif m["kind"]=="player":
         if not (folder/"reference_sheet.png").exists():
             pack_references(root,folder)
         verify_reference_sheet(root,folder)
@@ -199,7 +204,7 @@ def export_handoff(root,folder):
     else:
         names=[r["attachment"] for r in m["references"]]
     base=root/".design/ai_art/handoff"
-    destination=base/m["job"]
+    destination=base/(m["job"]+("-focus" if focus else ""))
     if base.resolve()!=base or destination.resolve()!=destination:
         raise ValueError("handoff directory must not be redirected")
     destination.mkdir(parents=True,exist_ok=True)
@@ -329,7 +334,7 @@ def main():
     q.add_argument("--frames",type=int,default=1)
     q.add_argument("--opaque",action="store_true")
     q=sub.add_parser("pack");q.add_argument("job",type=Path)
-    q=sub.add_parser("handoff");q.add_argument("job",type=Path)
+    q=sub.add_parser("handoff");q.add_argument("job",type=Path);q.add_argument("--focus",action="store_true")
     q=sub.add_parser("verify-pack");q.add_argument("job",type=Path);q.add_argument("--received",type=Path)
     q=sub.add_parser("inspect");q.add_argument("job",type=Path);q.add_argument("source",type=Path)
     q=sub.add_parser("approve");q.add_argument("job",type=Path);q.add_argument("--delivery",required=True);q.add_argument("--visual-json",required=True,type=Path);q.add_argument("--reviewer",required=True)
@@ -337,7 +342,7 @@ def main():
     if a.cmd=="prepare":
         print(prepare(ROOT,a.job,a.kind,a.target,a.action,a.reference,a.direction,a.cell,a.frames,a.opaque))
     elif a.cmd=="handoff":
-        print(export_handoff(ROOT,a.job))
+        print(export_handoff(ROOT,a.job,a.focus))
     elif a.cmd=="pack":
         print(pack_references(ROOT,a.job))
     elif a.cmd=="verify-pack":

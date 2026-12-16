@@ -84,6 +84,11 @@ class ArtJobTests(unittest.TestCase):
         self.assertEqual([p.name for p in out.iterdir()],["reference_sheet.png"])
         self.assertEqual((out/"reference_sheet.png").read_bytes(),(j/"reference_sheet.png").read_bytes())
         self.assertEqual(export_handoff(self.root,j),out)
+        focus=export_handoff(self.root,j,focus=True)
+        self.assertEqual(focus.name,"handoff-focus")
+        self.assertEqual([p.name for p in focus.iterdir()],["direction.png"])
+        self.assertEqual((focus/"direction.png").read_bytes(),(j/"direction.png").read_bytes())
+
         (out/"notes.txt").write_text("user file")
         with self.assertRaises(ValueError):export_handoff(self.root,j)
         self.assertTrue((out/"notes.txt").exists())
