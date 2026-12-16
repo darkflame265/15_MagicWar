@@ -93,6 +93,7 @@ func run()->void:
 		for f in [.37,.83]:await sample_underlay("mixed",f,FIELD,true)
 		var mixed:Dictionary=h.call("engine7_underlay_statistics")
 		check(mixed.source_runs>=3 and mixed.gpu_mage_rows==1 and mixed.gpu_protected_rows>=1 and mixed.cpu_runs==0,"interleaved all GPU threat/protected/mage order")
+		check(mixed.exact_protected_rows>0 and mixed.protected_cache_rows>0,"exact protected arc parity cache exercised")
 		var shield_before:Dictionary=h.call("engine7_underlay_statistics")
 		h.set_campaign_shield_visual(Vector2(216,300),96.0)
 		await sample_underlay("shield_envelope_move",.37,FIELD,true)

@@ -1,6 +1,7 @@
 #pragma once
 #include "campaign_body_pose.hpp"
 #include "engine7_projectile_resident.hpp"
+#include <map>
 namespace Engine7 {
 // Preserve original authored underlay packet order and exact native AA
 // commands. The reference and isolated candidate share these rules.
@@ -58,6 +59,80 @@ inline int emit_underlay(RenderWork::Server* rs,RID item,RID ghost_atlas,const s
  }
  flush_arcs();return batches;
 }
+// Tick-resident exact protected arc offsets. The entire swept anchor
+// and AA intermediates must stay on the same signed float32 lattice.
+// Four parity variants preserve round-to-even ties.
+struct ProtectedArcCache {
+ using V=Vector2;
+ static constexpr int N=15,VERTICES=104,WIDTH=4*VERTICES,MAX_ROWS=576;
+ RID texture;
+ std::map<std::pair<int,int>,int> lookup;
+ std::vector<V> offsets;
+ int height=0,uploaded=0;
+ static int axis_bin(float a,float b){
+  if(!std::isfinite(a)||!std::isfinite(b)||a==0||b==0||(a<0)!=(b<0))return 0;
+  const int e=std::ilogb(std::abs(a));
+  if(e<6||e>16||std::ilogb(std::abs(b))!=e)return 0;
+  const double lo=std::ldexp(1.0,e),hi=lo*2;
+  if(std::min(std::abs(double(a)),std::abs(double(b)))-32<=lo||
+     std::max(std::abs(double(a)),std::abs(double(b)))+32>=hi)return 0;
+  return a<0?-e:e;
+ }
+ static float anchor(int bin,int parity){
+  const int e=std::abs(bin);
+  const float v=std::ldexp(1.5f,e)+float(parity)*std::ldexp(1.f,e-23);
+  return bin<0?-v:v;
+ }
+ static bool build(V center,std::array<V,VERTICES>& out){
+  PackedVector2Array path;if(path.resize(N)!=OK)return false;
+  const auto* directions=CampaignUnitFx::fixed_basis(.15f,CampaignUnitFx::PI-.15f,N);
+  if(!directions)return false;
+  for(int i=0;i<N;++i)path.ptrw()[i]=center+directions[i]*23.f;
+  if(path[0].is_equal_approx(path[N-1]))return false;
+  AaStroke::Batch stroke;stroke.stroke(path,Color(1,1,1,1),2.f);
+  if(stroke.vertices.size()!=VERTICES)return false;
+  for(int i=0;i<VERTICES;++i){
+   const int strip=i<34?0:i<69?1:2,j=strip==0?i:strip==1?i-34:i-69;
+   const bool opaque=strip==0?(j>=2&&j<32):(j>=2&&j<=32&&j%2==0);
+   if(stroke.colors[i].a!=(opaque?1.f:0.f))return false;
+   out[i]=stroke.vertices[i]-center;
+  }
+  return true;
+ }
+ int get(V a,V b){
+  const int x=axis_bin(a.x,b.x),y=axis_bin(a.y,b.y);
+  if(!x||!y)return 0;
+  const auto key=std::make_pair(x,y);
+  auto found=lookup.find(key);if(found!=lookup.end())return found->second+1;
+  if(lookup.size()>=MAX_ROWS)return 0;
+  std::array<V,WIDTH> row{};
+  for(int parity=0;parity<4;++parity){
+   const V center(anchor(x,parity&1),anchor(y,parity>>1));
+   std::array<V,VERTICES> v;
+   if(!build(center,v))return 0;
+   std::copy(v.begin(),v.end(),row.begin()+parity*VERTICES);
+  }
+  const int id=int(lookup.size());
+  offsets.insert(offsets.end(),row.begin(),row.end());lookup.emplace(key,id);
+  return id+1;
+ }
+ bool upload(RenderingServer* rs,RID material){
+  if(lookup.empty()||uploaded==int(lookup.size()))return true;
+  int next_height=1;while(next_height<int(lookup.size()))next_height*=2;
+  PackedByteArray bytes;
+  if(bytes.resize(int64_t(WIDTH)*next_height*8)!=OK)return false;
+  bytes.fill(0);std::memcpy(bytes.ptrw(),offsets.data(),offsets.size()*sizeof(V));
+  Ref<Image> image=Image::create_from_data(WIDTH,next_height,false,Image::FORMAT_RGF,bytes);
+  if(image.is_null()||image->is_empty())return false;
+  if(!texture.is_valid()||next_height!=height){
+   RID next=rs->texture_2d_create(image);if(!next.is_valid())return false;
+   rs->material_set_param(material,StringName("protected_arcs"),next);
+   if(texture.is_valid())rs->free_rid(texture);texture=next;height=next_height;
+  }else rs->texture_2d_update(texture,image,0);
+  uploaded=int(lookup.size());return true;
+ }
+ void release(RenderingServer* rs){if(rs&&texture.is_valid())rs->free_rid(texture);*this=ProtectedArcCache{};}
+};
 struct UnderlayResident {
  using V=Vector2;
  struct Candidate {
@@ -82,6 +157,8 @@ struct UnderlayResident {
  std::vector<UnderlayPacket> packets;
  int active_cpu_runs=0;
  ProjectileResident threat_gpu;
+ ProtectedArcCache protected_cache;
+ int exact_protected_rows=0;
  RID parent,layer_root,atlas,ghost_atlas;
  V atlas_size,shield_center,selection_center;
  float shield_radius=-1,selection_radius=-1;
@@ -99,7 +176,7 @@ struct UnderlayResident {
  String error;
  void hide(RenderingServer* rs){threat_gpu.hide(rs);if(rs&&layer_root.is_valid())rs->canvas_item_set_visible(layer_root,false);}
  void release(RenderingServer* rs){
-  threat_gpu.release(rs);
+  threat_gpu.release(rs);protected_cache.release(rs);
   if(rs){for(auto& r:cpu_runs)if(r.item.is_valid()){rs->canvas_item_clear(r.item);rs->free_rid(r.item);}
    if(layer_root.is_valid())rs->free_rid(layer_root);
   }
@@ -185,7 +262,7 @@ struct UnderlayResident {
   std::vector<int> gpu_orders;
   cpu_candidates.clear();active_cpu_runs=0;
   int order=0,last_kind=-1,last_mesh=-1;
-  mage_rows=protected_rows=ghost_rows=rise_rows=0;
+  mage_rows=protected_rows=ghost_rows=rise_rows=exact_protected_rows=0;
   V lo,hi;bool first=true;
   auto append_gpu=[&](const ProjectileResident::Row& row,int mesh,V a,V b){
    if(rows.size()>=ProjectileResident::MAX_ROWS)return false;
@@ -248,7 +325,9 @@ struct UnderlayResident {
    if(gpu_arcs){
     if(c.ally){
      const auto ink=CampaignUnitFx::rgb(131,255,242,.75f);
-     if(!append_gpu({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,0,0,0,0,ProjectileResident::width_aa(2.f),0,0,0,7,1,long_effect,0},6,a,b))return false;
+     const int exact=protected_cache.get(a,b);
+     if(exact)++exact_protected_rows;
+     if(!append_gpu({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,0,0,0,0,ProjectileResident::width_aa(2.f),float(exact),0,0,7,1,long_effect,0},6,a,b))return false;
      ++protected_rows;
     }
     if(c.mage){
@@ -264,6 +343,7 @@ struct UnderlayResident {
    rs->canvas_item_set_z_index(layer_root,-30);rs->canvas_item_set_draw_index(layer_root,-3);rs->canvas_item_set_interpolated(layer_root,false);
   }
   if(!threat_gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,layer_root,atlas,atlas_size,rows,spans,lo,hi,-30,gpu_mode))return false;
+  if(!protected_cache.upload(rs,threat_gpu.material))return false;
   if(threat_gpu.material.is_valid())rs->material_set_param(threat_gpu.material,StringName("ghost_atlas"),ghost_atlas);
   for(int i=0;i<threat_gpu.active_runs;++i){
    const RID item=threat_gpu.runs[i].item;
@@ -350,7 +430,7 @@ struct UnderlayResident {
   d["cpu_visits"]=int64_t(cpu_visits);d["cpu_builds"]=int64_t(cpu_builds);d["cpu_hits"]=int64_t(cpu_hits);
   d["gpu_mode"]=gpu_mode;d["gpu_rows"]=threat_gpu.rows;d["gpu_runs"]=threat_gpu.active_runs;d["source_runs"]=threat_gpu.source_runs;d["packed_pages"]=threat_gpu.packed_pages;d["page_builds"]=int64_t(threat_gpu.page_builds);d["page_reuses"]=int64_t(threat_gpu.page_reuses);d["cpu_runs"]=active_cpu_runs;d["cpu_candidates"]=int64_t(cpu_candidates.size());d["gpu_uploads"]=int64_t(threat_gpu.uploads);d["gpu_bytes"]=int64_t(threat_gpu.bytes);
   d["candidates"]=int64_t(selected.size());d["threats"]=threat_count;d["committed"]=committed_count;d["flashes"]=flash_count;
-  d["ghost_preparations"]=int64_t(ghost_preparations);d["gpu_ghost_rows"]=ghost_rows;d["gpu_rise_rows"]=rise_rows;d["gpu_mage_rows"]=mage_rows;d["gpu_protected_rows"]=protected_rows;d["mage"]=kinds[0];d["rise"]=kinds[1];d["ghost"]=kinds[2];d["protected"]=kinds[3];d["threat_rows"]=kinds[4];
+  d["ghost_preparations"]=int64_t(ghost_preparations);d["gpu_ghost_rows"]=ghost_rows;d["gpu_rise_rows"]=rise_rows;d["gpu_mage_rows"]=mage_rows;d["gpu_protected_rows"]=protected_rows;d["exact_protected_rows"]=exact_protected_rows;d["protected_cache_rows"]=int64_t(protected_cache.lookup.size());d["mage"]=kinds[0];d["rise"]=kinds[1];d["ghost"]=kinds[2];d["protected"]=kinds[3];d["threat_rows"]=kinds[4];
   d["frames"]=int64_t(frames);d["rejections"]=int64_t(rejections);d["error"]=error;return d;
  }
 };

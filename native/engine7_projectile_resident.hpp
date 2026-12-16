@@ -206,6 +206,7 @@ uniform sampler2D ghost_atlas : filter_linear, repeat_disable;
 uniform sampler2D arc_offsets : filter_nearest, repeat_disable;
 uniform sampler2D custom_paths : filter_nearest, repeat_disable;
 uniform sampler2D fixed_strokes : filter_nearest, repeat_disable;
+uniform sampler2D protected_arcs : filter_nearest, repeat_disable;
 uniform vec4 patient_bounds;
 uniform vec4 air_view_bounds;
 uniform vec2 shield_center;
@@ -313,6 +314,7 @@ void line_vertex(vec2 a,vec2 b,float width,vec4 ink,int id,out vec2 vertex,out v
  vec4 packed_ink=uintBitsToFloat(floatBitsToUint(ink)&uvec4(0xffffe000u));
  color=vec4(packed_ink.rgb,packed_ink.a*alpha);
 }
+)SHADER" R"SHADER(
 void vertex(){
  int row=int(INSTANCE_CUSTOM.x+0.5)+256*int(INSTANCE_CUSTOM.y+0.5);
  bool triangle_page=INSTANCE_CUSTOM.z>2.5;
@@ -522,7 +524,14 @@ void vertex(){
    vec2 sq=rounded(d*d);
    culled=culled||sq.x+sq.y>shield_radius_squared;
   }
-  arc_vertex(point,kind-6,int(UV.x+0.5),basis,shape.x,1.0,0,kind==6?18:15,kind==6,VERTEX,COLOR);
+  if(kind==7&&shape.y>0.5){
+   int id=int(UV.x+0.5);
+   int parity=int(floatBitsToUint(point.x)&1u)+2*int(floatBitsToUint(point.y)&1u);
+   VERTEX=point+texelFetch(protected_arcs,ivec2(parity*104+id,int(shape.y)-1),0).xy;
+   int strip=id<34?0:id<69?1:2,j=strip==0?id:strip==1?id-34:id-69;
+   bool opaque=strip==0?(j>=2&&j<32):(j>=2&&j<=32&&j%2==0);
+   COLOR=vec4(basis.rgb,opaque?basis.a:0.0);
+  }else arc_vertex(point,kind-6,int(UV.x+0.5),basis,shape.x,1.0,0,kind==6?18:15,kind==6,VERTEX,COLOR);
  }else if(kind>=3){
   vec2 a=kind==3?point-shape.yz:motion.xy;
   vec2 b=kind==3?point:motion.zw;
