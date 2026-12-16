@@ -14,7 +14,10 @@ UPPER_POLYGON=((21,3),(151,3),(157,77),(145,104),(133,120),(103,128),(77,122),(5
 # to change shape, with room for the trailing silhouette.
 EFFORT_POLYGON=((38,3),(113,3),(144,18),(148,80),(146,122),(120,152),(74,164),(17,164),(12,115),(38,82),(38,48))
 EFFORT_PROTECTED=((115,19),(151,23),(153,98),(135,125),(109,129),(98,112),(104,91),(102,78),(113,57),(117,44))
-PROFILES={"robe":POLYGON,"upper":UPPER_POLYGON,"effort":EFFORT_POLYGON}
+# Southeast canonical crop has the trailing cloak on the left but the
+# visible hand is farther left than on east. Leave the hand/front panel intact.
+SE_ROBE_POLYGON=((13,113),(36,104),(52,101),(65,105),(70,113),(69,128),(78,140),(71,158),(53,169),(16,169),(9,145))
+PROFILES={"robe":POLYGON,"upper":UPPER_POLYGON,"effort":EFFORT_POLYGON,"robe_southeast":SE_ROBE_POLYGON}
 BACKGROUND=(145,145,145)
 
 def media(original,profile="robe"):

@@ -89,6 +89,10 @@ Existing FLUX.2 masked editor, schema 5 / --effort, protects the face/front rim,
 
 --cast-reference uses exact idle and existing same-direction cast as anatomy/style references, not the cast action itself. Actual player_east_castref_001 generated/normalized/inspected; rejected for face/material drift and visible baked floor shadow, although the gathered-arm pose is more apparent. Do not use the candidate in gameplay. See report/AI_ADAPTIVE_ART_WORKFLOW_20261216.md and the policy at the start of WORK_STATE.md. After repeated equivalent failures, change the hypothesis or advance independent production work, not just prompt/seed. Do not lower the art gate. Existing hashed guide files are unchanged so previous manifests remain valid.
 
+### Southeast glide expansion
+
+Schema 6 extends the existing masked robe editor to the canonical southeast crop, using a reviewed direction-specific polygon rather than mirroring or reusing the east art. Old schemas remain intact. Local jobs player_se_glide_001..004 all generated and passed technical inspection; 001/002 individually approved and losslessly imported (rounded curl and relaxed fold), 003 rejected for excessively long pointed gold flap, 004 rejected for sleeve-like tubular opening. All 33065 protected RGBA pixels preserved. Southeast stills 2/3, east 3/3. Do not enable an incomplete clip. Stop equivalent third-frame retries; use stronger silhouette/cloth shape guidance or advance independent directions within the original 2D plan.
+
 ## WebGPT (ChatGPT + Windows MCP)
 
 기존 Chrome 확장 기능: chrome://extensions → 개발자 모드 → 압축해제 확장 로드(`C:\15_MagicWar\tools\ai_art\browser`). ChatGPT에서 생성 이미지 우클릭 → Save image to MagicWar inbox. 선택 이미지에 한정. 기본 Downloads/MagicWarInbox. 화면 픽셀 PNG이므로 원본 바이트 보존은 보장하지 않는다. 공식 다운로드를 대체 경로로 쓸 수 있다. 확장이 실제 설치됐는지 확인하지 않고 전송 완료를 주장하지 않는다.

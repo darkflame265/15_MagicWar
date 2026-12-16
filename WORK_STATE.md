@@ -1,9 +1,9 @@
 # 현재 작업 상태 (2026-12-13)
 
-## ?? ?? ?? ?? (2026-12-16)
-- ??? ??: ?? ? ??? ??? ?? ??, ?? ??, ?? ?? ? ??? ??? ????. ?? ?? ???? ???? ??? ?? ?? ?? ????. ?? ??? ???? ?? ??? ???, ??? ?? ??? ????? ????.
-- ?? ??? ?? 2? ?? ? ??/??? ?? ??? ????. ?? ??? ?? ??? ???? ?? ?? ??? ??? ? ??. ???? ?? ???, ?? ??, ??? ???? ?? ??. 2D ?? ??, Blender/3D ??.
-- ?? ?? ? ?? ?? ??: `report/AI_ADAPTIVE_ART_WORKFLOW_20261216.md`.
+## 자율 문제 해결 규칙 (2026-12-16)
+- 사용자 지시: 적용 중 발생한 문제는 원인 분석, 해결 방법 설계, 실제 개선 및 검증을 스스로 수행한다. 기존 승인 범위의 가역적 작업은 반복 승인 없이 진행한다.
+- 동일 원인 실패가 두 번 재현되면 단순 시드·문구 변경을 중단한다. 가설을 바꾸거나 필요한 도구를 개선하고, 독립적으로 진행 가능한 후속 작업을 수행한다. 품질 기준 완화, 불완전한 클립 활성화, 사용자 변경사항 손상 금지. 기존 2D 원화 유지, Blender/3D 제외.
+- 상세 분석 및 판단 기준: `report/AI_ADAPTIVE_ART_WORKFLOW_20261216.md`.
 
 최신 미완료 항목만 갱신한다. 과거 기록은 추가하지 않는다.
 
@@ -122,3 +122,5 @@
 - User reconfirmed original 2D authored frame plan, explicitly no Blender/3D or new production environment. East start priority. Existing local FLUX.2 effort-mask profile/schema5 with 0.75 and 1.0 denoising tested on three actual jobs player_east_effort_001..003: all generate/normalize/inspect pass, each 22971 protected RGBA pixels exact, all visually rejected (near-idle posture, no clear effort/propulsion, small edge/cloth changes). 19/19 art tooling tests. No approved frame gain: 3/424, east glide 3/3, start 0/2. No runtime/asset change. Do not repeat the fixed-face profile for full-body pose; continue 2D plan only with credible pose authoring result. Local review receipts retained; no additional installation or manual upload.
 
 - Adaptive workflow applied: same-direction cast reference via --cast-reference, local job player_east_castref_001 generated/normalized/inspected; more readable gathered-arm posture but rejected due to identity/material drift and baked floor shadow. 20/20 art tool tests. Local receipts 16, successful 15, approved 3, rejected 12. Original 3/424 stills unchanged. No new installs or runtime changes. Persistent adaptive policy and failure analysis report added; original art guide hashes preserved. Next prioritize credible new pose approach or independent approved-scope cloth work rather than repeating blocked conditions.
+
+- Adaptive southeast glide: schema6 direction-specific robe mask, four actual jobs player_se_glide_001..004 all generate/normalize/inspect pass, protected RGBA exact 33065 pixels. Approved stills _01 and _02 imported losslessly (SHA256 5ff9f321dd3aa5367a99b41afc0fe72ef66ff4cd437cd0a349cda3768024bee3 and 141e9e72c1ea050169ad3614047dd8e7650e5df5c1c96ec3b302d427cb740f81); _03 rejected pointed oversized gold flap, _04 rejected tubular sleeve-like hem. Southeast 2/3, east 3/3, total 5/424, movement 5/80, no runtime activation. 21/21 art tests. Restored corrupted Korean policy and report using ASCII Unicode escapes and checked exact UTF-8 contents; existing hashed guides unchanged. Next: improve cloth shape control or independent other directions; do not repeat equivalent failures. East full-body start/stop unresolved. No new installations or manual attachments.

@@ -88,6 +88,22 @@ class LocalArtTests(unittest.TestCase):
         (self.job/"casting.png").write_bytes(b"changed")
         with self.assertRaises(ValueError):read_request(self.root,self.job)
 
+    def test_southeast_robe_profile(self):
+        j=prepare(self.root,"se_test","player","art/units/player/se.webp","cloth movement",direction="southeast")
+        q=prepare_request(self.root,j,masked=True)
+        self.assertEqual(q["schema"],6)
+        self.assertEqual(read_request(self.root,j),q)
+        from masked_sprite import media
+        with Image.open(j/"direction.png") as im:
+            _,_,m=media(im,"robe_southeast")
+        for xy in ((90,40),(88,120),(120,140),(92,170)):
+            self.assertEqual(m.getpixel(xy),0)
+        self.assertEqual(m.getpixel((45,140)),255)
+        import json
+        q["schema"]=2
+        (j/"local_request.json").write_text(json.dumps(q))
+        with self.assertRaises(ValueError):read_request(self.root,j)
+
     def test_missing_install_no_generation(self):
         self.assertFalse(status(self.root/"absent")["ready_for_runtime_probe"])
 
