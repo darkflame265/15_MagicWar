@@ -190,6 +190,8 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 			var modern:=native and "--legacy-mage-projectiles" not in OS.get_cmdline_user_args() and "--historical-director-fixture" not in OS.get_cmdline_user_args() or "--mage-barrage-preview" in OS.get_cmdline_user_args()
 			var power:float=_power(unit,battle,row,true,2.0 if mage else 1.0,1.0,0 if mage else -1) if native else info.attack.x
 			actions.append(action(BASIC,"마력탄" if mage else "화살 사격","최대 3명의 적을 관통한다." if mage and modern else "원거리에서 적을 공격한다.",damage(power),"공격 후 "+cooldown(SoldierFire.interval(mage))))
+			if native and not mage:
+				actions.append(action(SPECIAL,"긴급 후방 회피","근접 위협 110px 이내에서 안전한 후방으로 최대 160px 이동. 무적 없음.","",cooldown(7.0),"flight"))
 			if mage and modern:
 				actions.append(action(SPECIAL,"조준 탄막","5방향으로 3회 발사한다.",damage(_power(unit,battle,row,true,1.0,1.0,-1))+" / 발","10초"))
 			elif mage and battle.wards.enabled:

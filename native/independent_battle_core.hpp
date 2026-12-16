@@ -22,6 +22,8 @@ namespace IndependentBattle {
 constexpr float INF=std::numeric_limits<float>::infinity();
 constexpr float DT=1.f/60.f;
 constexpr float SWORD_CHARGE_COOLDOWN=4.f;
+constexpr float ARCHER_DODGE_DANGER=110.f,ARCHER_DODGE_CLEAR=180.f,ARCHER_DODGE_SPEED=800.f;
+constexpr uint64_t ARCHER_DODGE_PREP=6,ARCHER_DODGE_RECOVER=18,ARCHER_DODGE_COOLDOWN=420,ARCHER_DODGE_REARM=30;
 constexpr float PRIEST_RESURRECTION_COOLDOWN=1.f;
 constexpr float PRIEST_ESCAPE_COOLDOWN=10.f,PRIEST_ESCAPE_RECOVERY=.35f;
 constexpr float PRIEST_ESCAPE_MIN=180.f,PRIEST_ESCAPE_MAX=360.f,PRIEST_ESCAPE_SAFE=110.f;
@@ -55,7 +57,7 @@ struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origi
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};int16_t impact_style=0;};
 struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{};bool sigil=false;float relay_power=0;int relay_source=-1;Vec relay_origin{}; uint8_t mage_kind=0,mage_hits=0;bool mage_undead=false;std::array<int,3> mage_hit_ids{{-1,-1,-1}}; };
 struct TroopSupportState {float shield=0,shield_until=0,power_until=0,heal_completed=-INF;};
-struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false,sword_charge_recover=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;float priest_escape_ready=-INF,priest_escape_at=-INF,priest_recover_until=-INF;Vec priest_escape_origin{},priest_escape_end{};bool targeting_player=false,player_threat=false,player_threat_committed=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;};
+struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false,sword_charge_recover=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;float priest_escape_ready=-INF,priest_escape_at=-INF,priest_recover_until=-INF;Vec priest_escape_origin{},priest_escape_end{};bool targeting_player=false,player_threat=false,player_threat_committed=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;int archer_dodge_phase=0;float archer_dodge_ready=0;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 // One opt-in presentation record, never a per-unit debug buffer.
@@ -255,8 +257,9 @@ class Core {
   u.velocity[i]={};
   if(!campaign){const float ready=u.ready[i];reset_actions(i);u.ready[i]=std::max(ready,u.ready[i]);return;}
   // Interrupt current actions, not the entire unit's targeting/navigation state.
-  u.fire[i]=-INF;
-  if(u.role[i]==Cleric&&u.patient[i]>=0)clear_support(i);
+   u.fire[i]=-INF;
+   if(u.role[i]==Archer)cancel_archer_dodge(i);
+   if(u.role[i]==Cleric&&u.patient[i]>=0)clear_support(i);
   if(melee_role(i)){u.swing[i]=u.strike[i]=-INF;melee_actions[i].lunging=false;melee_actions[i].charge=0;melee_actions[i].charge_recover=false;melee_actions[i].charge_left=0;melee_actions[i].charge_hits.clear();melee_actions[i].charge_player_hit=false;}
   if(u.role[i]==Knight){
    auto& a=knights[i];
@@ -278,7 +281,13 @@ class Core {
  std::vector<ExitFan> exit_fans;
  std::vector<float> visual_walk;
  std::vector<int> walking_visual_ids;
- struct RangedAction {float review=0,safe_after=0;Vec retreat{},hazard{};bool escaping=false,pursuit=false,imminent=false;float mage_ready=0;uint8_t mage_waves=0;bool mage_cast=false,mage_locked=false;Vec mage_axis{},mage_origin{};float mage_cooldown_span=10.f;};
+  struct ArcherDodge {
+   int phase=0;
+   uint64_t until=0,ready=0,safe_since=0,travel_end=0;
+   bool armed=true,danger=false,unsafe=false;
+   Vec hazard{},axis{},end{};
+  };
+  struct RangedAction {ArcherDodge dodge{};float review=0,safe_after=0;Vec retreat{},hazard{};bool escaping=false,pursuit=false,imminent=false;float mage_ready=0;uint8_t mage_waves=0;bool mage_cast=false,mage_locked=false;Vec mage_axis{},mage_origin{};float mage_cooldown_span=10.f;};
  std::vector<RangedAction> ranged_actions;
  bool mage_projectiles=false;
  bool pursuit_enabled=false,lone_player=false;int pursuit_last_total=-1;
@@ -302,7 +311,14 @@ class Core {
  float ranged_fire_reach(int i)const{return ranged_actions[i].pursuit?(u.role[i]==Mage?780.f:840.f):690.f;}
  float ranged_aim_reach(int i)const{return ranged_actions[i].pursuit?(u.role[i]==Mage?1940.f:1780.f):690.f;}
  void sync_pursuit();
- bool rear_escape(int i);
+  bool rear_escape(int i);
+  bool begin_archer_dodge(int i);
+  bool advance_archer_dodge(int i);
+  void cancel_archer_dodge(int i){
+   auto& d=ranged_actions[i].dodge;
+   if(d.phase==1||d.phase==2){d.phase=3;d.until=tick_+ARCHER_DODGE_RECOVER;u.velocity[i]={};}
+  }
+  bool dodge_path_safe(int i,Vec start,Vec end,bool landing=false);
  // Resident approach leases, keyed by 40 px team-specific cells.
  // No full-roster approach scans or bridge calls are needed.
  struct MeleeAction {int target=-1;Vec goal{},planned{};float review=0,lease=0;uint64_t key=0;bool reserved=false,lunging=false,cutoff=false;
@@ -487,7 +503,8 @@ class Core {
   u.target[i]=u.patient[i]=-1;u.ready[i]=clock;u.plan[i]=clock;u.velocity[i]={};
 
   if(campaign&&(u.role[i]==Archer||u.role[i]==Mage)){
-   bool pursuit=ranged_actions[i].pursuit;float prior_ready=ranged_actions[i].mage_ready,prior_span=ranged_actions[i].mage_cooldown_span;ranged_actions[i]={};ranged_actions[i].pursuit=pursuit;ranged_actions[i].review=clock+float(uint64_t(u.id[i])%6)*DT;
+   auto prior_dodge=ranged_actions[i].dodge;bool pursuit=ranged_actions[i].pursuit;float prior_ready=ranged_actions[i].mage_ready,prior_span=ranged_actions[i].mage_cooldown_span;ranged_actions[i]={};ranged_actions[i].pursuit=pursuit;ranged_actions[i].review=clock+float(uint64_t(u.id[i])%6)*DT;
+    if(u.role[i]==Archer){auto& d=ranged_actions[i].dodge;d.ready=prior_dodge.ready;d.armed=prior_dodge.armed;d.safe_since=0;}
    if(mage_projectiles&&u.role[i]==Mage){
     auto& a=ranged_actions[i];const float span=2.f+float((uint64_t(u.id[i])*2654435761ULL)%481)/60.f;
     a.mage_ready=std::max(prior_ready,clock+span);a.mage_cooldown_span=prior_ready>clock+span?prior_span:span;
@@ -886,7 +903,7 @@ class Core {
    u.swing[i]==-INF&&clock>=u.strike[i]&&u.fire[i]==-INF&&u.heal[i]==-INF&&u.ward[i]==-INF&&
    (u.role[i]!=Knight||knights[i].mode==0)&&
    (u.role[i]!=Cleric||(!support_actions[i].treated&&clock>=support_actions[i].recover_until))&&
-   ((u.role[i]!=Archer&&u.role[i]!=Mage)||!ranged_actions[i].escaping);
+   ((u.role[i]!=Archer&&u.role[i]!=Mage)||(!ranged_actions[i].escaping&&!ranged_actions[i].dodge.phase));
  }
  bool portal_clear_step(int i,Vec mouth,Vec forward){
   const Vec start=u.position[i];
@@ -1446,8 +1463,9 @@ class Core {
   u.previous[i]=u.position[i];
   if(campaign&&clock<u.stun[i]){u.velocity[i]={};return;}
   if(campaign&&u.role[i]==Cleric&&clock<support_actions[i].recover_until){u.velocity[i]={};return;}
-  if(external_duel&&duel_escaping[i]){
-   u.fire[i]=u.swing[i]=-INF;
+   if(external_duel&&duel_escaping[i]){
+    if(u.role[i]==Archer)cancel_archer_dodge(i);
+    u.fire[i]=u.swing[i]=-INF;
    if(melee_role(i)){melee_actions[i].lunging=false;melee_actions[i].charge=0;melee_actions[i].charge_recover=false;melee_actions[i].charge_left=0;melee_actions[i].charge_hits.clear();melee_actions[i].charge_player_hit=false;release_melee_post(i);}
    if(u.role[i]==Knight){auto& a=knights[i];a.mode=0;a.dash_left=0;a.hits.clear();}
    move(i,duel_escape[i],u.role[i]==Giant?132.f:u.role[i]==Warrior?180.f:u.role[i]==Skeleton?150.f:145.f);
@@ -2583,7 +2601,9 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    }
    if(campaign&&(u.role[i]==Archer||u.role[i]==Mage)){
     const auto& a=ranged_actions[i];auto& pose=s.units.back();
-    pose.retreating=a.escaping;pose.volley_group=-1;
+    pose.retreating=a.escaping||a.dodge.phase!=0;pose.volley_group=-1;
+     if(u.role[i]==Archer){const auto& d=a.dodge;pose.archer_dodge_phase=d.phase;pose.archer_dodge_ready=float(d.ready)*DT;
+      if(d.phase||d.ready||!d.armed||d.danger||d.unsafe||d.safe_since){mix(d.phase);mix(d.until);mix(d.ready);mix(d.safe_since);mix(d.travel_end);mix(d.armed);mix(d.danger);mix(d.unsafe);mv(d.hazard);mv(d.axis);mv(d.end);}}
     mf(a.review);mf(a.safe_after);mv(a.retreat);mv(a.hazard);mix(a.escaping);mix(a.imminent);
     if(mage_projectiles&&u.role[i]==Mage){pose.mage_barrage=a.mage_cast&&(u.fire[i]!=-INF||clock<u.flash[i]);pose.mage_locked=a.mage_locked&&pose.mage_barrage;pose.mage_ready=a.mage_ready;pose.mage_cooldown_span=a.mage_cooldown_span;mf(a.mage_ready);mix(a.mage_waves);mix(a.mage_cast);mix(a.mage_locked);if(a.mage_locked){mv(a.mage_axis);mv(a.mage_origin);}}
     // Presentation only; use the current authoritative aim and launch geometry.
@@ -3158,11 +3178,28 @@ inline bool Core::rear_escape(int i){
  auto& a=ranged_actions[i];Vec origin=u.position[i];
  if(clock>=a.review){
   a.review=float(tick_+6)/60.f;Vec hazard{};float best=INF;
-  a.imminent=false;
-  // Local projected melee pressure, independent of the director's selected target.
+   a.imminent=false;
+   auto& dodge=a.dodge;
+   const bool archer=u.role[i]==Archer;
+   float dodge_best=INF;
+   if(archer){dodge.danger=false;dodge.unsafe=false;}
+   auto inspect_dodge=[&](Vec p,Vec velocity,float contact){
+    if(!archer)return;
+    Vec off=origin-p;float distance=off.length();
+    if(distance>ARCHER_DODGE_CLEAR||line_blocked(origin,p,0.f))return;
+    dodge.unsafe=true;
+    // A nearby but retreating enemy does not trigger an emergency jump.
+    bool approaching=velocity.dot(off)>1.f;
+    if(distance<=ARCHER_DODGE_DANGER&&(approaching||distance<=contact)&&distance<dodge_best){
+     dodge_best=distance;dodge.hazard=p;dodge.danger=true;
+    }
+   };
+   // Local projected melee pressure, independent of the director's selected target.
   nearby(origin,origin,230.f,[&](int k){
    if(!alive(k)||u.team[k]==u.team[i]||(!melee_role(k)&&u.role[k]!=Knight)||clock<u.stun[k])return;
-   Vec start=u.position[k],step=u.velocity[k]*.30f,d=origin-start;
+    Vec start=u.position[k],step=u.velocity[k]*.30f,d=origin-start;
+    if(archer&&(start-origin).length_squared()<=ARCHER_DODGE_CLEAR*ARCHER_DODGE_CLEAR&&!melee_screened(u.team[k],start,origin))
+     inspect_dodge(start,u.velocity[k],u.radius[k]+u.radius[i]+(u.role[k]==Knight?45.f:u.role[k]==Giant?22.f:8.f));
    float t=step.length_squared()>0?std::clamp(d.dot(step)/step.length_squared(),0.f,1.f):0.f;
    Vec closest=start+step*t;float gap=(origin-closest).length_squared();
    float reach=u.radius[k]+u.radius[i]+(u.role[k]==Giant?22.f:u.role[k]==Knight?45.f:8.f)+46.f;
@@ -3170,8 +3207,17 @@ inline bool Core::rear_escape(int i){
    a.imminent=a.imminent||gap<=(reach-46.f)*(reach-46.f);
    if(gap<best){best=gap;hazard=closest;}
   });
-  if(std::isfinite(best)){
-   bool reuse=a.escaping&&(a.hazard-hazard).length_squared()<=26.f*26.f&&
+   if(archer){
+    if(u.team[i]==1&&player_hp>0&&!external_duel)
+     inspect_dodge(player_position,player_motion,u.radius[i]+player_radius+12.f);
+    if(dodge.unsafe)dodge.safe_since=0;
+    else if(!dodge.armed){
+     if(!dodge.safe_since)dodge.safe_since=tick_;
+     if(tick_-dodge.safe_since>=ARCHER_DODGE_REARM)dodge.armed=true;
+    }
+   }
+   if(std::isfinite(best)){
+    bool reuse=a.escaping&&(a.hazard-hazard).length_squared()<=26.f*26.f&&
     (a.retreat-origin).length_squared()>18.f*18.f&&(a.retreat-hazard).length()>(origin-hazard).length()+8.f&&
     terrain_contact(origin,a.retreat-origin,u.radius[i],nullptr,false)>1.f;
    if(!reuse){
@@ -3210,11 +3256,81 @@ inline bool Core::rear_escape(int i){
  if(!a.escaping)return false;
  return true;
 }
+inline bool Core::dodge_path_safe(int i,Vec start,Vec end,bool landing){
+ Vec step=end-start;
+ const float radius=u.radius[i],margin=std::max(24.f,radius);
+ if(end.x<low.x+margin||end.x>high.x-margin||end.y<low.y+margin||end.y>high.y-margin)return false;
+ if(terrain_contact(start,step,radius,nullptr,false)<=1.f)return false;
+ auto blocks=[&](Vec p,float r){
+  // If already touching, allow an outward segment only.
+  if((start-p).length_squared()<=r*r)return (start-p).dot(step)<=0.f;
+  return ProjectileContact::circle(start,step,p,r)<=1.f;
+ };
+ if(u.team[i]==1&&player_hp>0&&!external_duel&&blocks(player_position,radius+player_radius))return false;
+ return !nearby_any(start,end,radius+projectile_margin,[&](int k){
+  if(k==i||!alive(k))return false;
+  const float r=radius+u.radius[k];
+  if(u.team[k]==u.team[i])return landing&&(end-u.position[k]).length_squared()<r*r;
+  return blocks(u.position[k],r);
+ });
+}
+inline bool Core::begin_archer_dodge(int i){
+ auto& d=ranged_actions[i].dodge;
+ if(d.phase||!d.armed||tick_<d.ready||!d.danger)return false;
+ const Vec start=u.position[i];Vec away=(start-d.hazard).normalized();
+ if(away.length_squared()==0)away=u.facing[i]*(-1.f);
+ if(away.length_squared()==0)away={1,0};
+ constexpr float cosines[]={1.f,.8660254f,.8660254f,.5f,.5f,0.f,0.f};
+ constexpr float sines[]={0.f,.5f,-.5f,.8660254f,-.8660254f,1.f,-1.f};
+ float best=-INF;Vec goal{};
+ for(float distance:{160.f,120.f,80.f}){
+  for(int n=0;n<7;++n){
+   Vec candidate=start+(away*cosines[n]+away.orthogonal()*sines[n])*distance;
+   float gain=(candidate-d.hazard).length()-(start-d.hazard).length();
+   if(gain<40.f||!dodge_path_safe(i,start,candidate,true))continue;
+   // Prefer rearward clearance; deterministic candidate order breaks ties.
+   float score=gain;
+   if(score>best){best=score;goal=candidate;}
+  }
+  if(best>-INF)break;
+ }
+ if(best==-INF)return false;
+ d.phase=1;d.until=tick_+ARCHER_DODGE_PREP;d.ready=tick_+ARCHER_DODGE_COOLDOWN;
+ d.armed=false;d.safe_since=0;d.end=goal;d.axis=(goal-start).normalized();
+ u.fire[i]=-INF;u.flash[i]=-INF;u.velocity[i]={};u.facing[i]=away*(-1.f);
+ return true;
+}
+inline bool Core::advance_archer_dodge(int i){
+ auto& d=ranged_actions[i].dodge;
+ if(!d.phase)return false;
+ u.fire[i]=-INF;u.velocity[i]={};
+ if(d.phase==3){
+  if(tick_<d.until)return true;
+  d.phase=0;return false;
+ }
+ if(d.phase==1){
+  if(tick_<d.until)return true;
+  if(!dodge_path_safe(i,u.position[i],d.end,true)){cancel_archer_dodge(i);return true;}
+  d.phase=2;d.travel_end=tick_+12;
+ }
+ const Vec start=u.position[i],off=d.end-start;
+ const float speed=clock<arcane_slow_until[i]?ARCHER_DODGE_SPEED*.85f:ARCHER_DODGE_SPEED;
+ const Vec step=off.limit(speed*DT);
+ if(step.length_squared()<.0001f||!dodge_path_safe(i,start,start+step,off.length_squared()<=step.length_squared()+.001f)){
+  cancel_archer_dodge(i);return true;
+ }
+ u.position[i]=start+step;u.velocity[i]=step/DT;
+ if(off.length()<=speed*DT+.001f||tick_+1>=d.travel_end){
+  d.phase=3;d.until=tick_+ARCHER_DODGE_RECOVER+1;
+ }
+ return true;
+}
 inline void Core::execute_ranged(int i){
  const auto& o=orders[i];auto& a=ranged_actions[i];
  int j=o.target;
- const bool mage=u.role[i]==Mage;
- const bool mage_new=mage&&mage_projectiles;
+  const bool mage=u.role[i]==Mage;
+  if(!mage&&advance_archer_dodge(i))return;
+  const bool mage_new=mage&&mage_projectiles;
  if(mage_new&&u.fire[i]==-INF){a.mage_waves=0;a.mage_cast=false;a.mage_locked=false;}
  if(mage_new&&a.mage_cast&&u.fire[i]!=-INF&&clock>=u.fire[i]-.25f){
   if(!a.mage_locked){
@@ -3242,8 +3358,10 @@ inline void Core::execute_ranged(int i){
  const float pursuit_move_speed=dynamic_pursuit&&!a.pursuit&&!lone_player?145.f:238.f;
  if(hunting){j=-1;u.target[i]=-1;}
  const bool target=alive(j),player=!target&&u.team[i]==1&&player_hp>0;
- const bool escaping=rear_escape(i);
- if(escaping){
+  const bool dodge_review=clock>=a.review;
+  const bool escaping=rear_escape(i);
+  if(!mage&&dodge_review&&begin_archer_dodge(i))return;
+  if(escaping){
   const bool keep_aim=!a.imminent&&(active_hunter||(u.fire[i]!=-INF&&!hunting&&!a.pursuit));
   move(i,a.retreat,(hunting?pursuit_move_speed:145.f)*(keep_aim&&!active_hunter?.70f:1.f));
   if(!keep_aim){u.fire[i]=-INF;return;}
