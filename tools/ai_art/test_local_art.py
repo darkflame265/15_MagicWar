@@ -107,6 +107,18 @@ class LocalArtTests(unittest.TestCase):
     def test_missing_install_no_generation(self):
         self.assertFalse(status(self.root/"absent")["ready_for_runtime_probe"])
 
+    def test_reduced_southeast_cloth_strength(self):
+        import json
+        j=prepare(self.root,"se_reduced","player","art/units/player/se.webp","cloth motion",direction="southeast")
+        q=prepare_request(self.root,j,masked=True,cloth_strength=0.75)
+        self.assertEqual(q["schema"],7)
+        self.assertEqual(q["settings"]["denoising_strength"],0.75)
+        self.assertEqual(read_request(self.root,j),q)
+        q["settings"]["denoising_strength"]=1.0
+        (j/"local_request.json").write_text(json.dumps(q))
+        with self.assertRaises(ValueError):read_request(self.root,j)
+        with self.assertRaises(ValueError):prepare_request(self.root,self.job,masked=True,cloth_strength=0.75)
+
     def test_api_settings_fail_closed(self):
         q=prepare_request(self.root,self.job)
         session=SimpleNamespace(get_model_schema=lambda _:{"metadata":{"main_output":["image"],"media_inputs":{"image":{"reference":True,"multiple_references":True}}}},

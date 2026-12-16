@@ -53,12 +53,14 @@ def status(install):
             "runtime_probe_performed_by_status":False,
             "note":"Conservative local-file check only; WanGP runtime availability checks still required."}
 
-def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layout=False,effort=False,effort_strength=0.75,cast_reference=False):
+def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layout=False,effort=False,effort_strength=0.75,cast_reference=False,cloth_strength=1.0):
     job=Path(job).resolve()
     m=verified_manifest(root,job)
     if m["kind"]!="player" or m["frames"]!=1:
         raise ValueError("pilot: use a one-frame player art job")
     if effort_strength not in (0.75,1.0) or (not effort and effort_strength!=0.75):raise ValueError("invalid effort strength")
+    if cloth_strength not in (0.75,1.0) or (cloth_strength!=1.0 and (not masked or m["direction"]!="southeast")):
+        raise ValueError("reduced cloth strength requires southeast masked edit")
     if sum((focus,masked,upper,layout,effort,cast_reference))>1:raise ValueError("choose one edit mode")
     masked=masked or upper or effort
     if (focus or upper or effort or layout or cast_reference) and m["direction"]!="east":
@@ -87,7 +89,7 @@ def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layo
     if masked:
         from masked_sprite import prepare_media
         prepare_media(job,"effort" if effort else "upper" if upper else "robe_southeast" if m["direction"]=="southeast" else "robe")
-        request["schema"]=5 if effort else 3 if upper else 6 if m["direction"]=="southeast" else 2
+        request["schema"]=5 if effort else 3 if upper else (7 if cloth_strength!=1.0 else 6) if m["direction"]=="southeast" else 2
         request["inputs"]=[{"file":name,"sha256":sha(job/name)} for name in ("direction.png","masked_guide.png","edit_mask.png")]
         request["settings"].pop("image_refs")
         request["settings"].update(image_mode=2,video_prompt_type="VAG",image_guide=str(job/"masked_guide.png"),
@@ -95,9 +97,11 @@ def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layo
                                    masking_strength=1.0,mask_expand=0,
                                    prompt="Redraw ONLY the selected trailing lower left robe: "+m["action"]+
                                    ". Preserve the exact existing muted navy cloth, gold trim, right profile and all protected regions. Hovering mage, no walking or running, no new limbs. Uniform gray background.")
-    if request["schema"]==6:
+    if request["schema"] in (6,7):
         request["settings"]["prompt"]=("Redraw only the trailing lower left cloak of this exact southeast-facing hovering mage. "+m["action"]+
           ". Preserve the canonical three-quarter southeast angle, both hands, front gold panel, hood and original dark navy painted cloth. No new limbs, no shadow, same neutral gray background.")
+    if request["schema"]==7:
+        request["settings"]["denoising_strength"]=cloth_strength
     if upper:
         request["settings"]["prompt"]=("Redraw the selected hood, shoulders and upper torso in a coherent new pose: "+m["action"]+
         ". Exact existing right-facing side view, muted dark navy painted cloth, broad gold hood border, narrow dark face opening and tiny golden eye, blue shoulder mantle, original chest emblem and hand placement. Preserve lower robe and feet. Hovering mage, no walking, running, new limbs or ornaments. Uniform gray background.")
@@ -125,18 +129,19 @@ def read_request(root,job):
     job=Path(job).resolve()
     m=verified_manifest(root,job)
     q=read_json(job/"local_request.json")
-    if q.get("schema") in (2,3,5,6):
+    if q.get("schema") in (2,3,5,6,7):
         from masked_sprite import verify_media
-        if q["job"]!=m["job"] or q["model"]!=MODEL or q["manifest_sha256"]!=sha(job/"manifest.json") or m["kind"]!="player" or m["frames"]!=1 or m["direction"]!=("southeast" if q["schema"]==6 else "east"):
+        if q["job"]!=m["job"] or q["model"]!=MODEL or q["manifest_sha256"]!=sha(job/"manifest.json") or m["kind"]!="player" or m["frames"]!=1 or m["direction"]!=("southeast" if q["schema"] in (6,7) else "east"):
             raise ValueError("invalid masked job")
         names=["direction.png","masked_guide.png","edit_mask.png"]
         if q["inputs"]!=[{"file":n,"sha256":sha(job/n)} for n in names]:
             raise ValueError("masked input changed")
-        verify_media(job,"robe_southeast" if q["schema"]==6 else "effort" if q["schema"]==5 else "upper" if q["schema"]==3 else "robe")
+        verify_media(job,"robe_southeast" if q["schema"] in (6,7) else "effort" if q["schema"]==5 else "upper" if q["schema"]==3 else "robe")
         s=q["settings"]
         if q["schema"]==5 and s.get("denoising_strength") not in (0.75,1.0):raise ValueError("invalid effort strength")
+        if q["schema"]==7 and s.get("denoising_strength")!=0.75:raise ValueError("invalid reduced cloth strength")
         expected={"model_type":MODEL,"image_mode":2,"video_prompt_type":"VAG","image_guide":str(job/"masked_guide.png"),
-                  "image_mask":str(job/"edit_mask.png"),"model_mode":0,"denoising_strength":s["denoising_strength"] if q["schema"]==5 else 1.0,"masking_strength":1.0,
+                  "image_mask":str(job/"edit_mask.png"),"model_mode":0,"denoising_strength":s["denoising_strength"] if q["schema"] in (5,7) else 1.0,"masking_strength":1.0,
                   "mask_expand":0,"batch_size":1,"repeat_generation":1,"resolution":"768x768","num_inference_steps":4,"prompt_enhancer":""}
         if set(s)!=set(expected)|{"seed","prompt"} or any(s[k]!=v for k,v in expected.items()) or not 0<=s["seed"]<2**32 or not isinstance(s["prompt"],str) or not s["prompt"].strip():
             raise ValueError("masked settings changed")
@@ -174,7 +179,7 @@ def build_settings(session,request):
     if not schema or "image" not in schema.get("main_output",[]):
         raise ValueError("model is not a supported image output")
     roles=schema.get("media_inputs",{}).get("image",[])
-    if request["schema"] in (2,3,5,6):
+    if request["schema"] in (2,3,5,6,7):
         if not isinstance(roles,dict) or not roles.get("mask",False) or not schema.get("capabilities",{}).get("inpainting",False):
             raise ValueError("model does not declare inpainting support")
     elif not isinstance(roles,dict) or not roles.get("reference",False) or (len(request["inputs"])>1 and not roles.get("multiple_references",False)):
@@ -243,14 +248,14 @@ def main():
     p.add_argument("--install",type=Path,default=INSTALL)
     sub=p.add_subparsers(dest="command",required=True)
     sub.add_parser("status")
-    q=sub.add_parser("prepare");q.add_argument("job",type=Path);q.add_argument("--seed",type=int,default=1731);q.add_argument("--focus",action="store_true");q.add_argument("--masked",action="store_true");q.add_argument("--upper",action="store_true");q.add_argument("--layout",action="store_true");q.add_argument("--effort",action="store_true");q.add_argument("--effort-strength",type=float,choices=[0.75,1.0],default=0.75);q.add_argument("--cast-reference",action="store_true")
+    q=sub.add_parser("prepare");q.add_argument("job",type=Path);q.add_argument("--seed",type=int,default=1731);q.add_argument("--focus",action="store_true");q.add_argument("--masked",action="store_true");q.add_argument("--upper",action="store_true");q.add_argument("--layout",action="store_true");q.add_argument("--effort",action="store_true");q.add_argument("--effort-strength",type=float,choices=[0.75,1.0],default=0.75);q.add_argument("--cast-reference",action="store_true");q.add_argument("--cloth-strength",type=float,choices=[0.75,1.0],default=1.0)
     q=sub.add_parser("run");q.add_argument("job",type=Path);q.add_argument("--generate",action="store_true",required=True)
     q=sub.add_parser("_worker");q.add_argument("job",type=Path)
     a=p.parse_args()
     if a.command=="status":
         print(json.dumps(status(a.install),indent=2));return 0
     if a.command=="prepare":
-        print(json.dumps(prepare_request(ROOT,a.job,a.seed,a.focus,a.masked,a.upper,a.layout,a.effort,a.effort_strength,a.cast_reference),indent=2));return 0
+        print(json.dumps(prepare_request(ROOT,a.job,a.seed,a.focus,a.masked,a.upper,a.layout,a.effort,a.effort_strength,a.cast_reference,a.cloth_strength),indent=2));return 0
     if a.command=="_worker":
         return worker(ROOT,a.job,a.install)
     read_request(ROOT,a.job)
