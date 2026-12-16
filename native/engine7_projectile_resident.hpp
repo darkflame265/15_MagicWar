@@ -73,11 +73,11 @@ struct ProjectileResident {
   const V end=bounds.get_end();
   return {a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,bounds.position.x,bounds.position.y,end.x,end.y,width_aa(width),0,0,0,4,1,0,0};
  }
- RID material,shader,state,atlas,parent,arc_offsets,topology_texture,quad_page_mesh,triangle_page_mesh,triangle_schedule,triangle_indices;
+ RID material,shader,state,atlas,parent,arc_offsets,topology_texture,quad_page_mesh,triangle_page_mesh,triangle_schedule,triangle_indices,triangle_kinds;
  std::array<RID,24> meshes;
  std::array<Topology,24> topologies;
  bool force_packed=false,triangle_pages_enabled=false;
- int triangle_pages=0,triangle_height=0;
+ int triangle_pages=0,triangle_height=0,triangle_kind_height=0;
  uint64_t triangle_uploads=0,triangle_bytes=0,triangle_builds=0;
  int source_runs=0,packed_pages=0,quad_pages=0;
  uint64_t page_builds=0,page_reuses=0,page_bytes=0,quad_page_builds=0,quad_page_reuses=0;
@@ -101,7 +101,7 @@ struct ProjectileResident {
   if(rs){
    for(auto& r:runs){if(r.item.is_valid()){rs->canvas_item_clear(r.item);rs->free_rid(r.item);}if(r.mm.is_valid())rs->free_rid(r.mm);if(r.packed_mesh.is_valid())rs->free_rid(r.packed_mesh);}
    for(auto m:meshes)if(m.is_valid())rs->free_rid(m);
-   for(RID r:{material,shader,state,arc_offsets,topology_texture,quad_page_mesh,triangle_page_mesh,triangle_schedule,triangle_indices})if(r.is_valid())rs->free_rid(r);
+   for(RID r:{material,shader,state,arc_offsets,topology_texture,quad_page_mesh,triangle_page_mesh,triangle_schedule,triangle_indices,triangle_kinds})if(r.is_valid())rs->free_rid(r);
   }
   *this=ProjectileResident{};
  }
@@ -200,6 +200,7 @@ uniform sampler2D state_rows : filter_nearest, repeat_disable;
 uniform sampler2D topology_rows : filter_nearest, repeat_disable;
 uniform sampler2D triangle_schedule : filter_nearest, repeat_disable;
 uniform sampler2D triangle_indices : filter_nearest, repeat_disable;
+uniform sampler2D triangle_kinds : filter_nearest, repeat_disable;
 uniform sampler2D projectile_atlas : filter_linear, repeat_disable;
 uniform sampler2D ghost_atlas : filter_linear, repeat_disable;
 uniform sampler2D arc_offsets : filter_nearest, repeat_disable;
@@ -319,13 +320,20 @@ void vertex(){
  if(triangle_page){
   int key=int(UV.y+0.5);
   int tri=int(INSTANCE_CUSTOM.x+0.5)+2048*int(INSTANCE_CUSTOM.y+0.5)+int(UV.x+0.5)+1024*(key/3);
-  uvec4 packed=uvec4(texelFetch(triangle_schedule,ivec2(tri%2048,tri/2048),0)*255.0+0.5);
+  int group_id=tri/4,sub=tri%4;
+  uvec4 packed=uvec4(texelFetch(triangle_schedule,ivec2(group_id%2048,group_id/2048),0)*255.0+0.5);
   uint code=packed.x|(packed.y<<8u)|(packed.z<<16u)|(packed.w<<24u);
-  int mesh_kind=int(code>>25u);
-  empty_triangle=mesh_kind>=24;
+  empty_triangle=sub>=int((code>>28u)&7u);
+  row=int(code&65535u);
+  int local_tri=int((code>>16u)&511u)+sub;
+  // Boundary bits encode each transition to the next contiguous row.
+  // Each group preserves all four original triangle identities.
+  for(int j=1;j<=3;++j){
+   if(j<=sub&&((code>>uint(24+j))&1u)!=0u){row++;local_tri=sub-j;}
+  }
+  if(empty_triangle){row=0;local_tri=0;}
+  int mesh_kind=int(texelFetch(triangle_kinds,ivec2(row%256,row/256),0).r*255.0+0.5);
   mesh_kind=empty_triangle?0:mesh_kind;
-  row=empty_triangle?0:int(code&65535u);
-  int local_tri=empty_triangle?0:int((code>>16u)&511u);
   vec3 indices=texelFetch(triangle_indices,ivec2(local_tri,mesh_kind),0).xyz;
   int vertex_id=int(indices[key%3]+0.5);
   vec4 source=texelFetch(topology_rows,ivec2(vertex_id,mesh_kind*2),0);
@@ -645,7 +653,7 @@ void fragment(){
   ++quad_page_builds;++page_builds;page_bytes+=nv*16+ni*4;return true;
  }
  // Immutable triangle stream: preserve original index order exactly.
- // One compact 32-bit schedule entry per triangle instead of a new mesh
+ // One compact 32-bit schedule entry per four triangles instead of a new mesh
  // per changed page. This deliberately trades vertex reuse for less
  // CPU/transfer work; opt-in per layer, measured before wider adoption.
  bool ensure_triangle_page(RenderingServer* rs){
@@ -674,13 +682,13 @@ void fragment(){
   ++triangle_builds;++page_builds;page_bytes+=nv*16+data.size();
   return true;
  }
- bool upload_triangle_schedule(RenderingServer* rs,const std::vector<uint32_t>& schedule){
+ bool upload_triangle_schedule(RenderingServer* rs,const std::vector<uint32_t>& schedule,const std::vector<uint8_t>& kinds){
   if(schedule.empty())return true;
   if(!ensure_triangle_page(rs))return false;
   const int needed=(int(schedule.size())+TRI_WIDTH-1)/TRI_WIDTH,old=triangle_height;
   if(triangle_height<needed){triangle_height=1;while(triangle_height<needed)triangle_height*=2;}
   PackedByteArray data;if(data.resize(int64_t(TRI_WIDTH)*triangle_height*4)!=OK)return false;
-  data.fill(255);auto* out=data.ptrw();
+  data.fill(0);auto* out=data.ptrw();
   // Explicit byte order for normalized RGBA8 lookup, no float bit-cast.
   for(uint32_t code:schedule){*out++=uint8_t(code);*out++=uint8_t(code>>8);*out++=uint8_t(code>>16);*out++=uint8_t(code>>24);}
   Ref<Image> img=Image::create_from_data(TRI_WIDTH,triangle_height,false,Image::FORMAT_RGBA8,data);
@@ -690,7 +698,18 @@ void fragment(){
    rs->material_set_param(material,StringName("triangle_schedule"),next);
    if(triangle_schedule.is_valid())rs->free_rid(triangle_schedule);triangle_schedule=next;
   }else rs->texture_2d_update(triangle_schedule,img,0);
-  ++triangle_uploads;triangle_bytes+=data.size();return true;
+  const int kind_need=(int(kinds.size())+255)/256,kind_old=triangle_kind_height;
+  if(triangle_kind_height<kind_need){triangle_kind_height=1;while(triangle_kind_height<kind_need)triangle_kind_height*=2;}
+  PackedByteArray kind_data;if(kind_data.resize(int64_t(256)*triangle_kind_height)!=OK)return false;
+  kind_data.fill(0);std::memcpy(kind_data.ptrw(),kinds.data(),kinds.size());
+  Ref<Image> kind_img=Image::create_from_data(256,triangle_kind_height,false,Image::FORMAT_R8,kind_data);
+  if(kind_img.is_null()||kind_img->is_empty())return false;
+  if(!triangle_kinds.is_valid()||kind_old!=triangle_kind_height){
+   RID next=rs->texture_2d_create(kind_img);if(!next.is_valid())return false;
+   rs->material_set_param(material,StringName("triangle_kinds"),next);
+   if(triangle_kinds.is_valid())rs->free_rid(triangle_kinds);triangle_kinds=next;
+  }else rs->texture_2d_update(triangle_kinds,kind_img,0);
+  ++triangle_uploads;triangle_bytes+=data.size()+kind_data.size();return true;
  }
  bool plan_runs(const std::vector<Span>& spans,int count,bool allow_packed,std::vector<Span>& plan,std::vector<uint8_t>& kinds,std::vector<uint32_t>& schedule,bool allow_triangles){
   source_runs=int(spans.size());packed_pages=quad_pages=triangle_pages=0;
@@ -713,16 +732,26 @@ void fragment(){
    const bool triangle=allow_triangles&&(force_packed||stop-begin>=PAGE_ROWS)&&
     !std::all_of(kinds.begin()+begin,kinds.begin()+stop,[](uint8_t k){return k==0||k==3;});
    if(triangle){
-    const size_t base=schedule.size();
+    const size_t base=schedule.size()*4;
+    size_t actual=0;
+    uint32_t group=0;int used=0;
+    auto finish_group=[&](){schedule.push_back(group|(uint32_t(used)<<28));group=0;used=0;};
     for(int row=begin;row<stop;++row){
      const int kind=kinds[row],triangles=topologies[kind].indices.size()/3;
-     if(triangles>512||schedule.size()+triangles>MAX_PACKED_INDICES/3)return false;
-     const uint32_t prefix=uint32_t(row)|(uint32_t(kind)<<25);
-     for(int t=0;t<triangles;++t)schedule.push_back(prefix|(uint32_t(t)<<16));
+     if(triangles<=0||triangles>512||base+actual+triangles>MAX_PACKED_INDICES/3)return false;
+     int t=0;
+     while(t<triangles){
+      if(!used)group=uint32_t(row)|(uint32_t(t)<<16);
+      else if(t==0)group|=1u<<(24+used);
+      const int n=std::min(4-used,triangles-t);
+      used+=n;t+=n;actual+=n;
+      if(used==4)finish_group();
+     }
     }
-    const size_t actual=schedule.size()-base,padded=((actual+TRI_PAGE_SIZE-1)/TRI_PAGE_SIZE)*TRI_PAGE_SIZE;
+    if(used)finish_group();
+    const size_t padded=((actual+TRI_PAGE_SIZE-1)/TRI_PAGE_SIZE)*TRI_PAGE_SIZE;
     if(base+padded>MAX_PACKED_INDICES/3)return false;
-    schedule.resize(base+padded,0xffffffffu);
+    schedule.resize((base+padded)/4,0u);
     for(size_t j=base;j<base+padded;j+=TRI_PAGE_SIZE){
      plan.push_back({int(j),1,TRI_PAGE_KIND});++packed_pages;++triangle_pages;
     }
@@ -755,7 +784,7 @@ void fragment(){
    spans.clear();kinds.clear();schedule.clear();
    if(!triangle_pages_enabled||!plan_runs(source_spans,count,allow_packed,spans,kinds,schedule,false))return reject(rs,"topology_budget");
   }
-  if(!upload_triangle_schedule(rs,schedule))return reject(rs,"triangle_schedule");
+  if(!upload_triangle_schedule(rs,schedule,kinds))return reject(rs,"triangle_schedule");
   const int needed=(count+255)/256,old_height=height;
   if(height<needed){height=1;while(height<needed)height*=2;}
   PackedByteArray packed;if(packed.resize(int64_t(256)*WIDTH*height*16)!=OK)return reject(rs,"allocation");

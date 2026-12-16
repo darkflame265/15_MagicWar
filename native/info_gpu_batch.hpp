@@ -40,7 +40,14 @@ struct Batch {
  // at most 98 exact arc vertices. Fixed circles/grey strokes have
  // independent rows keyed ONLY by exact hit offset.
  static constexpr int ARC_START=16,WIDTH=ARC_START+OPEN,BG_WIDTH=(CIRCLE+CLOSED)*2,MAX_STYLES=2048;
- RID item,mesh,instances,material,shader,texture,background_texture;
+ RID item,mesh,instances,material,shader,texture,background_texture,arc_texture;
+ static constexpr int RESIDENT_WIDTH=16,ARC_WIDTH=OPEN;
+ int arc_capacity=0,arc_unique=0;
+ uint64_t arc_uploads=0,arc_bytes=0,arc_reuses=0;
+ std::vector<Style> previous_arcs;
+ std::vector<int> arc_counts;
+ std::vector<Color> arc_inks;
+ PackedByteArray arc_data;
  int capacity=0,style_capacity=0,background_capacity=0,visible=0;
  bool ready=false,failed=false,resident_shader=false;
  AABB last_bounds;bool bounds_valid=false;
@@ -58,7 +65,7 @@ struct Batch {
  void release(RenderingServer* rs){
   if(rs){
    if(item.is_valid()){rs->canvas_item_set_visible(item,false);rs->canvas_item_clear(item);rs->free_rid(item);}
-   for(RID rid:{instances,mesh,material,shader,texture,background_texture})if(rid.is_valid())rs->free_rid(rid);
+   for(RID rid:{instances,mesh,material,shader,texture,background_texture,arc_texture})if(rid.is_valid())rs->free_rid(rid);
   }
   *this=Batch{};
  }
@@ -134,6 +141,13 @@ void vertex() {
 void fragment() { COLOR = COLOR; }
 )SHADER";
   if(resident_shader){
+   code=code.replace("uniform sampler2D background_rows : filter_nearest, repeat_disable;","uniform sampler2D background_rows : filter_nearest, repeat_disable;\nuniform sampler2D arc_rows : filter_nearest, repeat_disable;");
+   code=code.replace("int k = 16 + (v < 406 ? v - 308 : v - 406);","int k = v < 406 ? v - 308 : v - 406;");
+   code=code.replace("vec4 a = texelFetch(geometry_rows, ivec2(k, row), 0);","int arc_row = int(meta.w + 0.5);\n   vec4 a = texelFetch(arc_rows, ivec2(k, arc_row), 0);");
+   code=code.replace("ink.a = a.z;","if (!stroke_opaque(k, n)) ink.a = 0.0;");
+   code=code.replace("int k = (v - 28) * 2;","int k = v - 28;");
+   code=code.replace("ink = texelFetch(background_rows, ivec2(k + 1, bg_row), 0);",R"SHADER(ink = k < 196 ? bg_circle_ink : bg_stroke_ink;
+   if (k < 196 ? (k >= 66 && (k % 2) == 1) : !stroke_opaque(k - 196, 84)) ink.a = 0.0;)SHADER");
    code=code.replace("render_mode unshaded;","render_mode unshaded, skip_vertex_transform;");
    code=code.replace("void vertex() {",R"SHADER(// Opt-in Engine 7 resident anchors. The Engine 6 route retains its
 // original instance transforms and never uses these uniforms.
@@ -146,6 +160,14 @@ uniform uint rounding_mask = 4294967295u;
 uniform bool cull_view = false;
 uniform vec4 body_bounds;
 uniform vec4 effect_bounds;
+uniform vec4 bg_circle_ink;
+uniform vec4 bg_stroke_ink;
+bool stroke_opaque(int k, int n) {
+ if(n==84) return k<28 || (k%2)==0;
+ if(k<32) return k>=2 && k<30;
+ int side=(k-32)%33;
+ return side>=2 && side<=30 && (side%2)==0;
+}
 void vertex() {)SHADER");
    code=code.replace(" int row = int(INSTANCE_CUSTOM.x + 0.5);"," int row = resident_mode ? int(texelFetch(motion_rows, ivec2(1, INSTANCE_ID), 0).w + 0.5) : int(INSTANCE_CUSTOM.x + 0.5);");
    code=code.replace(" VERTEX = pos;",R"SHADER( if (resident_mode) {
@@ -169,6 +191,10 @@ void vertex() {)SHADER");
   instances=rs->multimesh_create();item=rs->canvas_item_create();
   rs->canvas_item_set_parent(item,parent);rs->canvas_item_set_material(item,material);
   rs->canvas_item_set_visible(item,false);
+  if(resident_shader){
+   rs->material_set_param(material,StringName("bg_circle_ink"),CampaignUnitFx::rgb(21,26,39,237/255.f));
+   rs->material_set_param(material,StringName("bg_stroke_ink"),CampaignUnitFx::rgb(112,120,138));
+  }
   ready=true;return true;
  }
  static void vertex(float* row,int idx,V p,Color c){
@@ -177,6 +203,11 @@ void vertex() {)SHADER");
  static void copy(float* row,int dst,const AaStroke::Batch& a,int start,int n){
   const V* v=a.vertices.ptr();const Color* c=a.colors.ptr();
   for(int i=0;i<n;++i)vertex(row,dst+i,v[start+i],c[start+i]);
+ }
+ static bool stroke_opaque(int k,int n){
+  if(n==CLOSED)return k<28||k%2==0;
+  if(k<32)return k>=2&&k<30;
+  const int side=(k-32)%33;return side>=2&&side<=30&&side%2==0;
  }
  bool update_background(RenderingServer* rs){
   // Reserve zero-offset row even if no unit currently has a cooldown.
@@ -188,7 +219,8 @@ void vertex() {)SHADER");
   if(offsets==previous_offsets&&background_texture.is_valid())return true;
   const int old=background_capacity;
   if(background_capacity<int(offsets.size())){background_capacity=1;while(background_capacity<int(offsets.size()))background_capacity*=2;}
-  background_data.resize(int64_t(BG_WIDTH)*background_capacity*16);
+  const int bg_width=resident_shader?CIRCLE+CLOSED:BG_WIDTH,bg_stride=resident_shader?8:16;
+  if(background_data.resize(int64_t(bg_width)*background_capacity*bg_stride)!=OK)return false;
   auto* bytes=background_data.ptrw();std::memset(bytes,0,background_data.size());
   RenderWork::Server server{rs,nullptr};
   for(int i=0;i<int(offsets.size());++i){
@@ -198,9 +230,18 @@ void vertex() {)SHADER");
    CampaignUnitFx::arc(&server,RID(),center,5.7f,0,CampaignUnitFx::TAU,14,CampaignUnitFx::rgb(112,120,138),2.2f);
    CampaignUnitFx::stroke_collector=previous_collector;
    if(packet.vertices.size()!=CIRCLE+CLOSED)return false;
-   copy(reinterpret_cast<float*>(bytes+int64_t(i)*BG_WIDTH*16),0,packet,0,CIRCLE+CLOSED);
+   if(resident_shader){
+    auto* dst=reinterpret_cast<float*>(bytes+int64_t(i)*bg_width*bg_stride);
+    for(int k=0;k<CIRCLE+CLOSED;++k){
+     const V pos=packet.vertices[k];const Color actual=packet.colors[k];
+     Color expected=k<CIRCLE?CampaignUnitFx::rgb(21,26,39,237/255.f):CampaignUnitFx::rgb(112,120,138);
+     if(k<CIRCLE?(k>=66&&k%2==1):!stroke_opaque(k-CIRCLE,CLOSED))expected.a=0.f;
+     if(actual!=expected)return false;
+     *dst++=pos.x;*dst++=pos.y;
+    }
+   }else copy(reinterpret_cast<float*>(bytes+int64_t(i)*BG_WIDTH*16),0,packet,0,CIRCLE+CLOSED);
   }
-  Ref<Image> img=Image::create_from_data(BG_WIDTH,background_capacity,false,Image::FORMAT_RGBAF,background_data);
+  Ref<Image> img=Image::create_from_data(bg_width,background_capacity,false,resident_shader?Image::FORMAT_RGF:Image::FORMAT_RGBAF,background_data);
   if(img.is_null()||img->is_empty())return false;
   if(!background_texture.is_valid()||old!=background_capacity){
    RID next=rs->texture_2d_create(img);if(!next.is_valid())return false;rs->material_set_param(material,StringName("background_rows"),next);
@@ -235,6 +276,78 @@ void vertex() {)SHADER");
   for(int i=0;i<n;++i){float* v=row+(ARC_START+i)*4;v[0]=points[i].x;v[1]=points[i].y;v[2]=colors[i].a;}
   return true;
  }
+ // Separate health rectangles from the much wider exact cooldown
+ // geometry. Independent exact keys share arc rows even when HP differs.
+ // Only the opt-in resident shader uses this texture layout.
+ bool update_resident_styles(RenderingServer* rs){
+  std::vector<Style> arcs;
+  std::unordered_map<Style,int,Hash> arc_lookup;
+  std::vector<int> ids(styles.size(),-1);
+  for(size_t i=0;i<styles.size();++i){
+   const auto& style=styles[i];if(!style.cooldown.kind)continue;
+   Style key{H{},style.cooldown,style.offset};
+   auto found=arc_lookup.find(key);
+   if(found==arc_lookup.end()){
+    ids[i]=int(arcs.size());arc_lookup.emplace(key,ids[i]);arcs.push_back(key);
+   }else ids[i]=found->second;
+  }
+  arc_unique=int(arcs.size());
+  if(!arc_texture.is_valid()||arcs!=previous_arcs){
+   const int old=arc_capacity;
+   if(arc_capacity<std::max(1,arc_unique)){arc_capacity=1;while(arc_capacity<arc_unique)arc_capacity*=2;}
+   if(arc_data.resize(int64_t(ARC_WIDTH)*arc_capacity*8)!=OK)return false;
+   auto* out=reinterpret_cast<float*>(arc_data.ptrw());std::memset(out,0,arc_data.size());
+   arc_counts.resize(arc_unique);arc_inks.resize(arc_unique);
+   for(int i=0;i<arc_unique;++i){
+    std::array<float,WIDTH*4> scratch{};
+    if(!fill_row(rs,scratch.data(),arcs[i]))return false;
+    float* dst=out+int64_t(i)*ARC_WIDTH*2;
+    const int n=int(scratch[1]);arc_counts[i]=n;
+    Color ink(scratch[4],scratch[5],scratch[6],0.f);
+    for(int k=0;k<n;++k)if(stroke_opaque(k,n)){ink.a=scratch[(ARC_START+k)*4+2];break;}
+    for(int k=0;k<n;++k){
+     const float* v=scratch.data()+(ARC_START+k)*4;
+     // Exact CPU validation of the fixed AA topology's two alpha values.
+     if(v[2]!=(stroke_opaque(k,n)?ink.a:0.f))return false;
+     dst[k*2]=v[0];dst[k*2+1]=v[1];
+    }
+    arc_inks[i]=ink;
+   }
+   Ref<Image> img=Image::create_from_data(ARC_WIDTH,arc_capacity,false,Image::FORMAT_RGF,arc_data);
+   if(img.is_null()||img->is_empty())return false;
+   if(!arc_texture.is_valid()||old!=arc_capacity){
+    RID next=rs->texture_2d_create(img);if(!next.is_valid())return false;
+    rs->material_set_param(material,StringName("arc_rows"),next);
+    if(arc_texture.is_valid())rs->free_rid(arc_texture);arc_texture=next;
+   }else rs->texture_2d_update(arc_texture,img,0);
+   previous_arcs=arcs;++arc_uploads;arc_bytes+=arc_data.size();
+  }else ++arc_reuses;
+  const int old=style_capacity;
+  if(style_capacity<unique_styles){style_capacity=32;while(style_capacity<unique_styles)style_capacity*=2;}
+  if(data.resize(int64_t(RESIDENT_WIDTH)*style_capacity*16)!=OK)return false;
+  auto* out=reinterpret_cast<float*>(data.ptrw());std::memset(out,0,data.size());
+  for(int i=0;i<unique_styles;++i){
+   const auto& style=styles[i];std::array<float,WIDTH*4> scratch{};
+   Style health{style.health,C{},V()};
+   if(!fill_row(rs,scratch.data(),health))return false;
+   float* dst=out+int64_t(i)*RESIDENT_WIDTH*4;
+   std::copy_n(scratch.data(),RESIDENT_WIDTH*4,dst);
+   if(ids[i]>=0){
+    dst[0]=style.cooldown.kind==1?float(offset_lookup.at(style.offset)):-1.f;
+    dst[1]=float(arc_counts[ids[i]]);
+    dst[3]=float(ids[i]);
+    const Color ink=arc_inks[ids[i]];dst[4]=ink.r;dst[5]=ink.g;dst[6]=ink.b;dst[7]=ink.a;
+   }
+  }
+  Ref<Image> img=Image::create_from_data(RESIDENT_WIDTH,style_capacity,false,Image::FORMAT_RGBAF,data);
+  if(img.is_null()||img->is_empty())return false;
+  if(!texture.is_valid()||old!=style_capacity){
+   RID next=rs->texture_2d_create(img);if(!next.is_valid())return false;
+   rs->material_set_param(material,StringName("geometry_rows"),next);
+   if(texture.is_valid())rs->free_rid(texture);texture=next;
+  }else rs->texture_2d_update(texture,img,0);
+  ++uploads;texture_bytes+=data.size();return true;
+ }
  bool submit(RenderWork::Server* server,RID parent){
   auto* rs=server->rs;
   if(entries.empty()){hide(rs);unique_styles=0;return true;}
@@ -245,6 +358,12 @@ void vertex() {)SHADER");
    const auto old_background_uploads=background_uploads;
    if(!update_background(rs)){failed=true;return false;}
    if(server->c){server->c->uploads+=background_uploads-old_background_uploads;server->c->upload_bytes+=background_bytes-old_background_bytes;}
+   if(resident_shader){
+    const auto prior_bytes=texture_bytes+arc_bytes,prior_uploads=uploads+arc_uploads;
+    if(!update_resident_styles(rs)){failed=true;return false;}
+    previous=styles;style_builds+=styles.size();
+    if(server->c){server->c->uploads+=uploads+arc_uploads-prior_uploads;server->c->upload_bytes+=texture_bytes+arc_bytes-prior_bytes;}
+   }else{
    const int old_cap=style_capacity;
    if(style_capacity<unique_styles){style_capacity=32;while(style_capacity<unique_styles)style_capacity*=2;}
    data.resize(int64_t(WIDTH)*style_capacity*16);
@@ -263,6 +382,7 @@ void vertex() {)SHADER");
    }else rs->texture_2d_update(texture,img,0);
    previous=styles;style_builds+=styles.size();++uploads;texture_bytes+=data.size();
    if(server->c){++server->c->uploads;server->c->upload_bytes+=data.size();}
+   }
   }else style_hits+=styles.size();
   const bool grow=capacity<count;
   if(grow){

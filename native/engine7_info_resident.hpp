@@ -120,8 +120,8 @@ struct InfoResident {
  }
  godot::Dictionary statistics()const{
   godot::Dictionary d;d["tick"]=tick;d["epoch"]=epoch;d["builds"]=int64_t(builds);d["anchor_uploads"]=int64_t(anchor_uploads);
-  d["anchor_bytes"]=int64_t(anchor_bytes);d["style_uploads"]=int64_t(batch.uploads+batch.background_uploads);
-  d["style_bytes"]=int64_t(batch.texture_bytes+batch.background_bytes);d["instance_uploads"]=int64_t(batch.instance_uploads);d["instance_bytes"]=int64_t(batch.instance_bytes);d["fractions"]=int64_t(fractions);d["rows"]=int64_t(batch.entries.size());
+  d["anchor_bytes"]=int64_t(anchor_bytes);d["style_uploads"]=int64_t(batch.uploads+batch.background_uploads+batch.arc_uploads);
+  d["style_bytes"]=int64_t(batch.texture_bytes+batch.background_bytes+batch.arc_bytes);d["arc_unique"]=batch.arc_unique;d["arc_bytes"]=int64_t(batch.arc_bytes);d["arc_uploads"]=int64_t(batch.arc_uploads);d["arc_reuses"]=int64_t(batch.arc_reuses);d["style_unique"]=batch.unique_styles;d["instance_uploads"]=int64_t(batch.instance_uploads);d["instance_bytes"]=int64_t(batch.instance_bytes);d["fractions"]=int64_t(fractions);d["rows"]=int64_t(batch.entries.size());
   d["rejections"]=int64_t(rejections);d["error"]=error;return d;
  }
 };
