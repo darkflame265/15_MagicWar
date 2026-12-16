@@ -727,6 +727,7 @@ def main():
     sub=parser.add_subparsers(dest="cmd",required=True)
     sub.add_parser("status")
     p=sub.add_parser("engine7-check",help="bounded packet checks; report whether native schema 2 was exercised");p.add_argument("--require-native",action="store_true",help="fail unless the loaded DLL provides schema 2")
+    p=sub.add_parser("engine7-composition-gpu");p.add_argument("--rendered",action="store_true",required=True,help="whole native composition raster and atomic fallback gate")
     p=sub.add_parser("engine7-air-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident air GPU parity gate")
     p=sub.add_parser("engine7-underlay-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident threat and exact mixed underlay gate")
     p=sub.add_parser("engine7-ring-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident team ring exact raster gate")
@@ -830,6 +831,15 @@ def main():
                     draw_required=opt.require_native and (ROOT/"native/engine7_draw_stream.hpp").is_file()
                     success=(native_draw or not draw_required) and run["exit"]==0 and not run["errors"] and len(marker)==1 and int(marker[0][0])>=247 and int(marker[0][1])==0 and len(native_marker)==1 and (native_v2 or not opt.require_native)
                     result={"run":run,"checks":int(marker[0][0]) if marker else 0,"complete":success,"native_schema2_verified":success and native_v2,"native_schema2_required":opt.require_native,"native_draw_verified":success and native_draw,"native_draw_required":draw_required,"native_schema2_status":native_marker[0] if len(native_marker)==1 else "missing","gpu_verified":False,"production_activated":False}
+                elif opt.cmd=="engine7-composition-gpu":
+                    run,log=godot_run(ROOT,folder,"composition_gpu","engine7_composition_gpu_probe.gd",rendered=True,timeout=90)
+                    data=isolated_evidence(ROOT,log,"engine7_composition_gpu_probe.json")
+                    if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
+                        raise ValueError("invalid Engine 7 composition evidence")
+                    write_json(folder/"composition_gpu.json",data)
+                    expected=["initial"]+["mixed"]*4+["culled","restored","zoom","fallback_restore","late_restore","continuity_restore","all_layers","all_layers_zoom","fall","grave","individual_windup","individual_mixed"]
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
+                    result={"run":run,"raster":data,"complete":success,"composition_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-air-gpu":
                     run,log=godot_run(ROOT,folder,"air_gpu","engine7_air_gpu_probe.gd",rendered=True,timeout=90)
                     data=isolated_evidence(ROOT,log,"engine7_air_gpu_probe.json")
@@ -845,7 +855,7 @@ def main():
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid Engine 7 underlay evidence")
                     write_json(folder/"underlay_gpu.json",data)
-                    expected=["threat"]*4+["threat_cull","threat_zoom","threat_low","threat_high","threat_off","threat_reacquire","threat_pulse"]+["mixed"]*2+["shield_off","mixed_cull"]+["arc_move"]*4+["arc_zoom","unbatched","batched_restore"]+["ghost"]*4+["ghost_zoom"]+["rise"]*4+["rise_zoom","rise_progress"]
+                    expected=["threat"]*4+["threat_cull","threat_zoom","threat_low","threat_high","threat_off","threat_reacquire","threat_pulse"]+["mixed"]*2+["shield_envelope_move","shield_envelope_cross","shield_off","mixed_cull"]+["arc_move"]*4+["arc_zoom","unbatched","batched_restore"]+["ghost"]*4+["ghost_zoom"]+["rise"]*4+["rise_zoom","rise_progress"]
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] and x["gpu_mode"]==(x["case"] not in {"unbatched"}) for i,x in enumerate(data["samples"]))
                     result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"default_underlay_gpu_verified":success,"all_underlay_gpu_resident":False,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-ring-gpu":

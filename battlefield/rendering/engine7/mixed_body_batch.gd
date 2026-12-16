@@ -20,6 +20,8 @@ var _valid:=false
 var _layers:Array[MultiMeshInstance2D]=[]
 var _textures:Array[ImageTexture]=[]
 var _heights:Array[int]=[0,0]
+var _cull_textures:Array[ImageTexture]=[null,null]
+var _cull_heights:Array[int]=[0,0]
 var _order_textures:Array[ImageTexture]=[]
 var _order_heights:Array[int]=[0,0]
 var _materials:Array[ShaderMaterial]=[]
@@ -122,6 +124,25 @@ func _upload(index:int,source:PackedFloat32Array,count:int)->bool:
 	upload_bytes+=bytes.size()
 	return true
 
+func _upload_cull(index:int,source:PackedFloat32Array,count:int)->bool:
+	if source.size()!=count*8:return false
+	if count==0:return true
+	var height:=_heights[index]
+	var bytes:=source.to_byte_array()
+	bytes.resize(height*32)
+	var image:=Image.create_from_data(2,height,false,Image.FORMAT_RGBAF,bytes)
+	if image==null or image.is_empty():return false
+	if _cull_textures[index]==null or height!=_cull_heights[index]:
+		_cull_textures[index]=ImageTexture.create_from_image(image)
+		if _cull_textures[index]==null:return false
+		_materials[index].set_shader_parameter("cull_rows",_cull_textures[index])
+		_cull_heights[index]=height
+		texture_allocations+=1
+	else:_cull_textures[index].update(image)
+	upload_count+=1
+	upload_bytes+=bytes.size()
+	return true
+
 func _upload_order(index:int,source:PackedFloat32Array,count:int)->bool:
 	var material:=_materials[index]
 	material.set_shader_parameter("has_order",not source.is_empty())
@@ -175,7 +196,9 @@ func publish_tick()->bool:
 	if _layers.is_empty():
 		_capacity=capacity
 		_create_layers()
-	if not _upload(0,data.live,n) or not _upload(1,data.graves,g) or not _upload_order(0,data.live_order,n) or not _upload_order(1,data.grave_order,g):
+	if not data.get("live_cull") is PackedFloat32Array or not data.get("grave_cull") is PackedFloat32Array or data.get("cull_bytes")!=(n+g)*32:
+		return _invalidate("cull packet")
+	if not _upload(0,data.live,n) or not _upload(1,data.graves,g) or not _upload_cull(0,data.live_cull,n) or not _upload_cull(1,data.grave_cull,g) or not _upload_order(0,data.live_order,n) or not _upload_order(1,data.grave_order,g):
 		return _invalidate("upload")
 	live_ids=data.live_ids
 	grave_ids=data.grave_ids
@@ -188,8 +211,8 @@ func publish_tick()->bool:
 	visible=true
 	return true
 
-func present_fraction(fraction:float)->bool:
-	if not _valid or not visible or not is_finite(fraction):
+func present_fraction(fraction:float,view:Rect2=Rect2())->bool:
+	if not _valid or not visible or not is_finite(fraction) or not view.is_finite():
 		return false
 	# Constant-size capability check, no packet copy or roster scan.
 	var status:Dictionary=_host.call("engine7_draw_statistics")
@@ -198,5 +221,10 @@ func present_fraction(fraction:float)->bool:
 	for i in 2:
 		if _row_counts[i]>0:
 			_materials[i].set_shader_parameter("fraction",clampf(fraction,0.0,1.0))
+			_materials[i].set_shader_parameter("cull_view",view.has_area())
+			var body:=view.grow(160.0)
+			var effect:=view.grow(460.0)
+			_materials[i].set_shader_parameter("body_bounds",Vector4(body.position.x,body.position.y,body.end.x,body.end.y))
+			_materials[i].set_shader_parameter("effect_bounds",Vector4(effect.position.x,effect.position.y,effect.end.x,effect.end.y))
 	fraction_updates+=1
 	return true

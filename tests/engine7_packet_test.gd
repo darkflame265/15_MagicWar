@@ -310,6 +310,10 @@ func test_draw_stream(h: IndependentBattleHost)->void:
 		h.shutdown();return
 	var rows:PackedFloat32Array=packet.live
 	check(rows.size()==28*ids.size() and packet.payload_bytes==rows.size()*4 and packet.graves.is_empty() and packet.live_order.is_empty() and packet.grave_order.is_empty(),"native draw exact row ABI")
+	check(packet.live_cull.size()==ids.size()*8 and packet.grave_cull.is_empty() and packet.cull_bytes==ids.size()*32,"native draw cull sidecar ABI")
+	var cull_copy:PackedFloat32Array=packet.live_cull
+	cull_copy[0]=-123456.0
+	check(h.call("engine7_draw_packet",sizes,false).live_cull[0]!=-123456.0,"cull packet detached")
 	for i in ids.size():
 		check(rows[i*28+22]==expected[i],"native atlas for combat role")
 	var stats:Dictionary=h.call("engine7_draw_statistics")

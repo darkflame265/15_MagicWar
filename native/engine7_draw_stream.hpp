@@ -14,6 +14,7 @@ struct BodyDrawStream {
   int64_t id=0,start=0,low=0,high=0;
   int slot=0;float y0=0,y1=0,foot=0;
   std::array<float,STRIDE> data{};
+  std::array<float,8> cull{};
  };
  int64_t tick=-1,epoch=-1;
  uint64_t builds=0,hits=0;
@@ -25,7 +26,7 @@ struct BodyDrawStream {
  Dictionary fail(const char* why){error=why;return {};}
  Dictionary copy()const{
   Dictionary out=packet.duplicate();
-  for(const char* key:{"live","graves","live_order","grave_order"})if(!StateStream::copy_field<PackedFloat32Array>(packet,out,key))return {};
+  for(const char* key:{"live","graves","live_order","grave_order","live_cull","grave_cull"})if(!StateStream::copy_field<PackedFloat32Array>(packet,out,key))return {};
   for(const char* key:{"live_ids","grave_ids"})if(!StateStream::copy_field<PackedInt64Array>(packet,out,key))return {};
   return out;
  }
@@ -109,10 +110,10 @@ struct BodyDrawStream {
   }
   return cursor==count+size_t(n);
  }
- static bool pack(const std::vector<Row>& rows,PackedFloat32Array& data,PackedInt64Array& ids){
-  if(data.resize(int64_t(rows.size())*STRIDE)!=OK||ids.resize(int64_t(rows.size()))!=OK)return false;
-  auto* dst=data.ptrw();auto* ip=ids.ptrw();
-  for(const auto& r:rows){*ip++=r.id;std::copy(r.data.begin(),r.data.end(),dst);dst+=STRIDE;}
+ static bool pack(const std::vector<Row>& rows,PackedFloat32Array& data,PackedInt64Array& ids,PackedFloat32Array& cull){
+  if(data.resize(int64_t(rows.size())*STRIDE)!=OK||ids.resize(int64_t(rows.size()))!=OK||cull.resize(int64_t(rows.size())*8)!=OK)return false;
+  auto* dst=data.ptrw();auto* ip=ids.ptrw();auto* cp=cull.ptrw();
+  for(const auto& r:rows){*ip++=r.id;std::copy(r.data.begin(),r.data.end(),dst);dst+=STRIDE;std::copy(r.cull.begin(),r.cull.end(),cp);cp+=8;}
   return true;
  }
  Dictionary publish(const IndependentBattle::Snapshot& s,int64_t stage_epoch,const PackedVector2Array& atlas_sizes,bool use_individual){
@@ -171,19 +172,23 @@ struct BodyDrawStream {
     x.x,x.y,y.x,y.y,lo.x,lo.y,hi.x,hi.y,body.position.x,body.position.y,end.x,end.y,
     chain.hit.x,chain.hit.y,chain.pose.x,chain.pose.y,chain.extra.x,chain.extra.y,float(f.atlas),
     float((chain.subtract_pose?1:0)|(chain.subtract_extra?2:0)),color.r,color.g,color.b,color.a};
+   row.cull={d.previous.x,d.previous.y,d.current.x,d.current.y,
+    phase==1&&(u.visual_patient>=0||u.healing_active||u.special_action!=0||s.clock-u.priest_escape_at<.35f)?1.f:0.f,0,0,0};
    for(float v:row.data)if(!std::isfinite(v))return fail("nonfinite");
+   for(float v:row.cull)if(!std::isfinite(v))return fail("nonfinite_cull");
    (phase==3?graves:live).push_back(row);
   }
   PackedFloat32Array live_order,grave_order;
   if(!order(live,use_individual,live_order)||!order(graves,use_individual,grave_order))return fail("depth_schedule_budget");
-  PackedFloat32Array live_data,grave_data;PackedInt64Array live_ids,grave_ids;
-  if(!pack(live,live_data,live_ids)||!pack(graves,grave_data,grave_ids))return fail("allocation");
+  PackedFloat32Array live_data,grave_data,live_cull,grave_cull;PackedInt64Array live_ids,grave_ids;
+  if(!pack(live,live_data,live_ids,live_cull)||!pack(graves,grave_data,grave_ids,grave_cull))return fail("allocation");
   Dictionary fresh;
   fresh["schema"]=SCHEMA;fresh["epoch"]=stage_epoch;fresh["tick"]=next;fresh["clock"]=s.clock;
   fresh["individual"]=use_individual;fresh["capacity"]=int64_t(s.units.size());
   fresh["external"]=external;fresh["hidden"]=hidden;fresh["live"]=live_data;fresh["graves"]=grave_data;
   fresh["live_ids"]=live_ids;fresh["grave_ids"]=grave_ids;
   fresh["live_order"]=live_order;fresh["grave_order"]=grave_order;
+  fresh["live_cull"]=live_cull;fresh["grave_cull"]=grave_cull;fresh["cull_bytes"]=int64_t((live_cull.size()+grave_cull.size())*4);
   fresh["payload_bytes"]=int64_t((live_data.size()+grave_data.size()+live_order.size()+grave_order.size())*4);
   PackedVector2Array cached_sizes;if(cached_sizes.resize(ATLASES)!=OK)return fail("allocation");
   std::copy_n(atlas_sizes.ptr(),ATLASES,cached_sizes.ptrw());

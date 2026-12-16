@@ -12,6 +12,7 @@ struct UnderlayPacket {
  }
 };
 struct TargetRingState {
+ int64_t id=0;
  bool active=false,flash=false,committed=false;
  float acquired=-IndependentBattle::INF,last_clock=-IndependentBattle::INF,alpha=0;
  int level=0;
@@ -82,8 +83,8 @@ struct UnderlayResident {
  int active_cpu_runs=0;
  ProjectileResident threat_gpu;
  RID parent,layer_root,atlas,ghost_atlas;
- V atlas_size,shield_center;
- float shield_radius=-1;
+ V atlas_size,shield_center,selection_center;
+ float shield_radius=-1,selection_radius=-1;
  int64_t tick=-1,epoch=-1;
  float clock=0;
  int level=-1;
@@ -106,6 +107,15 @@ struct UnderlayResident {
  }
  void clear_history(){history.clear();level=-1;selection_valid=false;cpu_valid=false;}
  bool reject(RenderingServer* rs,const char* why){hide(rs);cpu_valid=false;selection_valid=false;error=why;++rejections;return false;}
+ void import_history(const std::vector<TargetRingState>& source){
+  history.clear();history.reserve(source.size());
+  for(const auto& state:source)history.push_back({state.id,state});
+  level=-1;selection_valid=false;cpu_valid=false;
+ }
+ void export_history(std::vector<TargetRingState>& target)const{
+  target.resize(history.size());
+  for(size_t i=0;i<history.size();++i){target[i]=history[i].state;target[i].id=history[i].id;}
+ }
  bool scan(const IndependentBattle::Snapshot& s,int next_level){
   if(next_level==0)history.clear();
   else if(history.size()<s.units.size())history.resize(s.units.size());
@@ -310,8 +320,16 @@ struct UnderlayResident {
   // Unbatched diagnostic reference uses Godot polylines; keep its
   // original command path rather than claiming mesh parity for it.
   if(gpu_arcs!=batch_arcs){gpu_arcs=batch_arcs;selection_valid=false;}
-  if(!selection_valid||center!=shield_center||radius!=shield_radius){
-   shield_center=center;shield_radius=radius;select(s,center,radius);cpu_valid=false;
+  // Conservative retained shield envelope. Small render-interpolated
+  // player movements only change shader uniforms. Exact distance remains
+  // in the GPU; the expanded selection never excludes an eligible ally.
+  constexpr float padding=32.f;
+  const bool inside=radius==0.f&&selection_radius==0.f||
+   radius>0.f&&selection_radius>0.f&&center.distance_to(selection_center)+radius<=selection_radius-.02f;
+  shield_center=center;shield_radius=radius;
+  if(!selection_valid||(gpu_arcs?!inside:center!=selection_center||radius!=selection_radius)){
+   selection_center=center;selection_radius=gpu_arcs&&radius>0?radius+padding:radius;
+   select(s,selection_center,selection_radius);cpu_valid=false;
    if(!submit_layers(rs,s,stage))return reject(rs,"underlay_run_budget_or_submit");
    selection_valid=true;
   }

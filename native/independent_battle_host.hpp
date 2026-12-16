@@ -49,6 +49,7 @@ class IndependentBattleHost : public godot::RefCounted {
  Engine7::RingResident engine7_rings;
  Engine7::UnderlayResident engine7_underlay;
  Engine7::AirResident engine7_air;
+ bool engine7_common_active=false;
  struct Sprite{RID rid,texture;godot::Rect2 region,body;godot::Transform2D pose;godot::Color color;bool initialized=false,visible=false;int phase=-1,depth_key=0;godot::Transform2D base_basis;double basis_rotation=0,basis_mirror=0;bool basis_valid=false;};
  std::unordered_map<int64_t,Sprite> sprites;
  bool reuse_sprite_lookup=true, use_sprite_index_cache=true;
@@ -310,7 +311,7 @@ class IndependentBattleHost : public godot::RefCounted {
  static V vec(IndependentBattle::Vec p){return V(p.x,p.y);}
  static IndependentBattle::Vec pure(V p){return {float(p.x),float(p.y)};}
  void free_render(){
-  auto*rs=godot::RenderingServer::get_singleton();engine7_air.release(rs);engine7_underlay.release(rs);engine7_rings.release(rs);engine7_warnings.release(rs);engine7_projectiles.release(rs);engine7_info.release(rs);gpu_info.release(rs);gpu_info_active=false;if(rs){for(auto& slot:info_slots)if(slot.rid.is_valid())rs->free_rid(slot.rid);for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);if(projectile_layer.is_valid())rs->free_rid(projectile_layer);if(warning_layer.is_valid())rs->free_rid(warning_layer);if(info_layer.is_valid())rs->free_rid(info_layer);}
+  auto*rs=godot::RenderingServer::get_singleton();engine7_common_active=false;engine7_air.release(rs);engine7_underlay.release(rs);engine7_rings.release(rs);engine7_warnings.release(rs);engine7_projectiles.release(rs);engine7_info.release(rs);gpu_info.release(rs);gpu_info_active=false;if(rs){for(auto& slot:info_slots)if(slot.rid.is_valid())rs->free_rid(slot.rid);for(auto&it:sprites)if(it.second.rid.is_valid())rs->free_rid(it.second.rid);if(overlay.is_valid())rs->free_rid(overlay);if(unit_underlay.is_valid())rs->free_rid(unit_underlay);if(projectile_layer.is_valid())rs->free_rid(projectile_layer);if(warning_layer.is_valid())rs->free_rid(warning_layer);if(info_layer.is_valid())rs->free_rid(info_layer);}
   if(rs){
    // Remove retained references before releasing meshes. GL compatibility
    // can still have a queued canvas draw command on a same-frame map switch.
@@ -375,6 +376,9 @@ protected:
   ClassDB::bind_method(D_METHOD("engine7_ring_statistics"),&IndependentBattleHost::engine7_ring_statistics);
   ClassDB::bind_method(D_METHOD("engine7_present_underlay","parent","atlas_size","fraction","view"),&IndependentBattleHost::engine7_present_underlay);
   ClassDB::bind_method(D_METHOD("engine7_underlay_statistics"),&IndependentBattleHost::engine7_underlay_statistics);
+  ClassDB::bind_method(D_METHOD("engine7_present_layers","parent","atlas_size","assets","field","fraction","view"),&IndependentBattleHost::engine7_present_layers);
+  ClassDB::bind_method(D_METHOD("engine7_hide_layers"),&IndependentBattleHost::engine7_hide_layers);
+  ClassDB::bind_method(D_METHOD("engine7_release_layers"),&IndependentBattleHost::engine7_release_layers);
   ClassDB::bind_method(D_METHOD("engine7_present_air","parent","atlas_size","fraction","view"),&IndependentBattleHost::engine7_present_air);
   ClassDB::bind_method(D_METHOD("engine7_air_statistics"),&IndependentBattleHost::engine7_air_statistics);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
@@ -713,6 +717,7 @@ public:
   void present(double fraction,bool draw_troops,godot::Rect2 view=godot::Rect2(),bool batch=false){
   using namespace godot;
   hud_occluded=false;
+  if(engine7_common_active&&draw_troops)engine7_hide_layers();
   auto next=runner.read();if(!next)return;
   displayed=std::move(next);if(!campaign)events_drained+=runner.take_events().size();++frames;
   if(!configured||!draw_troops)return;
@@ -835,6 +840,7 @@ public:
    float threat_alpha=0.f;bool threat_flash=false;
    if(campaign&&target_ring_level>0){
     auto& state=target_ring_states[size_t(&u-s.units.data())];
+    if(state.id!=u.id){state={};state.id=u.id;}
     const bool active=phase==1&&u.player_threat;
     if(active&&!state.active){state.acquired=s.clock;state.last_clock=-IndependentBattle::INF;}
     state.active=active;
@@ -1235,6 +1241,43 @@ public:
  }
  godot::Array campaign_roster()const{
   godot::Array out;if(campaign&&displayed)for(auto&u:displayed->units)out.append(unit_row(u));return out;
+ }
+ // One admission decision for the displayed snapshot's semantic layers.
+ // The caller hides the entire candidate root until body + FX succeed.
+ void engine7_hide_layers(){
+  if(engine7_common_active){
+   engine7_underlay.export_history(target_ring_states);
+   engine7_common_active=false;
+  }
+  auto* rs=godot::RenderingServer::get_singleton();
+  engine7_air.hide(rs);engine7_underlay.hide(rs);engine7_rings.hide(rs);
+  engine7_warnings.hide(rs);engine7_projectiles.hide(rs);engine7_info.hide(rs);
+ }
+ void engine7_release_layers(){
+  engine7_hide_layers();
+  auto* rs=godot::RenderingServer::get_singleton();
+  engine7_air.release(rs);engine7_underlay.release(rs);engine7_rings.release(rs);
+  engine7_warnings.release(rs);engine7_projectiles.release(rs);engine7_info.release(rs);
+ }
+ godot::String engine7_present_layers(RID root,V size,const godot::Array& assets,godot::Rect2 field,double fraction,godot::Rect2 view){
+  const char* failure=nullptr;
+  if(!campaign||!displayed||!configured||!root.is_valid()||root==parent||!std::isfinite(fraction)||!view.is_finite()||!field.is_finite()||!field.has_area())failure="input";
+  else if(!batch_underlay_arcs||!batch_cast_sigils||!batch_air_runs||!use_live_circle_runs)failure="diagnostic_mode";
+  else if(hud_occlusion_rect.has_area())failure="hud_occlusion_pending";
+  else{
+   if(!engine7_common_active)engine7_underlay.import_history(target_ring_states);
+   if(!engine7_present_underlay(root,size,fraction,view))failure="underlay";
+   else engine7_common_active=true;
+  }
+  if(!failure){
+  if(!engine7_present_rings(root,assets,field,fraction,view))failure="rings";
+  else if(!engine7_present_warnings(root,size,fraction,view))failure="warnings";
+  else if(!engine7_present_air(root,size,fraction,view))failure="air";
+  else if(!engine7_present_projectiles(root,size,fraction,view))failure="projectiles";
+  else if(!engine7_present_info(root,fraction,view))failure="info";
+  }
+  if(failure){engine7_hide_layers();return godot::String(failure);}
+  return godot::String();
  }
  bool engine7_present_info(RID root,double fraction,godot::Rect2 view){
   auto* rs=godot::RenderingServer::get_singleton();

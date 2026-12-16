@@ -111,3 +111,5 @@ Engine 7 ghost/rise/cast checkpoint: engine7-underlay-gpu --rendered requires 33
 Engine 7 air checkpoint: engine7-air-gpu --rendered requires 35 exact samples (GPU slow/stun/burst/fall/sweep/mage charge/escape; ordered native sword/support subset). Full air GPU residency, production activation and FPS certification remain false.
 
 Engine 7 support/weapon checkpoint: engine7-air-gpu --rendered requires 56 exact samples and zero native visits (GPU default air including support, weapons, special actions). Individual layer verification does not certify full composition, scale, production or FPS.
+
+Engine 7 combined checkpoint: engine7-composition-gpu --rendered requires 17 exact samples and admission/fallback/release checks. Current 16/17; protected arc one-pixel precision failure retained as a blocker. engine7-underlay-gpu now requires 35 exact samples including shield envelope. Body cull sidecar separately counted. Production remains Engine 6.

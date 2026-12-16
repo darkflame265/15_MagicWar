@@ -134,6 +134,7 @@ void vertex() {
 void fragment() { COLOR = COLOR; }
 )SHADER";
   if(resident_shader){
+   code=code.replace("render_mode unshaded;","render_mode unshaded, skip_vertex_transform;");
    code=code.replace("void vertex() {",R"SHADER(// Opt-in Engine 7 resident anchors. The Engine 6 route retains its
 // original instance transforms and never uses these uniforms.
 uniform bool resident_mode = false;
@@ -154,9 +155,12 @@ void vertex() {)SHADER");
   vec4 bounds = state.z > 0.5 ? effect_bounds : body_bounds;
   bool culled = cull_view && (any(lessThan(point, bounds.xy)) || any(greaterThanEqual(point, bounds.zw)));
   vec2 anchor = point + state.xy;
-  pos = culled ? vec2(0.0) : pos + anchor;
+  // Original local info canvas composes the parent transform and
+  // anchor before transforming each local geometry vertex.
+  vec2 world_anchor=(MODEL_MATRIX*vec4(anchor,0.0,1.0)).xy;
+  pos=culled?vec2(0.0):MODEL_MATRIX[0].xy*pos.x+MODEL_MATRIX[1].xy*pos.y+world_anchor;
   if (culled) ink = vec4(0.0);
- }
+ }else pos=(MODEL_MATRIX*vec4(pos,0.0,1.0)).xy;
  VERTEX = pos;)SHADER");
   }
   rs->shader_set_code(shader,code);
