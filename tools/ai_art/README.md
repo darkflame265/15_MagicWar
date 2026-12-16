@@ -1,30 +1,43 @@
-# MagicWar AI art import
+# MagicWar AI art production
+
+## 필수 절차 (모든 채팅, WebGPT/Codex 공통)
+
+1. AGENTS.md와 대상 가이드(`art/style_guide.md`, 체형/환경 가이드, 플레이어는 `art/units/player/animation_guide.md`)를 읽는다. `art_job.py prepare`로 고유 작업 폴더를 생성한다. 승인된 실제 원화/가이드 해시, 실제 PNG 첨부용 파일, 프롬프트를 준비한다. 새 유닛/환경은 대상과 같은 종류의 승인 원화를 추가 지정한다.
+2. 생성 도구에 **실제 준비된 이미지 파일**을 참조로 전달한다. 경로 문자열, 텍스트 설명, 화면에서 본 것만으로는 전달 완료가 아니다. 도구의 실제 첨부/참조 수락을 확인할 수 없으면 생성·적용을 중지하고 차단 요인을 기록한다. 프로젝트 파일과 채팅 이미지 생성기의 접근 범위는 다르다. 유료 API 사용 금지.
+3. 원화는 독립 포즈로 제작한다. 기존 캐릭터 수정은 같은 방향 원본을 항상 포함하고 이전 승인 프레임은 보조 참조로만 사용한다. 한 방향 1~4프레임. 새 캐릭터처럼 재해석 금지. 투명도 정리·균일 배율·피벗 정렬 후 규정 셀의 가로 한 줄 PNG를 준비한다.
+4. `inspect`로 후보의 셀 크기·알파·잘림·중복 검사와 실제 기준 이미지 비교판을 생성한다. 기술 검사를 통과해도 스타일 일치가 보장되는 것은 아니다. AI 담당자가 비교판을 **실제 이미지로** 열어 외형/장비, 붓질/재질/광원, 시점/비례, 알파/피벗, 동작/인게임 크기를 모두 판단한다. 불일치는 불합격으로 남기고 새 작업 ID로 다시 준비한다. 자동 또는 빈 형식적 승인은 금지.
+5. 실제 참조 전달 증거(도구/첨부 이름/수락 확인)와 5개 항목의 구체적 검수 근거를 기록한 JSON을 작성하고 `approve`를 사용한다. 사람이든 AI든 검수자가 사실을 명시한다. 이 기록은 자체 진술이며 생성기가 실제로 어떤 픽셀을 사용했는지 자동 증명하지는 않는다.
+6. `import_asset.py import ... --review .../approval.json`만 사용한다. 일치하는 검수 기록이 없거나 후보·원본·가이드가 바뀌면 CLI에서 차단한다. 기존 파일 덮어쓰기는 기본 금지. 개별 프레임 검수가 끝난 뒤 아틀라스는 승인된 셀만으로 조립하고 별도 전체 시트 검수 후 연결한다. 원본/실패 시안/사용자 파일을 보존한다. 실제 적용은 씬/코드 연결, 충돌/가림/리소스 로드 검사와 구분한다.
+
+### 예시 — 플레이어 동쪽 이동 시작 2프레임
+
+```powershell
+python -B tools/ai_art/art_job.py prepare player_e_start_001 --kind player --target art/units/player/archmage_move_start_east.webp --direction east --frames 2 --action "Anticipation and acceleration, existing mage identity"
+python -B tools/ai_art/art_job.py inspect .design/ai_art/jobs/player_e_start_001 path/to/aligned_candidate.png
+python -B tools/ai_art/art_job.py approve .design/ai_art/jobs/player_e_start_001 --delivery "<actual attachment receipt and filenames>" --visual-json path/to/review.json --reviewer "<reviewer>"
+python -B tools/ai_art/import_asset.py import path/to/aligned_candidate.png art/units/player/archmage_move_start_east.webp --review .design/ai_art/jobs/player_e_start_001/approval.json
+```
+
+검수 JSON 키: `identity_and_equipment`, `paint_material_light`, `camera_and_proportion`, `alpha_and_pivot`, `motion_and_game_scale`. 각각 실제 비교 근거를 적는다. 자리표시자를 그대로 승인 입력으로 쓰지 않는다. 플레이어 기준 192px 셀, 그 외에는 `--cell`로 지정. 불투명 지면만 `--opaque` 사용. 비플레이어는 `--reference`로 대상 기준 원화 추가(환경은 2개 이상). 비플레이어 비교판 축소는 참고용이며 실제 월드 배율 비교가 별도로 필요하다.
 
 ## WebGPT (ChatGPT + Windows MCP)
 
-1. Chrome에서 chrome://extensions 를 열고 개발자 모드를 켠다.
-2. 압축해제된 확장 프로그램 로드를 선택하고 C:\15_MagicWar\tools\ai_art\browser 를 지정한다.
-3. ChatGPT에서 생성된 이미지 자체를 우클릭하고 Save image to MagicWar inbox 를 선택한다. 필요하면 페이지를 새로고침한다. 해당 기능은 사용자가 선택한 이미지만 읽으며 채팅 전체를 수집하지 않는다.
-4. Chrome의 다운로드 위치 아래 MagicWarInbox 에 PNG가 저장된다. 기본 다운로드 위치는 사용자 Downloads 폴더다. Chrome의 이미지 URL 또는 접근 정책에 따라 실패할 수 있으므로 공식 다운로드 기능을 대체 경로로 사용한다. 원본 해상도가 필요한 경우 공식 다운로드 파일을 우선한다. 확장의 캔버스 변환은 화면에 제공된 이미지의 픽셀을 PNG로 저장하며 원본 파일 바이트 보존을 보장하지 않는다.
-5. WebGPT 터미널에서 수신 파일을 확인하고 정확한 파일을 선택한다.
+기존 Chrome 확장 기능: chrome://extensions → 개발자 모드 → 압축해제 확장 로드(`C:\15_MagicWar\tools\ai_art\browser`). ChatGPT에서 생성 이미지 우클릭 → Save image to MagicWar inbox. 선택 이미지에 한정. 기본 Downloads/MagicWarInbox. 화면 픽셀 PNG이므로 원본 바이트 보존은 보장하지 않는다. 공식 다운로드를 대체 경로로 쓸 수 있다. 확장이 실제 설치됐는지 확인하지 않고 전송 완료를 주장하지 않는다.
 
-    python -B tools/ai_art/import_asset.py list
-    python -B tools/ai_art/import_asset.py import "C:\Users\USERNAME\Downloads\MagicWarInbox\123.png" art/environment/example.webp
+```powershell
+python -B tools/ai_art/import_asset.py list
+```
 
-다운로드 위치가 다르면 list 앞에 --inbox "경로"를 지정한다. 새 파일이 실제로 나타나기 전에는 적용 완료가 아니다. 사용자가 다운로드를 직접 해야 할 수 있다. 이 확장은 브라우저 설치 및 실제 ChatGPT 이미지 다운로드 검증이 별도로 필요하다.
+로컬 수신 파일을 확인한 뒤 정렬·검수한다. 이미지가 로컬에 존재하지 않으면 적용 완료가 아니다. 사용자가 직접 파일 전달해야 하는 경우가 있다.
 
 ## Codex (local)
 
-실제 사용 가능한 이미지 생성 도구를 확인하고 로컬 PNG 원본을 확보한다. 다운로드 수신함에 의존하지 않는다. 동일한 가져오기 명령에 실제 원본 경로를 넘긴다.
+실제로 사용 가능한 생성 도구 및 참조 전달을 확인한다. 로컬 PNG 원본을 확보하여 같은 검수 절차 사용. 현재 유료 API 설정이나 로컬 생성기 설치는 확인되지 않았다.
 
-    python -B tools/ai_art/import_asset.py import ".design/example.png" art/troops/example.webp
+## 저장과 테스트
 
-## Common
+원본은 `.design/ai_art/sources`에 SHA-256 이름으로 보관한다. 검수 작업 기록은 `.design/ai_art/jobs`에 로컬 보존한다. 프로젝트 가이드와 도구는 Git으로 공유된다. 검수 완료한 원화와 관련 코드만 커밋한다. WebP는 무손실 exact 모드 및 RGBA 왕복 검사. `import_asset` 함수는 변환 단위 테스트/기존 로컬 프로그래밍용 저수준 함수이며, AI 생성물의 검수 절차 우회에 사용하지 않는다.
 
-- 아트 가이드 및 실제 참조 이미지에 맞는 후보만 선택한다.
-- 필요한 크롭, 알파 정리, 셀 정렬은 가져오기 전에 수행한다.
-- 대상은 art/ 내부 WebP만 허용하며 기본적으로 기존 파일을 덮어쓰지 않는다.
-- 원본은 .design/ai_art/sources 아래 SHA-256 이름으로 보관한다. 원본 해시 및 WebP 해시를 출력한다. 기존 변환 도구로 RGBA 일치 여부를 검증한다.
-- 가져오기는 이미지 파일 저장까지 수행한다. 충돌, 가림, 씬/코드 참조는 에이전트가 실제 수정한다.
-- 유료 API는 설정하지 않았다. 로컬 생성기도 설치하지 않았다.
-- 검증: python -B tools/ai_art/test_import_asset.py
+```powershell
+python -m unittest discover -s tools/ai_art -p 'test_*.py' -v
+```

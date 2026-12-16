@@ -1,0 +1,232 @@
+"""Persistent reference and review gate for generated MagicWar art.
+
+This records evidence and enforces technical checks, not artistic equivalence.
+No generation API, uploads, or automatic visual approval.
+"""
+import argparse
+import hashlib
+import json
+import re
+from pathlib import Path
+from PIL import Image, ImageDraw
+
+ROOT=Path(__file__).resolve().parents[2]
+ATLAS="art/units/player/archmage_gold_atlas.webp"
+CONCEPT="art/concepts/magicwar_battlefield_concept.png"
+DIRECTIONS=("east","southeast","south","southwest","west","northwest","north","northeast")
+CHECKS=("identity_and_equipment","paint_material_light","camera_and_proportion",
+        "alpha_and_pivot","motion_and_game_scale")
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+def project_path(root,path):
+    root=Path(root).resolve()
+    p=(root/path).resolve()
+    if not p.is_relative_to(root/"art"):
+        raise ValueError("reference and target must be in project art/")
+    return p
+
+def write_json(path,data):
+    with Path(path).open("x",encoding="utf-8") as f:
+        json.dump(data,f,ensure_ascii=False,indent=2)
+
+def read_json(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+def prepare(root,job_id,kind,target,action,references=(),direction=None,cell=192,frames=1,opaque=False):
+    root=Path(root).resolve()
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",job_id):
+        raise ValueError("invalid job id")
+    target=project_path(root,target)
+    if target.suffix.lower()!=".webp":
+        raise ValueError("target must be WebP")
+    if kind not in ("player","unit","environment") or not action.strip() or cell<32 or cell>4096 or not 1<=frames<=32:
+        raise ValueError("invalid job spec")
+    if kind=="player" and (not target.is_relative_to(root/"art/units/player") or target==root/ATLAS):
+        raise ValueError("player jobs must preserve the canonical atlas and use a new player asset")
+    if kind=="player" and (direction not in DIRECTIONS or cell!=192 or frames>4 or opaque):
+        raise ValueError("player jobs require one direction, 192px cells, 1-4 frames, transparent")
+    if kind!="player" and not references:
+        raise ValueError("provide approved subject-specific reference(s)")
+    if kind=="environment" and len(set(references))<2:
+        raise ValueError("environment requires two approved matching references")
+    guides=["AGENTS.md","art/style_guide.md"]
+    if kind=="player":guides.append("art/units/player/animation_guide.md")
+    elif kind=="unit":guides.append("art/unit_proportion_guide.md")
+    else:guides.append("art/environment_style_guide.md")
+    guides=[{"path":p,"sha256":sha(root/p)} for p in guides]
+    refs=[]
+    for rel in dict.fromkeys([ATLAS,CONCEPT,*references]):
+        p=project_path(root,rel)
+        with Image.open(p) as im: im.verify()
+        refs.append({"path":p.relative_to(root).as_posix(),"sha256":sha(p)})
+    folder=root/".design/ai_art/jobs"/job_id
+    folder.mkdir(parents=True,exist_ok=False)
+    for i,ref in enumerate(refs):
+        name=f"reference_{i:02}.png"
+        with Image.open(root/ref["path"]) as im:im.convert("RGBA").save(folder/name)
+        ref["attachment"]=name
+        ref["attachment_sha256"]=sha(folder/name)
+    if kind=="player":
+        i=DIRECTIONS.index(direction)
+        with Image.open(root/ATLAS) as im:
+            x,y=i%4*192,i//4*192
+            im.crop((x,y,x+192,y+192)).convert("RGBA").save(folder/"direction.png")
+            im.crop((x,y+384,x+192,y+576)).convert("RGBA").save(folder/"casting.png")
+        for name in ("direction.png","casting.png"):
+            refs.append({"path":ATLAS,"sha256":sha(root/ATLAS),"attachment":name,"attachment_sha256":sha(folder/name)})
+    manifest={"schema":1,"job":job_id,"kind":kind,"target":target.relative_to(root).as_posix(),
+              "action":action,"direction":direction,"cell":cell,"frames":frames,"opaque":opaque,
+              "guides":guides,"references":refs}
+    write_json(folder/"manifest.json",manifest)
+    prompt=(f"MagicWar production asset: {action}. Kind: {kind}; direction: {direction or 'as specified'}. "
+            f"Make {frames} independently authored frame(s) in one horizontal row, {cell}px square final cells. "
+            "Use the ACTUAL attached approved originals, not textual resemblance. Match existing camera, proportions, "
+            "palette, painted material, lighting, edge quality, equipment and ornament. Preserve identity; change only the requested pose. "
+            "No redesign, no new ornament, no mechanical warp used as authored frame, no labels or extra effects. "
+            +("Transparent background, no baked floor shadow. " if not opaque else "Opaque ground/background as specified. ")
+            +"Reference_00 is the style atlas; reference_01 is battlefield scale/composition; other references establish subject identity. "
+            +("direction.png is the exact same-direction idle anchor; casting.png is the approved cast anchor. " if kind=="player" else "")
+            +"Never generate unless actual reference attachments are accepted by the generator. Keep the original anchor in every edit; "
+            "previous approved frames are secondary references only. Align uniform scale and pivot, preserve clear silhouette at actual game size.")
+    (folder/"prompt.txt").write_text(prompt,encoding="utf-8")
+    return folder
+
+def verified_manifest(root,folder):
+    root=Path(root).resolve()
+    folder=Path(folder).resolve()
+    if not folder.is_relative_to(root/".design/ai_art/jobs"):
+        raise ValueError("job folder outside project jobs")
+    m=read_json(folder/"manifest.json")
+    if m.get("schema")!=1 or m["job"]!=folder.name:raise ValueError("invalid job manifest")
+    for item in m["guides"]+m["references"]:
+        p=(root/item["path"]).resolve()
+        if not p.is_relative_to(root) or sha(p)!=item["sha256"]:
+            raise ValueError("reference/guide changed; prepare new job: "+item["path"])
+        if "attachment" in item and sha(folder/item["attachment"])!=item["attachment_sha256"]:
+            raise ValueError("prepared attachment changed")
+    return m
+
+def inspect(root,folder,source):
+    folder=Path(folder).resolve()
+    m=verified_manifest(root,folder)
+    source=Path(source).resolve(strict=True)
+    with Image.open(source) as im:
+        if getattr(im,"n_frames",1)!=1:raise ValueError("single image required")
+        image=im.convert("RGBA")
+    cell,n=m["cell"],m["frames"]
+    errors=[]
+    if image.size!=(cell*n,cell):errors.append("wrong grid dimensions; normalize before review")
+    rows=[]
+    seen=set()
+    if not errors:
+        for i in range(n):
+            frame=image.crop((i*cell,0,(i+1)*cell,cell))
+            alpha=frame.getchannel("A")
+            box=alpha.point(lambda x:255 if x>=128 else 0).getbbox()
+            if box is None:errors.append(f"frame {i}: empty")
+            elif not m["opaque"]:
+                if min(box[0],box[1],cell-box[2],cell-box[3])<2:errors.append(f"frame {i}: opaque silhouette clips margin")
+                if any(alpha.crop(r).getbbox() for r in [(0,0,cell,1),(0,cell-1,cell,cell),(0,0,1,cell),(cell-1,0,cell,cell)]):errors.append(f"frame {i}: nontransparent cell edge")
+            elif alpha.getextrema()!=(255,255):errors.append(f"frame {i}: expected opaque ground")
+            digest=hashlib.sha256(frame.tobytes()).hexdigest()
+            if digest in seen:errors.append(f"frame {i}: duplicate pixels")
+            seen.add(digest)
+            rows.append({"frame":i,"bbox_alpha128":box,"rgba_sha256":digest})
+    # Same pixel scale for player frames: compare original 192px crop plus candidate,
+    # on light/dark backgrounds and at representative 54px world size.
+    ref_file="direction.png" if m["kind"]=="player" else m["references"][-1]["attachment"]
+    with Image.open(folder/ref_file) as im:reference=im.convert("RGBA")
+    if m["kind"]!="player":reference.thumbnail((cell,cell),Image.Resampling.LANCZOS)
+    preview_cell=min(cell,384)
+    if cell>384 or image.size!=(cell*n,cell):
+        image_preview=image.copy()
+        image_preview.thumbnail((preview_cell*n,preview_cell))
+        reference.thumbnail((preview_cell,preview_cell))
+    else:image_preview=image
+    w=max(550,preview_cell+image_preview.width+36)
+    h=2*(preview_cell+36)+100
+    w=max(w,80+n*62+10)
+    board=Image.new("RGB",(w,h),"#20242c")
+    d=ImageDraw.Draw(board)
+    d.text((10,8),"Approved reference | Candidate (dark / light / game-scale)",fill="white")
+    for index,bg in enumerate(("#292e36","#c0c4cc")):
+        y=30+index*(preview_cell+36)
+        d.rectangle((8,y,w-8,y+preview_cell),fill=bg)
+        board.paste(reference,(10,y),reference)
+        board.paste(image_preview,(preview_cell+24,y),image_preview)
+    y=30+2*(preview_cell+36)
+    small=reference.resize((54,54),Image.Resampling.LANCZOS)
+    board.paste(small,(10,y),small)
+    if image.size==(cell*n,cell):
+        for i in range(n):
+            mini=image.crop((i*cell,0,(i+1)*cell,cell)).resize((54,54),Image.Resampling.LANCZOS)
+            board.paste(mini,(80+i*62,y),mini)
+    board_path=folder/"comparison.png"
+    report_path=folder/"inspection.json"
+    if board_path.exists() or report_path.exists():raise FileExistsError("new candidate requires new job")
+    board.save(board_path)
+    report={"source":str(source),"source_sha256":sha(source),"manifest_sha256":sha(folder/"manifest.json"),
+            "comparison_sha256":sha(board_path),"size":list(image.size),"frames":rows,"errors":errors,
+            "technical_pass":not errors,"visual_approval":False}
+    write_json(report_path,report)
+    return report
+
+def approve(root,folder,delivery,visual,reviewer):
+    folder=Path(folder).resolve()
+    m=verified_manifest(root,folder)
+    i=read_json(folder/"inspection.json")
+    if not i["technical_pass"] or i["errors"]:raise ValueError("technical review failed")
+    if i["manifest_sha256"]!=sha(folder/"manifest.json") or i["comparison_sha256"]!=sha(folder/"comparison.png") or i["source_sha256"]!=sha(i["source"]):
+        raise ValueError("review evidence changed")
+    if not delivery.strip() or not reviewer.strip() or set(visual)!=set(CHECKS) or any(not str(v).strip() for v in visual.values()):
+        raise ValueError("actual reference delivery evidence and all visual checks required")
+    receipt={"schema":1,"job":m["job"],"target":m["target"],"source_sha256":i["source_sha256"],
+             "manifest_sha256":i["manifest_sha256"],"inspection_sha256":sha(folder/"inspection.json"),
+             "reference_delivery_attestation":delivery,"visual_review_attestation":visual,"reviewer":reviewer}
+    write_json(folder/"approval.json",receipt)
+    return folder/"approval.json"
+
+def verify_receipt(root,receipt,source,target):
+    root=Path(root).resolve()
+    receipt=Path(receipt).resolve()
+    if receipt.name!="approval.json":raise ValueError("expected approval.json")
+    folder=receipt.parent
+    m=verified_manifest(root,folder)
+    a=read_json(receipt)
+    i=read_json(folder/"inspection.json")
+    if (a.get("schema")!=1 or a["job"]!=m["job"] or a["target"]!=m["target"] or
+        a["manifest_sha256"]!=sha(folder/"manifest.json") or a["inspection_sha256"]!=sha(folder/"inspection.json") or
+        i["comparison_sha256"]!=sha(folder/"comparison.png") or not i["technical_pass"] or i["errors"] or
+        a["source_sha256"]!=sha(source) or a["source_sha256"]!=i["source_sha256"] or
+        project_path(root,target).relative_to(root).as_posix()!=a["target"] or
+        not a["reference_delivery_attestation"].strip() or not a["reviewer"].strip() or
+        set(a["visual_review_attestation"])!=set(CHECKS) or any(not str(v).strip() for v in a["visual_review_attestation"].values())):
+        raise ValueError("approval no longer matches source, destination or evidence")
+    return a
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    sub=p.add_subparsers(dest="cmd",required=True)
+    q=sub.add_parser("prepare")
+    q.add_argument("job")
+    q.add_argument("--kind",required=True,choices=["player","unit","environment"])
+    q.add_argument("--target",required=True)
+    q.add_argument("--action",required=True)
+    q.add_argument("--reference",action="append",default=[])
+    q.add_argument("--direction",choices=DIRECTIONS)
+    q.add_argument("--cell",type=int,default=192)
+    q.add_argument("--frames",type=int,default=1)
+    q.add_argument("--opaque",action="store_true")
+    q=sub.add_parser("inspect");q.add_argument("job",type=Path);q.add_argument("source",type=Path)
+    q=sub.add_parser("approve");q.add_argument("job",type=Path);q.add_argument("--delivery",required=True);q.add_argument("--visual-json",required=True,type=Path);q.add_argument("--reviewer",required=True)
+    a=p.parse_args()
+    if a.cmd=="prepare":
+        print(prepare(ROOT,a.job,a.kind,a.target,a.action,a.reference,a.direction,a.cell,a.frames,a.opaque))
+    elif a.cmd=="inspect":
+        result=inspect(ROOT,a.job,a.source);print(json.dumps(result,ensure_ascii=False));return int(not result["technical_pass"])
+    else:print(approve(ROOT,a.job,a.delivery,read_json(a.visual_json),a.reviewer))
+    return 0
+
+if __name__=="__main__":raise SystemExit(main())

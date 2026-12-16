@@ -55,11 +55,14 @@ def main():
     cmd.add_argument("source",type=Path)
     cmd.add_argument("target")
     cmd.add_argument("--replace",action="store_true")
+    cmd.add_argument("--review",required=True,type=Path,help="matching art_job approval.json")
     args = parser.parse_args()
     if args.action == "list":
         for p in sorted((p for p in args.inbox.iterdir() if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".image"}) if args.inbox.is_dir() else [],key=lambda p:p.stat().st_mtime,reverse=True):
             print(p, p.stat().st_size)
     else:
+        from art_job import verify_receipt
+        verify_receipt(ROOT,args.review,args.source,args.target)
         import_asset(args.source,args.target,args.replace)
 
 if __name__ == "__main__":
