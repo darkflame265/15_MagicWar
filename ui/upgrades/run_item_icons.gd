@@ -55,7 +55,7 @@ static func accent(kind: String) -> Color:
 static func functional_accent(series: String) -> Color:
 	match series:
 		"sword", "charge", "giant", "flame":return Color("#ec9b83")
-		"shield":return Color("#83b8f5")
+		"shield", "auto_shield":return Color("#83b8f5")
 		"hp", "heal", "health":return Color("#8bd7a4")
 		"raise", "army", "crown", "soul":return Color("#77d6c2")
 		"bow", "tracking":return Color("#e6c986")
@@ -121,7 +121,7 @@ static func draw_growth(canvas: CanvasItem,frame: Rect2,series: String,states: P
 			canvas.draw_string(font,r.position+Vector2(0,(r.size.y+fs)*0.5-2.0),label,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,fs,text_ink)
 
 static func texture(series: String) -> Texture2D:
-	var key:=series if PATHS.has(series) else "book"
+	var key:="shield" if series=="auto_shield" else series if PATHS.has(series) else "book"
 	if not _cache.has(key):
 		var path: String=PATHS[key].replace("currentColor","#ffffff")
 		var svg: String='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96"><g fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">'+path+'</g></svg>'

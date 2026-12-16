@@ -17,6 +17,8 @@ var enhanced := false
 var ink := INK
 var radius := RADIUS
 var active := false
+var automatic := false
+var _auto_hold_remaining := 0.0
 var _release_grace_remaining := 0.0
 var _release_grace_tick := false
 var _ripples: Array[Vector3] = []
@@ -28,6 +30,10 @@ var _shatter_center := Vector2.ZERO
 var _shatter_direction := Vector2.UP
 
 func press(mana: float) -> void:
+	if active and automatic and mana>0.0:
+		automatic=false
+		_auto_hold_remaining=0.0
+		return
 	if active or mana <= 0.0:
 		return
 	clear_release_grace()
@@ -38,6 +44,10 @@ func press(mana: float) -> void:
 # Manual input alone gets grace; forced release and boss use keep their
 # immediate shutdown behavior. The visual fade still begins on key-up.
 func release(manual := false) -> void:
+	if automatic:
+		manual=false
+	automatic=false
+	_auto_hold_remaining=0.0
 	if active:
 		active = false
 		_released_at = CombatEffects.now()
@@ -46,6 +56,33 @@ func release(manual := false) -> void:
 			_release_grace_tick = false
 	if not manual:
 		clear_release_grace()
+
+# Native automatic state is presentation-only here; manual input wins.
+func sync_automatic(raised: bool, mana: float, center: Vector2) -> void:
+	if not automatic and is_protecting():
+		return
+	if raised:
+		if not active:
+			press(maxf(mana,0.001))
+		automatic=true
+		if mana<=0.0:deplete(center)
+	elif automatic:
+		release()
+
+# The authored duel already owns a native BulletSimulation. Consume its
+# threat query without duplicating projectile collision or manual upkeep.
+func tick_duel_automatic(threat: bool, barriers: BarrierSystem, delta: float, center: Vector2) -> void:
+	if not automatic and is_protecting():
+		return
+	_auto_hold_remaining=maxf(0.0,_auto_hold_remaining-delta)
+	if threat and barriers.mana[0]>=3.0+DRAIN_PER_SECOND*delta:
+		_auto_hold_remaining=maxf(_auto_hold_remaining,7.0/60.0 if not automatic else 5.0/60.0)
+	var raised:=_auto_hold_remaining>0.0 and barriers.mana[0]>=DRAIN_PER_SECOND*delta
+	sync_automatic(raised,barriers.mana[0],center)
+	if automatic:
+		drain(barriers,delta,center)
+	else:
+		barriers.mana[0]=minf(BarrierSystem.MAX_MANA,barriers.mana[0]+14.0*delta)
 
 func clear_release_grace() -> void:
 	_release_grace_remaining = 0.0
@@ -73,6 +110,8 @@ func deplete(center: Vector2) -> void:
 		_shatter_direction = Vector2(last.x, last.y)
 
 func reset() -> void:
+	automatic=false
+	_auto_hold_remaining=0.0
 	clear_release_grace()
 	active = false
 	_raised_at = -INF

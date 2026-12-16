@@ -3191,9 +3191,13 @@ func _physics_process(delta: float) -> void:
 		_wait_for_attack_release = false
 	var started := Time.get_ticks_usec()
 	var profile_started := _combat_profile.stamp()
+	var auto_duel_shield:=_duel_auto_shield_enabled()
+	if not auto_duel_shield and player_shield.automatic:
+		player_shield.release()
 	player_shield.begin_protection_tick(delta)
-	barriers.advance(delta, not player_shield.is_protecting())
-	player_shield.drain(barriers, delta, bodies[0])
+	barriers.advance(delta, not player_shield.is_protecting() and not auto_duel_shield)
+	if not player_shield.automatic:
+		player_shield.drain(barriers, delta, bodies[0])
 	old_player = bodies[0]
 	old_boss = bodies[1]
 	if not pending_path.is_empty():
@@ -3628,9 +3632,11 @@ func _advance_engine6_campaign(delta: float) -> void:
 	var map:=_entry_map()
 	var gate:=village as LordGate
 	var specialist:=_engine6_civilian_map()
+	var auto_shield_enabled: bool=is_instance_valid(_engine6) and _engine6.host.has_method("campaign_auto_shield") and run_items.rank_of("auto_shield")>0 and _can_use_abilities()
+	if not auto_shield_enabled and player_shield.automatic:player_shield.release()
 	player_shield.begin_protection_tick(delta)
-	barriers.advance(delta,not player_shield.is_protecting())
-	player_shield.drain(barriers,delta,bodies[0])
+	barriers.advance(delta,not player_shield.is_protecting() and not auto_shield_enabled)
+	if not player_shield.automatic:player_shield.drain(barriers,delta,bodies[0])
 	old_player=bodies[0]
 	var movement := _move_direction()
 	var dash_time:=_move_player(movement,delta,_wall_bounds(),false)
@@ -3678,7 +3684,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		push_error("Engine 6 view state rejected")
 		set_physics_process(false)
 		return
-	if not _engine6.configure_shield(player_shield.radius if player_shield.is_protecting() else 0.0,barriers.mana[0]):
+	if not _engine6.configure_shield(player_shield.radius if player_shield.is_protecting() and not player_shield.automatic else 0.0,barriers.mana[0],auto_shield_enabled):
 		push_error("Engine 6 shield state rejected")
 		set_physics_process(false)
 		return
@@ -3725,8 +3731,9 @@ func _advance_engine6_campaign(delta: float) -> void:
 	battle.clock=_engine6.current_clock
 	battle.counts=_engine6.counts
 	player_hp=_engine6.player_hp
-	if player_shield.is_protecting():
+	if player_shield.is_protecting() or auto_shield_enabled:
 		barriers.mana[0]=_engine6.shield_mana
+		if auto_shield_enabled:player_shield.sync_automatic(_engine6.auto_shield_active,barriers.mana[0],bodies[0])
 		if barriers.mana[0]<=0.0:
 			player_shield.deplete(bodies[0])
 	weapons.beam.expire_native(barriers.clock)
@@ -4081,6 +4088,17 @@ func _advance_battle(delta: float) -> void:
 	elif battle.counts.y == 0 or battle.combat_elapsed() + FieldBoss.WARNING_TIME >= BattalionBattle.DURATION:
 		field_boss = FieldBoss.new(BattleStage.MAP_B_BOSS_ENTRY, minf(battle.preparation_time + BattalionBattle.DURATION, barriers.clock + FieldBoss.WARNING_TIME))
 
+func _duel_auto_shield_enabled() -> bool:
+	return _engine6_duel_map() and not stress and run_items.rank_of("auto_shield")>0 and _can_use_abilities()
+
+func _update_duel_auto_shield(delta: float, peaceful: bool) -> void:
+	if not _duel_auto_shield_enabled():
+		return
+	if not player_shield.automatic and player_shield.is_protecting():
+		return
+	var threat:=not peaceful and dash.protected_time<=0.0 and barriers.clock>=_player_hit_immune_until and bullets.count_incoming(bodies[0],_player_projectile_radius(),0,0.15,0,1)>0
+	player_shield.tick_duel_automatic(threat,barriers,delta,bodies[0])
+
 func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2, live_boss: FieldBoss, traveler_damage: float, peaceful: bool) -> void:
 	var was_preparing := _entry_preparing()
 	var arcane := weapons.selected == BattleWeapons.Weapon.VOLLEY
@@ -4103,6 +4121,7 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		boss_guard = live_boss.personal_shield
 		boss_center = live_boss.attack_center()
 		boss_previous = live_boss.previous+live_boss.BODY_OFFSET
+	_update_duel_auto_shield(delta,peaceful)
 	var bullet_started := _combat_profile.stamp()
 	var hits := bullets.advance(delta, barriers, battle.collision_positions, stress, battle.collision_units, battle.field.grow(180), _view_bounds(), battle.collision_radii, player_shield, old_player, _retarget_arcane_bolts, battle.collision_ids, battle.collision_defensive_contributions,boss_guard,boss_previous,boss_center,battle.field)
 	_combat_profile.record("bullet_update",bullet_started)

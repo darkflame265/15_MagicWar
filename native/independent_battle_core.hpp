@@ -73,7 +73,7 @@ struct Snapshot {
  bool centralized=false;
  uint64_t director_updates=0,director_cells=0,director_commands=0,director_us=0;
  uint64_t terrain_projectile_blocks=0,terrain_melee_blocks=0;
- float player_hp=-1.f,shield_mana=0.f;
+ float player_hp=-1.f,shield_mana=0.f;bool auto_shield_active=false;
  Vec raise_player_position{};
  std::vector<WeaponTrace> traces;
  std::vector<WardPose> wards;uint64_t ward_blocks=0,ward_breaks=0;
@@ -250,7 +250,7 @@ class Core {
  }
 
 
- float shield_radius=0,shield_mana=0;
+ float shield_radius=0,shield_mana=0;bool auto_shield_enabled=false,auto_shield_active=false;uint64_t auto_shield_min_until=0,auto_shield_safe_until=0;
  std::vector<WeaponTrace> traces;
  void player_weapon(const Command& c);
  void stun_unit(int i,float duration){
@@ -1961,6 +1961,58 @@ if(a.mode==2||a.mode==4||a.mode==9)pause_knight_combo(i,4);
   const float shield=u.role[j]==Shield?ProjectileContact::shield(b.position,b.position+travel,u.position[j],u.facing[j]):INF;
   return {std::min(body,shield),j,shield<=1.f||(body<=1.f&&guard_contact(j,b.velocity.normalized()))};
  }
+ // The item predicts entry into the existing 96px barrier, but only
+ // for trajectories that also intersect the player's body. Native owns
+ // automatic upkeep/regeneration on item-enabled, non-manual ticks.
+ bool auto_shield_threat(){
+  constexpr float radius=96.f+ProjectileContact::bullet_radius;
+  const float body_radius=player_projectile_radius+ProjectileContact::bullet_radius;
+  const Vec motion=player_position-player_previous;
+  // Predict from this tick's start, limiting extrapolation after a blink.
+  const Vec pv=motion.limit(12.f)/DT;
+  for(const auto& b:bullets){
+   if(b.team!=1||b.life<=0.f)continue;
+   const Vec start=b.position-player_previous,relative=b.velocity-pv;
+   const float speed=relative.length();
+   if(speed<.001f)continue;
+   if(start.dot(relative)>=0.f&&start.length_squared()>body_radius*body_radius)continue;
+   const float horizon=std::min(b.life,.15f+2.f*radius/speed);
+   if(horizon<=0.f||start.length_squared()>std::pow(radius+speed*.15f,2))continue;
+   const Vec rel=relative*horizon,travel=b.velocity*horizon;
+   const float body=ProjectileContact::circle(start,rel,{},body_radius);
+   if(body>1.f)continue;
+   const float entry=start.length_squared()<=radius*radius?0.f:ProjectileContact::circle(start,rel,{},radius);
+   if(entry>1.f||entry*horizon>.15f)continue;
+   if(terrain_combat&&terrain_contact(b.position,travel,ProjectileContact::bullet_radius,nullptr,false)<=body)continue;
+   bool stopped=false;MageContacts prior;
+   nearby(b.position,b.position+travel*body,projectile_margin,[&](int j){
+    if(stopped||!alive(j)||u.team[j]==b.team)return;
+    if(b.mage_kind==1){auto c=mage_contact(b,travel,j);if(c.time<body)prior.add(c,3-b.mage_hits);return;}
+    float t=ProjectileContact::circle(b.position,travel,u.position[j],u.radius[j]+ProjectileContact::bullet_radius);
+    if(u.role[j]==Shield)t=std::min(t,ProjectileContact::shield(b.position,b.position+travel,u.position[j],u.facing[j]));
+    if(t<body)stopped=true;
+   });
+   if(b.mage_kind==1){stopped=prior.count>=3-b.mage_hits;for(int k=0;k<prior.count;++k)stopped|=prior.items[k].stop;}
+   if(!stopped&&shield_mana>=std::clamp(std::round(b.damage),1.f,3.f)+12.f*DT)return true;
+  }
+  return false;
+ }
+ void update_auto_shield(){
+  // A positive command radius is always the manual shield. It already
+  // paid upkeep in the existing script, so never charge it twice.
+  if(!auto_shield_enabled||shield_radius>0.f||player_hp<=0.f){
+   auto_shield_active=false;auto_shield_min_until=auto_shield_safe_until=0;return;
+  }
+  const bool threat=!player_protected&&player_dash_time<=0.f&&clock>=player_immune_until&&auto_shield_threat();
+  if(threat){
+   if(!auto_shield_active)auto_shield_min_until=tick_+7;
+   auto_shield_safe_until=tick_+5;
+  }
+  const bool keep=auto_shield_active&&(tick_<auto_shield_min_until||tick_<auto_shield_safe_until);
+  auto_shield_active=(threat||keep)&&shield_mana>=12.f*DT;
+  if(auto_shield_active){shield_radius=96.f;shield_mana=std::max(0.f,shield_mana-12.f*DT);}
+  else{auto_shield_min_until=auto_shield_safe_until=0;shield_mana=std::min(100.f,shield_mana+14.f*DT);}
+ }
  void resolve_player_shield(std::vector<uint8_t>& absorbed,std::vector<float>& mage_shield_times){
   if(!campaign||player_hp<=0||shield_mana<=0||shield_radius<=0)return;
   struct Contact{float time;size_t index;Vec point,center;};
@@ -2028,7 +2080,9 @@ if(a.mode==2||a.mode==4||a.mode==9)pause_knight_combo(i,4);
   }
   std::vector<uint8_t> shield_absorbed;
   std::vector<float> mage_shield_times;
-  resolve_player_shield(shield_absorbed,mage_shield_times);
+   update_auto_shield();
+   resolve_player_shield(shield_absorbed,mage_shield_times);
+   if(auto_shield_active)shield_radius=0.f; // temporary native radius, not a manual command
   size_t out=0;
   for(size_t n=0;n<bullets.size();++n){
    if(!shield_absorbed.empty()&&shield_absorbed[n]&&bullets[n].mage_kind!=1)continue;
@@ -2259,7 +2313,7 @@ public:
   terrain_combat=false;tactical_motion=false;terrain_projectile_blocks=terrain_melee_blocks=0;
   player_raise_queue.clear();player_raise_next=0;player_raise_reserved.clear();player_raise_success=0;shell_echoes.clear();arcane_rays.clear();arcane_cast_hits.clear();arcane_ray_serial=0;relay_requests.clear();relay_random=0x8ae27f431c5d9bULL;
   player_hp=-1.f;player_radius=player_projectile_radius=0.f;player_position=player_previous={};player_view_valid=false;player_view_min=player_view_max={};player_immune_until=-INF;player_protected=false;player_dash_time=0.f;player_support_shield=0.f;player_bullet_hit={};player_charge_hit={};
-  campaign=campaign_mode;projectile_margin=90.f;projectile_candidates=0;shield_radius=shield_mana=0;traces.clear();
+  campaign=campaign_mode;projectile_margin=90.f;projectile_candidates=0;shield_radius=shield_mana=0;auto_shield_enabled=auto_shield_active=false;auto_shield_min_until=auto_shield_safe_until=0;traces.clear();
   detours.clear();detour_requests=detour_found=detour_us=0;
   if(units.empty()||!std::isfinite(lo.x)||!std::isfinite(lo.y)||!std::isfinite(hi.x)||!std::isfinite(hi.y)||hi.x-lo.x<=48||hi.y-lo.y<=48)return false;
   Store next;
@@ -2366,7 +2420,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
     if(c.width>0.f)player_immune_until=std::max(player_immune_until,clock+c.width);
     continue;
    }
-   if(c.kind==PlayerShield&&campaign){shield_radius=c.direction.x;shield_mana=c.amount;continue;}
+   if(c.kind==PlayerShield&&campaign){shield_radius=c.direction.x;shield_mana=c.amount;auto_shield_enabled=c.direction.y>0.f;continue;}
    if((c.kind==PlayerWeapon||c.kind==ArcaneBeamCast||c.kind==ClearArcaneBeams)&&campaign)continue; // Resolve after the spatial grid is rebuilt.
    if(c.kind==PlayerShot){
     const Vec direction=c.direction.normalized();
@@ -2565,7 +2619,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
   s.tick=tick_;s.clock=clock;s.bullets=bullets;s.events=events;s.event_counts=event_counts;s.checks=checks;
   s.detour_requests=detour_requests;s.detour_found=detour_found;s.detour_us=detour_us;
   s.terrain_projectile_blocks=terrain_projectile_blocks;s.terrain_melee_blocks=terrain_melee_blocks;
-  s.player_hp=player_hp;s.shield_mana=shield_mana;s.raise_player_position=player_position;s.raising=!player_raise_queue.empty();s.traces=traces;s.campaign=campaign;s.projectile_candidates=projectile_candidates;
+  s.player_hp=player_hp;s.shield_mana=shield_mana;s.auto_shield_active=auto_shield_active;s.raise_player_position=player_position;s.raising=!player_raise_queue.empty();s.traces=traces;s.campaign=campaign;s.projectile_candidates=projectile_candidates;
   s.wards.clear();s.ward_blocks=s.ward_breaks=0;
   s.melee_plans=melee_plans;s.melee_reuses=melee_reuses;s.melee_intercepts=melee_intercepts;s.melee_lunges=melee_lunges;
   s.volley_cycles=volley_cycles;s.volley_shots=volley_shots;s.pursuit_shots=pursuit_shots;s.rear_retreats=rear_retreats;s.pursuing=0;s.pressure_level=0;s.pressure_local=0;
@@ -2580,7 +2634,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
   if(centralized){mix(director_updates);mix(director_cells);mix(director_commands);}
   mix(tick_);mix(replenish);mv(low);mv(high);mix(checks);
   if(player_hp>=0.f){mf(player_hp);mf(player_radius);if(player_projectile_radius!=player_radius)mf(player_projectile_radius);mv(player_position);}
-  if(campaign){mv(player_previous);mf(player_dash_time);mf(player_support_shield);mix(player_protected);mf(player_immune_until);mix(player_view_valid);if(player_view_valid){mv(player_view_min);mv(player_view_max);}mf(shield_mana);mf(shield_radius);for(const auto&t:traces){mv(t.start);mv(t.end);mf(t.until);mf(t.width);mix(t.type);}}
+  if(campaign){mv(player_previous);mf(player_dash_time);mf(player_support_shield);mix(player_protected);mf(player_immune_until);mix(player_view_valid);if(player_view_valid){mv(player_view_min);mv(player_view_max);}mf(shield_mana);mf(shield_radius);if(auto_shield_enabled||auto_shield_active){mix(auto_shield_enabled);mix(auto_shield_active);mix(auto_shield_min_until);mix(auto_shield_safe_until);}for(const auto&t:traces){mv(t.start);mv(t.end);mf(t.until);mf(t.width);mix(t.type);}}
   for(int i=0;i<int(u.size());++i){
    if(!detours.empty()){mv(detours[i].point);mf(detours[i].retry_at);mf(detours[i].expires_at);}
    if(tactical_motion){mv(firing_posts[i].point);mf(firing_posts[i].retry_at);mix(firing_posts[i].valid);}

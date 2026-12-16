@@ -406,6 +406,7 @@ protected:
   ClassDB::bind_method(D_METHOD("campaign_arcane_beam","rank","portals","cursor","damage","reach","guided","view","sigil","relay_power","lock_id"),&IndependentBattleHost::campaign_arcane_beam,DEFVAL(0.0),DEFVAL(-1));
   ClassDB::bind_method(D_METHOD("campaign_clear_arcane_beams"),&IndependentBattleHost::campaign_clear_arcane_beams);
   ClassDB::bind_method(D_METHOD("campaign_player_shield","radius","mana"),&IndependentBattleHost::campaign_player_shield);
+   ClassDB::bind_method(D_METHOD("campaign_auto_shield","radius","mana"),&IndependentBattleHost::campaign_auto_shield);
   ClassDB::bind_method(D_METHOD("campaign_blink","point"),&IndependentBattleHost::campaign_blink);
   ClassDB::bind_method(D_METHOD("campaign_occupants"),&IndependentBattleHost::campaign_occupants);
   ClassDB::bind_method(D_METHOD("campaign_raise","origin"),&IndependentBattleHost::campaign_raise,DEFVAL(V(INFINITY,INFINITY)));
@@ -1514,9 +1515,11 @@ public:
   commands.push_back({IndependentBattle::ClearArcaneBeams,0,0,{}});
   return true;
  }
- bool campaign_player_shield(double radius,double mana){
+ bool campaign_player_shield(double radius,double mana){return submit_player_shield(radius,mana,false);}
+  bool campaign_auto_shield(double radius,double mana){return submit_player_shield(radius,mana,true);}
+  bool submit_player_shield(double radius,double mana,bool automatic){
   if(!campaign||!std::isfinite(radius)||radius<0||radius>256||!std::isfinite(mana)||mana<0||commands.size()>=20000)return false;
-  commands.push_back({IndependentBattle::PlayerShield,0,float(mana),{float(radius),0}});return true;
+  commands.push_back({IndependentBattle::PlayerShield,0,float(mana),{float(radius),automatic?1.f:0.f}});return true;
  }
  bool campaign_blink(V p){
   if(!campaign||!p.is_finite())return false;
@@ -1559,7 +1562,7 @@ public:
  godot::Dictionary frame_info()const{
   godot::Dictionary d;if(!displayed)return d;
   d["clock"]=double(displayed->clock);d["allies"]=displayed->allies;d["enemies"]=displayed->enemies;d["bullets"]=int64_t(displayed->bullets.size());
-  d["tick"]=int64_t(displayed->tick);d["player_hp"]=displayed->player_hp;d["raising"]=displayed->raising;d["shield_mana"]=displayed->shield_mana;d["wards"]=int64_t(displayed->wards.size());d["ward_blocks"]=int64_t(displayed->ward_blocks);d["ward_breaks"]=int64_t(displayed->ward_breaks);d["melee_plans"]=int64_t(displayed->melee_plans);d["melee_reuses"]=int64_t(displayed->melee_reuses);d["melee_intercepts"]=int64_t(displayed->melee_intercepts);d["melee_lunges"]=int64_t(displayed->melee_lunges);d["volley_cycles"]=int64_t(displayed->volley_cycles);d["volley_shots"]=int64_t(displayed->volley_shots);d["pursuit_shots"]=int64_t(displayed->pursuit_shots);d["pursuing"]=displayed->pursuing;d["pressure_level"]=displayed->pressure_level;d["pressure_local"]=displayed->pressure_local;d["rear_retreats"]=int64_t(displayed->rear_retreats);return d;
+  d["tick"]=int64_t(displayed->tick);d["player_hp"]=displayed->player_hp;d["raising"]=displayed->raising;d["shield_mana"]=displayed->shield_mana;d["auto_shield_active"]=displayed->auto_shield_active;d["wards"]=int64_t(displayed->wards.size());d["ward_blocks"]=int64_t(displayed->ward_blocks);d["ward_breaks"]=int64_t(displayed->ward_breaks);d["melee_plans"]=int64_t(displayed->melee_plans);d["melee_reuses"]=int64_t(displayed->melee_reuses);d["melee_intercepts"]=int64_t(displayed->melee_intercepts);d["melee_lunges"]=int64_t(displayed->melee_lunges);d["volley_cycles"]=int64_t(displayed->volley_cycles);d["volley_shots"]=int64_t(displayed->volley_shots);d["pursuit_shots"]=int64_t(displayed->pursuit_shots);d["pursuing"]=displayed->pursuing;d["pressure_level"]=displayed->pressure_level;d["pressure_local"]=displayed->pressure_local;d["rear_retreats"]=int64_t(displayed->rear_retreats);return d;
  }
  godot::Dictionary statistics(){
   auto x=runner.stats();auto s=runner.read();godot::Dictionary d;

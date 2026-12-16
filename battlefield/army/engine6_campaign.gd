@@ -26,6 +26,7 @@ var bullet_count:=0
 var raising:=false
 var player_hp:=0.0
 var shield_mana:=0.0
+var auto_shield_active:=false
 var _player_body_radius:=CombatTarget.DEFAULT_HIT_RADIUS
 var import_count:=0
 var terrain_segment_count:=0
@@ -179,6 +180,7 @@ func _sync_frame() -> void:
 	bullet_count=int(frame.get("bullets",0))
 	raising=bool(frame.get("raising",false))
 	shield_mana=float(frame.get("shield_mana",0.0))
+	auto_shield_active=bool(frame.get("auto_shield_active",false))
 	var hp:=float(frame.get("player_hp",-1.0))
 	if hp>=0.0:
 		player_hp=hp
@@ -189,8 +191,8 @@ func fire(point: Vector2,axis: Vector2,damage: float) -> bool:
 func weapon(type: int,point: Vector2,axis: Vector2,damage: float,speed: float,life: float,width: float=0.0) -> bool:
 	return valid and host.campaign_player_weapon(type,point,axis,damage,speed,life,width)
 
-func configure_shield(radius: float,mana: float) -> bool:
-	return valid and host.campaign_player_shield(radius,mana)
+func configure_shield(radius: float,mana: float,automatic:=false) -> bool:
+	return valid and (bool(host.call("campaign_auto_shield",radius,mana)) if automatic else host.campaign_player_shield(radius,mana))
 
 func advance(point: Vector2,radius: float,protected: bool,dash_time: float=0.0) -> bool:
 	if not valid or not host.campaign_player_body(point,_player_body_radius,protected,dash_time,radius) or not host.request_tick():
