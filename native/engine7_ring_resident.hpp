@@ -39,7 +39,7 @@ struct RingResident {
   if(ready)return parent==root&&mesh==quad&&layers[0].texture==tex[0]&&layers[1].texture==tex[1]&&layers[0].capacity==caps[0]&&layers[1].capacity==caps[1]&&field==bounds&&epoch==stage;
   shader=rs->shader_create();
   rs->shader_set_code(shader,R"SHADER(shader_type canvas_item;
-render_mode unshaded;
+render_mode unshaded, skip_vertex_transform;
 uniform sampler2D state_rows : filter_nearest, repeat_disable;
 uniform uint rounding_mask=4294967295u;
 uniform float fraction=0.0;
@@ -54,7 +54,12 @@ void vertex(){
  vec4 bounds=pose.w>0.5?effect_bounds:body_bounds;
  bool culled=cull_view&&(any(lessThan(point,bounds.xy))||any(greaterThanEqual(point,bounds.zw)));
  vec2 foot=point+vec2(0.0,pose.z);
- VERTEX=VERTEX*pose.xy+foot;
+ // The reference MultiMesh composes parent and instance transforms
+ // before evaluating its local quad. Keep that operation order at zoom.
+ vec2 bx=MODEL_MATRIX[0].xy*pose.x;
+ vec2 by=MODEL_MATRIX[1].xy*pose.y;
+ vec2 anchor=(MODEL_MATRIX*vec4(foot,0.0,1.0)).xy;
+ VERTEX=bx*VERTEX.x+by*VERTEX.y+anchor;
  if(culled){VERTEX=vec2(0.0);COLOR=vec4(0.0);}
 }
 )SHADER");

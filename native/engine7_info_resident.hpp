@@ -79,8 +79,9 @@ struct InfoResident {
   if(bytes.resize(int64_t(height)*32)!=OK)return reject(rs,"allocation");
   auto* dst=bytes.ptrw();std::memset(dst,0,bytes.size());
   auto* out=reinterpret_cast<float*>(dst);
-  for(const auto& m:rows){
-   for(float v:{m.previous.x,m.previous.y,m.current.x,m.current.y,m.hit.x,m.hit.y,m.long_effect?1.f:0.f,0.f})*out++=v;
+  for(size_t i=0;i<rows.size();++i){
+   const auto& m=rows[i];
+   for(float v:{m.previous.x,m.previous.y,m.current.x,m.current.y,m.hit.x,m.hit.y,m.long_effect?1.f:0.f,float(batch.entries[i].style)})*out++=v;
   }
   godot::Ref<godot::Image> image=godot::Image::create_from_data(2,height,false,godot::Image::FORMAT_RGBAF,bytes);
   if(image.is_null()||image->is_empty())return reject(rs,"image");
@@ -120,7 +121,7 @@ struct InfoResident {
  godot::Dictionary statistics()const{
   godot::Dictionary d;d["tick"]=tick;d["epoch"]=epoch;d["builds"]=int64_t(builds);d["anchor_uploads"]=int64_t(anchor_uploads);
   d["anchor_bytes"]=int64_t(anchor_bytes);d["style_uploads"]=int64_t(batch.uploads+batch.background_uploads);
-  d["style_bytes"]=int64_t(batch.texture_bytes+batch.background_bytes);d["fractions"]=int64_t(fractions);d["rows"]=int64_t(batch.entries.size());
+  d["style_bytes"]=int64_t(batch.texture_bytes+batch.background_bytes);d["instance_uploads"]=int64_t(batch.instance_uploads);d["instance_bytes"]=int64_t(batch.instance_bytes);d["fractions"]=int64_t(fractions);d["rows"]=int64_t(batch.entries.size());
   d["rejections"]=int64_t(rejections);d["error"]=error;return d;
  }
 };

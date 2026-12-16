@@ -10,7 +10,9 @@ struct AirResident {
  ProjectileResident gpu;
  RID parent,root,atlas,paths_texture;
  V source_size;
- int path_height=0;
+ int path_height=0,path_references=0,path_unique=0;
+ std::vector<PathPool::Path> previous_paths;
+ uint64_t path_bytes=0,path_reuses=0;
  int64_t epoch=-1,tick=-1;
  float clock=0;
  bool valid=false,circle_batch=true,circle_stroke=true,skip_pose=true;
@@ -31,7 +33,7 @@ struct AirResident {
   using namespace CampaignUnitFx;
   std::vector<ProjectileResident::Row> rows;
   std::vector<ProjectileResident::Span> spans;
-  std::vector<std::array<V,32>> paths;
+  PathPool pool;auto& paths=pool.values;
   stun_rows=slow_rows=heal_rows=fall_rows=sweep_rows=ward_rows=mage_rows=escape_rows=support_rows=weapon_rows=0;
   int last_mesh=-1;V lo,hi;bool first=true;
   auto append=[&](const ProjectileResident::Row& row,int mesh,V a,V b){
@@ -55,8 +57,7 @@ struct AirResident {
    const V hit=v(u.hit_direction)*float(std::clamp(1.0-(s.clock-u.hit)/.12,0.0,1.0)*(u.guarded?2.0:5.0));
    if(!hit.is_finite())return false;
    auto path=[&](const std::array<V,32>& offsets,int n,int mesh,bool loop,V hit_offset,V anchor,Color ink,float width){
-    if(paths.size()>=20000)return false;
-    const int index=int(paths.size());paths.push_back(offsets);
+    const int index=pool.add(offsets);if(index<0)return false;
     return append({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,hit_offset.x,hit_offset.y,anchor.x,anchor.y,
       ProjectileResident::width_aa(width),float(index),float(n),loop?1.f:0.f,16,1,long_effect,0},mesh,a,b);
    };
@@ -107,8 +108,7 @@ struct AirResident {
      return true;
     };
     auto poly=[&](const std::array<V,32>& offsets,int n,int mesh,bool loop,bool moving,Color ink,float width){
-     if(paths.size()>=20000)return false;
-     const int index=int(paths.size());paths.push_back(offsets);++weapon_rows;
+     const int index=pool.add(offsets);if(index<0)return false;++weapon_rows;
      return append({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,0,0,0,0,ProjectileResident::width_aa(width),float(index),float(n),loop?1.f:0.f,moving?32.f:31.f,1,long_effect,0},mesh,a,b);
     };
     auto slash=[&](Color ink,float width){
@@ -168,8 +168,7 @@ struct AirResident {
       const V edge=side*(u.special_action==6?28.f:35.f);
       if(origin.distance_squared_to(end)>.01f){
        std::array<V,32> outline{};outline[0]=origin+edge;outline[1]=end+edge;outline[2]=end-edge;outline[3]=origin-edge;outline[4]=outline[0];
-       if(paths.size()>=20000)return false;
-       const int index=int(paths.size());paths.push_back(outline);
+       const int index=pool.add(outline);if(index<0)return false;
        const Color fill(warning.r,warning.g,warning.b,.10f+.12f*u.special_progress);
        if(!append({a.x,a.y,b.x,b.y,fill.r,fill.g,fill.b,fill.a,0,0,0,0,0,float(index),0,0,33,1,long_effect,0},23,a,b))return false;
        ++weapon_rows;
@@ -201,10 +200,9 @@ struct AirResident {
       const V r=circle_radii(13.f+18.f*progress);
       const Color fill=alpha(ink,.15f*fade);
       if(!append({a.x,a.y,b.x,b.y,fill.r,fill.g,fill.b,fill.a,center.x,center.y,0,0,r.x,r.y,0,0,21,1,long_effect,0},4,center,center))return false;
-      if(paths.size()>=20000)return false;
       std::array<V,32> offsets{};
       for(int k=0;k<24;++k)offsets[k]=axis(TAU*float(k)/23.f)*(12.f+22.f*progress);
-      const int index=int(paths.size());paths.push_back(offsets);
+      const int index=pool.add(offsets);if(index<0)return false;
       const Color edge=alpha(ink,fade);
       if(!append({a.x,a.y,b.x,b.y,edge.r,edge.g,edge.b,edge.a,center.x,center.y,0,0,ProjectileResident::width_aa(2.f),float(index),24,1,22,1,long_effect,0},11,center,center)||
        !fixed_line(center-V(0,28.f*fade),center+V(0,12.f),alpha(ink,.8f*fade),2.f))return false;
@@ -219,15 +217,14 @@ struct AirResident {
      if(f.row>=3&&f.row<=4){
       static const V lantern[2][5]={{V(96,32.4),V(97.5,33),V(101.6,33),V(92.5,28.5),V(36.9,29.3)},{V(95.8,61.5),V(104.9,60),V(106.4,56.3),V(109.2,49.5),V(30.9,48.1)}};
       static const V staff[2][5]={{V(96.6,53),V(95.9,45.8),V(103.5,41.2),V(90.5,33.1),V(29.8,23.8)},{V(100.7,70.9),V(107.2,57),V(110.7,54.9),V(104.7,33.6),V(46.7,18.4)}};
-      if(f.column<0||f.column>=5||!terms.subtract||paths.size()>=20000)return false;
+      if(f.column<0||f.column>=5||!terms.subtract)return false;
       const Transform2D basis(f.rotation,V(f.mirror,1),0,V());
       const V cell=(u.undead?lantern:staff)[f.row-3][f.column];
       const V socket_offset=basis.basis_xform(V(-27,-27)+cell*(54.f/128.f));
       const auto& patient=s.units[size_t(u.visual_patient)];
       const V previous=v(patient.previous),current=v(patient.position);
       if(!previous.is_finite()||!current.is_finite()||!socket_offset.is_finite())return false;
-      const int support=int(paths.size());
-      std::array<V,32> chain{};chain[0]=terms.hit;chain[1]=terms.pose;chain[2]=socket_offset;chain[3]=previous;chain[4]=current;paths.push_back(chain);
+      std::array<V,32> chain{};chain[0]=terms.hit;chain[1]=terms.pose;chain[2]=socket_offset;chain[3]=previous;chain[4]=current;const int support=pool.add(chain);if(support<0)return false;
       auto row=[&](int kind,int mesh,Color ink,float x,float y,float z,float w){
        ++support_rows;
        return append({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,float(support),0,0,0,x,y,z,w,float(kind),1,long_effect,0},mesh,a.min(previous),b.max(current));
@@ -237,10 +234,9 @@ struct AirResident {
        return row(kind,aa?4:8,ink,r.x,r.y,travel,offset);
       };
       auto arc=[&](int kind,int n,int mesh,bool loop,float radius,float start,float end,float flatten,Color ink,float width){
-       if(paths.size()>=20000)return false;
-       std::array<V,32> offsets{};
+        std::array<V,32> offsets{};
        for(int k=0;k<n;++k){V p=axis(start+(end-start)*float(k)/float(n-1))*radius;p.y*=flatten;offsets[k]=p;}
-       const int index=int(paths.size());paths.push_back(offsets);
+       const int index=pool.add(offsets);if(index<0)return false;
        return row(kind,mesh,ink,ProjectileResident::width_aa(width),float(index),float(n),loop?1.f:0.f);
       };
       const float progress=clamp01(1-(u.heal-s.clock)/.6f);
@@ -337,7 +333,9 @@ struct AirResident {
    rs->canvas_item_set_z_index(root,20);rs->canvas_item_set_draw_index(root,100000);rs->canvas_item_set_interpolated(root,false);
   }
   if(!gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,size,rows,spans,lo,hi,20))return false;
-  if(!paths.empty()){
+  path_references=pool.references;path_unique=int(paths.size());
+  if(!paths.empty()&&paths_texture.is_valid()&&pool.same(previous_paths)){++path_reuses;}
+  else if(!paths.empty()){
    const int need=(int(paths.size())+127)/128,old=path_height;
    if(path_height<need){path_height=1;while(path_height<need)path_height*=2;}
    PackedByteArray bytes;if(bytes.resize(int64_t(4096)*path_height*16)!=OK)return false;bytes.fill(0);
@@ -350,7 +348,7 @@ struct AirResident {
     rs->material_set_param(gpu.material,StringName("custom_paths"),next);
     if(paths_texture.is_valid())rs->free_rid(paths_texture);paths_texture=next;
    }else rs->texture_2d_update(paths_texture,image,0);
-   ++path_uploads;
+   ++path_uploads;path_bytes+=bytes.size();previous_paths=std::move(paths);
   }
   for(int j=0;j<gpu.active_runs;++j){
    const RID item=gpu.runs[j].item;rs->canvas_item_set_z_as_relative_to_parent(item,true);rs->canvas_item_set_z_index(item,0);rs->canvas_item_set_draw_index(item,int(j));
@@ -371,7 +369,7 @@ struct AirResident {
   rs->canvas_item_set_visible(root,true);error="";return true;
  }
  Dictionary statistics()const{
-  auto d=gpu.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["path_uploads"]=int64_t(path_uploads);
+  auto d=gpu.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["path_uploads"]=int64_t(path_uploads);d["path_bytes"]=int64_t(path_bytes);d["path_reuses"]=int64_t(path_reuses);d["path_references"]=path_references;d["path_unique"]=path_unique;
   d["native_candidates"]=0;d["native_runs"]=0;d["native_visits"]=0;d["native_builds"]=0;d["frame_hits"]=int64_t(frame_hits);
   d["stun_rows"]=stun_rows;d["slow_rows"]=slow_rows;d["heal_rows"]=heal_rows;d["fall_rows"]=fall_rows;d["sweep_rows"]=sweep_rows;d["ward_rows"]=ward_rows;d["mage_rows"]=mage_rows;d["escape_rows"]=escape_rows;d["support_rows"]=support_rows;d["weapon_rows"]=weapon_rows;d["error"]=error;return d;
  }

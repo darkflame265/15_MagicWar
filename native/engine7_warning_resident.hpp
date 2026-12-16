@@ -30,7 +30,9 @@ struct WarningResident {
  };
  ProjectileResident lines,cast_gpu;
  RID cast_paths;
- int path_height=0;
+ int path_height=0,path_references=0,path_unique=0;
+ std::vector<PathPool::Path> previous_paths;
+ uint64_t path_bytes=0,path_reuses=0;
  bool gpu_cast_mode=false;
  uint64_t cast_uploads=0;
  int gpu_cast_count=0;
@@ -64,7 +66,7 @@ struct WarningResident {
  bool publish_cast_gpu(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V size){
   std::vector<ProjectileResident::Row> rows;
   std::vector<ProjectileResident::Span> spans;
-  std::vector<std::array<V,32>> paths;
+  PathPool pool;auto& paths=pool.values;
   V lo,hi;bool first=true;
   auto append=[&](const ProjectileResident::Row& row,int mesh,V a,V b){
    if(rows.size()>=ProjectileResident::MAX_ROWS)return false;
@@ -88,13 +90,13 @@ struct WarningResident {
    V p=a,q=b;
    bool target=false;
    auto arc=[&](int n,int mesh,float radius,float start,float end,float flatten,Color color,float width,bool triangle=false){
-    if(paths.size()>=20000)return false;
-    const int path=int(paths.size());paths.emplace_back();
+    PathPool::Path offsets{};
     for(int k=0;k<n;++k){
      const float angle=triangle?-CampaignUnitFx::PI*.5f+CampaignUnitFx::TAU*k/3.f:start+(end-start)*float(k)/float(n-1);
-     V offset=CampaignUnitFx::axis(angle)*radius;offset.y*=flatten;paths.back()[k]=offset;
+     V offset=CampaignUnitFx::axis(angle)*radius;offset.y*=flatten;offsets[k]=offset;
     }
     // Match the world-space loop test, not a rounded progress threshold.
+    const int path=pool.add(offsets);if(path<0)return false;
     const bool loop=mesh!=10;
     if(mesh==10&&progress==1.f)return false; // open topology cannot represent closed stroke
     return append({p.x,p.y,q.x,q.y,color.r,color.g,color.b,color.a,a.x,a.y,b.x,b.y,ProjectileResident::width_aa(width),float(path),float(n),loop?1.f:0.f,target?14.f:12.f,1,long_effect?1.f:0.f,0},mesh,p,q);
@@ -116,7 +118,9 @@ struct WarningResident {
    }
   }
   if(!cast_gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,size,rows,spans,lo,hi,-10))return false;
-  if(!paths.empty()){
+  path_references=pool.references;path_unique=int(paths.size());
+  if(!paths.empty()&&cast_paths.is_valid()&&pool.same(previous_paths)){++path_reuses;}
+  else if(!paths.empty()){
    const int need=(int(paths.size())+127)/128,old=path_height;
    if(path_height<need){path_height=1;while(path_height<need)path_height*=2;}
    PackedByteArray data;if(data.resize(int64_t(4096)*path_height*16)!=OK)return false;data.fill(0);
@@ -131,9 +135,9 @@ struct WarningResident {
     rs->material_set_param(cast_gpu.material,StringName("custom_paths"),next);
     if(cast_paths.is_valid())rs->free_rid(cast_paths);cast_paths=next;
    }else rs->texture_2d_update(cast_paths,image,0);
-   for(int j=0;j<cast_gpu.active_runs;++j)rs->canvas_item_set_draw_index(cast_gpu.runs[j].item,-ProjectileResident::MAX_RUNS+j);
-   ++cast_uploads;
+   ++cast_uploads;path_bytes+=data.size();previous_paths=std::move(paths);
   }
+  for(int j=0;j<cast_gpu.active_runs;++j)rs->canvas_item_set_draw_index(cast_gpu.runs[j].item,-ProjectileResident::MAX_RUNS+j);
   gpu_cast_count=int(cast_candidates.size());++cast_builds;return true;
  }
  bool present_gpu_casts(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V size,double fraction,Rect2 view){
@@ -258,7 +262,7 @@ struct WarningResident {
  }
  Dictionary statistics()const{
   auto d=lines.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["selections"]=int64_t(selections);d["selection_hits"]=int64_t(selection_hits);d["selected_reuses"]=int64_t(selected_reuses);
-  d["casts"]=gpu_cast_mode?gpu_cast_count:int64_t(cast_keys.size());d["cast_builds"]=int64_t(cast_builds);d["cast_hits"]=int64_t(cast_hits);d["cast_visits"]=int64_t(cast_visits);d["cast_gpu_resident"]=gpu_cast_mode;d["cast_gpu_rows"]=gpu_cast_mode?cast_gpu.rows:0;d["cast_uploads"]=int64_t(cast_uploads);d["cast_source_runs"]=cast_gpu.source_runs;d["cast_runs"]=cast_gpu.active_runs;d["cast_packed_pages"]=cast_gpu.packed_pages;d["cast_page_builds"]=int64_t(cast_gpu.page_builds);d["cast_page_reuses"]=int64_t(cast_gpu.page_reuses);
+  d["casts"]=gpu_cast_mode?gpu_cast_count:int64_t(cast_keys.size());d["cast_builds"]=int64_t(cast_builds);d["cast_hits"]=int64_t(cast_hits);d["cast_visits"]=int64_t(cast_visits);d["cast_gpu_resident"]=gpu_cast_mode;d["cast_gpu_rows"]=gpu_cast_mode?cast_gpu.rows:0;d["cast_uploads"]=int64_t(cast_uploads);d["path_bytes"]=int64_t(path_bytes);d["path_reuses"]=int64_t(path_reuses);d["path_references"]=path_references;d["path_unique"]=path_unique;d["cast_source_runs"]=cast_gpu.source_runs;d["cast_runs"]=cast_gpu.active_runs;d["cast_packed_pages"]=cast_gpu.packed_pages;d["cast_page_builds"]=int64_t(cast_gpu.page_builds);d["cast_page_reuses"]=int64_t(cast_gpu.page_reuses);
   d["selected"]=int64_t(selected.size());d["locked"]=locked_count;d["candidates"]=int64_t(candidates.size());d["error"]=error;return d;
  }
 };

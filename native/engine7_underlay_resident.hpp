@@ -348,7 +348,7 @@ struct UnderlayResident {
  Dictionary statistics()const{
   Dictionary d;d["tick"]=tick;d["epoch"]=epoch;d["scans"]=int64_t(scans);d["selections"]=int64_t(selections);
   d["cpu_visits"]=int64_t(cpu_visits);d["cpu_builds"]=int64_t(cpu_builds);d["cpu_hits"]=int64_t(cpu_hits);
-  d["gpu_mode"]=gpu_mode;d["gpu_rows"]=threat_gpu.rows;d["gpu_runs"]=threat_gpu.active_runs;d["source_runs"]=threat_gpu.source_runs;d["packed_pages"]=threat_gpu.packed_pages;d["page_builds"]=int64_t(threat_gpu.page_builds);d["page_reuses"]=int64_t(threat_gpu.page_reuses);d["cpu_runs"]=active_cpu_runs;d["cpu_candidates"]=int64_t(cpu_candidates.size());d["gpu_uploads"]=int64_t(threat_gpu.uploads);
+  d["gpu_mode"]=gpu_mode;d["gpu_rows"]=threat_gpu.rows;d["gpu_runs"]=threat_gpu.active_runs;d["source_runs"]=threat_gpu.source_runs;d["packed_pages"]=threat_gpu.packed_pages;d["page_builds"]=int64_t(threat_gpu.page_builds);d["page_reuses"]=int64_t(threat_gpu.page_reuses);d["cpu_runs"]=active_cpu_runs;d["cpu_candidates"]=int64_t(cpu_candidates.size());d["gpu_uploads"]=int64_t(threat_gpu.uploads);d["gpu_bytes"]=int64_t(threat_gpu.bytes);
   d["candidates"]=int64_t(selected.size());d["threats"]=threat_count;d["committed"]=committed_count;d["flashes"]=flash_count;
   d["ghost_preparations"]=int64_t(ghost_preparations);d["gpu_ghost_rows"]=ghost_rows;d["gpu_rise_rows"]=rise_rows;d["gpu_mage_rows"]=mage_rows;d["gpu_protected_rows"]=protected_rows;d["mage"]=kinds[0];d["rise"]=kinds[1];d["ghost"]=kinds[2];d["protected"]=kinds[3];d["threat_rows"]=kinds[4];
   d["frames"]=int64_t(frames);d["rejections"]=int64_t(rejections);d["error"]=error;return d;

@@ -93,8 +93,10 @@ func run()->void:
 		check(h.campaign_set_mage_projectiles(true),"actual mage cooldown")
 		tick(1)
 		for f in [0.0,.37,.83,1.0]:await sample_info("cooldown",f)
+		var prior_instance:Dictionary=h.call("engine7_info_statistics")
 		tick(20)
 		await sample_info("advance",.37)
+		check(h.call("engine7_info_statistics").instance_uploads==prior_instance.instance_uploads,"resident style changes without instance upload")
 		await sample_info("culled",.83,Rect2(0,0,1,1))
 		await sample_info("restored",.83)
 		canvas.scale=Vector2.ONE*.75;candidate.scale=canvas.scale

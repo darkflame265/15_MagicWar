@@ -53,7 +53,7 @@ struct Batch {
  std::vector<V> offsets,previous_offsets;
  std::unordered_map<V,int,OffsetHash> offset_lookup;
  uint64_t background_uploads=0,background_bytes=0;
- uint64_t uploads=0,style_builds=0,style_hits=0,texture_bytes=0,frames=0;
+ uint64_t uploads=0,style_builds=0,style_hits=0,texture_bytes=0,frames=0,instance_uploads=0,instance_bytes=0;
  int unique_styles=0;
  void release(RenderingServer* rs){
   if(rs){
@@ -147,6 +147,7 @@ uniform bool cull_view = false;
 uniform vec4 body_bounds;
 uniform vec4 effect_bounds;
 void vertex() {)SHADER");
+   code=code.replace(" int row = int(INSTANCE_CUSTOM.x + 0.5);"," int row = resident_mode ? int(texelFetch(motion_rows, ivec2(1, INSTANCE_ID), 0).w + 0.5) : int(INSTANCE_CUSTOM.x + 0.5);");
    code=code.replace(" VERTEX = pos;",R"SHADER( if (resident_mode) {
   vec4 motion = texelFetch(motion_rows, ivec2(0, INSTANCE_ID), 0);
   vec4 state = texelFetch(motion_rows, ivec2(1, INSTANCE_ID), 0);
@@ -263,7 +264,8 @@ void vertex() {)SHADER");
    previous=styles;style_builds+=styles.size();++uploads;texture_bytes+=data.size();
    if(server->c){++server->c->uploads;server->c->upload_bytes+=data.size();}
   }else style_hits+=styles.size();
-  if(capacity<count){
+  const bool grow=capacity<count;
+  if(grow){
    capacity=32;while(capacity<count)capacity*=2;
    rs->multimesh_allocate_data(instances,capacity,RenderingServer::MULTIMESH_TRANSFORM_2D,false,true);
    rs->multimesh_set_mesh(instances,mesh);
@@ -272,15 +274,20 @@ void vertex() {)SHADER");
    rs->canvas_item_set_visible(item,true);
    visible=0;
   }
-  V lo=entries[0].anchor,hi=lo;auto* out=transforms.ptrw();
+  V lo=entries[0].anchor,hi=lo;
+  if(resident_shader){
+   if(grow){auto* out=transforms.ptrw();for(int i=0;i<capacity;++i)out[i*12]=out[i*12+5]=1;}
+  }else{
+  auto* out=transforms.ptrw();
   for(int i=0;i<count;++i){
    const auto& e=entries[i];float* f=out+i*12;f[0]=1;f[3]=e.anchor.x;f[5]=1;f[7]=e.anchor.y;f[8]=float(e.style);
    lo=lo.min(e.anchor);hi=hi.max(e.anchor);
   }
+  }
   // Bound expanded geometry conservatively. Culling is already authoritative.
   const AABB bounds(Vector3(lo.x-100,lo.y-100,-1),Vector3(hi.x-lo.x+200,hi.y-lo.y+200,2));
   if(!bounds_valid||last_bounds!=bounds){rs->multimesh_set_custom_aabb(instances,bounds);last_bounds=bounds;bounds_valid=true;if(server->c)++server->c->property_sets;}
-  server->multimesh_set_buffer(instances,transforms);
+  if(!resident_shader||grow){server->multimesh_set_buffer(instances,transforms);++instance_uploads;instance_bytes+=uint64_t(transforms.size())*4;}
   if(visible!=count){rs->multimesh_set_visible_instances(instances,count);visible=count;}
   ++frames;return true;
  }

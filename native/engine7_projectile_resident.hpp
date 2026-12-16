@@ -5,6 +5,8 @@
 #include "engine7_state_stream.hpp"
 #include "aa_circle_geometry.hpp"
 #include <godot_cpp/classes/image.hpp>
+#include <unordered_map>
+#include <cstring>
 namespace Engine7 {
 using namespace godot;
 struct ProjectileStyle {
@@ -20,6 +22,35 @@ struct ProjectileStyle {
    out={Rect2(-size*.5f,size),Rect2(Vector2(1.f+64.f*float(b.shell_rank+1),1),Vector2(62,62))};return true;
   }
   return false;
+ }
+};
+// Exact bit-keyed path pool. The index is presentation data, not a
+// gameplay ID. Never quantize offsets or change the order of effect rows.
+struct PathPool {
+ using Path=std::array<Vector2,32>;
+ struct Hash {size_t operator()(const Path& p)const{
+  uint64_t h=14695981039346656037ull;
+  for(const auto& v:p)for(float f:{v.x,v.y}){
+   uint32_t bits;std::memcpy(&bits,&f,4);h^=bits;h*=1099511628211ull;
+  }
+  return size_t(h);
+ }};
+ struct Equal {bool operator()(const Path& a,const Path& b)const{
+  for(size_t i=0;i<a.size();++i)
+   if(std::memcmp(&a[i].x,&b[i].x,4)||std::memcmp(&a[i].y,&b[i].y,4))return false;
+  return true;
+ }};
+ std::vector<Path> values;
+ std::unordered_map<Path,int,Hash,Equal> lookup;
+ int references=0;
+ int add(const Path& p){
+  ++references;
+  auto it=lookup.find(p);if(it!=lookup.end())return it->second;
+  if(values.size()>=20000)return -1;
+  const int i=int(values.size());values.push_back(p);lookup.emplace(p,i);return i;
+ }
+ bool same(const std::vector<Path>& old)const{
+  return old.size()==values.size()&&std::equal(values.begin(),values.end(),old.begin(),Equal{});
  }
 };
 struct ProjectileResident {
