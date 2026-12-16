@@ -24,10 +24,14 @@ def media(original,profile="robe"):
     if original.size!=(192,192):
         raise ValueError("expected canonical 192px sprite")
     original=original.convert("RGBA")
-    mask=Image.new("L",(192,192))
-    draw=ImageDraw.Draw(mask)
-    draw.polygon(PROFILES[profile],fill=255)
-    if profile=="effort":draw.polygon(EFFORT_PROTECTED,fill=0)
+    from robe_direction_profiles import POLYGONS as DIRECTION_POLYGONS, direction_mask
+    if profile.startswith("robe_") and profile[5:] in DIRECTION_POLYGONS:
+        mask=direction_mask(profile[5:])
+    else:
+        mask=Image.new("L",(192,192))
+        draw=ImageDraw.Draw(mask)
+        draw.polygon(PROFILES[profile],fill=255)
+        if profile=="effort":draw.polygon(EFFORT_PROTECTED,fill=0)
     guide=Image.new("RGBA",original.size,(*BACKGROUND,255))
     guide.alpha_composite(original)
     return guide.convert("RGB").resize((768,768),Image.Resampling.LANCZOS),mask.resize((768,768),Image.Resampling.NEAREST).convert("RGB"),mask
