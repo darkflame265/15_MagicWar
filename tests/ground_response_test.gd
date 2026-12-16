@@ -18,6 +18,7 @@ func run() -> void:
 	root.add_child(fx)
 	fx.reset(true,null)
 	check(Ground.SHEET.get_size() == Vector2(2048,128), "atlas layout")
+	check(Ground.IDLE.get_size() == Vector2(1536,128), "idle and pile atlas")
 	var p := Vector2(195,420)
 	fx.advance(STEP,p,p,false,VIEW)
 	check(fx._motes.is_empty() and fx._birds[0] == -INF, "quiet start")
@@ -28,11 +29,39 @@ func run() -> void:
 	check(fx._motes[1].travel.y * fx._motes[2].travel.y < 0, "wake on both sides")
 	check(fx._birds[0] < fx._birds[2] and fx._birds[3] == -INF, "staggered local flock")
 	check(fx._hares[0] > 0 and fx._hares[1] == -INF, "local hare")
+	fx.advance(STEP,Vector2(246,405),Vector2(262,405),true,VIEW)
 	for i in 30:
 		fx.advance(STEP,p,p,false,VIEW)
 	await process_frame
 	await process_frame
+	check(fx._depth[0] == 3 and fx._depth[1] == 0, "local dash scatters full pile")
+	for i in 70:
+		fx.advance(STEP,p,p,false,VIEW)
+	var landed := fx._leaves[30]
+	check(landed.is_finite() and landed.distance_to(Ground.PILES[0]) > 20, "pile leaf landed")
+	if landed.is_finite():
+		fx.advance(STEP,landed-Vector2(1,13),landed-Vector2(0,13),false,VIEW)
+		check(not fx._leaves[30].is_finite(), "settled leaf can lift again")
 	fx.reset(true,null)
+	var edge := Vector2(291,394)
+	fx.advance(STEP,edge,edge+Vector2.RIGHT,false,VIEW)
+	fx.advance(STEP,edge+Vector2.RIGHT,edge,false,VIEW)
+	check(fx._depth[0] == 1, "one layer per walking pass")
+	check(fx._alert[0] and fx._hares[0] == -INF, "alert before escape")
+	var hopped := false
+	for i in 140:
+		fx.advance(STEP,p,p,false,VIEW)
+		hopped = hopped or fx._bird_points[4] != Ground.BIRDS[4]
+	check(fx._alert[0] == 0 and hopped, "ambient hops and resumed idle")
+	for i in 320:
+		fx.advance(0.1,p,p,false,VIEW)
+	check(not fx._leaves.has(Vector2.INF) and fx._leaves.size() == 34+Ground.WIND_LIMIT, "bounded wind leaves land")
+	var total := 0
+	for bucket in fx._resting.values():
+		total += bucket.size()
+	check(total == fx._leaves.size(), "one grid entry per resting leaf")
+	fx.reset(true,null)
+	check(fx._depth[0] == 0 and fx._leaves.size() == 30, "restore forest on re-entry")
 	fx.advance(STEP,p,Vector2(1050,420),false,VIEW)
 	check(fx._motes.is_empty() and not fx._leaves.has(Vector2.INF), "no blink trail")
 	fx.reset(false,VillageEntrance.new())
