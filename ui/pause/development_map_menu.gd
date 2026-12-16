@@ -124,7 +124,7 @@ func _ready() -> void:
 		button.focus_neighbor_bottom = button.get_path_to(focus_buttons[(index + 1) % focus_buttons.size()])
 	column.add_child(_label("↑ ↓ 선택    Enter 실행    Esc 닫기", 17, Color("#aebfd4")))
 	# Historical script fixtures may still explicitly exercise old diagnostics.
-	# The real F10 menu never creates or exposes these controls.
+	# The real Practice menu never creates or exposes these controls.
 	if DisplayServer.get_name() == "headless" or "--script" in OS.get_cmdline_args() or "--engine5-playtest" in OS.get_cmdline_user_args():
 		_build_diagnostic_controls()
 	_resize_menu.call_deferred()
@@ -224,7 +224,7 @@ func open() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if event.physical_keycode in [KEY_ESCAPE, KEY_F10]:
+	if event.physical_keycode in [KEY_ESCAPE, KEY_5]:
 		get_viewport().set_input_as_handled()
 		close_requested.emit()
 

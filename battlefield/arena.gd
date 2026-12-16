@@ -822,7 +822,7 @@ func _start_combat_profile(total: int, uncapped: bool, baseline: bool, interacti
 func _play_engine5_courtyard() -> void:
 	_start_campaign_profile("courtyard",PackedStringArray(["--campaign-mode=engine5_tactical","--campaign-count=200","--engine5-courtyard-play"]))
 
-# A single public F10 action: native campaign workload, isolated from saves.
+# A single public map selector action: native campaign workload, isolated from saves.
 func _start_engine6_performance() -> void:
 	if not is_instance_valid(_development_maps):
 		return
@@ -958,7 +958,7 @@ func _start_development_map(location: int, fixed_work_fixture := false) -> void:
 		return
 	var choice := location as DevelopmentMapMenu.Location
 	var locations := DevelopmentMapMenu.Location
-	# F10 uses Engine 6.0; only explicit historical script fixtures can override it.
+	# Practice uses Engine 6.0; only explicit historical script fixtures can override it.
 	var diagnostic_ai: OptionButton = _development_maps._campaign_ai
 	var args:=OS.get_cmdline_user_args()
 	var diagnostic_allowed:=DisplayServer.get_name()=="headless" or "--script" in OS.get_cmdline_args() or "--engine5-playtest" in args
@@ -984,7 +984,7 @@ func _start_development_map(location: int, fixed_work_fixture := false) -> void:
 	_start_campaign_run(choice,fixed_work_fixture)
 	_live_profile_requested = is_instance_valid(_development_maps._campaign_record) and _development_maps._campaign_record.button_pressed
 
-# F5 and F10 use the same run loader. Practice supplies only start data;
+# F5 and Practice use the same run loader. Practice supplies only start data;
 # its mode flag must never decide combat mechanics.
 func _select_campaign_engine(selected_engine: int,render_batch: bool) -> void:
 	_campaign_director_selected = selected_engine in [1,2,3,4]
@@ -1263,7 +1263,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _campaign_profile:
 		if _interactive_engine6_performance and is_instance_valid(_development_maps) and not _development_maps.visible and event is InputEventKey and event.pressed and not event.echo:
-			if event.physical_keycode == KEY_F10 or event.physical_keycode == KEY_ESCAPE:
+			if event.physical_keycode == KEY_5 or event.physical_keycode == KEY_ESCAPE:
 				get_viewport().set_input_as_handled()
 				if _combat_profile.enabled:
 					_finish_interactive_engine6_performance("성능 테스트 중단")
@@ -1281,7 +1281,7 @@ func _input(event: InputEvent) -> void:
 	if exchange_room.visible:return
 	if upgrade_menu.visible or run_exchange.visible or pause_menu.visible or (_development_maps != null and _development_maps.visible):
 		return
-	if _development_maps != null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F10:
+	if _development_maps != null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_5:
 		get_viewport().set_input_as_handled()
 		_open_development_maps()
 		return
@@ -1312,7 +1312,7 @@ func _input(event: InputEvent) -> void:
 		return
 	# Number 4 is a Practice-only loadout shortcut, not a fourth weapon.
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_4:
-		if _grant_practice_max_weapon():
+		if _grant_practice_full_build():
 			get_viewport().set_input_as_handled()
 			return
 	# Shared progression input precedes either combat owner.
@@ -6668,7 +6668,7 @@ func _draw_war_test_hud() -> void:
 	hud.draw_rect(Rect2(0,0,width,112),Color("#101624ed"))
 	if _war_mode == "engine5_playable":
 		hud.draw_string(_font,Vector2(30,34),"Engine 5  |  아군 %d  적군 %d" % [battle.counts.x,battle.counts.y],HORIZONTAL_ALIGNMENT_LEFT,-1,26,Color.WHITE)
-		hud.draw_string(_font,Vector2(30,69),"WASD / 방향키 이동   ·   마우스 왼쪽 공격   ·   R 재시작   ·   F10 맵 선택",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("#c2d8ed"))
+		hud.draw_string(_font,Vector2(30,69),"WASD / 방향키 이동   ·   마우스 왼쪽 공격   ·   R 재시작   ·   5 맵 선택",HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("#c2d8ed"))
 		hud.draw_string(_font,Vector2(width*0.65,34),"%d FPS  |  %.2f ms" % [Engine.get_frames_per_second(),_war_last_ms],HORIZONTAL_ALIGNMENT_LEFT,-1,24,Color.WHITE)
 		return
 	var mode := _war_mode
@@ -6680,7 +6680,7 @@ func _draw_war_test_hud() -> void:
 	hud.draw_string(_font,Vector2(30,70),"아군 %d / %d     적군 %d / %d     탄막 %d" % [battle.counts.x,_war_total/2,battle.counts.y,_war_total/2,bullets.count],HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("#c2d8ed"))
 	hud.draw_string(_font,Vector2(width*0.57,34),"%d FPS   %.2f ms" % [fps,_war_last_ms],HORIZONTAL_ALIGNMENT_LEFT,-1,28,ink)
 	hud.draw_string(_font,Vector2(width*0.57,70),"최대 %.2f ms  |  %s" % [_war_peak_ms,"기록 저장 완료" if _war_report else ("성능 기록 중" if _combat_profile.enabled else "저장 실패")],HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color("#a3bdd8"))
-	hud.draw_string(_font,Vector2(30,100),"R 재시작  ·  F10 맵 선택  ·  WASD 이동  ·  마우스 공격/방벽  ·  E 소생",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#a3bdd8"))
+	hud.draw_string(_font,Vector2(30,100),"R 재시작  ·  5 맵 선택  ·  WASD 이동  ·  마우스 공격/방벽  ·  E 소생",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#a3bdd8"))
 
 func _draw_skill_hud() -> void:
 	var started := _combat_profile.stamp()
@@ -6864,7 +6864,7 @@ func _campaign_notice() -> String:
 	if player_hp>0.0 and _entry_preparing() and barriers.clock<_retry_notice_until:
 		return "재도전 / 안전구역 이탈 또는 공격 시 전투 시작"
 	if _practice and player_hp>0.0 and barriers.clock<_practice_power_notice_until:
-		return "PRACTICE / MAX BEAM IV  +  TRACKING"
+		return "PRACTICE / FULL BUILD  +  ALL ITEMS"
 	var settlement := _entry_map()
 	if player_hp > 0.0 and settlement != null and settlement.cleared and not settlement.victory_recruit_notice.is_empty() and barriers.clock - settlement.cleared_at < 2.5:
 		return settlement.victory_recruit_notice
@@ -7302,7 +7302,7 @@ func _leave_exchange_room() -> void:
 	# Same production transfer pipeline as the direct boss exit.
 	_leave_village()
 
-func _grant_practice_max_weapon() -> bool:
+func _grant_practice_full_build() -> bool:
 	# _practice alone is insufficient: a normal campaign boss retry also
 	# sets that flag. Require an actual development-map session.
 	if not _practice or _development_location==DevelopmentMapMenu.Location.CAMPAIGN:
@@ -7310,11 +7310,13 @@ func _grant_practice_max_weapon() -> bool:
 	if not _run_progression_active() or not _can_use_abilities() or get_tree().paused:
 		return false
 	if _development_maps==null or _development_maps.visible:return false
-	var added:=run_items.grant_practice_beam_max()
+	var added:=run_items.grant_practice_full_build()
 	# Apply each changed family once using the same effects as earned items.
 	# Repeated presses never clear live native beams or duplicate items.
-	for id in ["beam_4","circles_4","speed_4","tracking"]:
+	for id in ["beam_4","circles_4","speed_4"]:
 		if added.has(id):_apply_run_item(id)
+	for id: String in added:
+		if run_items.SINGLE.has(id):_apply_run_item(id)
 	if weapons.selected!=BattleWeapons.Weapon.VOLLEY:
 		weapons.selected=BattleWeapons.Weapon.VOLLEY
 		weapons.volley.cancel_pending()
@@ -7336,6 +7338,10 @@ func _apply_run_item(id: String) -> void:
 		"health":
 			player_target.max_hp+=5.0
 			player_hp=minf(player_target.max_hp,player_hp+5.0)
+			if is_instance_valid(_engine6) and not _engine6_duel_map():
+				var support_shield := player_support.shield if player_support.shielded(barriers.clock) else 0.0
+				if not _engine6.host.campaign_player_support(support_shield,5.0,player_target.max_hp):
+					push_error("Engine 6 health item state rejected")
 		"flight": _set_responsive_flight(true)
 		"lightning": _set_lightning_field(true)
 		"crown": _recruitment_override_percent=100

@@ -10,7 +10,10 @@ func verify_loadout(label:String)->void:
 		check(a.run_items.rank_of(family)==4,label+" rank "+family)
 		for i in range(1,5):
 			check(a.run_items.owned.has("%s_%d" % [family,i]),label+" real item "+family+str(i))
-	check(a.run_items.owned.has("tracking") and not a.run_items.eligible("shell_1"),label+" inventory exclusion")
+	check(not a.run_items.eligible("shell_1"),label+" inventory exclusion")
+	for id: String in a.run_items.SINGLE:
+		check(a.run_items.rank_of(id)==1 and a.run_items.owned.has(id),label+" single item "+id)
+	check(v.ricochet and v.slow_sigil and a.responsive_flight and a.lightning_field_enabled and a._recruitment_override_percent==100,label+" applied effects")
 	var unique:Dictionary={}
 	for id in a.run_items.owned:unique[id]=true
 	check(unique.size()==a.run_items.owned.size(),label+" no duplicate items")
@@ -52,15 +55,15 @@ func run()->void:
 	state=a.run_items.random.state
 	a._input(key(KEY_4))
 	verify_loadout("preparation")
-	check(a.run_items.owned.size()==14 and not a.run_items.owned.has("shell_1") and not a.run_items.owned.has("shell_2") and a.run_items.rank_of("shell")==0,"replace shell only")
+	check(a.run_items.owned.size()==12+a.run_items.SINGLE.size() and not a.run_items.owned.has("shell_1") and not a.run_items.owned.has("shell_2") and a.run_items.rank_of("shell")==0,"replace shell only")
 	check(a.run_items.owned.has("health") and a.player_hp==hp and a.player_target.max_hp==max_hp,"other items and HP preserved")
 	check(a._souls.balance==wallet and a.run_items.random.state==state,"free no RNG mutation")
-	check(visit.reward==["lightning"] and not visit.claimed,"existing reward preserved without reroll")
-	check(a._campaign_notice().contains("MAX BEAM"),"activation feedback")
+	check(visit.reward.is_empty() and visit.claimed,"newly ineligible reward removed without reroll")
+	check(a._campaign_notice().contains("FULL BUILD"),"activation feedback")
 	var owned:Array=a.run_items.owned.duplicate()
 	a._input(key(KEY_1))
 	a._input(key(KEY_4))
-	check(a.run_items.owned==owned and a.weapons.selected==BattleWeapons.Weapon.VOLLEY,"repeat selects without duplication")
+	check(a.run_items.owned==owned and a.weapons.selected==BattleWeapons.Weapon.VOLLEY and a.player_hp==hp and a.player_target.max_hp==max_hp,"repeat selects without duplication")
 	a._open_upgrade_menu()
 	check(a.upgrade_menu.status_weapon_rows[2].contains("4 / 4") and a.upgrade_menu.status_weapon_rows[4].contains("4 / 4") and a.upgrade_menu.status_weapon_rows[5].contains("4 / 4"),"status shows real ranks")
 	a.upgrade_menu._input(key(KEY_TAB))
@@ -74,12 +77,16 @@ func run()->void:
 		a._physics_process(1.0/60)
 	if check(is_instance_valid(a._engine6),"native active before shortcut"):
 		var owner=a._engine6
+		var native_hp:float=owner.player_hp
+		var native_max:float=a.player_target.max_hp
 		a._input(key(KEY_4))
+		check(a.player_target.max_hp==native_max+5.0 and a.player_hp==native_hp+5.0,"health applied once during native combat")
 		verify_loadout("active combat")
 		check(a._engine6==owner,"same native combat owner")
 		a.test_aim=a.bodies[0]+Vector2(400,0)
 		a.test_fire=false
 		a._physics_process(1.0/60)
+		check(is_equal_approx(owner.player_hp,native_hp+5.0) and is_equal_approx(a.player_hp,owner.player_hp),"native HP retains health grant")
 		a.test_fire=true
 		for i in 90:
 			if not is_instance_valid(a._engine6):break

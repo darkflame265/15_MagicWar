@@ -98,7 +98,7 @@ static func cards(items)->Dictionary:
 			if not d.is_empty():
 				d.name=items.SERIES[family][0]+" "+["I","II","III","IV"][rank-1]
 				result.books.append(d)
-	for id in ["tracking","ricochet","slow","health","flight","lightning","crown"]:
+	for id: String in items.SINGLE:
 		if not items.owned.has(id):continue
 		var d:Dictionary=items.definition(id)
 		var key:String="books" if d.kind=="마법서" else "relics" if d.kind=="유물" else "items"
@@ -168,8 +168,8 @@ static func layout(panel:Rect2)->Dictionary:
 	var mid:=w*.40
 	var right:=w-left-mid-32
 	return {"header":Rect2(x,y,w,84),"stats":Rect2(x,y+100,left,290),"weapon":Rect2(x,y+406,left,394),
-		"books":Rect2(x+left+16,y+100,mid,700),"items":Rect2(x+left+mid+32,y+100,right,414),
-		"relics":Rect2(x+left+mid+32,y+530,right,270),"army":Rect2(x,y+816,w,178),
+		"books":Rect2(x+left+16,y+100,mid,700),"items":Rect2(x+left+mid+32,y+100,right,434),
+		"relics":Rect2(x+left+mid+32,y+550,right,250),"army":Rect2(x,y+816,w,178),
 		"footer":Rect2(x,y+1004,w,32)}
 
 static func card_rects(frame:Rect2,count:int)->Array[Rect2]:

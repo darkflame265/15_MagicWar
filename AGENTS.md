@@ -13,7 +13,7 @@
 
 ## 2. 엔진과 공통 시스템
 - Godot 4.7.2 Engine 6.0 C++가 일반 캠페인의 AI·전투·충돌·투사체·네이티브 유닛 표현을 소유한다. 보스는 기존 보스 대응 C++ 투사체 경로, 민간인은 기존 제한된 전문 행동 어댑터 유지. 임의 GDScript/구형 엔진 대체, 중복 AI/시뮬레이션 금지. 네이티브 초기화 실패를 숨기지 않는다.
-- F5와 F10 Practice는 동일 정식 시나리오다. 시작 데이터/저장 격리/명시적 테스트 단축키만 다르다. battlefield/campaign_route.gd와 battlefield/diagnostics/practice_start.gd의 공통 경로를 사용한다. 맵별 기능·최적화 분기 금지. 신규 공통 기능은 실제 양쪽 경로를 확인한다.
+- F5와 5 Practice는 동일 정식 시나리오다. 시작 데이터/저장 격리/명시적 테스트 단축키만 다르다. battlefield/campaign_route.gd와 battlefield/diagnostics/practice_start.gd의 공통 경로를 사용한다. 맵별 기능·최적화 분기 금지. 신규 공통 기능은 실제 양쪽 경로를 확인한다.
 - 승인된 현재 기능·밸런스·시각 품질을 보존한다. 폐기 기능, 거부된 최적화, 진단 전용 기능을 임의 복원하지 않는다. 게임 설계 변경은 사용자 승인 범위만.
 - 신규 콘텐츠는 기존 공간 격자·충돌·버퍼·보간·렌더 배치·HUD·스테이지 생명주기를 재사용한다. 별도 프레임별 전수 탐색/노드 생성/텍스처 읽기 금지. 기존 게임 품질을 낮추거나 발사체를 누락해 FPS를 올리지 않는다.
 
@@ -28,7 +28,7 @@
 - When the user indicates DBD/concurrent play, activate AI Workbench play-mode on; only deactivate on explicit user notice. Permit short low-priority headless checks only. No GUI, benchmarks, builds, heavy stress, exports or cache cleanup. Never bypass the quiet runner's Dummy audio or concurrent guard. Concurrent timing is not acceptance evidence.
 - LEVEL 1 (기본: 수치·병력·배치·UI 위치/색상 등 단순 수정): 관련 코드 수정, 변경된 문법·참조·명백한 영향 범위 확인만 수행한다. 자동 전투, 전체 맵 회귀, 신규 테스트 작성, 별도 문서 작성, 반복 실행은 기본 생략한다. 실제 플레이 테스트는 사용자가 담당한다.
 - LEVEL 2 (스킬·공격 패턴·유닛 AI·아이템 등 기능 변경): 관련 코드 수정과 직접 영향 범위의 짧은 기술 검사만 수행한다. 기존 테스트를 우선 재사용한다. 전체 맵 검사나 신규 테스트는 구체적인 필요성이 있을 때만 수행한다.
-- LEVEL 3 (C++·공통 엔진·충돌·공통 AI·성능/렌더 기반 구조 변경): 필요한 빌드·DLL 배포·로드 확인과 영향 범위에 맞는 기술 검증을 수행한다. 공통 기능 변경은 F5/F10 경로를 확인하고, 엔진 소유권에 영향이 있으면 엄격 소유권 검사를 수행한다. 전체 게이트는 핵심 기반 변경, 실제 회귀 위험, 출시 또는 사용자 요청 시에만 수행한다.
+- LEVEL 3 (C++·공통 엔진·충돌·공통 AI·성능/렌더 기반 구조 변경): 필요한 빌드·DLL 배포·로드 확인과 영향 범위에 맞는 기술 검증을 수행한다. 공통 기능 변경은 F5/5 경로를 확인하고, 엔진 소유권에 영향이 있으면 엄격 소유권 검사를 수행한다. 전체 게이트는 핵심 기반 변경, 실제 회귀 위험, 출시 또는 사용자 요청 시에만 수행한다.
 - 실제 플레이, 재미, 밸런스, 타격감, 그래픽·연출 체감은 사용자가 검수한다. 요청 없는 자동 전투·성능 측정·광범위한 회귀·중복 검사는 하지 않는다. 다만 명백한 실행 오류나 데이터 손상 위험, 필요한 네이티브 배포 검증을 생략하지 않는다. 사용자 요청 시 검증 범위를 확대한다.
 - 엄격 소유권 검사: python tools/run_quiet.py --low-priority --timeout 45 --log performance_reports/quiet/native_owner.log godot -- --script res://tests/engine6_default_route_test.gd --quit-after 4800 -- --require-native-owner (7맵, 오류/실패 0). 명시적 진단 우회 금지.
 - 핵심 기반 변경으로 광범위한 회귀 위험이 있는 경우에만 tools/run_engine6_local_gate.py를 새 출력 폴더로 실행한다. 실패를 숨기거나 검사를 약화/재기준화하지 않는다. 기존 실패와 신규 실패를 구분한다.
@@ -36,7 +36,7 @@
 - 실행 불가 시 이유와 실제로 확인한 범위를 보고하고 안정된 기존 실행을 보존한다.
 
 ## 4. 네이티브 배포
-- C++ 수정 후 python tools/deploy_native.py를 사용한다. 소스 해시 확인, 캐시 후보 빌드, 관련 로드 검사, 백업, DLL 교체, 배포본 로드 확인을 통합한다. 도구의 검증/잠금/원본 변경 검사 우회 금지. F10에서 실제 로드 빌드 ID를 확인하고 불일치 시 사용자가 재시작한다.
+- C++ 수정 후 python tools/deploy_native.py를 사용한다. 소스 해시 확인, 캐시 후보 빌드, 관련 로드 검사, 백업, DLL 교체, 배포본 로드 확인을 통합한다. 도구의 검증/잠금/원본 변경 검사 우회 금지. 5번 맵 선택창에서 실제 로드 빌드 ID를 확인하고 불일치 시 사용자가 재시작한다.
 - 배포 실패/파일 잠금 시 기존 DLL 유지. 사용자 에디터를 자동 종료하지 않는다. Hot Reload 지원 여부는 실제 검증 전 단정하지 않는다. 소스와 로드된 DLL 불일치 및 진단용 플래그만 활성화된 상태를 완료로 보고하지 않는다.
 - 필요한 기술 검사가 실패한 기능은 안전한 기본 활성화를 보류한다. 시각 효과의 체감 검수는 사용자에게 맡기되, 렌더 오류가 확인되거나 기술적으로 안전하지 않으면 기본 활성화를 보류한다. 역사적 진단·롤백은 명시적 옵션으로만 유지한다.
 

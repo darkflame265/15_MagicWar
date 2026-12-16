@@ -124,13 +124,12 @@ func run()->void:
 	menu._input(key(KEY_TAB))
 	check(not menu.visible and not paused,"plain Tab closes")
 	a._input(key(KEY_4))
-	for id in ["ricochet","slow","health","flight","lightning","crown"]:
-		check(a.run_items.acquire(id),"acquire actual item "+id)
-		a._apply_run_item(id)
+	for id: String in a.run_items.SINGLE:
+		check(a.run_items.owned.has(id),"practice acquired actual item "+id)
 	var owned:Array=a.run_items.owned.duplicate()
 	a._input(key(KEY_TAB))
 	s=dash.snapshot
-	check(s.owned==19 and s.books.size()==6 and s.items.size()==3 and s.relics.size()==1,"19 items aggregate to 10 cards")
+	check(s.owned==20 and s.books.size()==6 and s.items.size()==4 and s.relics.size()==1,"20 items aggregate to 11 cards")
 	check(s.weapon.damage.contains("5") and s.weapon.damage.contains("5\ud68c") and is_equal_approx(s.weapon.speed,40),"real max beam")
 	check(s.chance.contains("100%") and s.hp_max==a.player_target.max_hp and s.flight,"applied relic/health/flight")
 	check(s.tracking and s.ricochet and s.slow,"spell modifiers reflected")

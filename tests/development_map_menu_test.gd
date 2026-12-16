@@ -34,7 +34,7 @@ func run() -> void:
 	var menu: DevelopmentMapMenu = arena._development_maps
 	if not "--dev-maps" in OS.get_cmdline_user_args():
 		check(menu == null and arena.forest_start and not paused, "standard startup goes directly to the forest")
-		arena._input(key(KEY_F10))
+		arena._input(key(KEY_5))
 		check(not paused, "normal sessions ignore the development shortcut")
 		quit(int(failures > 0))
 		return
@@ -49,7 +49,7 @@ func run() -> void:
 	var expected := [Vector2i(0, 5), Vector2i(5, 8), Vector2i(13, 28), Vector2i(41, 9), Vector2i(50, 12)]
 	for i in expected.size():
 		if not menu.visible:
-			arena._input(key(KEY_F10))
+			arena._input(key(KEY_5))
 		menu._select(i + 1)
 		check(not paused and not menu.visible and arena.battle.counts == expected[i], "map %d boots with its expected army" % i)
 		check(arena.unlocks != player_profile and not arena.unlocks.saves_enabled and arena._practice,
@@ -88,7 +88,7 @@ func run() -> void:
 	check(courtyard.pending_deployment() == 0 and deployment.arrival_count == 50 and all_released,
 		"direct courtyard releases every queued unit, including subsequent casualties")
 
-	arena._input(key(KEY_F10))
+	arena._input(key(KEY_5))
 	menu._select(DevelopmentMapMenu.Location.LORD_HALL)
 	var hall := arena.village as LordGate
 	check(hall != null and hall.hall and arena.battle.counts == Vector2i(62, 15),
@@ -97,7 +97,7 @@ func run() -> void:
 	arena._input(key(KEY_R))
 	check(arena._entry_map() != hall_map and arena.battle.counts == Vector2i(62, 15), "R resets the hall")
 	check(DevelopmentMapMenu.CHOICES.size() == 8 and menu._buttons.size() == 8, "one duel menu entry")
-	arena._input(key(KEY_F10))
+	arena._input(key(KEY_5))
 	menu._select(DevelopmentMapMenu.Location.LORD_DUEL)
 	check(arena.battle.counts == Vector2i(77,0), "duel receives complete post-hall roster")
 	var duel_roles := {}
@@ -108,17 +108,17 @@ func run() -> void:
 	arena.field_boss.take_damage(600.0,arena.barriers.clock)
 	arena._input(key(KEY_R))
 	check(arena._entry_map() != duel_map and arena.battle.counts == Vector2i(77,0) and arena.field_boss.hp == 600.0 and arena.field_boss.phase == 1,"R restores duel entry roster and phase one")
-	arena._input(key(KEY_F10))
+	arena._input(key(KEY_5))
 	menu._select(DevelopmentMapMenu.Location.LORD_HALL)
 	var temporary: BattleUnlocks = arena.unlocks
 	temporary.path = "user://development_profile_test_" + unique + ".cfg"
 	temporary.gold = 42
 	check(temporary.save_profile() and not FileAccess.file_exists(temporary.path), "practice cannot write a battle profile")
-	arena._input(key(KEY_F10))
-	check(menu._buttons[DevelopmentMapMenu.Location.LORD_HALL].has_focus(), "F10 focuses the last map")
+	arena._input(key(KEY_5))
+	check(menu._buttons[DevelopmentMapMenu.Location.LORD_HALL].has_focus(), "5 focuses the last map")
 	menu._input(key(KEY_ESCAPE))
 	check(not paused and arena.village is LordGate and arena.village.inside, "Esc resumes the current map")
-	arena._input(key(KEY_F10))
+	arena._input(key(KEY_5))
 	menu._select(DevelopmentMapMenu.Location.CAMPAIGN)
 	check(arena.forest_start and arena.unlocks == player_profile and not arena._practice, "normal story restores the real profile")
 	DirAccess.remove_absolute(menu.preferences_path)

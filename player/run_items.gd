@@ -99,7 +99,7 @@ func acquire(id: String) -> bool:
 # Explicit Practice loadout only. The arena authorizes the shortcut.
 # Use real catalog acquisition, preserving the mutually exclusive weapon
 # family and all unrelated items, economy, visit history and RNG state.
-func grant_practice_beam_max() -> Array[String]:
+func grant_practice_full_build() -> Array[String]:
 	var changed:Array[String]=[]
 	if rank_of("shell")>0:
 		for level in range(1,TITLES.size()+1):
@@ -109,7 +109,8 @@ func grant_practice_beam_max() -> Array[String]:
 		for level in range(rank_of(family)+1,TITLES.size()+1):
 			var id:String="%s_%d" % [family,level]
 			if acquire(id):changed.append(id)
-	if acquire("tracking"):changed.append("tracking")
+	for id: String in SINGLE:
+		if acquire(id):changed.append(id)
 	# Keep already rolled rewards fixed; discard only choices that are now
 	# ineligible. Never reroll or reclaim a previously consumed reward.
 	for v:Dictionary in visits.values():
