@@ -67,6 +67,12 @@ The matte tool requires NumPy and SciPy (already present on the tested PC), a un
 
 Actual focused results 004 and 005 both generated 768px PNGs and passed normalization/technical inspection; rejected visually (004 brighter navy, too close to idle; 005 running legs/changed robe incompatible with hover). The single-reference mode is not yet a production solution. Next experiment should constrain the pose spatially (local edit mask or independently authored pose reference) without deforming the original or hiding required details. Do not mass-produce 424 frames or wire unapproved art into gameplay.
 
+### Masked robe edit pilot
+
+For an east-facing cloth-only frame, prepare a one-frame player job and use `local_art.py prepare <job> --masked --seed 1732`. This derives a 768px flat-background guide and a binary lower-left robe mask from the canonical 192px crop. WanGP FLUX.2 inpainting mode 2, VAG, masked denoising mode 0 is used with the guide and mask. The mask is intentionally local, not a general full-body animation solution. The normalized output uses newly generated pixels inside the mask and a narrow inward feather; protected RGBA outside it is copied exactly without rotation, displacement or warping. The fixed mask, guide, request and output are verified; no automatic artistic approval.
+
+Actual jobs player_east_mask_001 and 002 both completed generation, alpha normalization and inspection. In each, 32137 protected pixels were unchanged in the final saved RGBA. 001 rejected for inadequate move-start motion. 002 accepted as one **still cloth-only glide keyframe**, after visual inspection at 192px on light/dark backgrounds and 54px game scale. Its approved source was imported losslessly as `art/units/player/archmage_glide_east_01.webp` (SHA256 5ee872b6273c3338557713ca041fdd84f59402ab8e57fcfbc378b73401341ebb); local review/approval and raw images are in the matching job directory. No runtime connection, animation-loop approval, or full body anticipation claim. Next: generate complementary cloth frames, compare the actual sequence, and develop a separately reviewed pose-edit strategy for start/stop/turn without freezing necessary body motion. Do not activate incomplete clips.
+
 ## WebGPT (ChatGPT + Windows MCP)
 
 기존 Chrome 확장 기능: chrome://extensions → 개발자 모드 → 압축해제 확장 로드(`C:\15_MagicWar\tools\ai_art\browser`). ChatGPT에서 생성 이미지 우클릭 → Save image to MagicWar inbox. 선택 이미지에 한정. 기본 Downloads/MagicWarInbox. 화면 픽셀 PNG이므로 원본 바이트 보존은 보장하지 않는다. 공식 다운로드를 대체 경로로 쓸 수 있다. 확장이 실제 설치됐는지 확인하지 않고 전송 완료를 주장하지 않는다.

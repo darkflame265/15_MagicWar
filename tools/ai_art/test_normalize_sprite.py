@@ -22,6 +22,19 @@ class NormalizeSpriteTests(unittest.TestCase):
         _,translated=align(result,(2,-1))
         self.assertEqual(translated,[37,11,140,175])
 
+    def test_masked_exact_pixels(self):
+        from masked_sprite import preserve,media
+        import numpy as np
+        original=Image.new("RGBA",(192,192),(35,44,81,255))
+        candidate=Image.new("RGBA",(192,192),(99,60,40,255))
+        result,stats=preserve(original,candidate)
+        _,_,mask=media(original)
+        outside=np.asarray(mask)==0
+        self.assertTrue(np.array_equal(np.asarray(result)[outside],np.asarray(original)[outside]))
+        self.assertEqual(stats["protected_changed"],0)
+        self.assertGreater(stats["editable_changed"],0)
+        self.assertEqual(result.getpixel((50,125)),(99,60,40,255))
+
     def test_nonuniform_and_multiple(self):
         im=self.fixture()
         ImageDraw.Draw(im).rectangle((0,0,200,20),fill=(25,20,20))

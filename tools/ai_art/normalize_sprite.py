@@ -93,6 +93,17 @@ def normalize(root,job,offset=(0,0)):
     else:
         rgba,stats=im,{"existing_alpha":True}
     frame,bbox=align(rgba,offset)
+    mask_stats=None
+    if read_json(job/"local_request.json").get("schema")==2:
+        from local_art import read_request
+        from masked_sprite import preserve
+        read_request(root,job)
+        if offset!=(0,0):raise ValueError("masked edit must preserve exact canvas alignment")
+        with Image.open(job/"direction.png") as original:
+            frame,mask_stats=preserve(original,frame)
+        frame,bbox=align(frame)
+        if mask_stats["protected_changed"] or not mask_stats["editable_changed"]:
+            raise ValueError("masked preservation failed or no change")
     with Image.open(job/"direction.png") as ref:
         baseline=ref.convert("RGBA").getchannel("A").point(lambda x:255 if x>=128 else 0).getbbox()
     if not baseline:raise ValueError("missing original silhouette")
@@ -106,7 +117,7 @@ def normalize(root,job,offset=(0,0)):
     frame.save(output)
     info={"source_sha256":sha(source),"output_sha256":sha(output),"canvas":[192,192],
           "pivot":[96,98],"translation":list(offset),"bbox":bbox,"reference_bbox":list(baseline),
-          "uniform_canvas_resize":True,"matte":stats,"visual_approved":False}
+          "uniform_canvas_resize":True,"matte":stats,"masked_preservation":mask_stats,"visual_approved":False}
     write_json(job/"normalization.json",info)
     return info
 

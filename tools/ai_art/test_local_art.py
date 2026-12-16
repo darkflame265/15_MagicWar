@@ -31,6 +31,17 @@ class LocalArtTests(unittest.TestCase):
             get_model_availability=lambda _:{"available":True},get_default_settings=lambda _:{})
         self.assertEqual(build_settings(session,q)["image_refs"],[str(self.job/"direction.png")])
 
+    def test_masked_request(self):
+        q=prepare_request(self.root,self.job,masked=True)
+        self.assertEqual(read_request(self.root,self.job),q)
+        self.assertEqual(q["settings"]["image_mode"],2)
+        self.assertNotIn("image_refs",q["settings"])
+        session=SimpleNamespace(get_model_schema=lambda _:{"metadata":{"main_output":["image"],"media_inputs":{"image":{"mask":True}},"capabilities":{"inpainting":True}}},
+            get_model_availability=lambda _:{"available":True},get_default_settings=lambda _:{})
+        self.assertEqual(build_settings(session,q)["image_mask"],str(self.job/"edit_mask.png"))
+        (self.job/"edit_mask.png").write_bytes(b"changed")
+        with self.assertRaises(ValueError):read_request(self.root,self.job)
+
     def test_missing_install_no_generation(self):
         self.assertFalse(status(self.root/"absent")["ready_for_runtime_probe"])
 

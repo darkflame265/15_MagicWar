@@ -1,0 +1,56 @@
+"""East-facing robe inpaint pilot. Preserve canonical pixels outside the mask."""
+from pathlib import Path
+from PIL import Image, ImageDraw
+import numpy as np
+from scipy import ndimage as ndi
+
+# Coordinates on original 192px canvas; protect hood, face, hands and feet.
+POLYGON=((12,106),(39,98),(63,99),(83,109),(91,124),(88,139),(73,155),(60,166),(13,167),(8,142))
+BACKGROUND=(145,145,145)
+
+def media(original):
+    if original.size!=(192,192):
+        raise ValueError("expected canonical 192px sprite")
+    original=original.convert("RGBA")
+    mask=Image.new("L",(192,192))
+    ImageDraw.Draw(mask).polygon(POLYGON,fill=255)
+    guide=Image.new("RGBA",original.size,(*BACKGROUND,255))
+    guide.alpha_composite(original)
+    return guide.convert("RGB").resize((768,768),Image.Resampling.LANCZOS),mask.resize((768,768),Image.Resampling.NEAREST).convert("RGB"),mask
+
+def prepare_media(job):
+    job=Path(job)
+    with Image.open(job/"direction.png") as original:
+        guide,mask,_=media(original)
+    for name,im in (("masked_guide.png",guide),("edit_mask.png",mask)):
+        with (job/name).open("xb") as f:im.save(f,format="PNG")
+
+def verify_media(job):
+    job=Path(job)
+    with Image.open(job/"direction.png") as original:
+        guide,mask,_=media(original)
+    for name,im in (("masked_guide.png",guide),("edit_mask.png",mask)):
+        with Image.open(job/name) as actual:
+            if actual.mode!=im.mode or actual.size!=im.size or actual.tobytes()!=im.tobytes():
+                raise ValueError("masked input not derived from exact canonical crop: "+name)
+
+def preserve(original,candidate):
+    """Blend only inside edit mask, preserving exact RGBA outside.
+    No moved or warped original pixels. Generated pixels are reviewed separately.
+    """
+    if original.size!=(192,192) or candidate.size!=(192,192):
+        raise ValueError("expected 192px aligned sprites")
+    original=original.convert("RGBA")
+    candidate=candidate.convert("RGBA")
+    _,_,mask=media(original)
+    editable=np.asarray(mask)>0
+    weights=np.clip(ndi.distance_transform_edt(editable)/3.,0,1)[...,None]
+    a=np.asarray(original,dtype=np.float32)/255
+    b=np.asarray(candidate,dtype=np.float32)/255
+    alpha=a[...,3:]* (1-weights)+b[...,3:]*weights
+    color=(a[...,:3]*a[...,3:]*(1-weights)+b[...,:3]*b[...,3:]*weights)/np.maximum(alpha,1e-6)
+    result=np.rint(np.clip(np.concatenate((color,alpha),axis=2),0,1)*255).astype(np.uint8)
+    original_bytes=np.asarray(original)
+    result[~editable]=original_bytes[~editable]
+    changed=np.any(result!=original_bytes,axis=2)
+    return Image.fromarray(result,"RGBA"),{"protected_pixels":int((~editable).sum()),"protected_changed":int((changed&~editable).sum()),"editable_changed":int((changed&editable).sum()),"mask_pixels":int(editable.sum())}
