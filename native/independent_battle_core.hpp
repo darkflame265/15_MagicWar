@@ -22,6 +22,8 @@ namespace IndependentBattle {
 constexpr float INF=std::numeric_limits<float>::infinity();
 constexpr float DT=1.f/60.f;
 constexpr float SWORD_CHARGE_COOLDOWN=4.f;
+constexpr float KNIGHT_COMBO_RANGE=300.f,KNIGHT_COMBO_SPEED=1200.f;
+constexpr uint64_t KNIGHT_FIRST_PREP=36,KNIGHT_NEXT_PREP=27,KNIGHT_LOCK=9,KNIGHT_TRAVEL=18,KNIGHT_REST=150,KNIGHT_COOLDOWN=600;
 constexpr float ARCHER_DODGE_DANGER=110.f,ARCHER_DODGE_CLEAR=180.f,ARCHER_DODGE_SPEED=800.f;
 constexpr uint64_t ARCHER_DODGE_PREP=6,ARCHER_DODGE_RECOVER=18,ARCHER_DODGE_COOLDOWN=420,ARCHER_DODGE_REARM=30;
 constexpr float PRIEST_RESURRECTION_COOLDOWN=1.f;
@@ -57,7 +59,7 @@ struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origi
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};int16_t impact_style=0;};
 struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{};bool sigil=false;float relay_power=0;int relay_source=-1;Vec relay_origin{}; uint8_t mage_kind=0,mage_hits=0;bool mage_undead=false;std::array<int,3> mage_hit_ids{{-1,-1,-1}}; };
 struct TroopSupportState {float shield=0,shield_until=0,power_until=0,heal_completed=-INF;};
-struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false,sword_charge_recover=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;float priest_escape_ready=-INF,priest_escape_at=-INF,priest_recover_until=-INF;Vec priest_escape_origin{},priest_escape_end{};bool targeting_player=false,player_threat=false,player_threat_committed=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;int archer_dodge_phase=0;float archer_dodge_ready=0;};
+struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false,sword_charge_recover=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;float priest_escape_ready=-INF,priest_escape_at=-INF,priest_recover_until=-INF;Vec priest_escape_origin{},priest_escape_end{};bool targeting_player=false,player_threat=false,player_threat_committed=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;int archer_dodge_phase=0;float archer_dodge_ready=0;int knight_combo_count=0;float knight_combo_ready=0;};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 // One opt-in presentation record, never a per-unit debug buffer.
@@ -263,18 +265,27 @@ class Core {
   if(melee_role(i)){u.swing[i]=u.strike[i]=-INF;melee_actions[i].lunging=false;melee_actions[i].charge=0;melee_actions[i].charge_recover=false;melee_actions[i].charge_left=0;melee_actions[i].charge_hits.clear();melee_actions[i].charge_player_hit=false;}
   if(u.role[i]==Knight){
    auto& a=knights[i];
-   if(a.mode==4)u.strike[i]=std::max(u.strike[i],clock+.35f);
-   else if(a.mode==3)u.strike[i]=-INF;
-   if(a.dash_left>0.f)a.dash_ready=std::max(a.dash_ready,clock+.8f);
-   a.mode=0;a.dash_left=0;a.hits.clear();a.player_hit=false;u.swing[i]=-INF;
+    if(a.mode==2||a.mode==4)finish_knight_combo(i);
+    else if(a.mode!=8){
+     if(a.mode==3)u.strike[i]=-INF;
+     if(a.dash_left>0.f)a.dash_ready=std::max(a.dash_ready,clock+.8f);
+     a.mode=0;a.dash_left=0;a.hits.clear();a.player_hit=false;u.swing[i]=-INF;
+    }
   }
 
  }
  float projectile_margin=90.f;
  uint64_t projectile_candidates=0;
  Store u;
- struct KnightAction {int mode=0;float thrust_ready=0,until=0,dash_ready=0,dash_left=0;Vec axis{},origin{},dash_origin{};std::vector<int> hits;bool player_hit=false;};
+ struct KnightAction {int mode=0;float thrust_ready=0,until=0,dash_ready=0,dash_left=0;Vec axis{},origin{},dash_origin{};std::vector<int> hits,combo_hits;bool player_hit=false,combo_player_hit=false;
+  int combo_count=0,combo_target=-1;uint64_t combo_until=0;};
  std::vector<KnightAction> knights;
+ void finish_knight_combo(int i){
+  auto& a=knights[i];a.mode=8;a.combo_until=tick_+KNIGHT_REST+1;
+  a.until=float(a.combo_until)*DT;a.combo_target=-1;a.hits.clear();a.combo_hits.clear();
+  a.player_hit=a.combo_player_hit=false;a.dash_left=0;
+  u.swing[i]=-INF;u.strike[i]=a.until;u.ready[i]=std::max(u.ready[i],a.until);u.velocity[i]={};
+ }
  // Visual-only accumulated travel for the painted giant walk cycle.
  bool tracks_walk(int i)const{return u.role[i]==Giant||(u.role[i]==Warrior&&u.undead[i]);}
  struct ExitFan {Vec axis{};float until=-INF;};
@@ -512,7 +523,7 @@ class Core {
   }
   if(campaign&&melee_role(i)){release_melee_post(i);melee_actions[i]={};}
   if(campaign&&u.role[i]==Knight){
-   auto& a=knights[i];a.mode=0;a.hits.clear();a.player_hit=false;a.dash_left=0;
+   auto& a=knights[i];a.mode=0;a.hits.clear();a.combo_hits.clear();a.player_hit=a.combo_player_hit=false;a.dash_left=0;a.combo_count=0;a.combo_target=-1;a.combo_until=0;
   }
   if(campaign&&u.role[i]==Cleric){auto& a=support_actions[i];a.treated=a.following=false;a.reconnect=-INF;}
   if(campaign){recent_threat[i]={};motion_recovery[i]={};local_player_aggro[i]=0;player_aggro_until[i]=player_hit_until[i]=-INF;}
@@ -522,7 +533,7 @@ class Core {
   if(u.deployment_pending[i])return;
   u.hp[i]=u.max_hp[i];u.stun[i]=-INF;u.active[i]=!raised;u.rise[i]=raised?clock+.4f:-INF;reset_actions(i);
   if(campaign){arcane_slow_until[i]=-INF;u.hit[i]=-INF;troop_support[i]={};damage_visual[i]={};}
-  if(campaign&&u.role[i]==Knight)knights[i]={};
+  if(campaign&&u.role[i]==Knight){auto& a=knights[i];const float ready=a.thrust_ready;a={};a.thrust_ready=ready;}
   if(campaign){exit_fans[i]={};if(tracks_walk(i))visual_walk[i]=0;}
   if(!raised)u.position[i]=u.previous[i]=u.home[i];
   u.player_raised[i]=0;
@@ -1467,7 +1478,7 @@ class Core {
     if(u.role[i]==Archer)cancel_archer_dodge(i);
     u.fire[i]=u.swing[i]=-INF;
    if(melee_role(i)){melee_actions[i].lunging=false;melee_actions[i].charge=0;melee_actions[i].charge_recover=false;melee_actions[i].charge_left=0;melee_actions[i].charge_hits.clear();melee_actions[i].charge_player_hit=false;release_melee_post(i);}
-   if(u.role[i]==Knight){auto& a=knights[i];a.mode=0;a.dash_left=0;a.hits.clear();}
+   if(u.role[i]==Knight){auto& a=knights[i];if(a.mode==2||a.mode==4)finish_knight_combo(i);else if(a.mode!=8){a.mode=0;a.dash_left=0;a.hits.clear();}}
    move(i,duel_escape[i],u.role[i]==Giant?132.f:u.role[i]==Warrior?180.f:u.role[i]==Skeleton?150.f:145.f);
    return;
   }
@@ -2545,12 +2556,12 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
      s.units.back().support=troop_support[i];s.units.back().stun_until=u.stun[i];s.units.back().slow_until=arcane_slow_until[i];
     if(u.role[i]==Knight){
      const auto& a=knights[i];auto& p=s.units.back();
-     p.special_action=a.mode;p.special_axis=a.axis;p.special_origin=a.origin;
+     p.special_action=a.mode;p.special_axis=a.axis;p.special_origin=a.origin;p.knight_combo_count=a.combo_count;p.knight_combo_ready=a.thrust_ready;
      if(a.mode==1||a.mode==2){
       p.special_origin=u.position[i];
-      const float duration=a.mode==1?.40f:.60f;
+      const float duration=a.mode==1?.40f:a.combo_count==0?.60f:.45f;
       p.special_progress=std::clamp(1.f-(u.swing[i]-clock)/duration,0.f,1.f);
-      p.special_locked=clock>=u.swing[i]-(a.mode==1?.10f:.15f);
+      p.special_locked=a.mode==2?tick_+KNIGHT_LOCK>=a.combo_until:clock>=u.swing[i]-.10f;
       if(a.mode==2){
        // Authored thrust preview follows the real locked attack direction.
        // Bound by terrain and field; never used to resolve damage.
@@ -2590,7 +2601,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
       pose.player_threat_committed=pose.player_threat&&role!=Shield&&std::isfinite(u.fire[i]);
      }else if(role==Knight){
       pose.player_threat=lone_player&&no_soldier;
-      pose.player_threat_committed=pose.player_threat&&knights[i].mode!=0;
+      pose.player_threat_committed=pose.player_threat&&knights[i].mode!=0&&knights[i].mode!=8;
      }
     }
    }
@@ -2648,7 +2659,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    mf(u.hp[i]);mf(u.max_hp[i]);mf(u.radius[i]);mf(u.swing[i]);mf(u.strike[i]);mf(u.ready[i]);mf(u.plan[i]);mf(u.fire[i]);mf(u.flash[i]);mf(u.heal[i]);mf(u.ward[i]);mf(u.ward_ready[i]);mf(u.rise[i]);if(!u.active[i]&&u.hp[i]>0.f&&u.player_raised[i])mix(1);mf(u.hit[i]);if(campaign){mf(u.stun[i]);mix(u.rank[i]);mf(u.attack_rate[i]);mf(u.attack_scale[i]);}
   }
   if(campaign)for(int i=0;i<int(u.size());++i){
-   if(u.role[i]==Knight){const auto& a=knights[i];mix(a.mode);mf(a.thrust_ready);mf(a.until);mf(a.dash_ready);mf(a.dash_left);mv(a.axis);mv(a.origin);mix(a.player_hit);for(int k:a.hits)mix(k);}
+   if(u.role[i]==Knight){const auto& a=knights[i];mix(a.mode);mf(a.thrust_ready);mf(a.until);mf(a.dash_ready);mf(a.dash_left);mv(a.axis);mv(a.origin);mix(a.player_hit);for(int k:a.hits)mix(k);if(a.combo_count||a.combo_until||!a.combo_hits.empty()||a.combo_player_hit){mix(a.combo_count);mix(a.combo_until);mix(a.combo_target);mix(a.combo_player_hit);for(int k:a.combo_hits)mix(k);}}
    if(u.role[i]==Cleric){const auto& a=support_actions[i];mf(a.approach_until);mf(a.reconnect);mf(a.failed_until);mix(a.failed);mix(a.treated);mix(a.following);if(std::isfinite(a.escape_ready)){mf(a.escape_ready);mf(a.escape_at);mf(a.recover_until);mv(a.escape_origin);mv(a.escape_end);}}
   }
   if(campaign){for(size_t i=0;i<arcane_ready.size();++i){mf(arcane_ready[i]);mf(arcane_slow_until[i]);}
@@ -3504,6 +3515,8 @@ inline void Core::player_weapon(const Command& c){
 }
 inline void Core::execute_knight(int i,int j){
  auto& a=knights[i];
+ if(a.mode==8){u.velocity[i]={};if(tick_<a.combo_until)return;a.mode=0;a.combo_count=0;a.combo_until=0;u.strike[i]=-INF;}
+ if(a.mode==2)j=a.combo_target;
  if(a.mode==0&&clock>=u.strike[i]&&clock>=u.ready[i]&&clock>=u.plan[i]){
   u.plan[i]=clock+.10f;
   int best=-1;float nearest=INF;
@@ -3517,11 +3530,12 @@ inline void Core::execute_knight(int i,int j){
  }
  // Knights stay with the main force. Only a truly lone player is a fallback target.
  const bool soldier_target=alive(j)&&u.team[j]!=u.team[i];
- const bool player_target=!soldier_target&&u.team[i]==1&&lone_player&&player_hp>0;
+ const bool player_target=!soldier_target&&u.team[i]==1&&lone_player&&player_hp>0&&(a.mode!=2||a.combo_target<0);
  const bool target=soldier_target||player_target;
  const float target_radius=player_target?player_radius:(soldier_target?u.radius[j]:0.f);
  Vec point=player_target?player_position:(soldier_target?u.position[j]:u.position[i]),off=point-u.position[i];
  float gap=off.length();
+ bool shield_stop=false;
  auto hit=[&](Vec start,Vec end,float width,float power){
   Vec step=end-start;std::vector<std::pair<float,int>> contacts;
   nearby(start,end,width+projectile_margin,[&](int k){
@@ -3532,26 +3546,35 @@ inline void Core::execute_knight(int i,int j){
   std::sort(contacts.begin(),contacts.end());
   float stop=1.f;
   for(auto [t,k]:contacts){if(t>stop)break;Vec dir=(u.position[k]-start).normalized();if(dir.length_squared()==0)dir=a.axis;
-   a.hits.push_back(k);damage(k,power,dir,u.id[i],1);
-   if(u.role[k]==Shield&&u.facing[k].dot(dir*(-1))>.58f)stop=t;
+   a.hits.push_back(k);
+    float dealt=power;
+    if(a.mode==4){if(std::find(a.combo_hits.begin(),a.combo_hits.end(),k)!=a.combo_hits.end())dealt*=.5f;else a.combo_hits.push_back(k);}
+    damage(k,dealt,dir,u.id[i],1);
+   if(u.role[k]==Shield&&u.facing[k].dot(dir*(-1))>.58f){stop=t;shield_stop=true;}
   }
   if(!a.player_hit&&u.team[i]==1&&player_hp>0){
    float t=ProjectileContact::circle(start,step,player_position,width+player_radius);
-   if(t<=stop&&!line_blocked(start,player_position,0)){a.player_hit=true;hurt_player(power,u.id[i],player_position,(player_position-start).normalized(),true);}
+   if(t<=stop&&!line_blocked(start,player_position,0)){a.player_hit=true;float dealt=power;if(a.mode==4){if(a.combo_player_hit)dealt*=.5f;a.combo_player_hit=true;}hurt_player(dealt,u.id[i],player_position,(player_position-start).normalized(),true);}
   }
   return stop;
  };
  if(a.mode==1||a.mode==2){
   u.velocity[i]={};
-  if(a.mode==2&&clock<u.swing[i]-.15f&&target&&gap>.01f){a.axis=off.normalized();u.facing[i]=a.axis;}
+  if(a.mode==2){
+    // The first 9 ticks of follow-up windup are braking. The final 9
+    // ticks are locked, matching the existing telegraph.
+    const bool track=tick_+KNIGHT_LOCK<a.combo_until&&(a.combo_count==0||tick_+18>=a.combo_until);
+    if(track&&target&&gap>.01f){a.axis=off.normalized();u.facing[i]=a.axis;}
+    if(tick_<a.combo_until)return;
+    if(!target){finish_knight_combo(i);return;}
+   }
   if(a.mode==1&&clock<u.swing[i]-.10f&&target&&gap>40.f+target_radius&&gap<=145.f+target_radius){
    Vec axis=off.normalized(),step=axis*std::min(180.f*DT,gap-40.f-target_radius);
    if(terrain_contact(u.position[i],step,u.radius[i])>1.f){
     u.position[i]=u.position[i]+step;u.velocity[i]=step/DT;a.axis=axis;u.facing[i]=axis;
    }
   }
-  if(clock<u.swing[i])return;
-  if(a.mode==2&&!target){a.mode=0;u.swing[i]=-INF;return;}
+if(a.mode==1&&clock<u.swing[i])return;
   if(a.mode==1){
    bool victim=player_target&&gap<=95.f+player_radius&&!line_blocked(u.position[i],player_position,0);
    nearby(u.position[i],u.position[i],95.f+projectile_margin,[&](int k){
@@ -3561,7 +3584,7 @@ inline void Core::execute_knight(int i,int j){
   }
   a.origin=u.position[i];a.hits.clear();a.player_hit=false;
   if(a.mode==1){a.mode=3;a.until=clock+.28f;}
-  else{a.mode=4;a.until=clock+.30f;a.thrust_ready=clock+4.f;}
+  else{a.mode=4;++a.combo_count;a.combo_until=tick_+KNIGHT_TRAVEL;a.until=float(a.combo_until)*DT;}
   u.swing[i]=-INF;u.strike[i]=a.until;
  }
  if(a.mode==3){
@@ -3577,12 +3600,33 @@ inline void Core::execute_knight(int i,int j){
   return;
  }
  if(a.mode==4){
-  Vec start=u.position[i],step=a.axis*(1200.f*DT);
+  Vec start=u.position[i],step=a.axis*(KNIGHT_COMBO_SPEED*DT);
   Vec end=start+step;end={std::clamp(end.x,low.x+24,high.x-24),std::clamp(end.y,low.y+24,high.y-24)};
   step=end-start;float wall=terrain_contact(start,step,u.radius[i]);
   step=step*std::max(0.f,std::min(1.f,wall-.005f));
+  if(step.length_squared()<.0001f){finish_knight_combo(i);return;}
   float stop=hit(start,start+step,35.f,attack_power(i,10.f,5.f));u.position[i]=start+step*stop;u.velocity[i]=(u.position[i]-start)/DT;
-  if(clock>=a.until||wall<=1||stop<1||step.length_squared()<1){a.mode=0;u.velocity[i]={};u.strike[i]=clock+.35f;u.ready[i]=clock+.35f;}
+   const bool boundary=step.length_squared()< (KNIGHT_COMBO_SPEED*DT-.01f)*(KNIGHT_COMBO_SPEED*DT-.01f)&&wall>1.f;
+   if(wall<=1.f||shield_stop||stop<1.f||boundary){finish_knight_combo(i);return;}
+   if(tick_+1>=a.combo_until){
+    if(a.combo_count>=3){finish_knight_combo(i);return;}
+    // Bounded new target search only at a leg boundary, not every tick.
+    int next=-1;float best=KNIGHT_COMBO_RANGE*KNIGHT_COMBO_RANGE;
+    const Vec at=u.position[i];
+    nearby(at,at,KNIGHT_COMBO_RANGE,[&](int k){
+     if(!alive(k)||u.team[k]==u.team[i]||u.role[k]==Traveler)return;
+     const Vec off=u.position[k]-at;const float d=off.length_squared();
+     if(d<=.0001f||d>best||(d==best&&next>=0&&k>next)||line_blocked(at,u.position[k],0.f))return;
+     if(terrain_contact(at,off.limit(20.f),u.radius[i])<=1.f)return;
+     best=d;next=k;
+    });
+    const bool player=next<0&&u.team[i]==1&&lone_player&&player_hp>0&&(player_position-at).length_squared()<=best&&
+      !line_blocked(at,player_position,0.f)&&(player_position-at).length_squared()>.0001f;
+    if(next<0&&!player){finish_knight_combo(i);return;}
+    a.mode=2;a.combo_target=next;a.combo_until=tick_+1+KNIGHT_NEXT_PREP;
+    a.axis=((player?player_position:u.position[next])-at).normalized();u.facing[i]=a.axis;
+    u.swing[i]=float(a.combo_until)*DT;u.strike[i]=-INF;u.velocity[i]={};
+   }
   return;
  }
  if(clock<u.strike[i])return;
@@ -3594,7 +3638,10 @@ inline void Core::execute_knight(int i,int j){
   // Never interrupt a running attack or its recovery (handled above).
   if(gap>.001f&&gap<=300.f&&clock>=a.thrust_ready&&terrain_contact(u.position[i],axis*std::min(20.f,gap),u.radius[i])>1.f){
    if(a.dash_left>0){a.dash_left=0;a.dash_ready=clock+.8f;}
-   a.mode=2;a.axis=axis;u.swing[i]=clock+.60f;u.velocity[i]={};return;
+   a.mode=2;a.combo_count=0;a.combo_target=player_target?-1:j;
+    a.combo_hits.clear();a.combo_player_hit=false;a.combo_until=tick_+KNIGHT_FIRST_PREP;
+    a.thrust_ready=float(tick_+KNIGHT_COOLDOWN)*DT;
+    a.axis=axis;u.swing[i]=float(a.combo_until)*DT;u.velocity[i]={};return;
   }
   if(clock>=u.ready[i]&&gap<=reach){if(a.dash_left>0){a.dash_left=0;a.dash_ready=clock+.8f;}a.mode=1;a.axis=axis;u.swing[i]=clock+.40f;u.velocity[i]={};return;}
  }

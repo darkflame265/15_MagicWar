@@ -111,6 +111,7 @@ inline Extras apply_authored(const IndependentBattle::Snapshot& s,const Independ
   constexpr int columns[]={2,1,0,1,2,3,3,3};
   int row=phase==1&&(u.swing!=-IndependentBattle::INF||s.clock<u.strike)?2:d.velocity.length_squared()>25?int(s.clock*5)%2:0;
   V front=d.front;
+  if(phase==1&&u.special_action==8)row=0;
   e.blade_axis=front.rotated(.42);
   if(phase==1&&u.special_action!=0){
    V axis=vec(u.special_axis);

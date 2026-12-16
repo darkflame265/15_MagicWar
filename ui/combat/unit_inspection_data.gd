@@ -81,7 +81,7 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 					skills.append(skill("긴급 탈출",cooldown(BattalionBattle.PRIEST_ESCAPE_COOLDOWN)))
 			BattalionBattle.Role.KNIGHT:
 				attacks.assign([BattleMelee.attack_power(battle,unit,BattleKnight.WHIRL_POWER),BattleMelee.attack_power(battle,unit,Thrust.POWER)])
-				skills.append(skill("찌르기",cooldown(Thrust.COOLDOWN)))
+				skills.append(skill("삼연 돌격" if native_mode or not native_row.is_empty() else "찌르기",cooldown(10.0 if native_mode or not native_row.is_empty() else Thrust.COOLDOWN)))
 				skills.append(skill("추격 대시",cooldown(PursuitDash.COOLDOWN)))
 			BattalionBattle.Role.TRAVELER:
 				# Only inspect the civilian roster for a civilian hover, not for soldiers.
@@ -207,7 +207,10 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 		R.KNIGHT:
 			info.role="근접 · 돌격"
 			actions.append(action(BASIC,"회전 베기","주변 적을 회전하며 공격한다.",damage(_power(unit,battle,row,true,7.0,3.0) if native else info.attack.x),""))
-			actions.append(action(SPECIAL,"찌르기","300px 이내의 적에게 돌진해 찌른다.",damage(_power(unit,battle,row,true,10.0,5.0) if native else info.attack.y),cooldown(Thrust.COOLDOWN)))
+			if native:
+				actions.append(action(SPECIAL,"삼연 돌격","300px 이내 적에게 최대 3회 돌진. 반복 피해 50%, 종료 후 2.5초 휴식.",damage(_power(unit,battle,row,true,10.0,5.0)),cooldown(10.0)))
+			else:
+				actions.append(action(SPECIAL,"찌르기","300px 이내의 적에게 돌진해 찌른다.",damage(info.attack.y),cooldown(Thrust.COOLDOWN)))
 			actions.append(action(SPECIAL,"추격 돌진","멀어진 목표와의 거리를 좁힌다.","",cooldown(PursuitDash.COOLDOWN)))
 		R.SHIELD:
 			info.role="방어 · 전열 보호"

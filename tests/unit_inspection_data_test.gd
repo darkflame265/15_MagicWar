@@ -65,6 +65,7 @@ func run() -> void:
 			elif kind==role.KNIGHT:
 				check(has_skill(info,"찌르기","4초") and has_skill(info,"추격 대시","0.8초"),"active knight skills")
 				check(info.skills.size()==2,"unused dodge excluded")
+				check(has_skill(modern,"삼연 돌격",Data.cooldown(10.0)) and modern.actions[1].timing==Data.cooldown(10.0),"native knight combo cooldown")
 			elif kind==role.GIANT_SKELETON:
 				check(has_skill(info,"휩쓸기","1.85초"),"giant actual cadence")
 			elif kind==role.SHIELD:
