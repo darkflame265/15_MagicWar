@@ -100,19 +100,10 @@ struct AirResident {
   }
   if(found==fixed_cache.end()){
    if(fixed_cache.size()>=FIXED_LIMIT)return -1;
-   PackedVector2Array path;if(path.resize(n)!=OK)return -1;
-   std::copy_n(key.begin(),n,path.ptrw());
-   AaStroke::Batch stroke;stroke.stroke(path,Color(1,1,1,1),width);
-   const int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5),count=cn+2*sn;
-   if(stroke.vertices.size()!=count||count>160)return -1;
-   const auto* colors=stroke.colors.ptr();const auto* positions=stroke.vertices.ptr();FixedRow row;row.count=count;
-   for(int i=0;i<count;++i){
-    const int strip=i<cn?0:i<cn+sn?1:2,j=strip==0?i:strip==1?i-cn:i-cn-sn;
-    const bool opaque=loop?(strip==0||j%2==0):(strip==0?(j>=2&&j<n*2+2):(j>=2&&j<=n*2+2&&j%2==0));
-    if(colors[i].a!=(opaque?1.f:0.f))return -1;
-    const V v=positions[i];
-    row.vertices[i]=canonical?v-representative:v;
-   }
+   FixedRow row;
+   row.count=AaStroke::stroke_positions(key.data(),n,loop,width,row.vertices.data(),int(row.vertices.size()));
+   if(!row.count)return -1;
+   if(canonical)for(int i=0;i<row.count;++i)row.vertices[i]-=representative;
    found=fixed_cache.emplace(key,std::move(row)).first;++fixed_builds;
   }else ++fixed_hits;
   auto& row=found->second;

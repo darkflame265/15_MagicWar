@@ -64,3 +64,5 @@
 - 2026-12-16 14:59 KST Engine7: moving protected arc parity cache, composition17/17 exact (248/248), underlay35/35, mixed scale6/6, live190/190, all seven route303/303, native405/405, tools149/149, DLL e82c08690b82f5d3. Strict known pixel blocker closed in tested scope; 5000 publish14.953ms, warning cost, lifecycle, real FPS and retention remain. Engine6 default; see handoff.
 
 - 2026-12-16 15:04 KST Engine7: fixed warning cache consolidated, 5000 builds6890->5784, exact prior publish14.953->13.519/13.611ms twice, incomplete-precision11.856 target still open. Mixed6/6, composition17/17, air56/56, live190/190, all maps303/303, native405/405, tools149/149. DLL 9fde914b9015e5ad. Next remaining exact stroke CPU cost, repeated lifecycle, actual FPS and retention; Engine6 default. See handoff.
+
+- 2026-12-16 15:09 KST Engine7: shared position-only AA kernel, 5000 publish12.554/12.911ms; 2000 variation and exact performance recovery still open. All mixed/composition/air/underlay/route/native/tools/content gates pass. DLL eb19d74fbdd5ea3c. Engine6 default.
