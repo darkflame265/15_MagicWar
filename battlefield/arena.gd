@@ -269,6 +269,7 @@ var _campaign_unlocks: BattleUnlocks
 @onready var _forest_roots: Array[Sprite2D] = [$ForestScenery/RoadsideFern, $ForestScenery/NorthFern, $ForestScenery/EastFern]
 
 const WorldLayers = preload("res://ui/combat/world_layers.gd")
+var _ground_response := preload("res://battlefield/ground_response.gd").new()
 var _world_ground_packet:=Node2D.new()
 var _world_skill_packet:=Node2D.new()
 var _world_attack_packet:=Node2D.new()
@@ -317,6 +318,7 @@ func _ready() -> void:
 	_village_depth.show_behind_parent=true
 	_village_depth.hide()
 	add_child(_village_depth)
+	add_child(_ground_response)
 	_setup_native_world_packets()
 	_troop_rings.prepare()
 	combat_fx.prepare_batched_sparks()
@@ -1140,6 +1142,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_stop_work_audio()
 	stress = use_stress
 	_forest_scenery.visible = forest_start
+	_ground_response.reset(forest_start, village if _village_active else null)
 	_chopping_tree.rotation = 0.0
 	_forest_prop_alpha.clear()
 	_forest_ground.texture = preload("res://art/environment/forest_path/forest_ground.webp")
@@ -2342,6 +2345,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	map.background_obstacles.reset_reveal()
 	_stop_work_audio()
 	_forest_scenery.visible = forest_start
+	_ground_response.reset(forest_start, village if _village_active else null)
 	_cancel_focus()
 	lightning_aiming = false
 	pending_path.clear()
@@ -6495,6 +6499,8 @@ func _draw_player_ring(canvas: CanvasItem, center: Vector2, hit: float) -> void:
 	canvas.draw_set_transform(Vector2.ZERO)
 
 func _advance_player_visual(delta: float, movement: Vector2, aim: Vector2, firing: bool, dashing: bool, clock: float) -> void:
+	if _ground_response.visible:
+		_ground_response.advance(delta, old_player, bodies[0], dashing, _view_bounds())
 	# Collision can cancel displacement even while movement input is held.
 	var traveled := bodies[0].distance_squared_to(old_player) > (0.5 * delta) ** 2
 	player_pose.advance(delta, player_velocity, aim if firing else Vector2.ZERO, dashing, clock,
