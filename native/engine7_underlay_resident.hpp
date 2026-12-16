@@ -165,7 +165,8 @@ struct UnderlayResident {
  int64_t tick=-1,epoch=-1;
  float clock=0;
  int level=-1;
- bool gpu_arcs=true;
+ bool gpu_arcs=true,root_visible=false,ghost_bound=false,shield_uniform_valid=false;
+ V uniform_center;float uniform_radius=0;
  int mage_rows=0,protected_rows=0,ghost_rows=0,rise_rows=0;
  bool selection_valid=false,gpu_mode=false,cpu_valid=false,last_batch=true;
  double last_fraction=-1;
@@ -174,7 +175,7 @@ struct UnderlayResident {
  int threat_count=0,committed_count=0,flash_count=0;
  std::array<int,5> kinds{};
  String error;
- void hide(RenderingServer* rs){threat_gpu.hide(rs);if(rs&&layer_root.is_valid())rs->canvas_item_set_visible(layer_root,false);}
+ void hide(RenderingServer* rs){threat_gpu.hide(rs);if(rs&&layer_root.is_valid()&&root_visible){rs->canvas_item_set_visible(layer_root,false);root_visible=false;}}
  void release(RenderingServer* rs){
   threat_gpu.release(rs);protected_cache.release(rs);
   if(rs){for(auto& r:cpu_runs)if(r.item.is_valid()){rs->canvas_item_clear(r.item);rs->free_rid(r.item);}
@@ -338,17 +339,13 @@ struct UnderlayResident {
    }
   }
   if(!layer_root.is_valid()){
-   layer_root=rs->canvas_item_create();if(!layer_root.is_valid())return false;
+   layer_root=rs->canvas_item_create();if(!layer_root.is_valid())return false;root_visible=true;
    rs->canvas_item_set_parent(layer_root,parent);rs->canvas_item_set_z_as_relative_to_parent(layer_root,false);
    rs->canvas_item_set_z_index(layer_root,-30);rs->canvas_item_set_draw_index(layer_root,-3);rs->canvas_item_set_interpolated(layer_root,false);
   }
-  if(!threat_gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,layer_root,atlas,atlas_size,rows,spans,lo,hi,-30,gpu_mode))return false;
+  if(!threat_gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,layer_root,atlas,atlas_size,rows,spans,lo,hi,0,gpu_mode,true,0,gpu_mode?nullptr:&gpu_orders))return false;
   if(!protected_cache.upload(rs,threat_gpu.material))return false;
-  if(threat_gpu.material.is_valid())rs->material_set_param(threat_gpu.material,StringName("ghost_atlas"),ghost_atlas);
-  for(int i=0;i<threat_gpu.active_runs;++i){
-   const RID item=threat_gpu.runs[i].item;
-   rs->canvas_item_set_z_as_relative_to_parent(item,true);rs->canvas_item_set_z_index(item,0);rs->canvas_item_set_draw_index(item,gpu_mode?i:gpu_orders[i]);
-  }
+  if(!ghost_bound&&threat_gpu.material.is_valid()){rs->material_set_param(threat_gpu.material,StringName("ghost_atlas"),ghost_atlas);ghost_bound=true;}
   for(size_t i=0;i<cpu_runs.size();++i){
    auto& run=cpu_runs[i];
    if(i>=size_t(active_cpu_runs)){if(run.item.is_valid())rs->canvas_item_set_visible(run.item,false);continue;}
@@ -414,15 +411,18 @@ struct UnderlayResident {
    selection_valid=true;
   }
   f=std::clamp(f,0.0,1.0);
-  if(threat_gpu.material.is_valid()){
-   rs->material_set_param(threat_gpu.material,StringName("shield_center"),shield_center);
-   rs->material_set_param(threat_gpu.material,StringName("shield_radius_squared"),shield_radius*shield_radius);
+  if(threat_gpu.material.is_valid()&&threat_gpu.rows>0){
+   static const StringName center_key("shield_center"),radius_key("shield_radius_squared");
+   if(!shield_uniform_valid||uniform_center!=shield_center){rs->material_set_param(threat_gpu.material,center_key,shield_center);uniform_center=shield_center;}
+   const float squared=shield_radius*shield_radius;
+   if(!shield_uniform_valid||uniform_radius!=squared){rs->material_set_param(threat_gpu.material,radius_key,squared);uniform_radius=squared;}
+   shield_uniform_valid=true;
   }
   if(!threat_gpu.update_frame(rs,f,view))return reject(rs,"threat_frame");
   if(active_cpu_runs){
    if(!present_cpu(rs,s,f,view,batch_arcs))return reject(rs,"mixed_underlay");
   }else{kinds={};kinds[4]=threat_count;}
-  rs->canvas_item_set_visible(layer_root,true);
+  if(!root_visible){rs->canvas_item_set_visible(layer_root,true);root_visible=true;}
   ++frames;error="";return true;
  }
  Dictionary statistics()const{

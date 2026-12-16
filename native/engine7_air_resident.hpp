@@ -42,12 +42,12 @@ struct AirResident {
  uint64_t path_bytes=0,path_reuses=0;
  int64_t epoch=-1,tick=-1;
  float clock=0;
- bool valid=false,circle_batch=true,circle_stroke=true,skip_pose=true;
+ bool root_visible=false,valid=false,circle_batch=true,circle_stroke=true,skip_pose=true;
  uint64_t scans=0,path_uploads=0,frame_hits=0;
  int stun_rows=0,slow_rows=0,heal_rows=0,fall_rows=0,sweep_rows=0,ward_rows=0,mage_rows=0,escape_rows=0,support_rows=0,weapon_rows=0;
  String error;
  const char* publication_error=nullptr;
- void hide(RenderingServer* rs){gpu.hide(rs);if(rs&&root.is_valid())rs->canvas_item_set_visible(root,false);}
+ void hide(RenderingServer* rs){gpu.hide(rs);if(rs&&root.is_valid()&&root_visible){rs->canvas_item_set_visible(root,false);root_visible=false;}}
  void release(RenderingServer* rs){
   gpu.release(rs);
   if(rs){
@@ -455,12 +455,12 @@ struct AirResident {
    }
   }
   if(!root.is_valid()){
-   root=rs->canvas_item_create();if(!root.is_valid())return false;
+   root=rs->canvas_item_create();if(!root.is_valid())return false;root_visible=true;
    rs->canvas_item_set_parent(root,owner);rs->canvas_item_set_z_as_relative_to_parent(root,false);
    rs->canvas_item_set_z_index(root,20);rs->canvas_item_set_draw_index(root,100000);rs->canvas_item_set_interpolated(root,false);
   }
   gpu.triangle_pages_enabled=true;
-  if(!gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,size,rows,spans,lo,hi,20)){publication_error="gpu_submission";return false;}
+  if(!gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,size,rows,spans,lo,hi,0,true,true)){publication_error="gpu_submission";return false;}
   if(!upload_fixed(rs)){publication_error="fixed_upload";return false;}
   path_references=pool.references;path_unique=int(paths.size());
   if(!paths.empty()&&paths_texture.is_valid()&&pool.same(previous_paths)){++path_reuses;}
@@ -479,9 +479,6 @@ struct AirResident {
    }else rs->texture_2d_update(paths_texture,image,0);
    ++path_uploads;path_bytes+=bytes.size();previous_paths=std::move(paths);
   }
-  for(int j=0;j<gpu.active_runs;++j){
-   const RID item=gpu.runs[j].item;rs->canvas_item_set_z_as_relative_to_parent(item,true);rs->canvas_item_set_z_index(item,0);rs->canvas_item_set_draw_index(item,int(j));
-  }
   ++scans;return true;
  }
  bool present(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID owner,RID source,V size,double fraction,Rect2 view,bool air_batch,bool circles,bool combine,bool skip){
@@ -496,7 +493,7 @@ struct AirResident {
   }else ++frame_hits;
   fraction=std::clamp(fraction,0.0,1.0);
   if(!gpu.update_frame(rs,fraction,view))return reject(rs,"frame");
-  rs->canvas_item_set_visible(root,true);error="";return true;
+  if(!root_visible){rs->canvas_item_set_visible(root,true);root_visible=true;}error="";return true;
  }
  Dictionary statistics()const{
   auto d=gpu.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["path_uploads"]=int64_t(path_uploads);d["path_bytes"]=int64_t(path_bytes+fixed_bytes);d["fixed_bytes"]=int64_t(fixed_bytes);d["fixed_builds"]=int64_t(fixed_builds);d["fixed_hits"]=int64_t(fixed_hits);d["fixed_uploads"]=int64_t(fixed_uploads);d["fixed_rows"]=fixed_active_rows;d["fixed_cache_entries"]=int64_t(fixed_cache.size());d["fixed_evictions"]=int64_t(fixed_evictions);d["fixed_shared"]=int64_t(fixed_shared);d["fixed_vertices"]=int64_t(fixed_stream.size());d["path_reuses"]=int64_t(path_reuses);d["path_references"]=path_references;d["path_unique"]=path_unique;

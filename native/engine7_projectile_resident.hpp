@@ -62,6 +62,20 @@ struct ProjectileResident {
   RID item,mm,packed_mesh;
   int capacity=0,kind=-1,uploaded_begin=-1,uploaded_count=0;
   std::vector<uint8_t> layout;
+  bool visible=true,bounds_valid=false,order_valid=false,z_relative=false;
+  int visible_count=-1,z_index=0,draw_index=0;
+  AABB bounds;
+  void set_visible(RenderingServer* rs,bool value){if(visible!=value){rs->canvas_item_set_visible(item,value);visible=value;}}
+  void set_order(RenderingServer* rs,bool relative,int z,int order){
+   if(!order_valid||z_relative!=relative){rs->canvas_item_set_z_as_relative_to_parent(item,relative);z_relative=relative;}
+   if(!order_valid||z_index!=z){rs->canvas_item_set_z_index(item,z);z_index=z;}
+   if(!order_valid||draw_index!=order){rs->canvas_item_set_draw_index(item,order);draw_index=order;}
+   order_valid=true;
+  }
+  void set_geometry(RenderingServer* rs,int count,const AABB& next){
+   if(visible_count!=count){rs->multimesh_set_visible_instances(mm,count);visible_count=count;}
+   if(!bounds_valid||bounds!=next){rs->multimesh_set_custom_aabb(mm,next);bounds=next;bounds_valid=true;}
+  }
  };
  struct Topology {int vertices=0;PackedInt32Array indices;};
  struct Span {int begin,count,kind;};
@@ -97,7 +111,7 @@ struct ProjectileResident {
  String error;
  void hide(RenderingServer* rs){
   if(!rs||hidden)return;
-  for(int i=0;i<active_runs;++i)if(runs[i].item.is_valid())rs->canvas_item_set_visible(runs[i].item,false);
+  for(int i=0;i<active_runs;++i)if(runs[i].item.is_valid())runs[i].set_visible(rs,false);
   hidden=true;
  }
  bool reject(RenderingServer* rs,const char* reason){hide(rs);error=reason;++rejections;return false;}
@@ -201,6 +215,7 @@ struct ProjectileResident {
   shader=rs->shader_create();rs->shader_set_code(shader,R"SHADER(shader_type canvas_item;
 render_mode unshaded, skip_vertex_transform;
 uniform sampler2D state_rows : filter_nearest, repeat_disable;
+uniform int state_column_shift=0;
 uniform sampler2D topology_rows : filter_nearest, repeat_disable;
 uniform sampler2D triangle_schedule : filter_nearest, repeat_disable;
 uniform sampler2D triangle_indices : filter_nearest, repeat_disable;
@@ -359,9 +374,9 @@ void vertex(){
   COLOR.a*=texelFetch(topology_rows,ivec2(vertex_id,mesh_kind*2+1),0).x;
  }
  // Flatten rows to keep texture height bounded even at 20k projectiles.
- int columns=textureSize(state_rows,0).x/5;
- int x=(row%columns)*5;
- int y=row/columns;
+ int columns=1<<state_column_shift;
+ int x=(row&(columns-1))*5;
+ int y=row>>state_column_shift;
  vec4 motion=texelFetch(state_rows,ivec2(x,y),0);
  vec4 basis=texelFetch(state_rows,ivec2(x+1,y),0);
  vec4 region=texelFetch(state_rows,ivec2(x+2,y),0);
@@ -798,7 +813,7 @@ void fragment(){
  // Reused by independent semantic layers. The caller owns the cache key
  // and exact order; no work here is performed in an unchanged frame.
  bool submit_rows(RenderingServer* rs,int64_t stage,int64_t next_tick,float next_clock,RID root,RID source,V atlas_size,
-                  const std::vector<Row>& data,const std::vector<Span>& source_spans,V lo,V hi,int z,bool allow_packed=true){
+                  const std::vector<Row>& data,const std::vector<Span>& source_spans,V lo,V hi,int z,bool allow_packed=true,bool relative=false,int order_base=0,const std::vector<int>* explicit_orders=nullptr){
   const int count=int(data.size());
   if(!count){hide(rs);active_runs=rows=source_runs=packed_pages=quad_pages=triangle_pages=0;parent=root;atlas=source;source_size=atlas_size;epoch=stage;tick=int64_t(next_tick);clock=next_clock;++builds;error="";return true;}
   if(!initialize(rs,root,source))return reject(rs,"initialize");
@@ -829,6 +844,8 @@ void fragment(){
    if(!state.is_valid()||old_height!=height||old_columns!=state_columns){
     RID next=rs->texture_2d_create(img);if(!next.is_valid())return reject(rs,"texture");
     rs->material_set_param(material,StringName("state_rows"),next);if(state.is_valid())rs->free_rid(state);state=next;
+   int shift=0;for(int width=state_columns;width>1;width>>=1)++shift;
+   rs->material_set_param(material,StringName("state_column_shift"),shift);
    }else rs->texture_2d_update(state,img,0);
    if(count<=256)sparse_previous=data;else sparse_previous.clear();
    state_bytes=packed.size();++uploads;bytes+=state_bytes;
@@ -837,10 +854,10 @@ void fragment(){
   while(runs.size()<spans.size()){
    Run r;r.item=rs->canvas_item_create();r.mm=rs->multimesh_create();
    rs->canvas_item_set_parent(r.item,root);rs->canvas_item_set_material(r.item,material);
-   rs->canvas_item_set_z_as_relative_to_parent(r.item,false);rs->canvas_item_set_z_index(r.item,z);
-   rs->canvas_item_set_interpolated(r.item,false);rs->canvas_item_set_draw_index(r.item,int(runs.size()));
+   rs->canvas_item_set_interpolated(r.item,false);
    runs.push_back(r);
   }
+  if(explicit_orders&&explicit_orders->size()!=spans.size())return reject(rs,"draw_order");
   active_runs=int(runs.size());hidden=false;
   for(size_t i=0;i<spans.size();++i){
    const auto& span=spans[i];auto& run=runs[i];
@@ -850,7 +867,7 @@ void fragment(){
    if(run.capacity<instance_count||(packed_run!=(run.kind==PACKED_KIND||run.kind==QUAD_PAGE_KIND||run.kind==TRI_PAGE_KIND))){
     run.capacity=1;while(run.capacity<instance_count)run.capacity*=2;
     rs->multimesh_allocate_data(run.mm,run.capacity,RenderingServer::MULTIMESH_TRANSFORM_2D,false,true);
-    run.kind=-1;run.uploaded_begin=-1;run.uploaded_count=0;
+    run.kind=-1;run.uploaded_begin=-1;run.uploaded_count=0;run.visible_count=-1;run.bounds_valid=false;
    }
    if(triangle_run){
     if(run.kind!=TRI_PAGE_KIND)rs->multimesh_set_mesh(run.mm,triangle_page_mesh);
@@ -884,11 +901,12 @@ void fragment(){
     run.uploaded_begin=span.begin;run.uploaded_count=quad_run?span.count:run.capacity;
     ++instance_uploads;instance_bytes+=uint64_t(transforms.size())*sizeof(float);
    }else ++instance_reuses;
-   rs->multimesh_set_visible_instances(run.mm,instance_count);rs->multimesh_set_custom_aabb(run.mm,bounds);
-   rs->canvas_item_set_visible(run.item,true);
+   run.set_order(rs,relative,z,explicit_orders?(*explicit_orders)[i]:order_base+int(i));
+   run.set_geometry(rs,instance_count,bounds);
+   run.set_visible(rs,true);
   }
   for(size_t i=spans.size();i<runs.size();++i){
-   auto& run=runs[i];rs->canvas_item_set_visible(run.item,false);
+   auto& run=runs[i];run.set_visible(rs,false);
    if(run.packed_mesh.is_valid()){
     rs->multimesh_set_mesh(run.mm,RID());rs->free_rid(run.packed_mesh);run.packed_mesh=RID();run.layout.clear();run.kind=-1;
    }
@@ -909,7 +927,7 @@ void fragment(){
  }
  bool update_frame(RenderingServer* rs,double f,Rect2 view){
   if(rows){
-   if(hidden){for(int i=0;i<active_runs;++i)rs->canvas_item_set_visible(runs[i].item,true);hidden=false;}
+   if(hidden){for(int i=0;i<active_runs;++i)runs[i].set_visible(rs,true);hidden=false;}
    static const StringName fraction_key("fraction"),cull_key("cull_view"),view_key("view_bounds"),body_key("threat_body_bounds"),effect_key("threat_effect_bounds"),patient_key("patient_bounds"),air_key("air_view_bounds");
    const double fraction=std::clamp(f,0.0,1.0);
    if(!frame_fraction_valid||frame_fraction!=fraction){

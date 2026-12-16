@@ -117,7 +117,7 @@ struct WarningResident {
     if(!arc(20,13,16,0,TAU,.55f,alpha(ink,.65f),1.6f)||!line(V(6,0),ink,1.8f)||!line(V(0,6),ink,1.8f))return false;
    }
   }
-  if(!cast_gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,size,rows,spans,lo,hi,-10))return false;
+  if(!cast_gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,size,rows,spans,lo,hi,-10,true,false,-ProjectileResident::MAX_RUNS))return false;
   path_references=pool.references;path_unique=int(paths.size());
   if(!paths.empty()&&cast_paths.is_valid()&&pool.same(previous_paths)){++path_reuses;}
   else if(!paths.empty()){
@@ -137,7 +137,6 @@ struct WarningResident {
    }else rs->texture_2d_update(cast_paths,image,0);
    ++cast_uploads;path_bytes+=data.size();previous_paths=std::move(paths);
   }
-  for(int j=0;j<cast_gpu.active_runs;++j)rs->canvas_item_set_draw_index(cast_gpu.runs[j].item,-ProjectileResident::MAX_RUNS+j);
   gpu_cast_count=int(cast_candidates.size());++cast_builds;return true;
  }
  bool present_gpu_casts(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V size,double fraction,Rect2 view){
