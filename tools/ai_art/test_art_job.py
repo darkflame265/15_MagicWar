@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from PIL import Image,ImageDraw
-from art_job import ATLAS,CONCEPT,CHECKS,prepare,inspect,approve,verify_receipt,read_json
+from art_job import ATLAS,CONCEPT,CHECKS,prepare,inspect,approve,verify_receipt,read_json,pack_references,verify_reference_sheet
 from import_asset import import_asset
 
 class ArtJobTests(unittest.TestCase):
@@ -56,6 +56,26 @@ class ArtJobTests(unittest.TestCase):
             self.assertFalse(inspect(self.root,j,c)["technical_pass"])
             with self.assertRaises(ValueError):
                 approve(self.root,j,"test",{k:"test" for k in CHECKS},"test")
+
+    def test_single_reference_sheet_exact_pixels(self):
+        j=self.job("pack")
+        sheet=pack_references(self.root,j)
+        info=verify_reference_sheet(self.root,j)
+        self.assertEqual(info["references"],4)
+        self.assertTrue(info["exact_reference_pixels"])
+        self.assertFalse(info["generator_acceptance_verified"])
+        copy=self.root/"received.png"
+        with Image.open(sheet) as im:
+            im.save(copy,compress_level=0)
+        self.assertTrue(verify_reference_sheet(self.root,j,copy)["exact_reference_pixels"])
+        meta=read_json(j/"reference_sheet.json")
+        rect=meta["entries"][0]["rect"]
+        with Image.open(copy) as im:
+            changed=im.convert("RGBA")
+        changed.putpixel(tuple(rect[:2]),(111,222,33,255))
+        changed.save(copy)
+        with self.assertRaises(ValueError):verify_reference_sheet(self.root,j,copy)
+        with self.assertRaises(FileExistsError):pack_references(self.root,j)
 
     def test_changed_reference_and_guide(self):
         j=self.job()

@@ -108,6 +108,84 @@ def verified_manifest(root,folder):
             raise ValueError("prepared attachment changed")
     return m
 
+def pack_references(root,folder):
+    """Make one attachable PNG, retaining every reference's exact RGBA pixels."""
+    folder=Path(folder).resolve()
+    m=verified_manifest(root,folder)
+    if m["kind"]!="player":
+        raise ValueError("single-sheet handoff currently supports player jobs; use individual PNGs otherwise")
+    out=folder/"reference_sheet.png"
+    meta=folder/"reference_sheet.json"
+    if out.exists() or meta.exists():
+        raise FileExistsError("reference sheet already exists; verify it instead")
+    images={}
+    for ref in m["references"]:
+        name=ref["attachment"]
+        with Image.open(folder/name) as im:
+            images[name]=im.convert("RGBA")
+    # Canonical atlas and directional crops in the first row, battlefield beneath.
+    top=["reference_00.png","direction.png","casting.png"]
+    rows=[top,[name for name in images if name not in top]]
+    labels={"reference_00.png":"A - canonical atlas (identity, paint, camera)",
+            "direction.png":"B - exact idle direction",
+            "casting.png":"C - exact cast direction",
+            "reference_01.png":"D - battlefield scale only"}
+    pad=16
+    label_height=24
+    widths=[sum(images[n].width+pad for n in row)+pad for row in rows]
+    heights=[max(images[n].height for n in row)+label_height+pad for row in rows]
+    size=(max(widths),sum(heights)+pad)
+    if max(size)>4096:
+        raise ValueError("references exceed sheet limit; attach separate original PNGs")
+    sheet=Image.new("RGBA",size,(45,49,58,255))
+    draw=ImageDraw.Draw(sheet)
+    entries=[]
+    y=pad
+    for row,height in zip(rows,heights):
+        x=pad
+        for name in row:
+            im=images[name]
+            draw.text((x,y),labels.get(name,name),fill=(245,245,245,255))
+            rect=(x,y+label_height,x+im.width,y+label_height+im.height)
+            # No mask, resize, flattening, or conversion of the source alpha.
+            sheet.paste(im,rect[:2])
+            entries.append({"attachment":name,"rect":list(rect),"rgba_sha256":hashlib.sha256(im.tobytes()).hexdigest()})
+            x+=im.width+pad
+        y+=height
+    sheet.save(out)
+    write_json(meta,{"schema":1,"job":m["job"],"manifest_sha256":sha(folder/"manifest.json"),
+                     "sheet_sha256":sha(out),"size":list(size),"entries":entries})
+    verify_reference_sheet(root,folder)
+    return out
+
+def verify_reference_sheet(root,folder,received=None):
+    """Check pixels in a local or returned attachment; not generator acceptance."""
+    folder=Path(folder).resolve()
+    m=verified_manifest(root,folder)
+    meta=read_json(folder/"reference_sheet.json")
+    sheet=folder/"reference_sheet.png"
+    if (meta.get("schema")!=1 or meta["job"]!=m["job"] or
+        meta["manifest_sha256"]!=sha(folder/"manifest.json") or meta["sheet_sha256"]!=sha(sheet)):
+        raise ValueError("reference sheet manifest changed")
+    expected={r["attachment"] for r in m["references"]}
+    names=[e["attachment"] for e in meta["entries"]]
+    if set(names)!=expected or len(names)!=len(expected):
+        raise ValueError("reference sheet missing or duplicate reference")
+    selected=Path(received).resolve(strict=True) if received else sheet
+    with Image.open(selected) as im:
+        pixels=im.convert("RGBA")
+    if list(pixels.size)!=meta["size"]:
+        raise ValueError("reference sheet dimensions changed")
+    for entry in meta["entries"]:
+        with Image.open(folder/entry["attachment"]) as im:
+            original=im.convert("RGBA")
+        crop=pixels.crop(tuple(entry["rect"]))
+        if (crop.size!=original.size or crop.tobytes()!=original.tobytes() or
+            hashlib.sha256(crop.tobytes()).hexdigest()!=entry["rgba_sha256"]):
+            raise ValueError("reference pixels changed: "+entry["attachment"])
+    return {"job":m["job"],"file":str(selected),"sha256":sha(selected),"references":len(names),
+            "exact_reference_pixels":True,"generator_acceptance_verified":False}
+
 def inspect(root,folder,source):
     folder=Path(folder).resolve()
     m=verified_manifest(root,folder)
@@ -219,11 +297,17 @@ def main():
     q.add_argument("--cell",type=int,default=192)
     q.add_argument("--frames",type=int,default=1)
     q.add_argument("--opaque",action="store_true")
+    q=sub.add_parser("pack");q.add_argument("job",type=Path)
+    q=sub.add_parser("verify-pack");q.add_argument("job",type=Path);q.add_argument("--received",type=Path)
     q=sub.add_parser("inspect");q.add_argument("job",type=Path);q.add_argument("source",type=Path)
     q=sub.add_parser("approve");q.add_argument("job",type=Path);q.add_argument("--delivery",required=True);q.add_argument("--visual-json",required=True,type=Path);q.add_argument("--reviewer",required=True)
     a=p.parse_args()
     if a.cmd=="prepare":
         print(prepare(ROOT,a.job,a.kind,a.target,a.action,a.reference,a.direction,a.cell,a.frames,a.opaque))
+    elif a.cmd=="pack":
+        print(pack_references(ROOT,a.job))
+    elif a.cmd=="verify-pack":
+        print(json.dumps(verify_reference_sheet(ROOT,a.job,a.received),ensure_ascii=False))
     elif a.cmd=="inspect":
         result=inspect(ROOT,a.job,a.source);print(json.dumps(result,ensure_ascii=False));return int(not result["technical_pass"])
     else:print(approve(ROOT,a.job,a.delivery,read_json(a.visual_json),a.reviewer))

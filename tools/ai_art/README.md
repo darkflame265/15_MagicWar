@@ -20,6 +20,19 @@ python -B tools/ai_art/import_asset.py import path/to/aligned_candidate.png art/
 
 검수 JSON 키: `identity_and_equipment`, `paint_material_light`, `camera_and_proportion`, `alpha_and_pivot`, `motion_and_game_scale`. 각각 실제 비교 근거를 적는다. 자리표시자를 그대로 승인 입력으로 쓰지 않는다. 플레이어 기준 192px 셀, 그 외에는 `--cell`로 지정. 불투명 지면만 `--opaque` 사용. 비플레이어는 `--reference`로 대상 기준 원화 추가(환경은 2개 이상). 비플레이어 비교판 축소는 참고용이며 실제 월드 배율 비교가 별도로 필요하다.
 
+## Single-sheet reference handoff (player)
+
+When the local project is not directly accessible to the image generator, use a single lossless PNG instead of manually attaching four files:
+
+```powershell
+python -B tools/ai_art/art_job.py pack .design/ai_art/jobs/player_east_start_20261216
+python -B tools/ai_art/art_job.py verify-pack .design/ai_art/jobs/player_east_start_20261216
+```
+
+The generated `reference_sheet.png` contains A: canonical full atlas; B: exact direction idle; C: exact direction cast; D: battlefield composition/scale, without resizing or changing their RGBA pixels. `reference_sheet.json` records regions and hashes. It is a reference, never a new game asset. For a received attachment that can be accessed as a file, add `--received <actual received image path>` to verify-pack. This verifies exact reference pixels, NOT acceptance by an image generation tool. A valid local sheet alone does not authorize generation or approval.
+
+If no verified automatic attachment route is available in a chat, ask the user to attach this ONE PNG using the normal attachment UI. Use A/B/C to preserve the identity and render style and D for scale only; do not reproduce the reference panel or captions in the candidate. Keep the actual attachment in the image generation request. Record its accepted attachment identity and reference-delivery evidence in the review. If the generator cannot accept the reference, stop without replacing existing art. The existing browser extension is an output-to-local inbox only, not an input upload mechanism. Do not claim automated upload based on the presence of the extension.
+
 ## WebGPT (ChatGPT + Windows MCP)
 
 기존 Chrome 확장 기능: chrome://extensions → 개발자 모드 → 압축해제 확장 로드(`C:\15_MagicWar\tools\ai_art\browser`). ChatGPT에서 생성 이미지 우클릭 → Save image to MagicWar inbox. 선택 이미지에 한정. 기본 Downloads/MagicWarInbox. 화면 픽셀 PNG이므로 원본 바이트 보존은 보장하지 않는다. 공식 다운로드를 대체 경로로 쓸 수 있다. 확장이 실제 설치됐는지 확인하지 않고 전송 완료를 주장하지 않는다.
