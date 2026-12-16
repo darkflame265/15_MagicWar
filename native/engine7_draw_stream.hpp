@@ -9,7 +9,7 @@
 namespace Engine7 {
 struct BodyDrawStream {
  using V=godot::Vector2;using Rect2=godot::Rect2;using Transform2D=godot::Transform2D;
- static constexpr int SCHEMA=2, STRIDE=28, ATLASES=12;
+ static constexpr int SCHEMA=2, RESIDENT_SCHEMA=3, STRIDE=28, RESIDENT_STRIDE=36, ATLASES=12;
  static constexpr size_t MAX_DEPTH_EVENTS=32768,MAX_ORDER_HISTORY=131072;
  // HUD hit testing needs the original interpolated anchor and body
  // basis, not readback from the GPU. Publish a swept spatial index once
@@ -88,7 +88,7 @@ struct BodyDrawStream {
  };
  int64_t tick=-1,epoch=-1;
  uint64_t builds=0,hits=0;
- float clock=0;bool individual=false;
+ float clock=0;bool individual=false,resident_packet=false;
  PackedVector2Array sizes;
  Dictionary packet;
  godot::String error;
@@ -96,7 +96,10 @@ struct BodyDrawStream {
  Dictionary fail(const char* why){error=why;return {};}
  Dictionary copy()const{
   Dictionary out=packet.duplicate();
-  for(const char* key:{"live","graves","live_order","grave_order","live_cull","grave_cull"})if(!StateStream::copy_field<PackedFloat32Array>(packet,out,key))return {};
+  for(const char* key:{"live_order","grave_order"})if(!StateStream::copy_field<PackedFloat32Array>(packet,out,key))return {};
+  if(resident_packet){
+   for(const char* key:{"live_state","grave_state"})if(!StateStream::copy_field<PackedByteArray>(packet,out,key))return {};
+  }else for(const char* key:{"live","graves","live_cull","grave_cull"})if(!StateStream::copy_field<PackedFloat32Array>(packet,out,key))return {};
   for(const char* key:{"live_ids","grave_ids"})if(!StateStream::copy_field<PackedInt64Array>(packet,out,key))return {};
   return out;
  }
@@ -186,7 +189,13 @@ struct BodyDrawStream {
   for(const auto& r:rows){*ip++=r.id;std::copy(r.data.begin(),r.data.end(),dst);dst+=STRIDE;std::copy(r.cull.begin(),r.cull.end(),cp);cp+=8;}
   return true;
  }
- Dictionary publish(const IndependentBattle::Snapshot& s,int64_t stage_epoch,const PackedVector2Array& atlas_sizes,bool use_individual){
+ static bool pack_resident(const std::vector<Row>& rows,PackedByteArray& data,PackedInt64Array& ids){
+  if(data.resize(int64_t(rows.size())*RESIDENT_STRIDE*4)!=OK||ids.resize(int64_t(rows.size()))!=OK)return false;
+  auto* dst=data.ptrw();auto* ip=ids.ptrw();
+  for(const auto& r:rows){*ip++=r.id;std::memcpy(dst,r.data.data(),STRIDE*4);std::memcpy(dst+STRIDE*4,r.cull.data(),8*4);dst+=RESIDENT_STRIDE*4;}
+  return true;
+ }
+ Dictionary publish(const IndependentBattle::Snapshot& s,int64_t stage_epoch,const PackedVector2Array& atlas_sizes,bool use_individual,bool use_resident=false){
   using namespace CampaignBodyPose;
   if(!s.campaign||stage_epoch<=0||s.units.size()>StateStream::MAX_UNITS||atlas_sizes.size()!=ATLASES||!std::isfinite(s.clock))return fail("input");
   for(int i=0;i<ATLASES;++i){
@@ -194,7 +203,7 @@ struct BodyDrawStream {
    if(!size.is_finite()||size.x<=0||size.y<=0)return fail("atlas_size");
   }
   const int64_t next=int64_t(s.tick);
-  if(stage_epoch==epoch&&next==tick&&clock==s.clock&&individual==use_individual&&sizes==atlas_sizes){
+  if(stage_epoch==epoch&&next==tick&&clock==s.clock&&individual==use_individual&&resident_packet==use_resident&&sizes==atlas_sizes){
    ++hits;error="";return copy();
   }
   if(stage_epoch==epoch&&next<tick)return fail("stale_tick");
@@ -263,19 +272,28 @@ struct BodyDrawStream {
   PackedFloat32Array live_order,grave_order;
   if(!order(live,use_individual,live_order)||!order(graves,use_individual,grave_order))return fail("depth_schedule_budget");
   PackedFloat32Array live_data,grave_data,live_cull,grave_cull;PackedInt64Array live_ids,grave_ids;
-  if(!pack(live,live_data,live_ids,live_cull)||!pack(graves,grave_data,grave_ids,grave_cull))return fail("allocation");
+  PackedByteArray live_state,grave_state;
+  if(use_resident){
+   if(!pack_resident(live,live_state,live_ids)||!pack_resident(graves,grave_state,grave_ids))return fail("allocation");
+  }else if(!pack(live,live_data,live_ids,live_cull)||!pack(graves,grave_data,grave_ids,grave_cull))return fail("allocation");
   Dictionary fresh;
-  fresh["schema"]=SCHEMA;fresh["epoch"]=stage_epoch;fresh["tick"]=next;fresh["clock"]=s.clock;
+  fresh["schema"]=use_resident?RESIDENT_SCHEMA:SCHEMA;fresh["epoch"]=stage_epoch;fresh["tick"]=next;fresh["clock"]=s.clock;
   fresh["individual"]=use_individual;fresh["capacity"]=int64_t(s.units.size());
-  fresh["external"]=external;fresh["hidden"]=hidden;fresh["live"]=live_data;fresh["graves"]=grave_data;
+  fresh["external"]=external;fresh["hidden"]=hidden;
   fresh["live_ids"]=live_ids;fresh["grave_ids"]=grave_ids;
   fresh["live_order"]=live_order;fresh["grave_order"]=grave_order;
-  fresh["live_cull"]=live_cull;fresh["grave_cull"]=grave_cull;fresh["cull_bytes"]=int64_t((live_cull.size()+grave_cull.size())*4);
-  fresh["payload_bytes"]=int64_t((live_data.size()+grave_data.size()+live_order.size()+grave_order.size())*4);
+  if(use_resident){
+   fresh["live_state"]=live_state;fresh["grave_state"]=grave_state;
+   fresh["payload_bytes"]=int64_t(live_state.size()+grave_state.size()+(live_order.size()+grave_order.size())*4);
+  }else{
+   fresh["live"]=live_data;fresh["graves"]=grave_data;
+   fresh["live_cull"]=live_cull;fresh["grave_cull"]=grave_cull;fresh["cull_bytes"]=int64_t((live_cull.size()+grave_cull.size())*4);
+   fresh["payload_bytes"]=int64_t((live_data.size()+grave_data.size()+live_order.size()+grave_order.size())*4);
+  }
   PackedVector2Array cached_sizes;if(cached_sizes.resize(ATLASES)!=OK)return fail("allocation");
   std::copy_n(atlas_sizes.ptr(),ATLASES,cached_sizes.ptrw());
   build_hud(std::move(hud));
-  packet=fresh;tick=next;epoch=stage_epoch;clock=s.clock;individual=use_individual;sizes=cached_sizes;++builds;error="";
+  packet=fresh;tick=next;epoch=stage_epoch;clock=s.clock;individual=use_individual;resident_packet=use_resident;sizes=cached_sizes;++builds;error="";
   return copy();
  }
  Dictionary statistics()const{

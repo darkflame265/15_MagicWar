@@ -17,7 +17,10 @@ struct InfoResident {
  godot::String rejected_error;
  float clock=0;
  int height=0;
- uint64_t builds=0,anchor_uploads=0,anchor_bytes=0,fractions=0,rejections=0;
+ uint64_t builds=0,anchor_uploads=0,anchor_bytes=0,anchor_reuses=0,fractions=0,rejections=0;
+ godot::PackedByteArray previous_motion;
+ bool configured_item=false,visible=false,view_valid=false,fraction_valid=false,bounds_valid=false;
+ godot::Rect2 last_view;double last_fraction=0;godot::AABB last_bounds;
  godot::String error;
  void release(RenderingServer* rs){
   batch.release(rs);
@@ -25,7 +28,7 @@ struct InfoResident {
   if(rs&&variant_texture.is_valid())rs->free_rid(variant_texture);
   *this=InfoResident{};
  }
- void hide(RenderingServer* rs){if(rs&&batch.item.is_valid())rs->canvas_item_set_visible(batch.item,false);}
+ void hide(RenderingServer* rs){if(rs&&batch.item.is_valid())rs->canvas_item_set_visible(batch.item,false);visible=false;}
  bool reject(RenderingServer* rs,const char* why){hide(rs);error=why;++rejections;return false;}
  // Prove that the native rounded offset is invariant over the whole
  // interpolation interval. Same exponent bin => uniform float grid.
@@ -131,6 +134,7 @@ struct InfoResident {
   }
   if(batch.styles.size()>InfoGpu::Batch::MAX_STYLES)return reject(rs,"style_budget");
   RenderWork::Server server{rs,nullptr};
+  const int old_capacity=batch.capacity;
   if(!batch.submit(&server,root))return reject(rs,"geometry");
   if(!upload_variants(rs,variants))return reject(rs,"variant_upload");
   if(height<int(rows.size())){height=1;while(height<int(rows.size()))height*=2;}
@@ -142,6 +146,8 @@ struct InfoResident {
    const auto& m=rows[i];
    for(float v:{m.previous.x,m.previous.y,m.current.x,m.current.y,m.hit.x,m.hit.y,m.long_effect?1.f:0.f,float(m.selector)})*out++=v;
   }
+  const bool same=rows.size()<=256&&motion_texture.is_valid()&&motion_height==height&&previous_motion.size()==bytes.size()&&std::memcmp(previous_motion.ptr(),bytes.ptr(),bytes.size())==0;
+  if(!same){
   godot::Ref<godot::Image> image=godot::Image::create_from_data(2,height,false,godot::Image::FORMAT_RGBAF,bytes);
   if(image.is_null()||image->is_empty())return reject(rs,"image");
   // Fixed-height updates; only allocate on growth.
@@ -151,13 +157,19 @@ struct InfoResident {
    if(motion_texture.is_valid())rs->free_rid(motion_texture);
    motion_texture=next;motion_height=height;
   }else rs->texture_2d_update(motion_texture,image,0);
-  rs->material_set_param(batch.material,godot::StringName("resident_mode"),true);
-  rs->canvas_item_set_z_as_relative_to_parent(batch.item,false);
-  rs->canvas_item_set_z_index(batch.item,50);
-  rs->canvas_item_set_interpolated(batch.item,false);
+   if(rows.size()<=256)previous_motion=bytes;else previous_motion.clear();
+   ++anchor_uploads;anchor_bytes+=bytes.size();
+  }else ++anchor_reuses;
+  if(!configured_item){
+   rs->material_set_param(batch.material,godot::StringName("resident_mode"),true);
+   rs->canvas_item_set_z_as_relative_to_parent(batch.item,false);
+   rs->canvas_item_set_z_index(batch.item,50);
+   rs->canvas_item_set_interpolated(batch.item,false);
+   configured_item=true;
+  }
   const godot::AABB bounds(godot::Vector3(lo.x-100,lo.y-100,-1),godot::Vector3(hi.x-lo.x+200,hi.y-lo.y+200,2));
-  rs->multimesh_set_custom_aabb(batch.instances,bounds);
-  parent=root;epoch=stage;tick=int64_t(s.tick);clock=s.clock;++builds;++anchor_uploads;anchor_bytes+=bytes.size();error="";return true;
+  if(!bounds_valid||old_capacity!=batch.capacity||last_bounds!=bounds){rs->multimesh_set_custom_aabb(batch.instances,bounds);last_bounds=bounds;bounds_valid=true;}
+  parent=root;epoch=stage;tick=int64_t(s.tick);clock=s.clock;++builds;error="";return true;
  }
  bool publish(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,godot::RID root){
   if(rejected_epoch==stage&&rejected_tick==int64_t(s.tick)&&rejected_parent==root){error=rejected_error;hide(rs);return false;}
@@ -169,17 +181,21 @@ struct InfoResident {
   if(!std::isfinite(f)||!view.is_finite())return reject(rs,"frame");
   if(!publish(rs,s,stage,root))return false;
   if(batch.entries.empty()){hide(rs);++fractions;return true;}
-  const auto body=view.grow(160.f),effect=view.grow(460.f);
-  auto bounds=[](godot::Rect2 r){const auto end=r.get_end();return godot::Vector4(r.position.x,r.position.y,end.x,end.y);};
-  rs->material_set_param(batch.material,godot::StringName("fraction"),std::clamp(f,0.0,1.0));
-  rs->material_set_param(batch.material,godot::StringName("cull_view"),view.has_area());
-  rs->material_set_param(batch.material,godot::StringName("body_bounds"),bounds(body));
-  rs->material_set_param(batch.material,godot::StringName("effect_bounds"),bounds(effect));
-  rs->canvas_item_set_visible(batch.item,true);++fractions;error="";return true;
+  static const godot::StringName fraction_key("fraction"),cull_key("cull_view"),body_key("body_bounds"),effect_key("effect_bounds");
+  f=std::clamp(f,0.0,1.0);
+  if(!fraction_valid||last_fraction!=f){rs->material_set_param(batch.material,fraction_key,f);last_fraction=f;fraction_valid=true;}
+  if(!view_valid||last_view!=view){
+   auto bounds=[](godot::Rect2 r){const auto end=r.get_end();return godot::Vector4(r.position.x,r.position.y,end.x,end.y);};
+   rs->material_set_param(batch.material,cull_key,view.has_area());
+   rs->material_set_param(batch.material,body_key,bounds(view.grow(160.f)));
+   rs->material_set_param(batch.material,effect_key,bounds(view.grow(460.f)));
+   last_view=view;view_valid=true;
+  }
+  if(!visible){rs->canvas_item_set_visible(batch.item,true);visible=true;}++fractions;error="";return true;
  }
  godot::Dictionary statistics()const{
   godot::Dictionary d;d["tick"]=tick;d["epoch"]=epoch;d["builds"]=int64_t(builds);d["anchor_uploads"]=int64_t(anchor_uploads);
-  d["anchor_bytes"]=int64_t(anchor_bytes);d["style_uploads"]=int64_t(batch.uploads+batch.background_uploads+batch.arc_uploads);
+  d["anchor_reuses"]=int64_t(anchor_reuses);d["anchor_bytes"]=int64_t(anchor_bytes);d["style_uploads"]=int64_t(batch.uploads+batch.background_uploads+batch.arc_uploads);
   d["style_bytes"]=int64_t(batch.texture_bytes+batch.background_bytes+batch.arc_bytes);d["arc_unique"]=batch.arc_unique;d["arc_bytes"]=int64_t(batch.arc_bytes);d["arc_uploads"]=int64_t(batch.arc_uploads);d["arc_reuses"]=int64_t(batch.arc_reuses);d["style_unique"]=batch.unique_styles;d["instance_uploads"]=int64_t(batch.instance_uploads);d["instance_bytes"]=int64_t(batch.instance_bytes);d["fractions"]=int64_t(fractions);d["rows"]=int64_t(batch.entries.size());
   d["variant_rows"]=variant_rows;d["variant_builds"]=int64_t(variant_builds);d["variant_uploads"]=int64_t(variant_uploads);d["variant_bytes"]=int64_t(variant_bytes);d["rejections"]=int64_t(rejections);d["error"]=error;return d;
  }

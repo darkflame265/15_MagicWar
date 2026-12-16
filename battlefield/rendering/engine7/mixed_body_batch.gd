@@ -3,8 +3,8 @@ extends Node2D
 ## original atlases. No per-render-frame row traversal, texture upload or
 ## CPU pose calculation. Do not wire to the production campaign yet.
 const SHADER=preload("res://battlefield/rendering/engine7/mixed_body.gdshader")
-const STRIDE:=28
-const TEXELS:=7
+const STRIDE:=36
+const TEXELS:=9
 const MAX_ROWS:=5000
 const ORDER_WIDTH:=256
 const MAX_ORDER_TEXELS:=136072
@@ -24,8 +24,6 @@ var _last_fraction:Array[float]=[0.0,0.0]
 var _layers:Array[MultiMeshInstance2D]=[]
 var _textures:Array[ImageTexture]=[]
 var _heights:Array[int]=[0,0]
-var _cull_textures:Array[ImageTexture]=[null,null]
-var _cull_heights:Array[int]=[0,0]
 var _order_textures:Array[ImageTexture]=[]
 var _order_heights:Array[int]=[0,0]
 var _materials:Array[ShaderMaterial]=[]
@@ -43,7 +41,7 @@ var live_order:=PackedFloat32Array()
 var grave_order:=PackedFloat32Array()
 
 func configure(host:IndependentBattleHost,field:Rect2,atlases:Array[Texture2D],individual:=false)->bool:
-	if _host!=null or host==null or DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_method()!="gl_compatibility" or not field.is_finite() or not field.has_area() or atlases.size()!=12 or not host.has_method("engine7_draw_packet") or not host.has_method("engine7_draw_statistics") or not host.has_method("engine7_snapshot_matches"):
+	if _host!=null or host==null or DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_method()!="gl_compatibility" or not field.is_finite() or not field.has_area() or atlases.size()!=12 or not host.has_method("engine7_resident_body_packet") or not host.has_method("engine7_draw_statistics") or not host.has_method("engine7_snapshot_matches"):
 		return false
 	for atlas in atlases:
 		if atlas==null or atlas.get_width()<=0 or atlas.get_height()<=0:
@@ -96,7 +94,7 @@ func _create_layers()->void:
 		_textures.append(null)
 		_order_textures.append(null)
 
-func _upload(index:int,source:PackedFloat32Array,count:int)->bool:
+func _upload(index:int,bytes:PackedByteArray,count:int)->bool:
 	var layer:=_layers[index]
 	if _row_counts[index]!=count:
 		layer.multimesh.visible_instance_count=count
@@ -111,7 +109,6 @@ func _upload(index:int,source:PackedFloat32Array,count:int)->bool:
 		target=1
 		while target<count:target*=2
 		target=mini(target,_capacity)
-	var bytes:=source.to_byte_array()
 	if target>count:
 		bytes.resize(target*STRIDE*4)
 	var image:=Image.create_from_data(TEXELS,target,false,Image.FORMAT_RGBAF,bytes)
@@ -126,25 +123,6 @@ func _upload(index:int,source:PackedFloat32Array,count:int)->bool:
 		texture_allocations+=1
 	else:
 		_textures[index].update(image)
-	upload_count+=1
-	upload_bytes+=bytes.size()
-	return true
-
-func _upload_cull(index:int,source:PackedFloat32Array,count:int)->bool:
-	if source.size()!=count*8:return false
-	if count==0:return true
-	var height:=_heights[index]
-	var bytes:=source.to_byte_array()
-	bytes.resize(height*32)
-	var image:=Image.create_from_data(2,height,false,Image.FORMAT_RGBAF,bytes)
-	if image==null or image.is_empty():return false
-	if _cull_textures[index]==null or height!=_cull_heights[index]:
-		_cull_textures[index]=ImageTexture.create_from_image(image)
-		if _cull_textures[index]==null:return false
-		_materials[index].set_shader_parameter("cull_rows",_cull_textures[index])
-		_cull_heights[index]=height
-		texture_allocations+=1
-	else:_cull_textures[index].update(image)
 	upload_count+=1
 	upload_bytes+=bytes.size()
 	return true
@@ -192,23 +170,21 @@ func publish_tick()->bool:
 		return _invalidate("epoch or tick")
 	if _valid and tick==_tick:
 		return true
-	var data:Dictionary=_host.call("engine7_draw_packet",_atlas_sizes,_individual)
-	if data.get("schema")!=2 or data.get("epoch")!=epoch or data.get("tick")!=tick or data.get("clock")!=status.get("displayed_clock") or data.get("individual")!=_individual:
+	var data:Dictionary=_host.call("engine7_resident_body_packet",_atlas_sizes,_individual)
+	if data.get("schema")!=3 or data.get("epoch")!=epoch or data.get("tick")!=tick or data.get("clock")!=status.get("displayed_clock") or data.get("individual")!=_individual:
 		var diagnostic:Dictionary=_host.call("engine7_draw_statistics")
 		return _invalidate(str(diagnostic.get("error","draw packet")))
-	if not data.get("live") is PackedFloat32Array or not data.get("graves") is PackedFloat32Array or not data.get("live_order") is PackedFloat32Array or not data.get("grave_order") is PackedFloat32Array or not data.get("live_ids") is PackedInt64Array or not data.get("grave_ids") is PackedInt64Array:
+	if not data.get("live_state") is PackedByteArray or not data.get("grave_state") is PackedByteArray or not data.get("live_order") is PackedFloat32Array or not data.get("grave_order") is PackedFloat32Array or not data.get("live_ids") is PackedInt64Array or not data.get("grave_ids") is PackedInt64Array:
 		return _invalidate("draw types")
 	var n:int=data.live_ids.size()
 	var g:int=data.grave_ids.size()
 	var capacity:int=data.get("capacity",-1)
-	if capacity<=0 or capacity>MAX_ROWS or n+g>capacity or n+g+int(data.get("external",-1))+int(data.get("hidden",-1))!=capacity or data.live.size()!=n*STRIDE or data.graves.size()!=g*STRIDE or data.get("payload_bytes")!=((n+g)*STRIDE+data.live_order.size()+data.grave_order.size())*4 or (_capacity>0 and capacity!=_capacity):
+	if capacity<=0 or capacity>MAX_ROWS or n+g>capacity or n+g+int(data.get("external",-1))+int(data.get("hidden",-1))!=capacity or data.live_state.size()!=n*STRIDE*4 or data.grave_state.size()!=g*STRIDE*4 or data.get("payload_bytes")!=((n+g)*STRIDE+data.live_order.size()+data.grave_order.size())*4 or (_capacity>0 and capacity!=_capacity):
 		return _invalidate("draw length")
 	if _layers.is_empty():
 		_capacity=capacity
 		_create_layers()
-	if not data.get("live_cull") is PackedFloat32Array or not data.get("grave_cull") is PackedFloat32Array or data.get("cull_bytes")!=(n+g)*32:
-		return _invalidate("cull packet")
-	if not _upload(0,data.live,n) or not _upload(1,data.graves,g) or not _upload_cull(0,data.live_cull,n) or not _upload_cull(1,data.grave_cull,g) or not _upload_order(0,data.live_order,n) or not _upload_order(1,data.grave_order,g):
+	if not _upload(0,data.live_state,n) or not _upload(1,data.grave_state,g) or not _upload_order(0,data.live_order,n) or not _upload_order(1,data.grave_order,g):
 		return _invalidate("upload")
 	live_ids=data.live_ids
 	grave_ids=data.grave_ids

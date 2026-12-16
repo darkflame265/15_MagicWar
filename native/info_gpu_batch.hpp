@@ -427,7 +427,7 @@ void vertex() {)SHADER");
   }
   // Bound expanded geometry conservatively. Culling is already authoritative.
   const AABB bounds(Vector3(lo.x-100,lo.y-100,-1),Vector3(hi.x-lo.x+200,hi.y-lo.y+200,2));
-  if(!bounds_valid||last_bounds!=bounds){rs->multimesh_set_custom_aabb(instances,bounds);last_bounds=bounds;bounds_valid=true;if(server->c)++server->c->property_sets;}
+  if(!resident_shader&&(!bounds_valid||last_bounds!=bounds)){rs->multimesh_set_custom_aabb(instances,bounds);last_bounds=bounds;bounds_valid=true;if(server->c)++server->c->property_sets;}
   if(!resident_shader||grow){server->multimesh_set_buffer(instances,transforms);++instance_uploads;instance_bytes+=uint64_t(transforms.size())*4;}
   if(visible!=count){rs->multimesh_set_visible_instances(instances,count);visible=count;}
   ++frames;return true;

@@ -365,6 +365,7 @@ protected:
   ClassDB::bind_method(D_METHOD("engine7_state_packet"),&IndependentBattleHost::engine7_state_packet);
   ClassDB::bind_method(D_METHOD("engine7_state_statistics"),&IndependentBattleHost::engine7_state_statistics);
   ClassDB::bind_method(D_METHOD("engine7_draw_packet","atlas_sizes","individual"),&IndependentBattleHost::engine7_draw_packet);
+  ClassDB::bind_method(D_METHOD("engine7_resident_body_packet","atlas_sizes","individual"),&IndependentBattleHost::engine7_resident_body_packet);
   ClassDB::bind_method(D_METHOD("engine7_draw_statistics"),&IndependentBattleHost::engine7_draw_statistics);
   ClassDB::bind_method(D_METHOD("engine7_snapshot_matches","epoch","tick"),&IndependentBattleHost::engine7_snapshot_matches);
   ClassDB::bind_method(D_METHOD("engine7_profile_sections","enabled"),&IndependentBattleHost::engine7_profile_sections);
@@ -1349,6 +1350,7 @@ public:
   rs->material_set_param(engine7_air.gpu.material,godot::StringName("diagnostic_kind"),kind);return true;
  }
  godot::Dictionary engine7_air_statistics()const{return engine7_air.statistics();}
+ godot::Dictionary engine7_resident_body_packet(const godot::PackedVector2Array& sizes,bool individual){return campaign&&displayed?engine7_draw.publish(*displayed,engine7_stream.epoch,sizes,individual,true):godot::Dictionary();}
  godot::Dictionary engine7_draw_packet(const godot::PackedVector2Array& sizes,bool individual){return campaign&&displayed?engine7_draw.publish(*displayed,engine7_stream.epoch,sizes,individual):godot::Dictionary();}
  bool engine7_snapshot_matches(int64_t epoch,int64_t tick)const{return campaign&&displayed&&epoch==engine7_stream.epoch&&tick==int64_t(displayed->tick);}
  godot::Dictionary engine7_draw_statistics()const{

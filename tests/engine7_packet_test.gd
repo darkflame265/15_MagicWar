@@ -322,6 +322,19 @@ func test_draw_stream(h: IndependentBattleHost)->void:
 	var fresh:Dictionary=h.call("engine7_draw_packet",sizes,false)
 	var repeated:Dictionary=h.call("engine7_draw_statistics")
 	check(fresh.live[0]==points[0].x and repeated.builds==stats.builds and repeated.hits==stats.hits+1,"draw cache and independent copy")
+	var combined:Dictionary=h.call("engine7_resident_body_packet",sizes,false)
+	check(combined.get("schema")==3 and combined.get("live_ids")==fresh.live_ids and combined.get("grave_state",PackedByteArray()).is_empty(),"combined body ABI")
+	var packed:PackedByteArray=combined.get("live_state",PackedByteArray())
+	check(packed.size()==ids.size()*144 and combined.payload_bytes==packed.size(),"combined payload bytes")
+	var exact:=true
+	var pose:PackedByteArray=fresh.live.to_byte_array()
+	var cull:PackedByteArray=fresh.live_cull.to_byte_array()
+	for i in ids.size():
+		exact=exact and packed.slice(i*144,i*144+112)==pose.slice(i*112,(i+1)*112) and packed.slice(i*144+112,(i+1)*144)==cull.slice(i*32,(i+1)*32)
+	check(exact,"combined pose and cull bit parity")
+	packed[0]=packed[0]^255
+	check(h.call("engine7_resident_body_packet",sizes,false).live_state[0]!=packed[0],"combined detached copy")
+	check(h.call("engine7_draw_packet",sizes,false).live==fresh.live,"schema2 after schema3")
 	check(h.statistics().checksum==checksum,"draw publication read-only")
 	check(h.call("engine7_draw_packet",PackedVector2Array(),false).is_empty(),"invalid atlas dimensions reject")
 	var order:Dictionary=h.call("engine7_draw_packet",sizes,true)

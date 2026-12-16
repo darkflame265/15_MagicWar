@@ -4,7 +4,6 @@ render_mode unshaded;
 // Native tick-prepared body style; constant frame interpolation.
 // Source atlases remain separate to preserve original normalized UVs.
 uniform sampler2D state_rows : filter_nearest, repeat_disable;
-uniform sampler2D cull_rows : filter_nearest, repeat_disable;
 uniform bool cull_view=false;
 uniform vec4 body_bounds;
 uniform vec4 effect_bounds;
@@ -65,9 +64,9 @@ void vertex() {
 	VERTEX = rounded(rounded(basis.xy * local.x) + rounded(basis.zw * local.y)) + origin;
 	UV = vec2(UV.x < 0.5 ? region.x : region.z, UV.y < 0.5 ? region.y : region.w);
  if(cull_view){
-  vec4 raw=texelFetch(cull_rows,ivec2(0,row_id),0);
+  vec4 raw=texelFetch(state_rows,ivec2(7,row_id),0);
   vec2 p=raw.xy+rounded((raw.zw-raw.xy)*fraction);
-  vec4 bounds=texelFetch(cull_rows,ivec2(1,row_id),0).x>0.5?effect_bounds:body_bounds;
+  vec4 bounds=texelFetch(state_rows,ivec2(8,row_id),0).x>0.5?effect_bounds:body_bounds;
   if(any(lessThan(p,bounds.xy))||any(greaterThanEqual(p,bounds.zw))){VERTEX=vec2(0.0);tint=vec4(0.0);}
  }
 }
