@@ -39,7 +39,7 @@ func sample_info(label:String,fraction:float,view:Rect2=FIELD)->void:
 	var bb:=await pixels()
 	var gpu_draws:=RenderingServer.viewport_get_render_info(viewport.get_viewport_rid(),RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS,RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
 	var after:Dictionary=h.call("engine7_info_statistics")
-	check(stats.builds==after.builds and stats.anchor_uploads==after.anchor_uploads and stats.style_uploads==after.style_uploads,"same tick constant work")
+	check(stats.builds==after.builds and stats.anchor_uploads==after.anchor_uploads and stats.style_uploads==after.style_uploads and stats.variant_uploads==after.variant_uploads,"same tick constant work")
 	canvas.show();candidate.hide()
 	var aaa:=await pixels()
 	check(a==aa and a==aaa,"reference stable "+label)
@@ -65,7 +65,7 @@ func sample_info(label:String,fraction:float,view:Rect2=FIELD)->void:
 	check(a==b,"exact information pixels "+label+" "+str(changed))
 	check(h.statistics().checksum==checksum,"immutable combat")
 	if label!="culled" and label!="empty":check(ref_draws>0 and gpu_draws>0 and stats.rows>0,"visible information coverage")
-	samples.append({"case":label,"fraction":fraction,"exact":a==b,"reference_repeat":a==aa and a==aaa,"candidate_repeat":b==bb,"reference_sha256":sha(a),"candidate_sha256":sha(b),"changed_channels":changed,"max_delta":max_delta,"draws_reference":ref_draws,"draws_gpu":gpu_draws,"rows":stats.rows,"builds":stats.builds,"anchor_uploads":stats.anchor_uploads,"style_uploads":stats.style_uploads})
+	samples.append({"case":label,"fraction":fraction,"exact":a==b,"reference_repeat":a==aa and a==aaa,"candidate_repeat":b==bb,"reference_sha256":sha(a),"candidate_sha256":sha(b),"changed_channels":changed,"max_delta":max_delta,"draws_reference":ref_draws,"draws_gpu":gpu_draws,"rows":stats.rows,"builds":stats.builds,"anchor_uploads":stats.anchor_uploads,"style_uploads":stats.style_uploads,"variant_rows":stats.variant_rows})
 	print("INFO_RESIDENT ",label," ",fraction," delta=",changed," max=",max_delta," draws=",ref_draws,"/",gpu_draws," rows=",stats.rows)
 func run()->void:
 	if DisplayServer.get_name()=="headless":quit(2);return
@@ -126,9 +126,34 @@ func run()->void:
 		check(h.campaign_unit(1)[4]==80.0 and present().fx_danger_bars==1,"actual danger health outline")
 		for f in [0.0,.37,.83,1.0]:await sample_info("danger",f)
 		h.shutdown()
-	check(samples.size()==17,"all resident information samples")
+	# Real moving mage damage near float32 exponent boundaries. Do not
+	# inject presentation state: damage uses the normal native command.
+	points=PackedVector2Array();meta=PackedFloat64Array()
+	for i in 12:
+		points.append(Vector2(250.0+float(i%4)*1.35,55.0+float(i)*52.0))
+		meta.append_array(PackedFloat64Array([1,ROLE.MAGE,i,0,0,100,14,100,1,1]))
+	if setup(points,meta):
+		h.campaign_player_init(Vector2(800,350),10000,14)
+		h.configure_terrain(PackedVector2Array(),true,true,true)
+		check(h.campaign_set_mage_projectiles(true),"moving mage cooldown")
+		tick(1)
+		for i in 12:h.queue_command(1,i+1,10,Vector2.RIGHT)
+		tick(1)
+		var admitted:=false
+		for j in 6:
+			if h.call("engine7_present_info",candidate.get_canvas_item(),.37,FIELD) and h.call("engine7_info_statistics").variant_rows>0:
+				admitted=true
+				break
+			tick(1)
+		if check(admitted,"actual moving combined hit variants"):
+			for f in [0.0,.17,.37,.83,1.0]:await sample_info("moving_hit",f)
+			canvas.scale=Vector2.ONE*.75;candidate.scale=canvas.scale
+			canvas.position=Vector2(.37,.83);candidate.position=canvas.position
+			await sample_info("moving_hit_zoom",.37)
+		h.shutdown()
+	check(samples.size()==23,"all resident information samples")
 	viewport.free()
-	var evidence:=JSON.stringify({"complete":failures==0 and samples.size()==17,"checks":checks,"failures":failures,"samples":samples,"images_saved":0,"fps_certified":false})
+	var evidence:=JSON.stringify({"complete":failures==0 and samples.size()==23,"checks":checks,"failures":failures,"samples":samples,"images_saved":0,"fps_certified":false})
 	if evidence.to_utf8_buffer().size()>32768:quit(1);return
 	var file:=FileAccess.open("user://engine7_info_resident_gpu_probe.json",FileAccess.WRITE)
 	if file==null:quit(1);return

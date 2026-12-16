@@ -71,11 +71,13 @@ struct Batch {
  }
  void hide(RenderingServer* rs){if(item.is_valid()&&visible){rs->multimesh_set_visible_instances(instances,0);visible=0;}}
  void begin(){styles.clear();lookup.clear();entries.clear();}
+ int style_index(const H& h,const C& c,V offset){
+  Style s{h,c,offset};auto found=lookup.find(s);
+  if(found!=lookup.end())return found->second;
+  const int index=int(styles.size());styles.push_back(s);lookup.emplace(s,index);return index;
+ }
  void add(const H& h,const C& c,V offset,V anchor,size_t roster_index){
-  Style s{h,c,offset};auto found=lookup.find(s);int index;
-  if(found==lookup.end()){index=int(styles.size());styles.push_back(s);lookup.emplace(s,index);}
-  else index=found->second;
-  entries.push_back({anchor,index,roster_index});
+  entries.push_back({anchor,style_index(h,c,offset),roster_index});
  }
  static void strip(PackedInt32Array& ix,int start,int n){
   for(int i=0;i<n-2;++i){ix.append(start+i+(i&1));ix.append(start+i+1-(i&1));ix.append(start+i+2);}
@@ -153,6 +155,7 @@ void fragment() { COLOR = COLOR; }
 // original instance transforms and never uses these uniforms.
 uniform bool resident_mode = false;
 uniform sampler2D motion_rows : filter_nearest, repeat_disable;
+uniform sampler2D hit_variants : filter_nearest, repeat_disable;
 uniform float fraction = 0.0;
 // Runtime integer mask prevents the GPU from contracting the rounded
 // multiplication into the addition (native Vector2::lerp float32 steps).
@@ -169,12 +172,30 @@ bool stroke_opaque(int k, int n) {
  return side>=2 && side<=30 && (side%2)==0;
 }
 void vertex() {)SHADER");
-   code=code.replace(" int row = int(INSTANCE_CUSTOM.x + 0.5);"," int row = resident_mode ? int(texelFetch(motion_rows, ivec2(1, INSTANCE_ID), 0).w + 0.5) : int(INSTANCE_CUSTOM.x + 0.5);");
+   code=code.replace(" int row = int(INSTANCE_CUSTOM.x + 0.5);",R"SHADER( int row = int(INSTANCE_CUSTOM.x + 0.5);
+ vec4 motion=vec4(0.0),state=vec4(0.0);
+ vec2 point=vec2(0.0);
+ if(resident_mode){
+  motion=texelFetch(motion_rows,ivec2(0,INSTANCE_ID),0);
+  state=texelFetch(motion_rows,ivec2(1,INSTANCE_ID),0);
+  vec2 delta=uintBitsToFloat(floatBitsToUint((motion.zw-motion.xy)*fraction)&uvec2(rounding_mask));
+  point=motion.xy+delta;
+  row=int(state.w+0.5);
+  if(state.w<0.0){
+   int vr=int(-state.w)-1;
+   vec4 h=texelFetch(hit_variants,ivec2(0,vr),0);
+   vec4 grid=texelFetch(hit_variants,ivec2(1,vr),0);
+   int nx=int(texelFetch(hit_variants,ivec2(2,vr),0).x);
+   vec2 hit_point=uintBitsToFloat(floatBitsToUint(point+h.xy)&uvec2(rounding_mask));
+   vec2 offset=hit_point-point;
+   int ix=grid.x==0.0?0:int(round((offset.x-h.z)/grid.x));
+   int iy=grid.y==0.0?0:int(round((offset.y-h.w)/grid.y));
+   int index=iy*nx+ix;
+   vec4 ids=texelFetch(hit_variants,ivec2(3+index/4,vr),0);
+   row=int(ids[index%4]+0.5);
+  }
+ })SHADER");
    code=code.replace(" VERTEX = pos;",R"SHADER( if (resident_mode) {
-  vec4 motion = texelFetch(motion_rows, ivec2(0, INSTANCE_ID), 0);
-  vec4 state = texelFetch(motion_rows, ivec2(1, INSTANCE_ID), 0);
-  vec2 delta = uintBitsToFloat(floatBitsToUint((motion.zw - motion.xy) * fraction) & uvec2(rounding_mask));
-  vec2 point = motion.xy + delta;
   vec4 bounds = state.z > 0.5 ? effect_bounds : body_bounds;
   bool culled = cull_view && (any(lessThan(point, bounds.xy)) || any(greaterThanEqual(point, bounds.zw)));
   vec2 anchor = point + state.xy;

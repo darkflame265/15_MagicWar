@@ -979,8 +979,8 @@ def main():
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid Engine 7 information evidence")
                     write_json(folder/"resident_info.json",data)
-                    expected=["cooldown"]*4+["advance","culled","restored","zoom"]+["mixed_damage"]*4+["empty"]+["danger"]*4
-                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
+                    expected=["cooldown"]*4+["advance","culled","restored","zoom"]+["mixed_damage"]*4+["empty"]+["danger"]*4+["moving_hit"]*5+["moving_hit_zoom"]
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"]) and all(x.get("variant_rows",0)>0 for x in data["samples"] if x["case"].startswith("moving_hit"))
                     result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-mixed-gpu":
                     run,log=godot_run(ROOT,folder,"mixed_body","engine7_mixed_body_gpu_probe.gd",rendered=True,timeout=60)
