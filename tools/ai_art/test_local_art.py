@@ -65,6 +65,22 @@ class LocalArtTests(unittest.TestCase):
         (self.job/"pose_layout.png").write_bytes(b"changed")
         with self.assertRaises((ValueError,OSError)):read_request(self.root,self.job)
 
+    def test_effort_profile_preserves_face(self):
+        q=prepare_request(self.root,self.job,effort=True)
+        self.assertEqual(q["schema"],5)
+        self.assertEqual(q["settings"]["denoising_strength"],0.75)
+        self.assertEqual(read_request(self.root,self.job),q)
+        from masked_sprite import media
+        with Image.open(self.job/"direction.png") as original:
+            _,_,mask=media(original,"effort")
+        self.assertEqual(mask.getpixel((125,65)),0)
+        self.assertEqual(mask.getpixel((80,40)),255)
+        self.assertEqual(mask.getpixel((95,175)),0)
+        import json
+        q["settings"]["denoising_strength"]=0.5
+        (self.job/"local_request.json").write_text(json.dumps(q))
+        with self.assertRaises(ValueError):read_request(self.root,self.job)
+
     def test_missing_install_no_generation(self):
         self.assertFalse(status(self.root/"absent")["ready_for_runtime_probe"])
 

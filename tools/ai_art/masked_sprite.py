@@ -9,7 +9,12 @@ POLYGON=((12,106),(39,98),(63,99),(83,109),(91,124),(88,139),(73,155),(60,166),(
 # Upper body can be redrawn as a coherent pose; keep lower robe and feet fixed.
 # Include free space around the hood to permit a small lean without clipping.
 UPPER_POLYGON=((21,3),(151,3),(157,77),(145,104),(133,120),(103,128),(77,122),(51,116),(30,103),(17,77))
-PROFILES={"robe":POLYGON,"upper":UPPER_POLYGON}
+# East anticipation: leave the defining face opening, frontal gold rim,
+# chest emblem, hands and feet untouched. Allow rear hood and mantle/robe
+# to change shape, with room for the trailing silhouette.
+EFFORT_POLYGON=((38,3),(113,3),(144,18),(148,80),(146,122),(120,152),(74,164),(17,164),(12,115),(38,82),(38,48))
+EFFORT_PROTECTED=((115,19),(151,23),(153,98),(135,125),(109,129),(98,112),(104,91),(102,78),(113,57),(117,44))
+PROFILES={"robe":POLYGON,"upper":UPPER_POLYGON,"effort":EFFORT_POLYGON}
 BACKGROUND=(145,145,145)
 
 def media(original,profile="robe"):
@@ -17,7 +22,9 @@ def media(original,profile="robe"):
         raise ValueError("expected canonical 192px sprite")
     original=original.convert("RGBA")
     mask=Image.new("L",(192,192))
-    ImageDraw.Draw(mask).polygon(PROFILES[profile],fill=255)
+    draw=ImageDraw.Draw(mask)
+    draw.polygon(PROFILES[profile],fill=255)
+    if profile=="effort":draw.polygon(EFFORT_PROTECTED,fill=0)
     guide=Image.new("RGBA",original.size,(*BACKGROUND,255))
     guide.alpha_composite(original)
     return guide.convert("RGB").resize((768,768),Image.Resampling.LANCZOS),mask.resize((768,768),Image.Resampling.NEAREST).convert("RGB"),mask
