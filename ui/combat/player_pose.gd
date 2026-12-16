@@ -1,17 +1,17 @@
 class_name PlayerPose
 extends RefCounted
 
-enum FlightPose { GATHER, LIFT, BRAKE, RECOVER }
-const EAST_FLIGHT := preload("res://art/units/player/archmage_flight_east.webp")
 const MotionFrames := preload("res://ui/combat/player_motion_frames.gd")
-# Only complete, reviewed direction sets. Keep the asymmetric original for the rest.
+# Clockwise from east. Every row is painted in the travel direction.
 const GLIDES := [
-	[preload("res://art/units/player/archmage_glide_east_01.webp"),
-	 preload("res://art/units/player/archmage_glide_east_02.webp"),
-	 preload("res://art/units/player/archmage_glide_east_03.webp")],
-	[preload("res://art/units/player/archmage_glide_southeast_01.webp"),
-	 preload("res://art/units/player/archmage_glide_southeast_02.webp"),
-	 preload("res://art/units/player/archmage_glide_southeast_03.webp")],
+	preload("res://art/units/player/archmage_sail_east.webp"),
+	preload("res://art/units/player/archmage_sail_southeast.webp"),
+	preload("res://art/units/player/archmage_sail_south.webp"),
+	preload("res://art/units/player/archmage_sail_southwest.webp"),
+	preload("res://art/units/player/archmage_sail_west.webp"),
+	preload("res://art/units/player/archmage_sail_northwest.webp"),
+	preload("res://art/units/player/archmage_sail_north.webp"),
+	preload("res://art/units/player/archmage_sail_northeast.webp"),
 ]
 const ATLAS := preload("res://art/units/player/archmage_gold_atlas.webp")
 const RESURRECTION_SPRITES := [
@@ -41,8 +41,7 @@ const DASH_ECHO_LIFE := 0.24
 const ROBE_LIGHT := Color(1.06, 1.07, 1.10)
 
 var _frames := MotionFrames.new()
-var _transition := -1
-var _pitch := Vector2.ZERO
+var _flight_speed := 0.0
 var _sector := 2
 var _motion := Vector2.ZERO
 var _lean := Vector2.ZERO
@@ -85,8 +84,7 @@ func settle(facing := Vector2.ZERO) -> void:
 	_cast_direction = Vector2.ZERO
 	_face(facing, true)
 	_frames.reset(_sector)
-	_transition = -1
-	_pitch = Vector2.ZERO
+	_flight_speed = 0.0
 
 func advance(delta: float, movement: Vector2, aim: Vector2, dashing: bool, clock: float,
 		intent := Vector2.INF, traveled := true, busy := false) -> void:
@@ -103,21 +101,8 @@ func advance(delta: float, movement: Vector2, aim: Vector2, dashing: bool, clock
 	var target := movement.normalized() * minf(speed / GLIDE_REFERENCE_SPEED, 1.0) if traveled else Vector2.ZERO
 	var suspended := busy or dashing or not aim.is_zero_approx() or clock - _cast_at < CAST_LIFE or resurrection_progress(clock) >= 0.0
 	_frames.advance(delta, movement if traveled else Vector2.ZERO, movement if intent == Vector2.INF else intent, _sector, suspended)
-	var previous := _transition
-	_transition = -1
-	if _sector == 0:
-		if _frames.clip == &"move_start" and traveled and target.x > 0.0:
-			_transition = _frames.frame
-		elif _frames.clip == &"move_stop" and _frames.frame < 2:
-			# A tap or blocked input should never show a full-speed brake.
-			if _frames.frame == 0 and (previous == FlightPose.BRAKE or (previous != FlightPose.RECOVER and _motion.x > 0.30)):
-				_transition = FlightPose.BRAKE
-			elif previous >= 0 or _motion.x > 0.045:
-				_transition = FlightPose.RECOVER
-	# The velocity lag changes sign on braking. Filter it once more so instant
-	# movement upgrades and reversals cannot snap the hood between extremes.
-	var impulse := (target - _motion).limit_length()
-	_pitch = Vector2.ZERO if suspended else _pitch.lerp(impulse, 1.0 - exp(-delta * 23.0))
+	# Use observed travel after collision. The animation never changes velocity.
+	_flight_speed = 0.0 if suspended else target.length()
 	_motion = _motion.lerp(target, blend)
 	_dash_blend = move_toward(_dash_blend, float(dashing), delta * (15.0 if dashing else 9.0))
 	_lean = _lean.lerp(_motion * (2.7 + 3.0 * _dash_blend), blend)
@@ -158,13 +143,19 @@ func _movement_visible(clock: float, attacking: bool) -> bool:
 func _glide_frame(clock: float, attacking: bool) -> int:
 	if not _movement_visible(clock, attacking):
 		return -1
-	if _frames.clip != &"glide" or _sector >= GLIDES.size():
+	if _flight_speed < 0.5 or _frames.frame < 0:
 		return -1
+	# Keep the forward silhouette while picking up speed and while coasting.
+	# Let the hem drop before returning to the upright pose.
+	if _frames.clip == &"move_stop" and _frames.frame == 0:
+		return _frames.coast_frame
+	if _frames.clip != &"glide" or _flight_speed < 0.85:
+		return 0
 	return _frames.frame
 
 func render_key(clock: float,hit: float,hit_direction: Vector2,attack_pose: bool,opacity: float) -> Array:
 	var age:=clock-_cast_at
-	return [_sector,_motion,_lean,_dash_blend,_phase,resurrection_progress(clock),_resurrection_sector,_cast_direction,age if not attack_pose and age>=0.0 and age<CAST_LIFE else INF,hit,hit_direction,attack_pose,opacity,_pitch,_transition,_glide_frame(clock,attack_pose)]
+	return [_sector,_motion,_lean,_dash_blend,_phase,resurrection_progress(clock),_resurrection_sector,_cast_direction,age if not attack_pose and age>=0.0 and age<CAST_LIFE else INF,hit,hit_direction,attack_pose,opacity,_flight_speed,_glide_frame(clock,attack_pose)]
 
 func draw(canvas: CanvasItem, center: Vector2, clock: float, hit: float, hit_direction: Vector2, attack_pose: bool, opacity := 1.0) -> void:
 	var speed := _motion.length()
@@ -188,26 +179,17 @@ func draw(canvas: CanvasItem, center: Vector2, clock: float, hit: float, hit_dir
 		_draw_resurrection(canvas, center, ritual, ink)
 		return
 	var frame := _glide_frame(clock, attack_pose)
-	var transition := _transition if _movement_visible(clock, attack_pose) else -1
-	if transition >= 0:
-		# Acceleration and counter-lean are already in the full-body drawings.
+	if frame >= 0:
+		# The lean is painted in the sprite. No additional body rotation.
 		body_roll = 0.0
-	elif not attack_pose and not _dashing and cast_age >= CAST_LIFE:
-		# Once the painted recovery has settled, avoid a second recoil
-		# while physical deceleration finishes.
-		if _sector != 0 or _frames.clip != &"move_stop":
-			body_roll += _pitch.x * 0.23
-			body.y += _pitch.y * 4.0 - _pitch.length() * 2.0
-			drift -= _pitch * 4.0
+	elif _movement_visible(clock, attack_pose) and _frames.clip != &"":
+		# Approach upright from the direction of travel, never past it.
+		body_roll = facing_direction().x * smoothstep(0.0, 0.5, _flight_speed) * 0.12
 	var stretch := Vector2(1.0 + _dash_blend * 0.05, 1.0 - _dash_blend * 0.07)
 	canvas.draw_set_transform(body, body_roll, stretch)
-	if transition >= 0:
-		var destination := Rect2(-PIVOT * (DISPLAY_SIZE / CELL), Vector2.ONE * DISPLAY_SIZE)
-		canvas.draw_texture_rect_region(EAST_FLIGHT, destination, Rect2(transition * CELL, 0, CELL, CELL), ink)
-	elif frame >= 0:
-		# The painted hem already carries the cloth motion. Never warp it again.
+	if frame >= 0:
 		var bounds := Rect2(-PIVOT * (DISPLAY_SIZE / CELL), Vector2.ONE * DISPLAY_SIZE)
-		canvas.draw_texture_rect(GLIDES[_sector][frame], bounds, false, ink)
+		canvas.draw_texture_rect_region(GLIDES[_sector], bounds, Rect2(frame * CELL, 0, CELL, CELL), ink)
 	else:
 		_draw_cloak(canvas, drift, ink, attack_pose)
 	canvas.draw_set_transform(Vector2.ZERO)

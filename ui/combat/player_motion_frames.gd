@@ -2,7 +2,7 @@ extends RefCounted
 # Visual-only timing. PlayerPose keeps the original art for unavailable clips.
 const DURATIONS := {
 	&"move_start": [50.0,70.0],
-	&"glide": [90.0,90.0,90.0,90.0],
+	&"glide": [110.0,110.0,110.0,110.0],
 	&"move_stop": [65.0,90.0,105.0],
 	&"turn": [50.0,70.0],
 }
@@ -11,6 +11,7 @@ const SPEED_EPS := 0.5
 var clip: StringName = &""
 var sector := 2
 var frame := -1
+var coast_frame := 0
 var _elapsed_ms := 0.0
 var _wanted := false
 var _moving := false
@@ -24,6 +25,8 @@ func reset(facing:=2) -> void:
 	_begin(&"")
 
 func _begin(next: StringName) -> void:
+	# A high hem passes through the middle drawing on the way down.
+	coast_frame = 1 if next == &"move_stop" and clip == &"glide" and frame == 2 else 0
 	clip=next
 	_elapsed_ms=0.0
 	frame=-1 if next==&"" else 0
