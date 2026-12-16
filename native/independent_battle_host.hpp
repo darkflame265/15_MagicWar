@@ -381,6 +381,7 @@ protected:
   ClassDB::bind_method(D_METHOD("engine7_release_layers"),&IndependentBattleHost::engine7_release_layers);
   ClassDB::bind_method(D_METHOD("engine7_force_packed_topology"),&IndependentBattleHost::engine7_force_packed_topology);
   ClassDB::bind_method(D_METHOD("engine7_present_air","parent","atlas_size","fraction","view"),&IndependentBattleHost::engine7_present_air);
+  ClassDB::bind_method(D_METHOD("engine7_diagnostic_air_kind","kind"),&IndependentBattleHost::engine7_diagnostic_air_kind);
   ClassDB::bind_method(D_METHOD("engine7_air_statistics"),&IndependentBattleHost::engine7_air_statistics);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
   ClassDB::bind_method(D_METHOD("campaign_external_pose","id","point","velocity","facing"),&IndependentBattleHost::campaign_external_pose);
@@ -1267,7 +1268,10 @@ public:
   else if(engine7_draw.tick!=int64_t(displayed->tick)||engine7_draw.epoch!=engine7_stream.epoch)failure="body_snapshot";
   else if(!engine7_draw.query_hud(hud_occlusion_rect,view,float(std::clamp(fraction,0.0,1.0)),hud_occluded))failure="hud_index";
   else{
-   if(!engine7_common_active)engine7_underlay.import_history(target_ring_states);
+   if(!engine7_common_active){
+    engine7_underlay.import_history(target_ring_states);
+    engine7_diagnostic_air_kind(-1);
+   }
    if(!engine7_present_underlay(root,size,fraction,view))failure="underlay";
    else engine7_common_active=true;
   }
@@ -1321,6 +1325,11 @@ public:
   auto* rs=godot::RenderingServer::get_singleton();
   if(!rs||!campaign||!displayed){engine7_air.hide(rs);return false;}
   return engine7_air.present(rs,*displayed,engine7_stream.epoch,root,projectile_atlas,size,fraction,view,batch_air_runs,use_live_circle_runs,batch_air_circle_stroke,skip_overwritten_pose);
+ }
+ bool engine7_diagnostic_air_kind(int kind){
+  if(engine7_common_active||kind< -1||kind>33||!engine7_air.gpu.material.is_valid())return false;
+  auto* rs=godot::RenderingServer::get_singleton();if(!rs)return false;
+  rs->material_set_param(engine7_air.gpu.material,godot::StringName("diagnostic_kind"),kind);return true;
  }
  godot::Dictionary engine7_air_statistics()const{return engine7_air.statistics();}
  godot::Dictionary engine7_draw_packet(const godot::PackedVector2Array& sizes,bool individual){return campaign&&displayed?engine7_draw.publish(*displayed,engine7_stream.epoch,sizes,individual):godot::Dictionary();}

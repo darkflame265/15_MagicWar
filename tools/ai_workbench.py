@@ -728,7 +728,7 @@ def main():
     sub.add_parser("status")
     p=sub.add_parser("engine7-check",help="bounded packet checks; report whether native schema 2 was exercised");p.add_argument("--require-native",action="store_true",help="fail unless the loaded DLL provides schema 2")
     p=sub.add_parser("engine7-live-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded matched real tick and renderer workload")
-    p=sub.add_parser("engine7-mixed-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded all-visible mixed army composition gate");p.add_argument("--profile",action="store_true",help="bounded matched frozen-snapshot renderer timing; not live FPS certification")
+    p=sub.add_parser("engine7-mixed-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded all-visible mixed army composition gate");p.add_argument("--profile",action="store_true",help="bounded matched frozen-snapshot renderer timing; not live FPS certification");p.add_argument("--precision",action="store_true",help="isolate air semantic kinds at mismatching pixels")
     p=sub.add_parser("engine7-packed-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded packed topology fragmentation raster gate")
     p=sub.add_parser("engine7-campaign-route");p.add_argument("--rendered",action="store_true",required=True,help="bounded opt-in F5/F10 shared renderer gate")
     p=sub.add_parser("engine7-composition-gpu");p.add_argument("--rendered",action="store_true",required=True,help="whole native composition raster and atomic fallback gate")
@@ -844,7 +844,7 @@ def main():
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x["count"] for x in data["samples"]]==[1000,2000,5000] and all(x["matched"] and x["reference"]["checksums"]==x["candidate"]["checksums"] and x["candidate"]["fallbacks"]==0 for x in data["samples"])
                     result={"run":run,"workload":data,"complete":success,"matched_ticks_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-mixed-scale":
-                    run,log=godot_run(ROOT,folder,"mixed_scale","engine7_mixed_scale_probe.gd",args=("--engine7-matched-profile",) if opt.profile else (),rendered=True,timeout=150 if opt.profile else 120)
+                    run,log=godot_run(ROOT,folder,"mixed_scale","engine7_mixed_scale_probe.gd",args=tuple((["--engine7-matched-profile"] if opt.profile else [])+(["--engine7-precision-diagnostic"] if opt.precision else [])),rendered=True,timeout=150 if opt.profile or opt.precision else 120)
                     data=isolated_evidence(ROOT,log,"engine7_mixed_scale_probe.json")
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid mixed scale evidence")
@@ -864,7 +864,7 @@ def main():
                     run,log=godot_run(ROOT,folder,"campaign_route","engine7_campaign_route_probe.gd",args=("--dev-maps","--engine7-resident"),rendered=True,timeout=90)
                     data=isolated_evidence(ROOT,log,"engine7_campaign_route_probe.json")
                     write_json(folder/"campaign_route.json",data)
-                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and len(data.get("samples",[]))==4 and all(x["accepted"]>=4 for x in data["samples"])
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and len(data.get("samples",[]))==14 and len({(x["location"],x["practice"]) for x in data["samples"]})==14 and all(x["accepted"]>=4 for x in data["samples"])
                     result={"run":run,"route":data,"complete":success,"opt_in_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-composition-gpu":
                     run,log=godot_run(ROOT,folder,"composition_gpu","engine7_composition_gpu_probe.gd",rendered=True,timeout=90)

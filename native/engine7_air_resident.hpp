@@ -8,7 +8,14 @@ namespace Engine7 {
 struct AirResident {
  using V=Vector2;
  ProjectileResident gpu;
- RID parent,root,atlas,paths_texture;
+ RID parent,root,atlas,paths_texture,fixed_texture;
+ static constexpr int FIXED_WIDTH=2048,FIXED_LIMIT=16384,MAX_FIXED_VERTICES=2000000;
+ struct FixedRow {std::array<V,160> vertices{};int count=0;};
+ std::unordered_map<PathPool::Path,FixedRow,PathPool::Hash,PathPool::Equal> fixed_cache;
+ std::unordered_map<PathPool::Path,int,PathPool::Hash,PathPool::Equal> fixed_lookup;
+ std::vector<V> fixed_stream,previous_fixed_stream;
+ int fixed_height=0;
+ uint64_t fixed_builds=0,fixed_hits=0,fixed_uploads=0,fixed_bytes=0,fixed_shared=0;
  V source_size;
  int path_height=0,path_references=0,path_unique=0;
  std::vector<PathPool::Path> previous_paths;
@@ -24,13 +31,99 @@ struct AirResident {
   gpu.release(rs);
   if(rs){
    if(paths_texture.is_valid())rs->free_rid(paths_texture);
+   if(fixed_texture.is_valid())rs->free_rid(fixed_texture);
    if(root.is_valid())rs->free_rid(root);
   }
   *this=AirResident{};
  }
  bool reject(RenderingServer* rs,const char* why){hide(rs);valid=false;error=why;return false;}
+ // Exact translation reuse on a uniform float32 lattice. All path
+ // points and intermediate AA vertices must stay inside one exponent
+ // bin per axis. Matching anchor parity preserves round-to-even ties.
+ // Otherwise keep absolute world positions. No approximate coordinates.
+ static bool canonical_axis(const PathPool::Path& p,int n,int axis,float& representative){
+  const float first=p[0][axis];if(!std::isfinite(first)||first==0)return false;
+  const int e=std::ilogb(std::abs(first));if(e<5||e>23)return false;
+  const double low=std::ldexp(1.0,e),high=low*2;
+  const bool negative=first<0;
+  for(int i=0;i<n;++i){
+   const float x=p[i][axis];const double mag=std::abs(double(x));
+   if(!std::isfinite(x)||(x<0)!=negative||mag-16.0<=low||mag+16.0>=high)return false;
+  }
+  const float parity=float(CampaignUnitFx::float_bits(first)&1u);
+  representative=std::ldexp(1.5f,e)+parity*std::ldexp(1.f,e-23);
+  if(negative)representative=-representative;
+  // The translated path must meet the same strict bounds.
+  for(int i=0;i<n;++i){
+   const float d=p[i][axis]-first,x=representative+d;
+   const double mag=std::abs(double(x));
+   if((x<0)!=negative||mag-16.0<=low||mag+16.0>=high||x-representative!=d)return false;
+  }
+  return true;
+ }
+ int fixed_stroke(const PathPool::Path& points,int n,bool loop,float width,V& anchor){
+  if(n<2||n>29)return -1;
+  PathPool::Path key=points;V representative;
+  const bool actual_loop=points[0].is_equal_approx(points[n-1]);
+  if(actual_loop!=loop)return -1;
+  anchor=V();
+  if(canonical_axis(points,n,0,representative.x)&&canonical_axis(points,n,1,representative.y)){
+   for(int i=0;i<n;++i)key[i]=representative+(points[i]-points[0]);
+   if(key[0].is_equal_approx(key[n-1])==loop)anchor=points[0];
+   else key=points;
+  }
+  const bool canonical=anchor!=V();
+  key[31]=V(width,float(n));key[30]=V(loop?1.f:0.f,canonical?1.f:0.f);
+  auto current=fixed_lookup.find(key);
+  if(current!=fixed_lookup.end()){++fixed_hits;++fixed_shared;return current->second;}
+  auto found=fixed_cache.find(key);
+  if(found==fixed_cache.end()){
+   if(fixed_cache.size()>=FIXED_LIMIT)return -1;
+   PackedVector2Array path;if(path.resize(n)!=OK)return -1;
+   std::copy_n(key.begin(),n,path.ptrw());
+   AaStroke::Batch stroke;stroke.stroke(path,Color(1,1,1,1),width);
+   const int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5),count=cn+2*sn;
+   if(stroke.vertices.size()!=count||count>160)return -1;
+   const auto* colors=stroke.colors.ptr();FixedRow row;row.count=count;
+   for(int i=0;i<count;++i){
+    const int strip=i<cn?0:i<cn+sn?1:2,j=strip==0?i:strip==1?i-cn:i-cn-sn;
+    const bool opaque=loop?(strip==0||j%2==0):(strip==0?(j>=2&&j<n*2+2):(j>=2&&j<=n*2+2&&j%2==0));
+    if(colors[i].a!=(opaque?1.f:0.f))return -1;
+    const V v=stroke.vertices[i];
+    row.vertices[i]=canonical?v-representative:v;
+   }
+   found=fixed_cache.emplace(key,std::move(row)).first;++fixed_builds;
+  }else ++fixed_hits;
+  const auto& row=found->second;
+  if(fixed_stream.size()+row.count>MAX_FIXED_VERTICES)return -1;
+  const int id=int(fixed_stream.size());
+  fixed_stream.insert(fixed_stream.end(),row.vertices.begin(),row.vertices.begin()+row.count);
+  fixed_lookup.emplace(key,id);return id;
+ }
+ bool upload_fixed(RenderingServer* rs){
+  if(fixed_stream.empty())return true;
+  if(fixed_texture.is_valid()&&fixed_stream==previous_fixed_stream)return true;
+  const int needed=(int(fixed_stream.size())+FIXED_WIDTH-1)/FIXED_WIDTH,old=fixed_height;
+  if(fixed_height<needed){fixed_height=1;while(fixed_height<needed)fixed_height*=2;}
+  PackedByteArray bytes;
+  static_assert(sizeof(V)==8,"float32 vector required");
+  if(bytes.resize(int64_t(FIXED_WIDTH)*fixed_height*8)!=OK)return false;
+  bytes.fill(0);std::memcpy(bytes.ptrw(),fixed_stream.data(),fixed_stream.size()*sizeof(V));
+  Ref<Image> image=Image::create_from_data(FIXED_WIDTH,fixed_height,false,Image::FORMAT_RGF,bytes);
+  if(image.is_null()||image->is_empty())return false;
+  if(!fixed_texture.is_valid()||old!=fixed_height){
+   RID next=rs->texture_2d_create(image);if(!next.is_valid())return false;
+   rs->material_set_param(gpu.material,StringName("fixed_strokes"),next);
+   if(fixed_texture.is_valid())rs->free_rid(fixed_texture);fixed_texture=next;
+  }else rs->texture_2d_update(fixed_texture,image,0);
+  previous_fixed_stream=fixed_stream;++fixed_uploads;fixed_bytes+=bytes.size();return true;
+ }
  bool publish(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID owner,RID source,V size){
   using namespace CampaignUnitFx;
+  // Bound lifetime cache without invalidating rows during publication.
+  // Every live row is regenerated before the next snapshot is shown.
+  if(fixed_cache.size()>FIXED_LIMIT/2)fixed_cache.clear();
+  fixed_lookup.clear();fixed_stream.clear();
   std::vector<ProjectileResident::Row> rows;
   std::vector<ProjectileResident::Span> spans;
   PathPool pool;auto& paths=pool.values;
@@ -108,8 +201,10 @@ struct AirResident {
      return true;
     };
     auto poly=[&](const std::array<V,32>& offsets,int n,int mesh,bool loop,bool moving,Color ink,float width){
-     const int index=pool.add(offsets);if(index<0)return false;++weapon_rows;
-     return append({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,0,0,0,0,ProjectileResident::width_aa(width),float(index),float(n),loop?1.f:0.f,moving?32.f:31.f,1,long_effect,0},mesh,a,b);
+     V fixed_anchor;
+     const int index=moving?pool.add(offsets):fixed_stroke(offsets,n,loop,width,fixed_anchor);
+     if(index<0)return false;++weapon_rows;
+     return append({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,fixed_anchor.x,fixed_anchor.y,0,0,ProjectileResident::width_aa(width),float(index),float(n),loop?1.f:0.f,moving?32.f:31.f,1,long_effect,0},mesh,a,b);
     };
     auto slash=[&](Color ink,float width){
      std::array<V,32> offsets{};
@@ -334,6 +429,7 @@ struct AirResident {
   }
   gpu.triangle_pages_enabled=true;
   if(!gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,size,rows,spans,lo,hi,20))return false;
+  if(!upload_fixed(rs))return false;
   path_references=pool.references;path_unique=int(paths.size());
   if(!paths.empty()&&paths_texture.is_valid()&&pool.same(previous_paths)){++path_reuses;}
   else if(!paths.empty()){
@@ -370,7 +466,7 @@ struct AirResident {
   rs->canvas_item_set_visible(root,true);error="";return true;
  }
  Dictionary statistics()const{
-  auto d=gpu.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["path_uploads"]=int64_t(path_uploads);d["path_bytes"]=int64_t(path_bytes);d["path_reuses"]=int64_t(path_reuses);d["path_references"]=path_references;d["path_unique"]=path_unique;
+  auto d=gpu.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["path_uploads"]=int64_t(path_uploads);d["path_bytes"]=int64_t(path_bytes+fixed_bytes);d["fixed_bytes"]=int64_t(fixed_bytes);d["fixed_builds"]=int64_t(fixed_builds);d["fixed_hits"]=int64_t(fixed_hits);d["fixed_uploads"]=int64_t(fixed_uploads);d["fixed_rows"]=int64_t(fixed_lookup.size());d["fixed_shared"]=int64_t(fixed_shared);d["fixed_vertices"]=int64_t(fixed_stream.size());d["path_reuses"]=int64_t(path_reuses);d["path_references"]=path_references;d["path_unique"]=path_unique;
   d["native_candidates"]=0;d["native_runs"]=0;d["native_visits"]=0;d["native_builds"]=0;d["frame_hits"]=int64_t(frame_hits);
   d["stun_rows"]=stun_rows;d["slow_rows"]=slow_rows;d["heal_rows"]=heal_rows;d["fall_rows"]=fall_rows;d["sweep_rows"]=sweep_rows;d["ward_rows"]=ward_rows;d["mage_rows"]=mage_rows;d["escape_rows"]=escape_rows;d["support_rows"]=support_rows;d["weapon_rows"]=weapon_rows;d["error"]=error;return d;
  }

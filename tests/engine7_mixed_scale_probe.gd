@@ -5,6 +5,7 @@ const SCALE_FIELD=Rect2(0,0,6400,3600)
 var scale_rows:Array=[]
 var isolates:Array=[]
 var profiles:Array=[]
+var precision_diagnostics:Array=[]
 func setup_scale(count:int)->bool:
 	h=IndependentBattleHost.new()
 	var ids:=PackedInt64Array()
@@ -66,6 +67,22 @@ func isolate(count:int,label:String,f:float)->void:
 		for k in a.size():
 			var d:=absi(int(a[k])-int(b[k]))
 			if d>0:changed+=1;maximum=maxi(maximum,d)
+		if count==5000 and layer=="air" and changed>0 and "--engine7-precision-diagnostic" in OS.get_cmdline_user_args():
+			var mismatches:Array=[]
+			for k in range(0,a.size(),4):
+				if a.slice(k,k+4)!=b.slice(k,k+4):
+					mismatches.append({"pixel":[int(k/4)%viewport.size.x,int(k/4/viewport.size.x)],"ref":Array(a.slice(k,k+4)),"gpu":Array(b.slice(k,k+4)),"kinds":[],"offset":k})
+			for kind in range(16,34):
+				check(h.call("engine7_diagnostic_air_kind",kind),"diagnostic kind")
+				var single:=await pixels()
+				for m in mismatches:
+					var offset:int=m.offset
+					if single[offset+3]>0:m.kinds.append([kind,Array(single.slice(offset,offset+4))])
+			check(h.call("engine7_diagnostic_air_kind",-1),"diagnostic restore")
+			check(await pixels()==b,"diagnostic restore exact candidate")
+			for m in mismatches:m.erase("offset")
+			precision_diagnostics.append({"case":label,"pixels":mismatches})
+			print("AIR_PRECISION_DIAGNOSTIC ",JSON.stringify(mismatches))
 		isolates.append({"count":count,"case":label,"layer":layer,"admitted":ok,"changed_channels":changed,"max_delta":maximum})
 		print("MIXED_SCALE_ISOLATE ",count," ",label," ",layer," delta=",changed," max=",maximum)
 	h.call("engine7_hide_layers")
@@ -188,6 +205,6 @@ func run()->void:
 	viewport.free()
 	var file:=FileAccess.open("user://engine7_mixed_scale_probe.json",FileAccess.WRITE)
 	if file==null:quit(1);return
-	file.store_string(JSON.stringify({"complete":failures==0 and scale_rows.size()==6,"checks":checks,"failures":failures,"samples":scale_rows,"isolates":isolates,"profiles":profiles,"images_saved":0,"fps_certified":false}));file.close()
+	file.store_string(JSON.stringify({"complete":failures==0 and scale_rows.size()==6,"checks":checks,"failures":failures,"samples":scale_rows,"isolates":isolates,"profiles":profiles,"precision_diagnostics":precision_diagnostics,"images_saved":0,"fps_certified":false}));file.close()
 	print("ENGINE7_MIXED_SCALE checks=",checks," failures=",failures)
 	quit(int(failures>0))

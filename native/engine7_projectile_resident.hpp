@@ -205,6 +205,7 @@ uniform sampler2D projectile_atlas : filter_linear, repeat_disable;
 uniform sampler2D ghost_atlas : filter_linear, repeat_disable;
 uniform sampler2D arc_offsets : filter_nearest, repeat_disable;
 uniform sampler2D custom_paths : filter_nearest, repeat_disable;
+uniform sampler2D fixed_strokes : filter_nearest, repeat_disable;
 uniform vec4 patient_bounds;
 uniform vec4 air_view_bounds;
 uniform vec2 shield_center;
@@ -212,6 +213,7 @@ uniform float shield_radius_squared=0.0;
 uniform uint rounding_mask = 4294967295u;
 uniform float fraction=0.0;
 uniform bool cull_view=false;
+uniform int diagnostic_kind=-1;
 uniform vec4 view_bounds;
 uniform vec4 threat_body_bounds;
 uniform vec4 threat_effect_bounds;
@@ -396,8 +398,17 @@ void vertex(){
    line_vertex(a,b,shape.x,basis,int(UV.x+0.5),VERTEX,COLOR);
   }else if(kind==33){
    VERTEX=path_value(int(shape.y),int(UV.x+0.5));COLOR=basis;
+  }else if(kind==31){
+   int id=int(UV.x+0.5),n=int(shape.z);bool loop=shape.w>0.5;
+   int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5);
+   int strip=id<cn?0:id<cn+sn?1:2;
+   int j=strip==0?id:strip==1?id-cn:id-cn-sn;
+   bool opaque=loop?(strip==0||j%2==0):(strip==0?(j>=2&&j<n*2+2):(j>=2&&j<=n*2+2&&j%2==0));
+   int at=int(shape.y)+id;
+   VERTEX=region.xy+texelFetch(fixed_strokes,ivec2(at%2048,at/2048),0).xy;
+   COLOR=vec4(basis.rgb,opaque?basis.a:0.0);
   }else{
-   arc_vertex(kind==31?vec2(0.0):point,3,int(UV.x+0.5),basis,shape.x,1.0,int(shape.y),int(shape.z),shape.w>0.5,VERTEX,COLOR);
+   arc_vertex(point,3,int(UV.x+0.5),basis,shape.x,1.0,int(shape.y),int(shape.z),shape.w>0.5,VERTEX,COLOR);
   }
  }else if(kind>=23&&kind<=28){
   vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
@@ -525,7 +536,7 @@ void vertex(){
   COLOR=vec4(ink.rgb,ink.a*COLOR.a);
  }
  if(kind!=5&&kind!=0)VERTEX=(MODEL_MATRIX*vec4(VERTEX,0.0,1.0)).xy;
- if(culled||empty_quad||empty_triangle){VERTEX=vec2(0.0);COLOR=vec4(0.0);}
+ if(culled||empty_quad||empty_triangle||(diagnostic_kind>=0&&kind!=diagnostic_kind)){VERTEX=vec2(0.0);COLOR=vec4(0.0);}
 }
 void fragment(){
  if(kind==0){

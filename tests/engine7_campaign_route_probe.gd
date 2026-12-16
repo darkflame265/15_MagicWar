@@ -10,7 +10,7 @@ func run()->void:
 	a.set_process(false);a.set_physics_process(false)
 	a._campaign_unlocks=BattleUnlocks.new();a._campaign_unlocks.saves_enabled=false
 	if not check_route(a._development_maps!=null,"actual F10 menu"):a.free();quit(1);return
-	for loc in [LOC.FOREST_PATH,LOC.LORD_GATE]:
+	for loc in Route.ORDER:
 		for practice in [false,true]:
 			setup_mode(a,loc,practice)
 			a._begin_entry_combat()
@@ -43,11 +43,13 @@ func run()->void:
 			print("ENGINE7_ROUTE ",loc," practice=",practice," accepted=",owner.statistics().engine7_resident_accepted_frames)
 			a._stop_engine6()
 			await process_frame
+			check(not is_instance_valid(a._engine6),"stage owner released")
+			check(not is_instance_valid(owner),"prior stage owner freed")
 	a.free()
-	check(route_samples.size()==4,"four common route visits")
+	check(route_samples.size()==Route.ORDER.size()*2,"all fourteen common route visits")
 	var file:=FileAccess.open("user://engine7_campaign_route_probe.json",FileAccess.WRITE)
 	if file==null:quit(1);return
-	file.store_string(JSON.stringify({"complete":failures==0 and route_samples.size()==4,"checks":checks,"failures":failures,"samples":route_samples,"fps_certified":false,"production_activated":false}));file.close()
+	file.store_string(JSON.stringify({"complete":failures==0 and route_samples.size()==Route.ORDER.size()*2,"checks":checks,"failures":failures,"samples":route_samples,"fps_certified":false,"production_activated":false}));file.close()
 	print("ENGINE7_CAMPAIGN_ROUTE checks=",checks," failures=",failures)
 	quit(int(failures>0))
 func check_route(ok:bool,label:String)->bool:
