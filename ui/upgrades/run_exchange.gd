@@ -55,6 +55,28 @@ func _recommended(id: String) -> bool:
 	var d:Dictionary=items.definition(id)
 	return int(d.rank)>1 and items.rank_of(d.series)==int(d.rank)-1
 
+func _growth_states(d: Dictionary,enabled: bool) -> PackedInt32Array:
+	return Icons.growth_states(d.series,items.rank_of(d.series),int(d.rank),enabled)
+
+# Keep the compact shop/library gauge above the purchase button and the
+# larger reward gauge in the existing reserved details area.
+static func growth_rect(card: Rect2,reward: bool) -> Rect2:
+	var x:=18.0 if reward else 122.0
+	return Rect2(card.position+Vector2(x,258.0 if reward else 109.0),Vector2(minf(216.0,card.size.x-x-112.0),20.0 if reward else 16.0))
+
+func _draw_growth(card: Rect2,d: Dictionary,enabled: bool) -> void:
+	var states:=_growth_states(d,enabled)
+	if states.is_empty():return
+	var gauge:=growth_rect(card,mode=="reward")
+	Icons.draw_growth(self,gauge,d.series,states,_font)
+	var owned:=clampi(items.rank_of(d.series),0,states.size())
+	var label: String="%d / %d"%[owned,states.size()]
+	var ink:=Icons.functional_accent(d.series)
+	if states.has(Icons.GROWTH_NEXT):
+		label="%d → %d / %d"%[owned,owned+1,states.size()]
+		ink=Icons.GROWTH_AMBER
+	_line(Vector2(gauge.end.x+8.0,gauge.end.y-2.0),label,16,ink,maxf(1.0,card.end.x-gauge.end.x-24.0))
+
 func _line(at: Vector2,value: String,px:=22,ink:=Color.WHITE,width:=-1.0) -> void:
 	draw_string(_font,at,value,HORIZONTAL_ALIGNMENT_LEFT,width,px,ink)
 func _button(r: Rect2,label: String,enabled:=true) -> void:
@@ -87,7 +109,7 @@ func _draw() -> void:
 		var enabled:=_enabled(id)
 		var accent:=Icons.functional_accent(d.series)
 		var recommended:=_recommended(id)
-		var recommend_ink:=Color("#f2ba69")
+		var recommend_ink:=Icons.GROWTH_AMBER
 		if not enabled:accent=accent.lerp(Color("#728096"),.65)
 		var hovered:=i==_hover and enabled
 		Icons.plate(self,r,Color("#344359") if hovered else (Color("#273344") if enabled else Color("#202735")),recommend_ink if recommended else accent if hovered else Color("#47566e"),12)
@@ -97,14 +119,12 @@ func _draw() -> void:
 			_line(r.position+Vector2(18,29),"[%d]  %s" % [i+1,d.kind],19,accent,cw-36)
 			_line(r.position+Vector2(18,190),d.name,24,Color("#f0e7d7"),cw-36)
 			_line(r.position+Vector2(18,227),d.effect,20,Color("#c9d2df"),cw-36)
-			if int(d.rank)>1:_line(r.position+Vector2(18,259),"단계 %d → %d" % [int(d.rank)-1,d.rank],20,accent)
-			if recommended:_line(r.position+Vector2(18,292),"보유 마법 다음 단계",19,recommend_ink,cw-36)
 		else:
 			Icons.draw(self,Rect2(r.position+Vector2(16,25),Vector2(90,90)),d.series,accent)
 			_line(r.position+Vector2(122,30),"[%d]  %s" % [i+1,d.kind],18,accent,cw-140)
 			_line(r.position+Vector2(122,66),d.name,24,Color("#f0e7d7"),cw-140)
 			_line(r.position+Vector2(122,100),d.effect,20,Color("#c9d2df"),cw-140)
-			if recommended:_line(r.position+Vector2(122,124),"보유 마법 다음 단계",17,recommend_ink,cw-140)
+		_draw_growth(r,d,enabled)
 		var label: String="선택하기" if mode=="reward" else ("품절" if sold.has(id) else ("%d 영혼  /  구매" % d.price if enabled else "%d 영혼  /  구매 불가" % d.price))
 		_button(Rect2(r.position+Vector2(16,r.size.y-57),Vector2(r.size.x-32,44)),label,enabled)
 	if ids.is_empty():_line(Vector2(left,top+180),"구매할 수 있는 아이템이 없습니다.",26)

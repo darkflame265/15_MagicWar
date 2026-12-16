@@ -42,6 +42,31 @@ func run():
 	check(not exchange._recommended("beam_2"),"unaffordable upgrade never recommended")
 	exchange.display("reward",["beam_2"],[],build,poor)
 	check(exchange._recommended("beam_2") and build.rank_of("beam")==1,"free eligible upgrade recommended without mutation")
+	# Every catalog-backed family: exact owned slots, one eligible preview,
+	# no preview for unaffordable/sold or nonconsecutive rank.
+	for family in Items.SERIES:
+		var growth:=Items.new()
+		growth.reset(21)
+		for rank in range(5):
+			var next_id: String="%s_%d"%[family,rank+1]
+			var states:=Icons.growth_states(family,growth.rank_of(family),rank+1,rank<4)
+			var owned_only:=Icons.growth_states(family,growth.rank_of(family))
+			check(states.size()==4 and states.count(Icons.GROWTH_OWNED)==rank and states.count(Icons.GROWTH_NEXT)==int(rank<4),"rank progression "+family+str(rank))
+			check(owned_only.count(Icons.GROWTH_OWNED)==rank and owned_only.count(Icons.GROWTH_NEXT)==0,"TAB owned only "+family+str(rank))
+			if rank<4:
+				exchange.display("shop",[next_id],[],growth,wallet)
+				var d:=growth.definition(next_id)
+				check(exchange._growth_states(d,exchange._enabled(next_id))==states,"affordable choice exact preview")
+				exchange.sold=[next_id]
+				check(exchange._growth_states(d,exchange._enabled(next_id))==owned_only,"sold choice owned only")
+				exchange.display("library",[next_id],[],growth,poor)
+				check(exchange._growth_states(d,exchange._enabled(next_id))==owned_only,"unaffordable library owned only")
+				exchange.display("reward",[next_id],[],growth,poor)
+				check(exchange._growth_states(d,exchange._enabled(next_id))==states,"free choice exact preview")
+				check(growth.rank_of(family)==rank and growth.acquire(next_id),"preview does not acquire")
+				check(Icons.growth_states(family,rank,rank+2,true).count(Icons.GROWTH_NEXT)==0,"no skipped rank preview")
+	for id in Items.SINGLE:
+		check(Icons.growth_states(id,1,1,true).is_empty(),"single acquisition has no gauge")
 	exchange.hide()
 	check(Icons.role_icon(BattalionBattle.Role.CLERIC,true)=="raise" and Icons.role_icon(BattalionBattle.Role.CLERIC,false)=="heal","cleric faction action identity")
 	check(Icons.role_icon(BattalionBattle.Role.RANGED,true)=="bow" and Icons.functional_accent("heal")!=Icons.functional_accent("raise"),"distinct role symbols and colors")
@@ -66,9 +91,9 @@ func run():
 			check(cards.size()==groups[id].size(),"all cards visible")
 			for card in cards:check(geometry[id].encloses(card),"card fits section")
 		menu.hide()
-		for mode in ["reward","shop"]:
-			var ids: Array=["beam_1","health","crown"] if mode=="reward" else ["beam_1","shell_1","health","crown"]
-			exchange.display(mode,ids,[],items,wallet)
+		for mode in ["reward","shop","library"]:
+			var ids: Array=["beam_2","health","crown"] if mode=="reward" else ["beam_2","shell_1","health","crown"] if mode=="shop" else ["beam_2"]
+			exchange.display(mode,ids,[],build,wallet)
 			await process_frame
 			await process_frame
 			# Headless CanvasItem _draw can still be deferred; this test
@@ -79,6 +104,17 @@ func run():
 				check(bounds.encloses(r),"card bounds")
 				check(not r.intersects(exchange._close),"card vs close")
 				if mode=="shop":check(not r.intersects(exchange._refresh),"card vs refresh")
+			for i in exchange._cards.size():
+				var d:=build.definition(ids[i])
+				if Icons.growth_states(d.series,0).is_empty():continue
+				var r:Rect2=exchange._cards[i]
+				var gauge:=Exchange.growth_rect(r,mode=="reward")
+				var cells:=Icons.growth_cells(gauge,4)
+				check(r.encloses(gauge) and gauge.end.y<r.end.y-57,"gauge fits above button")
+				check(cells.size()==4,"four gauge cells")
+				for j in cells.size():
+					check(gauge.grow(.001).encloses(cells[j]) and cells[j].size.x>0,"cell fits gauge")
+					if j>0:check(not cells[j].intersects(cells[j-1]),"cell gap")
 			check(bounds.encloses(exchange._close),"close bounds")
 			exchange.hide()
 	menu.free()

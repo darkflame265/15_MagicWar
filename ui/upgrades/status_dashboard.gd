@@ -227,9 +227,9 @@ func item_group(c:CanvasItem,f:Font,r:Rect2,entries:Array,heading:String,id:Stri
 		var p:=b.position+Vector2(side+24,30)
 		txt(c,f,p,d.name,b.size.x-side-38,23)
 		txt(c,f,p+Vector2(0,28),d.effect,b.size.x-side-38,20,MUTED)
-		if d.series in ["beam","shell","circles","speed"]:
-			for j in 4:
-				c.draw_rect(Rect2(p+Vector2(j*28,39),Vector2(23,5)),ink if j<int(d.rank) else Color("#3b4557"))
+		var states:=Icons.growth_states(d.series,int(d.rank))
+		if not states.is_empty():
+			Icons.draw_growth(c,Rect2(p+Vector2(0,39),Vector2(minf(216.0,b.size.x-side-38),10)),d.series,states)
 
 func draw(c:CanvasItem,f:Font,panel:Rect2)->void:
 	draw_count+=1

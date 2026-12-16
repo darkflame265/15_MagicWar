@@ -1,4 +1,9 @@
 extends RefCounted
+const Catalog=preload("res://player/run_items.gd")
+const GROWTH_AMBER:=Color("#f2ba69")
+const GROWTH_EMPTY:=0
+const GROWTH_OWNED:=1
+const GROWTH_NEXT:=2
 # Hand-authored geometric placeholders. No generated art or external images.
 const PATHS = {
 	"hp": '<path d="M32 54L9 31C-1 13 20 4 32 19C44 4 65 13 55 31Z"/>',
@@ -59,6 +64,45 @@ static func role_icon(role: int, undead: bool) -> String:
 		BattalionBattle.Role.WARRIOR:return "sword"
 		BattalionBattle.Role.SKELETON:return "army" if undead else "sword"
 	return "book"
+
+# The catalog determines whether a family actually has multiple ranks.
+# Owned is authoritative; a preview never fills a slot before acquisition.
+static func growth_states(series: String, owned: int, offered:=0, available:=false) -> PackedInt32Array:
+	var states:=PackedInt32Array()
+	if not Catalog.SERIES.has(series):return states
+	var count: int=Catalog.SERIES[series].size()-1
+	if count<=1:return states
+	owned=clampi(owned,0,count)
+	states.resize(count)
+	for i in count:
+		states[i]=GROWTH_OWNED if i<owned else GROWTH_NEXT if available and offered==owned+1 and i+1==offered else GROWTH_EMPTY
+	return states
+
+static func growth_cells(frame: Rect2,count: int) -> Array[Rect2]:
+	var cells:Array[Rect2]=[]
+	if count<=0 or not frame.has_area():return cells
+	var gap:=minf(5.0,frame.size.x/(count*3.0))
+	var width: float=(frame.size.x-gap*(count-1))/count
+	for i in count:
+		cells.append(Rect2(frame.position+Vector2(i*(width+gap),0),Vector2(width,frame.size.y)))
+	return cells
+
+static func draw_growth(canvas: CanvasItem,frame: Rect2,series: String,states: PackedInt32Array,font: Font=null) -> void:
+	var cells:=growth_cells(frame,states.size())
+	var ink:=functional_accent(series)
+	var roman:=["I","II","III","IV"]
+	for i in cells.size():
+		var r:=cells[i]
+		var state:=states[i]
+		var fill:=ink if state==GROWTH_OWNED else Color("#403529") if state==GROWTH_NEXT else Color("#343d4e")
+		var border:=ink if state==GROWTH_OWNED else GROWTH_AMBER if state==GROWTH_NEXT else Color("#566075")
+		canvas.draw_rect(r,fill)
+		canvas.draw_rect(r,border,false,2.0 if state==GROWTH_NEXT else 1.0)
+		if font!=null and r.size.y>=14.0 and r.size.x>=18.0:
+			var fs:=mini(12,floori(r.size.y-3.0))
+			var label: String=roman[i] if i<roman.size() else str(i+1)
+			var text_ink:=Color("#18202e") if state==GROWTH_OWNED else GROWTH_AMBER if state==GROWTH_NEXT else Color("#a6b1c5")
+			canvas.draw_string(font,r.position+Vector2(0,(r.size.y+fs)*0.5-2.0),label,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,fs,text_ink)
 
 static func texture(series: String) -> Texture2D:
 	var key:=series if PATHS.has(series) else "book"
