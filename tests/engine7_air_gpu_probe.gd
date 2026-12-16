@@ -254,6 +254,7 @@ func run()->void:
 			if mode==3 and not spin:
 				spin=true
 				# The first spin tick can contain a degenerate partial arc.
+				await sample_air("knight_spin_entry",.37,FIELD,true,"weapon")
 				tick(2)
 				check(h.campaign_special_visual(1)[0]==3,"actual spin remains active")
 				await sample_air("knight_spin",.83,FIELD,true,"weapon")
@@ -280,9 +281,9 @@ func run()->void:
 				break
 		check(started and dashed,"actual allied charge")
 		h.shutdown()
-	check(air_samples.size()==56,"complete air samples")
+	check(air_samples.size()==57,"complete air samples")
 	viewport.free()
-	var evidence:=JSON.stringify({"complete":failures==0 and air_samples.size()==56,"checks":checks,"failures":failures,"samples":air_samples,"images_saved":0,"fps_certified":false})
+	var evidence:=JSON.stringify({"complete":failures==0 and air_samples.size()==57,"checks":checks,"failures":failures,"samples":air_samples,"images_saved":0,"fps_certified":false})
 	var file:=FileAccess.open("user://engine7_air_gpu_probe.json",FileAccess.WRITE)
 	if file==null or evidence.to_utf8_buffer().size()>32768:quit(1);return
 	file.store_string(evidence);file.close()

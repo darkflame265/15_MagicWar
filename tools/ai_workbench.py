@@ -271,11 +271,11 @@ def prepare_project(folder,reference,candidate):
     write_json(folder/"manifest.json",manifest)
     return project,manifest
 
-def render_visit(project,folder,name,stage,reverse,extra=()):
+def render_visit(project,folder,name,stage,reverse,extra=(),script="engine6_ai_fixed_render.gd"):
     from run_engine6_fixed_trace import validate_row,NvmlSampler
     args=["--dev-maps",f"--stage={stage}"]+(["--reverse-first"] if reverse else [])+list(extra)
     with NvmlSampler() as monitor:
-        run,log=godot_run(project,folder,name,"engine6_ai_fixed_render.gd",args,True,180)
+        run,log=godot_run(project,folder,name,script,args,True,180)
     if run["exit"] or run["errors"]:raise RuntimeError(f"render visit failed: {run}")
     data=isolated_evidence(project,log,"engine6_fixed_trace.json")
     expected=set(STAGES if stage=="all" else (stage,))
@@ -358,21 +358,47 @@ def compare_builds(opt,folder):
             "decision":"inconclusive" if not complete else ("regression" if regression else "diagnostic_pass"),
             "live_fps_certified":False,"production_dll_untouched":True}
 
+def resident_admitted(requested,active,accepted,fallbacks,expected,candidate):
+    if candidate:return requested is True and active is True and fallbacks==0 and accepted>=expected
+    return not requested and not active and accepted==0 and fallbacks==0
+
+def engine7_fallback_trace(opt,folder):
+    data,run=render_visit(ROOT,folder,"fallback_trace",opt.stage,False,("--engine7-resident",),"engine7_fixed_render_diagnostic.gd")
+    counts={}
+    stage=None
+    log=ROOT/run["log"]
+    for line in log.read_text(encoding="utf-8",errors="replace").splitlines():
+        if line.startswith("FIXED_BEGIN "):stage=json.loads(line.split(" ",1)[1])["label"]
+        if line.startswith("ENGINE7_REJECTION "):
+            r=json.loads(line.split(" ",1)[1])
+            key=(stage,r["reason"],r.get(r["reason"]) or r["reason"])
+            counts[key]=counts.get(key,0)+1
+    rows=[{"stage":a,"layer":b,"reason":c,"frames":n} for (a,b,c),n in sorted(counts.items())]
+    admission=[{"stage":r["label"],"pass":r["pass"],"fallbacks":r["native"].get("engine7_resident_fallback_frames",0),"accepted":r["native"].get("engine7_resident_accepted_frames",0),"active":r["native"].get("engine7_resident_active",False)} for r in data["rows"]]
+    return {"complete":True,"rejections":rows,"visits":admission,"run":run,"timing_certified":False,"production_activated":False}
+
 def compare_switch(opt,folder):
     # Explicit, allowlisted diagnostic switches; never mutate live settings.
     before=digest(ROOT/DLL)
     inputs={name:digest(ROOT/name) for name in ("tests/engine6_ai_fixed_render.gd","ui/skill_bar/battle_skill_bar.gd")}
-    visits=[];runs=[];ids=set()
+    visits=[];runs=[];ids=set();admission_failures=[]
     for i,mode in enumerate("ABBA"):
-        flag=f"--{opt.switch}="+("on" if mode=="B" else "off")
-        data,run=render_visit(ROOT,folder,f"{i+1}_{mode}",opt.stage,i%2==1,(flag,))
+        extra=(("--engine7-resident",) if mode=="B" else ()) if opt.switch=="engine7-resident" else (f"--{opt.switch}="+("on" if mode=="B" else "off"),)
+        data,run=render_visit(ROOT,folder,f"{i+1}_{mode}",opt.stage,i%2==1,extra)
+        if opt.switch=="engine7-resident":
+            for row in data["rows"]:
+                n=row["native"]
+                if not resident_admitted(n.get("engine7_resident_requested",False),n.get("engine7_resident_active",False),n.get("engine7_resident_accepted_frames",0),n.get("engine7_resident_fallback_frames",0),row["physics_ticks"]*row["frames_per_tick"],mode=="B"):
+                    admission_failures.append({"stage":row["label"],"visit":i+1,"pass":row["pass"],"mode":mode,"fallbacks":n.get("engine7_resident_fallback_frames",0),"accepted":n.get("engine7_resident_accepted_frames",0),"error":n.get("engine7_resident_error","")})
         visits.append((mode,data));runs.append(run);ids.add(data["native_build"])
     if len(ids)!=1 or digest(ROOT/DLL)!=before or any(digest(ROOT/name)!=h for name,h in inputs.items()):
         raise ValueError("build or diagnostic input changed during switch comparison")
     rows=matched_render(visits)
-    complete=all(r["matched"] and r["decision"]!="inconclusive" for r in rows)
+    for row in rows:
+        if any(x["stage"]==row["stage"] for x in admission_failures):row["decision"]="admission_failed"
+    complete=not admission_failures and all(r["matched"] and r["decision"]!="inconclusive" for r in rows)
     regression=any(r["decision"]=="regression" for r in rows)
-    return {"mode":"fixed_render_switch","switch":opt.switch,"sequence":"ABBA","native_build":ids.pop(),"source_sha256":inputs,
+    return {"mode":"fixed_render_switch","admission_failures":admission_failures,"switch":opt.switch,"sequence":"ABBA","native_build":ids.pop(),"source_sha256":inputs,
             "rows":rows,"runs":runs,"complete":complete,
             "decision":"inconclusive" if not complete else ("regression" if regression else "diagnostic_pass"),
             "live_fps_certified":False,"production_dll_untouched":True}
@@ -427,6 +453,7 @@ def collect_rendered(opt,folder,profile=False):
         args=["--dev-maps","--live-only",f"--stage={opt.stage}"]
         flag={2:None,6:"--long-live",12:"--endurance-live",30:"--extended-live"}[opt.seconds]
         if flag:args.append(flag)
+        if getattr(opt,"resident",False):args.append("--engine7-resident")
     run,log=godot_run(ROOT,folder,"profile" if profile else "live",script,args,True,320 if opt.seconds==30 else 150)
     if run["exit"] or run["errors"]:raise RuntimeError(f"render collection failed: {run}")
     data=isolated_evidence(ROOT,log,filename)
@@ -442,6 +469,8 @@ def collect_rendered(opt,folder,profile=False):
         for r in rows:
             if r["measure_usec"]!=opt.seconds*1000000 or r["ticks"]<(opt.seconds+2)*60-8 or r["legacy"]!=0 or r["frame"]["n"]<=0:
                 raise ValueError("invalid live coverage")
+        result["admission_failures"]=[{"stage":r["label"],"fallbacks":r.get("resident_fallbacks",0),"accepted":r.get("resident_accepted",0),"active":r.get("resident_active",False)} for r in rows if not resident_admitted(r.get("resident_requested",False),r.get("resident_active",False),r.get("resident_accepted",0),r.get("resident_fallbacks",0),r["frame"]["n"],getattr(opt,"resident",False))]
+        result["renderer_mode"]="engine7-resident" if getattr(opt,"resident",False) else "engine6"
         result["floor_failures"]=[r["label"] for r in rows if r["frame"]["mean_ms"]>2]
         result["target_failures"]=[r["label"] for r in rows if r["frame"]["mean_ms"]>1000/650]
         result["full_live_sample"]=opt.stage=="all" and opt.seconds==30
@@ -449,7 +478,7 @@ def collect_rendered(opt,folder,profile=False):
             from check_engine6_performance import live_target_check
             result["floor_failures"]=live_target_check(data,500)
             result["target_failures"]=live_target_check(data,650)
-        result["decision"]="floor_missed" if result["floor_failures"] else ("target_missed" if result["target_failures"] else "sample_targets_met")
+        result["decision"]="admission_failed" if result["admission_failures"] else "floor_missed" if result["floor_failures"] else ("target_missed" if result["target_failures"] else "sample_targets_met")
     return result
 
 def historical_dense_summary(reference,candidate,units=1000):
@@ -727,6 +756,7 @@ def main():
     sub=parser.add_subparsers(dest="cmd",required=True)
     sub.add_parser("status")
     p=sub.add_parser("engine7-check",help="bounded packet checks; report whether native schema 2 was exercised");p.add_argument("--require-native",action="store_true",help="fail unless the loaded DLL provides schema 2")
+    p=sub.add_parser("engine7-fallback-trace");p.add_argument("--stage",choices=(*STAGES,"all"),default="all");p.add_argument("--rendered",action="store_true",required=True,help="diagnostic actual fixed trace rejection reasons, not timing evidence")
     p=sub.add_parser("engine7-map-lifecycle");p.add_argument("--rendered",action="store_true",required=True,help="repeated actual F5/F10 renderer owner lifetime gate")
     p=sub.add_parser("engine7-lifecycle");p.add_argument("--rendered",action="store_true",required=True,help="repeated independent resident resource lifetime gate")
     p=sub.add_parser("engine7-live-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded matched real tick and renderer workload")
@@ -753,7 +783,7 @@ def main():
     p=sub.add_parser("plan");p.add_argument("--base",default="HEAD")
     p=sub.add_parser("simulate");p.add_argument("--stage",choices=(*STAGES,"all"),default="all");p.add_argument("--ticks",type=int,choices=range(60,3601),metavar="60..3600",default=600);p.add_argument("--repeat",action="store_true")
     p=sub.add_parser("compare-builds");p.add_argument("--reference",required=True);p.add_argument("--candidate",default="HEAD");p.add_argument("--stage",choices=(*STAGES,"all"),default="hall");p.add_argument("--ticks",type=int,choices=range(60,3601),metavar="60..3600",default=600);p.add_argument("--rendered",action="store_true",help="requires explicit rendered test permission")
-    p=sub.add_parser("compare-switch");p.add_argument("--switch",choices=("hud-outer","pose-optimizations"),required=True);p.add_argument("--stage",choices=(*STAGES,"all"),default="hall");p.add_argument("--rendered",action="store_true",required=True)
+    p=sub.add_parser("compare-switch");p.add_argument("--switch",choices=("hud-outer","pose-optimizations","engine7-resident"),required=True);p.add_argument("--stage",choices=(*STAGES,"all"),default="hall");p.add_argument("--rendered",action="store_true",required=True)
     p=sub.add_parser("verify");p.add_argument("--level",choices=("quick","full"),default="quick");p.add_argument("--base",default="HEAD");p.add_argument("--case",action="append")
     p=sub.add_parser("diagnose");p.add_argument("evidence")
     p=sub.add_parser("history");p.add_argument("--query",default="")
@@ -767,6 +797,7 @@ def main():
         p=sub.add_parser(command)
         p.add_argument("--stage",choices=(*STAGES,"all"),default="hall")
         p.add_argument("--seconds",type=int,choices=seconds,default=6)
+        if command=="live":p.add_argument("--resident",action="store_true",help="explicit Engine7 opt-in; verify all frames admitted")
         p.add_argument("--rendered",action="store_true",required=True)
 
     sub.add_parser("build",help="explicit native deploy via existing guarded tool")
@@ -837,6 +868,8 @@ def main():
                     draw_required=opt.require_native and (ROOT/"native/engine7_draw_stream.hpp").is_file()
                     success=(native_draw or not draw_required) and run["exit"]==0 and not run["errors"] and len(marker)==1 and int(marker[0][0])>=247 and int(marker[0][1])==0 and len(native_marker)==1 and (native_v2 or not opt.require_native)
                     result={"run":run,"checks":int(marker[0][0]) if marker else 0,"complete":success,"native_schema2_verified":success and native_v2,"native_schema2_required":opt.require_native,"native_draw_verified":success and native_draw,"native_draw_required":draw_required,"native_schema2_status":native_marker[0] if len(native_marker)==1 else "missing","gpu_verified":False,"production_activated":False}
+                elif opt.cmd=="engine7-fallback-trace":
+                    result=engine7_fallback_trace(opt,folder);success=result["complete"]
                 elif opt.cmd=="engine7-map-lifecycle":
                     run,log=godot_run(ROOT,folder,"map_lifecycle","engine7_map_lifecycle_probe.gd",args=("--dev-maps","--engine7-resident"),rendered=True,timeout=120)
                     data=isolated_evidence(ROOT,log,"engine7_map_lifecycle_probe.json")
@@ -901,7 +934,7 @@ def main():
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid Engine 7 air evidence")
                     write_json(folder/"air_gpu.json",data)
-                    expected=["slow"]*4+["slow_cull","slow_zoom","slow_expired"]+["stun"]*2+["stun_zoom","stun_expired"]+["heal_windup"]+["heal_beam"]*2+["heal_beam_zoom","heal_beam_cull"]+["heal_burst"]*2+["heal_zoom","heal_expired","priest_windup"]+["priest_flight"]*4+["priest_zoom"]+["sweep"]*2+["sweep_zoom"]+["fall"]*2+["fall_zoom","fall_expired"]+["mage"]*2+["mage_zoom","mage_progress"]+["escape"]*2+["escape_zoom"]+["weapon_mixed"]*2+["weapon_zoom","sword_warning","sword_warning_zoom","sword_dash","sword_dash_zoom","knight_dash","knight_dash_zoom","knight_thrust","knight_thrust_release","knight_whirl","knight_spin","knight_spin_zoom","ally_warning","ally_dash"]
+                    expected=["slow"]*4+["slow_cull","slow_zoom","slow_expired"]+["stun"]*2+["stun_zoom","stun_expired"]+["heal_windup"]+["heal_beam"]*2+["heal_beam_zoom","heal_beam_cull"]+["heal_burst"]*2+["heal_zoom","heal_expired","priest_windup"]+["priest_flight"]*4+["priest_zoom"]+["sweep"]*2+["sweep_zoom"]+["fall"]*2+["fall_zoom","fall_expired"]+["mage"]*2+["mage_zoom","mage_progress"]+["escape"]*2+["escape_zoom"]+["weapon_mixed"]*2+["weapon_zoom","sword_warning","sword_warning_zoom","sword_dash","sword_dash_zoom","knight_dash","knight_dash_zoom","knight_thrust","knight_thrust_release","knight_whirl","knight_spin_entry","knight_spin","knight_spin_zoom","ally_warning","ally_dash"]
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
                     result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"default_air_gpu_verified":success,"all_air_gpu_resident":False,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-underlay-gpu":
@@ -1005,7 +1038,7 @@ def main():
                     result=dense_revision_sweep(opt,folder);success=result["complete"]
                 elif opt.cmd in ("live","profile"):
                     result=collect_rendered(opt,folder,opt.cmd=="profile")
-                    success=opt.cmd=="profile" or not result["floor_failures"]
+                    success=opt.cmd=="profile" or not (result["floor_failures"] or result["admission_failures"])
                 elif opt.cmd in ("verify","finalize"):
                     if opt.cmd=="finalize":opt.level="full"
                     result=verify(opt,folder);success=result["complete"]

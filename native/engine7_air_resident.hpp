@@ -29,7 +29,7 @@ struct AirResident {
    return std::memcmp(a.data(),b.data(),sizeof(PathPool::Path))==0;
   }
  };
- struct FixedRow {std::array<V,160> vertices{};int count=0,offset=0;uint64_t generation=0;};
+ struct FixedRow {std::array<V,164> vertices{};int count=0,offset=0;uint64_t generation=0;};
  std::unordered_map<PathPool::Path,FixedRow,FixedHash,FixedEqual> fixed_cache;
  uint64_t fixed_generation=0,fixed_evictions=0;
  int fixed_active_rows=0;
@@ -46,6 +46,7 @@ struct AirResident {
  uint64_t scans=0,path_uploads=0,frame_hits=0;
  int stun_rows=0,slow_rows=0,heal_rows=0,fall_rows=0,sweep_rows=0,ward_rows=0,mage_rows=0,escape_rows=0,support_rows=0,weapon_rows=0;
  String error;
+ const char* publication_error=nullptr;
  void hide(RenderingServer* rs){gpu.hide(rs);if(rs&&root.is_valid())rs->canvas_item_set_visible(root,false);}
  void release(RenderingServer* rs){
   gpu.release(rs);
@@ -82,10 +83,10 @@ struct AirResident {
   return true;
  }
  int fixed_stroke(const PathPool::Path& points,int n,bool loop,float width,V& anchor){
-  if(n<2||n>29)return -1;
+  if(n<2||n>29){publication_error="fixed_path_length";return -1;}
   PathPool::Path key=points;V representative;
   const bool actual_loop=points[0].is_equal_approx(points[n-1]);
-  if(actual_loop!=loop)return -1;
+  if(actual_loop!=loop){publication_error="fixed_path_closure";return -1;}
   anchor=V();
   if(canonical_axis(points,n,0,representative.x)&&canonical_axis(points,n,1,representative.y)){
    for(int i=0;i<n;++i)key[i]=representative+(points[i]-points[0]);
@@ -99,15 +100,15 @@ struct AirResident {
    ++fixed_hits;++fixed_shared;return found->second.offset;
   }
   if(found==fixed_cache.end()){
-   if(fixed_cache.size()>=FIXED_LIMIT)return -1;
+   if(fixed_cache.size()>=FIXED_LIMIT){publication_error="fixed_cache_budget";return -1;}
    FixedRow row;
    row.count=AaStroke::stroke_positions(key.data(),n,loop,width,row.vertices.data(),int(row.vertices.size()));
-   if(!row.count)return -1;
+   if(!row.count){publication_error="fixed_geometry";return -1;}
    if(canonical)for(int i=0;i<row.count;++i)row.vertices[i]-=representative;
    found=fixed_cache.emplace(key,std::move(row)).first;++fixed_builds;
   }else ++fixed_hits;
   auto& row=found->second;
-  if(fixed_stream.size()+row.count>MAX_FIXED_VERTICES)return -1;
+  if(fixed_stream.size()+row.count>MAX_FIXED_VERTICES){publication_error="fixed_stream_budget";return -1;}
   const int id=int(fixed_stream.size());
   fixed_stream.insert(fixed_stream.end(),row.vertices.begin(),row.vertices.begin()+row.count);
   row.generation=fixed_generation;row.offset=id;++fixed_active_rows;return id;
@@ -221,6 +222,18 @@ struct AirResident {
     };
     auto poly=[&](const std::array<V,32>& offsets,int n,int mesh,bool loop,bool moving,Color ink,float width){
      V fixed_anchor;
+     // The authored path's actual closure determines Godot's AA strips.
+     // At spin entry all eleven points may coincide (closed even though
+     // the action is a partial arc). Do not reject or change its geometry.
+     if(!moving){
+      const bool actual=offsets[0].is_equal_approx(offsets[n-1]);
+      if(actual!=loop){
+       if(mesh==20&&actual)mesh=ProjectileResident::FIXED_SHORT_CLOSED;
+       else if(mesh==19&&!actual)mesh=ProjectileResident::FIXED_RING_OPEN;
+       else{publication_error="fixed_path_topology";return false;}
+       loop=actual;
+      }
+     }
      const int index=moving?pool.add(offsets):fixed_stroke(offsets,n,loop,width,fixed_anchor);
      if(index<0)return false;++weapon_rows;
      return append({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,fixed_anchor.x,fixed_anchor.y,0,0,ProjectileResident::width_aa(width),float(index),float(n),loop?1.f:0.f,moving?32.f:31.f,1,long_effect,0},mesh,a,b);
@@ -247,7 +260,7 @@ struct AirResident {
      Transform2D t;Color color(f.brightness,f.brightness,f.brightness);
      CampaignBodyPose::PositionChain chain;chain.previous=a;chain.current=b;
      auto extras=CampaignBodyPose::apply_authored(s,u,d,1,a,f,body,region,t,color,skip_pose,&chain);
-     if(extras.knight_row<0||extras.knight_row>=4||extras.knight_column<0||extras.knight_column>=4)return false;
+     if(extras.knight_row<0||extras.knight_row>=4||extras.knight_column<0||extras.knight_column>=4){publication_error="weapon_pose";return false;}
      static const V grip[4][4]={{V(1.1,-10.4),V(9.6,-12.4),V(14.9,-13.1),V(5.6,-12)},
       {V(1.6,-15.6),V(11.4,-15.6),V(15.6,-14.7),V(6,-16.2)},
       {V(-12.3,-30),V(-8.9,-29),V(-3.3,-27),V(12.5,-30)},
@@ -331,7 +344,7 @@ struct AirResident {
      if(f.row>=3&&f.row<=4){
       static const V lantern[2][5]={{V(96,32.4),V(97.5,33),V(101.6,33),V(92.5,28.5),V(36.9,29.3)},{V(95.8,61.5),V(104.9,60),V(106.4,56.3),V(109.2,49.5),V(30.9,48.1)}};
       static const V staff[2][5]={{V(96.6,53),V(95.9,45.8),V(103.5,41.2),V(90.5,33.1),V(29.8,23.8)},{V(100.7,70.9),V(107.2,57),V(110.7,54.9),V(104.7,33.6),V(46.7,18.4)}};
-      if(f.column<0||f.column>=5||!terms.subtract)return false;
+      if(f.column<0||f.column>=5||!terms.subtract){publication_error="socket_pose";return false;}
       const Transform2D basis(f.rotation,V(f.mirror,1),0,V());
       const V cell=(u.undead?lantern:staff)[f.row-3][f.column];
       const V socket_offset=basis.basis_xform(V(-27,-27)+cell*(54.f/128.f));
@@ -389,7 +402,7 @@ struct AirResident {
     if(f.row==3||f.row==4){
      static const V royal[2][5]={{V(45.3,66.3),V(65.1,72.9),V(91.3,62.7),V(98.6,54.6),V(94.1,49.9)},{V(50.5,91.6),V(80.6,88.9),V(100.9,68.6),V(105,48),V(95,40.6)}};
      static const V undead[2][5]={{V(49.2,52.6),V(65.3,59.8),V(97.1,50),V(98.9,45.8),V(94.4,38.8)},{V(66,84.8),V(105.5,68.4),V(109.9,65.4),V(108.2,57.8),V(104.6,51.4)}};
-     if(f.column<0||f.column>=5||!terms.subtract)return false;
+     if(f.column<0||f.column>=5||!terms.subtract){publication_error="socket_pose";return false;}
      const float charge=f.row==4?clamp01((u.flash-s.clock)/.12f):clamp01(1-(u.fire-s.clock)/.80f);
      const Transform2D basis(f.rotation,V(f.mirror,1),0,V());
      const V cell=(u.undead?undead:royal)[f.row-3][f.column],socket_offset=basis.basis_xform(V(-27,-27)+cell*(54.f/128.f));
@@ -447,8 +460,8 @@ struct AirResident {
    rs->canvas_item_set_z_index(root,20);rs->canvas_item_set_draw_index(root,100000);rs->canvas_item_set_interpolated(root,false);
   }
   gpu.triangle_pages_enabled=true;
-  if(!gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,size,rows,spans,lo,hi,20))return false;
-  if(!upload_fixed(rs))return false;
+  if(!gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,size,rows,spans,lo,hi,20)){publication_error="gpu_submission";return false;}
+  if(!upload_fixed(rs)){publication_error="fixed_upload";return false;}
   path_references=pool.references;path_unique=int(paths.size());
   if(!paths.empty()&&paths_texture.is_valid()&&pool.same(previous_paths)){++path_reuses;}
   else if(!paths.empty()){
@@ -477,7 +490,8 @@ struct AirResident {
   if(parent.is_valid()&&(parent!=owner||atlas!=source||source_size!=size||epoch!=stage||int64_t(s.tick)<tick))return reject(rs,"owner_or_stale");
   if(!valid||tick!=int64_t(s.tick)||clock!=s.clock||circle_batch!=circles||circle_stroke!=combine||skip_pose!=skip){
    circle_batch=circles;circle_stroke=combine;skip_pose=skip;
-   if(!publish(rs,s,stage,owner,source,size))return reject(rs,"publication");
+   publication_error=nullptr;
+   if(!publish(rs,s,stage,owner,source,size))return reject(rs,publication_error?publication_error:"publication");
    tick=int64_t(s.tick);clock=s.clock;epoch=stage;parent=owner;atlas=source;source_size=size;valid=true;
   }else ++frame_hits;
   fraction=std::clamp(fraction,0.0,1.0);

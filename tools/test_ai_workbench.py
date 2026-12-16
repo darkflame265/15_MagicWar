@@ -11,6 +11,16 @@ def row(trace=None):
     return {"label":"hall","ticks":len(trace),"trace":trace,"trace_sha256":"abc","start_state":[0],"shots":0,"elapsed_usec":100,"native_build":"a"}
 
 class WorkbenchTests(unittest.TestCase):
+    def test_resident_admission(self):
+        from ai_workbench import resident_admitted
+        self.assertTrue(resident_admitted(True,True,960,0,960,True))
+        self.assertFalse(resident_admitted(True,True,960,1,960,True))
+        self.assertFalse(resident_admitted(True,True,959,0,960,True))
+        self.assertFalse(resident_admitted(True,False,960,0,960,True))
+        self.assertFalse(resident_admitted(False,True,960,0,960,True))
+        self.assertTrue(resident_admitted(False,False,0,0,960,False))
+        self.assertFalse(resident_admitted(True,True,960,0,960,False))
+
     def test_concurrent_workbench_guard(self):
         from argparse import Namespace
         from ai_workbench import play_guard

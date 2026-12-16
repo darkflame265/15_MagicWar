@@ -228,7 +228,8 @@ func run() -> void:
 				if now-start>=2000000:
 					frames.append(dt*1000.0)
 					peak=maxi(peak,a.bullets.count if spec[2]>0 else a._engine6.bullet_count)
-			var row: Dictionary={"label":label,"frame":dist(frames),"peak_bullets":peak,"ticks":tick,"measure_usec":sample_usec,"legacy":a._engine6.statistics().legacy_ai_ticks}
+			var native:Dictionary=a._engine6.statistics()
+			var row: Dictionary={"label":label,"frame":dist(frames),"peak_bullets":peak,"ticks":tick,"measure_usec":sample_usec,"legacy":native.legacy_ai_ticks,"resident_requested":native.get("engine7_resident_requested",false),"resident_active":native.get("engine7_resident_active",false),"resident_accepted":native.get("engine7_resident_accepted_frames",0),"resident_fallbacks":native.get("engine7_resident_fallback_frames",0)}
 			live.append(row)
 			print("WORLD_LIVE ",JSON.stringify(row))
 			check(tick>=int((2000000+sample_usec)*60/1000000)-8 and row.legacy==0,"live coverage "+label)

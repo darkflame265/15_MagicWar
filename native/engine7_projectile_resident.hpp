@@ -56,7 +56,7 @@ struct PathPool {
 struct ProjectileResident {
  using V=Vector2;
  static constexpr int WIDTH=5,MAX_RUNS=512,MAX_ROWS=65536;
- static constexpr int PAGE_ROWS=256,PACKED_KIND=24,QUAD_PAGE_KIND=25,TRI_PAGE_KIND=26,TRI_PAGE_SIZE=8192,TRI_WIDTH=2048,PACK_MIN_SPANS=32,LONG_SPAN=64,VERTEX_STRIDE=512;
+ static constexpr int PAGE_ROWS=256,FIXED_SHORT_CLOSED=24,FIXED_RING_OPEN=25,SOURCE_MESHES=26,PACKED_KIND=26,QUAD_PAGE_KIND=27,TRI_PAGE_KIND=28,TRI_PAGE_SIZE=8192,TRI_WIDTH=2048,PACK_MIN_SPANS=32,LONG_SPAN=64,VERTEX_STRIDE=512;
  static constexpr size_t MAX_PACKED_VERTICES=4000000,MAX_PACKED_INDICES=12000000;
  struct Run {
   RID item,mm,packed_mesh;
@@ -74,8 +74,8 @@ struct ProjectileResident {
   return {a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,bounds.position.x,bounds.position.y,end.x,end.y,width_aa(width),0,0,0,4,1,0,0};
  }
  RID material,shader,state,atlas,parent,arc_offsets,topology_texture,quad_page_mesh,triangle_page_mesh,triangle_schedule,triangle_indices,triangle_kinds;
- std::array<RID,24> meshes;
- std::array<Topology,24> topologies;
+ std::array<RID,SOURCE_MESHES> meshes;
+ std::array<Topology,SOURCE_MESHES> topologies;
  bool force_packed=false,triangle_pages_enabled=false;
  int triangle_pages=0,triangle_height=0,triangle_kind_height=0;
  uint64_t triangle_uploads=0,triangle_bytes=0,triangle_builds=0;
@@ -108,9 +108,9 @@ struct ProjectileResident {
  bool initialize(RenderingServer* rs,RID root,RID source){
   if(material.is_valid())return true;
   PackedByteArray topology_data;
-  if(topology_data.resize(int64_t(VERTEX_STRIDE)*48*16)!=OK)return false;
+  if(topology_data.resize(int64_t(VERTEX_STRIDE)*SOURCE_MESHES*2*16)!=OK)return false;
   topology_data.fill(0);auto* topology_out=reinterpret_cast<float*>(topology_data.ptrw());
-  for(int kind=0;kind<24;++kind){
+  for(int kind=0;kind<SOURCE_MESHES;++kind){
    PackedVector2Array v,uv;PackedInt32Array ix;PackedColorArray colors;
    if(kind==0){
     for(V p:{V(-1,-1),V(1,-1),V(1,1),V(-1,1)})v.append(p);
@@ -149,8 +149,8 @@ struct ProjectileResident {
    }else if(kind>=5){
     // Exact AaStroke strip topology. The shader reconstructs each
     // world-space path point and miter (not a translated local stroke).
-    const bool loop=kind!=6&&kind!=10&&kind!=14&&kind!=16&&kind!=17&&kind!=18&&kind!=20&&kind!=22;
-    const int n=kind==19?25:kind==20?11:kind==21?5:kind==22?9:kind==18?20:kind==14?4:kind==15?22:kind==16?16:kind==17?14:kind==7?24:kind==9||kind==10?32:kind==11?24:kind==12?4:kind==13?20:loop?18:15;
+    const bool loop=kind!=6&&kind!=10&&kind!=14&&kind!=16&&kind!=17&&kind!=18&&kind!=20&&kind!=22&&kind!=FIXED_RING_OPEN;
+    const int n=kind==19||kind==FIXED_RING_OPEN?25:kind==20||kind==FIXED_SHORT_CLOSED?11:kind==21?5:kind==22?9:kind==18?20:kind==14?4:kind==15?22:kind==16?16:kind==17?14:kind==7?24:kind==9||kind==10?32:kind==11?24:kind==12?4:kind==13?20:loop?18:15;
     const int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5);
     for(int i=0;i<cn+2*sn;++i){v.append(V(i&1?1:-1,i&2?1:-1));uv.append(V(i,0));}
     int start=0;
@@ -177,7 +177,7 @@ struct ProjectileResident {
    meshes[kind]=rs->mesh_create();if(!meshes[kind].is_valid())return false;
    rs->mesh_add_surface_from_arrays(meshes[kind],RenderingServer::PRIMITIVE_TRIANGLES,a);
   }
-  Ref<Image> topology_image=Image::create_from_data(VERTEX_STRIDE,48,false,Image::FORMAT_RGBAF,topology_data);
+  Ref<Image> topology_image=Image::create_from_data(VERTEX_STRIDE,SOURCE_MESHES*2,false,Image::FORMAT_RGBAF,topology_data);
   if(topology_image.is_null()||topology_image->is_empty())return false;
   topology_texture=rs->texture_2d_create(topology_image);if(!topology_texture.is_valid())return false;
   PackedByteArray offsets; if(offsets.resize(24*3*16)!=OK)return false;offsets.fill(0);
@@ -688,14 +688,14 @@ void fragment(){
   Array a;a.resize(RenderingServer::ARRAY_MAX);a[RenderingServer::ARRAY_VERTEX]=pos;a[RenderingServer::ARRAY_TEX_UV]=uv;
   triangle_page_mesh=rs->mesh_create();if(!triangle_page_mesh.is_valid())return false;
   rs->mesh_add_surface_from_arrays(triangle_page_mesh,RenderingServer::PRIMITIVE_TRIANGLES,a);
-  PackedByteArray data;if(data.resize(512*24*16)!=OK)return false;
+  PackedByteArray data;if(data.resize(512*SOURCE_MESHES*16)!=OK)return false;
   data.fill(0);auto* out=reinterpret_cast<float*>(data.ptrw());
-  for(int kind=0;kind<24;++kind){
+  for(int kind=0;kind<SOURCE_MESHES;++kind){
    const auto& ix=topologies[kind].indices;
    if(ix.size()%3||ix.size()/3>512)return false;
    for(int i=0;i<ix.size()/3;++i)for(int k=0;k<3;++k)out[(kind*512+i)*4+k]=float(ix[i*3+k]);
   }
-  Ref<Image> img=Image::create_from_data(512,24,false,Image::FORMAT_RGBAF,data);
+  Ref<Image> img=Image::create_from_data(512,SOURCE_MESHES,false,Image::FORMAT_RGBAF,data);
   if(img.is_null()||img->is_empty())return false;
   triangle_indices=rs->texture_2d_create(img);if(!triangle_indices.is_valid())return false;
   rs->material_set_param(material,StringName("triangle_indices"),triangle_indices);
@@ -737,7 +737,7 @@ void fragment(){
   kinds.resize(count);
   int end=0;
   for(const auto& span:spans){
-   if(span.begin!=end||span.count<=0||span.kind<0||span.kind>=24||span.count>count-end)return false;
+   if(span.begin!=end||span.count<=0||span.kind<0||span.kind>=SOURCE_MESHES||span.count>count-end)return false;
    std::fill_n(kinds.begin()+span.begin,span.count,uint8_t(span.kind));end+=span.count;
   }
   if(end!=count)return false;

@@ -68,3 +68,5 @@
 - 2026-12-16 15:09 KST Engine7: shared position-only AA kernel, 5000 publish12.554/12.911ms; 2000 variation and exact performance recovery still open. All mixed/composition/air/underlay/route/native/tools/content gates pass. DLL eb19d74fbdd5ea3c. Engine6 default.
 
 - 2026-12-16 15:16 KST Engine7: lifecycle328/328, nine independent 1000/2000/5000 visits, exact warmed GPU memory baseline; map lifecycle339/339 all seven F5/F10 x2 (28 visits), old owners freed, checksums equal, no fallback. Tools149/149, content pass. Next actual matched full game performance/FPS, full gates and retention; Engine6 default.
+
+- 2026-12-16 15:29 KST Engine7: actual fixed-trace comparison tooling, spin-entry closure repaired; air57/57, composition17/17, mixed6/6, packed81/81, native405/405, tools150/150. Boss1 ABBA mean -7.45% P99 -3.99%, zero fallback; 2s live641.7/784.15FPS descriptive. All 8 conditions x2 now only courtyard/hall info moving_combined_hit_offset (40/16 frames). Next exact variable hit-offset style selection, all fixed ABBA/30s live/full gates, retention. DLL c178c2a0443839e7; Engine6 default.
