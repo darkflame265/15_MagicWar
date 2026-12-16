@@ -53,15 +53,17 @@ def status(install):
             "runtime_probe_performed_by_status":False,
             "note":"Conservative local-file check only; WanGP runtime availability checks still required."}
 
-def prepare_request(root,job,seed=1731):
+def prepare_request(root,job,seed=1731,focus=False):
     job=Path(job).resolve()
     m=verified_manifest(root,job)
     if m["kind"]!="player" or m["frames"]!=1:
         raise ValueError("pilot: use a one-frame player art job")
+    if focus and m["direction"]!="east":
+        raise ValueError("focused trial currently restricted to east")
     if not 0<=seed<2**32:
         raise ValueError("fixed seed required")
     references=[next(r for r in m["references"] if r["attachment"]==name)
-                for name in ("direction.png","reference_00.png")]
+                for name in (("direction.png",) if focus else ("direction.png","reference_00.png"))]
     inputs=[{"file":r["attachment"],"sha256":r["attachment_sha256"]} for r in references]
     prompt=("Edit image 1, the exact existing game sprite. Image 2 is the canonical identity and painting reference only. "
             "Output ONE isolated sprite at the same right/left facing camera angle and body scale as image 1, "
@@ -70,6 +72,8 @@ def prepare_request(root,job,seed=1731):
             "Only change this action: "+m["action"]+". Keep the same center and padding. "
             "Plain neutral solid background, no ground, shadows, text or magic effects. "
             "Never output an atlas, comparison panel or dashboard.")
+    if focus:
+        prompt=("Edit this exact east-facing game sprite: "+m["action"]+". Keep its exact right-facing side view, hood profile, gold trim, blue mantle, chest emblem, face opening, body proportions and painted lighting. Only the requested pose changes. Isolated sprite on a uniform neutral gray background, no shadow, no text.")
     request={"schema":1,"provider":"WanGP","job":m["job"],"model":MODEL,
              "manifest_sha256":sha(job/"manifest.json"),"inputs":inputs,
              "settings":{"model_type":MODEL,"prompt":prompt,"image_mode":1,
@@ -85,8 +89,10 @@ def read_request(root,job):
     q=read_json(job/"local_request.json")
     if (q["schema"]!=1 or q["job"]!=m["job"] or q["model"]!=MODEL or
         q["manifest_sha256"]!=sha(job/"manifest.json") or m["frames"]!=1 or
-        [r["file"] for r in q["inputs"]]!=["direction.png","reference_00.png"]):
+        [r["file"] for r in q["inputs"]] not in (["direction.png","reference_00.png"],["direction.png"])):
         raise ValueError("stale or incompatible request")
+    if len(q["inputs"])==1 and m["direction"]!="east":
+        raise ValueError("focused trial currently restricted to east")
     for r in q["inputs"]:
         if sha(job/r["file"])!=r["sha256"]:
             raise ValueError("reference changed")
@@ -108,7 +114,7 @@ def build_settings(session,request):
     if not schema or "image" not in schema.get("main_output",[]):
         raise ValueError("model is not a supported image output")
     roles=schema.get("media_inputs",{}).get("image",[])
-    if not isinstance(roles,dict) or not roles.get("multiple_references",False):
+    if not isinstance(roles,dict) or not roles.get("reference",False) or (len(request["inputs"])>1 and not roles.get("multiple_references",False)):
         raise ValueError("model does not declare ordered multiple reference support")
     availability=session.get_model_availability(MODEL)
     if not availability.get("available"):
@@ -139,7 +145,13 @@ def worker(root,job,install):
             "reference_inputs":q["inputs"],"success":False,"visual_approved":False}
     try:
         from shared.api import init
-        session=init(root=install,output_dir=out,cli_args=["--offline","--attention","sdpa","--profile","5"],
+        config=read_json(install/"wgp_config.json")
+        config["image_output_codec"]="png"
+        config["checkpoints_paths"]=[str((install/p).resolve()) for p in config.get("checkpoints_paths",["ckpts","."])]
+        config_dir=job/"local_config"
+        config_dir.mkdir(exist_ok=False)
+        write_json(config_dir/"wgp_config.json",config)
+        session=init(root=install,config_path=config_dir/"wgp_config.json",output_dir=out,cli_args=["--offline","--attention","sdpa","--profile","5"],
                      console_output=True,console_isatty=False)
         settings=build_settings(session,q)
         result=session.run_task(settings)
@@ -168,14 +180,14 @@ def main():
     p.add_argument("--install",type=Path,default=INSTALL)
     sub=p.add_subparsers(dest="command",required=True)
     sub.add_parser("status")
-    q=sub.add_parser("prepare");q.add_argument("job",type=Path);q.add_argument("--seed",type=int,default=1731)
+    q=sub.add_parser("prepare");q.add_argument("job",type=Path);q.add_argument("--seed",type=int,default=1731);q.add_argument("--focus",action="store_true")
     q=sub.add_parser("run");q.add_argument("job",type=Path);q.add_argument("--generate",action="store_true",required=True)
     q=sub.add_parser("_worker");q.add_argument("job",type=Path)
     a=p.parse_args()
     if a.command=="status":
         print(json.dumps(status(a.install),indent=2));return 0
     if a.command=="prepare":
-        print(json.dumps(prepare_request(ROOT,a.job,a.seed),indent=2));return 0
+        print(json.dumps(prepare_request(ROOT,a.job,a.seed,a.focus),indent=2));return 0
     if a.command=="_worker":
         return worker(ROOT,a.job,a.install)
     read_request(ROOT,a.job)

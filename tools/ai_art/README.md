@@ -54,6 +54,19 @@ Use a unique job ID for each retry. The first actual local job is already prepar
 
 The source image and candidate remain local. The output and receipt are isolated to the job; the receipt documents supplied reference hashes and generation result, not artistic identity. The output may be opaque and require background cleanup, uniform resizing and pivot alignment before the existing inspect/approve/import gate. Do not automatically approve or activate any frame. Use the same model/version/settings for reproducibility trials; no guarantee of identical pixels or approved quality. Actual RTX 3060 Ti inference succeeded for player_east_local_002 and player_east_local_003 (768x768 RGB JPEG, 4 steps, seed 1731). Both visual reviews rejected the results: first too close to idle, second changed the viewing angle and details. No approved art. Preserve the raw output and review; improve pose conditioning and alpha cleanup only after a suitable pose. The initial 001 runtime attempt failed on the API metadata wrapper; fixed without removing its receipt. Do not ask for repeated chat attachments if the local route is usable.
 
+### Focused pose and matte pilot
+
+For the east-facing pilot only, `local_art.py prepare <job> --focus --seed 1731` passes the exact direction crop alone to the local editor, to avoid mixing the other angles in the full atlas. The full atlas and all canonical references remain in the verified manifest and review. This is an experimental conditioning path, not a relaxation of the production art gate. A job-specific copied WanGP configuration uses lossless PNG, absolute existing checkpoint paths, and offline inference; never commit the local config.
+
+```powershell
+python -B tools/ai_art/normalize_sprite.py .design/ai_art/jobs/player_east_local_004
+python -B tools/ai_art/art_job.py inspect .design/ai_art/jobs/player_east_local_004 .design/ai_art/jobs/player_east_local_004/aligned_candidate.png
+```
+
+The matte tool requires NumPy and SciPy (already present on the tested PC), a uniform background and one dominant subject. It checks border color, separates the exterior background, decontaminates a narrow edge fringe, uniformly resizes the entire canvas to 192px, and preserves the fixed (96,98) pivot. No silhouette-fit rescale, warp, synthesized pose, or automatic art approval. A small explicit translation is available only after landmark review. Technical geometry does not certify anatomical alignment or art quality; review the real image at world scale. Nonuniform backgrounds, clipped/fragmented sprites and excessive scale differences are rejected.
+
+Actual focused results 004 and 005 both generated 768px PNGs and passed normalization/technical inspection; rejected visually (004 brighter navy, too close to idle; 005 running legs/changed robe incompatible with hover). The single-reference mode is not yet a production solution. Next experiment should constrain the pose spatially (local edit mask or independently authored pose reference) without deforming the original or hiding required details. Do not mass-produce 424 frames or wire unapproved art into gameplay.
+
 ## WebGPT (ChatGPT + Windows MCP)
 
 기존 Chrome 확장 기능: chrome://extensions → 개발자 모드 → 압축해제 확장 로드(`C:\15_MagicWar\tools\ai_art\browser`). ChatGPT에서 생성 이미지 우클릭 → Save image to MagicWar inbox. 선택 이미지에 한정. 기본 Downloads/MagicWarInbox. 화면 픽셀 PNG이므로 원본 바이트 보존은 보장하지 않는다. 공식 다운로드를 대체 경로로 쓸 수 있다. 확장이 실제 설치됐는지 확인하지 않고 전송 완료를 주장하지 않는다.

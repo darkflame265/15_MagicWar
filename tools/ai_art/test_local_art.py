@@ -23,6 +23,14 @@ class LocalArtTests(unittest.TestCase):
         (self.job/"direction.png").write_bytes(b"changed")
         with self.assertRaises(ValueError):read_request(self.root,self.job)
 
+    def test_focused_reference(self):
+        q=prepare_request(self.root,self.job,1731,focus=True)
+        self.assertEqual([r["file"] for r in q["inputs"]],["direction.png"])
+        self.assertEqual(read_request(self.root,self.job),q)
+        session=SimpleNamespace(get_model_schema=lambda _:{"metadata":{"main_output":["image"],"media_inputs":{"image":{"reference":True,"multiple_references":False}}}},
+            get_model_availability=lambda _:{"available":True},get_default_settings=lambda _:{})
+        self.assertEqual(build_settings(session,q)["image_refs"],[str(self.job/"direction.png")])
+
     def test_missing_install_no_generation(self):
         self.assertFalse(status(self.root/"absent")["ready_for_runtime_probe"])
 
