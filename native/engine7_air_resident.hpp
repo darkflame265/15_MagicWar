@@ -10,9 +10,29 @@ struct AirResident {
  ProjectileResident gpu;
  RID parent,root,atlas,paths_texture,fixed_texture;
  static constexpr int FIXED_WIDTH=2048,FIXED_LIMIT=16384,MAX_FIXED_VERTICES=2000000;
- struct FixedRow {std::array<V,160> vertices{};int count=0;};
- std::unordered_map<PathPool::Path,FixedRow,PathPool::Hash,PathPool::Equal> fixed_cache;
- std::unordered_map<PathPool::Path,int,PathPool::Hash,PathPool::Equal> fixed_lookup;
+ // A single exact-key table serves both the lifetime cache and this
+ // publication. Avoid hashing the same path in a second transient map.
+ struct FixedHash {
+  size_t operator()(const PathPool::Path& p)const{
+   static_assert(sizeof(V)==8,"float32 vector required");
+   uint64_t h=14695981039346656037ull;
+   auto mix=[&](const V& v){for(float f:{v.x,v.y}){uint32_t bits;std::memcpy(&bits,&f,4);h^=bits;h*=1099511628211ull;}};
+   mix(p[30]);mix(p[31]);
+   const int n=std::clamp(int(p[31].y),0,29);
+   for(int i=0;i<n;++i)mix(p[i]);
+   h^=h>>33;h*=0xff51afd7ed558ccdull;h^=h>>33;return size_t(h);
+  }
+ };
+ struct FixedEqual {
+  bool operator()(const PathPool::Path& a,const PathPool::Path& b)const{
+   static_assert(sizeof(PathPool::Path)==32*8,"packed path required");
+   return std::memcmp(a.data(),b.data(),sizeof(PathPool::Path))==0;
+  }
+ };
+ struct FixedRow {std::array<V,160> vertices{};int count=0,offset=0;uint64_t generation=0;};
+ std::unordered_map<PathPool::Path,FixedRow,FixedHash,FixedEqual> fixed_cache;
+ uint64_t fixed_generation=0,fixed_evictions=0;
+ int fixed_active_rows=0;
  std::vector<V> fixed_stream,previous_fixed_stream;
  int fixed_height=0;
  uint64_t fixed_builds=0,fixed_hits=0,fixed_uploads=0,fixed_bytes=0,fixed_shared=0;
@@ -74,9 +94,10 @@ struct AirResident {
   }
   const bool canonical=anchor!=V();
   key[31]=V(width,float(n));key[30]=V(loop?1.f:0.f,canonical?1.f:0.f);
-  auto current=fixed_lookup.find(key);
-  if(current!=fixed_lookup.end()){++fixed_hits;++fixed_shared;return current->second;}
   auto found=fixed_cache.find(key);
+  if(found!=fixed_cache.end()&&found->second.generation==fixed_generation){
+   ++fixed_hits;++fixed_shared;return found->second.offset;
+  }
   if(found==fixed_cache.end()){
    if(fixed_cache.size()>=FIXED_LIMIT)return -1;
    PackedVector2Array path;if(path.resize(n)!=OK)return -1;
@@ -84,21 +105,21 @@ struct AirResident {
    AaStroke::Batch stroke;stroke.stroke(path,Color(1,1,1,1),width);
    const int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5),count=cn+2*sn;
    if(stroke.vertices.size()!=count||count>160)return -1;
-   const auto* colors=stroke.colors.ptr();FixedRow row;row.count=count;
+   const auto* colors=stroke.colors.ptr();const auto* positions=stroke.vertices.ptr();FixedRow row;row.count=count;
    for(int i=0;i<count;++i){
     const int strip=i<cn?0:i<cn+sn?1:2,j=strip==0?i:strip==1?i-cn:i-cn-sn;
     const bool opaque=loop?(strip==0||j%2==0):(strip==0?(j>=2&&j<n*2+2):(j>=2&&j<=n*2+2&&j%2==0));
     if(colors[i].a!=(opaque?1.f:0.f))return -1;
-    const V v=stroke.vertices[i];
+    const V v=positions[i];
     row.vertices[i]=canonical?v-representative:v;
    }
    found=fixed_cache.emplace(key,std::move(row)).first;++fixed_builds;
   }else ++fixed_hits;
-  const auto& row=found->second;
+  auto& row=found->second;
   if(fixed_stream.size()+row.count>MAX_FIXED_VERTICES)return -1;
   const int id=int(fixed_stream.size());
   fixed_stream.insert(fixed_stream.end(),row.vertices.begin(),row.vertices.begin()+row.count);
-  fixed_lookup.emplace(key,id);return id;
+  row.generation=fixed_generation;row.offset=id;++fixed_active_rows;return id;
  }
  bool upload_fixed(RenderingServer* rs){
   if(fixed_stream.empty())return true;
@@ -120,10 +141,17 @@ struct AirResident {
  }
  bool publish(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID owner,RID source,V size){
   using namespace CampaignUnitFx;
-  // Bound lifetime cache without invalidating rows during publication.
-  // Every live row is regenerated before the next snapshot is shown.
-  if(fixed_cache.size()>FIXED_LIMIT/2)fixed_cache.clear();
-  fixed_lookup.clear();fixed_stream.clear();
+  // Keep recently used exact geometry instead of dropping the entire
+  // cache on a dense tick. Preserve at least half the budget for new
+  // entries; eviction never touches rows of the current publication.
+  if(fixed_cache.size()>FIXED_LIMIT/2){
+   for(auto it=fixed_cache.begin();it!=fixed_cache.end();){
+    if(it->second.generation<fixed_generation){it=fixed_cache.erase(it);++fixed_evictions;}
+    else ++it;
+   }
+   while(fixed_cache.size()>FIXED_LIMIT/2){fixed_cache.erase(fixed_cache.begin());++fixed_evictions;}
+  }
+  ++fixed_generation;fixed_active_rows=0;fixed_stream.clear();
   std::vector<ProjectileResident::Row> rows;
   std::vector<ProjectileResident::Span> spans;
   PathPool pool;auto& paths=pool.values;
@@ -466,7 +494,7 @@ struct AirResident {
   rs->canvas_item_set_visible(root,true);error="";return true;
  }
  Dictionary statistics()const{
-  auto d=gpu.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["path_uploads"]=int64_t(path_uploads);d["path_bytes"]=int64_t(path_bytes+fixed_bytes);d["fixed_bytes"]=int64_t(fixed_bytes);d["fixed_builds"]=int64_t(fixed_builds);d["fixed_hits"]=int64_t(fixed_hits);d["fixed_uploads"]=int64_t(fixed_uploads);d["fixed_rows"]=int64_t(fixed_lookup.size());d["fixed_shared"]=int64_t(fixed_shared);d["fixed_vertices"]=int64_t(fixed_stream.size());d["path_reuses"]=int64_t(path_reuses);d["path_references"]=path_references;d["path_unique"]=path_unique;
+  auto d=gpu.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["path_uploads"]=int64_t(path_uploads);d["path_bytes"]=int64_t(path_bytes+fixed_bytes);d["fixed_bytes"]=int64_t(fixed_bytes);d["fixed_builds"]=int64_t(fixed_builds);d["fixed_hits"]=int64_t(fixed_hits);d["fixed_uploads"]=int64_t(fixed_uploads);d["fixed_rows"]=fixed_active_rows;d["fixed_cache_entries"]=int64_t(fixed_cache.size());d["fixed_evictions"]=int64_t(fixed_evictions);d["fixed_shared"]=int64_t(fixed_shared);d["fixed_vertices"]=int64_t(fixed_stream.size());d["path_reuses"]=int64_t(path_reuses);d["path_references"]=path_references;d["path_unique"]=path_unique;
   d["native_candidates"]=0;d["native_runs"]=0;d["native_visits"]=0;d["native_builds"]=0;d["frame_hits"]=int64_t(frame_hits);
   d["stun_rows"]=stun_rows;d["slow_rows"]=slow_rows;d["heal_rows"]=heal_rows;d["fall_rows"]=fall_rows;d["sweep_rows"]=sweep_rows;d["ward_rows"]=ward_rows;d["mage_rows"]=mage_rows;d["escape_rows"]=escape_rows;d["support_rows"]=support_rows;d["weapon_rows"]=weapon_rows;d["error"]=error;return d;
  }
