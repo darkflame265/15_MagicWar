@@ -4,6 +4,7 @@ Default is read-only. Only explicit --prune-ignored-cache or --archive-known
 changes files. Never delete artwork, Git history, live saves or source files.
 """
 import argparse
+import hashlib
 from collections import defaultdict
 import json
 import os
@@ -126,12 +127,80 @@ def cache_candidates(root):
             if (cache / name).is_file() and not (cache / name).is_symlink()]
 
 
-def archive_generated(root, destination, tracked):
+def retention_plan(root, tracked):
+    """Only reproducible caches inside completed isolated runs.
+    Keep screenshots, JSON/logs, DLLs, copied source and live project caches.
+    """
+    root = root.resolve()
+    reports = root / "performance_reports"
+    choices = []
+    workbench = reports / "ai_workbench"
+    if workbench.is_dir():
+        for run in sorted(workbench.iterdir()):
+            if not run.is_dir() or not (run / "result.json").is_file() or not (run / "manifest.json").is_file():
+                continue
+            try:
+                manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+                result = json.loads((run / "result.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if result.get("command") == "compare-builds":
+                projects = [manifest.get("isolated_project")]
+            elif result.get("command") == "dense-revisions":
+                projects = [x.get("project") for x in manifest.get("runs", [])]
+            else:
+                continue
+            for name in projects:
+                if not isinstance(name, str):
+                    continue
+                project = root / name
+                if project.parent != run or not (project / "project.godot").is_file():
+                    continue
+                choices.append((project / ".godot/imported", {".ctex", ".sample", ".md5"}, "isolated_import"))
+    data = reports / "test_user_data"
+    if data.is_dir():
+        for folder in sorted(data.glob("godot_*")):
+            choices.append((folder / "Godot/app_userdata/15_MagicWar/shader_cache", {".cache"}, "isolated_shader"))
+    rows = []
+    for path, extensions, kind in choices:
+        rel = path.relative_to(root).as_posix()
+        if not path.is_dir() or path.resolve() != path or any(t == rel or t.startswith(rel + "/") for t in tracked):
+            continue
+        if any(x.is_symlink() or x.is_junction() for x in [path, *path.parents] if x != root):
+            continue
+        files = sorted(path.rglob("*"))
+        if any(x.is_symlink() or x.is_junction() or (x.is_file() and x.suffix not in extensions) for x in files):
+            continue
+        h = hashlib.sha256()
+        count = size = 0
+        for x in files:
+            if x.is_file():
+                st = x.stat()
+                h.update(json.dumps([x.relative_to(path).as_posix(), st.st_size, st.st_mtime_ns], separators=(",", ":")).encode())
+                count += 1
+                size += st.st_size
+        if count:
+            rows.append({"source": rel, "kind": kind, "files": count, "bytes": size, "inventory_sha256": h.hexdigest()})
+    rows.sort(key=lambda r: r["source"])
+    return {"schema": 1, "project": str(root), "entries": rows,
+            "files": sum(r["files"] for r in rows), "bytes": sum(r["bytes"] for r in rows),
+            "protected": ["all tracked files", "live project .godot", "all JSON/logs/screenshots",
+                          "runtime source and DLL copies", "saves and historical evidence"]}
+
+
+def archive_reviewed_retention(root, destination, tracked, reviewed):
+    current = retention_plan(root, tracked)
+    if current != reviewed or not current["entries"]:
+        raise ValueError("retention inventory changed or empty; regenerate and review")
+    return archive_generated(root, destination, tracked, [r["source"] for r in current["entries"]])
+
+
+def archive_generated(root, destination, tracked, paths=ARCHIVE_DIRS):
     destination = destination.resolve()
     if destination == root or destination.is_relative_to(root) or destination.exists():
         raise ValueError("archive must be a new directory outside the project")
     candidates = []
-    for rel in ARCHIVE_DIRS:
+    for rel in paths:
         path = root / rel
         if not path.exists():
             continue
@@ -158,6 +227,9 @@ def archive_generated(root, destination, tracked):
 
 
 def ensure_idle():
+    from run_quiet import play_mode
+    if play_mode():
+        raise ValueError("concurrent play: storage maintenance prohibited")
     if os.name == "nt":
         result = subprocess.check_output(["tasklist", "/FO", "CSV", "/NH"], text=True, errors="replace")
         if re.search(r'"(?:Godot[^"]*|MagicWar[^"]*)\.exe"', result, re.I):
@@ -169,8 +241,26 @@ def main():
     parser.add_argument("--prune-ignored-cache", action="store_true")
     parser.add_argument("--archive-known", type=Path)
     parser.add_argument("--check-pack", type=Path)
+    parser.add_argument("--retention-plan", type=Path, help="write reviewed cache-only inventory (no moves)")
+    parser.add_argument("--archive-reviewed-plan", type=Path, help="apply unchanged cache inventory; requires --destination")
+    parser.add_argument("--destination", type=Path, help="new same-volume archive outside project")
     opt = parser.parse_args()
+    if bool(opt.archive_reviewed_plan) != bool(opt.destination):
+        parser.error("--archive-reviewed-plan and --destination must be used together")
+    if opt.archive_reviewed_plan and (opt.archive_known or opt.prune_ignored_cache or opt.retention_plan):
+        parser.error("reviewed archive must run separately")
     tracked = tracked_paths(ROOT)
+    if opt.retention_plan:
+        plan = retention_plan(ROOT, tracked)
+        with opt.retention_plan.open("x", encoding="utf-8") as f:
+            json.dump(plan, f, indent=2)
+        print(json.dumps({"plan": str(opt.retention_plan), "directories": len(plan["entries"]), "files": plan["files"], "bytes": plan["bytes"]}))
+        return 0
+    if opt.archive_reviewed_plan:
+        ensure_idle()
+        reviewed = json.loads(opt.archive_reviewed_plan.read_text(encoding="utf-8"))
+        print("ARCHIVED", json.dumps(archive_reviewed_retention(ROOT, opt.destination, tracked, reviewed), indent=2))
+        return 0
     before = inventory(ROOT)
     candidates = cache_candidates(ROOT)
     total = sum(p.stat().st_size for p in candidates)

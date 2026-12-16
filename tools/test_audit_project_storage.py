@@ -1,7 +1,7 @@
 from pathlib import Path
-import sys,struct,tempfile,unittest
+import sys,struct,tempfile,unittest,json
 sys.path.insert(0,"tools")
-from audit_project_storage import pck_entries,pack_summary,cache_candidates,archive_generated
+from audit_project_storage import pck_entries,pack_summary,cache_candidates,archive_generated,retention_plan,archive_reviewed_retention
 def make_pack(path,entries):
     content=b"abc"
     base=112
@@ -80,4 +80,34 @@ class StorageAudit(unittest.TestCase):
             self.assertFalse(p.exists())
             self.assertEqual((target/"performance_reports/test_user_data/evidence.json").read_text(),"evidence")
             self.assertTrue((target/"restore_manifest.json").exists())
+    def test_retention_cache_only_and_review(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t)/"project";root.mkdir()
+            run=root/"performance_reports/ai_workbench/finished"
+            project=run/"isolated_project"
+            cache=project/".godot/imported";cache.mkdir(parents=True)
+            (cache/"a.ctex").write_bytes(b"cache")
+            (project/"project.godot").touch()
+            (run/"manifest.json").write_text(json.dumps({"isolated_project":project.relative_to(root).as_posix()}))
+            (run/"result.json").write_text(json.dumps({"command":"compare-builds","success":False}))
+            user=root/"performance_reports/test_user_data/godot_a/Godot/app_userdata/15_MagicWar"
+            shader=user/"shader_cache";shader.mkdir(parents=True)
+            (shader/"a.cache").write_bytes(b"shader")
+            (user/"unique.png").write_bytes(b"picture")
+            plan=retention_plan(root,set())
+            self.assertEqual(plan["files"],2)
+            self.assertEqual(plan["bytes"],11)
+            self.assertEqual(retention_plan(root,{(cache/"a.ctex").relative_to(root).as_posix()})["files"],1)
+            (shader/"evidence.json").write_text("{}")
+            with self.assertRaises(ValueError):
+                archive_reviewed_retention(root,Path(t)/"stale",set(),plan)
+            (shader/"evidence.json").unlink()
+            rows=archive_reviewed_retention(root,Path(t)/"archive",set(),plan)
+            self.assertEqual(len(rows),2)
+            self.assertTrue((user/"unique.png").exists())
+            self.assertTrue((run/"result.json").exists())
+            self.assertTrue((project/"project.godot").exists())
+            self.assertFalse(shader.exists())
+            self.assertFalse(cache.exists())
+            self.assertEqual((Path(t)/"archive"/cache.relative_to(root)/"a.ctex").read_bytes(),b"cache")
 if __name__=="__main__":unittest.main()

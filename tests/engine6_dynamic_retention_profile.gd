@@ -236,6 +236,12 @@ func run() -> void:
 			a._stop_engine6()
 			await drawn()
 	CombatEffects._profile_clock_usec=-1
+	# Stop looped boss audio while players are still in the scene tree.
+	# Allow the audio server to retire playback references before freeing the
+	# arena; teardown is outside every measured interval.
+	if is_instance_valid(a._lord_presentation):
+		a._lord_presentation.clear()
+		await create_timer(0.15,true,false,true).timeout
 	a.free()
 	await drawn()
 	var f:=FileAccess.open("user://engine6_live_fps.json" if live_only else "user://engine6_dynamic_retention_profile.json",FileAccess.WRITE)
