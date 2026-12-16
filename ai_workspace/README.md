@@ -113,3 +113,5 @@ Engine 7 air checkpoint: engine7-air-gpu --rendered requires 35 exact samples (G
 Engine 7 support/weapon checkpoint: engine7-air-gpu --rendered requires 56 exact samples and zero native visits (GPU default air including support, weapons, special actions). Individual layer verification does not certify full composition, scale, production or FPS.
 
 Engine 7 combined checkpoint: engine7-composition-gpu --rendered requires 17 exact samples and admission/fallback/release checks. Current 16/17; protected arc one-pixel precision failure retained as a blocker. engine7-underlay-gpu now requires 35 exact samples including shield envelope. Body cull sidecar separately counted. Production remains Engine 6.
+
+Engine 7 common route diagnostic: engine7-campaign-route --rendered exercises actual F5/F10 forest/gate with --dev-maps --engine7-resident, 4 visits and both body modes. Explicit opt-in only. Indexed HUD and retained instance buffers verified; strict composition remains 16/17 and FPS unverified. Engine 6 default.

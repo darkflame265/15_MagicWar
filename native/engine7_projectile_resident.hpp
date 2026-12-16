@@ -25,7 +25,7 @@ struct ProjectileStyle {
 struct ProjectileResident {
  using V=Vector2;
  static constexpr int WIDTH=5,MAX_RUNS=512,MAX_ROWS=65536;
- struct Run {RID item,mm;int capacity=0,kind=-1;};
+ struct Run {RID item,mm;int capacity=0,kind=-1,uploaded_begin=-1,uploaded_count=0;};
  struct Span {int begin,count,kind;};
  using Row=std::array<float,20>;
  static float width_aa(float w){
@@ -45,7 +45,7 @@ struct ProjectileResident {
  String rejected_error;
  bool hidden=true;
  float clock=0;
- uint64_t builds=0,uploads=0,bytes=0,fractions=0,rejections=0;
+ uint64_t builds=0,uploads=0,bytes=0,fractions=0,rejections=0,instance_uploads=0,instance_bytes=0,instance_reuses=0;
  String error;
  void hide(RenderingServer* rs){
   if(!rs||hidden)return;
@@ -527,16 +527,23 @@ void fragment(){
    if(run.capacity<span.count){
     run.capacity=1;while(run.capacity<span.count)run.capacity*=2;
     rs->multimesh_allocate_data(run.mm,run.capacity,RenderingServer::MULTIMESH_TRANSFORM_2D,false,true);
-    run.kind=-1;
+    run.kind=-1;run.uploaded_begin=-1;run.uploaded_count=0;
    }
    if(run.kind!=span.kind){
     rs->multimesh_set_mesh(run.mm,meshes[span.kind]);
     rs->canvas_item_clear(run.item);rs->canvas_item_add_multimesh(run.item,run.mm,RID());run.kind=span.kind;
    }
-   PackedFloat32Array transforms;if(transforms.resize(run.capacity*12)!=OK)return reject(rs,"instance_allocation");
-   transforms.fill(0);auto* out=transforms.ptrw();
-   for(int j=0;j<span.count;++j){out[j*12]=out[j*12+5]=1;out[j*12+8]=float((span.begin+j)%256);out[j*12+9]=float((span.begin+j)/256);}
-   rs->multimesh_set_buffer(run.mm,transforms);rs->multimesh_set_visible_instances(run.mm,span.count);rs->multimesh_set_custom_aabb(run.mm,bounds);
+   if(run.uploaded_begin!=span.begin||run.uploaded_count<span.count){
+    PackedFloat32Array transforms;if(transforms.resize(run.capacity*12)!=OK)return reject(rs,"instance_allocation");
+    transforms.fill(0);auto* out=transforms.ptrw();
+    // Fill the whole allocated run once. Shrink/grow within its capacity
+    // requires only a visible-instance count change, not another upload.
+    for(int j=0;j<run.capacity;++j){out[j*12]=out[j*12+5]=1;out[j*12+8]=float((span.begin+j)%256);out[j*12+9]=float((span.begin+j)/256);}
+    rs->multimesh_set_buffer(run.mm,transforms);
+    run.uploaded_begin=span.begin;run.uploaded_count=run.capacity;
+    ++instance_uploads;instance_bytes+=uint64_t(transforms.size())*sizeof(float);
+   }else ++instance_reuses;
+   rs->multimesh_set_visible_instances(run.mm,span.count);rs->multimesh_set_custom_aabb(run.mm,bounds);
    rs->canvas_item_set_visible(run.item,true);
   }
   for(size_t i=spans.size();i<runs.size();++i)rs->canvas_item_set_visible(runs[i].item,false);
@@ -571,6 +578,7 @@ void fragment(){
  }
  Dictionary statistics()const{
   Dictionary d;d["tick"]=tick;d["epoch"]=epoch;d["builds"]=int64_t(builds);d["uploads"]=int64_t(uploads);d["bytes"]=int64_t(bytes);
+  d["instance_uploads"]=int64_t(instance_uploads);d["instance_bytes"]=int64_t(instance_bytes);d["instance_reuses"]=int64_t(instance_reuses);
   d["fractions"]=int64_t(fractions);d["runs"]=active_runs;d["rows"]=rows;d["rejections"]=int64_t(rejections);d["error"]=error;return d;
  }
 };

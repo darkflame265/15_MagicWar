@@ -127,10 +127,19 @@ func run()->void:
 			check(late==await pixels(),"late fallback exact")
 			composition._assets=ring_assets.duplicate()
 			await sample_composition("late_restore",.37)
-			h.set_hud_occlusion_rect(Rect2(160,280,100,60))
-			check(not composition.present(.37,FIELD) and composition.error=="hud_occlusion_pending" and canvas.visible,"HUD fallback preserves original owner")
+			# Exact HUD query, including edge, offscreen and negative cases.
+			for hud in [Rect2(160,280,100,60),Rect2(0,0,1,1),Rect2(190,270,1,1),Rect2(0,0,900,700)]:
+				for fraction in [0.0,.37,.83,1.0]:
+					for camera in [FIELD,Rect2(0,0,1,1)]:
+						h.set_hud_occlusion_rect(hud)
+						h.present(fraction,true,camera,true)
+						var expected:bool=h.is_hud_occluded()
+						check(composition.present(fraction,camera),"HUD indexed admission")
+						check(h.is_hud_occluded()==expected,"exact HUD occlusion")
+			var hud_work:Dictionary=h.call("engine7_draw_statistics")
+			check(hud_work.hud_queries>0 and hud_work.hud_cells>0,"spatial HUD query exercised")
 			h.set_hud_occlusion_rect(Rect2())
-			check(composition.present(.37,FIELD),"HUD fallback restore")
+			check(composition.present(.37,FIELD),"HUD clear")
 			# No reference presentation across these ticks; fallback must
 			# transfer the candidate's threat acquisition state.
 			for j in 12:

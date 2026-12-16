@@ -5,11 +5,81 @@
 #include "engine7_state_stream.hpp"
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <algorithm>
+#include <unordered_map>
 namespace Engine7 {
 struct BodyDrawStream {
  using V=godot::Vector2;using Rect2=godot::Rect2;using Transform2D=godot::Transform2D;
  static constexpr int SCHEMA=2, STRIDE=28, ATLASES=12;
  static constexpr size_t MAX_DEPTH_EVENTS=32768,MAX_ORDER_HISTORY=131072;
+ // HUD hit testing needs the original interpolated anchor and body
+ // basis, not readback from the GPU. Publish a swept spatial index once
+ // per tick; query only intersecting cells and then the exact body rect.
+ struct HudRow {
+  V raw0,raw1;
+  V a,b,hit,pose,extra;
+  Transform2D basis;
+  Rect2 body,swept;
+  bool sub_pose=false,sub_extra=false,external=false,long_effect=false;
+ };
+ static constexpr float HUD_CELL=128.f;
+ static constexpr size_t HUD_MAX_CELLS=262144;
+ std::vector<HudRow> hud_rows;
+ std::unordered_map<uint64_t,std::vector<int>> hud_grid;
+ std::vector<uint32_t> hud_seen;
+ uint32_t hud_query_id=0;
+ uint64_t hud_queries=0,hud_tests=0,hud_builds=0;
+ bool hud_valid=false;
+ static uint64_t cell_key(int x,int y){return (uint64_t(uint32_t(x))<<32)|uint32_t(y);}
+ static bool cell_range(Rect2 r,int& x0,int& y0,int& x1,int& y1){
+  if(!r.is_finite()||std::abs(r.position.x)>1e7f||std::abs(r.position.y)>1e7f||std::abs(r.get_end().x)>1e7f||std::abs(r.get_end().y)>1e7f)return false;
+  x0=int(std::floor(r.position.x/HUD_CELL));y0=int(std::floor(r.position.y/HUD_CELL));
+  x1=int(std::floor(r.get_end().x/HUD_CELL));y1=int(std::floor(r.get_end().y/HUD_CELL));return x1>=x0&&y1>=y0&&uint64_t(x1-x0+1)*uint64_t(y1-y0+1)<=HUD_MAX_CELLS;
+ }
+ static V anchor(const HudRow& r,float f){
+  V p=r.a.lerp(r.b,f)+r.hit;
+  p=r.sub_pose?p-r.pose:p+r.pose;
+  return r.sub_extra?p-r.extra:p+r.extra;
+ }
+ static Rect2 hud_rect(const HudRow& r,float f){
+  if(r.external)return Rect2(r.raw0.lerp(r.raw1,f)+V(-24,-30),V(64,48));
+  Transform2D t=r.basis;t.columns[2]=anchor(r,f);
+  return t.xform(r.body);
+ }
+ bool build_hud(std::vector<HudRow>&& rows){
+  hud_rows=std::move(rows);hud_grid.clear();hud_seen.assign(hud_rows.size(),0);hud_query_id=0;
+  size_t entries=0;
+  for(size_t i=0;i<hud_rows.size();++i){
+   auto& r=hud_rows[i];
+   // Swept bounding box: interpolation is monotone per coordinate;
+   // the fixed pose's additions/subtractions are monotone too. Margin
+   // only affects index selection, never the exact intersection test.
+   r.swept=hud_rect(r,0).merge(hud_rect(r,1)).grow(.125f);
+   int x0,y0,x1,y1;
+   if(!cell_range(r.swept,x0,y0,x1,y1))return hud_valid=false;
+   entries+=size_t(x1-x0+1)*size_t(y1-y0+1);
+   if(entries>HUD_MAX_CELLS)return hud_valid=false;
+   for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)hud_grid[cell_key(x,y)].push_back(int(i));
+  }
+  ++hud_builds;return hud_valid=true;
+ }
+ bool query_hud(Rect2 rect,Rect2 view,float f,bool& result){
+  result=false;if(!rect.has_area())return true;
+  if(!hud_valid||!rect.is_finite()||!view.is_finite()||!std::isfinite(f))return false;
+  ++hud_queries;
+  int x0,y0,x1,y1;if(!cell_range(rect,x0,y0,x1,y1))return false;
+  if(++hud_query_id==0){std::fill(hud_seen.begin(),hud_seen.end(),0);hud_query_id=1;}
+  const auto body_view=view.grow(160.f),effect_view=view.grow(460.f);
+  for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
+   auto found=hud_grid.find(cell_key(x,y));if(found==hud_grid.end())continue;
+   for(int i:found->second){
+    if(hud_seen[i]==hud_query_id)continue;hud_seen[i]=hud_query_id;++hud_tests;
+    const auto& r=hud_rows[i];
+    if(!r.external&&view.has_area()&&!(r.long_effect?effect_view:body_view).has_point(r.raw0.lerp(r.raw1,f)))continue;
+    if(rect.intersects(hud_rect(r,f))){result=true;return true;}
+   }
+  }
+  return true;
+ }
  struct Row {
   int64_t id=0,start=0,low=0,high=0;
   int slot=0;float y0=0,y1=0,foot=0;
@@ -22,7 +92,7 @@ struct BodyDrawStream {
  PackedVector2Array sizes;
  Dictionary packet;
  godot::String error;
- void reset(){tick=epoch=-1;builds=hits=0;clock=0;packet=Dictionary();sizes.clear();error="";}
+ void reset(){tick=epoch=-1;builds=hits=0;clock=0;packet=Dictionary();sizes.clear();error="";hud_rows.clear();hud_grid.clear();hud_seen.clear();hud_valid=false;hud_queries=hud_tests=hud_builds=0;hud_query_id=0;}
  Dictionary fail(const char* why){error=why;return {};}
  Dictionary copy()const{
   Dictionary out=packet.duplicate();
@@ -129,9 +199,16 @@ struct BodyDrawStream {
   }
   if(stage_epoch==epoch&&next<tick)return fail("stale_tick");
   std::vector<Row> live,graves;live.reserve(s.units.size());graves.reserve(s.units.size()/8);
+  std::vector<HudRow> hud;hud.reserve(s.units.size());
   int slot=0,external=0,hidden=0;
   for(const auto& u:s.units){
-   if(u.role==IndependentBattle::Traveler||u.role==IndependentBattle::BossProxy){++external;continue;}
+   if(u.role==IndependentBattle::Traveler||u.role==IndependentBattle::BossProxy){
+    ++external;
+    if(u.role==IndependentBattle::Traveler&&u.hp>0.f&&u.active&&!u.deployment_pending){
+     HudRow r;r.raw0=vec(u.previous);r.raw1=vec(u.position);r.external=true;hud.push_back(r);
+    }
+    continue;
+   }
    ++slot;
    const int phase=visual_phase(u,s.clock,true);
    if(phase==0){++hidden;continue;}
@@ -174,6 +251,11 @@ struct BodyDrawStream {
     float((chain.subtract_pose?1:0)|(chain.subtract_extra?2:0)),color.r,color.g,color.b,color.a};
    row.cull={d.previous.x,d.previous.y,d.current.x,d.current.y,
     phase==1&&(u.visual_patient>=0||u.healing_active||u.special_action!=0||s.clock-u.priest_escape_at<.35f)?1.f:0.f,0,0,0};
+   if((phase==1||phase==4)&&color.a>.05f){
+    HudRow r;r.raw0=d.previous;r.raw1=d.current;r.a=chain.previous;r.b=chain.current;
+    r.hit=chain.hit;r.pose=chain.pose;r.extra=chain.extra;r.sub_pose=chain.subtract_pose;r.sub_extra=chain.subtract_extra;
+    r.basis=t;r.body=body;r.long_effect=row.cull[4]>0.f;hud.push_back(r);
+   }
    for(float v:row.data)if(!std::isfinite(v))return fail("nonfinite");
    for(float v:row.cull)if(!std::isfinite(v))return fail("nonfinite_cull");
    (phase==3?graves:live).push_back(row);
@@ -192,11 +274,12 @@ struct BodyDrawStream {
   fresh["payload_bytes"]=int64_t((live_data.size()+grave_data.size()+live_order.size()+grave_order.size())*4);
   PackedVector2Array cached_sizes;if(cached_sizes.resize(ATLASES)!=OK)return fail("allocation");
   std::copy_n(atlas_sizes.ptr(),ATLASES,cached_sizes.ptrw());
+  build_hud(std::move(hud));
   packet=fresh;tick=next;epoch=stage_epoch;clock=s.clock;individual=use_individual;sizes=cached_sizes;++builds;error="";
   return copy();
  }
  Dictionary statistics()const{
-  Dictionary d;d["schema"]=SCHEMA;d["epoch"]=epoch;d["tick"]=tick;d["builds"]=int64_t(builds);d["hits"]=int64_t(hits);d["error"]=error;return d;
+  Dictionary d;d["schema"]=SCHEMA;d["epoch"]=epoch;d["tick"]=tick;d["builds"]=int64_t(builds);d["hits"]=int64_t(hits);d["hud_valid"]=hud_valid;d["hud_builds"]=int64_t(hud_builds);d["hud_queries"]=int64_t(hud_queries);d["hud_tests"]=int64_t(hud_tests);d["hud_cells"]=int64_t(hud_grid.size());d["error"]=error;return d;
  }
 };
 }

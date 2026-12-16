@@ -1263,7 +1263,8 @@ public:
   const char* failure=nullptr;
   if(!campaign||!displayed||!configured||!root.is_valid()||root==parent||!std::isfinite(fraction)||!view.is_finite()||!field.is_finite()||!field.has_area())failure="input";
   else if(!batch_underlay_arcs||!batch_cast_sigils||!batch_air_runs||!use_live_circle_runs)failure="diagnostic_mode";
-  else if(hud_occlusion_rect.has_area())failure="hud_occlusion_pending";
+  else if(engine7_draw.tick!=int64_t(displayed->tick)||engine7_draw.epoch!=engine7_stream.epoch)failure="body_snapshot";
+  else if(!engine7_draw.query_hud(hud_occlusion_rect,view,float(std::clamp(fraction,0.0,1.0)),hud_occluded))failure="hud_index";
   else{
    if(!engine7_common_active)engine7_underlay.import_history(target_ring_states);
    if(!engine7_present_underlay(root,size,fraction,view))failure="underlay";

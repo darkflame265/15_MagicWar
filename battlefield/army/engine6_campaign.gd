@@ -4,6 +4,18 @@ extends Node2D
 ## Unsupported skills/bosses use the explicitly labeled previous engine.
 const ATLASES := [SkeletonPose.ATLAS,TroopPose.SHIELD_ATLAS,TroopPose.SKELETON_SHIELD_ATLAS,TroopPose.ROYAL_ARCHER_ATLAS,TroopPose.SKELETON_ARCHER_ATLAS,TroopPose.ROYAL_MAGE_ATLAS,TroopPose.SKELETON_MAGE_ATLAS,TroopPose.ROYAL_CLERIC_ATLAS,TroopPose.SKELETON_CLERIC_ATLAS,GiantSkeletonPose.ATLAS,KnightPose.ATLAS,SkeletonPose.WARRIOR_ATLAS]
 var host := IndependentBattleHost.new()
+# Explicit diagnostic only. Both F5 and F10 reach this shared owner.
+# Production remains Engine 6 until strict composition and scale approval.
+const ResidentComposition=preload("res://battlefield/rendering/engine7/resident_composition.gd")
+var _resident_requested:=false
+var _resident_reference:Node2D
+var _resident:ResidentComposition
+var _resident_assets:Array[RID]=[]
+var _resident_field:=Rect2()
+var _resident_batch_mode:=-1
+var _resident_error:=""
+var _resident_accepts:=0
+var _resident_fallbacks:=0
 var records: Array[BattalionBattle.Soldier]=[]
 var ids_by_unit: Dictionary={}
 var valid:=false
@@ -96,7 +108,18 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 		textures.append(atlas.get_rid())
 		sizes.append(atlas.get_size())
 	textures.append(BulletField.projectile_atlas().get_rid())
-	if not host.configure_render(get_canvas_item(),textures) or not host.configure_body_batch(sizes):
+	var render_root:=get_canvas_item()
+	_resident_requested="--engine7-resident" in OS.get_cmdline_user_args()
+	if _resident_requested and DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="gl_compatibility" and ring_assets.size()==3 and host.has_method("engine7_present_layers"):
+		_resident_reference=Node2D.new()
+		_resident_reference.name="Engine6ReferenceCanvas"
+		add_child(_resident_reference)
+		render_root=_resident_reference.get_canvas_item()
+		_resident_assets=ring_assets.duplicate()
+		_resident_field=battle.field
+	elif _resident_requested:
+		_resident_error="unsupported renderer or native build"
+	if not host.configure_render(render_root,textures) or not host.configure_body_batch(sizes):
 		return false
 	# Same capability policy in normal campaign and Practice. The native
 	# host selects by visible workload, and keeps local rendering as fallback.
@@ -365,11 +388,42 @@ func take_events() -> Array:
 func record_for(id: int) -> BattalionBattle.Soldier:
 	return records[id-1] if id>0 and id<=records.size() else null
 
+func _release_resident(restore:=true)->void:
+	if is_instance_valid(_resident):
+		_resident.release(restore)
+		_resident.free()
+	_resident=null
+
+func _prepare_resident(batch:bool)->void:
+	if not is_instance_valid(_resident_reference):return
+	var mode:=int(batch)
+	if _resident_batch_mode==mode:return
+	_release_resident()
+	_resident_batch_mode=mode
+	_resident=ResidentComposition.new()
+	_resident.name="Engine7ResidentCanvas"
+	add_child(_resident)
+	var source:Array[Texture2D]=[]
+	for atlas:Texture2D in ATLASES:source.append(atlas)
+	if not _resident.configure(host,_resident_reference,_resident_field,source,_resident_assets,BulletField.projectile_atlas().get_size(),not batch):
+		_resident_error=_resident.error if not _resident.error.is_empty() else "configure"
+		_release_resident()
+
 func present(fraction: float, view: Rect2=Rect2(),batch:=false, shield_center:=Vector2.ZERO,shield_radius:=0.0,warning_limit:=4) -> void:
 	if valid:
 		host.set_campaign_shield_visual(shield_center,shield_radius)
 		if host.has_method("set_ranged_warning_limit"):
 			host.call("set_ranged_warning_limit",warning_limit)
+		if is_instance_valid(_resident_reference):
+			_prepare_resident(batch)
+			if is_instance_valid(_resident):
+				if _resident.present(fraction,view):
+					_resident_accepts+=1
+					_resident_error=""
+				else:
+					_resident_fallbacks+=1
+					_resident_error=_resident.error
+				return # Composition already refreshed the reference on rejection.
 		host.present(fraction,true,view,batch)
 
 func handoff(battle: BattalionBattle,allow_portal_reserve:=false) -> bool:
@@ -419,6 +473,12 @@ func handoff(battle: BattalionBattle,allow_portal_reserve:=false) -> bool:
 
 func statistics() -> Dictionary:
 	var result: Dictionary=host.statistics()
+	if _resident_requested:
+		result["engine7_resident_requested"]=true
+		result["engine7_resident_active"]=is_instance_valid(_resident) and _resident.active
+		result["engine7_resident_accepted_frames"]=_resident_accepts
+		result["engine7_resident_fallback_frames"]=_resident_fallbacks
+		result["engine7_resident_error"]=_resident_error
 	result["imports"]=import_count
 	result["terrain_segments"]=terrain_segment_count
 	result["exports"]=export_count
@@ -440,6 +500,7 @@ func statistics() -> Dictionary:
 
 func shutdown() -> void:
 	valid=false
+	_release_resident(false)
 	host.shutdown()
 	records.clear()
 	civilian_records.clear()

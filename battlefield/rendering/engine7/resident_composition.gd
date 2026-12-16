@@ -67,17 +67,17 @@ func present(fraction:float,view:Rect2)->bool:
 	_last_view=view
 	return true
 
-func release()->void:
+func release(restore_reference:=true)->void:
 	var was_active:=active
 	hide()
 	active=false
 	if _host!=null:
 		_host.call("engine7_release_layers")
-		if was_active and is_instance_valid(_reference):_host.present(_last_fraction,true,_last_view,not _individual)
+		if restore_reference and was_active and is_instance_valid(_reference):_host.present(_last_fraction,true,_last_view,not _individual)
 	if is_instance_valid(_body):_body.free()
 	_body=null
 	_host=null
-	if is_instance_valid(_reference):_reference.show()
+	if restore_reference and is_instance_valid(_reference):_reference.show()
 	_reference=null
 
 func _exit_tree()->void:

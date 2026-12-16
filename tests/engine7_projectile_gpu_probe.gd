@@ -61,8 +61,11 @@ func run()->void:
 		check(h.campaign_arcane_projectile(4,Vector2(870,380),Vector2(1200,380),1,400,2,false,FIELD,false,0.0,-1),"edge shell")
 		tick(1)
 		for f in [0.0,.37,.83,1.0]:await sample_projectile("shells",f)
+		var instance_before:Dictionary=h.call("engine7_projectile_statistics")
 		tick(5)
 		await sample_projectile("advanced",.37)
+		var instance_after:Dictionary=h.call("engine7_projectile_statistics")
+		check(instance_after.instance_uploads==instance_before.instance_uploads and instance_after.instance_reuses>instance_before.instance_reuses and instance_after.uploads>instance_before.uploads,"stable run reuses identity/index buffer across ticks")
 		await sample_projectile("culled",.83,Rect2(0,0,1,1))
 		await sample_projectile("restored",.83)
 		canvas.scale=Vector2.ONE*.75;candidate.scale=canvas.scale
