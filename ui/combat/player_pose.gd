@@ -1,6 +1,16 @@
 class_name PlayerPose
 extends RefCounted
 
+const MotionFrames := preload("res://ui/combat/player_motion_frames.gd")
+# Only complete, reviewed direction sets. Keep the asymmetric original for the rest.
+const GLIDES := [
+	[preload("res://art/units/player/archmage_glide_east_01.webp"),
+	 preload("res://art/units/player/archmage_glide_east_02.webp"),
+	 preload("res://art/units/player/archmage_glide_east_03.webp")],
+	[preload("res://art/units/player/archmage_glide_southeast_01.webp"),
+	 preload("res://art/units/player/archmage_glide_southeast_02.webp"),
+	 preload("res://art/units/player/archmage_glide_southeast_03.webp")],
+]
 const ATLAS := preload("res://art/units/player/archmage_gold_atlas.webp")
 const RESURRECTION_SPRITES := [
 	preload("res://art/units/player/archmage_resurrection_east.webp"),
@@ -28,6 +38,8 @@ const RESURRECTION_HEIGHT := 50.0
 const DASH_ECHO_LIFE := 0.24
 const ROBE_LIGHT := Color(1.06, 1.07, 1.10)
 
+var _frames := MotionFrames.new()
+var _pitch := Vector2.ZERO
 var _sector := 2
 var _motion := Vector2.ZERO
 var _lean := Vector2.ZERO
@@ -69,8 +81,11 @@ func settle(facing := Vector2.ZERO) -> void:
 	_resurrection_at = -INF
 	_cast_direction = Vector2.ZERO
 	_face(facing, true)
+	_frames.reset(_sector)
+	_pitch = Vector2.ZERO
 
-func advance(delta: float, movement: Vector2, aim: Vector2, dashing: bool, clock: float) -> void:
+func advance(delta: float, movement: Vector2, aim: Vector2, dashing: bool, clock: float,
+		intent := Vector2.INF, traveled := true, busy := false) -> void:
 	_dashing = dashing
 	var speed := movement.length()
 	var heading := movement if speed >= 24.0 else Vector2.ZERO
@@ -81,7 +96,14 @@ func advance(delta: float, movement: Vector2, aim: Vector2, dashing: bool, clock
 			heading = _cast_direction
 	_face(heading, dashing)
 	var blend := 1.0 - exp(-delta * 15.0)
-	_motion = _motion.lerp(movement.normalized() * minf(speed / GLIDE_REFERENCE_SPEED, 1.0), blend)
+	var target := movement.normalized() * minf(speed / GLIDE_REFERENCE_SPEED, 1.0) if traveled else Vector2.ZERO
+	var suspended := busy or dashing or not aim.is_zero_approx() or clock - _cast_at < CAST_LIFE or resurrection_progress(clock) >= 0.0
+	_frames.advance(delta, movement if traveled else Vector2.ZERO, movement if intent == Vector2.INF else intent, _sector, suspended)
+	# The velocity lag changes sign on braking. Filter it once more so instant
+	# movement upgrades and reversals cannot snap the hood between extremes.
+	var impulse := (target - _motion).limit_length()
+	_pitch = Vector2.ZERO if suspended else _pitch.lerp(impulse, 1.0 - exp(-delta * 23.0))
+	_motion = _motion.lerp(target, blend)
 	_dash_blend = move_toward(_dash_blend, float(dashing), delta * (15.0 if dashing else 9.0))
 	_lean = _lean.lerp(_motion * (2.7 + 3.0 * _dash_blend), blend)
 	_phase = fposmod(_phase + delta * (3.5 + _motion.length() * 2.3), TAU)
@@ -115,9 +137,16 @@ func _face(direction: Vector2, immediate: bool) -> void:
 	if immediate or absf(angle_difference(float(_sector) * TURN_STEP, direction.angle())) > TURN_STEP * 0.5 + DIRECTION_SLOP:
 		_sector = sector_for(direction)
 
+func _glide_frame(clock: float, attacking: bool) -> int:
+	if attacking or _dashing or clock - _cast_at < CAST_LIFE or resurrection_progress(clock) >= 0.0:
+		return -1
+	if _frames.clip != &"glide" or _frames.sector != _sector or _sector >= GLIDES.size():
+		return -1
+	return _frames.frame
+
 func render_key(clock: float,hit: float,hit_direction: Vector2,attack_pose: bool,opacity: float) -> Array:
 	var age:=clock-_cast_at
-	return [_sector,_motion,_lean,_dash_blend,_phase,resurrection_progress(clock),_resurrection_sector,_cast_direction,age if not attack_pose and age>=0.0 and age<CAST_LIFE else INF,hit,hit_direction,attack_pose,opacity]
+	return [_sector,_motion,_lean,_dash_blend,_phase,resurrection_progress(clock),_resurrection_sector,_cast_direction,age if not attack_pose and age>=0.0 and age<CAST_LIFE else INF,hit,hit_direction,attack_pose,opacity,_pitch,_glide_frame(clock,attack_pose)]
 
 func draw(canvas: CanvasItem, center: Vector2, clock: float, hit: float, hit_direction: Vector2, attack_pose: bool, opacity := 1.0) -> void:
 	var speed := _motion.length()
@@ -140,9 +169,19 @@ func draw(canvas: CanvasItem, center: Vector2, clock: float, hit: float, hit_dir
 	if ritual >= 0.0 and not _dashing:
 		_draw_resurrection(canvas, center, ritual, ink)
 		return
+	var frame := _glide_frame(clock, attack_pose)
+	if not attack_pose and not _dashing and cast_age >= CAST_LIFE:
+		body_roll += _pitch.x * 0.23
+		body.y += _pitch.y * 4.0 - _pitch.length() * 2.0
+		drift -= _pitch * 4.0
 	var stretch := Vector2(1.0 + _dash_blend * 0.05, 1.0 - _dash_blend * 0.07)
 	canvas.draw_set_transform(body, body_roll, stretch)
-	_draw_cloak(canvas, drift, ink, attack_pose)
+	if frame >= 0:
+		# The painted hem already carries the cloth motion. Never warp it again.
+		var bounds := Rect2(-PIVOT * (DISPLAY_SIZE / CELL), Vector2.ONE * DISPLAY_SIZE)
+		canvas.draw_texture_rect(GLIDES[_sector][frame], bounds, false, ink)
+	else:
+		_draw_cloak(canvas, drift, ink, attack_pose)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 func _draw_resurrection(canvas: CanvasItem, center: Vector2, phase: float, ink: Color) -> void:

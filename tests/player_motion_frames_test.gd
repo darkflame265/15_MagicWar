@@ -8,7 +8,64 @@ func check(ok:bool,label:String)->void:
 	if not ok:
 		failures+=1
 		printerr("FAIL ",label)
+func check_player_pose() -> void:
+	var pose := PlayerPose.new()
+	for sector in 8:
+		var direction := Vector2.from_angle(sector * PI / 4.0)
+		pose.settle(direction)
+		pose.advance(0.016, direction * 380, Vector2.ZERO, false, 0.0, direction)
+		check(pose._pitch.dot(direction) > 0.0, "launch follows movement")
+		for tick in 4:
+			var dt := 0.121 if tick == 0 else 0.09
+			pose.advance(dt, direction * 380, Vector2.ZERO, false, 1.0, direction)
+			var frame := pose._glide_frame(1.0, false)
+			check(frame == (tick % 3 if sector < 2 else -1), "loop or original direction")
+			if frame >= 0:
+				var sprite: Texture2D = PlayerPose.GLIDES[sector][frame]
+				check(sprite.get_size() == Vector2(192,192), "shared pivot and cell")
+				check(pose.render_key(1.0,0.0,Vector2.ZERO,false,1.0).back() == frame, "cached frame")
+		check(pose._glide_frame(1.0,true) == -1, "held attack overrides glide")
+		pose.advance(0.016, Vector2.ZERO, Vector2.ZERO, false, 1.1, Vector2.ZERO, false)
+		check(pose._pitch.dot(direction) < 0.0 and pose._glide_frame(1.1,false) == -1, "brake")
+		pose.advance(0.016, -direction * 380, Vector2.ZERO, false, 1.2, -direction)
+		check(pose._pitch.length() <= 1.0 and pose._frames.clip == &"move_start", "reverse during brake")
+	pose.reset()
+	for tick in 15:
+		pose.advance(0.016, Vector2.RIGHT * 380, Vector2.ZERO, false, 2.0, Vector2.RIGHT)
+	pose.advance(0.016, Vector2.RIGHT * 380, Vector2.ZERO, false, 2.1, Vector2.RIGHT, false)
+	check(pose._glide_frame(2.1,false) == -1, "no travel at wall")
+	pose.advance(0.016, Vector2.RIGHT * 380, Vector2.ZERO, false, 2.2, Vector2.RIGHT, true, true)
+	check(pose._frames.frame == -1 and pose._pitch == Vector2.ZERO, "shield suspends motion")
+	pose.advance(0.016, Vector2.RIGHT * 380, Vector2.ZERO, false, 2.3)
+	check(pose._glide_frame(2.3,false) == 0, "resume after guard")
+	pose.resurrect(2.3)
+	check(pose._glide_frame(2.3,false) == -1, "same tick ritual")
+	pose.settle()
+	check(pose._frames.frame == -1 and pose._pitch == Vector2.ZERO, "teleport clears momentum")
+
+func check_draw_commands() -> void:
+	var canvas := Node2D.new()
+	root.add_child(canvas)
+	var pose := PlayerPose.new()
+	var rendered := [0]
+	canvas.draw.connect(func():
+		for sector in 8:
+			var direction := Vector2.from_angle(sector * PI / 4.0)
+			pose.settle(direction)
+			for tick in 24:
+				pose.advance(1.0 / 60.0, direction * 380, Vector2.ZERO, false, tick / 60.0, direction)
+				pose.draw(canvas, Vector2.ZERO, tick / 60.0, 0.0, Vector2.ZERO, false)
+				rendered[0] += 1
+	, CONNECT_ONE_SHOT)
+	canvas.queue_redraw()
+	await process_frame
+	await process_frame
+	check(rendered[0] == 8 * 24, "canvas accepts all movement draw commands")
+	canvas.free()
+
 func run()->void:
+	check_player_pose()
+	await check_draw_commands()
 	var m=Motion.new()
 	m.reset()
 	check(m.selection()==[&"",2,-1],"fallback on reset")

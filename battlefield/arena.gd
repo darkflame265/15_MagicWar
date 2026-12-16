@@ -3201,7 +3201,7 @@ func _physics_process(delta: float) -> void:
 	_check_entry_boundary()
 	var aiming := _attack_requested()
 	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
-	player_pose.advance(delta, player_velocity, aim, dash_time > 0.0, barriers.clock)
+	_advance_player_visual(delta, movement, aim, aiming, dash_time > 0.0, barriers.clock)
 	combat_fx.record_position(bodies[0])
 	if battle != null and not stress and not _profile_fixture and not _campaign_profile:
 		if _advance_stage_exit(delta) or run_exchange.visible:
@@ -3628,12 +3628,13 @@ func _advance_engine6_campaign(delta: float) -> void:
 	barriers.advance(delta,not player_shield.is_protecting())
 	player_shield.drain(barriers,delta,bodies[0])
 	old_player=bodies[0]
-	var dash_time:=_move_player(_move_direction(),delta,_wall_bounds(),false)
+	var movement := _move_direction()
+	var dash_time:=_move_player(movement,delta,_wall_bounds(),false)
 	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_wait_for_attack_release=false
 	var aiming:=_attack_requested()
 	var aim:=get_global_mouse_position()-bodies[0]
-	player_pose.advance(delta,player_velocity,aim if aiming else Vector2.ZERO,dash_time>0.0,barriers.clock)
+	_advance_player_visual(delta, movement, aim, aiming, dash_time > 0.0, barriers.clock)
 	combat_fx.record_position(bodies[0])
 	if not is_instance_valid(_engine6):
 		# Preserve the normal staged entry/deployment positions, but do not
@@ -4304,7 +4305,7 @@ func _advance_engine5_player(delta: float) -> void:
 	player_velocity = (bodies[0] - old_player) / delta
 	var aim := get_global_mouse_position() - bodies[0]
 	var firing := get_window().has_focus() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	player_pose.advance(delta,player_velocity,aim if firing else Vector2.ZERO,false,battle.clock)
+	_advance_player_visual(delta, movement, aim, firing, false, battle.clock)
 	if firing and battle.clock >= fire_at and _engine5_fixture.call("fire_player",bodies[0],aim):
 		fire_at = battle.clock + 0.15
 
@@ -6492,6 +6493,12 @@ func _draw_player_ring(canvas: CanvasItem, center: Vector2, hit: float) -> void:
 	canvas.draw_arc(Vector2.ZERO, 23.0, 0, TAU, 48, Color(0.075, 0.15, 0.11, opacity), 3.8, true)
 	canvas.draw_arc(Vector2.ZERO, 23.0, 0, TAU, 48, Color(PLAYER_RING, opacity), 1.6, true)
 	canvas.draw_set_transform(Vector2.ZERO)
+
+func _advance_player_visual(delta: float, movement: Vector2, aim: Vector2, firing: bool, dashing: bool, clock: float) -> void:
+	# Collision can cancel displacement even while movement input is held.
+	var traveled := bodies[0].distance_squared_to(old_player) > (0.5 * delta) ** 2
+	player_pose.advance(delta, player_velocity, aim if firing else Vector2.ZERO, dashing, clock,
+		movement, traveled, firing or player_shield.is_protecting())
 
 func _player_render_inputs() -> Array:
 	var hit_fade := clampf(1.0 - (CombatEffects.now() - combat_fx.player_hit_at) / 0.25, 0.0, 1.0)

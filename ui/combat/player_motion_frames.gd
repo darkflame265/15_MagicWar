@@ -1,6 +1,5 @@
 extends RefCounted
-# Staged, visual-only playback. Not connected to production PlayerPose until
-# approved authored art and the shared rendering/physics gates are available.
+# Visual-only timing. PlayerPose keeps the original art for unavailable clips.
 const DURATIONS := {
 	&"move_start": [50.0,70.0],
 	&"glide": [90.0,90.0,90.0],
@@ -51,10 +50,10 @@ func advance(delta: float, velocity: Vector2, intent: Vector2, facing: int, susp
 		_begin(&"move_start")
 	elif not wanted and _wanted:
 		_begin(&"move_stop" if _moving or clip==&"move_start" else &"")
-	elif wanted and changed and (moving or clip==&"move_start" or clip==&"turn"):
-		_begin(&"turn")
 	elif wanted and not moving and _moving:
 		_begin(&"move_stop")
+	elif wanted and changed and (moving or clip==&"move_start" or clip==&"turn"):
+		_begin(&"turn")
 	else:
 		_tick(maxf(0.0,delta)*1000.0,wanted,moving)
 	_wanted=wanted
