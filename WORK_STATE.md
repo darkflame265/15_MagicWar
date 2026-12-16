@@ -66,3 +66,5 @@
 - 2026-12-16 15:04 KST Engine7: fixed warning cache consolidated, 5000 builds6890->5784, exact prior publish14.953->13.519/13.611ms twice, incomplete-precision11.856 target still open. Mixed6/6, composition17/17, air56/56, live190/190, all maps303/303, native405/405, tools149/149. DLL 9fde914b9015e5ad. Next remaining exact stroke CPU cost, repeated lifecycle, actual FPS and retention; Engine6 default. See handoff.
 
 - 2026-12-16 15:09 KST Engine7: shared position-only AA kernel, 5000 publish12.554/12.911ms; 2000 variation and exact performance recovery still open. All mixed/composition/air/underlay/route/native/tools/content gates pass. DLL eb19d74fbdd5ea3c. Engine6 default.
+
+- 2026-12-16 15:16 KST Engine7: lifecycle328/328, nine independent 1000/2000/5000 visits, exact warmed GPU memory baseline; map lifecycle339/339 all seven F5/F10 x2 (28 visits), old owners freed, checksums equal, no fallback. Tools149/149, content pass. Next actual matched full game performance/FPS, full gates and retention; Engine6 default.

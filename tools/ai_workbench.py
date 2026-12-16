@@ -727,6 +727,8 @@ def main():
     sub=parser.add_subparsers(dest="cmd",required=True)
     sub.add_parser("status")
     p=sub.add_parser("engine7-check",help="bounded packet checks; report whether native schema 2 was exercised");p.add_argument("--require-native",action="store_true",help="fail unless the loaded DLL provides schema 2")
+    p=sub.add_parser("engine7-map-lifecycle");p.add_argument("--rendered",action="store_true",required=True,help="repeated actual F5/F10 renderer owner lifetime gate")
+    p=sub.add_parser("engine7-lifecycle");p.add_argument("--rendered",action="store_true",required=True,help="repeated independent resident resource lifetime gate")
     p=sub.add_parser("engine7-live-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded matched real tick and renderer workload")
     p=sub.add_parser("engine7-mixed-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded all-visible mixed army composition gate");p.add_argument("--profile",action="store_true",help="bounded matched frozen-snapshot renderer timing; not live FPS certification");p.add_argument("--precision",action="store_true",help="isolate air semantic kinds at mismatching pixels")
     p=sub.add_parser("engine7-packed-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded packed topology fragmentation raster gate")
@@ -835,6 +837,24 @@ def main():
                     draw_required=opt.require_native and (ROOT/"native/engine7_draw_stream.hpp").is_file()
                     success=(native_draw or not draw_required) and run["exit"]==0 and not run["errors"] and len(marker)==1 and int(marker[0][0])>=247 and int(marker[0][1])==0 and len(native_marker)==1 and (native_v2 or not opt.require_native)
                     result={"run":run,"checks":int(marker[0][0]) if marker else 0,"complete":success,"native_schema2_verified":success and native_v2,"native_schema2_required":opt.require_native,"native_draw_verified":success and native_draw,"native_draw_required":draw_required,"native_schema2_status":native_marker[0] if len(native_marker)==1 else "missing","gpu_verified":False,"production_activated":False}
+                elif opt.cmd=="engine7-map-lifecycle":
+                    run,log=godot_run(ROOT,folder,"map_lifecycle","engine7_map_lifecycle_probe.gd",args=("--dev-maps","--engine7-resident"),rendered=True,timeout=120)
+                    data=isolated_evidence(ROOT,log,"engine7_map_lifecycle_probe.json")
+                    if len(json.dumps(data).encode())>32768 or data.get("fps_certified") is not False:
+                        raise ValueError("invalid map lifecycle evidence")
+                    write_json(folder/"map_lifecycle.json",data)
+                    samples=data.get("samples",[])
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and data.get("final_released") and len(samples)==28 and len({(x["cycle"],x["location"],x["practice"]) for x in samples})==28 and all(x["previous_released"] and x["fallbacks"]==0 for x in samples) and all(samples[i]["checksum"]==samples[i+14]["checksum"] for i in range(14))
+                    result={"run":run,"lifecycle":data,"complete":success,"map_lifecycle_verified":success,"fps_certified":False,"production_activated":False}
+                elif opt.cmd=="engine7-lifecycle":
+                    run,log=godot_run(ROOT,folder,"lifecycle","engine7_lifecycle_probe.gd",rendered=True,timeout=120)
+                    data=isolated_evidence(ROOT,log,"engine7_lifecycle_probe.json")
+                    if len(json.dumps(data).encode())>32768 or data.get("fps_certified") is not False:
+                        raise ValueError("invalid lifecycle evidence")
+                    write_json(folder/"lifecycle.json",data)
+                    samples=data.get("samples",[])
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and [(x["cycle"],x["count"]) for x in samples]==[(c,n) for c in range(3) for n in (1000,2000,5000)] and all(x["owners_released"] and x["layers_released"] and x["fallbacks"]==0 for x in samples) and all(samples[i]["released"]==samples[i+3]["released"] for i in range(3,6)) and all(x["released"]==x["baseline"] for x in samples if x["cycle"]>0)
+                    result={"run":run,"lifecycle":data,"complete":success,"lifecycle_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-live-scale":
                     run,log=godot_run(ROOT,folder,"live_scale","engine7_live_scale_probe.gd",rendered=True,timeout=120)
                     data=isolated_evidence(ROOT,log,"engine7_live_scale_probe.json")

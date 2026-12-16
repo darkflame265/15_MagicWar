@@ -129,3 +129,5 @@ Engine7 air triangle stream: adaptive mixed air pages use immutable ordered tria
 Engine7 compact schedule and info: four triangles per RGBA8 word + R8 topology lookup; exact RGF resident cooldown/background geometry with CPU alpha/color validation. Live scale190/190, 5000 air34.80MB and info15.21MB/12 ticks. Strict scale4/6 and composition16/17 remain blockers. Engine6 default.
 
 Engine7 full scale strict raster6/6 exact with compact exact fixed weapon stroke cache. Optional --precision on engine7-mixed-scale isolates air kinds at mismatching pixels (diagnostic only, restores full output). engine7-campaign-route --rendered now tests all seven maps, fourteen F5/F10 visits,303/303. Small composition16/17 remains blocked and exact warning CPU cost increased vs incomplete candidate. Engine6 default; no FPS certification.
+
+Engine7 current checkpoint: strict mixed6/6 and composition17/17; `engine7-lifecycle --rendered` repeats independent host lifetimes (328/328), `engine7-map-lifecycle --rendered` repeats actual seven F5/F10 entry transitions (339/339). Warmed Godot GPU accounting stable; no actual FPS certification or default activation.
