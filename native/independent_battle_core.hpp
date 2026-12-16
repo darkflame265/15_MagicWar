@@ -22,7 +22,7 @@ namespace IndependentBattle {
 constexpr float INF=std::numeric_limits<float>::infinity();
 constexpr float DT=1.f/60.f;
 constexpr float SWORD_CHARGE_COOLDOWN=4.f;
-constexpr float KNIGHT_COMBO_RANGE=300.f,KNIGHT_COMBO_SPEED=1200.f;
+constexpr float KNIGHT_COMBO_RANGE=300.f,KNIGHT_FOLLOW_RANGE=720.f,KNIGHT_COMBO_SPEED=1200.f;
 constexpr uint64_t KNIGHT_FIRST_PREP=36,KNIGHT_NEXT_PREP=27,KNIGHT_LOCK=9,KNIGHT_TRAVEL=18,KNIGHT_REST=150,KNIGHT_COOLDOWN=600;
 constexpr float ARCHER_DODGE_DANGER=110.f,ARCHER_DODGE_CLEAR=180.f,ARCHER_DODGE_SPEED=800.f;
 constexpr uint64_t ARCHER_DODGE_PREP=6,ARCHER_DODGE_RECOVER=18,ARCHER_DODGE_COOLDOWN=420,ARCHER_DODGE_REARM=30;
@@ -278,11 +278,18 @@ class Core {
  uint64_t projectile_candidates=0;
  Store u;
  struct KnightAction {int mode=0;float thrust_ready=0,until=0,dash_ready=0,dash_left=0;Vec axis{},origin{},dash_origin{};std::vector<int> hits,combo_hits;bool player_hit=false,combo_player_hit=false;
-  int combo_count=0,combo_target=-1;uint64_t combo_until=0;};
+  int combo_count=0,combo_target=-1;uint64_t combo_until=0;bool combo_route=false;Vec combo_goal{};float combo_left=360.f;};
  std::vector<KnightAction> knights;
+ bool select_knight_followup(int i);
+ void abort_knight_route(int i){
+  auto& a=knights[i];a.mode=0;a.combo_count=0;a.combo_target=-1;a.combo_until=0;
+  a.combo_route=false;a.combo_left=360.f;a.combo_hits.clear();a.hits.clear();
+  a.combo_player_hit=a.player_hit=false;a.dash_left=0;
+  u.swing[i]=-INF;u.strike[i]=clock+.35f;u.ready[i]=std::max(u.ready[i],u.strike[i]);u.velocity[i]={};
+ }
  void finish_knight_combo(int i){
   auto& a=knights[i];a.mode=8;a.combo_until=tick_+KNIGHT_REST+1;
-  a.until=float(a.combo_until)*DT;a.combo_target=-1;a.hits.clear();a.combo_hits.clear();
+  a.until=float(a.combo_until)*DT;a.combo_target=-1;a.combo_route=false;a.combo_left=360.f;a.hits.clear();a.combo_hits.clear();
   a.player_hit=a.combo_player_hit=false;a.dash_left=0;
   u.swing[i]=-INF;u.strike[i]=a.until;u.ready[i]=std::max(u.ready[i],a.until);u.velocity[i]={};
  }
@@ -523,8 +530,8 @@ class Core {
   }
   if(campaign&&melee_role(i)){release_melee_post(i);melee_actions[i]={};}
   if(campaign&&u.role[i]==Knight){
-   auto& a=knights[i];a.mode=0;a.hits.clear();a.combo_hits.clear();a.player_hit=a.combo_player_hit=false;a.dash_left=0;a.combo_count=0;a.combo_target=-1;a.combo_until=0;
-  }
+   auto& a=knights[i];a.mode=0;a.hits.clear();a.combo_hits.clear();a.player_hit=a.combo_player_hit=false;a.dash_left=0;a.combo_count=0;a.combo_target=-1;a.combo_until=0;a.combo_route=false;a.combo_left=360.f;
+   }
   if(campaign&&u.role[i]==Cleric){auto& a=support_actions[i];a.treated=a.following=false;a.reconnect=-INF;}
   if(campaign){recent_threat[i]={};motion_recovery[i]={};local_player_aggro[i]=0;player_aggro_until[i]=player_hit_until[i]=-INF;}
   if(centralized)orders[i]={};
@@ -2565,7 +2572,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
       if(a.mode==2){
        // Authored thrust preview follows the real locked attack direction.
        // Bound by terrain and field; never used to resolve damage.
-       float reach=360.f;const Vec at=u.position[i],axis=a.axis;
+       float reach=a.combo_route?a.combo_left:360.f;const Vec at=u.position[i],axis=a.axis;
        if(axis.x>1e-5f)reach=std::min(reach,(high.x-24-at.x)/axis.x);
        if(axis.x< -1e-5f)reach=std::min(reach,(low.x+24-at.x)/axis.x);
        if(axis.y>1e-5f)reach=std::min(reach,(high.y-24-at.y)/axis.y);
@@ -2659,7 +2666,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
    mf(u.hp[i]);mf(u.max_hp[i]);mf(u.radius[i]);mf(u.swing[i]);mf(u.strike[i]);mf(u.ready[i]);mf(u.plan[i]);mf(u.fire[i]);mf(u.flash[i]);mf(u.heal[i]);mf(u.ward[i]);mf(u.ward_ready[i]);mf(u.rise[i]);if(!u.active[i]&&u.hp[i]>0.f&&u.player_raised[i])mix(1);mf(u.hit[i]);if(campaign){mf(u.stun[i]);mix(u.rank[i]);mf(u.attack_rate[i]);mf(u.attack_scale[i]);}
   }
   if(campaign)for(int i=0;i<int(u.size());++i){
-   if(u.role[i]==Knight){const auto& a=knights[i];mix(a.mode);mf(a.thrust_ready);mf(a.until);mf(a.dash_ready);mf(a.dash_left);mv(a.axis);mv(a.origin);mix(a.player_hit);for(int k:a.hits)mix(k);if(a.combo_count||a.combo_until||!a.combo_hits.empty()||a.combo_player_hit){mix(a.combo_count);mix(a.combo_until);mix(a.combo_target);mix(a.combo_player_hit);for(int k:a.combo_hits)mix(k);}}
+   if(u.role[i]==Knight){const auto& a=knights[i];mix(a.mode);mf(a.thrust_ready);mf(a.until);mf(a.dash_ready);mf(a.dash_left);mv(a.axis);mv(a.origin);mix(a.player_hit);for(int k:a.hits)mix(k);if(a.combo_count||a.combo_until||!a.combo_hits.empty()||a.combo_player_hit){mix(a.combo_count);mix(a.combo_until);mix(a.combo_target);mix(a.combo_player_hit);mix(a.combo_route);mv(a.combo_goal);mf(a.combo_left);for(int k:a.combo_hits)mix(k);}}
    if(u.role[i]==Cleric){const auto& a=support_actions[i];mf(a.approach_until);mf(a.reconnect);mf(a.failed_until);mix(a.failed);mix(a.treated);mix(a.following);if(std::isfinite(a.escape_ready)){mf(a.escape_ready);mf(a.escape_at);mf(a.recover_until);mv(a.escape_origin);mv(a.escape_end);}}
   }
   if(campaign){for(size_t i=0;i<arcane_ready.size();++i){mf(arcane_ready[i]);mf(arcane_slow_until[i]);}
@@ -3513,6 +3520,54 @@ inline void Core::player_weapon(const Command& c){
   traces.push_back({c.origin,end,clock+.18f,width,2});
  }
 }
+inline bool Core::select_knight_followup(int i){
+ auto& a=knights[i];const Vec at=u.position[i];const float radius=u.radius[i];
+ auto valid=[&](int k){return alive(k)&&u.team[k]!=u.team[i]&&u.role[k]!=Traveler;};
+ auto direct=[&](Vec point){
+  Vec off=point-at;
+  return off.length_squared()>.0001f&&!line_blocked(at,point,0.f)&&
+    terrain_contact(at,off.limit(20.f),radius)>1.f;
+ };
+ auto set=[&](int k,Vec point,bool route){
+  a.combo_target=k;a.combo_route=route;a.combo_goal=point;
+  a.axis=(point-at).normalized();u.facing[i]=a.axis;
+  a.combo_left=route?std::min(360.f,(point-at).length()):360.f;
+ };
+ int next=-1;float best=KNIGHT_FOLLOW_RANGE*KNIGHT_FOLLOW_RANGE;
+ nearby(at,at,KNIGHT_FOLLOW_RANGE,[&](int k){
+  if(!valid(k))return;
+  float d=(u.position[k]-at).length_squared();
+  if(d>best||(d==best&&next>=0&&k>next)||!direct(u.position[k]))return;
+  best=d;next=k;
+ });
+ if(next>=0){set(next,u.position[next],false);return true;}
+ // The director already computed a map-wide reachable enemy field.
+ // Read it at the actual post-charge location, not the old windup order.
+ int cell=director_index(at);const auto& field=fields[u.team[i]][Enemy];
+ if(recovery_enabled()&&!terrain.empty())cell=attach_director(i);
+ int field_target=cell>=0&&size_t(cell)<field.target.size()?field.target[cell]:-1;
+ const auto& order=orders[i];
+ for(int k:{field_target,order.target,a.combo_target}){
+  if(valid(k)&&direct(u.position[k])){set(k,u.position[k],false);return true;}
+ }
+ if(u.team[i]==1&&lone_player&&player_hp>0&&direct(player_position)){
+  set(-1,player_position,false);return true;
+ }
+ auto route=[&](int k,Vec point){
+  if(!valid(k)||(point-at).length_squared()<16.f*16.f)return false;
+  Vec step=(point-at).limit(360.f),end=at+step;
+  if(end.x<low.x+24||end.x>high.x-24||end.y<low.y+24||end.y>high.y-24||
+     !safe_director_link(at,end,radius))return false;
+  set(k,end,true);return true;
+ };
+ if(valid(field_target)&&cell>=0&&size_t(cell)<field.next.size()){
+  int hop=field.next[cell];
+  if(hop>=0&&hop!=cell&&route(field_target,director_center(hop)))return true;
+  if(route(field_target,director_center(cell)))return true;
+ }
+ if(order.route&&route(order.target,order.waypoint))return true;
+ return false;
+}
 inline void Core::execute_knight(int i,int j){
  auto& a=knights[i];
  if(a.mode==8){u.velocity[i]={};if(tick_<a.combo_until)return;a.mode=0;a.combo_count=0;a.combo_until=0;u.strike[i]=-INF;}
@@ -3564,9 +3619,18 @@ inline void Core::execute_knight(int i,int j){
     // The first 9 ticks of follow-up windup are braking. The final 9
     // ticks are locked, matching the existing telegraph.
     const bool track=tick_+KNIGHT_LOCK<a.combo_until&&(a.combo_count==0||tick_+18>=a.combo_until);
-    if(track&&target&&gap>.01f){a.axis=off.normalized();u.facing[i]=a.axis;}
-    if(tick_<a.combo_until)return;
-    if(!target){finish_knight_combo(i);return;}
+if(track){
+      if(!target||(a.combo_route&&!safe_director_link(u.position[i],a.combo_goal,u.radius[i]))){
+       if(!select_knight_followup(i)){abort_knight_route(i);return;}
+      }else if(!a.combo_route&&gap>.01f){
+       if(line_blocked(u.position[i],point,0.f)){
+        if(!select_knight_followup(i)){abort_knight_route(i);return;}
+       }else{a.axis=off.normalized();u.facing[i]=a.axis;}
+      }
+     }
+     if(tick_<a.combo_until)return;
+     // A locked direction remains committed even if its target dies.
+     if(a.axis.length_squared()<.0001f){abort_knight_route(i);return;}
    }
   if(a.mode==1&&clock<u.swing[i]-.10f&&target&&gap>40.f+target_radius&&gap<=145.f+target_radius){
    Vec axis=off.normalized(),step=axis*std::min(180.f*DT,gap-40.f-target_radius);
@@ -3600,31 +3664,20 @@ if(a.mode==1&&clock<u.swing[i])return;
   return;
  }
  if(a.mode==4){
-  Vec start=u.position[i],step=a.axis*(KNIGHT_COMBO_SPEED*DT);
+  Vec start=u.position[i],step=a.axis*std::min(a.combo_left,KNIGHT_COMBO_SPEED*DT);
+   const float intended=step.length();
   Vec end=start+step;end={std::clamp(end.x,low.x+24,high.x-24),std::clamp(end.y,low.y+24,high.y-24)};
   step=end-start;float wall=terrain_contact(start,step,u.radius[i]);
   step=step*std::max(0.f,std::min(1.f,wall-.005f));
   if(step.length_squared()<.0001f){finish_knight_combo(i);return;}
   float stop=hit(start,start+step,35.f,attack_power(i,10.f,5.f));u.position[i]=start+step*stop;u.velocity[i]=(u.position[i]-start)/DT;
-   const bool boundary=step.length_squared()< (KNIGHT_COMBO_SPEED*DT-.01f)*(KNIGHT_COMBO_SPEED*DT-.01f)&&wall>1.f;
+   a.combo_left=std::max(0.f,a.combo_left-(u.position[i]-start).length());
+    const bool boundary=step.length()+.01f<intended&&wall>1.f;
    if(wall<=1.f||shield_stop||stop<1.f||boundary){finish_knight_combo(i);return;}
-   if(tick_+1>=a.combo_until){
-    if(a.combo_count>=3){finish_knight_combo(i);return;}
-    // Bounded new target search only at a leg boundary, not every tick.
-    int next=-1;float best=KNIGHT_COMBO_RANGE*KNIGHT_COMBO_RANGE;
-    const Vec at=u.position[i];
-    nearby(at,at,KNIGHT_COMBO_RANGE,[&](int k){
-     if(!alive(k)||u.team[k]==u.team[i]||u.role[k]==Traveler)return;
-     const Vec off=u.position[k]-at;const float d=off.length_squared();
-     if(d<=.0001f||d>best||(d==best&&next>=0&&k>next)||line_blocked(at,u.position[k],0.f))return;
-     if(terrain_contact(at,off.limit(20.f),u.radius[i])<=1.f)return;
-     best=d;next=k;
-    });
-    const bool player=next<0&&u.team[i]==1&&lone_player&&player_hp>0&&(player_position-at).length_squared()<=best&&
-      !line_blocked(at,player_position,0.f)&&(player_position-at).length_squared()>.0001f;
-    if(next<0&&!player){finish_knight_combo(i);return;}
-    a.mode=2;a.combo_target=next;a.combo_until=tick_+1+KNIGHT_NEXT_PREP;
-    a.axis=((player?player_position:u.position[next])-at).normalized();u.facing[i]=a.axis;
+if(tick_+1>=a.combo_until||a.combo_left<.01f){
+     if(a.combo_count>=3){finish_knight_combo(i);return;}
+     if(!select_knight_followup(i)){abort_knight_route(i);return;}
+     a.mode=2;a.combo_until=tick_+1+KNIGHT_NEXT_PREP;
     u.swing[i]=float(a.combo_until)*DT;u.strike[i]=-INF;u.velocity[i]={};
    }
   return;
@@ -3638,7 +3691,7 @@ if(a.mode==1&&clock<u.swing[i])return;
   // Never interrupt a running attack or its recovery (handled above).
   if(gap>.001f&&gap<=300.f&&clock>=a.thrust_ready&&terrain_contact(u.position[i],axis*std::min(20.f,gap),u.radius[i])>1.f){
    if(a.dash_left>0){a.dash_left=0;a.dash_ready=clock+.8f;}
-   a.mode=2;a.combo_count=0;a.combo_target=player_target?-1:j;
+   a.mode=2;a.combo_count=0;a.combo_target=player_target?-1:j;a.combo_route=false;a.combo_goal=point;a.combo_left=360.f;
     a.combo_hits.clear();a.combo_player_hit=false;a.combo_until=tick_+KNIGHT_FIRST_PREP;
     a.thrust_ready=float(tick_+KNIGHT_COOLDOWN)*DT;
     a.axis=axis;u.swing[i]=float(a.combo_until)*DT;u.velocity[i]={};return;
