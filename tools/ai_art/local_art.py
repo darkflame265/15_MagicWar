@@ -53,15 +53,15 @@ def status(install):
             "runtime_probe_performed_by_status":False,
             "note":"Conservative local-file check only; WanGP runtime availability checks still required."}
 
-def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layout=False,effort=False,effort_strength=0.75):
+def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layout=False,effort=False,effort_strength=0.75,cast_reference=False):
     job=Path(job).resolve()
     m=verified_manifest(root,job)
     if m["kind"]!="player" or m["frames"]!=1:
         raise ValueError("pilot: use a one-frame player art job")
     if effort_strength not in (0.75,1.0) or (not effort and effort_strength!=0.75):raise ValueError("invalid effort strength")
-    if sum((focus,masked,upper,layout,effort))>1:raise ValueError("choose one edit mode")
+    if sum((focus,masked,upper,layout,effort,cast_reference))>1:raise ValueError("choose one edit mode")
     masked=masked or upper or effort
-    if (focus or masked or layout) and m["direction"]!="east":
+    if (focus or masked or layout or cast_reference) and m["direction"]!="east":
         raise ValueError("focused trial currently restricted to east")
     if not 0<=seed<2**32:
         raise ValueError("fixed seed required")
@@ -109,6 +109,11 @@ def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layo
         request["inputs"]=[{"file":n,"sha256":sha(job/n)} for n in names]
         request["settings"]["image_refs"]=[str(job/n) for n in names]
         request["settings"]["prompt"]=("Image 1 is the ONLY final character identity, painting, material, lighting and camera reference. Image 2 is a rough diagram of the requested forward-leaning pose, NOT an art style or costume reference. Paint one new sprite using the original exact hood, narrow face opening, tiny eye, gold ornaments and original dark navy robe design, but follow the head and shoulders leading forward in the diagram. Keep the feet under the hovering body, no running or new limbs. "+m["action"]+". Preserve the original canvas scale, no text, uniform neutral gray background.")
+    if cast_reference:
+        names=("direction.png","casting.png")
+        request["inputs"]=[{"file":n,"sha256":sha(job/n)} for n in names]
+        request["settings"]["image_refs"]=[str(job/n) for n in names]
+        request["settings"]["prompt"]=("Image 1 is the exact idle east-facing game sprite. Image 2 is the same character's approved east-facing casting pose: use it only to understand the original sleeve, shoulder and arm construction, not as the requested action. Create ONE new movement anticipation pose. "+m["action"]+". Match the original dark navy gold-bordered hood, extremely narrow dark face opening with tiny gold eye, blue mantle and small gold chest clasp. The hands stay tucked near the chest, never extend a casting hand. Same side view, scale and painted shading. Hovering mage, feet together, no spell effects, no ground shadow, uniform neutral gray background.")
     write_json(job/"local_request.json",request)
     return request
 
@@ -140,9 +145,9 @@ def read_request(root,job):
         verify_layout(job)
     if (q["schema"] not in (1,4) or q["job"]!=m["job"] or q["model"]!=MODEL or
         q["manifest_sha256"]!=sha(job/"manifest.json") or m["frames"]!=1 or
-        [r["file"] for r in q["inputs"]] not in ((["direction.png","pose_layout.png"],) if layout else (["direction.png","reference_00.png"],["direction.png"]))):
+        [r["file"] for r in q["inputs"]] not in ((["direction.png","pose_layout.png"],) if layout else (["direction.png","reference_00.png"],["direction.png"],["direction.png","casting.png"]))):
         raise ValueError("stale or incompatible request")
-    if len(q["inputs"])==1 and m["direction"]!="east":
+    if (len(q["inputs"])==1 or q["inputs"][-1]["file"]=="casting.png") and m["direction"]!="east":
         raise ValueError("focused trial currently restricted to east")
     for r in q["inputs"]:
         if sha(job/r["file"])!=r["sha256"]:
@@ -234,14 +239,14 @@ def main():
     p.add_argument("--install",type=Path,default=INSTALL)
     sub=p.add_subparsers(dest="command",required=True)
     sub.add_parser("status")
-    q=sub.add_parser("prepare");q.add_argument("job",type=Path);q.add_argument("--seed",type=int,default=1731);q.add_argument("--focus",action="store_true");q.add_argument("--masked",action="store_true");q.add_argument("--upper",action="store_true");q.add_argument("--layout",action="store_true");q.add_argument("--effort",action="store_true");q.add_argument("--effort-strength",type=float,choices=[0.75,1.0],default=0.75)
+    q=sub.add_parser("prepare");q.add_argument("job",type=Path);q.add_argument("--seed",type=int,default=1731);q.add_argument("--focus",action="store_true");q.add_argument("--masked",action="store_true");q.add_argument("--upper",action="store_true");q.add_argument("--layout",action="store_true");q.add_argument("--effort",action="store_true");q.add_argument("--effort-strength",type=float,choices=[0.75,1.0],default=0.75);q.add_argument("--cast-reference",action="store_true")
     q=sub.add_parser("run");q.add_argument("job",type=Path);q.add_argument("--generate",action="store_true",required=True)
     q=sub.add_parser("_worker");q.add_argument("job",type=Path)
     a=p.parse_args()
     if a.command=="status":
         print(json.dumps(status(a.install),indent=2));return 0
     if a.command=="prepare":
-        print(json.dumps(prepare_request(ROOT,a.job,a.seed,a.focus,a.masked,a.upper,a.layout,a.effort,a.effort_strength),indent=2));return 0
+        print(json.dumps(prepare_request(ROOT,a.job,a.seed,a.focus,a.masked,a.upper,a.layout,a.effort,a.effort_strength,a.cast_reference),indent=2));return 0
     if a.command=="_worker":
         return worker(ROOT,a.job,a.install)
     read_request(ROOT,a.job)

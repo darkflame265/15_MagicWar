@@ -85,6 +85,10 @@ East-only experimental `--upper` (schema 3) edits hood/shoulders/upper torso wit
 
 Existing FLUX.2 masked editor, schema 5 / --effort, protects the face/front rim, chest, hand and feet while repainting rear hood, mantle and robe. Three actual candidates player_east_effort_001..003 (0.75, 0.75, 1.0 denoising) passed technical inspection with 22971 protected pixels unchanged in each. All rejected visually: near-idle body, no readable anticipation/propulsion, edge artifacts or small cloth-only changes. Retain local evidence; do not repeatedly retry this fixed-face profile for full-body move_start. Existing 2D art remains canonical. User explicitly declined Blender/3D and requested the original 2D plan: east start, stop, turn, east full movement review, other seven directions, combat, idle, then final game review. No new production environment or new model installed. No incomplete activation.
 
+### Same-direction cast reference and adaptive failure policy
+
+--cast-reference uses exact idle and existing same-direction cast as anatomy/style references, not the cast action itself. Actual player_east_castref_001 generated/normalized/inspected; rejected for face/material drift and visible baked floor shadow, although the gathered-arm pose is more apparent. Do not use the candidate in gameplay. See report/AI_ADAPTIVE_ART_WORKFLOW_20261216.md and the policy at the start of WORK_STATE.md. After repeated equivalent failures, change the hypothesis or advance independent production work, not just prompt/seed. Do not lower the art gate. Existing hashed guide files are unchanged so previous manifests remain valid.
+
 ## WebGPT (ChatGPT + Windows MCP)
 
 기존 Chrome 확장 기능: chrome://extensions → 개발자 모드 → 압축해제 확장 로드(`C:\15_MagicWar\tools\ai_art\browser`). ChatGPT에서 생성 이미지 우클릭 → Save image to MagicWar inbox. 선택 이미지에 한정. 기본 Downloads/MagicWarInbox. 화면 픽셀 PNG이므로 원본 바이트 보존은 보장하지 않는다. 공식 다운로드를 대체 경로로 쓸 수 있다. 확장이 실제 설치됐는지 확인하지 않고 전송 완료를 주장하지 않는다.

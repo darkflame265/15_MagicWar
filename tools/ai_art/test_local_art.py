@@ -81,6 +81,13 @@ class LocalArtTests(unittest.TestCase):
         (self.job/"local_request.json").write_text(json.dumps(q))
         with self.assertRaises(ValueError):read_request(self.root,self.job)
 
+    def test_cast_reference_uses_original_same_direction(self):
+        q=prepare_request(self.root,self.job,cast_reference=True)
+        self.assertEqual([r["file"] for r in q["inputs"]],["direction.png","casting.png"])
+        self.assertEqual(read_request(self.root,self.job),q)
+        (self.job/"casting.png").write_bytes(b"changed")
+        with self.assertRaises(ValueError):read_request(self.root,self.job)
+
     def test_missing_install_no_generation(self):
         self.assertFalse(status(self.root/"absent")["ready_for_runtime_probe"])
 

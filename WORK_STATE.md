@@ -1,4 +1,10 @@
 # 현재 작업 상태 (2026-12-13)
+
+## ?? ?? ?? ?? (2026-12-16)
+- ??? ??: ?? ? ??? ??? ?? ??, ?? ??, ?? ?? ? ??? ??? ????. ?? ?? ???? ???? ??? ?? ?? ?? ????. ?? ??? ???? ?? ??? ???, ??? ?? ??? ????? ????.
+- ?? ??? ?? 2? ?? ? ??/??? ?? ??? ????. ?? ??? ?? ??? ???? ?? ?? ??? ??? ? ??. ???? ?? ???, ?? ??, ??? ???? ?? ??. 2D ?? ??, Blender/3D ??.
+- ?? ?? ? ?? ?? ??: `report/AI_ADAPTIVE_ART_WORKFLOW_20261216.md`.
+
 최신 미완료 항목만 갱신한다. 과거 기록은 추가하지 않는다.
 
 - 기사/마법병: 통합 DLL b8b41ea3a3cd2182 실제 배포·새 프로세스 로드 확인, 기사 단독 플레이어 추격/피해 probe 통과, 마법병 기본 활성화, F5 177/177·F10 추격40/40. 실제 플레이·탄막 렌더 체감은 사용자 확인 대기.
@@ -114,3 +120,5 @@
 - Upper-body authored pose pilot: masked_sprite.py upper profile (schema3), local_art.py --upper and --layout (schema4, independent hand-drawn geometric pose guide; no original warp), normalize profile-aware preservation; 18/18 art tooling tests. Actual player_east_upper_001/002 and player_east_layout_001 generated/normalized/inspected 3/3. Both upper jobs preserve 21509 protected RGBA pixels, but face/hood drift and insufficient anticipation/braking. Layout improved forward inclination but exposed brown face and changed gold edging/robe; all three rejected, local_visual_review.json records. No new approved frames; east glide stills 3/3, total 3/424, temporal/in-game playback unverified. No runtime changes. Next: stronger pose/identity constraint or alternate authoring model, avoid repeated prompt-only generation; no incomplete activation. Existing original and unrelated changes preserved.
 
 - User reconfirmed original 2D authored frame plan, explicitly no Blender/3D or new production environment. East start priority. Existing local FLUX.2 effort-mask profile/schema5 with 0.75 and 1.0 denoising tested on three actual jobs player_east_effort_001..003: all generate/normalize/inspect pass, each 22971 protected RGBA pixels exact, all visually rejected (near-idle posture, no clear effort/propulsion, small edge/cloth changes). 19/19 art tooling tests. No approved frame gain: 3/424, east glide 3/3, start 0/2. No runtime/asset change. Do not repeat the fixed-face profile for full-body pose; continue 2D plan only with credible pose authoring result. Local review receipts retained; no additional installation or manual upload.
+
+- Adaptive workflow applied: same-direction cast reference via --cast-reference, local job player_east_castref_001 generated/normalized/inspected; more readable gathered-arm posture but rejected due to identity/material drift and baked floor shadow. 20/20 art tool tests. Local receipts 16, successful 15, approved 3, rejected 12. Original 3/424 stills unchanged. No new installs or runtime changes. Persistent adaptive policy and failure analysis report added; original art guide hashes preserved. Next prioritize credible new pose approach or independent approved-scope cloth work rather than repeating blocked conditions.
