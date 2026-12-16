@@ -52,14 +52,15 @@ func fallback(fraction:float,view:Rect2,reason:String)->bool:
 func present(fraction:float,view:Rect2)->bool:
 	if _host==null or not is_instance_valid(_body) or not is_instance_valid(_reference):return false
 	if not is_finite(fraction) or not view.is_finite():return fallback(fraction,view,"frame")
-	var status:Dictionary=_host.call("engine7_draw_statistics")
-	if status.displayed_epoch!=_epoch or status.displayed_tick<0:return fallback(fraction,view,"snapshot owner")
-	hide()
-	if not _body.publish_tick() or not _body.present_fraction(fraction,view):return fallback(fraction,view,_body.native_error)
+	# All publication and admission calls are synchronous on the main
+	# thread. Keep the accepted root visible; hide atomically on rejection
+	# before the next draw, rather than invalidating its entire canvas tree
+	# every frame. Body publication enforces epoch and tick ownership.
+	if not _body.publish_tick() or _body._epoch!=_epoch or not _body.present_fraction(fraction,view):return fallback(fraction,view,_body.native_error)
 	var reason:String=_host.call("engine7_present_layers",get_canvas_item(),_size,_assets,_field,fraction,view)
 	if not reason.is_empty():return fallback(fraction,view,reason)
-	_reference.hide()
-	show()
+	if _reference.visible:_reference.hide()
+	if not visible:show()
 	active=true
 	error=""
 	accepted_frames+=1

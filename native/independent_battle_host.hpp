@@ -366,6 +366,7 @@ protected:
   ClassDB::bind_method(D_METHOD("engine7_state_statistics"),&IndependentBattleHost::engine7_state_statistics);
   ClassDB::bind_method(D_METHOD("engine7_draw_packet","atlas_sizes","individual"),&IndependentBattleHost::engine7_draw_packet);
   ClassDB::bind_method(D_METHOD("engine7_draw_statistics"),&IndependentBattleHost::engine7_draw_statistics);
+  ClassDB::bind_method(D_METHOD("engine7_snapshot_matches","epoch","tick"),&IndependentBattleHost::engine7_snapshot_matches);
   ClassDB::bind_method(D_METHOD("engine7_present_info","parent","fraction","view"),&IndependentBattleHost::engine7_present_info);
   ClassDB::bind_method(D_METHOD("engine7_info_statistics"),&IndependentBattleHost::engine7_info_statistics);
   ClassDB::bind_method(D_METHOD("engine7_present_projectiles","parent","atlas_size","fraction","view"),&IndependentBattleHost::engine7_present_projectiles);
@@ -1333,6 +1334,7 @@ public:
  }
  godot::Dictionary engine7_air_statistics()const{return engine7_air.statistics();}
  godot::Dictionary engine7_draw_packet(const godot::PackedVector2Array& sizes,bool individual){return campaign&&displayed?engine7_draw.publish(*displayed,engine7_stream.epoch,sizes,individual):godot::Dictionary();}
+ bool engine7_snapshot_matches(int64_t epoch,int64_t tick)const{return campaign&&displayed&&epoch==engine7_stream.epoch&&tick==int64_t(displayed->tick);}
  godot::Dictionary engine7_draw_statistics()const{
   auto d=engine7_draw.statistics();d["displayed_epoch"]=engine7_stream.epoch;
   d["displayed_tick"]=campaign&&displayed?int64_t(displayed->tick):int64_t(-1);

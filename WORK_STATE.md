@@ -74,3 +74,5 @@
 - 2026-12-16 15:40 KST Engine7: exact moving hit style variant lattice, Info23/23, all 8 actual fixed conditions x2 accepted961 each and zero fallback, mixed/composition/lifecycle/map/route/native/tools/content pass. DLL d43aa8e78b6759ca. Next all fixed ABBA and 30s live/full gates/retention; Engine6 default.
 
 - 2026-12-16 15:44 KST Engine7: all-condition fixed ABBA 64 visits, all matched and candidate zero fallback; 6/8 performance gate pass, entrance mean +10.28%/P99 +15.84%, village +8.19%/+8.89% FAIL. Hall mean -25.98%, gate -15.93%, courtyard -12.01%. Next common sparse workload overhead optimization, repeat 5000 short timing and ABBA; 30s live/default blocked. Evidence 20261216_154131_compare-switch_9ea6921a.
+
+- 2026-12-16 15:50 KST Engine7: lightweight snapshot admission, no repeated canvas root visibility churn, exact uniform reuse. DLL 0a1cfb4f2283734e, composition/mixed/live-scale/lifecycle/map/route/native/tools/content pass. 5000 publish12.585/P99 16.539ms. Targeted entrance ABBA -5.71%/-6.73% pass; village +6.60%/+19.53% fail, zero fallback both. Next sparse publication profiling and optimization; full ABBA/30s live/default still blocked.

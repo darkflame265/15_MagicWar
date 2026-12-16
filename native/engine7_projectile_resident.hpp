@@ -88,6 +88,8 @@ struct ProjectileResident {
  V rejected_size,source_size;
  String rejected_error;
  bool hidden=true;
+ bool frame_view_valid=false,frame_fraction_valid=false;
+ Rect2 frame_view;double frame_fraction=0;
  float clock=0;
  uint64_t builds=0,uploads=0,bytes=0,fractions=0,rejections=0,instance_uploads=0,instance_bytes=0,instance_reuses=0;
  String error;
@@ -893,15 +895,21 @@ void fragment(){
  bool update_frame(RenderingServer* rs,double f,Rect2 view){
   if(rows){
    if(hidden){for(int i=0;i<active_runs;++i)rs->canvas_item_set_visible(runs[i].item,true);hidden=false;}
-   const auto v=view.grow(64.f);const auto end=v.get_end();
-   rs->material_set_param(material,StringName("fraction"),std::clamp(f,0.0,1.0));
-   rs->material_set_param(material,StringName("cull_view"),view.has_area());
-   rs->material_set_param(material,StringName("view_bounds"),Vector4(v.position.x,v.position.y,end.x,end.y));
-   auto pack=[](Rect2 r){const auto e=r.get_end();return Vector4(r.position.x,r.position.y,e.x,e.y);};
-   rs->material_set_param(material,StringName("threat_body_bounds"),pack(view.grow(160.f)));
-   rs->material_set_param(material,StringName("threat_effect_bounds"),pack(view.grow(460.f)));
-   rs->material_set_param(material,StringName("patient_bounds"),pack(view.grow(20.f)));
-   rs->material_set_param(material,StringName("air_view_bounds"),pack(view));
+   static const StringName fraction_key("fraction"),cull_key("cull_view"),view_key("view_bounds"),body_key("threat_body_bounds"),effect_key("threat_effect_bounds"),patient_key("patient_bounds"),air_key("air_view_bounds");
+   const double fraction=std::clamp(f,0.0,1.0);
+   if(!frame_fraction_valid||frame_fraction!=fraction){
+    rs->material_set_param(material,fraction_key,fraction);frame_fraction=fraction;frame_fraction_valid=true;
+   }
+   if(!frame_view_valid||frame_view!=view){
+    auto pack=[](Rect2 r){const auto e=r.get_end();return Vector4(r.position.x,r.position.y,e.x,e.y);};
+    rs->material_set_param(material,cull_key,view.has_area());
+    rs->material_set_param(material,view_key,pack(view.grow(64.f)));
+    rs->material_set_param(material,body_key,pack(view.grow(160.f)));
+    rs->material_set_param(material,effect_key,pack(view.grow(460.f)));
+    rs->material_set_param(material,patient_key,pack(view.grow(20.f)));
+    rs->material_set_param(material,air_key,pack(view));
+    frame_view=view;frame_view_valid=true;
+   }
   }
   ++fractions;error="";return true;
  }

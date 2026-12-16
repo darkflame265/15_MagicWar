@@ -17,6 +17,10 @@ var _epoch:=-1
 var _tick:=-1
 var _capacity:=0
 var _valid:=false
+var _view_valid:Array[bool]=[false,false]
+var _last_view:Array[Rect2]=[Rect2(),Rect2()]
+var _fraction_valid:Array[bool]=[false,false]
+var _last_fraction:Array[float]=[0.0,0.0]
 var _layers:Array[MultiMeshInstance2D]=[]
 var _textures:Array[ImageTexture]=[]
 var _heights:Array[int]=[0,0]
@@ -38,7 +42,7 @@ var live_order:=PackedFloat32Array()
 var grave_order:=PackedFloat32Array()
 
 func configure(host:IndependentBattleHost,field:Rect2,atlases:Array[Texture2D],individual:=false)->bool:
-	if _host!=null or host==null or DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_method()!="gl_compatibility" or not field.is_finite() or not field.has_area() or atlases.size()!=12 or not host.has_method("engine7_draw_packet") or not host.has_method("engine7_draw_statistics"):
+	if _host!=null or host==null or DisplayServer.get_name()=="headless" or RenderingServer.get_current_rendering_method()!="gl_compatibility" or not field.is_finite() or not field.has_area() or atlases.size()!=12 or not host.has_method("engine7_draw_packet") or not host.has_method("engine7_draw_statistics") or not host.has_method("engine7_snapshot_matches"):
 		return false
 	for atlas in atlases:
 		if atlas==null or atlas.get_width()<=0 or atlas.get_height()<=0:
@@ -175,6 +179,7 @@ func _upload_order(index:int,source:PackedFloat32Array,count:int)->bool:
 func publish_tick()->bool:
 	if _host==null:
 		return _invalidate("host")
+	if _valid and _host.call("engine7_snapshot_matches",_epoch,_tick):return true
 	var status:Dictionary=_host.call("engine7_draw_statistics")
 	var epoch:int=status.get("displayed_epoch",-1)
 	var tick:int=status.get("displayed_tick",-1)
@@ -215,16 +220,22 @@ func present_fraction(fraction:float,view:Rect2=Rect2())->bool:
 	if not _valid or not visible or not is_finite(fraction) or not view.is_finite():
 		return false
 	# Constant-size capability check, no packet copy or roster scan.
-	var status:Dictionary=_host.call("engine7_draw_statistics")
-	if status.get("displayed_tick",-1)!=_tick or status.get("displayed_epoch",-1)!=_epoch:
+	if not _host.call("engine7_snapshot_matches",_epoch,_tick):
 		return _invalidate("unpublished snapshot")
+	var f:=clampf(fraction,0.0,1.0)
 	for i in 2:
 		if _row_counts[i]>0:
-			_materials[i].set_shader_parameter("fraction",clampf(fraction,0.0,1.0))
-			_materials[i].set_shader_parameter("cull_view",view.has_area())
-			var body:=view.grow(160.0)
-			var effect:=view.grow(460.0)
-			_materials[i].set_shader_parameter("body_bounds",Vector4(body.position.x,body.position.y,body.end.x,body.end.y))
-			_materials[i].set_shader_parameter("effect_bounds",Vector4(effect.position.x,effect.position.y,effect.end.x,effect.end.y))
+			if not _fraction_valid[i] or _last_fraction[i]!=f:
+				_materials[i].set_shader_parameter(&"fraction",f)
+				_last_fraction[i]=f
+				_fraction_valid[i]=true
+			if not _view_valid[i] or _last_view[i]!=view:
+				_materials[i].set_shader_parameter(&"cull_view",view.has_area())
+				var body:=view.grow(160.0)
+				var effect:=view.grow(460.0)
+				_materials[i].set_shader_parameter(&"body_bounds",Vector4(body.position.x,body.position.y,body.end.x,body.end.y))
+				_materials[i].set_shader_parameter(&"effect_bounds",Vector4(effect.position.x,effect.position.y,effect.end.x,effect.end.y))
+				_last_view[i]=view
+				_view_valid[i]=true
 	fraction_updates+=1
 	return true
