@@ -28,14 +28,16 @@ class LocalArtTests(unittest.TestCase):
 
     def test_api_settings_fail_closed(self):
         q=prepare_request(self.root,self.job)
-        session=SimpleNamespace(get_model_schema=lambda _:{"main_output":"image","media_inputs":{"image":["multiple_references"]}},
+        session=SimpleNamespace(get_model_schema=lambda _:{"metadata":{"main_output":["image"],"media_inputs":{"image":{"reference":True,"multiple_references":True}}}},
             get_model_availability=lambda _:{"available":True},get_default_settings=lambda _:{"model_type":MODEL,"other_default":7})
         self.assertEqual(build_settings(session,q)["other_default"],7)
         self.assertEqual(build_settings(session,q)["image_refs"],q["settings"]["image_refs"])
         session.get_model_availability=lambda _:{"available":False}
         with self.assertRaises(ValueError):build_settings(session,q)
         session.get_model_availability=lambda _:{"available":True}
-        session.get_model_schema=lambda _:{"main_output":"video"}
+        session.get_model_schema=lambda _:{"metadata":{"main_output":["video"]}}
+        with self.assertRaises(ValueError):build_settings(session,q)
+        session.get_model_schema=lambda _:{"metadata":{"main_output":["image"],"media_inputs":{"image":{"reference":True,"multiple_references":False}}}}
         with self.assertRaises(ValueError):build_settings(session,q)
 
 if __name__=="__main__":unittest.main()

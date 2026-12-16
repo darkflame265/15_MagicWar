@@ -50,7 +50,7 @@ def status(install):
             "api_present":installed,"python_candidates":[str(p) for p in pythons],
             "weight_files":files,"missing_components":[k for k,v in files.items() if not v],
             "ready_for_runtime_probe":installed and len(pythons)==1 and all(files.values()),
-            "actual_generation_verified":False,
+            "runtime_probe_performed_by_status":False,
             "note":"Conservative local-file check only; WanGP runtime availability checks still required."}
 
 def prepare_request(root,job,seed=1731):
@@ -103,11 +103,12 @@ def read_request(root,job):
     return q
 
 def build_settings(session,request):
-    schema=session.get_model_schema(MODEL)
-    if not schema or schema.get("main_output")!="image":
+    response=session.get_model_schema(MODEL)
+    schema=response.get("metadata",{}) if isinstance(response,dict) else {}
+    if not schema or "image" not in schema.get("main_output",[]):
         raise ValueError("model is not a supported image output")
     roles=schema.get("media_inputs",{}).get("image",[])
-    if not any(x in roles for x in ("reference","multiple_references")):
+    if not isinstance(roles,dict) or not roles.get("multiple_references",False):
         raise ValueError("model does not declare ordered multiple reference support")
     availability=session.get_model_availability(MODEL)
     if not availability.get("available"):
@@ -133,12 +134,12 @@ def worker(root,job,install):
     sys.path.insert(0,str(install))
     out=job/"local_output"
     out.mkdir(exist_ok=False)
-    from shared.api import init
     session=None
     report={"provider":"WanGP","job":q["job"],"request_sha256":sha(job/"local_request.json"),
             "reference_inputs":q["inputs"],"success":False,"visual_approved":False}
     try:
-        session=init(root=install,output_dir=out,cli_args=["--attention","sdpa","--profile","5"],
+        from shared.api import init
+        session=init(root=install,output_dir=out,cli_args=["--offline","--attention","sdpa","--profile","5"],
                      console_output=True,console_isatty=False)
         settings=build_settings(session,q)
         result=session.run_task(settings)
@@ -185,9 +186,15 @@ def main():
     from run_quiet import play_mode
     if play_mode():
         raise ValueError("concurrent play: local generation prohibited")
-    return subprocess.call([info["python_candidates"][0],"-B",str(Path(__file__).resolve()),
-                            "--install",str(a.install.resolve()),"_worker",str(a.job.resolve())],
-                           cwd=str(ROOT))
+    try:
+        result=subprocess.run([info["python_candidates"][0],"-B",str(Path(__file__).resolve()),
+                               "--install",str(a.install.resolve()),"_worker",str(a.job.resolve())],
+                              cwd=str(ROOT),timeout=240,
+                              creationflags=getattr(subprocess,"BELOW_NORMAL_PRIORITY_CLASS",0))
+        return result.returncode
+    except subprocess.TimeoutExpired:
+        print("LOCAL_GENERATION_TIMEOUT: no approval; retain all candidate evidence")
+        return 124
 
 if __name__=="__main__":
     raise SystemExit(main())
