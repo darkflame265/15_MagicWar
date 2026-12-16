@@ -8,6 +8,8 @@ const PILES := [Vector2(295,407),Vector2(475,287),Vector2(570,421),Vector2(846,3
 const WIDTHS := [76,52,112,95,65]
 const GRID := 96.0
 const WIND_LIMIT := 16
+const LEAVES_PER_LAYER := 20
+const PILE_LAYERS := 3
 const LAYERS := preload("res://ui/combat/world_layers.gd")
 const CELL := 128
 const DUST := 15
@@ -38,6 +40,7 @@ var _air := Node2D.new()
 var _rng := RandomNumberGenerator.new()
 var _motes: Array[Mote] = []
 var _pool: Array[Mote] = []
+var _leaf_pool: Array[Mote] = []
 var _birds := PackedFloat32Array()
 var _hares := PackedFloat32Array()
 var _leaves := PackedVector2Array()
@@ -93,7 +96,8 @@ func reset(woods: bool, village: VillageA) -> void:
 	# ForestScenery is a behind-parent sibling at Z 0. Other maps use floor packets.
 	LAYERS.apply(self, LAYERS.ACTORS if woods else LAYERS.GROUND_DETAILS + 1)
 	visible = area != Area.OFF
-	_pool.append_array(_motes)
+	for m in _motes:
+		_recycle(m)
 	_motes.clear()
 	_clock = 0.0
 	_gap = 0.0
@@ -127,6 +131,10 @@ func reset(woods: bool, village: VillageA) -> void:
 		for patch in [Vector2(258,421),Vector2(363,414),Vector2(511,368),Vector2(640,327),Vector2(896,351),Vector2(1043,295)]:
 			for i in 5:
 				_settle(_leaves.size(),patch + Vector2(_rng.randf_range(-32,32), _rng.randf_range(-22,22)),_rng.randf_range(-PI,PI))
+		# Reserve one slot per possible leaf, independent of dust and grass.
+		var capacity := _leaves.size() + WIND_LIMIT + PILES.size()*PILE_LAYERS*LEAVES_PER_LAYER
+		while _leaf_pool.size() < capacity:
+			_leaf_pool.append(Mote.new())
 	_litter.queue_redraw()
 	queue_redraw()
 	_air.queue_redraw()
@@ -154,10 +162,17 @@ func surface(p: Vector2) -> int:
 			return Surface.DIRT
 	return Surface.PAVING
 
+func _recycle(m: Mote) -> void:
+	if m.leaf >= 0:
+		_leaf_pool.append(m)
+	else:
+		_pool.append(m)
+
 func _emit(pos: Vector2, travel: Vector2, cell: int, size: float, seconds: float, lift: float, tint: Color, leaf := -1, angle := 0.0) -> bool:
-	if _pool.is_empty() or not _view.has_point(pos):
+	var pool := _leaf_pool if leaf >= 0 else _pool
+	if pool.is_empty() or not _view.has_point(pos):
 		return false
-	var m: Mote = _pool.pop_back()
+	var m: Mote = pool.pop_back()
 	m.leaf = leaf
 	m.angle = angle
 	m.origin = pos
@@ -201,7 +216,7 @@ func advance(delta: float, start: Vector2, end: Vector2, fast: bool, view: Rect2
 		if m.age >= m.lifetime:
 			if m.leaf >= 0:
 				_settle(m.leaf,m.origin+m.travel,m.angle+m.spin*6.0)
-			_pool.append(m)
+			_recycle(m)
 			_motes.remove_at(i)
 	var distance := start.distance_to(end)
 	# Never bridge a blink or a map relocation with a trail.
@@ -291,7 +306,7 @@ func _disturb(start: Vector2, end: Vector2, fast: bool) -> void:
 			if ids.is_empty():
 				_resting.erase(key)
 	for i in PILES.size():
-		if _depth[i] == 3:
+		if _depth[i] == PILE_LAYERS:
 			continue
 		var center: Vector2 = PILES[i]
 		var near := Geometry2D.get_closest_point_to_segment(center,start,end)
@@ -304,14 +319,14 @@ func _disturb(start: Vector2, end: Vector2, fast: bool) -> void:
 		# Once per crossing. A dash can still break through a partly disturbed pile.
 		if _touching[i] != 0 and not fast:
 			continue
-		var stages := 3-_depth[i] if fast else 1
+		var stages := PILE_LAYERS-_depth[i] if fast else 1
 		var released := 0
-		for j in stages*4:
+		for j in stages*LEAVES_PER_LAYER:
 			var origin := center + Vector2(_rng.randf_range(-0.21,0.21),_rng.randf_range(-0.1,0.1))*float(WIDTHS[i])
 			if _scatter(_leaves.size(),origin,forward,side if j%2==0 else -side,fast):
 				released += 1
 		if released:
-			_depth[i] += ceili(released/4.0)
+			_depth[i] += ceili(float(released)/LEAVES_PER_LAYER)
 			_touching[i] = 1
 			rustled = true
 	if rustled:

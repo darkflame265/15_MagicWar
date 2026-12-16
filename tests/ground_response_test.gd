@@ -30,6 +30,7 @@ func run() -> void:
 	check(fx._birds[0] < fx._birds[2] and fx._birds[3] == -INF, "staggered local flock")
 	check(fx._hares[0] > 0 and fx._hares[1] == -INF, "local hare")
 	fx.advance(STEP,Vector2(246,405),Vector2(262,405),true,VIEW)
+	check(fx._leaves.size() == 30+60, "dash releases 60 leaves")
 	for i in 30:
 		fx.advance(STEP,p,p,false,VIEW)
 	await process_frame
@@ -46,7 +47,7 @@ func run() -> void:
 	var edge := Vector2(291,394)
 	fx.advance(STEP,edge,edge+Vector2.RIGHT,false,VIEW)
 	fx.advance(STEP,edge+Vector2.RIGHT,edge,false,VIEW)
-	check(fx._depth[0] == 1, "one layer per walking pass")
+	check(fx._depth[0] == 1 and fx._leaves.size() == 30+20, "one layer per walking pass")
 	check(fx._alert[0] and fx._hares[0] == -INF, "alert before escape")
 	var hopped := false
 	for i in 140:
@@ -55,7 +56,7 @@ func run() -> void:
 	check(fx._alert[0] == 0 and hopped, "ambient hops and resumed idle")
 	for i in 320:
 		fx.advance(0.1,p,p,false,VIEW)
-	check(not fx._leaves.has(Vector2.INF) and fx._leaves.size() == 34+Ground.WIND_LIMIT, "bounded wind leaves land")
+	check(not fx._leaves.has(Vector2.INF) and fx._leaves.size() == 30+20+Ground.WIND_LIMIT, "bounded wind leaves land")
 	var total := 0
 	for bucket in fx._resting.values():
 		total += bucket.size()
@@ -64,6 +65,10 @@ func run() -> void:
 	check(fx._depth[0] == 0 and fx._leaves.size() == 30, "restore forest on re-entry")
 	fx.advance(STEP,p,Vector2(1050,420),false,VIEW)
 	check(fx._motes.is_empty() and not fx._leaves.has(Vector2.INF), "no blink trail")
+	for center in Ground.PILES:
+		var foot: Vector2 = center-Vector2(0,13)
+		fx.advance(STEP,foot-Vector2(16,0),foot,true,VIEW)
+	check(fx._leaves.size() == 30+60*Ground.PILES.size(), "successive piles release all layers")
 	fx.reset(false,VillageEntrance.new())
 	check(fx._leaves.is_empty() and fx._birds[0] == -INF, "forest teardown")
 	fx.advance(STEP,Vector2(100,100),Vector2(104,100),false,VIEW)
