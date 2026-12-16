@@ -1,0 +1,193 @@
+"""MagicWar's local WanGP image-edit bridge; never automatically imports art.
+
+The installed WanGP Python API is used only for an explicitly requested run.
+Planning/status are CPU-only; generation is disabled if local weights are missing.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from art_job import ROOT, verified_manifest, sha, read_json, write_json
+
+MODEL = "flux2_klein_4b"
+INSTALL = Path(r"C:\AI\WanGP\app")
+REQUIRED = {
+    "transformer": ("flux-2-klein-4b_quanto_bf16_int8.safetensors",),
+    "text_encoder": ("qwen3_quanto_bf16_int8.safetensors",),
+    "vae": ("flux2_vae.safetensors",),
+}
+
+def status(install):
+    install = Path(install).resolve()
+    definition = install / "defaults" / (MODEL + ".json")
+    config = install / "wgp_config.json"
+    api = install / "shared/api.py"
+    pythons = sorted(p for p in (install.parent/"environments").glob("*/Scripts/python.exe") if p.is_file())
+    files = {}
+    roots = []
+    if config.is_file():
+        data = read_json(config)
+        for name in data.get("checkpoints_paths", ["ckpts", "."]):
+            if isinstance(name, str):
+                p = (install/name).resolve()
+                if p.is_dir() and p not in roots:
+                    roots.append(p)
+    # WanGP's configured paths may include the app itself; scan only known
+    # checkpoint locations, not all unrelated projects or output trees.
+    for component,names in REQUIRED.items():
+        hits = []
+        for root in roots:
+            for name in names:
+                for rel in (name, "Qwen3/"+name, "ckpts/"+name, "ckpts/Qwen3/"+name):
+                    p=root/rel
+                    if p.is_file() and p.stat().st_size>0:
+                        hits.append(str(p))
+        files[component]=sorted(set(hits))
+    installed = definition.is_file() and api.is_file() and config.is_file()
+    return {"provider":"WanGP","install":str(install),"model":MODEL,
+            "api_present":installed,"python_candidates":[str(p) for p in pythons],
+            "weight_files":files,"missing_components":[k for k,v in files.items() if not v],
+            "ready_for_runtime_probe":installed and len(pythons)==1 and all(files.values()),
+            "actual_generation_verified":False,
+            "note":"Conservative local-file check only; WanGP runtime availability checks still required."}
+
+def prepare_request(root,job,seed=1731):
+    job=Path(job).resolve()
+    m=verified_manifest(root,job)
+    if m["kind"]!="player" or m["frames"]!=1:
+        raise ValueError("pilot: use a one-frame player art job")
+    if not 0<=seed<2**32:
+        raise ValueError("fixed seed required")
+    references=[next(r for r in m["references"] if r["attachment"]==name)
+                for name in ("direction.png","reference_00.png")]
+    inputs=[{"file":r["attachment"],"sha256":r["attachment_sha256"]} for r in references]
+    prompt=("Edit image 1, the exact existing game sprite. Image 2 is the canonical identity and painting reference only. "
+            "Output ONE isolated sprite at the same right/left facing camera angle and body scale as image 1, "
+            "with the same hood, face opening, eye, gold trim, blue shoulder cape, chest ornament, hands and feet. "
+            "Preserve material, lighting, colors and proportions. Do not invent ornaments, enlarge the hood or redraw the design. "
+            "Only change this action: "+m["action"]+". Keep the same center and padding. "
+            "Plain neutral solid background, no ground, shadows, text or magic effects. "
+            "Never output an atlas, comparison panel or dashboard.")
+    request={"schema":1,"provider":"WanGP","job":m["job"],"model":MODEL,
+             "manifest_sha256":sha(job/"manifest.json"),"inputs":inputs,
+             "settings":{"model_type":MODEL,"prompt":prompt,"image_mode":1,
+                         "video_prompt_type":"KI","image_refs":[str(job/r["file"]) for r in inputs],
+                         "seed":seed,"batch_size":1,"repeat_generation":1,
+                         "resolution":"768x768","num_inference_steps":4,"prompt_enhancer":""}}
+    write_json(job/"local_request.json",request)
+    return request
+
+def read_request(root,job):
+    job=Path(job).resolve()
+    m=verified_manifest(root,job)
+    q=read_json(job/"local_request.json")
+    if (q["schema"]!=1 or q["job"]!=m["job"] or q["model"]!=MODEL or
+        q["manifest_sha256"]!=sha(job/"manifest.json") or m["frames"]!=1 or
+        [r["file"] for r in q["inputs"]]!=["direction.png","reference_00.png"]):
+        raise ValueError("stale or incompatible request")
+    for r in q["inputs"]:
+        if sha(job/r["file"])!=r["sha256"]:
+            raise ValueError("reference changed")
+    s=q["settings"]
+    allowed={"model_type","prompt","image_mode","video_prompt_type","image_refs","seed",
+             "batch_size","repeat_generation","resolution","num_inference_steps","prompt_enhancer"}
+    if set(s)!=allowed or not isinstance(s["prompt"],str) or not s["prompt"].strip():
+        raise ValueError("unexpected or missing pilot settings")
+    if (s["model_type"]!=MODEL or s["image_refs"]!=[str(job/r["file"]) for r in q["inputs"]] or
+        s["video_prompt_type"]!="KI" or s["image_mode"]!=1 or s["batch_size"]!=1 or
+        s["repeat_generation"]!=1 or s["resolution"]!="768x768" or s["num_inference_steps"]!=4 or
+        s["prompt_enhancer"]!="" or not 0<=s["seed"]<2**32):
+        raise ValueError("pilot settings or input binding changed")
+    return q
+
+def build_settings(session,request):
+    schema=session.get_model_schema(MODEL)
+    if not schema or schema.get("main_output")!="image":
+        raise ValueError("model is not a supported image output")
+    roles=schema.get("media_inputs",{}).get("image",[])
+    if not any(x in roles for x in ("reference","multiple_references")):
+        raise ValueError("model does not declare ordered multiple reference support")
+    availability=session.get_model_availability(MODEL)
+    if not availability.get("available"):
+        raise ValueError("WanGP reports missing or partial model files")
+    settings=session.get_default_settings(MODEL)
+    settings.update(request["settings"])
+    return settings
+
+def worker(root,job,install):
+    job=Path(job).resolve()
+    q=read_request(root,job)
+    if not status(install)["ready_for_runtime_probe"]:
+        raise ValueError("missing local WanGP model/dependencies; no download or generation")
+    sys.path.insert(0,str(Path(root)/"tools"))
+    from run_quiet import play_mode
+    if play_mode():
+        raise ValueError("concurrent play: local generation prohibited")
+    # Use installed Python API, no browser automation or cloud API.
+    os.environ["HF_HUB_OFFLINE"]="1"
+    os.environ["TRANSFORMERS_OFFLINE"]="1"
+    os.environ["HF_DATASETS_OFFLINE"]="1"
+    install=Path(install).resolve()
+    sys.path.insert(0,str(install))
+    out=job/"local_output"
+    out.mkdir(exist_ok=False)
+    from shared.api import init
+    session=None
+    report={"provider":"WanGP","job":q["job"],"request_sha256":sha(job/"local_request.json"),
+            "reference_inputs":q["inputs"],"success":False,"visual_approved":False}
+    try:
+        session=init(root=install,output_dir=out,cli_args=["--attention","sdpa","--profile","5"],
+                     console_output=True,console_isatty=False)
+        settings=build_settings(session,q)
+        result=session.run_task(settings)
+        report["errors"]=[str(e) for e in result.errors]
+        files=[]
+        for name in result.generated_files:
+            p=Path(name)
+            p=(out/p).resolve() if not p.is_absolute() else p.resolve()
+            if not p.is_relative_to(out) or not p.is_file():
+                raise ValueError("output outside isolated job directory or missing")
+            files.append({"path":str(p),"sha256":sha(p)})
+        report["outputs"]=files
+        report["success"]=bool(result.success and files)
+    except Exception as e:
+        report["errors"]=[str(e)]
+    finally:
+        try:
+            if session is not None:session.close()
+        finally:
+            write_json(job/"local_result.json",report)
+    print(json.dumps(report,ensure_ascii=True))
+    return int(not report["success"])
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--install",type=Path,default=INSTALL)
+    sub=p.add_subparsers(dest="command",required=True)
+    sub.add_parser("status")
+    q=sub.add_parser("prepare");q.add_argument("job",type=Path);q.add_argument("--seed",type=int,default=1731)
+    q=sub.add_parser("run");q.add_argument("job",type=Path);q.add_argument("--generate",action="store_true",required=True)
+    q=sub.add_parser("_worker");q.add_argument("job",type=Path)
+    a=p.parse_args()
+    if a.command=="status":
+        print(json.dumps(status(a.install),indent=2));return 0
+    if a.command=="prepare":
+        print(json.dumps(prepare_request(ROOT,a.job,a.seed),indent=2));return 0
+    if a.command=="_worker":
+        return worker(ROOT,a.job,a.install)
+    read_request(ROOT,a.job)
+    info=status(a.install)
+    if not info["ready_for_runtime_probe"]:
+        print(json.dumps(info,indent=2));return 2
+    sys.path.insert(0,str(ROOT/"tools"))
+    from run_quiet import play_mode
+    if play_mode():
+        raise ValueError("concurrent play: local generation prohibited")
+    return subprocess.call([info["python_candidates"][0],"-B",str(Path(__file__).resolve()),
+                            "--install",str(a.install.resolve()),"_worker",str(a.job.resolve())],
+                           cwd=str(ROOT))
+
+if __name__=="__main__":
+    raise SystemExit(main())

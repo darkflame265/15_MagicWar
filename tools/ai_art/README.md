@@ -39,6 +39,21 @@ Run `python -B tools/ai_art/art_job.py handoff <job-folder>` after preparing a j
 
 For a retry after the full reference sheet has already been attached, add `--focus` to the handoff command. The separate `<job-id>-focus` directory contains only the exact 192x192 direction.png, as a supplemental close-up; keep the full canonical reference in context. A single direction crop is not a replacement for the canonical style references when starting a new chat.
 
+## Local AI-operated image editing (WanGP pilot)
+
+Prefer this route when the approved local image files need to be passed to an image editor without asking the user to upload them into ChatGPT. The project uses the existing WanGP installation (WanGP Python API, not a ChatGPT upload API). No browser UI automation, paid API, or credential access is required.
+
+```powershell
+python -B tools/ai_art/local_art.py status
+python -B tools/ai_art/art_job.py prepare player_east_local_001 --kind player --target art/units/player/archmage_move_start_east_01.webp --direction east --frames 1 --action "Subtle anticipation, preserve identity"
+python -B tools/ai_art/local_art.py prepare .design/ai_art/jobs/player_east_local_001
+python -B tools/ai_art/local_art.py run .design/ai_art/jobs/player_east_local_001 --generate
+```
+
+Use a unique job ID for each retry. The first actual local job is already prepared. The adapter uses installed WanGP's documented Python API and FLUX.2 Klein 4B as an initial, unvalidated candidate for an 8GB GPU. It reads actual direction.png and the original atlas directly from the local verified job, with the battlefield concept used for review only. Defaults are loaded from the API, then fixed seed, 768 square, one image and four inference steps are applied. Status is a conservative on-disk check; real model capability/availability checks precede submission. Missing weights block generation; no implicit download, no automatic model selection or fallback to text-only. Heavy inference requires an explicit generation request and no concurrent play. Model installation is a separate, one-time prerequisite. Current installation lacks the quantized transformer, Qwen3 encoder and Flux2 VAE; do not claim actual inference verified.
+
+The source image and candidate remain local. The output and receipt are isolated to the job; the receipt documents supplied reference hashes and generation result, not artistic identity. The output may be opaque and require background cleanup, uniform resizing and pivot alignment before the existing inspect/approve/import gate. Do not automatically approve or activate any frame. Use the same model/version/settings for reproducibility trials; no guarantee of identical pixels or approved quality. The API adapter is tested with a fixture; actual GPU/driver integration and visual quality are pending the first installed-model trial. Do not ask for repeated chat attachments if the local route is usable.
+
 ## WebGPT (ChatGPT + Windows MCP)
 
 기존 Chrome 확장 기능: chrome://extensions → 개발자 모드 → 압축해제 확장 로드(`C:\15_MagicWar\tools\ai_art\browser`). ChatGPT에서 생성 이미지 우클릭 → Save image to MagicWar inbox. 선택 이미지에 한정. 기본 Downloads/MagicWarInbox. 화면 픽셀 PNG이므로 원본 바이트 보존은 보장하지 않는다. 공식 다운로드를 대체 경로로 쓸 수 있다. 확장이 실제 설치됐는지 확인하지 않고 전송 완료를 주장하지 않는다.

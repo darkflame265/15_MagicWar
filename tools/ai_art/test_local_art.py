@@ -1,0 +1,41 @@
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from art_job import prepare,ATLAS,CONCEPT
+from local_art import MODEL,status,prepare_request,read_request,build_settings
+from PIL import Image
+
+class LocalArtTests(unittest.TestCase):
+    def setUp(self):
+        t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup);self.root=Path(t.name)
+        for name in ("AGENTS.md","art/style_guide.md","art/units/player/animation_guide.md"):
+            p=self.root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text("fixture")
+        for name,size in [(ATLAS,(768,768)),(CONCEPT,(64,64))]:
+            p=self.root/name;p.parent.mkdir(parents=True,exist_ok=True);Image.new("RGBA",size).save(p)
+        self.job=prepare(self.root,"local_test","player","art/units/player/test_motion.webp","test pose",direction="east")
+
+    def test_exact_references_and_replay(self):
+        request=prepare_request(self.root,self.job,123)
+        self.assertEqual(read_request(self.root,self.job),request)
+        self.assertEqual(request["settings"]["image_refs"],[str(self.job/"direction.png"),str(self.job/"reference_00.png")])
+        self.assertEqual(request["settings"]["seed"],123)
+        (self.job/"direction.png").write_bytes(b"changed")
+        with self.assertRaises(ValueError):read_request(self.root,self.job)
+
+    def test_missing_install_no_generation(self):
+        self.assertFalse(status(self.root/"absent")["ready_for_runtime_probe"])
+
+    def test_api_settings_fail_closed(self):
+        q=prepare_request(self.root,self.job)
+        session=SimpleNamespace(get_model_schema=lambda _:{"main_output":"image","media_inputs":{"image":["multiple_references"]}},
+            get_model_availability=lambda _:{"available":True},get_default_settings=lambda _:{"model_type":MODEL,"other_default":7})
+        self.assertEqual(build_settings(session,q)["other_default"],7)
+        self.assertEqual(build_settings(session,q)["image_refs"],q["settings"]["image_refs"])
+        session.get_model_availability=lambda _:{"available":False}
+        with self.assertRaises(ValueError):build_settings(session,q)
+        session.get_model_availability=lambda _:{"available":True}
+        session.get_model_schema=lambda _:{"main_output":"video"}
+        with self.assertRaises(ValueError):build_settings(session,q)
+
+if __name__=="__main__":unittest.main()
