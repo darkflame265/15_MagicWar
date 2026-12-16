@@ -32,7 +32,7 @@ func counters()->Dictionary:
 	var w:Dictionary=h.call("engine7_warning_statistics")
 	var i:Dictionary=h.call("engine7_info_statistics")
 	var r:Dictionary=h.call("engine7_ring_statistics")
-	return {"body_bytes":composition._body.upload_bytes,"air_bytes":a.bytes+a.path_bytes+a.instance_bytes+a.page_bytes,"projectile_bytes":p.bytes+p.instance_bytes+p.page_bytes,"underlay_state_bytes":u.gpu_bytes,"warning_path_bytes":w.path_bytes,"info_bytes":i.anchor_bytes+i.style_bytes+i.instance_bytes,"ring_bytes":r.bytes,"air_page_builds":a.page_builds,"air_page_reuses":a.page_reuses,"projectile_page_builds":p.page_builds,"projectile_page_reuses":p.page_reuses,"projectile_quad_builds":p.quad_page_builds,"projectile_quad_reuses":p.quad_page_reuses,"underlay_page_builds":u.page_builds,"underlay_page_reuses":u.page_reuses,"cast_page_builds":w.cast_page_builds,"cast_page_reuses":w.cast_page_reuses}
+	return {"body_bytes":composition._body.upload_bytes,"air_bytes":a.bytes+a.path_bytes+a.instance_bytes+a.page_bytes+a.triangle_bytes,"projectile_bytes":p.bytes+p.instance_bytes+p.page_bytes,"underlay_state_bytes":u.gpu_bytes,"warning_path_bytes":w.path_bytes,"info_bytes":i.anchor_bytes+i.style_bytes+i.instance_bytes,"ring_bytes":r.bytes,"air_page_builds":a.page_builds,"air_page_reuses":a.page_reuses,"air_triangle_bytes":a.triangle_bytes,"air_triangle_builds":a.triangle_builds,"air_triangle_uploads":a.triangle_uploads,"projectile_page_builds":p.page_builds,"projectile_page_reuses":p.page_reuses,"projectile_quad_builds":p.quad_page_builds,"projectile_quad_reuses":p.quad_page_reuses,"underlay_page_builds":u.page_builds,"underlay_page_reuses":u.page_reuses,"cast_page_builds":w.cast_page_builds,"cast_page_reuses":w.cast_page_reuses}
 func run_mode(count:int,gpu:bool)->Dictionary:
 	canvas.show()
 	for j in 3:await RenderingServer.frame_post_draw
@@ -110,6 +110,7 @@ func run()->void:
 		if not check(not ref.is_empty() and not gpu.is_empty(),"both runs"):continue
 		check(ref.checksums==gpu.checksums and ref.checksums.size()==MEASURE,"matched actual tick sequence")
 		check(gpu.counter_delta.projectile_page_builds==0 and gpu.counter_delta.projectile_quad_builds==0 and gpu.counter_delta.projectile_quad_reuses>0,"quad topology retained across actual projectile churn")
+		check(gpu.counter_delta.air_page_builds==0 and gpu.counter_delta.air_triangle_builds==0 and gpu.counter_delta.air_triangle_uploads==MEASURE,"immutable air triangle mesh across changing ticks")
 		live_results.append({"count":count,"reference":ref,"candidate":gpu,"matched":ref.checksums==gpu.checksums})
 	check(live_results.size()==3,"all matched scales")
 	viewport.free()

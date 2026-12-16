@@ -332,6 +332,7 @@ struct AirResident {
    rs->canvas_item_set_parent(root,owner);rs->canvas_item_set_z_as_relative_to_parent(root,false);
    rs->canvas_item_set_z_index(root,20);rs->canvas_item_set_draw_index(root,100000);rs->canvas_item_set_interpolated(root,false);
   }
+  gpu.triangle_pages_enabled=true;
   if(!gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,size,rows,spans,lo,hi,20))return false;
   path_references=pool.references;path_unique=int(paths.size());
   if(!paths.empty()&&paths_texture.is_valid()&&pool.same(previous_paths)){++path_reuses;}

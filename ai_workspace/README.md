@@ -123,3 +123,5 @@ Engine 7 full mixed scale: engine7-mixed-scale --rendered exercises 1000/2000/50
 Engine7 mixed scale strict raster now 4/6 exact. Optional engine7-mixed-scale --rendered --profile measures bounded matched frozen snapshot CPU/GPU timing (60FPS cap, 24 measured frames per route, memory includes both paths). Not live FPS certification; strict raster failure remains visible. Engine6 default.
 
 Engine7 changing-tick gate: engine7-live-scale --rendered compares isolated host lifetimes, 4 warm +12 measured ticks, 2 fractions per tick, 60Hz cap, matched checksums, new-tick and interpolation timing, memory and transfer counters. 187/187, immutable quad pages eliminate measured projectile mesh churn; not uncapped FPS or raster acceptance. Strict mixed scale4/6 and composition16/17 remain blockers.
+
+Engine7 air triangle stream: adaptive mixed air pages use immutable ordered triangles and RGBA8 schedule; forced --packed air gate exercises shared mesh. engine7-live-scale --rendered now checks no measured air mesh rebuild (190/190), includes schedule bytes. Strict mixed scale4/6 and composition16/17 remain blockers; Engine6 default.

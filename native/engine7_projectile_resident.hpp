@@ -56,7 +56,7 @@ struct PathPool {
 struct ProjectileResident {
  using V=Vector2;
  static constexpr int WIDTH=5,MAX_RUNS=512,MAX_ROWS=65536;
- static constexpr int PAGE_ROWS=256,PACKED_KIND=24,QUAD_PAGE_KIND=25,PACK_MIN_SPANS=32,LONG_SPAN=64,VERTEX_STRIDE=512;
+ static constexpr int PAGE_ROWS=256,PACKED_KIND=24,QUAD_PAGE_KIND=25,TRI_PAGE_KIND=26,TRI_PAGE_SIZE=8192,TRI_WIDTH=2048,PACK_MIN_SPANS=32,LONG_SPAN=64,VERTEX_STRIDE=512;
  static constexpr size_t MAX_PACKED_VERTICES=4000000,MAX_PACKED_INDICES=12000000;
  struct Run {
   RID item,mm,packed_mesh;
@@ -73,10 +73,12 @@ struct ProjectileResident {
   const V end=bounds.get_end();
   return {a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,bounds.position.x,bounds.position.y,end.x,end.y,width_aa(width),0,0,0,4,1,0,0};
  }
- RID material,shader,state,atlas,parent,arc_offsets,topology_texture,quad_page_mesh;
+ RID material,shader,state,atlas,parent,arc_offsets,topology_texture,quad_page_mesh,triangle_page_mesh,triangle_schedule,triangle_indices;
  std::array<RID,24> meshes;
  std::array<Topology,24> topologies;
- bool force_packed=false;
+ bool force_packed=false,triangle_pages_enabled=false;
+ int triangle_pages=0,triangle_height=0;
+ uint64_t triangle_uploads=0,triangle_bytes=0,triangle_builds=0;
  int source_runs=0,packed_pages=0,quad_pages=0;
  uint64_t page_builds=0,page_reuses=0,page_bytes=0,quad_page_builds=0,quad_page_reuses=0;
  std::vector<Run> runs;
@@ -99,7 +101,7 @@ struct ProjectileResident {
   if(rs){
    for(auto& r:runs){if(r.item.is_valid()){rs->canvas_item_clear(r.item);rs->free_rid(r.item);}if(r.mm.is_valid())rs->free_rid(r.mm);if(r.packed_mesh.is_valid())rs->free_rid(r.packed_mesh);}
    for(auto m:meshes)if(m.is_valid())rs->free_rid(m);
-   for(RID r:{material,shader,state,arc_offsets,topology_texture,quad_page_mesh})if(r.is_valid())rs->free_rid(r);
+   for(RID r:{material,shader,state,arc_offsets,topology_texture,quad_page_mesh,triangle_page_mesh,triangle_schedule,triangle_indices})if(r.is_valid())rs->free_rid(r);
   }
   *this=ProjectileResident{};
  }
@@ -196,6 +198,8 @@ struct ProjectileResident {
 render_mode unshaded, skip_vertex_transform;
 uniform sampler2D state_rows : filter_nearest, repeat_disable;
 uniform sampler2D topology_rows : filter_nearest, repeat_disable;
+uniform sampler2D triangle_schedule : filter_nearest, repeat_disable;
+uniform sampler2D triangle_indices : filter_nearest, repeat_disable;
 uniform sampler2D projectile_atlas : filter_linear, repeat_disable;
 uniform sampler2D ghost_atlas : filter_linear, repeat_disable;
 uniform sampler2D arc_offsets : filter_nearest, repeat_disable;
@@ -308,9 +312,26 @@ void line_vertex(vec2 a,vec2 b,float width,vec4 ink,int id,out vec2 vertex,out v
 }
 void vertex(){
  int row=int(INSTANCE_CUSTOM.x+0.5)+256*int(INSTANCE_CUSTOM.y+0.5);
- bool quad_page=INSTANCE_CUSTOM.z>1.5;
+ bool triangle_page=INSTANCE_CUSTOM.z>2.5;
+ bool quad_page=INSTANCE_CUSTOM.z>1.5&&!triangle_page;
+ bool empty_triangle=false;
  int slot=0,quad_vertex=0;
- if(quad_page){
+ if(triangle_page){
+  int key=int(UV.y+0.5);
+  int tri=int(INSTANCE_CUSTOM.x+0.5)+2048*int(INSTANCE_CUSTOM.y+0.5)+int(UV.x+0.5)+1024*(key/3);
+  uvec4 packed=uvec4(texelFetch(triangle_schedule,ivec2(tri%2048,tri/2048),0)*255.0+0.5);
+  uint code=packed.x|(packed.y<<8u)|(packed.z<<16u)|(packed.w<<24u);
+  int mesh_kind=int(code>>25u);
+  empty_triangle=mesh_kind>=24;
+  mesh_kind=empty_triangle?0:mesh_kind;
+  row=empty_triangle?0:int(code&65535u);
+  int local_tri=empty_triangle?0:int((code>>16u)&511u);
+  vec3 indices=texelFetch(triangle_indices,ivec2(local_tri,mesh_kind),0).xyz;
+  int vertex_id=int(indices[key%3]+0.5);
+  vec4 source=texelFetch(topology_rows,ivec2(vertex_id,mesh_kind*2),0);
+  VERTEX=source.xy;UV=source.zw;
+  COLOR.a*=texelFetch(topology_rows,ivec2(vertex_id,mesh_kind*2+1),0).x;
+ }else if(quad_page){
   slot=int(UV.x+0.5);quad_vertex=int(UV.y+0.5);
   row+=min(slot,int(INSTANCE_CUSTOM.w+0.5)-1);
  }else if(INSTANCE_CUSTOM.z>0.5){
@@ -496,7 +517,7 @@ void vertex(){
   COLOR=vec4(ink.rgb,ink.a*COLOR.a);
  }
  if(kind!=5&&kind!=0)VERTEX=(MODEL_MATRIX*vec4(VERTEX,0.0,1.0)).xy;
- if(culled||empty_quad){VERTEX=vec2(0.0);COLOR=vec4(0.0);}
+ if(culled||empty_quad||empty_triangle){VERTEX=vec2(0.0);COLOR=vec4(0.0);}
 }
 void fragment(){
  if(kind==0){
@@ -623,8 +644,56 @@ void fragment(){
   rs->mesh_add_surface_from_arrays(quad_page_mesh,RenderingServer::PRIMITIVE_TRIANGLES,a);
   ++quad_page_builds;++page_builds;page_bytes+=nv*16+ni*4;return true;
  }
- bool plan_runs(const std::vector<Span>& spans,int count,bool allow_packed,std::vector<Span>& plan,std::vector<uint8_t>& kinds){
-  source_runs=int(spans.size());packed_pages=quad_pages=0;
+ // Immutable triangle stream: preserve original index order exactly.
+ // One compact 32-bit schedule entry per triangle instead of a new mesh
+ // per changed page. This deliberately trades vertex reuse for less
+ // CPU/transfer work; opt-in per layer, measured before wider adoption.
+ bool ensure_triangle_page(RenderingServer* rs){
+  if(triangle_page_mesh.is_valid())return true;
+  constexpr int nv=TRI_PAGE_SIZE*3;
+  PackedVector2Array pos,uv;
+  if(pos.resize(nv)!=OK||uv.resize(nv)!=OK)return false;
+  auto* v=pos.ptrw();auto* t=uv.ptrw();
+  for(int j=0;j<TRI_PAGE_SIZE;++j)for(int k=0;k<3;++k){
+   *v++=V(k==1?1:-1,k==2?1:-1);*t++=V(j%1024,(j/1024)*3+k);
+  }
+  Array a;a.resize(RenderingServer::ARRAY_MAX);a[RenderingServer::ARRAY_VERTEX]=pos;a[RenderingServer::ARRAY_TEX_UV]=uv;
+  triangle_page_mesh=rs->mesh_create();if(!triangle_page_mesh.is_valid())return false;
+  rs->mesh_add_surface_from_arrays(triangle_page_mesh,RenderingServer::PRIMITIVE_TRIANGLES,a);
+  PackedByteArray data;if(data.resize(512*24*16)!=OK)return false;
+  data.fill(0);auto* out=reinterpret_cast<float*>(data.ptrw());
+  for(int kind=0;kind<24;++kind){
+   const auto& ix=topologies[kind].indices;
+   if(ix.size()%3||ix.size()/3>512)return false;
+   for(int i=0;i<ix.size()/3;++i)for(int k=0;k<3;++k)out[(kind*512+i)*4+k]=float(ix[i*3+k]);
+  }
+  Ref<Image> img=Image::create_from_data(512,24,false,Image::FORMAT_RGBAF,data);
+  if(img.is_null()||img->is_empty())return false;
+  triangle_indices=rs->texture_2d_create(img);if(!triangle_indices.is_valid())return false;
+  rs->material_set_param(material,StringName("triangle_indices"),triangle_indices);
+  ++triangle_builds;++page_builds;page_bytes+=nv*16+data.size();
+  return true;
+ }
+ bool upload_triangle_schedule(RenderingServer* rs,const std::vector<uint32_t>& schedule){
+  if(schedule.empty())return true;
+  if(!ensure_triangle_page(rs))return false;
+  const int needed=(int(schedule.size())+TRI_WIDTH-1)/TRI_WIDTH,old=triangle_height;
+  if(triangle_height<needed){triangle_height=1;while(triangle_height<needed)triangle_height*=2;}
+  PackedByteArray data;if(data.resize(int64_t(TRI_WIDTH)*triangle_height*4)!=OK)return false;
+  data.fill(255);auto* out=data.ptrw();
+  // Explicit byte order for normalized RGBA8 lookup, no float bit-cast.
+  for(uint32_t code:schedule){*out++=uint8_t(code);*out++=uint8_t(code>>8);*out++=uint8_t(code>>16);*out++=uint8_t(code>>24);}
+  Ref<Image> img=Image::create_from_data(TRI_WIDTH,triangle_height,false,Image::FORMAT_RGBA8,data);
+  if(img.is_null()||img->is_empty())return false;
+  if(!triangle_schedule.is_valid()||old!=triangle_height){
+   RID next=rs->texture_2d_create(img);if(!next.is_valid())return false;
+   rs->material_set_param(material,StringName("triangle_schedule"),next);
+   if(triangle_schedule.is_valid())rs->free_rid(triangle_schedule);triangle_schedule=next;
+  }else rs->texture_2d_update(triangle_schedule,img,0);
+  ++triangle_uploads;triangle_bytes+=data.size();return true;
+ }
+ bool plan_runs(const std::vector<Span>& spans,int count,bool allow_packed,std::vector<Span>& plan,std::vector<uint8_t>& kinds,std::vector<uint32_t>& schedule,bool allow_triangles){
+  source_runs=int(spans.size());packed_pages=quad_pages=triangle_pages=0;
   if(!allow_packed||(!force_packed&&spans.size()<=PACK_MIN_SPANS)){plan=spans;return plan.size()<=MAX_RUNS;}
   kinds.resize(count);
   int end=0;
@@ -639,6 +708,28 @@ void fragment(){
    if(!force_packed&&span.count>=LONG_SPAN){plan.push_back(span);++i;continue;}
    int begin=span.begin,stop=begin+span.count;++i;
    while(i<spans.size()&&(force_packed||spans[i].count<LONG_SPAN)){stop=spans[i].begin+spans[i].count;++i;}
+   // Keep homogeneous/quad routes. For genuinely mixed short spans
+   // emit a contiguous triangle schedule, with bounded tail padding.
+   const bool triangle=allow_triangles&&(force_packed||stop-begin>=PAGE_ROWS)&&
+    !std::all_of(kinds.begin()+begin,kinds.begin()+stop,[](uint8_t k){return k==0||k==3;});
+   if(triangle){
+    const size_t base=schedule.size();
+    for(int row=begin;row<stop;++row){
+     const int kind=kinds[row],triangles=topologies[kind].indices.size()/3;
+     if(triangles>512||schedule.size()+triangles>MAX_PACKED_INDICES/3)return false;
+     const uint32_t prefix=uint32_t(row)|(uint32_t(kind)<<25);
+     for(int t=0;t<triangles;++t)schedule.push_back(prefix|(uint32_t(t)<<16));
+    }
+    const size_t actual=schedule.size()-base,padded=((actual+TRI_PAGE_SIZE-1)/TRI_PAGE_SIZE)*TRI_PAGE_SIZE;
+    if(base+padded>MAX_PACKED_INDICES/3)return false;
+    schedule.resize(base+padded,0xffffffffu);
+    for(size_t j=base;j<base+padded;j+=TRI_PAGE_SIZE){
+     plan.push_back({int(j),1,TRI_PAGE_KIND});++packed_pages;++triangle_pages;
+    }
+    nv+=padded*3;ni+=padded*3;
+    if(nv>MAX_PACKED_VERTICES||ni>MAX_PACKED_INDICES)return false;
+    continue;
+   }
    for(int j=begin;j<stop;){
     const int n=std::min(PAGE_ROWS,stop-j);
     const bool quad=std::all_of(kinds.begin()+j,kinds.begin()+j+n,[](uint8_t k){return k==0||k==3;});
@@ -655,10 +746,16 @@ void fragment(){
  bool submit_rows(RenderingServer* rs,int64_t stage,int64_t next_tick,float next_clock,RID root,RID source,V atlas_size,
                   const std::vector<Row>& data,const std::vector<Span>& source_spans,V lo,V hi,int z,bool allow_packed=true){
   const int count=int(data.size());
-  if(!count){hide(rs);active_runs=rows=source_runs=packed_pages=quad_pages=0;parent=root;atlas=source;source_size=atlas_size;epoch=stage;tick=int64_t(next_tick);clock=next_clock;++builds;error="";return true;}
+  if(!count){hide(rs);active_runs=rows=source_runs=packed_pages=quad_pages=triangle_pages=0;parent=root;atlas=source;source_size=atlas_size;epoch=stage;tick=int64_t(next_tick);clock=next_clock;++builds;error="";return true;}
   if(!initialize(rs,root,source))return reject(rs,"initialize");
-  std::vector<Span> spans;std::vector<uint8_t> kinds;
-  if(!plan_runs(source_spans,count,allow_packed,spans,kinds))return reject(rs,"topology_budget");
+  std::vector<Span> spans;std::vector<uint8_t> kinds;std::vector<uint32_t> schedule;
+  if(!plan_runs(source_spans,count,allow_packed,spans,kinds,schedule,triangle_pages_enabled)){
+   // The expanded triangle stream has a different vertex cost. Preserve
+   // the previous exact indexed route when that budget would be exceeded.
+   spans.clear();kinds.clear();schedule.clear();
+   if(!triangle_pages_enabled||!plan_runs(source_spans,count,allow_packed,spans,kinds,schedule,false))return reject(rs,"topology_budget");
+  }
+  if(!upload_triangle_schedule(rs,schedule))return reject(rs,"triangle_schedule");
   const int needed=(count+255)/256,old_height=height;
   if(height<needed){height=1;while(height<needed)height*=2;}
   PackedByteArray packed;if(packed.resize(int64_t(256)*WIDTH*height*16)!=OK)return reject(rs,"allocation");
@@ -681,15 +778,19 @@ void fragment(){
   active_runs=int(runs.size());hidden=false;
   for(size_t i=0;i<spans.size();++i){
    const auto& span=spans[i];auto& run=runs[i];
-   const bool quad_run=span.kind==QUAD_PAGE_KIND;
-   const bool packed_run=span.kind==PACKED_KIND||quad_run;
+   const bool triangle_run=span.kind==TRI_PAGE_KIND,quad_run=span.kind==QUAD_PAGE_KIND;
+   const bool packed_run=span.kind==PACKED_KIND||quad_run||triangle_run;
    const int instance_count=packed_run?1:span.count;
-   if(run.capacity<instance_count||(packed_run!=(run.kind==PACKED_KIND||run.kind==QUAD_PAGE_KIND))){
+   if(run.capacity<instance_count||(packed_run!=(run.kind==PACKED_KIND||run.kind==QUAD_PAGE_KIND||run.kind==TRI_PAGE_KIND))){
     run.capacity=1;while(run.capacity<instance_count)run.capacity*=2;
     rs->multimesh_allocate_data(run.mm,run.capacity,RenderingServer::MULTIMESH_TRANSFORM_2D,false,true);
     run.kind=-1;run.uploaded_begin=-1;run.uploaded_count=0;
    }
-   if(quad_run){
+   if(triangle_run){
+    if(run.kind!=TRI_PAGE_KIND)rs->multimesh_set_mesh(run.mm,triangle_page_mesh);
+    if(run.packed_mesh.is_valid()){rs->free_rid(run.packed_mesh);run.packed_mesh=RID();run.layout.clear();}
+    ++page_reuses;
+   }else if(quad_run){
     const bool was_valid=quad_page_mesh.is_valid();
     if(!ensure_quad_page(rs))return reject(rs,"quad_page_mesh");
     if(was_valid)++page_reuses;
@@ -711,7 +812,7 @@ void fragment(){
     PackedFloat32Array transforms;if(transforms.resize(run.capacity*12)!=OK)return reject(rs,"instance_allocation");
     transforms.fill(0);auto* out=transforms.ptrw();
     for(int j=0;j<run.capacity;++j){
-     out[j*12]=out[j*12+5]=1;out[j*12+8]=float((span.begin+j)%256);out[j*12+9]=float((span.begin+j)/256);out[j*12+10]=quad_run?2.f:packed_run?1.f:0.f;out[j*12+11]=quad_run?float(span.count):0.f;
+     out[j*12]=out[j*12+5]=1;const int stride=triangle_run?TRI_WIDTH:256;out[j*12+8]=float((span.begin+j)%stride);out[j*12+9]=float((span.begin+j)/stride);out[j*12+10]=triangle_run?3.f:quad_run?2.f:packed_run?1.f:0.f;out[j*12+11]=quad_run?float(span.count):0.f;
     }
     rs->multimesh_set_buffer(run.mm,transforms);
     run.uploaded_begin=span.begin;run.uploaded_count=quad_run?span.count:run.capacity;
@@ -758,7 +859,7 @@ void fragment(){
  Dictionary statistics()const{
   Dictionary d;d["tick"]=tick;d["epoch"]=epoch;d["builds"]=int64_t(builds);d["uploads"]=int64_t(uploads);d["bytes"]=int64_t(bytes);
   d["instance_uploads"]=int64_t(instance_uploads);d["instance_bytes"]=int64_t(instance_bytes);d["instance_reuses"]=int64_t(instance_reuses);
-  d["source_runs"]=source_runs;d["packed_pages"]=packed_pages;d["quad_pages"]=quad_pages;d["quad_page_builds"]=int64_t(quad_page_builds);d["quad_page_reuses"]=int64_t(quad_page_reuses);d["page_builds"]=int64_t(page_builds);d["page_reuses"]=int64_t(page_reuses);d["page_bytes"]=int64_t(page_bytes);
+  d["triangle_pages"]=triangle_pages;d["triangle_uploads"]=int64_t(triangle_uploads);d["triangle_bytes"]=int64_t(triangle_bytes);d["triangle_builds"]=int64_t(triangle_builds);d["source_runs"]=source_runs;d["packed_pages"]=packed_pages;d["quad_pages"]=quad_pages;d["quad_page_builds"]=int64_t(quad_page_builds);d["quad_page_reuses"]=int64_t(quad_page_reuses);d["page_builds"]=int64_t(page_builds);d["page_reuses"]=int64_t(page_reuses);d["page_bytes"]=int64_t(page_bytes);
   d["fractions"]=int64_t(fractions);d["runs"]=active_runs;d["rows"]=rows;d["rejections"]=int64_t(rejections);d["error"]=error;return d;
  }
 };
