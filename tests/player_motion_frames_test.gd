@@ -15,11 +15,11 @@ func check_player_pose() -> void:
 		pose.settle(direction)
 		pose.advance(0.016, direction * 380, Vector2.ZERO, false, 0.0, direction)
 		check(pose._pitch.dot(direction) > 0.0, "launch follows movement")
-		for tick in 4:
+		for tick in 5:
 			var dt := 0.121 if tick == 0 else 0.09
 			pose.advance(dt, direction * 380, Vector2.ZERO, false, 1.0, direction)
 			var frame := pose._glide_frame(1.0, false)
-			check(frame == (tick % 3 if sector < 2 else -1), "loop or original direction")
+			check(frame == ([0,1,2,1,0][tick] if sector < 2 else -1), "loop or original direction")
 			if frame >= 0:
 				var sprite: Texture2D = PlayerPose.GLIDES[sector][frame]
 				check(sprite.get_size() == Vector2(192,192), "shared pivot and cell")
@@ -52,18 +52,66 @@ func check_draw_commands() -> void:
 		for sector in 8:
 			var direction := Vector2.from_angle(sector * PI / 4.0)
 			pose.settle(direction)
-			for tick in 24:
-				pose.advance(1.0 / 60.0, direction * 380, Vector2.ZERO, false, tick / 60.0, direction)
+			for tick in 48:
+				var movement := direction if tick < 32 else Vector2.ZERO
+				pose.advance(1.0 / 60.0, movement * 380, Vector2.ZERO, false, tick / 60.0, movement)
 				pose.draw(canvas, Vector2.ZERO, tick / 60.0, 0.0, Vector2.ZERO, false)
 				rendered[0] += 1
 	, CONNECT_ONE_SHOT)
 	canvas.queue_redraw()
 	await process_frame
 	await process_frame
-	check(rendered[0] == 8 * 24, "canvas accepts all movement draw commands")
+	check(rendered[0] == 8 * 48, "canvas accepts all movement draw commands")
 	canvas.free()
 
+func check_flight() -> void:
+	var p := PlayerPose.new()
+	var east := Vector2.RIGHT * 380
+	p.advance(.016,east,Vector2.ZERO,false,0.0)
+	check(p._transition == 0, "gather")
+	p.advance(.055,east,Vector2.ZERO,false,.055)
+	check(p._transition == 1, "lift")
+	p.advance(.16,east,Vector2.ZERO,false,.215)
+	check(p._transition == -1 and p._glide_frame(.215,false) == 1, "handoff to cloth")
+	p.advance(.016,Vector2(260,260),Vector2.ZERO,false,.231)
+	check(p._glide_frame(.231,false) == 1, "adjacent turn keeps phase")
+	p.advance(.016,east,Vector2.ZERO,false,.247)
+	p.advance(.016,Vector2.ZERO,Vector2.ZERO,false,.263)
+	check(p._transition == 2, "counter-lean")
+	p.advance(.07,Vector2.ZERO,Vector2.ZERO,false,.333)
+	check(p._transition == 3, "recover")
+	p.cast(Vector2.RIGHT * 100,.334)
+	check(not p._movement_visible(.334,false), "cast interrupts braking in same tick")
+	p.settle()
+	p.advance(.016,east,Vector2.ZERO,false,1.0,Vector2.RIGHT,false)
+	check(p._transition == -1, "cannot launch into wall")
+	p.settle()
+	p.advance(.016,east,Vector2.ZERO,false,1.1)
+	p.advance(.016,Vector2.ZERO,Vector2.ZERO,false,1.116)
+	check(p._transition == 3, "tap skips exaggerated braking")
+	p.advance(.2,Vector2.ZERO,Vector2.ZERO,false,1.316)
+	check(p._transition == -1, "return to idle")
+
+func check_velocity_ramp() -> void:
+	var arena_script = load("res://battlefield/arena.gd")
+	const DT := 1.0 / 60.0
+	for instant in [false, true]:
+		var pose := PlayerPose.new()
+		var velocity := Vector2.ZERO
+		var transitions := []
+		for tick in 60:
+			var intent := Vector2.RIGHT if tick < 36 else Vector2.ZERO
+			var accel: float = arena_script.FLIGHT_ACCELERATION if tick < 36 else arena_script.FLIGHT_BRAKING
+			var target: Vector2 = intent * arena_script.FLIGHT_SPEED
+			velocity = target if instant else velocity.move_toward(target, accel * DT)
+			pose.advance(DT, velocity, Vector2.ZERO, false, tick * DT, intent, not velocity.is_zero_approx())
+			if transitions.is_empty() or transitions.back() != pose._transition:
+				transitions.append(pose._transition)
+		check(transitions == [0,1,-1,2,3,-1], "launch and settle once at campaign speed, instant=" + str(instant))
+
 func run()->void:
+	check_velocity_ramp()
+	check_flight()
 	check_player_pose()
 	await check_draw_commands()
 	var m=Motion.new()
@@ -80,6 +128,8 @@ func run()->void:
 	m.advance(.09,Vector2.RIGHT*380,Vector2.RIGHT,0)
 	check(m.frame==1,"glide loop frame")
 	m.advance(.18,Vector2.RIGHT*380,Vector2.RIGHT,0)
+	check(m.frame==1,"cape returns through middle pose")
+	m.advance(.09,Vector2.RIGHT*380,Vector2.RIGHT,0)
 	check(m.frame==0,"glide wraps")
 	m.advance(.016,Vector2.RIGHT*300,Vector2.LEFT,4)
 	check(m.selection()==[&"turn",4,0],"direction transition uses actual facing")

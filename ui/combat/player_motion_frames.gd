@@ -2,7 +2,7 @@ extends RefCounted
 # Visual-only timing. PlayerPose keeps the original art for unavailable clips.
 const DURATIONS := {
 	&"move_start": [50.0,70.0],
-	&"glide": [90.0,90.0,90.0],
+	&"glide": [90.0,90.0,90.0,90.0],
 	&"move_stop": [65.0,90.0,105.0],
 	&"turn": [50.0,70.0],
 }
@@ -36,6 +36,7 @@ func advance(delta: float, velocity: Vector2, intent: Vector2, facing: int, susp
 	var moving:=velocity.length_squared()>SPEED_EPS*SPEED_EPS
 	facing=clampi(facing,0,7)
 	var changed:=facing!=sector
+	var small_turn := absi(facing - sector) in [1, 7]
 	sector=facing
 	if suspend:
 		_wanted=wanted
@@ -52,6 +53,9 @@ func advance(delta: float, velocity: Vector2, intent: Vector2, facing: int, susp
 		_begin(&"move_stop" if _moving or clip==&"move_start" else &"")
 	elif wanted and not moving and _moving:
 		_begin(&"move_stop")
+	elif wanted and moving and changed and small_turn and clip == &"glide":
+		# Preserve the wave phase when steering into an adjacent direction.
+		_tick(delta * 1000.0, wanted, moving)
 	elif wanted and changed and (moving or clip==&"move_start" or clip==&"turn"):
 		_begin(&"turn")
 	else:
@@ -83,7 +87,7 @@ func _tick(ms: float,wanted: bool,moving: bool) -> void:
 	for i in times.size():
 		end+=float(times[i])
 		if _elapsed_ms<end:
-			frame=i
+			frame=1 if clip == &"glide" and i == 3 else i
 			return
 
 # Stable retained key. No frame means caller retains the original art.
