@@ -109,8 +109,12 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 		sizes.append(atlas.get_size())
 	textures.append(BulletField.projectile_atlas().get_rid())
 	var render_root:=get_canvas_item()
-	_resident_requested="--engine7-resident" in OS.get_cmdline_user_args()
-	if _resident_requested and DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="gl_compatibility" and ring_assets.size()==3 and host.has_method("engine7_present_layers"):
+	# Shared default for normal campaign and Practice; headless and unsupported
+	# renderer/build retain the native reference. Explicit reference wins.
+	var renderer_args:=OS.get_cmdline_user_args()
+	var resident_supported:=DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="gl_compatibility" and ring_assets.size()==3 and host.has_method("engine7_present_layers") and host.has_method("engine7_resident_body_packet") and host.has_method("engine7_snapshot_matches")
+	_resident_requested="--engine6-renderer" not in renderer_args and (resident_supported or "--engine7-resident" in renderer_args)
+	if _resident_requested and resident_supported:
 		_resident_reference=Node2D.new()
 		_resident_reference.name="Engine6ReferenceCanvas"
 		add_child(_resident_reference)

@@ -147,7 +147,7 @@ def run_one(directory, reverse):
         command = [sys.executable, str(ROOT/"tools/run_quiet.py"), "--allow-gui",
                    "--timeout", "180", "--log", str(log), "godot", "--",
                    "--rendering-method", "gl_compatibility", "--script",
-                   "res://tests/engine6_fixed_trace_profile.gd", "--", "--dev-maps"]
+                   "res://tests/engine6_fixed_trace_profile.gd", "--", "--dev-maps", "--engine6-renderer"]
         if reverse:
             command.append("--reverse-first")
         code = subprocess.run(command, cwd=ROOT, creationflags=flags).returncode

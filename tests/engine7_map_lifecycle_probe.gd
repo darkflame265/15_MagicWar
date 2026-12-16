@@ -10,7 +10,7 @@ func expired()->bool:
 		if ref.get_ref()!=null:return false
 	return true
 func run()->void:
-	if DisplayServer.get_name()=="headless" or not "--engine7-resident" in OS.get_cmdline_user_args():quit(2);return
+	if DisplayServer.get_name()=="headless" or "--engine6-renderer" in OS.get_cmdline_user_args():quit(2);return
 	set_physics_interpolation_enabled(false)
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
 	Engine.max_fps=60
@@ -53,7 +53,7 @@ func run()->void:
 	var final_released:=expired()
 	check(final_released,"last map renderer owners freed")
 	check(visits.size()==Route.ORDER.size()*4,"all 28 map visits")
-	var data:=JSON.stringify({"complete":failures==0,"checks":checks,"failures":failures,"samples":visits,"final_released":final_released,"fps_certified":false,"production_activated":false})
+	var data:=JSON.stringify({"complete":failures==0,"checks":checks,"failures":failures,"samples":visits,"final_released":final_released,"fps_certified":false,"production_activated":true})
 	var file:=FileAccess.open("user://engine7_map_lifecycle_probe.json",FileAccess.WRITE)
 	if file==null or data.to_utf8_buffer().size()>32768:quit(1);return
 	file.store_string(data);file.close()

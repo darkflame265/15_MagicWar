@@ -274,6 +274,8 @@ def prepare_project(folder,reference,candidate):
 def render_visit(project,folder,name,stage,reverse,extra=(),script="engine6_ai_fixed_render.gd"):
     from run_engine6_fixed_trace import validate_row,NvmlSampler
     args=["--dev-maps",f"--stage={stage}"]+(["--reverse-first"] if reverse else [])+list(extra)
+    # Keep historical and switch-A rendering explicit after default activation.
+    if "--engine7-resident" not in args:args.append("--engine6-renderer")
     with NvmlSampler() as monitor:
         run,log=godot_run(project,folder,name,script,args,True,180)
     if run["exit"] or run["errors"]:raise RuntimeError(f"render visit failed: {run}")
@@ -447,13 +449,14 @@ def collect_rendered(opt,folder,profile=False):
     if not opt.rendered:raise ValueError("explicit --rendered permission required")
     if profile:
         script="engine6_ai_tail.gd";filename="engine6_tail_profile.json"
-        args=["--dev-maps",f"--stage={opt.stage}",f"--seconds={opt.seconds}"]
+        args=["--dev-maps",f"--stage={opt.stage}",f"--seconds={opt.seconds}","--engine6-renderer"]
     else:
         script="engine6_ai_live.gd";filename="engine6_live_fps.json"
         args=["--dev-maps","--live-only",f"--stage={opt.stage}"]
         flag={2:None,6:"--long-live",12:"--endurance-live",30:"--extended-live"}[opt.seconds]
         if flag:args.append(flag)
         if getattr(opt,"resident",False):args.append("--engine7-resident")
+        elif not getattr(opt,"default_renderer",False):args.append("--engine6-renderer")
     run,log=godot_run(ROOT,folder,"profile" if profile else "live",script,args,True,320 if opt.seconds==30 else 150)
     if run["exit"] or run["errors"]:raise RuntimeError(f"render collection failed: {run}")
     data=isolated_evidence(ROOT,log,filename)
@@ -469,8 +472,9 @@ def collect_rendered(opt,folder,profile=False):
         for r in rows:
             if r["measure_usec"]!=opt.seconds*1000000 or r["ticks"]<(opt.seconds+2)*60-8 or r["legacy"]!=0 or r["frame"]["n"]<=0:
                 raise ValueError("invalid live coverage")
-        result["admission_failures"]=[{"stage":r["label"],"fallbacks":r.get("resident_fallbacks",0),"accepted":r.get("resident_accepted",0),"active":r.get("resident_active",False)} for r in rows if not resident_admitted(r.get("resident_requested",False),r.get("resident_active",False),r.get("resident_accepted",0),r.get("resident_fallbacks",0),r["frame"]["n"],getattr(opt,"resident",False))]
-        result["renderer_mode"]="engine7-resident" if getattr(opt,"resident",False) else "engine6"
+        expect_resident=getattr(opt,"resident",False) or getattr(opt,"default_renderer",False)
+        result["admission_failures"]=[{"stage":r["label"],"fallbacks":r.get("resident_fallbacks",0),"accepted":r.get("resident_accepted",0),"active":r.get("resident_active",False)} for r in rows if not resident_admitted(r.get("resident_requested",False),r.get("resident_active",False),r.get("resident_accepted",0),r.get("resident_fallbacks",0),r["frame"]["n"],expect_resident)]
+        result["renderer_mode"]="engine7-default" if getattr(opt,"default_renderer",False) else "engine7-resident" if expect_resident else "engine6"
         result["floor_failures"]=[r["label"] for r in rows if r["frame"]["mean_ms"]>2]
         result["target_failures"]=[r["label"] for r in rows if r["frame"]["mean_ms"]>1000/650]
         result["full_live_sample"]=opt.stage=="all" and opt.seconds==30
@@ -544,7 +548,7 @@ def dense_revision_sweep(opt,folder):
             row["import"]=execute([sys.executable,str(project/"tools/run_quiet.py"),"--isolate-user-data","--timeout","120","--log",str(import_log),"godot","--","--editor","--import"],folder/(label+"_import_runner.log"),project)
             row["import"]["errors"]=errors(import_log)
             if row["import"]["exit"] or row["import"]["errors"]:raise RuntimeError("isolated import failed")
-            run,log=godot_run(project,folder,label,"engine6_ai_historical_dense.gd",("--dev-maps",f"--resolution={opt.resolution}"),True,45)
+            run,log=godot_run(project,folder,label,"engine6_ai_historical_dense.gd",("--dev-maps",f"--resolution={opt.resolution}","--engine6-renderer"),True,45)
             row["run"]=run
             if run["exit"] or run["errors"]:raise RuntimeError("isolated dense fixture failed")
             data=isolated_evidence(project,log,"engine6_ai_historical_dense.json")
@@ -574,7 +578,7 @@ def dense_revision_sweep(opt,folder):
 
 def collect_dense(folder,resolution="1440p"):
 
-    run,log=godot_run(ROOT,folder,"dense1000","engine6_bounded_gpu_scale.gd",("--dev-maps","--batch-1000",f"--resolution={resolution}"),True,45)
+    run,log=godot_run(ROOT,folder,"dense1000","engine6_bounded_gpu_scale.gd",("--dev-maps","--batch-1000",f"--resolution={resolution}","--engine6-renderer"),True,45)
     if run["exit"] or run["errors"]:raise RuntimeError(f"dense collection failed: {run}")
     data=isolated_evidence(ROOT,log,"engine6_bounded_gpu_batch.json")
     if len(data)!=1:raise ValueError("invalid dense coverage")
@@ -632,7 +636,7 @@ def dense_matched(opt,folder):
     from run_engine6_fixed_trace import NvmlSampler
     inputs={name:digest(ROOT/name) for name in (DLL,"tests/engine6_ai_dense_matched.gd","tests/engine6_bounded_gpu_scale.gd","battlefield/arena.gd","battlefield/army/engine6_campaign.gd","ui/skill_bar/battle_skill_bar.gd")}
     with NvmlSampler() as monitor:
-        run,log=godot_run(ROOT,folder,"dense_fixed","engine6_ai_dense_matched.gd",("--dev-maps",f"--switch={opt.switch}"),True,100)
+        run,log=godot_run(ROOT,folder,"dense_fixed","engine6_ai_dense_matched.gd",("--dev-maps",f"--switch={opt.switch}","--engine6-renderer"),True,100)
     if run["exit"] or run["errors"]:raise RuntimeError(f"dense fixed failed: {run}")
     data=isolated_evidence(ROOT,log,"engine6_ai_dense_matched.json")
     data["telemetry_error"]=monitor.error
@@ -678,7 +682,7 @@ def attribute(opt,folder):
     script="engine6_dense_render_profile.gd" if dense else "engine6_ai_attribution.gd"
     filename="engine6_dense_render_profile.json" if dense else "engine6_draw_attribution.json"
     args=("--dev-maps","--only-1000","--bracket") if dense else ("--dev-maps",f"--stage={opt.stage}")
-    run,log=godot_run(ROOT,folder,"attribution",script,args,True,90)
+    run,log=godot_run(ROOT,folder,"attribution",script,args+("--engine6-renderer",),True,90)
     if run["exit"] or run["errors"]:raise RuntimeError(f"attribution failed: {run}")
     data=isolated_evidence(ROOT,log,filename)
     rows=marginal_summary(data)
@@ -762,7 +766,7 @@ def main():
     p=sub.add_parser("engine7-live-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded matched real tick and renderer workload")
     p=sub.add_parser("engine7-mixed-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded all-visible mixed army composition gate");p.add_argument("--profile",action="store_true",help="bounded matched frozen-snapshot renderer timing; not live FPS certification");p.add_argument("--precision",action="store_true",help="isolate air semantic kinds at mismatching pixels")
     p=sub.add_parser("engine7-packed-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded packed topology fragmentation raster gate")
-    p=sub.add_parser("engine7-campaign-route");p.add_argument("--rendered",action="store_true",required=True,help="bounded opt-in F5/F10 shared renderer gate")
+    p=sub.add_parser("engine7-campaign-route");p.add_argument("--rendered",action="store_true",required=True,help="bounded default F5/F10 shared renderer gate");p.add_argument("--reference",action="store_true",help="exercise explicit Engine6 rollback through the same routes")
     p=sub.add_parser("engine7-composition-gpu");p.add_argument("--rendered",action="store_true",required=True,help="whole native composition raster and atomic fallback gate")
     p=sub.add_parser("engine7-air-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident air GPU parity gate");p.add_argument("--packed",action="store_true",help="force ordered topology pages in bounded raster fixture")
     p=sub.add_parser("engine7-underlay-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident threat and exact mixed underlay gate");p.add_argument("--packed",action="store_true",help="force ordered topology pages in bounded raster fixture")
@@ -797,7 +801,10 @@ def main():
         p=sub.add_parser(command)
         p.add_argument("--stage",choices=(*STAGES,"all"),default="hall")
         p.add_argument("--seconds",type=int,choices=seconds,default=6)
-        if command=="live":p.add_argument("--resident",action="store_true",help="explicit Engine7 opt-in; verify all frames admitted")
+        if command=="live":
+            renderer=p.add_mutually_exclusive_group()
+            renderer.add_argument("--resident",action="store_true",help="explicit Engine7 route; verify all frames admitted")
+            renderer.add_argument("--default-renderer",action="store_true",help="no renderer override; verify production default admission")
         p.add_argument("--rendered",action="store_true",required=True)
 
     sub.add_parser("build",help="explicit native deploy via existing guarded tool")
@@ -871,14 +878,14 @@ def main():
                 elif opt.cmd=="engine7-fallback-trace":
                     result=engine7_fallback_trace(opt,folder);success=result["complete"]
                 elif opt.cmd=="engine7-map-lifecycle":
-                    run,log=godot_run(ROOT,folder,"map_lifecycle","engine7_map_lifecycle_probe.gd",args=("--dev-maps","--engine7-resident"),rendered=True,timeout=120)
+                    run,log=godot_run(ROOT,folder,"map_lifecycle","engine7_map_lifecycle_probe.gd",args=("--dev-maps",),rendered=True,timeout=120)
                     data=isolated_evidence(ROOT,log,"engine7_map_lifecycle_probe.json")
                     if len(json.dumps(data).encode())>32768 or data.get("fps_certified") is not False:
                         raise ValueError("invalid map lifecycle evidence")
                     write_json(folder/"map_lifecycle.json",data)
                     samples=data.get("samples",[])
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and data.get("final_released") and len(samples)==28 and len({(x["cycle"],x["location"],x["practice"]) for x in samples})==28 and all(x["previous_released"] and x["fallbacks"]==0 for x in samples) and all(samples[i]["checksum"]==samples[i+14]["checksum"] for i in range(14))
-                    result={"run":run,"lifecycle":data,"complete":success,"map_lifecycle_verified":success,"fps_certified":False,"production_activated":False}
+                    result={"run":run,"lifecycle":data,"complete":success,"map_lifecycle_verified":success,"fps_certified":False,"production_activated":bool(success and data.get("production_activated"))}
                 elif opt.cmd=="engine7-lifecycle":
                     run,log=godot_run(ROOT,folder,"lifecycle","engine7_lifecycle_probe.gd",rendered=True,timeout=120)
                     data=isolated_evidence(ROOT,log,"engine7_lifecycle_probe.json")
@@ -914,11 +921,11 @@ def main():
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["source_runs"]>512 and x["packed_pages"]<x["source_runs"] for x in data["samples"])
                     result={"run":run,"raster":data,"complete":success,"packed_scale_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-campaign-route":
-                    run,log=godot_run(ROOT,folder,"campaign_route","engine7_campaign_route_probe.gd",args=("--dev-maps","--engine7-resident"),rendered=True,timeout=90)
+                    run,log=godot_run(ROOT,folder,"campaign_route","engine7_campaign_route_probe.gd",args=("--dev-maps","--engine6-renderer") if opt.reference else ("--dev-maps",),rendered=True,timeout=90)
                     data=isolated_evidence(ROOT,log,"engine7_campaign_route_probe.json")
                     write_json(folder/"campaign_route.json",data)
-                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and len(data.get("samples",[]))==14 and len({(x["location"],x["practice"]) for x in data["samples"]})==14 and all(x["accepted"]>=4 for x in data["samples"])
-                    result={"run":run,"route":data,"complete":success,"opt_in_verified":success,"fps_certified":False,"production_activated":False}
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and len(data.get("samples",[]))==14 and len({(x["location"],x["practice"]) for x in data["samples"]})==14 and data.get("reference_mode")==opt.reference and all((x["accepted"]==0 and x["fallbacks"]==0) if opt.reference else (x["accepted"]>=4 and x["fallbacks"]==0) for x in data["samples"])
+                    result={"run":run,"route":data,"complete":success,"default_verified":success and not opt.reference,"rollback_verified":success and opt.reference,"fps_certified":False}
                 elif opt.cmd=="engine7-composition-gpu":
                     run,log=godot_run(ROOT,folder,"composition_gpu","engine7_composition_gpu_probe.gd",rendered=True,timeout=90)
                     data=isolated_evidence(ROOT,log,"engine7_composition_gpu_probe.json")
