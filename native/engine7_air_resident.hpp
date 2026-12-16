@@ -2,63 +2,47 @@
 #include "engine7_air_weapon.hpp"
 #include "engine7_projectile_resident.hpp"
 namespace Engine7 {
-// Ordered tick-resident air geometry, with exact original native commands
-// only for the remaining authored weapon and support subset. No roster
-// traversal on interpolation frames. Fail closed on an over-budget layer.
+// Ordered tick-resident air geometry. All default air effects use GPU
+// motion and geometry; no roster traversal on interpolation frames.
+// Fail closed on an over-budget layer.
 struct AirResident {
  using V=Vector2;
- struct NativeCandidate {size_t slot;bool weapon,live,long_effect;};
- struct NativeRun {RID item;size_t begin=0,end=0;int order=0;};
  ProjectileResident gpu;
  RID parent,root,atlas,paths_texture;
  V source_size;
- int path_height=0,active_native=0;
+ int path_height=0;
  int64_t epoch=-1,tick=-1;
  float clock=0;
- bool valid=false,frame_valid=false,circle_batch=true,circle_stroke=true,skip_pose=true;
- double last_fraction=-1;
- Rect2 last_view;
- std::vector<NativeCandidate> native;
- std::vector<NativeRun> native_runs;
- uint64_t scans=0,native_visits=0,native_builds=0,path_uploads=0,frame_hits=0;
- int stun_rows=0,slow_rows=0,heal_rows=0,fall_rows=0,sweep_rows=0,ward_rows=0,mage_rows=0,escape_rows=0;
+ bool valid=false,circle_batch=true,circle_stroke=true,skip_pose=true;
+ uint64_t scans=0,path_uploads=0,frame_hits=0;
+ int stun_rows=0,slow_rows=0,heal_rows=0,fall_rows=0,sweep_rows=0,ward_rows=0,mage_rows=0,escape_rows=0,support_rows=0,weapon_rows=0;
  String error;
  void hide(RenderingServer* rs){gpu.hide(rs);if(rs&&root.is_valid())rs->canvas_item_set_visible(root,false);}
  void release(RenderingServer* rs){
   gpu.release(rs);
   if(rs){
    if(paths_texture.is_valid())rs->free_rid(paths_texture);
-   for(auto& run:native_runs)if(run.item.is_valid())rs->free_rid(run.item);
    if(root.is_valid())rs->free_rid(root);
   }
   *this=AirResident{};
  }
- bool reject(RenderingServer* rs,const char* why){hide(rs);valid=frame_valid=false;error=why;return false;}
+ bool reject(RenderingServer* rs,const char* why){hide(rs);valid=false;error=why;return false;}
  bool publish(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID owner,RID source,V size){
   using namespace CampaignUnitFx;
   std::vector<ProjectileResident::Row> rows;
   std::vector<ProjectileResident::Span> spans;
   std::vector<std::array<V,32>> paths;
-  std::vector<int> gpu_orders;
-  native.clear();active_native=0;stun_rows=slow_rows=heal_rows=fall_rows=sweep_rows=ward_rows=mage_rows=escape_rows=0;
-  int order=0,last_kind=-1,last_mesh=-1;V lo,hi;bool first=true;
+  stun_rows=slow_rows=heal_rows=fall_rows=sweep_rows=ward_rows=mage_rows=escape_rows=support_rows=weapon_rows=0;
+  int last_mesh=-1;V lo,hi;bool first=true;
   auto append=[&](const ProjectileResident::Row& row,int mesh,V a,V b){
    if(rows.size()>=ProjectileResident::MAX_ROWS)return false;
-   if(last_kind!=0||last_mesh!=mesh){
-    if(order>=ProjectileResident::MAX_RUNS)return false;
-    spans.push_back({int(rows.size()),0,mesh});gpu_orders.push_back(order++);last_kind=0;last_mesh=mesh;
+   if(last_mesh!=mesh){
+    if(spans.size()>=ProjectileResident::MAX_RUNS)return false;
+    spans.push_back({int(rows.size()),0,mesh});last_mesh=mesh;
    }
    rows.push_back(row);++spans.back().count;
    if(first){lo=a.min(b);hi=a.max(b);first=false;}else{lo=lo.min(a).min(b);hi=hi.max(a).max(b);}
    return true;
-  };
-  auto append_native=[&](NativeCandidate c){
-   if(last_kind!=1){
-    if(order>=ProjectileResident::MAX_RUNS)return false;
-    if(size_t(active_native)==native_runs.size())native_runs.emplace_back();
-    auto& run=native_runs[active_native++];run.begin=run.end=native.size();run.order=order++;last_kind=1;
-   }
-   native.push_back(c);native_runs[active_native-1].end=native.size();return true;
   };
   for(size_t slot=0;slot<s.units.size();++slot){
    const auto& u=s.units[slot];
@@ -108,7 +92,99 @@ struct AirResident {
     }
    }
    const bool weapon=has_air_weapon(u);
-   if(weapon&&!append_native({slot,true,false,long_effect>0}))return false;
+   if(weapon){
+    const V axis=v(u.special_axis),side=axis.orthogonal(),origin=v(u.special_origin),end=v(u.special_end);
+    const Color jade(.44,.86,.66);
+    const Color team_color=u.team==0?jade:Color(1,.45,.48);
+    const Color warning=u.special_locked?Color(1,.61,.52):team_color;
+    auto line=[&](V p,V q,Color ink,float width){++weapon_rows;return fixed_line(p,q,ink,width);};
+    auto trail=[&](float d1,float d2,float spacing,Color ink,float width){
+     for(int n=-1;n<=1;++n){
+      const V p=axis*d1,q=axis*d2,shift=side*(n*spacing);
+      if(!append({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,p.x,p.y,q.x,q.y,ProjectileResident::width_aa(width),shift.x,shift.y,0,30,1,long_effect,0},3,a,b))return false;
+      ++weapon_rows;
+     }
+     return true;
+    };
+    auto poly=[&](const std::array<V,32>& offsets,int n,int mesh,bool loop,bool moving,Color ink,float width){
+     if(paths.size()>=20000)return false;
+     const int index=int(paths.size());paths.push_back(offsets);++weapon_rows;
+     return append({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,0,0,0,0,ProjectileResident::width_aa(width),float(index),float(n),loop?1.f:0.f,moving?32.f:31.f,1,long_effect,0},mesh,a,b);
+    };
+    auto slash=[&](Color ink,float width){
+     std::array<V,32> offsets{};
+     for(int n=0;n<=8;++n)offsets[n]=axis.rotated(-.9f+1.8f*float(n)/8.f)*28.f;
+     return poly(offsets,9,22,false,true,ink,width);
+    };
+    if(u.role==IndependentBattle::Warrior&&u.team==0&&u.undead){
+     if(u.special_action==6){
+      if(origin.distance_squared_to(end)>.01f){
+       if(!line(origin,end,Color(jade.r,jade.g,jade.b,.22f+.15f*u.special_progress),1.4f)||
+          !line(end,end-axis*12+side*7,Color(jade.r,jade.g,jade.b,.4f),1.4f)||
+          !line(end,end-axis*12-side*7,Color(jade.r,jade.g,jade.b,.4f),1.4f))return false;
+      }
+     }else if(u.special_action==7){
+      if(!trail(8,34,7,Color(jade.r,jade.g,jade.b,.40f),1.5f)||!slash(Color(jade.r,jade.g,jade.b,.65f),2.4f))return false;
+     }
+    }else{
+     const auto d=CampaignBodyPose::input(s,u,1,true);
+     auto f=TroopPoseKernel::evaluate<V>(d,s.clock,s.clock,0.0,nullptr,false,u.walk_distance,skip_pose);
+     Rect2 body,region;CampaignBodyPose::layout(u,true,1,a,f,body,region);
+     Transform2D t;Color color(f.brightness,f.brightness,f.brightness);
+     CampaignBodyPose::PositionChain chain;chain.previous=a;chain.current=b;
+     auto extras=CampaignBodyPose::apply_authored(s,u,d,1,a,f,body,region,t,color,skip_pose,&chain);
+     if(extras.knight_row<0||extras.knight_row>=4||extras.knight_column<0||extras.knight_column>=4)return false;
+     static const V grip[4][4]={{V(1.1,-10.4),V(9.6,-12.4),V(14.9,-13.1),V(5.6,-12)},
+      {V(1.6,-15.6),V(11.4,-15.6),V(15.6,-14.7),V(6,-16.2)},
+      {V(-12.3,-30),V(-8.9,-29),V(-3.3,-27),V(12.5,-30)},
+      {V(-8.9,-10.2),V(-2.5,-12.2),V(15.4,-14.9),V(12.3,-16.2)}};
+     const V hand=t.basis_xform(grip[extras.knight_row][extras.knight_column]);
+     const bool swordsman=u.role!=IndependentBattle::Knight;
+     V blade=extras.blade_axis;
+     if(swordsman)blade=v(u.facing).rotated(u.special_action==6?-.95f:u.special_action==7?(-.9f+1.8f*u.special_progress):u.swing!=-IndependentBattle::INF?-.8f:s.clock<u.strike?.85f:.42f);
+     const bool fixed=u.special_action==3;
+     const V tip=fixed?origin+blade*95.f:blade*(swordsman?24.f:u.special_action==2||u.special_action==4?48.f:38.f);
+     const Color inks[4]={Color(.49,.31,.25),Color(.88,.90,.94),Color(1,.98,.90),Color(1,.78,.42)};
+     const float widths[4]={4.5f,4.f,1.5f,2.5f};
+     for(int part=0;part<4;++part){
+      const auto ink=inks[part];
+      if(!append({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,chain.hit.x,chain.hit.y,hand.x,hand.y,
+       ProjectileResident::width_aa(widths[part]),tip.x,tip.y,float(part),29,1,long_effect,fixed?1.f:0.f},3,a,b))return false;
+      ++weapon_rows;
+     }
+     if(u.special_action==1||u.special_action==3){
+      const int steps=u.special_action==1?24:10;
+      std::array<V,32> points{};
+      for(int n=0;n<=steps;++n){
+       const float p=float(n)/steps,progress=u.special_action==1?p:std::max(0.f,u.special_progress-.30f)+p*std::min(.30f,u.special_progress);
+       points[n]=origin+axis.rotated(progress*6.2831853f)*95.f;
+      }
+      if(u.special_action==1){
+       if(!poly(points,25,19,true,false,Color(.07,.05,.08,.68),4.f)||
+          !poly(points,25,19,true,false,Color(team_color.r,team_color.g,team_color.b,.42f+.26f*u.special_progress),2.f))return false;
+      }else if(!poly(points,11,20,false,false,Color(1,.85,.65,.65),4.5f))return false;
+     }
+     if(u.special_action==2||u.special_action==6){
+      const V edge=side*(u.special_action==6?28.f:35.f);
+      if(origin.distance_squared_to(end)>.01f){
+       std::array<V,32> outline{};outline[0]=origin+edge;outline[1]=end+edge;outline[2]=end-edge;outline[3]=origin-edge;outline[4]=outline[0];
+       if(paths.size()>=20000)return false;
+       const int index=int(paths.size());paths.push_back(outline);
+       const Color fill(warning.r,warning.g,warning.b,.10f+.12f*u.special_progress);
+       if(!append({a.x,a.y,b.x,b.y,fill.r,fill.g,fill.b,fill.a,0,0,0,0,0,float(index),0,0,33,1,long_effect,0},23,a,b))return false;
+       ++weapon_rows;
+       if(!poly(outline,5,21,true,false,Color(.07,.05,.08,.68),4.f)||
+          !poly(outline,5,21,true,false,Color(warning.r,warning.g,warning.b,.56f+.30f*u.special_progress),2.f)||
+          !line(origin,end,Color(.07,.05,.08,.55),3.5f)||
+          !line(origin,end,Color(warning.r,warning.g,warning.b,.75f),1.8f))return false;
+      }
+     }
+     if(u.special_action==7){
+      if(!trail(8,34,7,Color(1,.85,.62,.58),1.6f)||!slash(Color(1,.9,.72,.80),3.f))return false;
+     }
+     if((u.special_action==4||u.special_action==5)&&!trail(15,45,11,Color(1,.84,.59,.48),1.5f))return false;
+    }
+   }
    const Color gold=rgb(255,223,145),jade=rgb(147,245,205);
    // Each AA circle has the original core/feather radius, not an
    // approximate texture. Keep the authored world-space addition chain.
@@ -135,11 +211,65 @@ struct AirResident {
       escape_rows+=3;
      }
     }
-    // Remaining support prefix (staff, beam, resurrection flight) only.
-    // Status and completion effects below remain GPU even on a healer.
     if(u.visual_patient>=0){
      if(size_t(u.visual_patient)>=s.units.size())return false;
-     if(!append_native({slot,false,true,long_effect>0}))return false;
+     const auto d=CampaignBodyPose::input(s,u,1,true);
+     TroopPoseKernel::PositionTerms<V> terms;
+     const auto f=TroopPoseKernel::evaluate<V>(d,s.clock,s.clock,0.0,&terms,false,u.walk_distance,skip_pose);
+     if(f.row>=3&&f.row<=4){
+      static const V lantern[2][5]={{V(96,32.4),V(97.5,33),V(101.6,33),V(92.5,28.5),V(36.9,29.3)},{V(95.8,61.5),V(104.9,60),V(106.4,56.3),V(109.2,49.5),V(30.9,48.1)}};
+      static const V staff[2][5]={{V(96.6,53),V(95.9,45.8),V(103.5,41.2),V(90.5,33.1),V(29.8,23.8)},{V(100.7,70.9),V(107.2,57),V(110.7,54.9),V(104.7,33.6),V(46.7,18.4)}};
+      if(f.column<0||f.column>=5||!terms.subtract||paths.size()>=20000)return false;
+      const Transform2D basis(f.rotation,V(f.mirror,1),0,V());
+      const V cell=(u.undead?lantern:staff)[f.row-3][f.column];
+      const V socket_offset=basis.basis_xform(V(-27,-27)+cell*(54.f/128.f));
+      const auto& patient=s.units[size_t(u.visual_patient)];
+      const V previous=v(patient.previous),current=v(patient.position);
+      if(!previous.is_finite()||!current.is_finite()||!socket_offset.is_finite())return false;
+      const int support=int(paths.size());
+      std::array<V,32> chain{};chain[0]=terms.hit;chain[1]=terms.pose;chain[2]=socket_offset;chain[3]=previous;chain[4]=current;paths.push_back(chain);
+      auto row=[&](int kind,int mesh,Color ink,float x,float y,float z,float w){
+       ++support_rows;
+       return append({a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,float(support),0,0,0,x,y,z,w,float(kind),1,long_effect,0},mesh,a.min(previous),b.max(current));
+      };
+      auto circle=[&](int kind,float radius,Color ink,float travel=0,float offset=0,bool aa=true){
+       const V r=aa?circle_radii(radius):V(radius,radius);
+       return row(kind,aa?4:8,ink,r.x,r.y,travel,offset);
+      };
+      auto arc=[&](int kind,int n,int mesh,bool loop,float radius,float start,float end,float flatten,Color ink,float width){
+       if(paths.size()>=20000)return false;
+       std::array<V,32> offsets{};
+       for(int k=0;k<n;++k){V p=axis(start+(end-start)*float(k)/float(n-1))*radius;p.y*=flatten;offsets[k]=p;}
+       const int index=int(paths.size());paths.push_back(offsets);
+       return row(kind,mesh,ink,ProjectileResident::width_aa(width),float(index),float(n),loop?1.f:0.f);
+      };
+      const float progress=clamp01(1-(u.heal-s.clock)/.6f);
+      if(u.undead){
+       if(!circle(23,3.5f+progress*2,alpha(jade,.18f+progress*.28f))||
+          !circle(23,1.7f+progress,alpha(jade,.55f+progress*.40f)))return false;
+       if(progress>=.58f){
+        const float flight=(progress-.58f)/.42f;
+        for(int i=6;i>=0;--i){
+         const float tail=std::max(0.f,flight-i*.053f);
+         if(!circle(27,3.f-i*.33f,alpha(jade,.95f-i*.115f),tail,-std::sin(tail*PI)*19))return false;
+        }
+        const float x=clamp01((flight-.48f)/.52f),fill=x*x*(3-2*x);
+        if(!arc(28,20,fill==1.f?13:18,fill==1.f,14,-PI*.5f,-PI*.5f+TAU*std::max(.02f,fill),.48f,alpha(jade,fill*.86f),2))return false;
+       }
+      }else{
+       const float strength=u.heal_reconnecting?.18f:progress;
+       if(!circle(23,2.4f+strength*2.5f,alpha(gold,strength*.40f))||
+          !circle(23,1.2f+strength*1.5f,rgb(255,247,212,.30f+strength*.66f)))return false;
+       if(u.healing_active&&patient.active&&patient.hp>0){
+        const Color beam=rgb(255,221,142);
+        if(!row(24,3,alpha(beam,.28f),ProjectileResident::width_aa(6),0,0,0)||
+           !row(24,3,beam,ProjectileResident::width_aa(1.6f),0,0,0)||
+           !arc(25,22,15,true,17,0,TAU,1.f,beam,2))return false;
+        const float flow=(s.clock-u.heal)*2.2f;
+        for(int i=0;i<5;++i){const float x=flow+i*.2f;if(!circle(26,2.4f,beam,x-std::floor(x),-(i%3)*2,false))return false;}
+       }
+      }
+     }
     }
    }
    if(u.role==IndependentBattle::Mage&&u.mage_barrage&&s.clock>=u.stun_until&&s.clock>=u.ward){
@@ -222,55 +352,10 @@ struct AirResident {
    }else rs->texture_2d_update(paths_texture,image,0);
    ++path_uploads;
   }
-  for(size_t j=0;j<gpu_orders.size();++j){
-   const RID item=gpu.runs[j].item;rs->canvas_item_set_z_as_relative_to_parent(item,true);rs->canvas_item_set_z_index(item,0);rs->canvas_item_set_draw_index(item,gpu_orders[j]);
-  }
-  for(size_t j=0;j<native_runs.size();++j){
-   auto& run=native_runs[j];
-   if(j>=size_t(active_native)){if(run.item.is_valid())rs->canvas_item_set_visible(run.item,false);continue;}
-   if(!run.item.is_valid()){
-    run.item=rs->canvas_item_create();if(!run.item.is_valid())return false;
-    rs->canvas_item_set_parent(run.item,root);rs->canvas_item_set_z_as_relative_to_parent(run.item,true);rs->canvas_item_set_z_index(run.item,0);rs->canvas_item_set_interpolated(run.item,false);
-   }
-   rs->canvas_item_set_draw_index(run.item,run.order);rs->canvas_item_set_visible(run.item,true);
+  for(size_t j=0;j<spans.size();++j){
+   const RID item=gpu.runs[j].item;rs->canvas_item_set_z_as_relative_to_parent(item,true);rs->canvas_item_set_z_index(item,0);rs->canvas_item_set_draw_index(item,int(j));
   }
   ++scans;return true;
- }
- bool present_native(RenderingServer* rs,const IndependentBattle::Snapshot& s,double fraction,Rect2 view){
-  if(!active_native)return true;
-  if(frame_valid&&last_fraction==fraction&&last_view==view){++frame_hits;return true;}
-  const auto body_view=view.grow(160.f),effect_view=view.grow(460.f);
-  RenderWork::Server server{rs,nullptr};
-  const bool old_circles=CampaignUnitFx::batch_live_circles,old_runs=CampaignUnitFx::batch_air_runs,old_combine=CampaignUnitFx::batch_air_circle_stroke;
-  CampaignUnitFx::batch_live_circles=circle_batch;CampaignUnitFx::batch_air_runs=true;CampaignUnitFx::batch_air_circle_stroke=circle_stroke;
-  for(int j=0;j<active_native;++j){
-   auto& run=native_runs[j];rs->canvas_item_clear(run.item);
-   for(size_t k=run.begin;k<run.end;++k){
-    ++native_visits;
-    const auto& c=native[k];const auto& u=s.units[c.slot];
-    const V p=CampaignBodyPose::vec(u.previous).lerp(CampaignBodyPose::vec(u.position),float(fraction));
-    if(view.has_area()&&!(c.long_effect?effect_view:body_view).has_point(p))continue;
-    const auto d=CampaignBodyPose::input(s,u,1,true);
-    auto f=TroopPoseKernel::evaluate<V>(d,s.clock,s.clock,fraction,nullptr,u.role==IndependentBattle::Warrior&&u.undead,u.walk_distance,skip_pose);
-    Rect2 body,region;CampaignBodyPose::layout(u,true,1,p,f,body,region);
-    Transform2D t(f.rotation,V(f.mirror,1),0,f.point);Color ink(f.brightness,f.brightness,f.brightness);
-    CampaignBodyPose::Extras extras;
-    if(CampaignBodyPose::authored(u,true))extras=CampaignBodyPose::apply_authored(s,u,d,1,p,f,body,region,t,ink,skip_pose);
-    CampaignBodyPose::apply_phase(s,u,d,1,p,f,body,region,t,ink);
-    if(c.weapon){int ignored=0;draw_air_weapon(&server,run.item,s,u,p,t,extras,ignored);}
-    if(c.live){
-     CampaignUnitFx::Counts ignored;
-     const V hit=p+d.hit_direction*float(std::clamp(1.0-(s.clock-d.hit_at)/.12,0.0,1.0)*(u.guarded?2.0:5.0));
-     auto support=u;
-     support.priest_escape_at=-IndependentBattle::INF;support.support.heal_completed=-IndependentBattle::INF;
-     support.stun_until=support.slow_until=-IndependentBattle::INF;
-     CampaignUnitFx::draw_live(&server,run.item,RID(),support,s,f,t,hit,float(fraction),view,ignored,false);
-    }
-   }
-   ++native_builds;
-  }
-  CampaignUnitFx::batch_live_circles=old_circles;CampaignUnitFx::batch_air_runs=old_runs;CampaignUnitFx::batch_air_circle_stroke=old_combine;
-  last_fraction=fraction;last_view=view;frame_valid=true;return true;
  }
  bool present(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID owner,RID source,V size,double fraction,Rect2 view,bool air_batch,bool circles,bool combine,bool skip){
   if(!rs||!s.campaign||stage<=0||s.units.size()>StateStream::MAX_UNITS||!owner.is_valid()||!source.is_valid()||!size.is_finite()||size.x<=0||size.y<=0||!std::isfinite(s.clock)||!std::isfinite(fraction)||!view.is_finite())return reject(rs,"input");
@@ -279,16 +364,16 @@ struct AirResident {
   if(!valid||tick!=int64_t(s.tick)||clock!=s.clock||circle_batch!=circles||circle_stroke!=combine||skip_pose!=skip){
    circle_batch=circles;circle_stroke=combine;skip_pose=skip;
    if(!publish(rs,s,stage,owner,source,size))return reject(rs,"publication");
-   tick=int64_t(s.tick);clock=s.clock;epoch=stage;parent=owner;atlas=source;source_size=size;valid=true;frame_valid=false;
-  }
+   tick=int64_t(s.tick);clock=s.clock;epoch=stage;parent=owner;atlas=source;source_size=size;valid=true;
+  }else ++frame_hits;
   fraction=std::clamp(fraction,0.0,1.0);
-  if(!gpu.update_frame(rs,fraction,view)||!present_native(rs,s,fraction,view))return reject(rs,"frame");
+  if(!gpu.update_frame(rs,fraction,view))return reject(rs,"frame");
   rs->canvas_item_set_visible(root,true);error="";return true;
  }
  Dictionary statistics()const{
   auto d=gpu.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["path_uploads"]=int64_t(path_uploads);
-  d["native_candidates"]=int64_t(native.size());d["native_runs"]=active_native;d["native_visits"]=int64_t(native_visits);d["native_builds"]=int64_t(native_builds);d["frame_hits"]=int64_t(frame_hits);
-  d["stun_rows"]=stun_rows;d["slow_rows"]=slow_rows;d["heal_rows"]=heal_rows;d["fall_rows"]=fall_rows;d["sweep_rows"]=sweep_rows;d["ward_rows"]=ward_rows;d["mage_rows"]=mage_rows;d["escape_rows"]=escape_rows;d["error"]=error;return d;
+  d["native_candidates"]=0;d["native_runs"]=0;d["native_visits"]=0;d["native_builds"]=0;d["frame_hits"]=int64_t(frame_hits);
+  d["stun_rows"]=stun_rows;d["slow_rows"]=slow_rows;d["heal_rows"]=heal_rows;d["fall_rows"]=fall_rows;d["sweep_rows"]=sweep_rows;d["ward_rows"]=ward_rows;d["mage_rows"]=mage_rows;d["escape_rows"]=escape_rows;d["support_rows"]=support_rows;d["weapon_rows"]=weapon_rows;d["error"]=error;return d;
  }
 };
 }

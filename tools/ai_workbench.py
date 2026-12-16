@@ -727,7 +727,7 @@ def main():
     sub=parser.add_subparsers(dest="cmd",required=True)
     sub.add_parser("status")
     p=sub.add_parser("engine7-check",help="bounded packet checks; report whether native schema 2 was exercised");p.add_argument("--require-native",action="store_true",help="fail unless the loaded DLL provides schema 2")
-    p=sub.add_parser("engine7-air-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident air status and ordered native subset gate")
+    p=sub.add_parser("engine7-air-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident air GPU parity gate")
     p=sub.add_parser("engine7-underlay-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident threat and exact mixed underlay gate")
     p=sub.add_parser("engine7-ring-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident team ring exact raster gate")
     p=sub.add_parser("engine7-warning-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident ranged warning exact raster gate")
@@ -836,9 +836,9 @@ def main():
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid Engine 7 air evidence")
                     write_json(folder/"air_gpu.json",data)
-                    expected=["slow"]*4+["slow_cull","slow_zoom","slow_expired"]+["stun"]*2+["stun_zoom","stun_expired"]+["heal_windup"]+["heal_beam"]*2+["heal_burst"]*2+["heal_zoom","heal_expired"]+["sweep"]*2+["sweep_zoom"]+["fall"]*2+["fall_zoom","fall_expired"]+["mage"]*2+["mage_zoom","mage_progress"]+["escape"]*2+["escape_zoom"]+["weapon_mixed"]*2+["weapon_zoom"]
+                    expected=["slow"]*4+["slow_cull","slow_zoom","slow_expired"]+["stun"]*2+["stun_zoom","stun_expired"]+["heal_windup"]+["heal_beam"]*2+["heal_beam_zoom","heal_beam_cull"]+["heal_burst"]*2+["heal_zoom","heal_expired","priest_windup"]+["priest_flight"]*4+["priest_zoom"]+["sweep"]*2+["sweep_zoom"]+["fall"]*2+["fall_zoom","fall_expired"]+["mage"]*2+["mage_zoom","mage_progress"]+["escape"]*2+["escape_zoom"]+["weapon_mixed"]*2+["weapon_zoom","sword_warning","sword_warning_zoom","sword_dash","sword_dash_zoom","knight_dash","knight_dash_zoom","knight_thrust","knight_thrust_release","knight_whirl","knight_spin","knight_spin_zoom","ally_warning","ally_dash"]
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
-                    result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"all_air_gpu_resident":False,"fps_certified":False,"production_activated":False}
+                    result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"default_air_gpu_verified":success,"all_air_gpu_resident":False,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-underlay-gpu":
                     run,log=godot_run(ROOT,folder,"underlay_gpu","engine7_underlay_gpu_probe.gd",rendered=True,timeout=60)
                     data=isolated_evidence(ROOT,log,"engine7_underlay_gpu_probe.json")

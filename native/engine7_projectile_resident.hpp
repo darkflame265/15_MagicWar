@@ -36,7 +36,7 @@ struct ProjectileResident {
   return {a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,bounds.position.x,bounds.position.y,end.x,end.y,width_aa(width),0,0,0,4,1,0,0};
  }
  RID material,shader,state,atlas,parent,arc_offsets;
- std::array<RID,18> meshes;
+ std::array<RID,24> meshes;
  std::vector<Run> runs;
  int height=0,active_runs=0,rows=0;
  int64_t tick=-1,epoch=-1,rejected_tick=-1,rejected_epoch=-1;
@@ -63,7 +63,7 @@ struct ProjectileResident {
  }
  bool initialize(RenderingServer* rs,RID root,RID source){
   if(material.is_valid())return true;
-  for(int kind=0;kind<18;++kind){
+  for(int kind=0;kind<24;++kind){
    PackedVector2Array v,uv;PackedInt32Array ix;PackedColorArray colors;
    if(kind==0){
     for(V p:{V(-1,-1),V(1,-1),V(1,1),V(-1,1)})v.append(p);
@@ -96,11 +96,14 @@ struct ProjectileResident {
     }
     v.append(V());uv.append(V());
     for(int i=0;i<64;++i){ix.append(65);ix.append(i);ix.append(i+1);}
+   }else if(kind==23){
+    for(int i=0;i<4;++i){v.append(V(i&1?1:-1,i&2?1:-1));uv.append(V(i,0));}
+    for(int i:{3,0,1,1,2,3})ix.append(i);
    }else if(kind>=5){
     // Exact AaStroke strip topology. The shader reconstructs each
     // world-space path point and miter (not a translated local stroke).
-    const bool loop=kind!=6&&kind!=10&&kind!=14&&kind!=16&&kind!=17;
-    const int n=kind==14?4:kind==15?22:kind==16?16:kind==17?14:kind==7?24:kind==9||kind==10?32:kind==11?24:kind==12?4:kind==13?20:loop?18:15;
+    const bool loop=kind!=6&&kind!=10&&kind!=14&&kind!=16&&kind!=17&&kind!=18&&kind!=20&&kind!=22;
+    const int n=kind==19?25:kind==20?11:kind==21?5:kind==22?9:kind==18?20:kind==14?4:kind==15?22:kind==16?16:kind==17?14:kind==7?24:kind==9||kind==10?32:kind==11?24:kind==12?4:kind==13?20:loop?18:15;
     const int cn=n*2+(loop?0:4),sn=n*2+(loop?0:5);
     for(int i=0;i<cn+2*sn;++i){v.append(V(i&1?1:-1,i&2?1:-1));uv.append(V(i,0));}
     int start=0;
@@ -141,6 +144,7 @@ uniform sampler2D ghost_atlas : filter_linear, repeat_disable;
 uniform sampler2D arc_offsets : filter_nearest, repeat_disable;
 uniform sampler2D custom_paths : filter_nearest, repeat_disable;
 uniform vec4 patient_bounds;
+uniform vec4 air_view_bounds;
 uniform vec2 shield_center;
 uniform float shield_radius_squared=0.0;
 uniform uint rounding_mask = 4294967295u;
@@ -159,6 +163,9 @@ vec2 rounded(vec2 v){return uintBitsToFloat(floatBitsToUint(v)&uvec2(rounding_ma
 vec2 unit(vec2 d){
  float len=sqrt(dot(d,d));
  return len>0.0?d/len:vec2(0.0);
+}
+vec2 path_value(int path,int i){
+ return texelFetch(custom_paths,ivec2((path%128)*32+i,path/128),0).xy;
 }
 vec2 arc_point(vec2 point,int i,int style,float radius,int path){
  vec2 p=style==3?texelFetch(custom_paths,ivec2((path%128)*32+i,path/128),0).xy:texelFetch(arc_offsets,ivec2(i,style),0).xy;
@@ -261,6 +268,53 @@ void vertex(){
   vec2 local=vec2(UV.x<0.5?shape.x:shape.z,UV.y<0.5?shape.y:shape.w);
   VERTEX=basis.xy*local.x+basis.zw*local.y+point;
   UV=vec2(UV.x<0.5?region.x:region.z,UV.y<0.5?region.y:region.w);
+ }else if(kind>=29&&kind<=33){
+  vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
+  culled=cull_view&&(any(lessThan(point,bounds.xy))||any(greaterThanEqual(point,bounds.zw)));
+  if(kind==29){
+   vec2 hand=(point+region.xy)+region.zw;
+   vec2 tip=meta.w>0.5?shape.yz:hand+shape.yz;
+   vec2 direction=unit(tip-hand),side=ortho(direction);
+   int part=int(shape.w);
+   vec2 a=part==0?hand-rounded(direction*6.0):part==3?hand-rounded(side*5.0):hand;
+   vec2 b=part==0?hand+rounded(direction*3.0):part==3?hand+rounded(side*5.0):tip;
+   line_vertex(a,b,shape.x,basis,int(UV.x+0.5),VERTEX,COLOR);
+  }else if(kind==30){
+   vec2 a=(point-region.xy)+shape.yz,b=(point-region.zw)+shape.yz;
+   line_vertex(a,b,shape.x,basis,int(UV.x+0.5),VERTEX,COLOR);
+  }else if(kind==33){
+   VERTEX=path_value(int(shape.y),int(UV.x+0.5));COLOR=basis;
+  }else{
+   arc_vertex(kind==31?vec2(0.0):point,3,int(UV.x+0.5),basis,shape.x,1.0,int(shape.y),int(shape.z),shape.w>0.5,VERTEX,COLOR);
+  }
+ }else if(kind>=23&&kind<=28){
+  vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
+  culled=cull_view&&(any(lessThan(point,bounds.xy))||any(greaterThanEqual(point,bounds.zw)));
+  int support=int(region.x);
+  vec2 origin=((point+path_value(support,0))-path_value(support,1))+path_value(support,2);
+  vec2 previous=path_value(support,3),current=path_value(support,4);
+  vec2 target=previous+rounded((current-previous)*fraction);
+  if(kind==24||kind==25||kind==26){
+   vec2 lo=min(origin,target)-vec2(20.0);
+   vec2 hi=lo+(max(origin,target)-min(origin,target)+vec2(40.0));
+   culled=culled||(cull_view&&(any(lessThan(hi,air_view_bounds.xy))||any(greaterThan(lo,air_view_bounds.zw))));
+  }
+  if(kind==24){
+   line_vertex(origin,target,shape.x,basis,int(UV.x+0.5),VERTEX,COLOR);
+  }else if(kind==25||kind==28){
+   vec2 center=kind==28?target+vec2(0.0,8.0):target;
+   arc_vertex(center,3,int(UV.x+0.5),basis,shape.x,1.0,int(shape.y),int(shape.z),shape.w>0.5,VERTEX,COLOR);
+  }else{
+   vec2 center=origin;
+   if(kind==26)center=(origin+rounded((target-origin)*shape.z))+vec2(0.0,shape.w);
+   if(kind==27){
+    vec2 foot=target+vec2(0.0,8.0);
+    center=(origin+rounded((foot-origin)*shape.z))+vec2(0.0,shape.w);
+   }
+   float radius=UV.x<0.5?shape.x:shape.y;
+   VERTEX=rounded(VERTEX*radius)+center;
+   COLOR=vec4(basis.rgb,basis.a*COLOR.a);
+  }
  }else if(kind>=19&&kind<=22){
   vec4 bounds=meta.z>0.5?threat_effect_bounds:threat_body_bounds;
   culled=cull_view&&(any(lessThan(point,bounds.xy))||any(greaterThanEqual(point,bounds.zw)));
@@ -511,6 +565,7 @@ void fragment(){
    rs->material_set_param(material,StringName("threat_body_bounds"),pack(view.grow(160.f)));
    rs->material_set_param(material,StringName("threat_effect_bounds"),pack(view.grow(460.f)));
    rs->material_set_param(material,StringName("patient_bounds"),pack(view.grow(20.f)));
+   rs->material_set_param(material,StringName("air_view_bounds"),pack(view));
   }
   ++fractions;error="";return true;
  }

@@ -109,3 +109,5 @@ Engine 7 underlay AA checkpoint: engine7-underlay-gpu --rendered requires 29 exa
 Engine 7 ghost/rise/cast checkpoint: engine7-underlay-gpu --rendered requires 33 exact samples, default batch path includes all underlay kinds; engine7-warning-gpu --rendered requires 15 exact samples including GPU dynamic mage/priest casts and target cross, same-tick no CPU cast visits/uploads. Unbatched diagnostics remain native. Full scale/production/FPS certification not implied.
 
 Engine 7 air checkpoint: engine7-air-gpu --rendered requires 35 exact samples (GPU slow/stun/burst/fall/sweep/mage charge/escape; ordered native sword/support subset). Full air GPU residency, production activation and FPS certification remain false.
+
+Engine 7 support/weapon checkpoint: engine7-air-gpu --rendered requires 56 exact samples and zero native visits (GPU default air including support, weapons, special actions). Individual layer verification does not certify full composition, scale, production or FPS.

@@ -16,6 +16,7 @@ func sample_air(label:String,f:float,view:Rect2=FIELD,visible:bool=true,kind:Str
 	var size:=BulletField.projectile_atlas().get_size()
 	check(h.call("engine7_present_air",candidate.get_canvas_item(),size,f,view),"air publication "+label)
 	var st:Dictionary=h.call("engine7_air_statistics")
+	check(st.native_candidates==0 and st.native_visits==0,"no native air subset")
 	var b:=await pixels()
 	check(h.call("engine7_present_air",candidate.get_canvas_item(),size,f,view),"air repeated "+label)
 	var bb:=await pixels()
@@ -89,11 +90,16 @@ func run()->void:
 		check(h.call("engine7_air_statistics").snapshot_tick==-1,"air release")
 	if setup(PackedVector2Array([Vector2(200,300),Vector2(360,300)]),PackedFloat64Array([1,ROLE.CLERIC,0,0,0,100,14,100,1,1,1,ROLE.RANGED,1,0,0,100,14,98,1,1])):
 		tick(25)
-		await sample_air("heal_windup",.37,FIELD,true,"native")
+		await sample_air("heal_windup",.37,FIELD,true,"support")
 		tick(20)
 		check(present().fx_heal_beams==1,"actual treatment")
-		await sample_air("heal_beam",.37,FIELD,true,"native")
-		await sample_air("heal_beam",.83,FIELD,true,"native")
+		await sample_air("heal_beam",.37,FIELD,true,"support")
+		await sample_air("heal_beam",.83,FIELD,true,"support")
+		check(h.call("engine7_air_statistics").native_candidates==0,"support no native subset")
+		zoom_in()
+		await sample_air("heal_beam_zoom",.37,FIELD,true,"support")
+		zoom_out()
+		await sample_air("heal_beam_cull",.37,Rect2(0,0,1,1),true,"support")
 		tick(40)
 		check(present().fx_heal_bursts==1,"actual heal completion")
 		for f in [.37,.83]:await sample_air("heal_burst",f,FIELD,true,"heal")
@@ -102,6 +108,25 @@ func run()->void:
 		zoom_out()
 		tick(200)
 		await sample_air("heal_expired",.37,FIELD,false)
+		h.shutdown()
+	if setup(PackedVector2Array([Vector2(200,300),Vector2(300,300),Vector2(260,360),Vector2(200,420)]),PackedFloat64Array([0,ROLE.CLERIC,0,0,1,100,14,100,1,1,0,ROLE.SKELETON,1,0,1,10,14,10,1,1,0,ROLE.SHIELD,2,0,0,10,14,10,1,1,0,ROLE.SKELETON,3,0,1,10,14,0,0,1])):
+		h.campaign_player_init(Vector2(300,300),30,14)
+		h.queue_command(1,2,100,Vector2.RIGHT);h.queue_command(1,3,100,Vector2.RIGHT)
+		tick(45)
+		check(present().fx_priest_casts==1,"actual resurrection windup")
+		await sample_air("priest_windup",.37,FIELD,true,"support")
+		var found_flight:=false
+		for i in 25:
+			var state:Array=h.campaign_support_visual(1)
+			if state[4]==2 and state[1]>state[5] and state[1]-state[5]<.22:
+				found_flight=true;break
+			tick(1)
+		check(found_flight,"actual resurrection flight")
+		for f in [0.0,.37,.83,1.0]:await sample_air("priest_flight",f,FIELD,true,"support")
+		zoom_in()
+		await sample_air("priest_zoom",.37,FIELD,true,"support")
+		zoom_out()
+		check(h.call("engine7_air_statistics").native_candidates==0,"priest no native subset")
 		h.shutdown()
 	if setup(PackedVector2Array([Vector2(400,300),Vector2(443,300),Vector2(444,323),Vector2(348,300)]),PackedFloat64Array([0,ROLE.GIANT_SKELETON,0,0,1,80,26,80,1,1,1,ROLE.RANGED,1,0,0,100,14,100,1,1,1,ROLE.RANGED,2,0,0,100,14,100,1,1,1,ROLE.RANGED,3,0,0,100,14,100,1,1])):
 		h.campaign_lightning_field(Vector2(400,300))
@@ -156,14 +181,108 @@ func run()->void:
 		tick(1)
 		check(present().fx_status_marks>0,"actual mixed weapon and stun")
 		await sample_air("weapon_mixed",.37,FIELD,true,"stun")
-		await sample_air("weapon_mixed",.83,FIELD,true,"native")
+		await sample_air("weapon_mixed",.83,FIELD,true,"weapon")
 		zoom_in()
 		await sample_air("weapon_zoom",.37,FIELD,true,"stun")
 		zoom_out()
 		h.shutdown()
-	check(air_samples.size()==35,"complete air samples")
+	if setup(PackedVector2Array([Vector2(200,500)]),PackedFloat64Array([1,ROLE.WARRIOR,0,0,0,12,14,12,1,1])):
+		h.configure_terrain(PackedVector2Array(),true,true,true)
+		h.campaign_player_init(Vector2(320,500),100,14)
+		var player:=Vector2(320,500)
+		var started:=false
+		var dashed:=false
+		for i in 90:
+			player.x+=380.0/60.0
+			h.campaign_player_body(player,14,false)
+			tick(1)
+			var pose:Array=h.campaign_special_visual(1)
+			if pose[0]==6 and pose[5] and not started:
+				started=true
+				await sample_air("sword_warning",.37,FIELD,true,"weapon")
+				zoom_in()
+				await sample_air("sword_warning_zoom",.83,FIELD,true,"weapon")
+				zoom_out()
+			if pose[0]==7 and not dashed:
+				dashed=true
+				await sample_air("sword_dash",.37,FIELD,true,"weapon")
+				zoom_in()
+				await sample_air("sword_dash_zoom",.83,FIELD,true,"weapon")
+				zoom_out()
+				break
+		check(started and dashed,"actual sword warning and dash")
+		h.shutdown()
+	if setup(PackedVector2Array([Vector2(120,300)]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1])):
+		h.campaign_player_init(Vector2(170,300),1000,14)
+		tick(61)
+		var pos:Vector2=h.campaign_unit(1)[1]
+		h.campaign_player_body(pos+Vector2(125,0),14,false)
+		for i in 30:
+			tick(1)
+			if h.campaign_special_visual(1)[0]==5:break
+		check(h.campaign_special_visual(1)[0]==5,"actual knight dash")
+		await sample_air("knight_dash",.37,FIELD,true,"weapon")
+		zoom_in()
+		await sample_air("knight_dash_zoom",.83,FIELD,true,"weapon")
+		zoom_out()
+		h.shutdown()
+	if setup(PackedVector2Array([Vector2(300,400)]),PackedFloat64Array([1,ROLE.KNIGHT,0,0,0,96,20,96,1,1])):
+		h.configure_terrain(PackedVector2Array(),true,true,true)
+		h.campaign_player_init(Vector2(350,400),1000,14)
+		var thrust:=false
+		var thrust_release:=false
+		for i in 90:
+			tick(1)
+			var mode:int=h.campaign_special_visual(1)[0]
+			if mode==2 and not thrust:
+				thrust=true
+				await sample_air("knight_thrust",.37,FIELD,true,"weapon")
+			if mode==4 and not thrust_release:
+				thrust_release=true
+				await sample_air("knight_thrust_release",.83,FIELD,true,"weapon")
+			if thrust_release and mode==0:break
+		var whirl:=false
+		var spin:=false
+		for i in 90:
+			var at:Vector2=h.campaign_unit(1)[1]
+			h.campaign_player_body(at+Vector2(55,0),14,false)
+			tick(1)
+			var mode:int=h.campaign_special_visual(1)[0]
+			if mode==1 and not whirl:
+				whirl=true
+				await sample_air("knight_whirl",.37,FIELD,true,"weapon")
+			if mode==3 and not spin:
+				spin=true
+				# The first spin tick can contain a degenerate partial arc.
+				tick(2)
+				check(h.campaign_special_visual(1)[0]==3,"actual spin remains active")
+				await sample_air("knight_spin",.83,FIELD,true,"weapon")
+				zoom_in()
+				await sample_air("knight_spin_zoom",.37,FIELD,true,"weapon")
+				zoom_out()
+				break
+		check(thrust and thrust_release and whirl and spin,"actual knight special phases")
+		h.shutdown()
+	if setup(PackedVector2Array([Vector2(200,500),Vector2(320,500),Vector2(348,500),Vector2(280,518)]),PackedFloat64Array([0,ROLE.WARRIOR,0,0,1,6,14,6,1,1,1,ROLE.TRAVELER,1,0,0,100,14,100,1,1,1,ROLE.TRAVELER,2,0,0,100,14,100,1,1,0,ROLE.TRAVELER,3,0,1,100,14,100,1,1])):
+		h.configure_terrain(PackedVector2Array(),true,true,true)
+		h.campaign_player_init(Vector2(350,500),100,14)
+		var started:=false
+		var dashed:=false
+		for i in 100:
+			tick(1)
+			var mode:int=h.campaign_special_visual(1)[0]
+			if mode==6 and not started:
+				started=true
+				await sample_air("ally_warning",.37,FIELD,true,"weapon")
+			if mode==7 and not dashed:
+				dashed=true
+				await sample_air("ally_dash",.83,FIELD,true,"weapon")
+				break
+		check(started and dashed,"actual allied charge")
+		h.shutdown()
+	check(air_samples.size()==56,"complete air samples")
 	viewport.free()
-	var evidence:=JSON.stringify({"complete":failures==0 and air_samples.size()==35,"checks":checks,"failures":failures,"samples":air_samples,"images_saved":0,"fps_certified":false})
+	var evidence:=JSON.stringify({"complete":failures==0 and air_samples.size()==56,"checks":checks,"failures":failures,"samples":air_samples,"images_saved":0,"fps_certified":false})
 	var file:=FileAccess.open("user://engine7_air_gpu_probe.json",FileAccess.WRITE)
 	if file==null or evidence.to_utf8_buffer().size()>32768:quit(1);return
 	file.store_string(evidence);file.close()
