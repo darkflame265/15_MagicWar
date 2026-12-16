@@ -53,13 +53,14 @@ def status(install):
             "runtime_probe_performed_by_status":False,
             "note":"Conservative local-file check only; WanGP runtime availability checks still required."}
 
-def prepare_request(root,job,seed=1731,focus=False,masked=False):
+def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layout=False):
     job=Path(job).resolve()
     m=verified_manifest(root,job)
     if m["kind"]!="player" or m["frames"]!=1:
         raise ValueError("pilot: use a one-frame player art job")
-    if focus and masked:raise ValueError("choose one edit mode")
-    if (focus or masked) and m["direction"]!="east":
+    if sum((focus,masked,upper,layout))>1:raise ValueError("choose one edit mode")
+    masked=masked or upper
+    if (focus or masked or layout) and m["direction"]!="east":
         raise ValueError("focused trial currently restricted to east")
     if not 0<=seed<2**32:
         raise ValueError("fixed seed required")
@@ -83,8 +84,8 @@ def prepare_request(root,job,seed=1731,focus=False,masked=False):
                          "resolution":"768x768","num_inference_steps":4,"prompt_enhancer":""}}
     if masked:
         from masked_sprite import prepare_media
-        prepare_media(job)
-        request["schema"]=2
+        prepare_media(job,"upper" if upper else "robe")
+        request["schema"]=3 if upper else 2
         request["inputs"]=[{"file":name,"sha256":sha(job/name)} for name in ("direction.png","masked_guide.png","edit_mask.png")]
         request["settings"].pop("image_refs")
         request["settings"].update(image_mode=2,video_prompt_type="VAG",image_guide=str(job/"masked_guide.png"),
@@ -92,6 +93,17 @@ def prepare_request(root,job,seed=1731,focus=False,masked=False):
                                    masking_strength=1.0,mask_expand=0,
                                    prompt="Redraw ONLY the selected trailing lower left robe: "+m["action"]+
                                    ". Preserve the exact existing muted navy cloth, gold trim, right profile and all protected regions. Hovering mage, no walking or running, no new limbs. Uniform gray background.")
+    if upper:
+        request["settings"]["prompt"]=("Redraw the selected hood, shoulders and upper torso in a coherent new pose: "+m["action"]+
+        ". Exact existing right-facing side view, muted dark navy painted cloth, broad gold hood border, narrow dark face opening and tiny golden eye, blue shoulder mantle, original chest emblem and hand placement. Preserve lower robe and feet. Hovering mage, no walking, running, new limbs or ornaments. Uniform gray background.")
+    if layout:
+        from pose_layout import prepare_layout
+        prepare_layout(job)
+        request["schema"]=4
+        names=("direction.png","pose_layout.png")
+        request["inputs"]=[{"file":n,"sha256":sha(job/n)} for n in names]
+        request["settings"]["image_refs"]=[str(job/n) for n in names]
+        request["settings"]["prompt"]=("Image 1 is the ONLY final character identity, painting, material, lighting and camera reference. Image 2 is a rough diagram of the requested forward-leaning pose, NOT an art style or costume reference. Paint one new sprite using the original exact hood, narrow face opening, tiny eye, gold ornaments and original dark navy robe design, but follow the head and shoulders leading forward in the diagram. Keep the feet under the hovering body, no running or new limbs. "+m["action"]+". Preserve the original canvas scale, no text, uniform neutral gray background.")
     write_json(job/"local_request.json",request)
     return request
 
@@ -99,14 +111,14 @@ def read_request(root,job):
     job=Path(job).resolve()
     m=verified_manifest(root,job)
     q=read_json(job/"local_request.json")
-    if q.get("schema")==2:
+    if q.get("schema") in (2,3):
         from masked_sprite import verify_media
         if q["job"]!=m["job"] or q["model"]!=MODEL or q["manifest_sha256"]!=sha(job/"manifest.json") or m["kind"]!="player" or m["frames"]!=1 or m["direction"]!="east":
             raise ValueError("invalid masked job")
         names=["direction.png","masked_guide.png","edit_mask.png"]
         if q["inputs"]!=[{"file":n,"sha256":sha(job/n)} for n in names]:
             raise ValueError("masked input changed")
-        verify_media(job)
+        verify_media(job,"upper" if q["schema"]==3 else "robe")
         s=q["settings"]
         expected={"model_type":MODEL,"image_mode":2,"video_prompt_type":"VAG","image_guide":str(job/"masked_guide.png"),
                   "image_mask":str(job/"edit_mask.png"),"model_mode":0,"denoising_strength":1.0,"masking_strength":1.0,
@@ -114,9 +126,15 @@ def read_request(root,job):
         if set(s)!=set(expected)|{"seed","prompt"} or any(s[k]!=v for k,v in expected.items()) or not 0<=s["seed"]<2**32 or not isinstance(s["prompt"],str) or not s["prompt"].strip():
             raise ValueError("masked settings changed")
         return q
-    if (q["schema"]!=1 or q["job"]!=m["job"] or q["model"]!=MODEL or
+    layout=q.get("schema")==4
+    if layout:
+        from pose_layout import verify_layout
+        if m["kind"]!="player" or m["direction"]!="east":
+            raise ValueError("layout trial requires east player")
+        verify_layout(job)
+    if (q["schema"] not in (1,4) or q["job"]!=m["job"] or q["model"]!=MODEL or
         q["manifest_sha256"]!=sha(job/"manifest.json") or m["frames"]!=1 or
-        [r["file"] for r in q["inputs"]] not in (["direction.png","reference_00.png"],["direction.png"])):
+        [r["file"] for r in q["inputs"]] not in ((["direction.png","pose_layout.png"],) if layout else (["direction.png","reference_00.png"],["direction.png"]))):
         raise ValueError("stale or incompatible request")
     if len(q["inputs"])==1 and m["direction"]!="east":
         raise ValueError("focused trial currently restricted to east")
@@ -141,7 +159,7 @@ def build_settings(session,request):
     if not schema or "image" not in schema.get("main_output",[]):
         raise ValueError("model is not a supported image output")
     roles=schema.get("media_inputs",{}).get("image",[])
-    if request["schema"]==2:
+    if request["schema"] in (2,3):
         if not isinstance(roles,dict) or not roles.get("mask",False) or not schema.get("capabilities",{}).get("inpainting",False):
             raise ValueError("model does not declare inpainting support")
     elif not isinstance(roles,dict) or not roles.get("reference",False) or (len(request["inputs"])>1 and not roles.get("multiple_references",False)):
@@ -210,14 +228,14 @@ def main():
     p.add_argument("--install",type=Path,default=INSTALL)
     sub=p.add_subparsers(dest="command",required=True)
     sub.add_parser("status")
-    q=sub.add_parser("prepare");q.add_argument("job",type=Path);q.add_argument("--seed",type=int,default=1731);q.add_argument("--focus",action="store_true");q.add_argument("--masked",action="store_true")
+    q=sub.add_parser("prepare");q.add_argument("job",type=Path);q.add_argument("--seed",type=int,default=1731);q.add_argument("--focus",action="store_true");q.add_argument("--masked",action="store_true");q.add_argument("--upper",action="store_true");q.add_argument("--layout",action="store_true")
     q=sub.add_parser("run");q.add_argument("job",type=Path);q.add_argument("--generate",action="store_true",required=True)
     q=sub.add_parser("_worker");q.add_argument("job",type=Path)
     a=p.parse_args()
     if a.command=="status":
         print(json.dumps(status(a.install),indent=2));return 0
     if a.command=="prepare":
-        print(json.dumps(prepare_request(ROOT,a.job,a.seed,a.focus,a.masked),indent=2));return 0
+        print(json.dumps(prepare_request(ROOT,a.job,a.seed,a.focus,a.masked,a.upper,a.layout),indent=2));return 0
     if a.command=="_worker":
         return worker(ROOT,a.job,a.install)
     read_request(ROOT,a.job)

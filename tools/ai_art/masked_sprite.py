@@ -6,35 +6,39 @@ from scipy import ndimage as ndi
 
 # Coordinates on original 192px canvas; protect hood, face, hands and feet.
 POLYGON=((12,106),(39,98),(63,99),(83,109),(91,124),(88,139),(73,155),(60,166),(13,167),(8,142))
+# Upper body can be redrawn as a coherent pose; keep lower robe and feet fixed.
+# Include free space around the hood to permit a small lean without clipping.
+UPPER_POLYGON=((21,3),(151,3),(157,77),(145,104),(133,120),(103,128),(77,122),(51,116),(30,103),(17,77))
+PROFILES={"robe":POLYGON,"upper":UPPER_POLYGON}
 BACKGROUND=(145,145,145)
 
-def media(original):
+def media(original,profile="robe"):
     if original.size!=(192,192):
         raise ValueError("expected canonical 192px sprite")
     original=original.convert("RGBA")
     mask=Image.new("L",(192,192))
-    ImageDraw.Draw(mask).polygon(POLYGON,fill=255)
+    ImageDraw.Draw(mask).polygon(PROFILES[profile],fill=255)
     guide=Image.new("RGBA",original.size,(*BACKGROUND,255))
     guide.alpha_composite(original)
     return guide.convert("RGB").resize((768,768),Image.Resampling.LANCZOS),mask.resize((768,768),Image.Resampling.NEAREST).convert("RGB"),mask
 
-def prepare_media(job):
+def prepare_media(job,profile="robe"):
     job=Path(job)
     with Image.open(job/"direction.png") as original:
-        guide,mask,_=media(original)
+        guide,mask,_=media(original,profile)
     for name,im in (("masked_guide.png",guide),("edit_mask.png",mask)):
         with (job/name).open("xb") as f:im.save(f,format="PNG")
 
-def verify_media(job):
+def verify_media(job,profile="robe"):
     job=Path(job)
     with Image.open(job/"direction.png") as original:
-        guide,mask,_=media(original)
+        guide,mask,_=media(original,profile)
     for name,im in (("masked_guide.png",guide),("edit_mask.png",mask)):
         with Image.open(job/name) as actual:
             if actual.mode!=im.mode or actual.size!=im.size or actual.tobytes()!=im.tobytes():
                 raise ValueError("masked input not derived from exact canonical crop: "+name)
 
-def preserve(original,candidate):
+def preserve(original,candidate,profile="robe"):
     """Blend only inside edit mask, preserving exact RGBA outside.
     No moved or warped original pixels. Generated pixels are reviewed separately.
     """
@@ -42,7 +46,7 @@ def preserve(original,candidate):
         raise ValueError("expected 192px aligned sprites")
     original=original.convert("RGBA")
     candidate=candidate.convert("RGBA")
-    _,_,mask=media(original)
+    _,_,mask=media(original,profile)
     editable=np.asarray(mask)>0
     weights=np.clip(ndi.distance_transform_edt(editable)/3.,0,1)[...,None]
     a=np.asarray(original,dtype=np.float32)/255
@@ -55,13 +59,13 @@ def preserve(original,candidate):
     changed=np.any(result!=original_bytes,axis=2)
     return Image.fromarray(result,"RGBA"),{"protected_pixels":int((~editable).sum()),"protected_changed":int((changed&~editable).sum()),"editable_changed":int((changed&editable).sum()),"mask_pixels":int(editable.sum())}
 
-def clean_detached_fringe(original,candidate):
+def clean_detached_fringe(original,candidate,profile="robe"):
     """Remove only tiny detached translucent islands inside the edit mask.
     Never touch protected RGBA, opaque components or the principal silhouette.
     """
     if original.size!=(192,192) or candidate.size!=(192,192):
         raise ValueError("expected aligned player sprites")
-    _,_,mask=media(original)
+    _,_,mask=media(original,profile)
     editable=np.asarray(mask)>0
     pixels=np.array(candidate.convert("RGBA"))
     alpha=pixels[:,:,3]

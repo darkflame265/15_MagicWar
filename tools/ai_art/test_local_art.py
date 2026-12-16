@@ -42,6 +42,29 @@ class LocalArtTests(unittest.TestCase):
         (self.job/"edit_mask.png").write_bytes(b"changed")
         with self.assertRaises(ValueError):read_request(self.root,self.job)
 
+    def test_upper_pose_request(self):
+        q=prepare_request(self.root,self.job,upper=True)
+        self.assertEqual(q["schema"],3)
+        self.assertEqual(read_request(self.root,self.job),q)
+        from masked_sprite import media
+        with Image.open(self.job/"direction.png") as original:
+            _,_,mask=media(original,"upper")
+        self.assertEqual(mask.getpixel((90,30)),255)
+        self.assertEqual(mask.getpixel((90,170)),0)
+        # Cannot substitute a different profile while retaining the same inputs.
+        import json
+        q["schema"]=2
+        (self.job/"local_request.json").write_text(json.dumps(q))
+        with self.assertRaises(ValueError):read_request(self.root,self.job)
+
+    def test_layout_conditioning(self):
+        q=prepare_request(self.root,self.job,layout=True)
+        self.assertEqual(q["schema"],4)
+        self.assertEqual(read_request(self.root,self.job),q)
+        self.assertEqual([r["file"] for r in q["inputs"]],["direction.png","pose_layout.png"])
+        (self.job/"pose_layout.png").write_bytes(b"changed")
+        with self.assertRaises((ValueError,OSError)):read_request(self.root,self.job)
+
     def test_missing_install_no_generation(self):
         self.assertFalse(status(self.root/"absent")["ready_for_runtime_probe"])
 

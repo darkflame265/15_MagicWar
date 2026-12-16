@@ -94,14 +94,17 @@ def normalize(root,job,offset=(0,0)):
         rgba,stats=im,{"existing_alpha":True}
     frame,bbox=align(rgba,offset)
     mask_stats=None
-    if read_json(job/"local_request.json").get("schema")==2:
+    schema=read_json(job/"local_request.json").get("schema")
+    if schema in (2,3):
         from local_art import read_request
         from masked_sprite import preserve,clean_detached_fringe
         read_request(root,job)
         if offset!=(0,0):raise ValueError("masked edit must preserve exact canvas alignment")
+        profile="upper" if schema==3 else "robe"
         with Image.open(job/"direction.png") as original:
-            frame,mask_stats=preserve(original,frame)
-            frame,fringe_stats=clean_detached_fringe(original,frame)
+            frame,mask_stats=preserve(original,frame,profile)
+            frame,fringe_stats=clean_detached_fringe(original,frame,profile)
+            mask_stats["profile"]=profile
             mask_stats.update(fringe_stats)
         frame,bbox=align(frame)
         if mask_stats["protected_changed"] or not mask_stats["editable_changed"]:
