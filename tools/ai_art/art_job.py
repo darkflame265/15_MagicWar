@@ -186,6 +186,37 @@ def verify_reference_sheet(root,folder,received=None):
     return {"job":m["job"],"file":str(selected),"sha256":sha(selected),"references":len(names),
             "exact_reference_pixels":True,"generator_acceptance_verified":False}
 
+def export_handoff(root,folder):
+    """Expose only the image(s) to attach, never job metadata or drafts."""
+    root=Path(root).resolve()
+    folder=Path(folder).resolve()
+    m=verified_manifest(root,folder)
+    if m["kind"]=="player":
+        if not (folder/"reference_sheet.png").exists():
+            pack_references(root,folder)
+        verify_reference_sheet(root,folder)
+        names=["reference_sheet.png"]
+    else:
+        names=[r["attachment"] for r in m["references"]]
+    base=root/".design/ai_art/handoff"
+    destination=base/m["job"]
+    if base.resolve()!=base or destination.resolve()!=destination:
+        raise ValueError("handoff directory must not be redirected")
+    destination.mkdir(parents=True,exist_ok=True)
+    # Do not remove user files or silently replace modified copies.
+    if any(p.name not in names or not p.is_file() or p.is_symlink() for p in destination.iterdir()):
+        raise ValueError("handoff folder contains unexpected files; use a new job")
+    for name in names:
+        src=folder/name
+        dst=destination/name
+        if dst.exists():
+            if sha(dst)!=sha(src):
+                raise ValueError("handoff file changed: "+name)
+        else:
+            with dst.open("xb") as out:
+                out.write(src.read_bytes())
+    return destination
+
 def inspect(root,folder,source):
     folder=Path(folder).resolve()
     m=verified_manifest(root,folder)
@@ -298,12 +329,15 @@ def main():
     q.add_argument("--frames",type=int,default=1)
     q.add_argument("--opaque",action="store_true")
     q=sub.add_parser("pack");q.add_argument("job",type=Path)
+    q=sub.add_parser("handoff");q.add_argument("job",type=Path)
     q=sub.add_parser("verify-pack");q.add_argument("job",type=Path);q.add_argument("--received",type=Path)
     q=sub.add_parser("inspect");q.add_argument("job",type=Path);q.add_argument("source",type=Path)
     q=sub.add_parser("approve");q.add_argument("job",type=Path);q.add_argument("--delivery",required=True);q.add_argument("--visual-json",required=True,type=Path);q.add_argument("--reviewer",required=True)
     a=p.parse_args()
     if a.cmd=="prepare":
         print(prepare(ROOT,a.job,a.kind,a.target,a.action,a.reference,a.direction,a.cell,a.frames,a.opaque))
+    elif a.cmd=="handoff":
+        print(export_handoff(ROOT,a.job))
     elif a.cmd=="pack":
         print(pack_references(ROOT,a.job))
     elif a.cmd=="verify-pack":

@@ -33,6 +33,10 @@ The generated `reference_sheet.png` contains A: canonical full atlas; B: exact d
 
 If no verified automatic attachment route is available in a chat, ask the user to attach this ONE PNG using the normal attachment UI. Use A/B/C to preserve the identity and render style and D for scale only; do not reproduce the reference panel or captions in the candidate. Keep the actual attachment in the image generation request. Record its accepted attachment identity and reference-delivery evidence in the review. If the generator cannot accept the reference, stop without replacing existing art. The existing browser extension is an output-to-local inbox only, not an input upload mechanism. Do not claim automated upload based on the presence of the extension.
 
+## Dedicated chat attachment folder (required)
+
+Run `python -B tools/ai_art/art_job.py handoff <job-folder>` after preparing a job. It copies only the actual reference attachment PNG(s) into `.design/ai_art/handoff/<job-id>/` and verifies the originals. Give the user that folder path, not the internal jobs folder. Never overwrite changed copies or delete unexpected user files. For player jobs the folder contains exactly one reference_sheet.png. Use the actual uploaded attachment as the generator reference; an uploaded WebP may be recompressed by the chat service, so record the received format and do not claim byte/pixel equality without verification.
+
 ## WebGPT (ChatGPT + Windows MCP)
 
 기존 Chrome 확장 기능: chrome://extensions → 개발자 모드 → 압축해제 확장 로드(`C:\15_MagicWar\tools\ai_art\browser`). ChatGPT에서 생성 이미지 우클릭 → Save image to MagicWar inbox. 선택 이미지에 한정. 기본 Downloads/MagicWarInbox. 화면 픽셀 PNG이므로 원본 바이트 보존은 보장하지 않는다. 공식 다운로드를 대체 경로로 쓸 수 있다. 확장이 실제 설치됐는지 확인하지 않고 전송 완료를 주장하지 않는다.

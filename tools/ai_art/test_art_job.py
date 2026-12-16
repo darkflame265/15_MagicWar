@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from PIL import Image,ImageDraw
-from art_job import ATLAS,CONCEPT,CHECKS,prepare,inspect,approve,verify_receipt,read_json,pack_references,verify_reference_sheet
+from art_job import ATLAS,CONCEPT,CHECKS,prepare,inspect,approve,verify_receipt,read_json,pack_references,verify_reference_sheet,export_handoff
 from import_asset import import_asset
 
 class ArtJobTests(unittest.TestCase):
@@ -76,6 +76,17 @@ class ArtJobTests(unittest.TestCase):
         changed.save(copy)
         with self.assertRaises(ValueError):verify_reference_sheet(self.root,j,copy)
         with self.assertRaises(FileExistsError):pack_references(self.root,j)
+
+    def test_handoff_contains_only_exact_attachments(self):
+        j=self.job("handoff")
+        out=export_handoff(self.root,j)
+        self.assertEqual(out,self.root/".design/ai_art/handoff/handoff")
+        self.assertEqual([p.name for p in out.iterdir()],["reference_sheet.png"])
+        self.assertEqual((out/"reference_sheet.png").read_bytes(),(j/"reference_sheet.png").read_bytes())
+        self.assertEqual(export_handoff(self.root,j),out)
+        (out/"notes.txt").write_text("user file")
+        with self.assertRaises(ValueError):export_handoff(self.root,j)
+        self.assertTrue((out/"notes.txt").exists())
 
     def test_changed_reference_and_guide(self):
         j=self.job()
