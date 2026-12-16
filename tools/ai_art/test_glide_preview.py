@@ -57,6 +57,17 @@ class GlidePreviewTest(unittest.TestCase):
             build("east",self.jobs,self.out,self.root)
         self.assertFalse(self.out.exists())
 
+    def test_game_scale_near_duplicate_rejected(self):
+        # Distinct source bytes and visible 192px pixel, but below the
+        # diagnostic threshold after composition/downsampling at 54px.
+        still = Image.open(self.jobs[0]/"refined.png").convert("RGBA")
+        still.putpixel((105,105),(21,70,90,255))
+        still.save(self.jobs[2]/"refined.png")
+        still.save(self.root/"art/units/player/archmage_glide_east_03.webp",lossless=True,exact=True)
+        with self.assertRaisesRegex(ValueError,"Indistinguishable 54px"):
+            build("east",self.jobs,self.out,self.root)
+        self.assertFalse(self.out.exists())
+
     def test_protected_pixel_mismatch(self):
         still = Image.open(self.jobs[0]/"refined.png").convert("RGBA")
         still.putpixel((90,90),(255,0,0,255))

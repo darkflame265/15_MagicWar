@@ -64,7 +64,19 @@ def build(direction, jobs, output, root=ROOT):
         changed = sum(pa[k:k+4] != pb[k:k+4] and bool(pa[k+3] or pb[k+3]) for k in range(0,len(pa),4))
         if not changed:
             raise ValueError("Duplicate visible frame, including loop seam")
-        transitions.append({"from":i+1,"to":(i+1)%3+1,"changed_pixels":changed})
+        # A file-level difference is not enough: check both contrasting
+        # backgrounds at the intended 54px display size, including wraparound.
+        counts = {}
+        for label, x in (("dark", 69), ("light", 261)):
+            region = (x, 192, x+54, 246)
+            ga = panels[i].crop(region).tobytes()
+            gb = panels[(i+1)%3].crop(region).tobytes()
+            counts[label+"_changed_54"] = sum(
+                max(abs(ga[k+c]-gb[k+c]) for c in range(3)) >= 8
+                for k in range(0,len(ga),3))
+        if not any(counts.values()):
+            raise ValueError("Indistinguishable 54px frame transition, including loop seam")
+        transitions.append({"from":i+1,"to":(i+1)%3+1,"changed_pixels":changed,**counts})
     output.mkdir(parents=True, exist_ok=False)
     preview = output / "glide_preview.png"
     panels[0].save(preview,save_all=True,append_images=panels[1:],duration=[90]*3,loop=0,disposal=0,blend=0)
@@ -83,6 +95,7 @@ def build(direction, jobs, output, root=ROOT):
               "duration_ms":270,"protected_pixels":mask.count(0),"transitions":transitions,
               "preview_sha256":sha(preview),"comparison_sha256":sha(output/"comparison.png"),
               "still_receipts_verified":True,"timing_file_verified":True,
+              "game_scale_distinctness_checked":True,
               "temporal_visual_review":False,"runtime_verified":False}
     (output/"sequence_review.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
     return result
