@@ -15,6 +15,8 @@ var accepted_frames:=0
 var fallback_frames:=0
 var error:=""
 var active:=false
+var profile_enabled:=false
+var profile_usec:Dictionary={"body_tick":0,"body_frame":0,"layers_tick":0,"layers_frame":0,"ticks":0,"frames":0}
 var _last_fraction:=1.0
 var _last_view:=Rect2()
 
@@ -56,8 +58,16 @@ func present(fraction:float,view:Rect2)->bool:
 	# thread. Keep the accepted root visible; hide atomically on rejection
 	# before the next draw, rather than invalidating its entire canvas tree
 	# every frame. Body publication enforces epoch and tick ownership.
+	var start:=Time.get_ticks_usec() if profile_enabled else 0
+	var prior:=_body._tick
 	if not _body.publish_tick() or _body._epoch!=_epoch or not _body.present_fraction(fraction,view):return fallback(fraction,view,_body.native_error)
+	var mid:=Time.get_ticks_usec() if profile_enabled else 0
 	var reason:String=_host.call("engine7_present_layers",get_canvas_item(),_size,_assets,_field,fraction,view)
+	if profile_enabled:
+		var new_tick:=prior!=_body._tick
+		profile_usec["body_tick" if new_tick else "body_frame"]+=mid-start
+		profile_usec["layers_tick" if new_tick else "layers_frame"]+=Time.get_ticks_usec()-mid
+		profile_usec["ticks" if new_tick else "frames"]+=1
 	if not reason.is_empty():return fallback(fraction,view,reason)
 	if _reference.visible:_reference.hide()
 	if not visible:show()

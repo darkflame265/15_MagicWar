@@ -31,6 +31,7 @@ var _order_heights:Array[int]=[0,0]
 var _materials:Array[ShaderMaterial]=[]
 var _mesh:ArrayMesh
 var _row_counts:Array[int]=[0,0]
+var _has_order:Array[bool]=[false,false]
 var upload_count:=0
 var upload_bytes:=0
 var texture_allocations:=0
@@ -96,10 +97,11 @@ func _create_layers()->void:
 		_order_textures.append(null)
 
 func _upload(index:int,source:PackedFloat32Array,count:int)->bool:
-	_row_counts[index]=count
 	var layer:=_layers[index]
-	layer.multimesh.visible_instance_count=count
-	layer.visible=count>0
+	if _row_counts[index]!=count:
+		layer.multimesh.visible_instance_count=count
+		layer.visible=count>0
+	_row_counts[index]=count
 	if count==0:
 		return true
 	# Grow only when needed, never shrink between ticks. No per-row GDScript
@@ -149,7 +151,10 @@ func _upload_cull(index:int,source:PackedFloat32Array,count:int)->bool:
 
 func _upload_order(index:int,source:PackedFloat32Array,count:int)->bool:
 	var material:=_materials[index]
-	material.set_shader_parameter("has_order",not source.is_empty())
+	var has_order:=not source.is_empty()
+	if _has_order[index]!=has_order:
+		material.set_shader_parameter(&"has_order",has_order)
+		_has_order[index]=has_order
 	if source.is_empty():
 		return true
 	if source.size()%4!=0 or source.size()/4>MAX_ORDER_TEXELS or count<=0 or source.size()<count*8:

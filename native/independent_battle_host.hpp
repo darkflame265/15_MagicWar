@@ -367,6 +367,8 @@ protected:
   ClassDB::bind_method(D_METHOD("engine7_draw_packet","atlas_sizes","individual"),&IndependentBattleHost::engine7_draw_packet);
   ClassDB::bind_method(D_METHOD("engine7_draw_statistics"),&IndependentBattleHost::engine7_draw_statistics);
   ClassDB::bind_method(D_METHOD("engine7_snapshot_matches","epoch","tick"),&IndependentBattleHost::engine7_snapshot_matches);
+  ClassDB::bind_method(D_METHOD("engine7_profile_sections","enabled"),&IndependentBattleHost::engine7_profile_sections);
+  ClassDB::bind_method(D_METHOD("engine7_profile_report"),&IndependentBattleHost::engine7_profile_report);
   ClassDB::bind_method(D_METHOD("engine7_present_info","parent","fraction","view"),&IndependentBattleHost::engine7_present_info);
   ClassDB::bind_method(D_METHOD("engine7_info_statistics"),&IndependentBattleHost::engine7_info_statistics);
   ClassDB::bind_method(D_METHOD("engine7_present_projectiles","parent","atlas_size","fraction","view"),&IndependentBattleHost::engine7_present_projectiles);
@@ -1262,26 +1264,40 @@ public:
   engine7_air.release(rs);engine7_underlay.release(rs);engine7_rings.release(rs);
   engine7_warnings.release(rs);engine7_projectiles.release(rs);engine7_info.release(rs);
  }
+ bool engine7_profile_on=false;
+ std::array<ThreadWork::Totals,14> engine7_profile_totals{};
+ void engine7_profile_sections(bool enabled){engine7_profile_on=enabled;engine7_profile_totals={};}
+ godot::Dictionary engine7_profile_report()const{
+  godot::Dictionary d;
+  const char* names[]={"hud","underlay","rings","warnings","air","projectiles","info"};
+  for(int i=0;i<14;++i){const auto& t=engine7_profile_totals[i];godot::Dictionary row;row["samples"]=int64_t(t.samples);row["cpu_samples"]=int64_t(t.cpu_samples);row["cpu_ns"]=int64_t(t.cpu_ns);row["cycles"]=int64_t(t.cycles);row["cycle_samples"]=int64_t(t.cycle_samples);d[godot::String(names[i%7])+(i<7?"_tick":"_frame")]=row;}
+  return d;
+ }
  godot::String engine7_present_layers(RID root,V size,const godot::Array& assets,godot::Rect2 field,double fraction,godot::Rect2 view){
   const char* failure=nullptr;
+  const int section_base=displayed&&engine7_underlay.tick==int64_t(displayed->tick)?7:0;
+  auto measured=[&](int i,auto&& call){
+   if(!engine7_profile_on)return call();
+   ThreadWork::Scope scope(&engine7_profile_totals[section_base+i]);return call();
+  };
   if(!campaign||!displayed||!configured||!root.is_valid()||root==parent||!std::isfinite(fraction)||!view.is_finite()||!field.is_finite()||!field.has_area())failure="input";
   else if(!batch_underlay_arcs||!batch_cast_sigils||!batch_air_runs||!use_live_circle_runs)failure="diagnostic_mode";
   else if(engine7_draw.tick!=int64_t(displayed->tick)||engine7_draw.epoch!=engine7_stream.epoch)failure="body_snapshot";
-  else if(!engine7_draw.query_hud(hud_occlusion_rect,view,float(std::clamp(fraction,0.0,1.0)),hud_occluded))failure="hud_index";
+  else if(!measured(0,[&]{return engine7_draw.query_hud(hud_occlusion_rect,view,float(std::clamp(fraction,0.0,1.0)),hud_occluded);}))failure="hud_index";
   else{
    if(!engine7_common_active){
     engine7_underlay.import_history(target_ring_states);
     engine7_diagnostic_air_kind(-1);
    }
-   if(!engine7_present_underlay(root,size,fraction,view))failure="underlay";
+   if(!measured(1,[&]{return engine7_present_underlay(root,size,fraction,view);}))failure="underlay";
    else engine7_common_active=true;
   }
   if(!failure){
-  if(!engine7_present_rings(root,assets,field,fraction,view))failure="rings";
-  else if(!engine7_present_warnings(root,size,fraction,view))failure="warnings";
-  else if(!engine7_present_air(root,size,fraction,view))failure="air";
-  else if(!engine7_present_projectiles(root,size,fraction,view))failure="projectiles";
-  else if(!engine7_present_info(root,fraction,view))failure="info";
+  if(!measured(2,[&]{return engine7_present_rings(root,assets,field,fraction,view);}))failure="rings";
+  else if(!measured(3,[&]{return engine7_present_warnings(root,size,fraction,view);}))failure="warnings";
+  else if(!measured(4,[&]{return engine7_present_air(root,size,fraction,view);}))failure="air";
+  else if(!measured(5,[&]{return engine7_present_projectiles(root,size,fraction,view);}))failure="projectiles";
+  else if(!measured(6,[&]{return engine7_present_info(root,fraction,view);}))failure="info";
   }
   if(failure){engine7_hide_layers();return godot::String(failure);}
   return godot::String();

@@ -11,6 +11,9 @@ struct RingResident {
  struct Layer {
   RID item,mm,material,texture,state;
   int capacity=0,height=0,rows=0;
+  bool visible=false,view_valid=false,fraction_valid=false;
+  Rect2 last_view;double last_fraction=0;
+  std::vector<std::array<float,8>> previous;
  };
  std::array<Layer,2> layers;
  RID shader,mesh,parent;
@@ -18,9 +21,9 @@ struct RingResident {
  int64_t epoch=-1,tick=-1,rejected_tick=-1;
  float clock=0;
  bool ready=false;
- uint64_t builds=0,uploads=0,bytes=0,frames=0,rejections=0;
+ uint64_t builds=0,uploads=0,bytes=0,frames=0,rejections=0,reuses=0;
  String error;
- void hide(RenderingServer* rs){if(rs)for(auto& l:layers)if(l.item.is_valid())rs->canvas_item_set_visible(l.item,false);}
+ void hide(RenderingServer* rs){if(rs)for(auto& l:layers)if(l.item.is_valid()&&l.visible){rs->canvas_item_set_visible(l.item,false);l.visible=false;}}
  bool reject(RenderingServer* rs,const char* why){hide(rs);error=why;++rejections;return false;}
  void release(RenderingServer* rs){
   if(rs){
@@ -104,9 +107,10 @@ void vertex(){
   }
   for(int team=0;team<2;++team){
    auto& l=layers[team];const auto& data=rows[team];
-   l.rows=int(data.size());if(!l.item.is_valid())continue;
-   rs->multimesh_set_visible_instances(l.mm,l.rows);
-   if(!l.rows){rs->canvas_item_set_visible(l.item,false);continue;}
+   const int previous_count=l.rows;l.rows=int(data.size());if(!l.item.is_valid())continue;
+   if(previous_count!=l.rows)rs->multimesh_set_visible_instances(l.mm,l.rows);
+   if(!l.rows){if(l.visible){rs->canvas_item_set_visible(l.item,false);l.visible=false;}continue;}
+   if(l.state.is_valid()&&l.rows<=256&&l.previous.size()==data.size()&&std::memcmp(l.previous.data(),data.data(),data.size()*sizeof(data[0]))==0){++reuses;continue;}
    const int old=l.height;
    if(l.height<l.rows){l.height=1;while(l.height<l.rows)l.height*=2;}
    PackedByteArray packed;
@@ -119,6 +123,7 @@ void vertex(){
     rs->material_set_param(l.material,StringName("state_rows"),next_state);
     if(l.state.is_valid())rs->free_rid(l.state);l.state=next_state;
    }else rs->texture_2d_update(l.state,image,0);
+   if(l.rows<=256)l.previous=data;else l.previous.clear();
    ++uploads;bytes+=packed.size();
   }
   tick=next;clock=s.clock;++builds;error="";return true;
@@ -129,17 +134,22 @@ void vertex(){
   if(!publish(rs,s))return false;
   auto pack=[](Rect2 r){const auto e=r.get_end();return Vector4(r.position.x,r.position.y,e.x,e.y);};
   for(auto& l:layers)if(l.rows>0){
-   rs->material_set_param(l.material,StringName("fraction"),std::clamp(fraction,0.0,1.0));
-   rs->material_set_param(l.material,StringName("cull_view"),view.has_area());
-   rs->material_set_param(l.material,StringName("body_bounds"),pack(view.grow(160.f)));
-   rs->material_set_param(l.material,StringName("effect_bounds"),pack(view.grow(460.f)));
-   rs->canvas_item_set_visible(l.item,true);
+   static const StringName fraction_key("fraction"),cull_key("cull_view"),body_key("body_bounds"),effect_key("effect_bounds");
+   const double f=std::clamp(fraction,0.0,1.0);
+   if(!l.fraction_valid||l.last_fraction!=f){rs->material_set_param(l.material,fraction_key,f);l.last_fraction=f;l.fraction_valid=true;}
+   if(!l.view_valid||l.last_view!=view){
+    rs->material_set_param(l.material,cull_key,view.has_area());
+    rs->material_set_param(l.material,body_key,pack(view.grow(160.f)));
+    rs->material_set_param(l.material,effect_key,pack(view.grow(460.f)));
+    l.last_view=view;l.view_valid=true;
+   }
+   if(!l.visible){rs->canvas_item_set_visible(l.item,true);l.visible=true;}
   }
   ++frames;error="";return true;
  }
  Dictionary statistics()const{
   Dictionary d;d["tick"]=tick;d["epoch"]=epoch;d["rows"]=layers[0].rows+layers[1].rows;
-  d["allies"]=layers[0].rows;d["enemies"]=layers[1].rows;d["builds"]=int64_t(builds);d["uploads"]=int64_t(uploads);d["bytes"]=int64_t(bytes);d["frames"]=int64_t(frames);d["rejections"]=int64_t(rejections);d["error"]=error;return d;
+  d["allies"]=layers[0].rows;d["enemies"]=layers[1].rows;d["builds"]=int64_t(builds);d["uploads"]=int64_t(uploads);d["bytes"]=int64_t(bytes);d["reuses"]=int64_t(reuses);d["frames"]=int64_t(frames);d["rejections"]=int64_t(rejections);d["error"]=error;return d;
  }
 };
 }

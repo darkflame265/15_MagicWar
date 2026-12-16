@@ -82,7 +82,9 @@ struct ProjectileResident {
  int source_runs=0,packed_pages=0,quad_pages=0;
  uint64_t page_builds=0,page_reuses=0,page_bytes=0,quad_page_builds=0,quad_page_reuses=0;
  std::vector<Run> runs;
- int height=0,active_runs=0,rows=0;
+ int height=0,state_columns=0,active_runs=0,rows=0;
+ std::vector<Row> sparse_previous;
+ uint64_t state_reuses=0;
  int64_t tick=-1,epoch=-1,rejected_tick=-1,rejected_epoch=-1;
  RID rejected_parent,rejected_atlas;
  V rejected_size,source_size;
@@ -357,8 +359,9 @@ void vertex(){
   COLOR.a*=texelFetch(topology_rows,ivec2(vertex_id,mesh_kind*2+1),0).x;
  }
  // Flatten rows to keep texture height bounded even at 20k projectiles.
- int x=(row%256)*5;
- int y=row/256;
+ int columns=textureSize(state_rows,0).x/5;
+ int x=(row%columns)*5;
+ int y=row/columns;
  vec4 motion=texelFetch(state_rows,ivec2(x,y),0);
  vec4 basis=texelFetch(state_rows,ivec2(x+1,y),0);
  vec4 region=texelFetch(state_rows,ivec2(x+2,y),0);
@@ -807,17 +810,29 @@ void fragment(){
    if(!triangle_pages_enabled||!plan_runs(source_spans,count,allow_packed,spans,kinds,schedule,false))return reject(rs,"topology_budget");
   }
   if(!upload_triangle_schedule(rs,schedule,kinds))return reject(rs,"triangle_schedule");
-  const int needed=(count+255)/256,old_height=height;
+  const int old_columns=state_columns,old_height=height;
+  if(state_columns<count&&state_columns<256){state_columns=1;while(state_columns<count&&state_columns<256)state_columns*=2;}
+  const int needed=(count+state_columns-1)/state_columns;
   if(height<needed){height=1;while(height<needed)height*=2;}
-  PackedByteArray packed;if(packed.resize(int64_t(256)*WIDTH*height*16)!=OK)return reject(rs,"allocation");
-  auto* dst=packed.ptrw();std::memset(dst,0,packed.size());
-  std::memcpy(dst,data.data(),data.size()*sizeof(data[0]));
-  Ref<Image> img=Image::create_from_data(256*WIDTH,height,false,Image::FORMAT_RGBAF,packed);
-  if(img.is_null()||img->is_empty())return reject(rs,"image");
-  if(!state.is_valid()||old_height!=height){
-   RID next=rs->texture_2d_create(img);if(!next.is_valid())return reject(rs,"texture");
-   rs->material_set_param(material,StringName("state_rows"),next);if(state.is_valid())rs->free_rid(state);state=next;
-  }else rs->texture_2d_update(state,img,0);
+  // Sparse rows use a small power-of-two width; dense rows retain the
+  // original 256-row packing. Compare complete bits only for bounded
+  // sparse payloads, leaving large streaming work free of a second copy.
+  const bool same_state=state.is_valid()&&old_columns==state_columns&&old_height==height&&
+   count<=256&&sparse_previous.size()==data.size()&&std::memcmp(sparse_previous.data(),data.data(),data.size()*sizeof(Row))==0;
+  uint64_t state_bytes=0;
+  if(!same_state){
+   PackedByteArray packed;if(packed.resize(int64_t(state_columns)*WIDTH*height*16)!=OK)return reject(rs,"allocation");
+   auto* dst=packed.ptrw();std::memset(dst,0,packed.size());
+   std::memcpy(dst,data.data(),data.size()*sizeof(data[0]));
+   Ref<Image> img=Image::create_from_data(state_columns*WIDTH,height,false,Image::FORMAT_RGBAF,packed);
+   if(img.is_null()||img->is_empty())return reject(rs,"image");
+   if(!state.is_valid()||old_height!=height||old_columns!=state_columns){
+    RID next=rs->texture_2d_create(img);if(!next.is_valid())return reject(rs,"texture");
+    rs->material_set_param(material,StringName("state_rows"),next);if(state.is_valid())rs->free_rid(state);state=next;
+   }else rs->texture_2d_update(state,img,0);
+   if(count<=256)sparse_previous=data;else sparse_previous.clear();
+   state_bytes=packed.size();++uploads;bytes+=state_bytes;
+  }else ++state_reuses;
   const AABB bounds(Vector3(lo.x-100,lo.y-100,-1),Vector3(hi.x-lo.x+200,hi.y-lo.y+200,2));
   while(runs.size()<spans.size()){
    Run r;r.item=rs->canvas_item_create();r.mm=rs->multimesh_create();
@@ -878,7 +893,7 @@ void fragment(){
     rs->multimesh_set_mesh(run.mm,RID());rs->free_rid(run.packed_mesh);run.packed_mesh=RID();run.layout.clear();run.kind=-1;
    }
   }
-  active_runs=int(spans.size());rows=count;parent=root;atlas=source;source_size=atlas_size;epoch=stage;hidden=false;tick=int64_t(next_tick);clock=next_clock;++builds;++uploads;bytes+=packed.size();error="";return true;
+  active_runs=int(spans.size());rows=count;parent=root;atlas=source;source_size=atlas_size;epoch=stage;hidden=false;tick=int64_t(next_tick);clock=next_clock;++builds;error="";return true;
  }
  bool publish(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V size){
   if(rejected_epoch==stage&&rejected_tick==int64_t(s.tick)&&rejected_parent==root&&rejected_atlas==source&&rejected_size==size){
@@ -917,7 +932,7 @@ void fragment(){
   Dictionary d;d["tick"]=tick;d["epoch"]=epoch;d["builds"]=int64_t(builds);d["uploads"]=int64_t(uploads);d["bytes"]=int64_t(bytes);
   d["instance_uploads"]=int64_t(instance_uploads);d["instance_bytes"]=int64_t(instance_bytes);d["instance_reuses"]=int64_t(instance_reuses);
   d["triangle_pages"]=triangle_pages;d["triangle_uploads"]=int64_t(triangle_uploads);d["triangle_bytes"]=int64_t(triangle_bytes);d["triangle_builds"]=int64_t(triangle_builds);d["source_runs"]=source_runs;d["packed_pages"]=packed_pages;d["quad_pages"]=quad_pages;d["quad_page_builds"]=int64_t(quad_page_builds);d["quad_page_reuses"]=int64_t(quad_page_reuses);d["page_builds"]=int64_t(page_builds);d["page_reuses"]=int64_t(page_reuses);d["page_bytes"]=int64_t(page_bytes);
-  d["fractions"]=int64_t(fractions);d["runs"]=active_runs;d["rows"]=rows;d["rejections"]=int64_t(rejections);d["error"]=error;return d;
+  d["state_reuses"]=int64_t(state_reuses);d["state_columns"]=state_columns;d["fractions"]=int64_t(fractions);d["runs"]=active_runs;d["rows"]=rows;d["rejections"]=int64_t(rejections);d["error"]=error;return d;
  }
 };
 }
