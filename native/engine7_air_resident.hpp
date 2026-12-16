@@ -37,7 +37,7 @@ struct AirResident {
   auto append=[&](const ProjectileResident::Row& row,int mesh,V a,V b){
    if(rows.size()>=ProjectileResident::MAX_ROWS)return false;
    if(last_mesh!=mesh){
-    if(spans.size()>=ProjectileResident::MAX_RUNS)return false;
+    if(spans.size()>=ProjectileResident::MAX_ROWS)return false;
     spans.push_back({int(rows.size()),0,mesh});last_mesh=mesh;
    }
    rows.push_back(row);++spans.back().count;
@@ -352,7 +352,7 @@ struct AirResident {
    }else rs->texture_2d_update(paths_texture,image,0);
    ++path_uploads;
   }
-  for(size_t j=0;j<spans.size();++j){
+  for(int j=0;j<gpu.active_runs;++j){
    const RID item=gpu.runs[j].item;rs->canvas_item_set_z_as_relative_to_parent(item,true);rs->canvas_item_set_z_index(item,0);rs->canvas_item_set_draw_index(item,int(j));
   }
   ++scans;return true;

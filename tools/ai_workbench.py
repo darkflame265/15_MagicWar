@@ -727,13 +727,14 @@ def main():
     sub=parser.add_subparsers(dest="cmd",required=True)
     sub.add_parser("status")
     p=sub.add_parser("engine7-check",help="bounded packet checks; report whether native schema 2 was exercised");p.add_argument("--require-native",action="store_true",help="fail unless the loaded DLL provides schema 2")
+    p=sub.add_parser("engine7-packed-scale");p.add_argument("--rendered",action="store_true",required=True,help="bounded packed topology fragmentation raster gate")
     p=sub.add_parser("engine7-campaign-route");p.add_argument("--rendered",action="store_true",required=True,help="bounded opt-in F5/F10 shared renderer gate")
     p=sub.add_parser("engine7-composition-gpu");p.add_argument("--rendered",action="store_true",required=True,help="whole native composition raster and atomic fallback gate")
-    p=sub.add_parser("engine7-air-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident air GPU parity gate")
-    p=sub.add_parser("engine7-underlay-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident threat and exact mixed underlay gate")
+    p=sub.add_parser("engine7-air-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident air GPU parity gate");p.add_argument("--packed",action="store_true",help="force ordered topology pages in bounded raster fixture")
+    p=sub.add_parser("engine7-underlay-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident threat and exact mixed underlay gate");p.add_argument("--packed",action="store_true",help="force ordered topology pages in bounded raster fixture")
     p=sub.add_parser("engine7-ring-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident team ring exact raster gate")
-    p=sub.add_parser("engine7-warning-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident ranged warning exact raster gate")
-    p=sub.add_parser("engine7-projectile-gpu");p.add_argument("--rendered",action="store_true",required=True,help="isolated resident projectile exact raster gate")
+    p=sub.add_parser("engine7-warning-gpu");p.add_argument("--rendered",action="store_true",required=True,help="resident ranged warning exact raster gate");p.add_argument("--packed",action="store_true",help="force ordered topology pages in bounded raster fixture")
+    p=sub.add_parser("engine7-projectile-gpu");p.add_argument("--rendered",action="store_true",required=True,help="isolated resident projectile exact raster gate");p.add_argument("--packed",action="store_true",help="force ordered topology pages in bounded raster fixture")
     p=sub.add_parser("engine7-info-gpu");p.add_argument("--rendered",action="store_true",required=True,help="isolated resident information exact raster gate")
     p=sub.add_parser("engine7-mixed-gpu");p.add_argument("--rendered",action="store_true",required=True,help="isolated native mixed-body exact raster gate")
     p=sub.add_parser("engine7-gpu");p.add_argument("--rendered",action="store_true",required=True,help="explicit permission, isolated actual GPU body raster gate")
@@ -832,6 +833,15 @@ def main():
                     draw_required=opt.require_native and (ROOT/"native/engine7_draw_stream.hpp").is_file()
                     success=(native_draw or not draw_required) and run["exit"]==0 and not run["errors"] and len(marker)==1 and int(marker[0][0])>=247 and int(marker[0][1])==0 and len(native_marker)==1 and (native_v2 or not opt.require_native)
                     result={"run":run,"checks":int(marker[0][0]) if marker else 0,"complete":success,"native_schema2_verified":success and native_v2,"native_schema2_required":opt.require_native,"native_draw_verified":success and native_draw,"native_draw_required":draw_required,"native_schema2_status":native_marker[0] if len(native_marker)==1 else "missing","gpu_verified":False,"production_activated":False}
+                elif opt.cmd=="engine7-packed-scale":
+                    run,log=godot_run(ROOT,folder,"packed_scale","engine7_packed_scale_probe.gd",rendered=True,timeout=90)
+                    data=isolated_evidence(ROOT,log,"engine7_packed_scale_probe.json")
+                    if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
+                        raise ValueError("invalid packed scale evidence")
+                    write_json(folder/"packed_scale.json",data)
+                    expected=["shots_1000","shots_move_1000","shots_2000","shots_move_2000","shots_5000","shots_move_5000","protected_mages"]
+                    success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["source_runs"]>512 and x["packed_pages"]<x["source_runs"] for x in data["samples"])
+                    result={"run":run,"raster":data,"complete":success,"packed_scale_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-campaign-route":
                     run,log=godot_run(ROOT,folder,"campaign_route","engine7_campaign_route_probe.gd",args=("--dev-maps","--engine7-resident"),rendered=True,timeout=90)
                     data=isolated_evidence(ROOT,log,"engine7_campaign_route_probe.json")
@@ -848,7 +858,7 @@ def main():
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
                     result={"run":run,"raster":data,"complete":success,"composition_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-air-gpu":
-                    run,log=godot_run(ROOT,folder,"air_gpu","engine7_air_gpu_probe.gd",rendered=True,timeout=90)
+                    run,log=godot_run(ROOT,folder,"air_gpu","engine7_air_gpu_probe.gd",args=("--engine7-packed-topology",) if opt.packed else (),rendered=True,timeout=90)
                     data=isolated_evidence(ROOT,log,"engine7_air_gpu_probe.json")
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid Engine 7 air evidence")
@@ -857,7 +867,7 @@ def main():
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
                     result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"default_air_gpu_verified":success,"all_air_gpu_resident":False,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-underlay-gpu":
-                    run,log=godot_run(ROOT,folder,"underlay_gpu","engine7_underlay_gpu_probe.gd",rendered=True,timeout=60)
+                    run,log=godot_run(ROOT,folder,"underlay_gpu","engine7_underlay_gpu_probe.gd",args=("--engine7-packed-topology",) if opt.packed else (),rendered=True,timeout=60)
                     data=isolated_evidence(ROOT,log,"engine7_underlay_gpu_probe.json")
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid Engine 7 underlay evidence")
@@ -875,7 +885,7 @@ def main():
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
                     result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-warning-gpu":
-                    run,log=godot_run(ROOT,folder,"warning_gpu","engine7_warning_gpu_probe.gd",rendered=True,timeout=60)
+                    run,log=godot_run(ROOT,folder,"warning_gpu","engine7_warning_gpu_probe.gd",args=("--engine7-packed-topology",) if opt.packed else (),rendered=True,timeout=60)
                     data=isolated_evidence(ROOT,log,"engine7_warning_gpu_probe.json")
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid Engine 7 warning evidence")
@@ -884,7 +894,7 @@ def main():
                     success=run["exit"]==0 and not run["errors"] and data.get("complete") and [x.get("case") for x in data["samples"]]==expected and all(x["exact"] and x["reference_repeat"] and x["candidate_repeat"] for x in data["samples"])
                     result={"run":run,"raster":data,"complete":success,"gpu_verified":success,"default_cast_gpu_verified":success,"fps_certified":False,"production_activated":False}
                 elif opt.cmd=="engine7-projectile-gpu":
-                    run,log=godot_run(ROOT,folder,"projectile_gpu","engine7_projectile_gpu_probe.gd",rendered=True,timeout=60)
+                    run,log=godot_run(ROOT,folder,"projectile_gpu","engine7_projectile_gpu_probe.gd",args=("--engine7-packed-topology",) if opt.packed else (),rendered=True,timeout=60)
                     data=isolated_evidence(ROOT,log,"engine7_projectile_gpu_probe.json")
                     if len(json.dumps(data).encode())>32768 or data.get("images_saved")!=0 or data.get("fps_certified") is not False:
                         raise ValueError("invalid Engine 7 projectile evidence")

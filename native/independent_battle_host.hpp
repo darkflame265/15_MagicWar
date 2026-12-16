@@ -379,6 +379,7 @@ protected:
   ClassDB::bind_method(D_METHOD("engine7_present_layers","parent","atlas_size","assets","field","fraction","view"),&IndependentBattleHost::engine7_present_layers);
   ClassDB::bind_method(D_METHOD("engine7_hide_layers"),&IndependentBattleHost::engine7_hide_layers);
   ClassDB::bind_method(D_METHOD("engine7_release_layers"),&IndependentBattleHost::engine7_release_layers);
+  ClassDB::bind_method(D_METHOD("engine7_force_packed_topology"),&IndependentBattleHost::engine7_force_packed_topology);
   ClassDB::bind_method(D_METHOD("engine7_present_air","parent","atlas_size","fraction","view"),&IndependentBattleHost::engine7_present_air);
   ClassDB::bind_method(D_METHOD("engine7_air_statistics"),&IndependentBattleHost::engine7_air_statistics);
   ClassDB::bind_method(D_METHOD("campaign_unit","id"),&IndependentBattleHost::campaign_unit);
@@ -1279,6 +1280,12 @@ public:
   }
   if(failure){engine7_hide_layers();return godot::String(failure);}
   return godot::String();
+ }
+ bool engine7_force_packed_topology(){
+  if(engine7_common_active||engine7_air.tick>=0||engine7_underlay.tick>=0||engine7_warnings.tick>=0||engine7_projectiles.tick>=0)return false;
+  engine7_air.gpu.force_packed=true;engine7_underlay.threat_gpu.force_packed=true;
+  engine7_warnings.cast_gpu.force_packed=true;engine7_warnings.lines.force_packed=true;engine7_projectiles.force_packed=true;
+  return true;
  }
  bool engine7_present_info(RID root,double fraction,godot::Rect2 view){
   auto* rs=godot::RenderingServer::get_singleton();

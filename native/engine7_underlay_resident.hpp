@@ -190,7 +190,7 @@ struct UnderlayResident {
   auto append_gpu=[&](const ProjectileResident::Row& row,int mesh,V a,V b){
    if(rows.size()>=ProjectileResident::MAX_ROWS)return false;
    if(last_kind!=0||last_mesh!=mesh){
-    if(order>=ProjectileResident::MAX_RUNS)return false;
+    if(order>=(gpu_mode?ProjectileResident::MAX_ROWS:ProjectileResident::MAX_RUNS))return false;
     spans.push_back({int(rows.size()),0,mesh});gpu_orders.push_back(order++);last_kind=0;last_mesh=mesh;
    }
    rows.push_back(row);++spans.back().count;
@@ -199,7 +199,7 @@ struct UnderlayResident {
   };
   auto append_cpu=[&](Candidate c){
    if(last_kind!=1){
-    if(order>=ProjectileResident::MAX_RUNS)return false;
+    if(order>=(gpu_mode?ProjectileResident::MAX_ROWS:ProjectileResident::MAX_RUNS))return false;
     if(size_t(active_cpu_runs)==cpu_runs.size())cpu_runs.emplace_back();
     auto& run=cpu_runs[active_cpu_runs++];
     run.begin=run.end=cpu_candidates.size();run.order=order++;last_kind=1;
@@ -263,11 +263,11 @@ struct UnderlayResident {
    rs->canvas_item_set_parent(layer_root,parent);rs->canvas_item_set_z_as_relative_to_parent(layer_root,false);
    rs->canvas_item_set_z_index(layer_root,-30);rs->canvas_item_set_draw_index(layer_root,-3);rs->canvas_item_set_interpolated(layer_root,false);
   }
-  if(!threat_gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,layer_root,atlas,atlas_size,rows,spans,lo,hi,-30))return false;
+  if(!threat_gpu.submit_rows(rs,stage,int64_t(s.tick),s.clock,layer_root,atlas,atlas_size,rows,spans,lo,hi,-30,gpu_mode))return false;
   if(threat_gpu.material.is_valid())rs->material_set_param(threat_gpu.material,StringName("ghost_atlas"),ghost_atlas);
-  for(size_t i=0;i<gpu_orders.size();++i){
+  for(int i=0;i<threat_gpu.active_runs;++i){
    const RID item=threat_gpu.runs[i].item;
-   rs->canvas_item_set_z_as_relative_to_parent(item,true);rs->canvas_item_set_z_index(item,0);rs->canvas_item_set_draw_index(item,gpu_orders[i]);
+   rs->canvas_item_set_z_as_relative_to_parent(item,true);rs->canvas_item_set_z_index(item,0);rs->canvas_item_set_draw_index(item,gpu_mode?i:gpu_orders[i]);
   }
   for(size_t i=0;i<cpu_runs.size();++i){
    auto& run=cpu_runs[i];
@@ -348,7 +348,7 @@ struct UnderlayResident {
  Dictionary statistics()const{
   Dictionary d;d["tick"]=tick;d["epoch"]=epoch;d["scans"]=int64_t(scans);d["selections"]=int64_t(selections);
   d["cpu_visits"]=int64_t(cpu_visits);d["cpu_builds"]=int64_t(cpu_builds);d["cpu_hits"]=int64_t(cpu_hits);
-  d["gpu_mode"]=gpu_mode;d["gpu_rows"]=threat_gpu.rows;d["gpu_runs"]=threat_gpu.active_runs;d["cpu_runs"]=active_cpu_runs;d["cpu_candidates"]=int64_t(cpu_candidates.size());d["gpu_uploads"]=int64_t(threat_gpu.uploads);
+  d["gpu_mode"]=gpu_mode;d["gpu_rows"]=threat_gpu.rows;d["gpu_runs"]=threat_gpu.active_runs;d["source_runs"]=threat_gpu.source_runs;d["packed_pages"]=threat_gpu.packed_pages;d["page_builds"]=int64_t(threat_gpu.page_builds);d["page_reuses"]=int64_t(threat_gpu.page_reuses);d["cpu_runs"]=active_cpu_runs;d["cpu_candidates"]=int64_t(cpu_candidates.size());d["gpu_uploads"]=int64_t(threat_gpu.uploads);
   d["candidates"]=int64_t(selected.size());d["threats"]=threat_count;d["committed"]=committed_count;d["flashes"]=flash_count;
   d["ghost_preparations"]=int64_t(ghost_preparations);d["gpu_ghost_rows"]=ghost_rows;d["gpu_rise_rows"]=rise_rows;d["gpu_mage_rows"]=mage_rows;d["gpu_protected_rows"]=protected_rows;d["mage"]=kinds[0];d["rise"]=kinds[1];d["ghost"]=kinds[2];d["protected"]=kinds[3];d["threat_rows"]=kinds[4];
   d["frames"]=int64_t(frames);d["rejections"]=int64_t(rejections);d["error"]=error;return d;

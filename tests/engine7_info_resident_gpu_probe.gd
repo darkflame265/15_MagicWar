@@ -3,6 +3,11 @@ extends "res://tests/engine6_unit_fx_test.gd"
 # snapshots, unchanged reference, no PNGs and no wall-clock FPS claim.
 var candidate:Node2D
 var samples:Array=[]
+func setup(points:PackedVector2Array,meta:PackedFloat64Array)->bool:
+	var ok:=super.setup(points,meta)
+	if ok and "--engine7-packed-topology" in OS.get_cmdline_user_args():
+		ok=check(h.call("engine7_force_packed_topology"),"force ordered packed topology")
+	return ok
 func pixels()->PackedByteArray:
 	for i in 3:await RenderingServer.frame_post_draw
 	return viewport.get_texture().get_image().get_data()

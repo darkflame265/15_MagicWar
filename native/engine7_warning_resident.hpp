@@ -69,7 +69,7 @@ struct WarningResident {
   auto append=[&](const ProjectileResident::Row& row,int mesh,V a,V b){
    if(rows.size()>=ProjectileResident::MAX_ROWS)return false;
    if(spans.empty()||spans.back().kind!=mesh){
-    if(spans.size()>=ProjectileResident::MAX_RUNS)return false;
+    if(spans.size()>=ProjectileResident::MAX_ROWS)return false;
     spans.push_back({int(rows.size()),0,mesh});
    }
    rows.push_back(row);++spans.back().count;
@@ -131,7 +131,7 @@ struct WarningResident {
     rs->material_set_param(cast_gpu.material,StringName("custom_paths"),next);
     if(cast_paths.is_valid())rs->free_rid(cast_paths);cast_paths=next;
    }else rs->texture_2d_update(cast_paths,image,0);
-   for(size_t j=0;j<spans.size();++j)rs->canvas_item_set_draw_index(cast_gpu.runs[j].item,-ProjectileResident::MAX_RUNS+int(j));
+   for(int j=0;j<cast_gpu.active_runs;++j)rs->canvas_item_set_draw_index(cast_gpu.runs[j].item,-ProjectileResident::MAX_RUNS+j);
    ++cast_uploads;
   }
   gpu_cast_count=int(cast_candidates.size());++cast_builds;return true;
@@ -258,7 +258,7 @@ struct WarningResident {
  }
  Dictionary statistics()const{
   auto d=lines.statistics();d["snapshot_tick"]=tick;d["scans"]=int64_t(scans);d["selections"]=int64_t(selections);d["selection_hits"]=int64_t(selection_hits);d["selected_reuses"]=int64_t(selected_reuses);
-  d["casts"]=gpu_cast_mode?gpu_cast_count:int64_t(cast_keys.size());d["cast_builds"]=int64_t(cast_builds);d["cast_hits"]=int64_t(cast_hits);d["cast_visits"]=int64_t(cast_visits);d["cast_gpu_resident"]=gpu_cast_mode;d["cast_gpu_rows"]=gpu_cast_mode?cast_gpu.rows:0;d["cast_uploads"]=int64_t(cast_uploads);
+  d["casts"]=gpu_cast_mode?gpu_cast_count:int64_t(cast_keys.size());d["cast_builds"]=int64_t(cast_builds);d["cast_hits"]=int64_t(cast_hits);d["cast_visits"]=int64_t(cast_visits);d["cast_gpu_resident"]=gpu_cast_mode;d["cast_gpu_rows"]=gpu_cast_mode?cast_gpu.rows:0;d["cast_uploads"]=int64_t(cast_uploads);d["cast_source_runs"]=cast_gpu.source_runs;d["cast_runs"]=cast_gpu.active_runs;d["cast_packed_pages"]=cast_gpu.packed_pages;d["cast_page_builds"]=int64_t(cast_gpu.page_builds);d["cast_page_reuses"]=int64_t(cast_gpu.page_reuses);
   d["selected"]=int64_t(selected.size());d["locked"]=locked_count;d["candidates"]=int64_t(candidates.size());d["error"]=error;return d;
  }
 };

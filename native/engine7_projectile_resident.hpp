@@ -25,7 +25,14 @@ struct ProjectileStyle {
 struct ProjectileResident {
  using V=Vector2;
  static constexpr int WIDTH=5,MAX_RUNS=512,MAX_ROWS=65536;
- struct Run {RID item,mm;int capacity=0,kind=-1,uploaded_begin=-1,uploaded_count=0;};
+ static constexpr int PAGE_ROWS=256,PACKED_KIND=24,PACK_MIN_SPANS=32,LONG_SPAN=64,VERTEX_STRIDE=512;
+ static constexpr size_t MAX_PACKED_VERTICES=4000000,MAX_PACKED_INDICES=12000000;
+ struct Run {
+  RID item,mm,packed_mesh;
+  int capacity=0,kind=-1,uploaded_begin=-1,uploaded_count=0;
+  std::vector<uint8_t> layout;
+ };
+ struct Topology {int vertices=0;PackedInt32Array indices;};
  struct Span {int begin,count,kind;};
  using Row=std::array<float,20>;
  static float width_aa(float w){
@@ -35,8 +42,12 @@ struct ProjectileResident {
   const V end=bounds.get_end();
   return {a.x,a.y,b.x,b.y,ink.r,ink.g,ink.b,ink.a,bounds.position.x,bounds.position.y,end.x,end.y,width_aa(width),0,0,0,4,1,0,0};
  }
- RID material,shader,state,atlas,parent,arc_offsets;
+ RID material,shader,state,atlas,parent,arc_offsets,topology_texture;
  std::array<RID,24> meshes;
+ std::array<Topology,24> topologies;
+ bool force_packed=false;
+ int source_runs=0,packed_pages=0;
+ uint64_t page_builds=0,page_reuses=0,page_bytes=0;
  std::vector<Run> runs;
  int height=0,active_runs=0,rows=0;
  int64_t tick=-1,epoch=-1,rejected_tick=-1,rejected_epoch=-1;
@@ -55,14 +66,17 @@ struct ProjectileResident {
  bool reject(RenderingServer* rs,const char* reason){hide(rs);error=reason;++rejections;return false;}
  void release(RenderingServer* rs){
   if(rs){
-   for(auto& r:runs){if(r.item.is_valid()){rs->canvas_item_clear(r.item);rs->free_rid(r.item);}if(r.mm.is_valid())rs->free_rid(r.mm);}
+   for(auto& r:runs){if(r.item.is_valid()){rs->canvas_item_clear(r.item);rs->free_rid(r.item);}if(r.mm.is_valid())rs->free_rid(r.mm);if(r.packed_mesh.is_valid())rs->free_rid(r.packed_mesh);}
    for(auto m:meshes)if(m.is_valid())rs->free_rid(m);
-   for(RID r:{material,shader,state,arc_offsets})if(r.is_valid())rs->free_rid(r);
+   for(RID r:{material,shader,state,arc_offsets,topology_texture})if(r.is_valid())rs->free_rid(r);
   }
   *this=ProjectileResident{};
  }
  bool initialize(RenderingServer* rs,RID root,RID source){
   if(material.is_valid())return true;
+  PackedByteArray topology_data;
+  if(topology_data.resize(int64_t(VERTEX_STRIDE)*48*16)!=OK)return false;
+  topology_data.fill(0);auto* topology_out=reinterpret_cast<float*>(topology_data.ptrw());
   for(int kind=0;kind<24;++kind){
    PackedVector2Array v,uv;PackedInt32Array ix;PackedColorArray colors;
    if(kind==0){
@@ -117,11 +131,22 @@ struct ProjectileResident {
     uv.resize(v.size());auto* data=uv.ptrw();
     for(int i=0;i<v.size();++i)data[i]=V(i>=196?1:0,0);
    }
+   if(v.size()>VERTEX_STRIDE)return false;
+   topologies[kind].vertices=v.size();topologies[kind].indices=ix;
+   for(int i=0;i<v.size();++i){
+    const V pos=v[i],tex=uv[i];
+    const int base=(kind*2*VERTEX_STRIDE+i)*4;
+    topology_out[base]=pos.x;topology_out[base+1]=pos.y;topology_out[base+2]=tex.x;topology_out[base+3]=tex.y;
+    topology_out[base+VERTEX_STRIDE*4]=colors.size()==v.size()?colors[i].a:1.f;
+   }
    Array a;a.resize(RenderingServer::ARRAY_MAX);a[RenderingServer::ARRAY_VERTEX]=v;a[RenderingServer::ARRAY_TEX_UV]=uv;a[RenderingServer::ARRAY_INDEX]=ix;
    if(kind==1||kind==2||kind==4)a[RenderingServer::ARRAY_COLOR]=colors;
    meshes[kind]=rs->mesh_create();if(!meshes[kind].is_valid())return false;
    rs->mesh_add_surface_from_arrays(meshes[kind],RenderingServer::PRIMITIVE_TRIANGLES,a);
   }
+  Ref<Image> topology_image=Image::create_from_data(VERTEX_STRIDE,48,false,Image::FORMAT_RGBAF,topology_data);
+  if(topology_image.is_null()||topology_image->is_empty())return false;
+  topology_texture=rs->texture_2d_create(topology_image);if(!topology_texture.is_valid())return false;
   PackedByteArray offsets; if(offsets.resize(24*3*16)!=OK)return false;offsets.fill(0);
   auto* out=reinterpret_cast<float*>(offsets.ptrw());
   constexpr float pi=3.14159265358979323846f;
@@ -139,6 +164,7 @@ struct ProjectileResident {
   shader=rs->shader_create();rs->shader_set_code(shader,R"SHADER(shader_type canvas_item;
 render_mode unshaded, skip_vertex_transform;
 uniform sampler2D state_rows : filter_nearest, repeat_disable;
+uniform sampler2D topology_rows : filter_nearest, repeat_disable;
 uniform sampler2D projectile_atlas : filter_linear, repeat_disable;
 uniform sampler2D ghost_atlas : filter_linear, repeat_disable;
 uniform sampler2D arc_offsets : filter_nearest, repeat_disable;
@@ -251,6 +277,14 @@ void line_vertex(vec2 a,vec2 b,float width,vec4 ink,int id,out vec2 vertex,out v
 }
 void vertex(){
  int row=int(INSTANCE_CUSTOM.x+0.5)+256*int(INSTANCE_CUSTOM.y+0.5);
+ if(INSTANCE_CUSTOM.z>0.5){
+  row+=int(UV.x+0.5);
+  int key=int(UV.y+0.5);
+  int mesh_kind=key/512,vertex_id=key%512;
+  vec4 source=texelFetch(topology_rows,ivec2(vertex_id,mesh_kind*2),0);
+  VERTEX=source.xy;UV=source.zw;
+  COLOR.a*=texelFetch(topology_rows,ivec2(vertex_id,mesh_kind*2+1),0).x;
+ }
  // Flatten rows to keep texture height bounded even at 20k projectiles.
  int x=(row%256)*5;
  int y=row/256;
@@ -429,7 +463,8 @@ void fragment(){
 )SHADER");
   material=rs->material_create();rs->material_set_shader(material,shader);
   rs->material_set_param(material,StringName("projectile_atlas"),source);
-  rs->material_set_param(material,StringName("arc_offsets"),arc_offsets);return true;
+  rs->material_set_param(material,StringName("arc_offsets"),arc_offsets);
+  rs->material_set_param(material,StringName("topology_rows"),topology_texture);return true;
  }
  bool publish_impl(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V atlas_size){
   if(!s.campaign||stage<=0||s.bullets.size()>StateStream::MAX_BULLETS||!root.is_valid()||!source.is_valid()||!atlas_size.is_finite()||atlas_size.x<=0||atlas_size.y<=0)return reject(rs,"input");
@@ -446,7 +481,7 @@ void fragment(){
   };
   auto append=[&](const std::array<float,20>& r,int kind){
    if(data.size()>=MAX_ROWS)return false;
-   if(spans.empty()||spans.back().kind!=kind){if(spans.size()>=MAX_RUNS)return false;spans.push_back({int(data.size()),0,kind});}
+   if(spans.empty()||spans.back().kind!=kind){if(spans.size()>=MAX_ROWS)return false;spans.push_back({int(data.size()),0,kind});}
    ++spans.back().count;data.push_back(r);return true;
   };
   // Trace segments precede all bullets exactly as the reference canvas.
@@ -495,13 +530,69 @@ void fragment(){
   }
   return submit_rows(rs,stage,int64_t(s.tick),s.clock,root,source,atlas_size,data,spans,lo,hi,30);
  }
+ // Keep one ordered index stream per small page of mixed geometry.
+ // Each vertex addresses a row and an immutable source-topology vertex.
+ // No per-frame geometry or triangle duplication; a stable layout
+ // retains its mesh even when all motion/style rows change.
+ bool make_page(RenderingServer* rs,Run& run,const std::vector<uint8_t>& kinds,int begin,int count){
+  if(run.packed_mesh.is_valid()&&run.layout.size()==size_t(count)&&std::equal(run.layout.begin(),run.layout.end(),kinds.begin()+begin)){
+   ++page_reuses;return true;
+  }
+  size_t nv=0,ni=0;
+  for(int j=0;j<count;++j){const auto& t=topologies[kinds[begin+j]];nv+=t.vertices;ni+=t.indices.size();}
+  PackedVector2Array positions,uv;PackedInt32Array indices;
+  if(positions.resize(nv)!=OK||uv.resize(nv)!=OK||indices.resize(ni)!=OK)return false;
+  auto* p=positions.ptrw();auto* u=uv.ptrw();auto* ix=indices.ptrw();
+  int vertex_base=0;
+  for(int j=0;j<count;++j){
+   const int mesh_kind=kinds[begin+j];const auto& t=topologies[mesh_kind];
+   for(int v=0;v<t.vertices;++v){*p++=V(v&1?1:-1,v&2?1:-1);*u++=V(j,mesh_kind*VERTEX_STRIDE+v);}
+   const auto* src=t.indices.ptr();for(int i=0;i<t.indices.size();++i)*ix++=vertex_base+src[i];
+   vertex_base+=t.vertices;
+  }
+  Array a;a.resize(RenderingServer::ARRAY_MAX);a[RenderingServer::ARRAY_VERTEX]=positions;a[RenderingServer::ARRAY_TEX_UV]=uv;a[RenderingServer::ARRAY_INDEX]=indices;
+  RID next=rs->mesh_create();if(!next.is_valid())return false;
+  rs->mesh_add_surface_from_arrays(next,RenderingServer::PRIMITIVE_TRIANGLES,a);
+  rs->multimesh_set_mesh(run.mm,next);
+  if(run.packed_mesh.is_valid())rs->free_rid(run.packed_mesh);
+  run.packed_mesh=next;run.layout.assign(kinds.begin()+begin,kinds.begin()+begin+count);
+  ++page_builds;page_bytes+=nv*16+ni*4;
+  return true;
+ }
+ bool plan_runs(const std::vector<Span>& spans,int count,bool allow_packed,std::vector<Span>& plan,std::vector<uint8_t>& kinds){
+  source_runs=int(spans.size());packed_pages=0;
+  if(!allow_packed||(!force_packed&&spans.size()<=PACK_MIN_SPANS)){plan=spans;return plan.size()<=MAX_RUNS;}
+  kinds.resize(count);
+  int end=0;
+  for(const auto& span:spans){
+   if(span.begin!=end||span.count<=0||span.kind<0||span.kind>=24||span.count>count-end)return false;
+   std::fill_n(kinds.begin()+span.begin,span.count,uint8_t(span.kind));end+=span.count;
+  }
+  if(end!=count)return false;
+  size_t nv=0,ni=0;
+  for(size_t i=0;i<spans.size();){
+   const auto& span=spans[i];
+   if(!force_packed&&span.count>=LONG_SPAN){plan.push_back(span);++i;continue;}
+   int begin=span.begin,stop=begin+span.count;++i;
+   while(i<spans.size()&&(force_packed||spans[i].count<LONG_SPAN)){stop=spans[i].begin+spans[i].count;++i;}
+   for(int j=begin;j<stop;){
+    const int n=std::min(PAGE_ROWS,stop-j);
+    for(int k=j;k<j+n;++k){const auto& t=topologies[kinds[k]];nv+=t.vertices;ni+=t.indices.size();}
+    if(nv>MAX_PACKED_VERTICES||ni>MAX_PACKED_INDICES)return false;
+    plan.push_back({j,n,PACKED_KIND});++packed_pages;j+=n;
+   }
+  }
+  return plan.size()<=MAX_RUNS;
+ }
  // Reused by independent semantic layers. The caller owns the cache key
  // and exact order; no work here is performed in an unchanged frame.
  bool submit_rows(RenderingServer* rs,int64_t stage,int64_t next_tick,float next_clock,RID root,RID source,V atlas_size,
-                  const std::vector<Row>& data,const std::vector<Span>& spans,V lo,V hi,int z){
+                  const std::vector<Row>& data,const std::vector<Span>& source_spans,V lo,V hi,int z,bool allow_packed=true){
   const int count=int(data.size());
-  if(!count){hide(rs);active_runs=rows=0;parent=root;atlas=source;source_size=atlas_size;epoch=stage;tick=int64_t(next_tick);clock=next_clock;++builds;error="";return true;}
+  if(!count){hide(rs);active_runs=rows=source_runs=packed_pages=0;parent=root;atlas=source;source_size=atlas_size;epoch=stage;tick=int64_t(next_tick);clock=next_clock;++builds;error="";return true;}
   if(!initialize(rs,root,source))return reject(rs,"initialize");
+  std::vector<Span> spans;std::vector<uint8_t> kinds;
+  if(!plan_runs(source_spans,count,allow_packed,spans,kinds))return reject(rs,"topology_budget");
   const int needed=(count+255)/256,old_height=height;
   if(height<needed){height=1;while(height<needed)height*=2;}
   PackedByteArray packed;if(packed.resize(int64_t(256)*WIDTH*height*16)!=OK)return reject(rs,"allocation");
@@ -524,29 +615,43 @@ void fragment(){
   active_runs=int(runs.size());hidden=false;
   for(size_t i=0;i<spans.size();++i){
    const auto& span=spans[i];auto& run=runs[i];
-   if(run.capacity<span.count){
-    run.capacity=1;while(run.capacity<span.count)run.capacity*=2;
+   const bool packed_run=span.kind==PACKED_KIND;
+   const int instance_count=packed_run?1:span.count;
+   if(run.capacity<instance_count||(packed_run!=(run.kind==PACKED_KIND))){
+    run.capacity=1;while(run.capacity<instance_count)run.capacity*=2;
     rs->multimesh_allocate_data(run.mm,run.capacity,RenderingServer::MULTIMESH_TRANSFORM_2D,false,true);
     run.kind=-1;run.uploaded_begin=-1;run.uploaded_count=0;
    }
+   if(packed_run){
+    if(!make_page(rs,run,kinds,span.begin,span.count))return reject(rs,"page_mesh");
+   }else{
+    if(run.packed_mesh.is_valid()){
+     rs->multimesh_set_mesh(run.mm,meshes[span.kind]);rs->free_rid(run.packed_mesh);run.packed_mesh=RID();run.layout.clear();
+    }
+    if(run.kind!=span.kind)rs->multimesh_set_mesh(run.mm,meshes[span.kind]);
+   }
    if(run.kind!=span.kind){
-    rs->multimesh_set_mesh(run.mm,meshes[span.kind]);
     rs->canvas_item_clear(run.item);rs->canvas_item_add_multimesh(run.item,run.mm,RID());run.kind=span.kind;
    }
-   if(run.uploaded_begin!=span.begin||run.uploaded_count<span.count){
+   if(run.uploaded_begin!=span.begin||run.uploaded_count<instance_count){
     PackedFloat32Array transforms;if(transforms.resize(run.capacity*12)!=OK)return reject(rs,"instance_allocation");
     transforms.fill(0);auto* out=transforms.ptrw();
-    // Fill the whole allocated run once. Shrink/grow within its capacity
-    // requires only a visible-instance count change, not another upload.
-    for(int j=0;j<run.capacity;++j){out[j*12]=out[j*12+5]=1;out[j*12+8]=float((span.begin+j)%256);out[j*12+9]=float((span.begin+j)/256);}
+    for(int j=0;j<run.capacity;++j){
+     out[j*12]=out[j*12+5]=1;out[j*12+8]=float((span.begin+j)%256);out[j*12+9]=float((span.begin+j)/256);out[j*12+10]=packed_run?1.f:0.f;
+    }
     rs->multimesh_set_buffer(run.mm,transforms);
     run.uploaded_begin=span.begin;run.uploaded_count=run.capacity;
     ++instance_uploads;instance_bytes+=uint64_t(transforms.size())*sizeof(float);
    }else ++instance_reuses;
-   rs->multimesh_set_visible_instances(run.mm,span.count);rs->multimesh_set_custom_aabb(run.mm,bounds);
+   rs->multimesh_set_visible_instances(run.mm,instance_count);rs->multimesh_set_custom_aabb(run.mm,bounds);
    rs->canvas_item_set_visible(run.item,true);
   }
-  for(size_t i=spans.size();i<runs.size();++i)rs->canvas_item_set_visible(runs[i].item,false);
+  for(size_t i=spans.size();i<runs.size();++i){
+   auto& run=runs[i];rs->canvas_item_set_visible(run.item,false);
+   if(run.packed_mesh.is_valid()){
+    rs->multimesh_set_mesh(run.mm,RID());rs->free_rid(run.packed_mesh);run.packed_mesh=RID();run.layout.clear();run.kind=-1;
+   }
+  }
   active_runs=int(spans.size());rows=count;parent=root;atlas=source;source_size=atlas_size;epoch=stage;hidden=false;tick=int64_t(next_tick);clock=next_clock;++builds;++uploads;bytes+=packed.size();error="";return true;
  }
  bool publish(RenderingServer* rs,const IndependentBattle::Snapshot& s,int64_t stage,RID root,RID source,V size){
@@ -579,6 +684,7 @@ void fragment(){
  Dictionary statistics()const{
   Dictionary d;d["tick"]=tick;d["epoch"]=epoch;d["builds"]=int64_t(builds);d["uploads"]=int64_t(uploads);d["bytes"]=int64_t(bytes);
   d["instance_uploads"]=int64_t(instance_uploads);d["instance_bytes"]=int64_t(instance_bytes);d["instance_reuses"]=int64_t(instance_reuses);
+  d["source_runs"]=source_runs;d["packed_pages"]=packed_pages;d["page_builds"]=int64_t(page_builds);d["page_reuses"]=int64_t(page_reuses);d["page_bytes"]=int64_t(page_bytes);
   d["fractions"]=int64_t(fractions);d["runs"]=active_runs;d["rows"]=rows;d["rejections"]=int64_t(rejections);d["error"]=error;return d;
  }
 };
