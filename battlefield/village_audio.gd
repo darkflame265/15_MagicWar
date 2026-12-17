@@ -72,7 +72,7 @@ func advance(t:float,battle:bool,wind,flock,view:Rect2) -> void:
 			play_at("linen",VillageEntrance.ROADSIDE_STALL_FOOT,-21)
 		if gust%2 and view.has_point(VillageEntrance.STABLE_FOOT):
 			play_at("creak",VillageEntrance.STABLE_FOOT,-31)
-	if t>=next_call and not is_finite(flock.startled):
+	if t>=next_call and not is_finite(flock.startled[0]):
 		next_call=t+5.5+2.1*sin(1.3*t)
 		if view.has_point(flock.feet[0]):
 			play_at("peeps" if sin(t)>0 else "cluck",flock.feet[0],-27)

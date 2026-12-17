@@ -113,7 +113,7 @@ func advance(delta:float,player:Vector2,dash:bool,visible_area:Rect2) -> void:
 	smoke.queue_redraw()
 	var battle:=village.area!=null and village.area.combat_started and not village.area.cleared
 	audio.advance(clock,battle,wind,flock,view)
-	if flock.advance(clock,player,dash,battle,view):queue_redraw()
+	if flock.advance(clock,player,dash,village.area,view):queue_redraw()
 	for i in mini(2,village.workstations.size()):
 		var station:Workstation=village.workstations[i]
 		if contacts[i]!=station.impact_count:
@@ -158,7 +158,7 @@ func impact(point:Vector2,axis:Vector2) -> void:
 			kind=prop[2]
 	if kind<0:return
 	next_hit=clock+0.08
-	if flock.YARD.has_point(point):flock.scare(clock)
+	flock.approach(clock,point,70.0)
 	if kind in [VillageEntrance.HAYSTACK_INDEX,VillageEntrance.HAYBALE_INDEX]:
 		straw(point,12,1.3)
 		return

@@ -13,10 +13,13 @@ var frames:=[0,0,0,0,0,0,0]
 var steps:=[0.,0.,0.,0.,0.,0.,0.]
 var next:=[1.5,2.8,4.2,0.3,0.5,0.7,0.9]
 var rng:=RandomNumberGenerator.new()
-var startled:=-INF
-var safe_at:=-INF
+# Mother and chicks share one alarm. The two other adults forage independently.
+const GROUP:=[0,1,2,0,0,0,0]
+var startled:=[-INF,-INF,-INF]
+var safe_at:=[-INF,-INF,-INF]
+var next_scan:=0.0
 var last:=0.0
-var hidden:=false
+var hidden:=[false,false,false]
 var in_view:=false
 signal alarm(foot:Vector2)
 
@@ -26,46 +29,58 @@ func _init() -> void:
 	for offset in OFFSETS:feet.append(HOME[0]+offset)
 	goals=feet.duplicate()
 
-func scare(t:float) -> void:
-	if not is_finite(startled):
-		startled=t
-		if in_view:alarm.emit(feet[0])
-	safe_at=t+4.0
+func approach(t:float, point:Vector2, radius:float) -> void:
+	if not YARD.grow(radius).has_point(point):return
+	for i in feet.size():
+		var group:int=GROUP[i]
+		var retreating:=is_finite(startled[group])
+		var origin:Vector2=HOME[group] if i<3 else HOME[0]+OFFSETS[i-3]
+		if point.distance_squared_to(feet[i])>radius*radius:
+			if not retreating or point.distance_squared_to(origin)>(radius+24)**2:continue
+		if not retreating:
+			startled[group]=t
+			if in_view:alarm.emit(feet[i])
+		safe_at[group]=t+4.0
 
-func advance(t:float, player:Vector2, dash:bool, battle:bool, view:Rect2) -> bool:
+func _check_units(t:float,stage:BattleStage) -> void:
+	if stage==null or stage.battle==null or not stage.combat_started or t<next_scan:return
+	next_scan=t+0.12
+	# The civilian stage already mirrors active Engine 6 bodies into these squads.
+	for squad in stage.battle.squads:
+		for unit in squad.soldiers:
+			if not unit.active or unit.hp<=0 or unit.deployment_pending or unit.resurrection_pending:continue
+			if unit.field_role==BattalionBattle.Role.TRAVELER:
+				if unit.velocity.length_squared()<16 and unit.position.distance_squared_to(unit.previous)<0.01:continue
+				approach(t,unit.position,52.0)
+			else:
+				approach(t,unit.position,85.0)
+
+func advance(t:float, player:Vector2, dash:bool, stage:BattleStage, view:Rect2) -> bool:
 	var dt:=minf(0.08,t-last)
 	last=t
 	in_view=view.intersects(YARD)
-	if battle or YARD.grow(35).has_point(player):
-		if battle:scare(t)
-		else:
-			for p in feet:
-				if player.distance_squared_to(p)<(145.0 if dash else 90.0)**2:
-					scare(t)
-					break
-	if hidden and HOME.any(func(pos):return player.distance_squared_to(pos)<135.0**2):safe_at=t+2.0
-	if t>=safe_at and is_finite(startled):
-		startled=-INF
-		hidden=false
-		for i in 3:
-			goals[i]=HOME[i]
-			next[i]=t+4
-	if hidden:return false
-	if not in_view:
-		if is_finite(startled):
-			for i in feet.size():feet[i]=COVER[i if i<3 else 0]
-			hidden=true
-			return true
-		return false
-	var fleeing:=is_finite(startled)
-	var settled:=0
+	if not in_view:return false
+	approach(t,player,145.0 if dash else 90.0)
+	_check_units(t,stage)
+	for group in HOME.size():
+		if is_finite(startled[group]) and t>=safe_at[group]:
+			startled[group]=-INF
+			hidden[group]=false
+			goals[group]=HOME[group]
+			next[group]=t+4
+	if hidden[0] and hidden[1] and hidden[2]:return false
+	var moving_mask:=0
 	for i in feet.size():
+		var group:int=GROUP[i]
+		if hidden[group]:continue
+		var fleeing:=is_finite(startled[group])
 		var target:=goals[i]
 		if fleeing:
-			if t-startled<0.17+i*0.034:
+			if t-startled[group]<0.17+i*0.034:
 				frames[i]=4
+				moving_mask|=1<<group
 				continue
-			target=COVER[i if i<3 else 0]
+			target=COVER[GROUP[i]]
 		elif i<3 and t>=next[i]:
 			goals[i]=HOME[i]+Vector2(rng.randf_range(-22,32),rng.randf_range(-10,11))
 			target=goals[i]
@@ -77,10 +92,10 @@ func advance(t:float, player:Vector2, dash:bool, battle:bool, view:Rect2) -> boo
 			target=goals[i]
 		var travel:=target-feet[i]
 		if travel.length_squared()<1:
-			settled+=1
 			var phase:=fposmod(t+i*0.81,3.3+0.16*i)
 			frames[i]=1 if phase<0.27 or (phase>0.44 and phase<0.63) else 4 if phase>2.8 else 0
 			continue
+		moving_mask|=1<<group
 		if absf(travel.x)>1:faces[i]=signi(roundi(travel.x))
 		var speed:=116.0 if fleeing else 28.0 if i>=3 else 20.0
 		var previous:=feet[i]
@@ -88,15 +103,16 @@ func advance(t:float, player:Vector2, dash:bool, battle:bool, view:Rect2) -> boo
 		steps[i]+=previous.distance_to(feet[i])
 		var stride:=int(steps[i]/(9.0 if fleeing else 3.0 if i>=3 else 4.0))
 		frames[i]=5 if fleeing and stride%2==0 else 2+stride%2
-	hidden=fleeing and settled==feet.size()
+	for group in HOME.size():
+		hidden[group]=is_finite(startled[group]) and (moving_mask & (1<<group))==0
 	return true
 
 func draw(canvas:CanvasItem,view:Rect2) -> void:
-	if hidden:return
 	for i in feet.size():
+		if hidden[GROUP[i]]:continue
 		var p:=feet[i]
 		if not view.has_point(p):continue
-		var opacity:=smoothstep(1,20,p.distance_to(COVER[i if i<3 else 0]))
+		var opacity:=smoothstep(1,20,p.distance_to(COVER[GROUP[i]]))
 		if opacity<=0:continue
 		var size:=16.0 if i>=3 else 36.0 if i==2 else 31.0
 		var cell:int=frames[i]+(12 if i>=3 else 6 if i==2 else 0)
