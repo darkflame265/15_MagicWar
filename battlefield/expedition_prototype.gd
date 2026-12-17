@@ -28,9 +28,11 @@ func setup(map:BattleStage)->void:
 		LOC.IMPERIAL_ROAD:
 			map_title="제국 가도";exit_label="모험가 길드"
 			subtitle="BOUNTY ROAD"
-			ground_marks=[Rect2(0,525,2600,390)]
-			block(Rect2(580,200,230,250),"#3b5140");block(Rect2(1200,955,290,225),"#405640")
-			block(Rect2(1700,240,300,210),"#515b47");block(Rect2(2050,1020,180,100),"#786045")
+			if not _setup_imperial_road_art():
+				push_error("Imperial road artwork is unavailable; retaining prototype geometry")
+				ground_marks=[Rect2(0,525,2600,390)]
+				block(Rect2(580,200,230,250),"#3b5140");block(Rect2(1200,955,290,225),"#405640")
+				block(Rect2(1700,240,300,210),"#515b47");block(Rect2(2050,1020,180,100),"#786045")
 		LOC.ADVENTURER_GUILD:
 			map_title="모험가 길드";exit_label="제국 대교"
 			subtitle="GUILD MUSTER"
@@ -63,6 +65,30 @@ func setup(map:BattleStage)->void:
 	raised=true
 	cleared_at=map.battle.clock
 
+# The atlas manifest supplies both visual placement and contact rectangles.
+# Validate before publishing geometry, then register each footprint exactly once.
+func _setup_imperial_road_art()->bool:
+	const ROOT="res://art/environment/imperial_road/"
+	const MANIFEST=ROOT+"road_obstacles.json"
+	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(MANIFEST))
+	if not data is Dictionary:return false
+	var entries:Variant=data.get("parts",[])
+	if not entries is Array or entries.is_empty():return false
+	var foundations:Array[PackedVector2Array]=[]
+	for i in entries.size():
+		var part:Variant=entries[i]
+		if not part is Dictionary or int(part.get("foundation_index",-1))!=i:return false
+		var f:Variant=part.get("footprint",[])
+		if not f is Array or f.size()!=4:return false
+		var rect:=Rect2(float(f[0]),float(f[1]),float(f[2]),float(f[3]))
+		if not rect.has_area() or not map_field.encloses(rect):return false
+		foundations.append(PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]))
+	if not area.background_obstacles.load_atlas(ROOT+"ground.webp",ROOT+"road_props.webp",MANIFEST,map_field,foundations):return false
+	for polygon in foundations:
+		area.battle.cover.add_footprint(polygon,true)
+		area.background_obstacles.register_footprint(polygon)
+	return true
+
 func block(rect:Rect2,color:String)->void:
 	blocks.append(rect);block_colors.append(Color(color))
 	var polygon:=PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
@@ -76,6 +102,7 @@ func can_raise()->bool:return false
 func advance(_player:Vector2,_delta:float)->float:return 0.0
 func draw_ground_base(canvas:CanvasItem)->void:
 	canvas.draw_rect(map_field.grow(3000),Color("#242923"))
+	if area.background_obstacles.draw_floor(canvas):return
 	canvas.draw_rect(map_field,ground_color)
 	for rect in ground_marks:canvas.draw_rect(rect,road_color)
 	for i in blocks.size():

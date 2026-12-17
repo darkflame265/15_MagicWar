@@ -31,6 +31,17 @@ func run()->void:
 		check(a._campaign_location()==id and a._practice and not a.unlocks.saves_enabled,"direct menu selection "+str(id))
 		check(a._entry_map().cleared and a.battle.counts.y==0 and not a._engine6_wants_map(),"empty prototype cleared without combat")
 		check(a.battle.cover.clear_travel(a.bodies[0],a.village.exit_point,14),"walkable central route")
+		if id==LOC.IMPERIAL_ROAD:
+			var obstacles=a._entry_map().background_obstacles
+			check(obstacles.floor!=null and obstacles.floor.get_size()==Vector2(1600,896),"imperial road art loaded")
+			check(obstacles.reveal.parts.size()==7 and a.battle.cover.solid_footprints.size()==7 and a.village.blocks.is_empty(),"seven matching image and collision footprints, no placeholder geometry")
+			for part in obstacles.reveal.parts:
+				var footprint:=Rect2(part.polygon[0],part.polygon[2]-part.polygon[0])
+				var center:=footprint.get_center()
+				check(not a.battle.cover.clear_travel(Vector2(center.x,footprint.position.y-40),Vector2(center.x,footprint.end.y+40),14),"prop physically blocks crossing")
+				obstacles.advance(part.polygon[0],0.1)
+				check(part.reveal>0.99,"shared proximity reveal")
+			obstacles.reset_reveal()
 		var balance:int=a._souls.balance
 		ticks(a,120)
 		check(a._souls.balance==balance and not a.run_exchange.visible and not a._engine6_failed,"no prototype rewards")

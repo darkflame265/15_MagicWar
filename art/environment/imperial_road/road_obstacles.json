@@ -1,0 +1,158 @@
+{
+  "parts": [
+    {
+      "foundation_index": 0,
+      "name": "banner",
+      "source": [
+        1160,
+        8,
+        150,
+        210
+      ],
+      "world": [
+        2097.5,
+        380,
+        75,
+        105
+      ],
+      "footprint": [
+        2127,
+        477,
+        16,
+        16
+      ]
+    },
+    {
+      "foundation_index": 1,
+      "name": "wagon",
+      "source": [
+        8,
+        8,
+        500,
+        380
+      ],
+      "world": [
+        570.0,
+        275,
+        250,
+        190
+      ],
+      "footprint": [
+        590,
+        421,
+        220,
+        44
+      ]
+    },
+    {
+      "foundation_index": 2,
+      "name": "barricade",
+      "source": [
+        524,
+        8,
+        620,
+        448
+      ],
+      "world": [
+        1745.0,
+        256,
+        310,
+        224
+      ],
+      "footprint": [
+        1755,
+        422,
+        290,
+        58
+      ]
+    },
+    {
+      "foundation_index": 3,
+      "name": "notice_board",
+      "source": [
+        1326,
+        8,
+        216,
+        292
+      ],
+      "world": [
+        1096.0,
+        344,
+        108,
+        146
+      ],
+      "footprint": [
+        1141,
+        482,
+        18,
+        16
+      ]
+    },
+    {
+      "foundation_index": 4,
+      "name": "banner",
+      "source": [
+        1160,
+        8,
+        150,
+        210
+      ],
+      "world": [
+        2172.5,
+        895,
+        75,
+        105
+      ],
+      "footprint": [
+        2202,
+        992,
+        16,
+        16
+      ]
+    },
+    {
+      "foundation_index": 5,
+      "name": "supplies",
+      "source": [
+        1558,
+        8,
+        380,
+        296
+      ],
+      "world": [
+        1250.0,
+        902,
+        190,
+        148
+      ],
+      "footprint": [
+        1260,
+        1010,
+        170,
+        40
+      ]
+    },
+    {
+      "foundation_index": 6,
+      "name": "supplies",
+      "source": [
+        1558,
+        8,
+        380,
+        296
+      ],
+      "world": [
+        2047.5,
+        973,
+        125,
+        97
+      ],
+      "footprint": [
+        2060,
+        1040,
+        100,
+        30
+      ]
+    }
+  ]
+}
