@@ -34,7 +34,7 @@ def write_json(path,data):
 def read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
-def prepare(root,job_id,kind,target,action,references=(),direction=None,cell=192,frames=1,opaque=False):
+def prepare(root,job_id,kind,target,action,references=(),direction=None,cell=192,frames=1,opaque=False,size=None):
     root=Path(root).resolve()
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",job_id):
         raise ValueError("invalid job id")
@@ -43,6 +43,8 @@ def prepare(root,job_id,kind,target,action,references=(),direction=None,cell=192
         raise ValueError("target must be WebP")
     if kind not in ("player","unit","environment") or not action.strip() or cell<32 or cell>4096 or not 1<=frames<=32:
         raise ValueError("invalid job spec")
+    if size is not None and (kind!="environment" or not opaque or frames!=1 or len(size)!=2 or any(type(v) is not int or v<256 or v>4096 for v in size)):
+        raise ValueError("rectangular size only for one opaque environment ground asset")
     if kind=="player" and (not target.is_relative_to(root/"art/units/player") or target==root/ATLAS):
         raise ValueError("player jobs must preserve the canonical atlas and use a new player asset")
     if kind=="player" and (direction not in DIRECTIONS or cell!=192 or frames>4 or opaque):
@@ -79,9 +81,10 @@ def prepare(root,job_id,kind,target,action,references=(),direction=None,cell=192
     manifest={"schema":1,"job":job_id,"kind":kind,"target":target.relative_to(root).as_posix(),
               "action":action,"direction":direction,"cell":cell,"frames":frames,"opaque":opaque,
               "guides":guides,"references":refs}
+    if size is not None:manifest["size"]=list(size)
     write_json(folder/"manifest.json",manifest)
-    prompt=(f"MagicWar production asset: {action}. Kind: {kind}; direction: {direction or 'as specified'}. "
-            f"Make {frames} independently authored frame(s) in one horizontal row, {cell}px square final cells. "
+    prompt=(f"MagicWar production asset: {action}. Kind: {kind}; direction: {direction or 'as specified'}. "+
+            (f"One opaque ground image, {size[0]}x{size[1]} pixels. " if size else f"Make {frames} independently authored frame(s) in one horizontal row, {cell}px square final cells. ")+
             "Use the ACTUAL attached approved originals, not textual resemblance. Match existing camera, proportions, "
             "palette, painted material, lighting, edge quality, equipment and ornament. Preserve identity; change only the requested pose. "
             "No redesign, no new ornament, no mechanical warp used as authored frame, no labels or extra effects. "
@@ -230,13 +233,14 @@ def inspect(root,folder,source):
         if getattr(im,"n_frames",1)!=1:raise ValueError("single image required")
         image=im.convert("RGBA")
     cell,n=m["cell"],m["frames"]
+    width,height=m.get("size",[cell,cell])
     errors=[]
-    if image.size!=(cell*n,cell):errors.append("wrong grid dimensions; normalize before review")
+    if image.size!=(width*n,height):errors.append("wrong grid dimensions; normalize before review")
     rows=[]
     seen=set()
     if not errors:
         for i in range(n):
-            frame=image.crop((i*cell,0,(i+1)*cell,cell))
+            frame=image.crop((i*width,0,(i+1)*width,height))
             alpha=frame.getchannel("A")
             box=alpha.point(lambda x:255 if x>=128 else 0).getbbox()
             if box is None:errors.append(f"frame {i}: empty")
@@ -254,7 +258,7 @@ def inspect(root,folder,source):
     with Image.open(folder/ref_file) as im:reference=im.convert("RGBA")
     if m["kind"]!="player":reference.thumbnail((cell,cell),Image.Resampling.LANCZOS)
     preview_cell=min(cell,384)
-    if cell>384 or image.size!=(cell*n,cell):
+    if max(width,height)>384 or image.size!=(width*n,height):
         image_preview=image.copy()
         image_preview.thumbnail((preview_cell*n,preview_cell))
         reference.thumbnail((preview_cell,preview_cell))
@@ -273,9 +277,9 @@ def inspect(root,folder,source):
     y=30+2*(preview_cell+36)
     small=reference.resize((54,54),Image.Resampling.LANCZOS)
     board.paste(small,(10,y),small)
-    if image.size==(cell*n,cell):
+    if image.size==(width*n,height):
         for i in range(n):
-            mini=image.crop((i*cell,0,(i+1)*cell,cell)).resize((54,54),Image.Resampling.LANCZOS)
+            mini=image.crop((i*width,0,(i+1)*width,height));mini.thumbnail((54,54),Image.Resampling.LANCZOS)
             board.paste(mini,(80+i*62,y),mini)
     board_path=folder/"comparison.png"
     report_path=folder/"inspection.json"
@@ -333,6 +337,7 @@ def main():
     q.add_argument("--cell",type=int,default=192)
     q.add_argument("--frames",type=int,default=1)
     q.add_argument("--opaque",action="store_true")
+    q.add_argument("--size",nargs=2,type=int,metavar=("WIDTH","HEIGHT"))
     q=sub.add_parser("pack");q.add_argument("job",type=Path)
     q=sub.add_parser("handoff");q.add_argument("job",type=Path);q.add_argument("--focus",action="store_true")
     q=sub.add_parser("verify-pack");q.add_argument("job",type=Path);q.add_argument("--received",type=Path)
@@ -340,7 +345,7 @@ def main():
     q=sub.add_parser("approve");q.add_argument("job",type=Path);q.add_argument("--delivery",required=True);q.add_argument("--visual-json",required=True,type=Path);q.add_argument("--reviewer",required=True)
     a=p.parse_args()
     if a.cmd=="prepare":
-        print(prepare(ROOT,a.job,a.kind,a.target,a.action,a.reference,a.direction,a.cell,a.frames,a.opaque))
+        print(prepare(ROOT,a.job,a.kind,a.target,a.action,a.reference,a.direction,a.cell,a.frames,a.opaque,a.size))
     elif a.cmd=="handoff":
         print(export_handoff(ROOT,a.job,a.focus))
     elif a.cmd=="pack":
