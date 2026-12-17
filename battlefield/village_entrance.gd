@@ -107,11 +107,11 @@ func setup(map: BattleStage) -> void:
 		[ROADSIDE_STALL_FOOT, ROADSIDE_STALL_INDEX, ROADSIDE_STALL_SIZE, false]]:
 		_add_scenery(item)
 	scenery.sort_custom(func(a,b): return a[0].y < b[0].y)
-	_spawn(Vector2(589,352), Job.GATEKEEPER)
+	_spawn(Vector2(596,406), Job.CHIEF)
+	civilians[-1].body.attack_direction = Vector2.LEFT
 	# Pitchfork work is performed beside each hay pile, never while walking.
 	_spawn_worker(Vector2(889,621), Job.STABLEHAND, 0, CivilianPose.STRAW_CONTACT)
 	_spawn_worker(Vector2(1108,636), Job.STABLEHAND, 1, CivilianPose.STRAW_CONTACT)
-	_spawn(Vector2(1135,448), Job.SHEPHERD)
 	_spawn(Vector2(838,347), Job.PORTER)
 	_spawn(ROADSIDE_STALL_FOOT + Vector2(-58, 9), Job.MERCHANT)
 	_assign_life(CivilianLife.Kind.STOCK, [civilians[-1]], ROADSIDE_STALL_FOOT)

@@ -207,7 +207,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.battle.clock += SkeletonInfantry.RISE_TIME + 0.1
 	arena._advance_stage_exit(0.26)
 	_check(not arena.forest_start and arena.village is VillageEntrance and not arena.get_node("ForestScenery").visible
-		and arena.battle.counts == Vector2i(5, 8) and battle.resurrection_sealed and battle.counts == Vector2i.ZERO,
+		and arena.battle.counts == Vector2i(5, 7) and battle.resurrection_sealed and battle.counts == Vector2i.ZERO,
 		"forest exit transfers rising recruits straight into the village entrance")
 	_kill_enemy_army(arena.battle)
 	arena.battle.counts.y = 0
@@ -217,7 +217,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.bodies[0] = VillageEntrance.GATE
 	arena._advance_stage_exit(0.26)
 	_check(arena.village is VillageA and not arena.village is VillageEntrance
-		and arena.battle.counts == Vector2i(13,28), "entrance forwards thirteen recruits to Village A")
+		and arena.battle.counts == Vector2i(12,28), "entrance forwards twelve recruits to Village A")
 	_kill_enemy_army(arena.battle)
 	arena.battle.counts.y = 0
 	_stage_key(arena, KEY_E)
@@ -225,7 +225,7 @@ func _test_forest_start(arena: Node2D) -> void:
 	arena.battle._finish_resurrections()
 	arena.bodies[0] = VillageA.EXIT_GATE
 	arena._advance_stage_exit(0.26)
-	_check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 9),
+	_check(arena.village is LordGate and arena.battle.counts == Vector2i(40, 14),
 		"Village A forwards the expanded army to the lord's gate")
 	var village_map: BattleStage = arena.village.area
 	arena._village_active = false

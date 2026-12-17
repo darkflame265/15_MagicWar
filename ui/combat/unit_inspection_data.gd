@@ -8,7 +8,7 @@ const LORD_SKILLS := ["조준 사격","진홍의 수렴탄","원형 탄막","심
 const HUMAN_NAMES := ["왕국 방패병","왕국 궁수","왕국 마법사","왕국 사제","왕국 기사","","왕국 검병","자이언트 스켈레톤","민간인","","왕국 검병"]
 const UNDEAD_NAMES := ["스켈레톤 방패병","스켈레톤 궁수","스켈레톤 마법사","묘지기 사제","스켈레톤 기사","","약골 스켈레톤","자이언트 스켈레톤","민간인","","스켈레톤 전사"]
 const TRADE_NAMES := ["상인","짐꾼","길잡이","나무꾼"]
-const JOB_NAMES := ["농부","주민","대장장이","목수","상인","짐꾼","문지기","석공","마구간지기","목동","노인","노파","장보는 주민","물지게꾼","밭일꾼","요리사"]
+const JOB_NAMES := ["농부","주민","대장장이","목수","상인","짐꾼","촌장","석공","마구간지기","목동","노인","노파","장보는 주민","물지게꾼","밭일꾼","요리사"]
 
 static func cooldown(seconds: float) -> String:
 	return ("%0.2f" % seconds).trim_suffix("0").trim_suffix("0").trim_suffix(".")+"초" if not is_equal_approx(seconds,roundf(seconds)) else "%d초" % roundi(seconds)

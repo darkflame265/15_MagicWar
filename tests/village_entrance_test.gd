@@ -86,8 +86,8 @@ func _run() -> void:
 	arena._advance_stage_exit(0.26)
 	check(arena._village_active and arena.village is VillageEntrance and not arena.forest_start,"forest floor zone enters village entrance")
 	var entrance: VillageEntrance = arena.village
-	check(arena.battle.field == Rect2(0,0,1280,720) and arena.battle.counts == Vector2i(5,8),"compact map with five allies and eight opponents")
-	check(entrance.civilians.size()==6 and entrance.archers.size()==2 and entrance.archers[0].field_role==BattalionBattle.Role.RANGED and entrance.archers[1].field_role==BattalionBattle.Role.RANGED,"six civilians plus exactly two royal archers")
+	check(arena.battle.field == Rect2(0,0,1280,720) and arena.battle.counts == Vector2i(5,7),"compact map with five allies and seven opponents")
+	check(entrance.civilians.size()==5 and entrance.archers.size()==2 and entrance.archers[0].field_role==BattalionBattle.Role.RANGED and entrance.archers[1].field_role==BattalionBattle.Role.RANGED,"five civilians plus exactly two royal archers")
 	var stalls := entrance.scenery.filter(func(item: Array) -> bool: return item[1] == VillageEntrance.ROADSIDE_STALL_INDEX)
 	check(stalls.size() == 1, "one entrance roadside stall")
 	if stalls.size() == 1:
@@ -167,7 +167,7 @@ func _run() -> void:
 	for squad in arena.battle.squads:
 		if squad.team==1 and squad.role!=BattalionBattle.Role.TRAVELER:
 			soldiers += squad.count
-	check(professions.get(VillageA.Job.GATEKEEPER)==1 and professions.get(VillageA.Job.STONEMASON,0)==0 and professions.get(VillageA.Job.STABLEHAND)==2 and professions.get(VillageA.Job.SHEPHERD)==1 and soldiers==2,"new profession counts and only two soldiers")
+	check(professions.get(VillageA.Job.CHIEF)==1 and professions.get(VillageA.Job.STONEMASON,0)==0 and professions.get(VillageA.Job.STABLEHAND)==2 and not professions.has(VillageA.Job.SHEPHERD) and soldiers==2,"new profession counts and only two soldiers")
 	for unit in entrance.archers:
 		spawn_clear = spawn_clear and arena.battle.cover.outside_ruins(unit.position,unit.position,unit.movement_clearance).is_equal_approx(unit.position)
 	check(spawn_clear,"all new spawns outside terrain")
@@ -176,7 +176,7 @@ func _run() -> void:
 	var appearance_rows: Array[int] = []
 	for person in entrance.civilians:
 		if person.job in [VillageA.Job.STONEMASON, VillageA.Job.STABLEHAND]:
-			var style := int(person.job)-int(VillageA.Job.GATEKEEPER)
+			var style := int(person.job)-int(VillageA.Job.CHIEF)
 			appearance_rows.append(CivilianPose.entrance_profession_row(style,person.appearance_variant))
 			check(CivilianPose.entrance_texture(style)==CivilianPose.ENTRANCE_PROFESSIONS,"new profession uses dedicated art")
 	appearance_rows.sort()
@@ -218,7 +218,7 @@ func _run() -> void:
 	var start := entrance.conversation.positions.duplicate()
 	for i in 180:
 		arena._physics_process(1.0/60.0)
-	check(arena._entry_preparing() and arena.battle.counts==Vector2i(5,8) and arena.player_hp==hp and arena.bullets.count==0,"preparation prevents all enemy attacks")
+	check(arena._entry_preparing() and arena.battle.counts==Vector2i(5,7) and arena.player_hp==hp and arena.bullets.count==0,"preparation prevents all enemy attacks")
 	var stationary := true
 	for i in 2:
 		var unit := entrance.archers[i]
@@ -249,15 +249,15 @@ func _run() -> void:
 	arena._advance_stage_exit(0.26)
 	check(arena.village==entrance and entrance.can_raise(),"exit remains closed before victory settlement")
 	raise_all()
-	check(roster()==Vector2i(11,2),"entrance recruits every defeated enemy")
+	check(roster()==Vector2i(10,2),"entrance recruits every defeated enemy")
 	raise_all()
-	check(roster()==Vector2i(11,2),"repeated resurrection cannot duplicate recruits")
+	check(roster()==Vector2i(10,2),"repeated resurrection cannot duplicate recruits")
 	arena.bodies[0]=entrance.entry_point
 	arena._advance_stage_exit(0.26)
 	check(arena.village==entrance,"entry cannot return to forest")
 	arena.bodies[0]=entrance.exit_point
 	arena._advance_stage_exit(0.26)
-	check(arena.village is VillageA and not arena.village is VillageEntrance and arena.battle.counts==Vector2i(13,28) and roster()==Vector2i(11,2),"entrance to Village A preserves both unit roles")
+	check(arena.village is VillageA and not arena.village is VillageEntrance and arena.battle.counts==Vector2i(12,28) and roster()==Vector2i(10,2),"entrance to Village A preserves both unit roles")
 	check(arena._entry_preparing() and arena.bullets.count==0,"Village A has fresh preparation and no old projectiles")
 	var smiths := 0
 	var custom_rows: Array[int] = []
@@ -295,10 +295,10 @@ func _run() -> void:
 	check(arena.village.area.deployment.pending()==0,"Village A carried roster deploys before recruitment")
 	eliminate()
 	raise_all()
-	check(roster()==Vector2i(39,2),"Village A recruits all 28 civilians")
+	check(roster()==Vector2i(38,2),"Village A recruits all 28 civilians")
 	arena.bodies[0]=VillageA.EXIT_GATE
 	arena._advance_stage_exit(0.26)
-	check(arena.village is LordGate and arena.battle.counts == Vector2i(41, 9) and roster() == Vector2i(39, 2),
+	check(arena.village is LordGate and arena.battle.counts == Vector2i(40, 14) and roster() == Vector2i(38, 2),
 		"Village A sends the whole legion to the lord's gate")
 	var gate := arena.village as LordGate
 	if gate != null:
@@ -352,14 +352,14 @@ func _test_lord_gate(gate: LordGate) -> void:
 			role_counts[squad.role] = int(role_counts.get(squad.role, 0)) + squad.count
 			if squad.role == role.RANGED:
 				archer_rows.append(squad.count)
-	check(role_counts == {role.SHIELD: 8, role.RANGED: 6},
-		"gate has eight shields and six archers")
+	check(role_counts == {role.WARRIOR: 8, role.RANGED: 6},
+		"gate has eight swordsmen and six archers")
 	check(archer_rows == [3, 3], "gate archers deploy in two rows of three")
 	check(arena._entry_preparing() and arena.bodies[0] == LordGate.APPROACH_START, "gate starts in preparation on the west side")
 	var battle := gate.area.battle
 	battle.collect_bodies(arena.bodies[0])
 	var is_soldier := func(target: CombatTarget) -> bool: return target is BattalionBattle.Soldier
-	check(gate.pending_deployment() == 41 and not battle.living_targets(0).any(is_soldier) and battle.collision_positions.size() == 15,
+	check(gate.pending_deployment() == 40 and not battle.living_targets(0).any(is_soldier) and battle.collision_positions.size() == 15,
 		"waiting allies have no live targets or collision bodies during preparation")
 	var far := LordGate.GATE_EXIT
 	var near := far - Vector2(180, 0)
@@ -418,13 +418,13 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(arena._combat_active() and arena._resurrection_available(), "gate combat uses normal legion resurrection")
 	for i in 18:
 		arena._physics_process(1.0 / 120.0)
-	check(gate.pending_deployment() == 41, "the rifts open before the first troops arrive")
+	check(gate.pending_deployment() == 40, "the rifts open before the first troops arrive")
 	for i in 240:
 		if gate.pending_deployment() == 0:
 			break
 		arena._physics_process(1.0 / 120.0)
-	check(gate.pending_deployment() == 0 and battle.living_targets(0).filter(is_soldier).size() == 41,
-		"all 41 troops become active and targetable through both rifts")
+	check(gate.pending_deployment() == 0 and battle.living_targets(0).filter(is_soldier).size() == 40,
+		"all 40 troops become active and targetable through both rifts")
 	var existing_ally := gate.area.battle.squads.filter(func(squad): return squad.team == 0)[0] as BattalionBattle.Squad
 	var casualty := existing_ally.soldiers[0]
 	casualty.take_damage(casualty.hp, gate.area.battle.clock)
@@ -440,12 +440,12 @@ func _test_lord_gate(gate: LordGate) -> void:
 		arena._physics_process(1.0 / 120.0)
 	check(gate.area.cleared and not gate.ready_to_leave(), "victory starts opening the physical gate")
 	check(gate.pending_deployment() == 0, "the full deployment completes before victory gathering")
-	var expected := {role.SKELETON: 39,role.RANGED: 8,role.SHIELD: 8}
-	check(gate.area.victory_recruits == 14 and arena.battle.counts == Vector2i(55, 0)
+	var expected := {role.SKELETON: 38,role.RANGED: 8,role.WARRIOR: 8}
+	check(gate.area.victory_recruits == 14 and arena.battle.counts == Vector2i(54, 0)
 		and _undead_roster(gate.area.battle) == expected and is_equal_approx(casualty.hp, casualty.max_hp),
 		"victory restores fallen allies and recruits fourteen defenders")
 	gate.area.recruit_fallen_enemies(arena.bodies[0])
-	check(arena.battle.counts == Vector2i(55, 0), "defenders can only be recruited once")
+	check(arena.battle.counts == Vector2i(54, 0), "defenders can only be recruited once")
 	for i in 140:
 		arena._physics_process(1.0 / 120.0)
 	check(gate.ready_to_leave() and cover.clear_travel(near, far, GiantSkeleton.MOVEMENT_CLEARANCE)
@@ -466,12 +466,12 @@ func _test_lord_gate(gate: LordGate) -> void:
 	arena._advance_stage_exit(0.26)
 	var inner := arena.village as LordGate
 	check(inner != null and inner.inside and arena.bodies[0] == LordGate.INTERIOR_START
-		and arena.battle.counts == Vector2i(55, 12) and _undead_roster(arena.battle) == expected,
+		and arena.battle.counts == Vector2i(54, 12) and _undead_roster(arena.battle) == expected,
 		"interior landing receives every surviving unit with the same roles")
 	if inner == null or not inner.inside:
 		return
 	var courtyard_cover := inner.area.battle.cover
-	check(arena._entry_preparing() and not inner.area.cleared and inner.pending_deployment() == 55,
+	check(arena._entry_preparing() and not inner.area.cleared and inner.pending_deployment() == 54,
 		"courtyard starts with its own guards and the carried legion ready to deploy")
 	check(courtyard_cover.clear_travel(LordGate.INTERIOR_START, Vector2(1050, 360), GiantSkeleton.MOVEMENT_CLEARANCE)
 		and courtyard_cover.firing_obstacle(LordGate.INTERIOR_START, Vector2(1050, 360)) < 0,
@@ -494,11 +494,11 @@ func _test_lord_gate(gate: LordGate) -> void:
 	check(inner.area.cleared and inner.closed_gate == null and not inner.ready_to_leave(),
 		"winning the courtyard ends combat without running the exterior gate opening")
 	var courtyard_battle := inner.area.battle
-	check(inner.area.victory_recruits == 12 and courtyard_battle.counts == Vector2i(67, 0)
-		and _undead_roster(courtyard_battle) == {role.SKELETON:39,role.RANGED:14,role.SHIELD:11,role.MAGE:2,role.CLERIC:1},
+	check(inner.area.victory_recruits == 12 and courtyard_battle.counts == Vector2i(66, 0)
+		and _undead_roster(courtyard_battle) == {role.SKELETON:38,role.RANGED:14,role.WARRIOR:11,role.MAGE:2,role.CLERIC:1},
 		"courtyard victory recruits all 12 guards with original roles")
 	inner.area.recruit_fallen_enemies(arena.bodies[0])
-	check(courtyard_battle.counts == Vector2i(67, 0), "courtyard guards can only be recruited once")
+	check(courtyard_battle.counts == Vector2i(66, 0), "courtyard guards can only be recruited once")
 	courtyard_battle.advance_victory(SkeletonInfantry.RISE_TIME + 0.1)
 	var test_squad_start := courtyard_battle.squads.size()
 	courtyard_battle._add_squad(0, role.CLERIC, Vector2(660,360), Vector2.ZERO, 1, true)

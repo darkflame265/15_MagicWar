@@ -140,11 +140,11 @@ func run() -> void:
 	a.player_target.max_hp=10000.0
 	if test_stage("forest",5):
 		check(a.village is VillageEntrance,"entrance reached")
-		if test_stage("entrance",8):
+		if test_stage("entrance",7):
 			check(a.village is VillageA and not a.village is VillageEntrance,"Village A reached")
 			if test_stage("village",28):
-				check(a.village is LordGate and a.battle.counts.x>=6 and a.battle.counts.x<=41 and a.battle.counts.y==14,"independent allied troops transferred to gate")
-				if full_override:check(a.battle.counts.x==41 and a._recruitment_override_percent==100,"override persists through actual transition")
+				check(a.village is LordGate and a.battle.counts.x>=6 and a.battle.counts.x<=40 and a.battle.counts.y==14,"independent allied troops transferred to gate")
+				if full_override:check(a.battle.counts.x==40 and a._recruitment_override_percent==100,"override persists through actual transition")
 	a.free()
 	await process_frame
 	print("ENGINE6_VILLAGE_RECRUITMENT checks=",checks," failures=",failures)

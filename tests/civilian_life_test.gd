@@ -94,9 +94,25 @@ func _run() -> void:
 	check(well.bucket_rest_point==dropped and well.cycle_count==count and not rest.active,"combat does not restart routines or duplicate props")
 	var entrance := VillageEntrance.new()
 	fixture(entrance)
-	check(entrance.daily_life.size()==1 and entrance.daily_life[0].kind==CivilianLife.Kind.STOCK and entrance.area.battle.counts.y==8,"entrance merchant stock without adding population")
+	check(entrance.daily_life.size()==1 and entrance.daily_life[0].kind==CivilianLife.Kind.STOCK and entrance.area.battle.counts.y==7,"entrance merchant stock without adding population")
+	var chiefs := entrance.civilians.filter(func(c): return c.job == VillageA.Job.CHIEF)
+	check(chiefs.size()==1 and entrance.civilians.size()==5,"one chief and four working residents")
+	if chiefs.size()==1:
+		var chief: VillageA.Civilian = chiefs[0]
+		var planted := true
+		var poses := {}
+		for i in 1560:
+			entrance.area.battle.clock+=1.0/60.0
+			entrance.advance_preparation(1.0/60.0,entrance.entry_point)
+			poses[CivilianPose.chief_frame(entrance.area.battle.clock)] = true
+			planted = planted and chief.body.position==chief.home and chief.body.attack_direction==Vector2.LEFT and chief.body.velocity==Vector2.ZERO
+		check(planted and poses.size()==4,"chief keeps footing facing the forest through all four poses")
 	entrance.end_preparation()
 	check(not entrance.daily_life[0].active and not entrance.conversation.active,"entrance cancels both merchant and archer activities")
+	if chiefs.size()==1:
+		entrance.area.combat_started=true
+		entrance.advance(chiefs[0].home+Vector2.LEFT*50,1.0/60.0)
+		check(chiefs[0].state!=VillageA.State.WORK,"chief releases idle pose when threatened")
 	var forest:=ForestPath.new()
 	var b:=BattalionBattle.new()
 	b.setup_gate_room(ForestPath.FIELD,BarrierSystem.new(),BattleSpells.new())

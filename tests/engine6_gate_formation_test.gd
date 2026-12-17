@@ -27,7 +27,7 @@ func formation(a) -> void:
 		check(a.battle.cover.clear_travel(Vector2(610,y),Vector2(1250,y),18.0),"open flank "+str(y))
 	var roster: Dictionary={}
 	for group in Start.build(LOC.LORD_COURTYARD).roster:roster[group.role]=group.health.size()
-	check(roster=={ROLE.SKELETON:39,ROLE.WARRIOR:8,ROLE.RANGED:8},"courtyard Practice roster follows authored gate")
+	check(roster=={ROLE.SKELETON:38,ROLE.WARRIOR:8,ROLE.RANGED:8},"courtyard Practice roster follows authored gate")
 
 func directional_hit(direction: Vector2,expected: float,guarded: bool) -> void:
 	var h:=IndependentBattleHost.new()

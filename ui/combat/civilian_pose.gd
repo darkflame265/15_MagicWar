@@ -15,6 +15,7 @@ const COOK_TIPS := [Vector2(211,106),Vector2(216,108),Vector2(221,106)]
 const COOK_FRAMES := [0,1,2,1,0]
 const RESIDENTS := preload("res://art/units/civilians/residents.webp")
 const ATLAS := preload("res://art/units/civilians/civilian_attack.webp")
+const CHIEF_IDLE := preload("res://art/units/civilians/chief_idle.webp")
 const CELL := Vector2(192, 192)
 const ENTRANCE_ATLAS := preload("res://art/units/civilians/civilian_variants.webp")
 const ENTRANCE_PROFESSIONS := preload("res://art/units/civilians/entrance_professions.webp")
@@ -73,6 +74,26 @@ static func draw_attack(canvas: CanvasItem, melee: CivilianMelee, style: int, po
 
 # Stone masons and stablehands use entirely new art, with two distinct people per job.
 # The old entrance atlas remains for gatekeepers and shepherds only.
+# Uneven rest intervals without consuming campaign RNG. Pose 1 bridges gestures.
+static func chief_frame(clock: float) -> int:
+	var t := fposmod(clock,25.5)
+	if t < 4.2:
+		return 0
+	if t < 6.4:
+		return 2 if t >= 4.55 and t < 6.05 else 1
+	if t < 13.1:
+		return 0
+	if t < 14.3:
+		return 1
+	if t < 23.5:
+		return 0
+	return 3 if t >= 23.85 and t < 25.15 else 1
+
+static func draw_chief(canvas: CanvasItem, point: Vector2, clock: float, tint: Color, atlas_map: Dictionary) -> void:
+	canvas.draw_set_transform(point,0.0,Vector2(-1,1))
+	canvas.draw_texture_rect_region(atlas_map.get(CHIEF_IDLE,CHIEF_IDLE),BODY,Rect2(Vector2(chief_frame(clock),0)*CELL,CELL),tint)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
 static func entrance_profession_row(style: int, appearance_variant: int) -> int:
 	if style == 1:
 		return clampi(appearance_variant, 0, 1)

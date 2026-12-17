@@ -46,7 +46,7 @@ func run() -> void:
 	var unique := str(Time.get_ticks_usec())
 	menu.preferences_path = "user://development_map_test_" + unique + ".cfg"
 	var player_profile: BattleUnlocks = arena.unlocks
-	var expected := [Vector2i(0, 5), Vector2i(5, 8), Vector2i(13, 28), Vector2i(41, 9), Vector2i(50, 12)]
+	var expected := [Vector2i(0, 5), Vector2i(5, 7), Vector2i(12, 28), Vector2i(40, 14), Vector2i(54, 12)]
 	for i in expected.size():
 		if not menu.visible:
 			arena._input(key(KEY_5))
@@ -72,7 +72,7 @@ func run() -> void:
 				if soldier.deployment_pending and soldier.undead and soldier.hp > 0.0:
 					queued[squad.role] = int(queued.get(squad.role, 0)) + 1
 					initial_units.append(soldier)
-	check(courtyard.pending_deployment() == 50 and initial_units.size() == 50 and queued == {role.SKELETON: 39, role.RANGED: 8, role.SHIELD: 2, role.MAGE: 1},
+	check(courtyard.pending_deployment() == 54 and initial_units.size() == 54 and queued == {role.SKELETON: 38, role.RANGED: 8, role.WARRIOR: 8},
 		"direct courtyard start queues every post-gate role")
 	arena._begin_entry_combat()
 	# Live portal release allows combat while later waves are still arriving.
@@ -85,29 +85,29 @@ func run() -> void:
 	for soldier in initial_units:
 		if soldier.deployment_pending:
 			all_released = false
-	check(courtyard.pending_deployment() == 0 and deployment.arrival_count == 50 and all_released,
+	check(courtyard.pending_deployment() == 0 and deployment.arrival_count == 54 and all_released,
 		"direct courtyard releases every queued unit, including subsequent casualties")
 
 	arena._input(key(KEY_5))
 	menu._select(DevelopmentMapMenu.Location.LORD_HALL)
 	var hall := arena.village as LordGate
-	check(hall != null and hall.hall and arena.battle.counts == Vector2i(62, 15),
+	check(hall != null and hall.hall and arena.battle.counts == Vector2i(66, 15),
 		"direct hall start includes the complete post-courtyard roster")
 	var hall_map: BattleStage = arena._entry_map()
 	arena._input(key(KEY_R))
-	check(arena._entry_map() != hall_map and arena.battle.counts == Vector2i(62, 15), "R resets the hall")
+	check(arena._entry_map() != hall_map and arena.battle.counts == Vector2i(66, 15), "R resets the hall")
 	check(DevelopmentMapMenu.CHOICES.size() == 8 and menu._buttons.size() == 8, "one duel menu entry")
 	arena._input(key(KEY_5))
 	menu._select(DevelopmentMapMenu.Location.LORD_DUEL)
-	check(arena.battle.counts == Vector2i(77,0), "duel receives complete post-hall roster")
+	check(arena.battle.counts == Vector2i(81,0), "duel receives complete post-hall roster")
 	var duel_roles := {}
 	for group in arena._entry_map().deployed_roster:
 		duel_roles[group.role] = int(duel_roles.get(group.role,0)) + group.health.size()
-	check(duel_roles == {role.SKELETON:39,role.RANGED:20,role.SHIELD:9,role.MAGE:5,role.CLERIC:3,role.KNIGHT:1}, "duel preserves all recruited roles")
+	check(duel_roles == {role.SKELETON:38,role.RANGED:20,role.WARRIOR:15,role.MAGE:4,role.CLERIC:3,role.KNIGHT:1}, "duel preserves all recruited roles")
 	var duel_map: BattleStage = arena._entry_map()
 	arena.field_boss.take_damage(600.0,arena.barriers.clock)
 	arena._input(key(KEY_R))
-	check(arena._entry_map() != duel_map and arena.battle.counts == Vector2i(77,0) and arena.field_boss.hp == 600.0 and arena.field_boss.phase == 1,"R restores duel entry roster and phase one")
+	check(arena._entry_map() != duel_map and arena.battle.counts == Vector2i(81,0) and arena.field_boss.hp == 600.0 and arena.field_boss.phase == 1,"R restores duel entry roster and phase one")
 	arena._input(key(KEY_5))
 	menu._select(DevelopmentMapMenu.Location.LORD_HALL)
 	var temporary: BattleUnlocks = arena.unlocks

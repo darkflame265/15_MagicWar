@@ -373,6 +373,8 @@ func prepare(f: float,player: Vector2,view: Rect2,delta: float,occluders: Packed
 				if not reuse_presentation_state:entries[person]=[[person,Vector2.ZERO]]
 				# Active melee and notice draw in local coordinates as well;
 				# preparation has world-space sockets and is excluded by owner.
+				if person.job == VillageA.Job.CHIEF and person.state == VillageA.State.WORK:
+					key.append(CivilianPose.chief_frame(clock))
 				if dynamic or not keys.has(person) or keys[person]!=key:
 					node.queue_redraw()
 				if dynamic:
@@ -532,7 +534,7 @@ func prepare_resident_atlas(owner: VillageA=null) -> bool:
 	if owner==null:owner=village
 	if owner==null:return false
 	resident_atlas_attempted=true
-	var sources: Array[Texture2D]=[ContactShadow.texture,VillageA.ATLAS,VillageA.WORK,CivilianPose.ATLAS,CivilianPose.RESIDENTS,CivilianPose.FARMCOOK,CivilianPose.ENTRANCE_ATLAS,CivilianPose.ENTRANCE_PROFESSIONS,CivilianPose.STABLEHAND_B_TRAVEL]
+	var sources: Array[Texture2D]=[ContactShadow.texture,CivilianPose.CHIEF_IDLE,VillageA.ATLAS,VillageA.WORK,CivilianPose.ATLAS,CivilianPose.RESIDENTS,CivilianPose.FARMCOOK,CivilianPose.ENTRANCE_ATLAS,CivilianPose.ENTRANCE_PROFESSIONS,CivilianPose.STABLEHAND_B_TRAVEL]
 	var radii: Array[float]=[BattalionBattle.INFANTRY_HIT_RADIUS,CombatTarget.DEFAULT_HIT_RADIUS]
 	for person in owner.civilians:
 		var radius: float=person.body.hit_radius
@@ -587,6 +589,8 @@ func _prepare_actors(f: float,player: Vector2) -> void:
 				moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0,now-u.hit_at<0.12]
 		if dynamic:
 			key.append_array([clock,person.notice_at,person.melee.facing,pose,person.melee.started_at,person.melee.strike_at,person.melee.hit_at,person.melee.recover_until,person.melee.windup,person.melee.recovery])
+		if person.job == VillageA.Job.CHIEF and person.state == VillageA.State.WORK:
+			key.append(CivilianPose.chief_frame(clock))
 		if not village.area.combat_started or not keys.has(person) or keys[person]!=key:
 			node.queue_redraw()
 			keys[person]=key
@@ -621,6 +625,8 @@ func _prepare_native_actor_packet(f: float,player: Vector2) -> bool:
 				var direction:=int(u.attack_direction.x<0.0)+2*int(u.attack_direction.y< -0.24)
 				key=[person.job,person.appearance_variant,person.state,direction,u.hit_radius,moving,
 					moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0]
+				if person.job == VillageA.Job.CHIEF and person.state == VillageA.State.WORK:
+					key.append(CivilianPose.chief_frame(clock))
 				if pose>=0 or (person.state!=VillageA.State.WORK and clock-person.notice_at<0.55):
 					key.append_array([clock,person.notice_at,person.melee.facing,pose,person.melee.started_at,person.melee.strike_at,person.melee.hit_at,person.melee.recover_until,person.melee.windup,person.melee.recovery])
 			rows.append([u.hp>0.0,u.previous,u.position,key,u.hit_at])
@@ -652,6 +658,8 @@ func _prepare_actor_pose(person: VillageA.Civilian,node: Node2D,clock: float,now
 		moving and sin(clock*11.0+person.offset)<0.0,moving and sin(clock*10.0+person.offset)<0.0,now-u.hit_at<0.12]
 	if dynamic:
 		key.append_array([clock,person.notice_at,person.melee.facing,pose,person.melee.started_at,person.melee.strike_at,person.melee.hit_at,person.melee.recover_until,person.melee.windup,person.melee.recovery])
+	if person.job == VillageA.Job.CHIEF and person.state == VillageA.State.WORK:
+		key.append(CivilianPose.chief_frame(clock))
 	if not village.area.combat_started or not keys.has(person) or keys[person]!=key:
 		node.queue_redraw()
 		keys[person]=key

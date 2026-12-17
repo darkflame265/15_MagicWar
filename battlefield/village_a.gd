@@ -246,7 +246,7 @@ func update_prop_alpha(item: Array, actors: Variant, delta: float, player := Vec
 	prop_alpha[key] = alpha
 	return alpha
 
-enum Job { FARMER, RESIDENT, SMITH, CARPENTER, MERCHANT, PORTER, GATEKEEPER, STONEMASON, STABLEHAND, SHEPHERD, ELDER, ELDER_WOMAN, SHOPPER, WATER_CARRIER, FIELD_WORKER, COOK }
+enum Job { FARMER, RESIDENT, SMITH, CARPENTER, MERCHANT, PORTER, CHIEF, STONEMASON, STABLEHAND, SHEPHERD, ELDER, ELDER_WOMAN, SHOPPER, WATER_CARRIER, FIELD_WORKER, COOK }
 enum State { WORK, STARTLED, RETREAT, EVACUATE, SHELTER, RESIST, WARN, FLEE, CAUTIOUS }
 const WARN_REVIEW := 0.5
 const FLEE_DISTANCE := 220.0
@@ -750,10 +750,9 @@ func _advance_idle(person: Civilian, delta: float) -> void:
 	match person.job:
 		Job.RESIDENT:
 			_move(unit, person.home + Vector2(48,22) * sin(area.battle.clock*0.55+person.offset),55.0,delta)
-		Job.GATEKEEPER:
-			_move(unit,person.home+Vector2(0,38)*sin(clock*0.7),52.0,delta)
-		Job.SHEPHERD:
-			_move(unit,person.home+Vector2(-48,54)*sin(clock*0.4),44.0,delta)
+		Job.CHIEF:
+			unit.velocity = Vector2.ZERO
+			unit.attack_direction = Vector2.LEFT
 		Job.STABLEHAND:
 			# Alternate a short walk across the yard with a stationary work cycle.
 			var phase := fposmod(clock,6.0)
@@ -1770,6 +1769,9 @@ func draw_people_entries(canvas: CanvasItem, entries: Array, mode:=0, render_atl
 			if mode!=4 or render_atlas==null or not render_atlas.draw_ring(canvas,point+Vector2(0,11),unit.hit_radius):
 				TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
 		if mode==2:continue
+		if person.job == Job.CHIEF and not noticed and not moving and person.melee.pose(clock)<0:
+			CivilianPose.draw_chief(canvas,point,clock,tint,atlas_map)
+			continue
 		if person.job == Job.CARPENTER and person.station != null and person.station.kind == Workstation.Kind.CHOP_FIREWOOD and work_ready(person,point) and person.melee.pose(clock)<0:
 			var reload := person.station.firewood_reload_frame() if person.station.firewood_auto else -1
 			if reload >= 0:
@@ -1809,8 +1811,8 @@ func draw_people_entries(canvas: CanvasItem, entries: Array, mode:=0, render_atl
 			CivilianPose.draw_merchant_gesture(canvas,point,facing,person.life.gesture_frame(),tint)
 			continue
 		var custom_smith := person.job == Job.SMITH and person.appearance_variant > 0
-		if custom_smith or person.job >= Job.GATEKEEPER:
-			var style := 1 if custom_smith else int(person.job)-int(Job.GATEKEEPER)
+		if custom_smith or person.job >= Job.CHIEF:
+			var style := 1 if custom_smith else int(person.job)-int(Job.CHIEF)
 			var variant := person.appearance_variant-1 if custom_smith else person.appearance_variant
 			if work_ready(person,point) and person.melee.pose(clock) < 0:
 				CivilianPose.draw_profession_work(canvas,style,variant,point,clock,person.offset,tint,person.station.frame(clock))

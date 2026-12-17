@@ -29,7 +29,7 @@ func run() -> void:
 	arena._begin_entry_combat()
 	var boss: Mage = arena.field_boss
 	check(boss != null and boss.max_hp == 600.0, "duel boss has fixed 600 HP")
-	check(arena.battle.counts == Vector2i(77,0) and arena._combat_active(), "duel inherits full post-hall roster")
+	check(arena.battle.counts == Vector2i(81,0) and arena._combat_active(), "duel inherits full post-hall roster")
 	# Keep the long pattern regression isolated from allied damage without exposing a solo menu.
 	for squad in arena.battle.squads:
 		if squad.team == 0:
