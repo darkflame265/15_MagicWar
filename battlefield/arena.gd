@@ -119,6 +119,12 @@ var unlocks := BattleUnlocks.new()
 var shop_open := false
 var _battle_rewarded := false
 var _wait_for_attack_release := false
+# Editor-only convenience, never enabled by an exported debug build or CLI flag.
+var _dev_z_enabled := OS.has_feature("editor")
+var _dev_z_aim := Vector2.INF
+var _dev_z_refresh_at := -INF
+var _dev_z_last_aim := Vector2.INF
+const DEV_Z_REFRESH := 0.08
 var _blocked_player_hit := false
 const PLAYER_HIT_INVULNERABILITY := 0.5
 var _player_hit_immune_until := -INF
@@ -1085,6 +1091,7 @@ func _exit_tree() -> void:
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false, start_in_corridor := false) -> void:
+	_clear_dev_z_aim()
 	_reaper_opening.clear()
 	_reaper_presentation.clear()
 	_set_arrival_hud(1.0)
@@ -1463,7 +1470,7 @@ func _input(event: InputEvent) -> void:
 		if encounter.fire_counter(aim, barriers.clock, bullets, player_support.attack_bonus(barriers.clock)):
 			player_pose.cast(aim - bodies[0], barriers.clock)
 			fire_at = barriers.clock + 0.16
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and not _dev_z_held():
 		weapons.volley.cancel_constellation()
 		if weapons.volley.beam_rank == 0:
 			weapons.volley.cancel_regular()
@@ -2389,6 +2396,7 @@ func _reset_player_combat_state() -> void:
 # Reset by default: new maps must not need a stage-specific reset call.
 # The explicit carry mode is reserved for the historical workload fixture.
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO, preserve_player_state := false) -> void:
+	_clear_dev_z_aim()
 	_release_campaign_defeat()
 	_reset_hud_occlusion()
 	_practice_power_notice_until = -INF
@@ -2490,7 +2498,7 @@ func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.Z
 	_set_camera_limits(battle.field)
 	_reset_camera_view(inside_point)
 	camera.force_update_scroll()
-	_wait_for_attack_release = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	_wait_for_attack_release = _raw_attack_held()
 
 func _fresh_attempt(index: BattleStage.Stage, previous: BattleStage) -> BattleStage:
 	var replacement := _new_map(index, previous.standalone_allies, not previous.received_survivors)
@@ -3246,8 +3254,8 @@ func _physics_process(delta: float) -> void:
 	if _reaper_presentation.arrival_remaining>0.0:return
 	if _reaper_corridor!=null:
 		if not _can_use_abilities() or get_tree().paused:return
-		if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):_wait_for_attack_release=false
-		_advance_reaper_corridor(delta,_move_direction(),_attack_requested(),get_global_mouse_position())
+		if _wait_for_attack_release and not _raw_attack_held():_wait_for_attack_release=false
+		_advance_reaper_corridor(delta,_move_direction(),_attack_requested(),_attack_aim())
 		return
 	_lord_layer_epoch+=1
 	# A native initialization failure is not permission to select a
@@ -3290,7 +3298,7 @@ func _physics_process(delta: float) -> void:
 		_advance_engine6_campaign(delta)
 		_freeze_campaign_defeat()
 		return
-	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	if _wait_for_attack_release and not _raw_attack_held():
 		_wait_for_attack_release = false
 	var started := Time.get_ticks_usec()
 	var profile_started := _combat_profile.stamp()
@@ -3311,14 +3319,14 @@ func _physics_process(delta: float) -> void:
 	var dash_time := _move_player(movement, delta, bounds, _precision_flight())
 	_check_entry_boundary()
 	var aiming := _attack_requested()
-	var aim := get_global_mouse_position() - bodies[0] if aiming else Vector2.ZERO
+	var aim := _attack_aim() - bodies[0] if aiming else Vector2.ZERO
 	_advance_player_visual(delta, movement, aim, aiming, dash_time > 0.0, barriers.clock)
 	combat_fx.record_position(bodies[0])
 	if battle != null and not stress and not _profile_fixture and not _campaign_profile:
 		if _advance_stage_exit(delta) or run_exchange.visible:
 			return
 	if (battle == null or stress) and _attack_held():
-		_fire_player(get_global_mouse_position())
+		_fire_player(_attack_aim())
 		fire_at = barriers.clock + (0.13 if encounter != null else 0.075)
 	if tactics != null:
 		_advance_tactics(delta)
@@ -3380,6 +3388,7 @@ func _advance_reaper_corridor(delta: float, movement: Vector2, requested: bool, 
 		if damage>0.0:
 			corridor.apply_hit(damage,barriers.clock,barriers)
 			_reaper_presentation.seal_contact(corridor.seal.hp<=0.0)
+			if corridor.seal.hp<=0.0:_clear_dev_z_aim()
 	_play_impact_feedback()
 	dash.finish_tick()
 	var arrived:=corridor.advance_exit(bodies[0],delta)
@@ -3779,10 +3788,10 @@ func _advance_engine6_campaign(delta: float) -> void:
 	old_player=bodies[0]
 	var movement := _move_direction()
 	var dash_time:=_move_player(movement,delta,_wall_bounds(),false)
-	if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	if _wait_for_attack_release and not _raw_attack_held():
 		_wait_for_attack_release=false
 	var aiming:=_attack_requested()
-	var aim:=get_global_mouse_position()-bodies[0]
+	var aim:=_attack_aim()-bodies[0]
 	_advance_player_visual(delta, movement, aim, aiming, dash_time > 0.0, barriers.clock)
 	combat_fx.record_position(bodies[0])
 	if not is_instance_valid(_engine6):
@@ -4077,7 +4086,7 @@ func _advance_shared_preparation(delta: float) -> void:
 	_play_work_sounds()
 	battle.collect_bodies(bodies[0], null, _player_projectile_radius())
 	if not _engine6_wants_map():
-		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
+		_advance_battle_weapons(delta, _attack_requested(), _attack_aim(), null, 0.0, true)
 
 # Explicitly selected rollback or diagnostic army solver.
 func _advance_script_army_tick(delta: float, live_boss: FieldBoss) -> void:
@@ -4125,7 +4134,7 @@ func _advance_battle(delta: float) -> void:
 		battle.melee_blocks.clear()
 		battle.charge_damage = 0.0
 		battle.collect_bodies(bodies[0], null, _player_projectile_radius())
-		_advance_battle_weapons(delta, _attack_requested(), get_global_mouse_position(), null, 0.0, true)
+		_advance_battle_weapons(delta, _attack_requested(), _attack_aim(), null, 0.0, true)
 		return
 	var live_boss := field_boss if field_boss != null and field_boss.hp > 0.0 else null
 	battle.priest_escape_duel = _engine6_duel_map()
@@ -4199,7 +4208,7 @@ func _advance_battle(delta: float) -> void:
 	if stress:
 		_stress_volley()
 	var weapons_started := _combat_profile.stamp()
-	_advance_battle_weapons(delta, not stress and _attack_requested(), get_global_mouse_position(), live_boss, traveler_damage, peaceful,beam_auto_updated)
+	_advance_battle_weapons(delta, not stress and _attack_requested(), _attack_aim(), live_boss, traveler_damage, peaceful,beam_auto_updated)
 	_combat_profile.record("weapons_total",weapons_started)
 	# Resolve after the damage batch, before victory recruitment/transition.
 	if _profile_fixture:
@@ -4504,11 +4513,63 @@ func _move_direction() -> Vector2:
 func _attack_held() -> bool:
 	return barriers.clock >= fire_at and _attack_requested()
 
+func _dev_z_held() -> bool:
+	return _dev_z_enabled and not stress and not _profile_fixture and not _campaign_profile and battle!=null and Input.is_physical_key_pressed(KEY_Z)
+
+func _raw_attack_held() -> bool:
+	return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or _dev_z_held()
+
+func _clear_dev_z_aim() -> void:
+	_dev_z_aim=Vector2.INF
+	_dev_z_refresh_at=-INF
+	_dev_z_last_aim=Vector2.INF
+
 func _attack_requested() -> bool:
 	if _campaign_profile:
 		return false
 	return _can_use_abilities() and not _wait_for_attack_release \
-		and get_window().has_focus() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		and get_window().has_focus() and _raw_attack_held()
+
+# Select an initial aim point only. Never enable auto_tracking or alter weapons.
+func _dev_z_target() -> Vector2:
+	if _reaper_corridor!=null and _reaper_corridor.seal.hp>0.0:
+		return _reaper_corridor.seal.position
+	if field_boss!=null and _bullet_hell_mode() and field_boss.can_be_targeted_by(0):
+		return field_boss.attack_center()
+	if is_instance_valid(_engine6) and not _engine6_duel_map():
+		var lock: Array=_engine6.host.campaign_arcane_lock(bodies[0],bodies[0],_view_bounds())
+		if not lock.is_empty():return lock[1]
+	elif _reaper_corridor==null:
+		var candidate:=_pick_arcane_lock(bodies[0])
+		if candidate!=null:return candidate.attack_center()
+	return Vector2.INF
+
+func _dev_z_resolve_aim() -> Vector2:
+	if barriers.clock>=_dev_z_refresh_at:
+		_dev_z_aim=_dev_z_target()
+		_dev_z_refresh_at=barriers.clock+DEV_Z_REFRESH
+	_dev_z_last_aim=_dev_z_aim if _dev_z_aim.is_finite() else bodies[0]+dash.last_move_direction*BattleWeapons.VOLLEY_REACH
+	return _dev_z_last_aim
+
+func _attack_aim() -> Vector2:
+	if not _dev_z_enabled:return get_global_mouse_position()
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_clear_dev_z_aim()
+		return get_global_mouse_position()
+	if _dev_z_held() and _attack_requested():
+		return _dev_z_resolve_aim()
+	# A reserved beam can finish after key release, just like a mouse charge.
+	if _dev_z_last_aim.is_finite() and weapons.volley.beam_rank>0 and weapons.volley.regular_at!=INF:
+		return _dev_z_last_aim
+	_clear_dev_z_aim()
+	return get_global_mouse_position()
+
+func _attack_preview_aim() -> Vector2:
+	if _dev_z_enabled and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _dev_z_held():
+		return _dev_z_aim if _dev_z_aim.is_finite() else bodies[0]+dash.last_move_direction*BattleWeapons.VOLLEY_REACH
+	if _dev_z_enabled and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _dev_z_last_aim.is_finite() and weapons.volley.beam_rank>0 and weapons.volley.regular_at!=INF:
+		return _dev_z_last_aim
+	return get_global_mouse_position()
 
 func _roll_muzzle_offset(reach: float) -> Vector2:
 	return ArcaneVolley.random_offset(reach, rng)
@@ -5843,7 +5904,7 @@ func _draw_common_attacks() -> void:
 		var arcane_view := _view_bounds().grow(50.0)
 		var beam_time := barriers.clock + (_render_fraction() / Engine.physics_ticks_per_second if not get_tree().paused else 0.0)
 		weapons.beam.draw(canvas, beam_time, arcane_fx.draw_active_beam_portal.bind(arcane_view))
-		arcane_fx.draw(canvas, barriers.clock, arcane_view, bodies[0], get_global_mouse_position(), weapons.volley, Vector2.ONE, _arcane_charge_aim, _safe_arcane_origin)
+		arcane_fx.draw(canvas, barriers.clock, arcane_view, bodies[0], _attack_preview_aim(), weapons.volley, Vector2.ONE, _arcane_charge_aim, _safe_arcane_origin)
 		if is_instance_valid(_engine6) and weapons.selected == BattleWeapons.Weapon.VOLLEY and _native_arcane_lock_id>0 and barriers.clock<_arcane_lock_until:
 			var pose: Array = _engine6.host.campaign_unit(_native_arcane_lock_id)
 			if not pose.is_empty() and pose[4]>0 and pose[5] and arcane_view.has_point(pose[1]):

@@ -26,6 +26,32 @@ func run()->void:
 	check(a._reaper_corridor!=null and not a.forest_start and a._engine6_selected,"default starts in corridor")
 	if a._reaper_corridor==null:a.free();quit(1);return
 	var c=a._reaper_corridor
+	check(a._dev_z_enabled==OS.has_feature("editor"),"Z attack editor feature gate")
+	check(a._dev_z_target()==Corridor.SEAL and not a.weapons.volley.auto_tracking,"Z aims at seal without enabling tracking")
+	var z:=InputEventKey.new()
+	z.physical_keycode=KEY_Z
+	z.pressed=true
+	Input.parse_input_event(z)
+	Input.flush_buffered_events()
+	check(a._dev_z_held() and a._raw_attack_held(),"Z enters shared attack input")
+	check(not a._attack_requested(),"Z cannot attack during opening")
+	a._dev_z_enabled=false
+	check(not a._dev_z_held() and not a._raw_attack_held(),"disabled developer gate ignores Z")
+	a._dev_z_enabled=OS.has_feature("editor")
+	var mouse:=InputEventMouseButton.new()
+	mouse.button_index=MOUSE_BUTTON_LEFT
+	mouse.pressed=true
+	Input.parse_input_event(mouse)
+	Input.flush_buffered_events()
+	check(a._attack_aim()==a.get_global_mouse_position(),"mouse aim takes priority over Z")
+	mouse=mouse.duplicate()
+	mouse.pressed=false
+	Input.parse_input_event(mouse)
+	z=z.duplicate()
+	z.pressed=false
+	Input.parse_input_event(z)
+	Input.flush_buffered_events()
+	check(not a._raw_attack_held(),"releasing both inputs stops attack request")
 	check(a._reaper_opening.active and not a._can_use_abilities(),"story starts with input locked")
 	ticks(a,120,Vector2.RIGHT,true,Corridor.SEAL)
 	check(a.bodies[0]==Corridor.START and a.barriers.clock==0.0 and a.bullets.count==0,"story does not advance combat or movement")
@@ -64,10 +90,11 @@ func run()->void:
 	check(not presentation.cue_counts.has(&"seal_hit") and not presentation.cue_counts.has(&"seal_break"),"misses do not play seal cues")
 	ticks(a,60)
 	for hit in 3:
-		ticks(a,1,Vector2.ZERO,true,Corridor.SEAL)
+		ticks(a,1,Vector2.ZERO,true,a._dev_z_resolve_aim())
 		ticks(a,60)
 		check(is_equal_approx(c.seal.hp,Corridor.HP-(hit+1)*BattleWeapons.VOLLEY_BOLT_DAMAGE),"actual magic contact "+str(hit+1)+" HP="+str(c.seal.hp))
 	check(c.seal.hp==0.0 and c.walls.is_empty(),"gate opened only after three contacts")
+	check(a._dev_z_resolve_aim().is_equal_approx(a.bodies[0]+a.dash.last_move_direction*BattleWeapons.VOLLEY_REACH) and not a.weapons.volley.auto_tracking,"Z falls back to last movement after seal")
 	check(not a.unlocks.prologue_completed and not FileAccess.file_exists(BattleUnlocks.SAVE_PATH),"seal alone never records completion")
 	check(presentation.cue_counts.get(&"seal_hit",0)==2 and presentation.cue_counts.get(&"seal_break",0)==1,"two contacts and one break cue")
 	presentation.exit_progress(0.125)
@@ -90,6 +117,8 @@ func run()->void:
 	ticks(a,220,Vector2.RIGHT)
 	check(a._reaper_corridor==null and a.forest_start and a.bodies[0]==ForestPath.START,"walk through portal to forest")
 	check(a.battle.counts==Vector2i(0,5) and a._souls.balance==0 and a._recruitment_stage_index==1,"original forest roster and seed")
+	var nearest: CombatTarget=a._pick_arcane_lock(a.bodies[0])
+	check(nearest!=null and a._dev_z_target()==nearest.attack_center() and not a.weapons.volley.auto_tracking,"forest Z uses existing target picker")
 	check(a.battle.cover.solid_footprints.size()==11 and a.get_node_or_null("ForestScenery/WakeGrave")==null and a.get_node_or_null("ForestScenery/GraveShadow")==null,"grave and its collision removed")
 	check(a.battle.cover.outside_ruins(Vector2(147,382),Vector2(147,382)).is_equal_approx(Vector2(147,382)),"former grave ground is walkable")
 	var grave:=load("res://art/environment/forest_path/grave_atlas.tres") as AtlasTexture
