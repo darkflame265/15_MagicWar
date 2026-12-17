@@ -4,6 +4,8 @@ extends RefCounted
 const ContactShadow := preload("res://ui/combat/contact_shadow.gd")
 const OCCLUSION := preload("res://battlefield/scenery_occlusion.gd")
 
+const WIND:=preload("res://battlefield/meadow_wind.gd")
+var wind:WIND
 const FIELD := Rect2(0, 0, 1920, 1080)
 const ENTRY := Vector2(170, 610)
 const EXIT_GATE := Vector2(1810, 510)
@@ -1550,7 +1552,11 @@ func draw_ground_base(canvas: CanvasItem) -> void:
 	canvas.draw_texture_rect(GROUND, map_field, false)
 	for rect in VILLAGE_STRAW_DECOR:
 		canvas.draw_texture_rect(VILLAGE_STRAW,rect,false)
-	canvas.draw_texture_rect(VEGETABLE_PLOT,CROP_RECT,false)
+	if wind==null:canvas.draw_texture_rect(VEGETABLE_PLOT,CROP_RECT,false)
+	for p in [Vector2(794,480),Vector2(801,478),Vector2(1148,500)]:
+		canvas.draw_circle(p+Vector2(0,1.5),2.7,Color(0.16,0.08,0.04,0.40))
+		canvas.draw_circle(p,2.3,Color("#ad4a2a"))
+		canvas.draw_circle(p-Vector2(0.6,0.7),0.92,Color("#eaa85d"))
 	# Small yard items are visual-only and do not clutter the navigation graph.
 	var yard_textures := [BUCKET_EMPTY,BASKET,COOK_FIREWOOD]
 	for item in YARD_DECOR:
@@ -1629,6 +1635,8 @@ func prop_dynamic_key(item: Array, opacity: float, retain_idle:=true) -> Array:
 		key.append(firewood_source(item))
 		if station!=null:
 			key.append_array([station.visual_impact_age(clock) if retain_idle else station.effect_age(clock),station.contact_point])
+	elif index==3:
+		key.append(clock)
 	elif index==COOK_HEARTH_INDEX:
 		# Simmer/fire/steam use the exact simulation clock.
 		key.append(clock)
@@ -1643,8 +1651,22 @@ func prop_dynamic_key(item: Array, opacity: float, retain_idle:=true) -> Array:
 	elif index==2:
 		for station in workstations:
 			if station.kind==Workstation.Kind.ANVIL and station.position==foot:
-				key.append_array([station.visual_impact_age(clock) if retain_idle else station.effect_age(clock),station.contact_point])
+				key.append_array([minf(0.76,station.effect_age(clock)),station.contact_point])
 	return key
+
+# In preparation the entire village is painted on a single canvas. Preserve
+# the posts and counter while the centre seam of the awning catches the wind.
+func _draw_canopy(canvas:CanvasItem, rect:Rect2, tex:Texture2D, opacity:float) -> void:
+	var shift:=wind.at(rect.get_center().x)*sin(wind.weather.x*4.0+rect.position.x)*0.018
+	var size:=Vector2(tex.get_size())
+	var tint:=Color(1,1,1,opacity)
+	for section in [Rect2(0,0,0.22,1),Rect2(0.68,0,0.32,1),Rect2(0.22,0.49,0.46,0.51),Rect2(0.22,0,0.46,0.29),Rect2(0.22,0.29,0.46,0.20)]:
+		var target:=Rect2(rect.position+section.position*rect.size,section.size*rect.size)
+		if is_equal_approx(section.size.y,0.29):target.size.y+=shift*rect.size.y
+		elif is_equal_approx(section.position.y,0.29):
+			target.position.y+=shift*rect.size.y
+			target.size.y-=shift*rect.size.y
+		canvas.draw_texture_rect_region(tex,target,Rect2(section.position*size,section.size*size),tint)
 
 func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 	var foot: Vector2 = item[0]
@@ -1669,7 +1691,10 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 				draw_well(canvas,routine,opacity)
 				return
 	if not building and VILLAGE_SHARED_PROPS.has(index):
-		canvas.draw_texture_rect(shared_prop_textures[index],prop_rect(item),false,Color(1,1,1,opacity))
+		if index==1 and wind!=null and canvas.material==null:
+			_draw_canopy(canvas,prop_rect(item),shared_prop_textures[index],opacity)
+		else:
+			canvas.draw_texture_rect(shared_prop_textures[index],prop_rect(item),false,Color(1,1,1,opacity))
 		return
 	var source := Rect2(_prop_source(item))
 	var texture := (EXTRA_BUILDINGS if index >= EXTRA_BUILDING_START else BUILDINGS) if building else PROPS
@@ -1679,9 +1704,16 @@ func draw_prop(canvas: CanvasItem, item: Array, opacity := 1.0) -> void:
 			if station.kind == Workstation.Kind.ANVIL and station.position == foot:
 				var age := station.effect_age(area.battle.clock)
 				var bounce := sin(age*60.0)*0.5*(1.0-age/0.16) if age >= 0.0 and age < 0.16 else 0.0
-				canvas.draw_texture_rect(IRON_BLANK,Rect2(station.contact_point-Vector2(4,3)+Vector2(0,bounce),Vector2(9,4.5)),false,Color(1,1,1,opacity))
+				var heat:=1.0-smoothstep(0.0,0.75,age) if age>=0 else 0.0
+				canvas.draw_texture_rect(IRON_BLANK,Rect2(station.contact_point-Vector2(4,3)+Vector2(0,bounce),Vector2(9,4.5)),false,Color(1+heat,1-heat*0.34,1-heat*0.68,opacity))
 				station.draw_impact(canvas,area.battle.clock,opacity)
-	if building and index == 2:
+	if (building and index==2) or (not building and index==3):
+		var furnace:=prop_rect(item)
+		var center:Vector2=furnace.position+furnace.size*(Vector2(0.65,0.70) if building else Vector2(0.56,0.53))
+		var pulse:=0.8+0.12*sin(area.battle.clock*8)+0.08*sin(area.battle.clock*13)
+		for j in 4:
+			canvas.draw_circle(center,(4+j*4)*pulse,Color(1,0.46,0.09,opacity*0.085),true,-1,true)
+	if building and index == 2 and wind==null:
 		var t := area.battle.clock
 		for i in 3:
 			var age := fposmod(t * 0.7 + i * 0.33, 1.0)

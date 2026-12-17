@@ -89,7 +89,6 @@ func _ready() -> void:
 		_pool.append(Mote.new())
 
 func reset(woods: bool, village: VillageA) -> void:
-	_village_life.setup(village as VillageEntrance,_emit)
 	area = Area.OFF
 	if woods:
 		area = Area.WOODS
@@ -99,6 +98,7 @@ func reset(woods: bool, village: VillageA) -> void:
 		area = Area.STONE if village.hall else Area.YARD if village.inside else Area.APPROACH
 	elif village != null:
 		area = Area.MARKET if village.map_field == VillageA.FIELD else Area.STONE
+	_village_life.setup(village if area in [Area.ENTRANCE,Area.MARKET] else null,_emit)
 	# ForestScenery is a behind-parent sibling at Z 0. Other maps use floor packets.
 	LAYERS.apply(self, LAYERS.ACTORS if woods else LAYERS.GROUND_DETAILS + 1)
 	visible = area != Area.OFF
@@ -215,7 +215,7 @@ func advance(delta: float, start: Vector2, end: Vector2, fast: bool, view: Rect2
 		return
 	_view = view.grow(42.0)
 	_clock += delta
-	if area==Area.ENTRANCE:_village_life.advance(delta,end,fast,_view)
+	if _village_life.visible:_village_life.advance(delta,end,fast,_view)
 	var dirty := not _motes.is_empty()
 	for i in range(_motes.size()-1,-1,-1):
 		var m := _motes[i]

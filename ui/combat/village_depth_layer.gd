@@ -267,12 +267,17 @@ func setup(owner: VillageA) -> void:
 		var prop:=_node(self)
 		if village is VillageEntrance:
 			prop.material=village.fabric_material(item[1])
+		elif village.wind!=null and not item[3] and item[1]==1:
+			prop.material=village.wind.canopy(item[0].x)
 		props.append(prop)
 		_run_end.append(i+1)
 		_prop_shown.append(0)
 		_prop_slice.append(groups.size()-1)
 		bounds.append(VillageA.prop_rect(item))
-		static_props.append(village.prop_is_static(item))
+		# Cloth and fire keep their static occlusion masks, but need their own
+		# draw commands so a shader or flicker never affects a neighbouring run.
+		var forge:bool=not village is VillageEntrance and not item[3] and item[1]==3
+		static_props.append(village.prop_is_static(item) and prop.material==null and not forge)
 		var descriptor: Variant=village.static_occlusion_descriptor(item)
 		_occlusion_descriptors.append(descriptor)
 		_candidate_bounds.append(bounds[i].grow(24.0))

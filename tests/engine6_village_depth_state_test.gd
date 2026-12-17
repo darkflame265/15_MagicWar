@@ -54,6 +54,16 @@ func verify_descriptors(v: VillageA) -> void:
 		var item: Array=v.scenery[i]
 		var d: Variant=a._village_depth._occlusion_descriptors[i]
 		check((d!=null)==v.prop_is_static(item),"only static descriptors")
+		var layer=a._village_depth
+		var expected_material:ShaderMaterial
+		if v is VillageEntrance:
+			expected_material=v.fabric_material(item[1])
+		elif not item[3] and item[1]==1:
+			expected_material=v.wind.canopy(item[0].x)
+		check(layer.props[i].material==expected_material,"cloth material stays on its owner")
+		var furnace:bool=not v is VillageEntrance and not item[3] and item[1]==3
+		if expected_material!=null or furnace:
+			check(not layer.static_props[i] and d!=null,"animated prop retains occlusion without joining static draw")
 		if d==null:continue
 		var rect:=VillageA.prop_rect(item).grow(24.0)
 		var points:=PackedVector2Array()

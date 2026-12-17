@@ -21,7 +21,13 @@ const GROUPS:=[
 var audio:=preload("res://battlefield/village_audio.gd").new()
 var props:Array=[]
 var next_hit:=0.0
-var village:VillageEntrance
+const MARKET:=preload("res://battlefield/market_life.gd")
+var market:MARKET
+var laundry:=Node2D.new()
+var crops:=Sprite2D.new()
+var village:VillageA
+var hay:=HAY
+var chimneys:=CHIMNEYS
 var wind
 var layer:=Node2D.new()
 var smoke:=Node2D.new()
@@ -40,19 +46,34 @@ var flock:FLOCK
 
 func _draw() -> void:
 	if flock:flock.draw(self,view)
+	if market:market.draw_ground(self,clock)
 
 func _ready() -> void:
 	add_child(audio)
 	add_child(layer)
 	layer.draw.connect(_plants)
 	layer.show_behind_parent=true
+	add_child(laundry)
+	laundry.draw.connect(_laundry)
+	add_child(crops)
+	crops.texture=VillageA.VEGETABLE_PLOT
+	crops.position=VillageA.CROP_RECT.get_center()
+	crops.scale=VillageA.CROP_RECT.size/crops.texture.get_size()
 	add_child(smoke)
 	LAYERS.apply(smoke,LAYERS.AIR_EFFECTS)
 	smoke.draw.connect(_smoke)
 
-func setup(stage:VillageEntrance, spawn:Callable) -> void:
+func _laundry() -> void:
+	if market:market.draw_laundry(laundry)
+
+func setup(stage:VillageA, spawn:Callable) -> void:
 	village=stage
-	flock=FLOCK.new() if stage else null
+	market=MARKET.new(stage,audio) if stage!=null and not stage is VillageEntrance else null
+	flock=FLOCK.new(market!=null) if stage else null
+	laundry.visible=market!=null
+	crops.visible=market!=null
+	laundry.material=null
+	crops.material=null
 	queue_redraw()
 	visible=stage!=null
 	audio.reset(visible)
@@ -64,14 +85,25 @@ func setup(stage:VillageEntrance, spawn:Callable) -> void:
 		emit=Callable()
 		return
 	emit=spawn
+	if market:
+		stage.wind=VillageA.WIND.new(true)
+		stage.wind.extent=stage.map_field.size.x
+		flock.nearby.connect(market.nearby)
+		laundry.material=stage.wind.materials[3]
+		laundry.queue_redraw()
+		crops.material=stage.wind.materials[4]
 	wind=stage.wind
+	hay=MARKET.HAY if market else HAY
+	chimneys=MARKET.CHIMNEYS if market else CHIMNEYS
+	contacts.resize(stage.workstations.size())
+	for a in [last_dash,last_gust,touching]:a.resize(hay.size())
 	flock.alarm.connect(audio.alarm)
 	for item in stage.scenery:
 		var poly:=stage.scenery_footprint(item)
 		if poly.size()<3:continue
 		var bounds:=Rect2(poly[0],Vector2.ZERO)
 		for pos in poly:bounds=bounds.expand(pos)
-		props.append([bounds.grow(18),poly,item[1]])
+		props.append([bounds.grow(18),poly,item[1],item[3],item[0]])
 	for m in wind.materials:m.set_shader_parameter("struck_at",-10.0)
 	layer.material=wind.materials[0]
 	clock=0
@@ -88,7 +120,7 @@ func setup(stage:VillageEntrance, spawn:Callable) -> void:
 func _plants() -> void:
 	var layout:=RandomNumberGenerator.new()
 	layout.seed=798
-	for group in GROUPS:
+	for group in (MARKET.GROUPS if market else GROUPS):
 		for j in group[3]:
 			var foot:=Vector2(group[0]+j*10,group[1]+layout.randf_range(-6,6))
 			var size:float=group[4]*layout.randf_range(0.69,1.18)
@@ -112,15 +144,27 @@ func advance(delta:float,player:Vector2,dash:bool,visible_area:Rect2) -> void:
 	next_update=clock+0.032
 	smoke.queue_redraw()
 	var battle:=village.area!=null and village.area.combat_started and not village.area.cleared
-	audio.advance(clock,battle,wind,flock,view)
+	if market:
+		market.update(clock,view)
+		if market.square_visible:queue_redraw()
+	var trading:=market!=null and village.area!=null and not village.area.combat_started and not village.area.cleared
+	audio.advance(clock,battle,wind,flock,view,market!=null,trading)
 	if flock.advance(clock,player,dash,village.area,view):queue_redraw()
-	for i in mini(2,village.workstations.size()):
+	for i in village.workstations.size():
 		var station:Workstation=village.workstations[i]
 		if contacts[i]!=station.impact_count:
 			contacts[i]=station.impact_count
-			straw(station.contact_point,6,0.85)
-	for i in HAY.size():
-		var point:Vector2=HAY[i]
+			if not market:straw(station.contact_point,6,0.85)
+			elif view.has_point(station.contact_point):
+				match station.kind:
+					Workstation.Kind.TILL_SOIL:
+						emit.call(station.contact_point,Vector2(6,1),15,24,0.49,7,Color(0.8,0.61,0.43,0.55))
+					Workstation.Kind.CHOP_FIREWOOD:
+						_chips(station.contact_point,Vector2.DOWN,Color("#d4995a"),3)
+					Workstation.Kind.ANVIL:
+						_chips(station.contact_point,Vector2.DOWN,Color("#ffca6c"),3)
+	for i in hay.size():
+		var point:Vector2=hay[i]
 		var close:=player.distance_squared_to(point)<(84.0 if dash else 61.0)**2
 		if close and dash and clock-last_dash[i]>0.6:
 			last_dash[i]=clock
@@ -132,11 +176,12 @@ func advance(delta:float,player:Vector2,dash:bool,visible_area:Rect2) -> void:
 			straw(point,8 if wind.weather.z>1 else 3,1.1)
 	if clock>=next_drift:
 		next_drift=clock+rng.randf_range(1.5,3.7)
-		straw(HAY[rng.randi_range(0,1)],2,0.7)
+		straw(hay[rng.randi_range(0,hay.size()-1)],2,0.7)
 
 func _smoke() -> void:
 	if not visible:return
-	for chimney in CHIMNEYS:
+	if market:market.draw_air(smoke,clock)
+	for chimney in chimneys:
 		if not view.grow(95).has_point(chimney):continue
 		var drift:float=wind.at(chimney.x)
 		for j in 9:
@@ -150,26 +195,37 @@ func impact(point:Vector2,axis:Vector2) -> void:
 	if not village or clock<next_hit or not view.has_point(point):return
 	var nearest:=18.0
 	var kind:=-1
+	var building:=false
+	var foot:=Vector2.ZERO
 	for prop in props:
 		if not prop[0].has_point(point):continue
 		var gap:=FormationCover.footprint_distance(point,prop[1])
 		if gap<nearest:
 			nearest=gap
 			kind=prop[2]
+			building=prop[3]
+			foot=prop[4]
 	if kind<0:return
 	next_hit=clock+0.08
 	flock.approach(clock,point,70.0)
-	if kind in [VillageEntrance.HAYSTACK_INDEX,VillageEntrance.HAYBALE_INDEX]:
+	if market and not building and kind==2:
+		audio.play_at("metal",point,-17)
+		_chips(point,axis,Color("#ffda81"),4)
+		return
+	if not building and (kind in [6,VillageA.VILLAGE_HAYBALE] if market else kind in [VillageEntrance.HAYSTACK_INDEX,VillageEntrance.HAYBALE_INDEX]):
 		straw(point,12,1.3)
 		return
-	if kind==VillageEntrance.ROADSIDE_STALL_INDEX:
-		wind.materials[1].set_shader_parameter("struck_at",clock)
+	if not building and kind==(1 if market else VillageEntrance.ROADSIDE_STALL_INDEX):
+		wind.canopy(foot.x).set_shader_parameter("struck_at",clock)
 		audio.play_at("linen",point,-18)
-	if kind==VillageEntrance.END_POST:
+	if not market and kind==VillageEntrance.END_POST:
 		wind.materials[2].set_shader_parameter("struck_at",clock)
-	var stone:=kind in [VillageEntrance.COTTAGE,VillageEntrance.THATCHED_HOUSE_INDEX]
+	var stone:bool=(kind in [0,2] if building else kind in [0,3,VillageA.COOK_HEARTH_INDEX]) if market else kind in [VillageEntrance.COTTAGE,VillageEntrance.THATCHED_HOUSE_INDEX]
 	audio.play_at("stone" if stone else "wood",point,-17)
 	var tint:=Color("#beb3a4") if stone else Color("#d99851")
+	_chips(point,axis,tint,2 if stone else 5)
+
+func _chips(point:Vector2,axis:Vector2,tint:Color,length:int) -> void:
 	for i in 5:
 		var offset:=-axis.normalized().rotated(rng.randf_range(-1.1,1.1))*rng.randf_range(7,24)
-		if not emit.call(point,offset,-1,2 if stone else 5,0.38,rng.randf_range(4,14),tint):break
+		if not emit.call(point,offset,-1,length,0.38,rng.randf_range(4,14),tint):break

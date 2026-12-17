@@ -42,6 +42,14 @@ void fragment(){
 			*smoothstep(0.50,0.55,p.x)*(1.0-smoothstep(0.62,0.66,p.x));
 		uv.y+=mask*breeze*0.012*sin(weather.x*5.0-25.0*p.x);
 	}
+	if(fabric==3){
+		float panel=fract(p.x*16.0);
+		float hem=smoothstep(0.38,0.85,p.y)*smoothstep(0.15,0.23,panel)*(1.0-smoothstep(0.77,0.85,panel));
+		uv.x-=hem*breeze*0.002;
+		uv.y+=hem*breeze*0.030*sin(panel*12.0-weather.x*4.0);
+	}else if(fabric==4){
+		uv.x=clamp(p.x-breeze*0.022*(1.0-p.y)*sin(p.x*26.0+weather.x*3.0),0.0,1.0);
+	}
 	if(fabric!=0){
 		COLOR=texture(TEXTURE,uv)*tint;
 	}

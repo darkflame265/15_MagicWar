@@ -2,9 +2,9 @@ extends RefCounted
 
 const ART:=preload("res://art/environment/village_entrance/farm_flock.webp")
 const SHADOW:=preload("res://ui/combat/contact_shadow.gd")
-const YARD:=Rect2(650,490,600,220)
-const HOME:=[Vector2(775,595),Vector2(1010,610),Vector2(1165,610)]
-const COVER:=[Vector2(749,533),Vector2(1014,548),Vector2(1221,698)]
+var yard:=Rect2(650,490,600,220)
+var home:=[Vector2(775,595),Vector2(1010,610),Vector2(1165,610)]
+var cover:=[Vector2(749,533),Vector2(1014,548),Vector2(1221,698)]
 const OFFSETS:=[Vector2(-16,-9),Vector2(-32,5),Vector2(-44,-11),Vector2(-57,3)]
 var feet:=PackedVector2Array()
 var goals:=PackedVector2Array()
@@ -23,18 +23,25 @@ var hidden:=[false,false,false]
 var in_view:=false
 signal alarm(foot:Vector2)
 
-func _init() -> void:
+signal nearby(t:float,point:Vector2,radius:float)
+
+func _init(market:=false) -> void:
+	if market:
+		yard=Rect2(1190,824,555,240)
+		home=[Vector2(1430,956),Vector2(1570,934),Vector2(1695,858)]
+		cover=[Vector2(1328,877),Vector2(1647,925),Vector2(1660,919)]
 	rng.seed=1709
-	for p in HOME:feet.append(p)
-	for offset in OFFSETS:feet.append(HOME[0]+offset)
+	for p in home:feet.append(p)
+	for offset in OFFSETS:feet.append(home[0]+offset)
 	goals=feet.duplicate()
 
 func approach(t:float, point:Vector2, radius:float) -> void:
-	if not YARD.grow(radius).has_point(point):return
+	nearby.emit(t,point,radius)
+	if not yard.grow(radius).has_point(point):return
 	for i in feet.size():
 		var group:int=GROUP[i]
 		var retreating:=is_finite(startled[group])
-		var origin:Vector2=HOME[group] if i<3 else HOME[0]+OFFSETS[i-3]
+		var origin:Vector2=home[group] if i<3 else home[0]+OFFSETS[i-3]
 		if point.distance_squared_to(feet[i])>radius*radius:
 			if not retreating or point.distance_squared_to(origin)>(radius+24)**2:continue
 		if not retreating:
@@ -58,15 +65,16 @@ func _check_units(t:float,stage:BattleStage) -> void:
 func advance(t:float, player:Vector2, dash:bool, stage:BattleStage, view:Rect2) -> bool:
 	var dt:=minf(0.08,t-last)
 	last=t
-	in_view=view.intersects(YARD)
-	if not in_view:return false
+	in_view=view.intersects(yard)
+	if not in_view and (not nearby.has_connections() or not view.intersects(Rect2(375,210,755,465))):return false
 	approach(t,player,145.0 if dash else 90.0)
 	_check_units(t,stage)
-	for group in HOME.size():
+	if not in_view:return false
+	for group in home.size():
 		if is_finite(startled[group]) and t>=safe_at[group]:
 			startled[group]=-INF
 			hidden[group]=false
-			goals[group]=HOME[group]
+			goals[group]=home[group]
 			next[group]=t+4
 	if hidden[0] and hidden[1] and hidden[2]:return false
 	var moving_mask:=0
@@ -80,9 +88,9 @@ func advance(t:float, player:Vector2, dash:bool, stage:BattleStage, view:Rect2) 
 				frames[i]=4
 				moving_mask|=1<<group
 				continue
-			target=COVER[GROUP[i]]
+			target=cover[GROUP[i]]
 		elif i<3 and t>=next[i]:
-			goals[i]=HOME[i]+Vector2(rng.randf_range(-22,32),rng.randf_range(-10,11))
+			goals[i]=home[i]+Vector2(rng.randf_range(-22,32),rng.randf_range(-10,11))
 			target=goals[i]
 			next[i]=t+rng.randf_range(3.5,6.0)
 		elif i>=3:
@@ -103,7 +111,7 @@ func advance(t:float, player:Vector2, dash:bool, stage:BattleStage, view:Rect2) 
 		steps[i]+=previous.distance_to(feet[i])
 		var stride:=int(steps[i]/(9.0 if fleeing else 3.0 if i>=3 else 4.0))
 		frames[i]=5 if fleeing and stride%2==0 else 2+stride%2
-	for group in HOME.size():
+	for group in home.size():
 		hidden[group]=is_finite(startled[group]) and (moving_mask & (1<<group))==0
 	return true
 
@@ -112,7 +120,7 @@ func draw(canvas:CanvasItem,view:Rect2) -> void:
 		if hidden[GROUP[i]]:continue
 		var p:=feet[i]
 		if not view.has_point(p):continue
-		var opacity:=smoothstep(1,20,p.distance_to(COVER[GROUP[i]]))
+		var opacity:=smoothstep(1,20,p.distance_to(cover[GROUP[i]]))
 		if opacity<=0:continue
 		var size:=16.0 if i>=3 else 36.0 if i==2 else 31.0
 		var cell:int=frames[i]+(12 if i>=3 else 6 if i==2 else 0)

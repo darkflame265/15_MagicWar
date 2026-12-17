@@ -2,6 +2,10 @@ extends Node
 
 const WIND:=preload("res://art/audio/village_entrance/breeze.wav")
 const SOUNDS:={
+	"water":preload("res://art/audio/village_a/water.wav"),
+	"metal":preload("res://art/audio/work/anvil.wav"),
+	"embers":preload("res://art/audio/village_a/embers.wav"),
+	"market":preload("res://art/audio/village_a/market.wav"),
 	"linen":preload("res://art/audio/village_entrance/linen.wav"),
 	"straw":preload("res://art/audio/village_entrance/straw.wav"),
 	"wood":preload("res://art/audio/village_entrance/wood.wav"),
@@ -14,6 +18,8 @@ const SOUNDS:={
 var bed:=AudioStreamPlayer.new()
 var voices:Array[AudioStreamPlayer2D]=[]
 var next_call:=2.1
+var next_fire:=0.5
+var next_market:=0.1
 var gust:=-1
 var busy:=false
 var cooldown:={}
@@ -36,6 +42,8 @@ func reset(active:bool) -> void:
 	for voice in voices:voice.stop()
 	bed.stop()
 	next_call=2.1
+	next_fire=0.5
+	next_market=0.1
 	now=0
 	gust=-1
 	busy=false
@@ -59,18 +67,32 @@ func play_at(sound:String,p:Vector2,level:float) -> void:
 func alarm(p:Vector2) -> void:
 	play_at("flap",p,-16)
 
-func advance(t:float,battle:bool,wind,flock,view:Rect2) -> void:
+func advance(t:float,battle:bool,wind,flock,view:Rect2,market:bool, trading:bool) -> void:
 	if not bed.playing:return
 	now=t
+	if market and not trading and next_market!=INF:
+		next_market=INF
+		for voice in voices:
+			if voice.stream==SOUNDS["market"]:voice.stop()
 	busy=battle
 	var level:float= -40.0 if busy else -30.0+wind.at(view.get_center().x)*3
 	bed.volume_db=move_toward(bed.volume_db,level,0.27)
+	if market and t>=next_fire:
+		next_fire=t+3.5
+		for foot in [Vector2(1385,278),VillageA.HEARTH_FOOT]:
+			if view.has_point(foot):play_at("embers",foot,-24)
 	if busy:return
+	if trading and t>=next_market and view.has_point(Vector2(962,477)):
+		next_market=t+7.8
+		play_at("market",Vector2(962,477),-31)
 	if gust!=wind.gust and wind.weather.y>=1010:
 		gust=wind.gust
-		if view.has_point(VillageEntrance.ROADSIDE_STALL_FOOT):
+		if market:
+			if view.has_point(Vector2(833,472)):play_at("linen",Vector2(833,472),-21)
+			if view.has_point(Vector2(1340,313)):play_at("creak",Vector2(1340,313),-31)
+		elif view.has_point(VillageEntrance.ROADSIDE_STALL_FOOT):
 			play_at("linen",VillageEntrance.ROADSIDE_STALL_FOOT,-21)
-		if gust%2 and view.has_point(VillageEntrance.STABLE_FOOT):
+		if not market and gust%2 and view.has_point(VillageEntrance.STABLE_FOOT):
 			play_at("creak",VillageEntrance.STABLE_FOOT,-31)
 	if t>=next_call and not is_finite(flock.startled[0]):
 		next_call=t+5.5+2.1*sin(1.3*t)

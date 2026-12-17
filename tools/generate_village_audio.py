@@ -60,3 +60,28 @@ for name, notes in [("peeps", [(0.03,.12,3200),(.26,.10,3500),(.51,.15,3000)]),
             note += 0.45*noise(t, 1070, 260) + 0.45*tone(f*3)
         data += note*np.sin(np.pi*u)**2
     save(name, data)
+
+OUT = OUT.parent / "village_a"
+OUT.mkdir(exist_ok=True, parents=True)
+t = timeline(1.05)
+water = noise(t, 2400, 1800)*np.exp(-6*t)*0.2
+for at in (0.05, 0.14, 0.32, 0.52, 0.65):
+    u = np.maximum(t-at, 0)
+    water += np.sin(2*np.pi*rng.uniform(480, 990)*u*(1+2.3*u))*np.exp(-36*u)
+save("water", water)
+t = timeline(3.2)
+flame = noise(t, 260, 150)*0.16
+for at in rng.uniform(0, 3, 32):
+    u = t-at
+    flame += noise(t, 1750, 1300)*np.exp(-170*np.abs(u))*rng.uniform(.1, 1)
+save("embers", flame*np.sin(np.pi*t/3.2))
+t = timeline(5)
+# Quiet overlapping formants, no intelligible speech.
+crowd = np.zeros_like(t)
+for i in range(32):
+    base = rng.uniform(105, 225)
+    u = (t-rng.uniform(.2,4.7))/rng.uniform(.09,.34)
+    f = base*(1+.052*np.sin(12*t+i)+.044*np.sin(23*t+i))
+    voice = sum(tone(f*k)*np.exp(-((k*base-530)/390)**2) for k in range(1,10))
+    crowd += (voice+noise(t, 1230, 580)*.38)*np.exp(-u*u)
+save("market", crowd*np.sin(np.pi*t/5))
