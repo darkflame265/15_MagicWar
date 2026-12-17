@@ -13,11 +13,16 @@ func ticks(a,n:int,move:=Vector2.ZERO,fire:=false,aim:=Vector2.ZERO)->void:
 		if a._reaper_corridor==null:break
 		a._advance_reaper_corridor(1.0/60.0,move,fire,aim)
 func run()->void:
+	var expected:=OS.get_environment("MAGICWAR_TEST_USER_DIR").replace("\\","/").simplify_path()
+	var actual:=OS.get_user_data_dir().replace("\\","/").simplify_path()
+	check(not expected.is_empty() and expected==actual and "/performance_reports/test_user_data/" in actual,"isolated profile writes only")
+	if failures>0:quit(1);return
 	var a=load("res://battlefield/arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
 	a.set_physics_process(false)
 	a.unlocks.saves_enabled=false
+	check(not a.unlocks.prologue_completed,"new profile requires prologue")
 	check(a._reaper_corridor!=null and not a.forest_start and a._engine6_selected,"default starts in corridor")
 	if a._reaper_corridor==null:a.free();quit(1);return
 	var c=a._reaper_corridor
@@ -63,6 +68,7 @@ func run()->void:
 		ticks(a,60)
 		check(is_equal_approx(c.seal.hp,Corridor.HP-(hit+1)*BattleWeapons.VOLLEY_BOLT_DAMAGE),"actual magic contact "+str(hit+1)+" HP="+str(c.seal.hp))
 	check(c.seal.hp==0.0 and c.walls.is_empty(),"gate opened only after three contacts")
+	check(not a.unlocks.prologue_completed and not FileAccess.file_exists(BattleUnlocks.SAVE_PATH),"seal alone never records completion")
 	check(presentation.cue_counts.get(&"seal_hit",0)==2 and presentation.cue_counts.get(&"seal_break",0)==1,"two contacts and one break cue")
 	presentation.exit_progress(0.125)
 	check(presentation.fade>0.0 and presentation.fade<1.0,"portal hold fades screen")
@@ -78,6 +84,9 @@ func run()->void:
 	ticks(a,195,Vector2.RIGHT)
 	ticks(a,180,Vector2.ZERO,true,Corridor.SEAL)
 	check(a._reaper_corridor.seal.hp==0.0,"held attack completes actual seal")
+	var profile:BattleUnlocks=a.unlocks
+	profile.gold=37
+	profile.saves_enabled=true
 	ticks(a,220,Vector2.RIGHT)
 	check(a._reaper_corridor==null and a.forest_start and a.bodies[0]==ForestPath.START,"walk through portal to forest")
 	check(a.battle.counts==Vector2i(0,5) and a._souls.balance==0 and a._recruitment_stage_index==1,"original forest roster and seed")
@@ -96,9 +105,53 @@ func run()->void:
 	check(presentation.fade>0.0 and presentation.fade<1.0,"forest becomes visible gradually")
 	a._advance_reaper_arrival(0.4)
 	check(presentation.fade==0.0 and not presentation.visible and a._can_use_abilities(),"arrival releases input")
+	check(profile.prologue_completed and not profile.save_error,"actual portal saves completion")
+	var loaded:=BattleUnlocks.new()
+	loaded.load_profile()
+	check(loaded.prologue_completed and loaded.gold==37,"completion persists without losing gold")
+	a._restart_from_keyboard()
+	check(a.forest_start and a._reaper_corridor==null and not a._reaper_opening.active,"R after completion starts forest directly")
+	a._open_pause_menu()
+	var menu=a.pause_menu
+	check(paused and menu._prologue.visible,"replay available in normal campaign")
+	menu._prologue.pressed.emit()
+	check(menu._confirm.visible and not menu._prologue.visible and a.forest_start,"replay requires confirmation")
+	menu._back.pressed.emit()
+	check(menu._prologue.visible and a.forest_start,"cancel preserves run")
+	menu._prologue.pressed.emit()
+	menu._confirm.pressed.emit()
+	check(not paused and a._reaper_opening.active and a._reaper_corridor!=null and profile.prologue_completed,"confirmed replay preserves completion")
+	a._restart_from_keyboard()
+	check(a._reaper_opening.active and a._reaper_corridor!=null,"R during replay restarts prologue")
+	a._start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN)
+	check(a.forest_start and a._reaper_corridor==null,"normal start after replay still skips")
 	a._start_campaign_run(DevelopmentMapMenu.Location.FOREST_PATH)
 	check(a.forest_start and a._practice and a._reaper_corridor==null and not a._reaper_opening.active,"forest practice skips prefix")
 	check(not presentation.corridor_active and presentation.cue_counts.is_empty() and presentation.arrival_remaining==0.0,"practice clears every prologue voice and overlay")
+	check(not a.unlocks.prologue_completed and not a.unlocks.saves_enabled and profile.prologue_completed,"practice cannot alter completion")
 	a.free()
+	var reopened=load("res://battlefield/arena.tscn").instantiate()
+	root.add_child(reopened)
+	reopened.set_process(false)
+	reopened.set_physics_process(false)
+	check(reopened.forest_start and reopened._reaper_corridor==null and reopened.unlocks.prologue_completed,"fresh arena loads completion and starts forest")
+	reopened.free()
+	var missing:=BattleUnlocks.new()
+	missing.path="user://missing_prologue_dir/profile.cfg"
+	check(not missing.complete_prologue() and not missing.prologue_completed and missing.save_error,"failed save never claims completion")
+	missing.saves_enabled=false
+	check(not missing.complete_prologue() and not missing.prologue_completed,"disabled save never claims completion")
+	var legacy:=ConfigFile.new()
+	legacy.set_value("battle","gold",12)
+	var legacy_path:="user://legacy_prologue_fixture.cfg"
+	check(legacy.save(legacy_path)==OK,"legacy profile fixture")
+	var legacy_profile:=BattleUnlocks.new()
+	legacy_profile.path=legacy_path
+	legacy_profile.load_profile()
+	check(not legacy_profile.prologue_completed and legacy_profile.gold==12,"legacy profile retains gold and requires prologue")
+	legacy.set_value("campaign","prologue_completed","true")
+	legacy.save(legacy_path)
+	legacy_profile.load_profile()
+	check(not legacy_profile.prologue_completed,"malformed completion defaults to false")
 	print("REAPER_CORRIDOR checks=",checks," failures=",failures)
 	quit(int(failures>0))

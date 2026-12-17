@@ -23,14 +23,18 @@ var army_claims := PackedInt32Array([0, 0])
 var save_error := false
 var path := SAVE_PATH
 var saves_enabled := true
+var prologue_completed := false
 
 func load_profile() -> void:
+	prologue_completed=false
 	var config := ConfigFile.new()
 	var result := config.load(path)
 	if result != OK:
 		save_error = result != ERR_FILE_NOT_FOUND
 		return
 	save_error = false
+	var completed: Variant=config.get_value("campaign","prologue_completed",false)
+	prologue_completed=completed is bool and completed==true
 	gold = maxi(0, ConfigPersistence.integer(config,"battle","gold",0))
 	var saved_xp := ConfigPersistence.int_array(config,"army","xp")
 	var saved_ranks := ConfigPersistence.int_array(config,"army","ranks")
@@ -53,9 +57,19 @@ func save_profile() -> bool:
 	config.set_value("army", "xp", army_xp)
 	config.set_value("army", "ranks", army_ranks)
 	config.set_value("army", "stage_claims", army_claims)
+	config.set_value("campaign","prologue_completed",prologue_completed)
 	var result := ConfigPersistence.replace(config,path)
 	save_error = result != OK
 	return not save_error
+
+# Only a real completed prefix marks the profile. Never claim a failed or disabled save.
+func complete_prologue() -> bool:
+	if prologue_completed:return true
+	if not saves_enabled:return false
+	prologue_completed=true
+	if save_profile():return true
+	prologue_completed=false
+	return false
 
 func unlocked(item: int) -> bool:
 	return item == 0 and (owned & STARTING_WEAPON_BIT) != 0

@@ -399,6 +399,7 @@ func _ready() -> void:
 	pause_menu.resume_requested.connect(_close_pause_menu)
 	pause_menu.status_requested.connect(_open_status_from_pause)
 	pause_menu.restart_requested.connect(_restart_from_pause)
+	pause_menu.prologue_requested.connect(_replay_prologue_from_pause)
 	pause_menu.quit_requested.connect(get_tree().quit)
 	GameSettings.changed.connect(hud.queue_redraw)
 	GameSettings.changed.connect(_refresh_combat_hud_scale)
@@ -1009,11 +1010,11 @@ func _finish_reaper_opening() -> void:
 	_wait_for_attack_release=true
 	hud.queue_redraw()
 
-func _start_campaign_run(location: int,fixed_work_fixture:=false,skip_corridor:=false) -> void:
+func _start_campaign_run(location: int,fixed_work_fixture:=false,skip_corridor:=false,replay_prologue:=false) -> void:
 	var practice:=location!=DevelopmentMapMenu.Location.CAMPAIGN
 	unlocks=_campaign_unlocks if not practice else BattleUnlocks.new()
 	if practice:unlocks.saves_enabled=false
-	if not practice and not skip_corridor and "--skip-prologue" not in OS.get_cmdline_user_args():
+	if not practice and not skip_corridor and (replay_prologue or not unlocks.prologue_completed) and "--skip-prologue" not in OS.get_cmdline_user_args():
 		_reset(false,true,false,false,BattleStage.Stage.MAP_A,false,true)
 		_reaper_opening.start()
 		_reaper_presentation.start_corridor()
@@ -1316,7 +1317,7 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo:
 			match event.physical_keycode:
 				KEY_ESCAPE:_open_pause_menu()
-				KEY_R:_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN)
+				KEY_R:_restart_from_keyboard()
 				KEY_F9:_handle_f9(event)
 		return
 	if player_hp<=0.0 and _can_retry_campaign_stage():
@@ -1901,7 +1902,7 @@ func _close_upgrade_menu() -> void:
 	weapons.volley.cancel_pending()
 	if _status_from_pause:
 		_status_from_pause=false
-		pause_menu.open(_can_restart_current_map(),battle!=null and not stress,_can_open_status())
+		pause_menu.open(_can_restart_current_map(),battle!=null and not stress,_can_open_status(),_can_replay_prologue(),_reaper_corridor!=null)
 		pause_menu.focus_status()
 		return
 	_resume_combat()
@@ -1909,7 +1910,15 @@ func _close_upgrade_menu() -> void:
 func _open_pause_menu() -> void:
 	_exit_zone.reset()
 	_pause_combat()
-	pause_menu.open(_can_restart_current_map(), battle != null and not stress,_can_open_status())
+	pause_menu.open(_can_restart_current_map(), battle != null and not stress,_can_open_status(),_can_replay_prologue(),_reaper_corridor!=null)
+
+func _can_replay_prologue() -> bool:
+	return battle!=null and not stress and not _practice and not _profile_fixture and _development_location==DevelopmentMapMenu.Location.CAMPAIGN and _reaper_corridor==null and _reaper_presentation.arrival_remaining<=0.0 and _campaign_unlocks!=null and _campaign_unlocks.prologue_completed and "--skip-prologue" not in OS.get_cmdline_user_args()
+
+func _replay_prologue_from_pause() -> void:
+	if not pause_menu.visible or not _can_replay_prologue():return
+	_close_pause_menu()
+	_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,false,true)
 
 func _close_pause_menu() -> void:
 	pause_menu.hide()
@@ -1926,7 +1935,7 @@ func _handle_f9(event: InputEventKey) -> void:
 # maps, and a practice retry for the Lord duel. Both owners share this path.
 func _restart_from_keyboard() -> void:
 	if _reaper_corridor!=null:
-		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN)
+		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,false,true)
 		return
 	if player_hp<=0.0 and _retry_campaign_stage():return
 	if _village_active and village is LORD_DUEL:
@@ -1941,7 +1950,7 @@ func _restart_from_keyboard() -> void:
 func _restart_from_pause() -> void:
 	if _reaper_corridor!=null:
 		_close_pause_menu()
-		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN)
+		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,false,true)
 		return
 	if player_hp<=0.0 and _retry_campaign_stage():
 		_close_pause_menu()
@@ -3354,6 +3363,8 @@ func _advance_reaper_corridor(delta: float, movement: Vector2, requested: bool, 
 	_reaper_presentation.exit_progress(corridor.exit_hold)
 	if arrived:
 		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,true)
+		if forest_start and not _practice and unlocks==_campaign_unlocks:
+			if unlocks.saves_enabled and not unlocks.complete_prologue():push_warning("Prologue completion save failed; next run will replay it.")
 		_reaper_presentation.begin_arrival()
 		_wait_for_attack_release=true
 

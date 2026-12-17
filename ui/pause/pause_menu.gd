@@ -6,8 +6,9 @@ signal resume_requested
 signal restart_requested
 signal quit_requested
 signal status_requested
+signal prologue_requested
 
-enum Action { NONE, RESTART, QUIT, CONTROLS, SETTINGS }
+enum Action { NONE, RESTART, QUIT, CONTROLS, SETTINGS, PROLOGUE }
 
 const BATTLE_CONTROLS := [
 	["WASD / 방향키","이동","move"],
@@ -31,6 +32,9 @@ var _action := Action.NONE
 var _can_restart := false
 var _campaign := false
 var _can_status:=false
+var _can_replay:=false
+var _in_prologue:=false
+var _prologue:=Button.new()
 var _status:=Button.new()
 var _title := Label.new()
 var _detail := Label.new()
@@ -110,7 +114,7 @@ func _ready() -> void:
 		label.add_theme_color_override("font_color",Icons.functional_accent(row[2]))
 		_control_grid.add_child(label)
 	column.add_child(_control_grid)
-	for button in [_resume,_status,_settings,_controls,_restart,_quit,_confirm,_back]:
+	for button in [_resume,_status,_settings,_controls,_restart,_prologue,_quit,_confirm,_back]:
 		button.custom_minimum_size.y=48
 		column.add_child(button)
 	Visuals.action_button(_resume,"계속하기","전투로 돌아가기","play","Esc")
@@ -118,6 +122,7 @@ func _ready() -> void:
 	Visuals.action_button(_settings,"설정","그래픽 및 조작 환경","settings")
 	Visuals.action_button(_controls,"조작 안내","전투 조작법 확인","controls")
 	Visuals.action_button(_restart,"현재 맵 다시 시작","현재 스테이지 재도전","restart")
+	Visuals.action_button(_prologue,"프롤로그 다시 보기","사신계부터 새 회차 시작","restart")
 	Visuals.action_button(_quit,"게임 종료","MagicWar 종료","quit")
 	_back.text="돌아가기"
 	Visuals.button_style(_back,Color("#91b9fa"))
@@ -128,6 +133,7 @@ func _ready() -> void:
 	add_child(_settings_menu)
 	_settings_menu.back_requested.connect(_back_to_menu)
 	_restart.pressed.connect(func(): _show_confirmation(Action.RESTART))
+	_prologue.pressed.connect(func(): _show_confirmation(Action.PROLOGUE))
 	_quit.pressed.connect(func(): _show_confirmation(Action.QUIT))
 	_confirm.pressed.connect(_confirm_action)
 	_back.pressed.connect(_back_to_menu)
@@ -139,7 +145,9 @@ func _resize()->void:
 	var available:=get_viewport_rect().size
 	_menu_scroll.custom_minimum_size=Vector2(minf(530.0,maxf(240.0,available.x-64.0)),minf(570.0,maxf(180.0,available.y-64.0)))
 
-func open(can_restart: bool, campaign: bool, can_status:=true) -> void:
+func open(can_restart: bool, campaign: bool, can_status:=true, can_replay:=false, in_prologue:=false) -> void:
+	_can_replay=can_replay
+	_in_prologue=in_prologue
 	_can_restart=can_restart
 	_campaign=campaign
 	_can_status=campaign and can_status
@@ -159,6 +167,7 @@ func _show_main() -> void:
 	_settings.show()
 	_controls.visible = _campaign
 	_restart.visible = _can_restart
+	_prologue.visible=_can_replay
 	_quit.show()
 	_confirm.hide()
 	_back.hide()
@@ -167,9 +176,16 @@ func _show_main() -> void:
 
 func _show_confirmation(action: Action) -> void:
 	_action = action
-	var restarting := action == Action.RESTART
+	var replaying:=action==Action.PROLOGUE
+	var restarting := action == Action.RESTART or replaying
 	_title.text = "현재 맵 다시 시작" if restarting else "게임 종료"
 	_detail.text = "연습 모드로 전환하여 전투를 다시 시작합니다.\n이번 회차의 보상은 지급되지 않습니다." if restarting else "게임을 종료하시겠습니까?"
+	if replaying:
+		_title.text="프롤로그 다시 보기"
+		_detail.text="현재 회차를 종료하고 사신계부터 새로 시작합니다.\n이미 저장된 해금 및 보상은 유지됩니다."
+	elif restarting and _in_prologue:
+		_title.text="프롤로그 다시 시작"
+		_detail.text="사신계 처음부터 다시 시작합니다."
 	_confirm.text = "다시 시작" if restarting else "종료"
 	Visuals.button_style(_confirm,Icons.functional_accent("restart" if restarting else "quit"))
 	_resume.hide()
@@ -177,6 +193,7 @@ func _show_confirmation(action: Action) -> void:
 	_settings.hide()
 	_controls.hide()
 	_restart.hide()
+	_prologue.hide()
 	_quit.hide()
 	_confirm.show()
 	_back.show()
@@ -191,6 +208,7 @@ func _show_controls() -> void:
 	_settings.hide()
 	_controls.hide()
 	_restart.hide()
+	_prologue.hide()
 	_quit.hide()
 	_confirm.hide()
 	_control_grid.show()
@@ -207,6 +225,8 @@ func _back_to_menu() -> void:
 	_show_main()
 	if previous == Action.RESTART:
 		_restart.grab_focus()
+	elif previous == Action.PROLOGUE:
+		_prologue.grab_focus()
 	elif previous == Action.QUIT:
 		_quit.grab_focus()
 	elif previous == Action.CONTROLS:
@@ -217,6 +237,8 @@ func _back_to_menu() -> void:
 func _confirm_action() -> void:
 	if _action == Action.RESTART:
 		restart_requested.emit()
+	elif _action == Action.PROLOGUE and _can_replay:
+		prologue_requested.emit()
 	elif _action == Action.QUIT:
 		quit_requested.emit()
 
