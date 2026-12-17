@@ -386,6 +386,8 @@ var _follow_heading := Vector2.RIGHT
 var _follow_narrow := false
 var _follow_at := -INF
 var _follow_grid := BattleBoundsGrid.new()
+var _follow_goal_grid := BattleBoundsGrid.new()
+var follow_goal_checks := 0
 var follow_pair_checks := 0
 const FOLLOW_GRID_MIN := 16
 var shelter_owners: Array[int] = [-1, -1, -1, -1, -1, -1]
@@ -896,15 +898,16 @@ func advance(player: Vector2, delta: float) -> float:
 
 func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delta: float, spatial := true) -> void:
 	var battle := area.battle
+	var indexed := spatial and allies.size() >= FOLLOW_GRID_MIN
+	follow_goal_checks = 0
 	if _follow_goals.size() != allies.size() or (battle.clock >= _follow_at and _follow_anchor.distance_squared_to(player) >= 12.0 ** 2):
 		if _follow_anchor.is_finite() and _follow_anchor.distance_squared_to(player) >= 28.0 ** 2:
 			_follow_heading = _follow_anchor.direction_to(player)
 		_follow_anchor = player
 		_follow_at = battle.clock + 0.16
-		_assign_follow_goals(allies, player)
+		_assign_follow_goals(allies, player, indexed)
 	# Same ordered sequential steering, with only provably distant pairs
 	# removed. Reinsert each moved body before the next follower queries.
-	var indexed := spatial and allies.size() >= FOLLOW_GRID_MIN
 	follow_pair_checks = 0
 	if indexed:
 		_follow_grid.clear()
@@ -952,21 +955,24 @@ func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delt
 				unit.skeleton.facing = unit.attack_direction
 				unit.skeleton.mark_native_dirty()
 
-func _assign_follow_goals(allies: Array[BattalionBattle.Soldier], player: Vector2) -> void:
+func _assign_follow_goals(allies: Array[BattalionBattle.Soldier], player: Vector2, indexed := false) -> void:
 	var cover := area.battle.cover
 	var side := _follow_heading.orthogonal()
 	_follow_narrow = not cover.clear_travel(player - side * 63.0, player + side * 63.0, 18.0)
 	_follow_goals.clear()
+	if indexed:_follow_goal_grid.clear()
 	for i in allies.size():
 		var row := floori(i / 4.0)
 		var lane := (i % 4 - 1.5) * 40.0
 		var preferred := player - _follow_heading * (68.0 + row * 43.0) + side * lane
 		if _follow_narrow and i < 5:
 			preferred = player - _follow_heading * (53.0 + i * 40.0)
-		var goal := _open_follow_goal(preferred, player, allies[i].movement_clearance)
-		_follow_goals.append(goal if goal.is_finite() else allies[i].position)
+		var goal := _open_follow_goal(preferred, player, allies[i].movement_clearance,indexed)
+		var assigned:=goal if goal.is_finite() else allies[i].position
+		_follow_goals.append(assigned)
+		if indexed:_follow_goal_grid.insert(i,assigned,assigned)
 
-func _open_follow_goal(preferred: Vector2, player: Vector2, clearance: float) -> Vector2:
+func _open_follow_goal(preferred: Vector2, player: Vector2, clearance: float, indexed := false) -> Vector2:
 	var cover := area.battle.cover
 	var bounds := map_field.grow(-maxf(clearance + 3.0, 24.0))
 	var center := preferred.clamp(bounds.position + Vector2.ONE, bounds.end - Vector2.ONE)
@@ -976,8 +982,12 @@ func _open_follow_goal(preferred: Vector2, player: Vector2, clearance: float) ->
 			if not bounds.has_point(point) or point.distance_squared_to(player) < 38.0 ** 2 or not cover.outside_ruins(point, point, clearance + 3.0).is_equal_approx(point):
 				continue
 			var occupied := false
-			for used in _follow_goals:
-				if used.distance_squared_to(point) < 35.0 ** 2:
+			# Preserve the exact reservation radius and first-valid sample.
+			# Point cells are a conservative candidate filter only.
+			var candidates = _follow_goal_grid.overlapping(point-Vector2.ONE*36.0,point+Vector2.ONE*36.0) if indexed else range(_follow_goals.size())
+			for j: int in candidates:
+				follow_goal_checks += 1
+				if _follow_goals[j].distance_squared_to(point) < 35.0 ** 2:
 					occupied = true
 					break
 			if not occupied:

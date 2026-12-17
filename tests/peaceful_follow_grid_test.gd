@@ -34,6 +34,8 @@ func exercise(n:int,wall:bool)->void:
 	var b:=fresh._living_allies()
 	var work_old:=0
 	var work_new:=0
+	var goals_old:=0
+	var goals_new:=0
 	var exact:=true
 	for tick in 60:
 		var player:=Vector2(1100+tick*2,650+sin(tick*.1)*65)
@@ -43,6 +45,9 @@ func exercise(n:int,wall:bool)->void:
 		fresh._follow_party(b,player,DT,true)
 		work_old+=old.follow_pair_checks
 		work_new+=fresh.follow_pair_checks
+		goals_old+=old.follow_goal_checks
+		goals_new+=fresh.follow_goal_checks
+		if old._follow_goals!=fresh._follow_goals:exact=false
 		for i in n:
 			if a[i].position!=b[i].position or a[i].previous!=b[i].previous or a[i].velocity!=b[i].velocity or a[i].attack_direction!=b[i].attack_direction or a[i].travel.route_state!=b[i].travel.route_state:
 				exact=false
@@ -50,7 +55,8 @@ func exercise(n:int,wall:bool)->void:
 		if not exact:break
 	check(exact,"exact sequential follow n="+str(n)+" wall="+str(wall))
 	check(work_new<=work_old and (n<16 or work_new<work_old),"candidate work reduced")
-	print("FOLLOW_GRID n=",n," wall=",wall," exact=",exact," pairs=",work_old,"/",work_new)
+	check(goals_new<=goals_old and (n<16 or goals_new<goals_old),"goal reservation work reduced")
+	print("FOLLOW_GRID n=",n," wall=",wall," exact=",exact," pairs=",work_old,"/",work_new," goals=",goals_old,"/",goals_new)
 func run()->void:
 	exercise(5,false)
 	exercise(16,false)
