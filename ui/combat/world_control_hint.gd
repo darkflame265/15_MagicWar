@@ -25,10 +25,23 @@ static func mouse(canvas:CanvasItem,center:Vector2,right:bool,clock:float)->void
 	LightFx.pool(canvas,p+Vector2(side*6,-1),Vector2(31,31),Color(GOLD,0.32+0.18*sin(clock*5)))
 	canvas.draw_line(p,p+Vector2(0,15),DARK,26,true)
 	for y in [0.0,15.0]:canvas.draw_circle(p+Vector2(0,y),13,DARK,true,-1,true)
+	# Fill the entire selected button, matching the outer quarter-circle.
+	# Keep the fill opaque; only the halo above pulses.
+	var button:=PackedVector2Array()
+	var start_angle:=PI*1.5 if right else PI
+	for i in range(11):
+		button.append(p+Vector2.from_angle(start_angle+PI*0.5*i/10.0)*13.0)
+	if right:
+		button.append(p+Vector2(13,9))
+		button.append(p+Vector2(0,9))
+	else:
+		button.append(p+Vector2(0,9))
+		button.append(p+Vector2(-13,9))
+	canvas.draw_colored_polygon(button,GOLD)
+	# Stroke after the fill so the silhouette and button divisions stay crisp.
 	canvas.draw_arc(p,13,PI,TAU,20,BORDER,1.7,true)
 	canvas.draw_arc(p+Vector2(0,15),13,0,PI,20,BORDER,1.7,true)
 	for x in [-13.0,13.0]:canvas.draw_line(p+Vector2(x,0),p+Vector2(x,15),BORDER,1.7,true)
-	canvas.draw_rect(Rect2(p+Vector2(1 if right else -10,-4),Vector2(9,11)),Color(GOLD,0.78+0.22*sin(clock*5)))
 	canvas.draw_line(p-Vector2(0,13),p+Vector2(0,9),BORDER,1.4)
 	canvas.draw_line(p+Vector2(-13,9),p+Vector2(13,9),BORDER,1.4)
 
