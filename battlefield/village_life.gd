@@ -32,6 +32,11 @@ var last_dash:=[-1.0,-1.0]
 var next_drift:=1.0
 var next_update:=0.0
 var emit:Callable
+const FLOCK:=preload("res://battlefield/farm_flock.gd")
+var flock:FLOCK
+
+func _draw() -> void:
+	if flock:flock.draw(self,view)
 
 func _ready() -> void:
 	add_child(layer)
@@ -43,6 +48,8 @@ func _ready() -> void:
 
 func setup(stage:VillageEntrance, spawn:Callable) -> void:
 	village=stage
+	flock=FLOCK.new() if stage else null
+	queue_redraw()
 	visible=stage!=null
 	if not visible:
 		layer.material=null
@@ -88,6 +95,8 @@ func advance(delta:float,player:Vector2,dash:bool,visible_area:Rect2) -> void:
 	if clock<next_update:return
 	next_update=clock+0.032
 	smoke.queue_redraw()
+	var battle:=village.area!=null and village.area.combat_started and not village.area.cleared
+	if flock.advance(clock,player,dash,battle,view):queue_redraw()
 	for i in mini(2,village.workstations.size()):
 		var station:Workstation=village.workstations[i]
 		if contacts[i]!=station.impact_count:
