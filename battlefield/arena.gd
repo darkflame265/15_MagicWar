@@ -996,6 +996,13 @@ func _select_campaign_engine(selected_engine: int,render_batch: bool) -> void:
 
 const ReaperCorridor=preload("res://battlefield/reaper_corridor.gd")
 var _reaper_corridor: ReaperCorridor
+const ReaperOpening=preload("res://ui/combat/reaper_opening.gd")
+var _reaper_opening:=ReaperOpening.new()
+
+func _finish_reaper_opening() -> void:
+	_reaper_opening.clear()
+	_wait_for_attack_release=true
+	hud.queue_redraw()
 
 func _start_campaign_run(location: int,fixed_work_fixture:=false,skip_corridor:=false) -> void:
 	var practice:=location!=DevelopmentMapMenu.Location.CAMPAIGN
@@ -1003,6 +1010,7 @@ func _start_campaign_run(location: int,fixed_work_fixture:=false,skip_corridor:=
 	if practice:unlocks.saves_enabled=false
 	if not practice and not skip_corridor and "--skip-prologue" not in OS.get_cmdline_user_args():
 		_reset(false,true,false,false,BattleStage.Stage.MAP_A,false,true)
+		_reaper_opening.start()
 		return
 	_reset_forest()
 	_development_location=location
@@ -1066,6 +1074,7 @@ func _exit_tree() -> void:
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false, start_in_corridor := false) -> void:
+	_reaper_opening.clear()
 	_reaper_corridor=ReaperCorridor.new() if start_in_corridor else null
 	_release_campaign_defeat()
 	_reset_hud_occlusion()
@@ -1762,7 +1771,7 @@ func _playing() -> bool:
 
 # Victory controls the encounter lifecycle, not the player's ability to act.
 func _can_use_abilities() -> bool:
-	return _playing() and not shop_open and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and not pause_menu.visible
+	return not _reaper_opening.active and _playing() and not shop_open and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and not pause_menu.visible
 
 func _entry_map() -> BattleStage:
 	if battle == null or stress:
@@ -2982,6 +2991,9 @@ var _perf_native_body_batch_override:=-1
 
 func _process(delta: float) -> void:
 	if _reaper_corridor!=null:
+		if _reaper_opening.active and not get_tree().paused:
+			if _reaper_opening.advance(delta):_finish_reaper_opening()
+			hud.queue_redraw()
 		_advance_camera_zoom(delta)
 		camera.position=_bounded_camera_center(old_player.lerp(bodies[0],_render_fraction()))
 		camera.force_update_scroll()
@@ -3294,6 +3306,7 @@ func _physics_process(delta: float) -> void:
 # No army AI or battle rewards in this prefix. Reuse the live flight,
 # arcane reservation/launch and native BulletField contact path.
 func _advance_reaper_corridor(delta: float, movement: Vector2, requested: bool, aim: Vector2) -> void:
+	if _reaper_opening.active:return
 	var corridor:=_reaper_corridor
 	barriers.advance(delta)
 	battle.clock=barriers.clock
@@ -6732,6 +6745,9 @@ func _draw_hud() -> void:
 
 func _draw_hud_impl() -> void:
 	if _reaper_corridor!=null:
+		if _reaper_opening.active:
+			_reaper_opening.draw(hud,_font,get_viewport_rect().size,get_canvas_transform()*bodies[0])
+			return
 		if bool(GameSettings.values.get("show_fps",false)):
 			var label:="%d FPS"%_hud_fps
 			_draw_hud_tag(Vector2(get_viewport_rect().size.x-HUD_MARGIN-_hud_label_width(label),HUD_MARGIN),label,Color("#c0cde0"))

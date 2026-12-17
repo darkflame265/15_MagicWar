@@ -21,6 +21,14 @@ func run()->void:
 	check(a._reaper_corridor!=null and not a.forest_start and a._engine6_selected,"default starts in corridor")
 	if a._reaper_corridor==null:a.free();quit(1);return
 	var c=a._reaper_corridor
+	check(a._reaper_opening.active and not a._can_use_abilities(),"story starts with input locked")
+	ticks(a,120,Vector2.RIGHT,true,Corridor.SEAL)
+	check(a.bodies[0]==Corridor.START and a.barriers.clock==0.0 and a.bullets.count==0,"story does not advance combat or movement")
+	check(not a._reaper_opening.advance(11.1) and a._reaper_opening.wishes()<1000000000000,"wish threshold not reached early")
+	check(not a._reaper_opening.advance(0.2) and a._reaper_opening.wishes()==1000000000000,"wish approved at one trillion")
+	check(a._reaper_opening.advance(9.0),"story terminates once at 20 seconds")
+	a._finish_reaper_opening()
+	check(not a._reaper_opening.active and a._can_use_abilities() and a._wait_for_attack_release,"control handoff requires fresh attack")
 	check(a.battle.field==Corridor.FIELD and a.bodies[0]==Corridor.START and a.battle.squads.is_empty(),"straight empty start")
 	check(a._entry_map()==null and a._souls==null and a._recruitment_stage_index==0,"no campaign reward or seed consumed")
 	check(not a._can_open_status() and not a._combat_skill_hud_visible(),"no unrelated tutorials")
@@ -42,6 +50,8 @@ func run()->void:
 	check(a.player_hp==a.player_target.max_hp and a._engine6==null,"no damage or alternate army")
 	# Restart must restore the locked initial prefix, even after clearing it.
 	a._restart_from_keyboard()
+	check(a._reaper_opening.active,"restart resets opening")
+	a._finish_reaper_opening()
 	check(a._reaper_corridor!=c and a._reaper_corridor.seal.hp==Corridor.HP and a.bodies[0]==Corridor.START,"restart resets corridor")
 	ticks(a,195,Vector2.RIGHT)
 	ticks(a,180,Vector2.ZERO,true,Corridor.SEAL)
@@ -52,7 +62,7 @@ func run()->void:
 	check(a._engine6_selected and not a._practice and a._entry_preparing(),"canonical forest preparation")
 	check(a.bullets.count==0 and a.player_hp==a.player_target.max_hp,"transition clears tutorial state")
 	a._start_campaign_run(DevelopmentMapMenu.Location.FOREST_PATH)
-	check(a.forest_start and a._practice and a._reaper_corridor==null,"forest practice skips prefix")
+	check(a.forest_start and a._practice and a._reaper_corridor==null and not a._reaper_opening.active,"forest practice skips prefix")
 	a.free()
 	print("REAPER_CORRIDOR checks=",checks," failures=",failures)
 	quit(int(failures>0))

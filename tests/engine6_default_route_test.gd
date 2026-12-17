@@ -236,6 +236,7 @@ func run() -> void:
 	# Exercise real flight and projectile contacts, not a debug stage skip.
 	if a._reaper_corridor==null:a.free();quit(1);return
 	var corridor= a._reaper_corridor
+	a._finish_reaper_opening()
 	for i in 195:a._advance_reaper_corridor(1.0/60.0,Vector2.RIGHT,false,corridor.SEAL)
 	for i in 180:a._advance_reaper_corridor(1.0/60.0,Vector2.ZERO,true,corridor.SEAL)
 	check(corridor.seal.hp==0.0,"actual projectiles open prefix seal")

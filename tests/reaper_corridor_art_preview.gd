@@ -13,6 +13,7 @@ func run()->void:
 	if a._reaper_corridor==null:quit(3);return
 	var args:=OS.get_cmdline_user_args()
 	var c=a._reaper_corridor
+	a._finish_reaper_opening()
 	var prior:Texture2D=c.background_obstacles.floor
 	if not args.is_empty():
 		var im:=Image.load_from_file(args[0])
