@@ -71,11 +71,11 @@ func sync_automatic(raised: bool, mana: float, center: Vector2) -> void:
 
 # The authored duel already owns a native BulletSimulation. Consume its
 # threat query without duplicating projectile collision or manual upkeep.
-func tick_duel_automatic(threat: bool, barriers: BarrierSystem, delta: float, center: Vector2) -> void:
+func tick_duel_automatic(threat: bool, barriers: BarrierSystem, delta: float, center: Vector2, minimum_cost:=3.0) -> void:
 	if not automatic and is_protecting():
 		return
 	_auto_hold_remaining=maxf(0.0,_auto_hold_remaining-delta)
-	if threat and barriers.mana[0]>=3.0+DRAIN_PER_SECOND*delta:
+	if threat and barriers.mana[0]>=minimum_cost+DRAIN_PER_SECOND*delta:
 		_auto_hold_remaining=maxf(_auto_hold_remaining,7.0/60.0 if not automatic else 5.0/60.0)
 	var raised:=_auto_hold_remaining>0.0 and barriers.mana[0]>=DRAIN_PER_SECOND*delta
 	sync_automatic(raised,barriers.mana[0],center)
@@ -142,6 +142,40 @@ func record_purge(point: Vector2, outward: Vector2, now: float) -> void:
 	if _purges.size() >= MAX_PURGE_EFFECTS:
 		return
 	_purges.append(Vector4(point.x, point.y, outward.angle(), now))
+
+# Beam traces use the same forward segment for collision and presentation.
+# Prefer the actual ring intersection; a wide grazing ray still contacts it.
+static func beam_contact(from: Vector2, to: Vector2, center: Vector2, ring: float, half_width: float) -> float:
+	var v:=to-from
+	var offset:=from-center
+	var a:=v.length_squared()
+	if a<=0.000001:return INF
+	for reach: float in [ring,ring+half_width]:
+		var c:=offset.length_squared()-reach*reach
+		if c<=0.0:return 0.0
+		var b:=offset.dot(v)
+		var disc:=b*b-a*c
+		if disc<0.0:continue
+		var t:=(-b-sqrt(disc))/a
+		if t>=0.0 and t<=1.0:return t
+	return INF
+
+# A beam pulse costs its full damage, not the projectile 1..3 clamp.
+# Return -1 when insufficient; an exactly paid final pulse is absorbed.
+func absorb_beam(mana: float, damage: float, center: Vector2, tip: Vector2, axis: Vector2) -> float:
+	var outward:=center.direction_to(tip)
+	if outward.is_zero_approx():outward=-axis
+	var now:=CombatEffects.now()
+	if mana+0.000001<damage:
+		record_impact(outward,now)
+		deplete(center)
+		return -1.0
+	if center.distance_squared_to(tip)<radius*radius-0.01:
+		record_purge(tip,outward,now)
+	else:record_impact(outward,now)
+	var remaining:=maxf(0.0,mana-damage)
+	if remaining<=0.0:deplete(center)
+	return remaining
 
 func protects(center: Vector2, point: Vector2) -> bool:
 	return is_protecting() and center.distance_squared_to(point) <= radius ** 2

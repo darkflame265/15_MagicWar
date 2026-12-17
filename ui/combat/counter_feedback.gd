@@ -6,6 +6,7 @@ const AMBIENT_INTERVAL := 0.25
 const BARRIER_INTERVAL := 0.20
 const PERSONAL_SHIELD_INTERVAL := 0.15
 const WEAPON_INTERVAL := 0.08
+const CROSS_BLOCK_INTERVAL := 0.12
 var _last_cue := {}
 var _critical_hp := false
 var _vitality := AudioStreamPlayer.new()
@@ -15,6 +16,7 @@ var _light := AudioStreamPlayer.new()
 var _hurt := AudioStreamPlayer.new()
 var _shield := AudioStreamPlayer.new()
 var _personal_shield := AudioStreamPlayer.new()
+var _cross_block := AudioStreamPlayer.new()
 var _ambient := AudioStreamPlayer.new()
 var _weapon := AudioStreamPlayer.new()
 
@@ -40,6 +42,10 @@ func _ready() -> void:
 	_personal_shield.stream = _shield.stream
 	_personal_shield.volume_db = -24.0
 	add_child(_personal_shield)
+	# Distinct short, lower-energy impact; generated once, not per beam.
+	_cross_block.stream = _tone(0.18, 510.0, 105.0, 0.28)
+	_cross_block.volume_db = -12.0
+	add_child(_cross_block)
 	_ambient.stream = _light.stream
 	_ambient.volume_db = -29.0
 	add_child(_ambient)
@@ -61,6 +67,7 @@ func stop() -> void:
 	_hurt.stop()
 	_shield.stop()
 	_personal_shield.stop()
+	_cross_block.stop()
 	_ambient.stop()
 	_last_cue.clear()
 	_weapon.stop()
@@ -130,6 +137,9 @@ func shield() -> void:
 
 func personal_shield() -> void:
 	_play_limited(_personal_shield,&"personal_shield",PERSONAL_SHIELD_INTERVAL)
+
+func cross_block() -> void:
+	_play_limited(_cross_block,&"cross_block",CROSS_BLOCK_INTERVAL)
 
 func _tone(length: float, initial: float, last: float, grit: float) -> AudioStreamWAV:
 	const RATE := 22050

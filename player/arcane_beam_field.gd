@@ -64,7 +64,7 @@ func clear() -> void:
 	chain_profiles.clear()
 	relay_arrivals.clear()
 
-func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bullets: BulletField, multiplier: float, trace: Callable) -> void:
+func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bullets: BulletField, multiplier: float, trace: Callable, refresh: Callable=Callable(), refresh_active:=true) -> void:
 	impact_fx.clear()
 	chain_hits.clear()
 	chain_profiles.clear()
@@ -77,11 +77,13 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 	while index < _active.size():
 		var beam := _active[index]
 		var pulse_trace := timed_trace
+		var pulse_refresh := refresh
 		if beam.relay_source != 0:
 			var excluded := battle.collision_ids.find(beam.relay_source) if battle != null else beam.relay_source
 			var relay_ready: Dictionary[int, float] = {}
 			pulse_trace = trace.bind(relay_ready, clock, excluded, false)
-		beam.advance(clock, battle, barriers, bullets, multiplier, pulse_trace)
+			if refresh.is_valid():pulse_refresh=refresh.bind(excluded)
+		beam.advance(clock, battle, barriers, bullets, multiplier, pulse_trace,pulse_refresh,refresh_active)
 		impact_fx.merge(beam.impact_fx)
 		chain_hits.append_array(beam.chain_hits)
 		chain_profiles.append_array(beam.chain_profiles)
@@ -91,6 +93,11 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 			_active.remove_at(index)
 		else:
 			index += 1
+
+func threat_to(center: Vector2, radius: float, clock: float, battle: BattalionBattle, barriers: BarrierSystem, preview: Callable) -> bool:
+	for ray in _active:
+		if ray.threat_to(center,radius,clock,battle,barriers,preview):return true
+	return false
 
 func may_draw() -> bool:
 	return not _active.is_empty() or not _native_rays.is_empty()

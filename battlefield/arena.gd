@@ -4003,10 +4003,20 @@ func _advance_battle(delta: float) -> void:
 		player_target.hp=player_hp
 		battle.boss_target=live_boss
 		battle._rebuild_grid()
+	var beam_auto_updated:=false
 	var boss_started:=_combat_profile.stamp()
 	if live_boss != null:
 		if live_boss is LORD_DUEL.LordMage:
 			live_boss.legion = battle
+			live_boss.player_beam_guard=player_shield
+			weapons.beam_boss_guard=live_boss.personal_shield
+			weapons.beam_boss_center=live_boss.attack_center()
+			live_boss.incoming_player_beam=weapons.beam_threat_to_boss(battle,barriers,live_boss.attack_center(),live_boss.attack_radius())
+			if _duel_auto_shield_enabled():
+				var beam_cost: float=live_boss.player_beam_threat_cost(bodies[0],_player_projectile_radius(),barriers.clock,barriers)
+				if beam_cost>0.0:
+					_update_duel_auto_shield(delta,peaceful,true,beam_cost)
+					beam_auto_updated=true
 		var front: Vector2 = bodies[0]
 		var fire_line: Vector2 = bodies[0]
 		var boss_taunted := false
@@ -4019,6 +4029,8 @@ func _advance_battle(delta: float) -> void:
 				fire_line = spells.point
 		live_boss.advance(delta, bodies[0], front, fire_line, barriers, bullets, battle.collision_positions,
 			battle.rally_count > 0, boss_taunted, battle.cover, battle.field)
+		if live_boss is LORD_DUEL.LordMage and live_boss.pattern_field.shield_blocks>0:
+			counter_feedback.cross_block()
 	_combat_profile.record("boss_logic",boss_started)
 	_replenish_war_units()
 	var ai_started := _combat_profile.stamp()
@@ -4048,7 +4060,7 @@ func _advance_battle(delta: float) -> void:
 	if stress:
 		_stress_volley()
 	var weapons_started := _combat_profile.stamp()
-	_advance_battle_weapons(delta, not stress and _attack_requested(), get_global_mouse_position(), live_boss, traveler_damage, peaceful)
+	_advance_battle_weapons(delta, not stress and _attack_requested(), get_global_mouse_position(), live_boss, traveler_damage, peaceful,beam_auto_updated)
 	_combat_profile.record("weapons_total",weapons_started)
 	# Resolve after the damage batch, before victory recruitment/transition.
 	if _profile_fixture:
@@ -4091,15 +4103,15 @@ func _advance_battle(delta: float) -> void:
 func _duel_auto_shield_enabled() -> bool:
 	return _engine6_duel_map() and not stress and run_items.rank_of("auto_shield")>0 and _can_use_abilities()
 
-func _update_duel_auto_shield(delta: float, peaceful: bool) -> void:
+func _update_duel_auto_shield(delta: float, peaceful: bool, beam_threat:=false, beam_cost:=0.0) -> void:
 	if not _duel_auto_shield_enabled():
 		return
 	if not player_shield.automatic and player_shield.is_protecting():
 		return
-	var threat:=not peaceful and dash.protected_time<=0.0 and barriers.clock>=_player_hit_immune_until and bullets.count_incoming(bodies[0],_player_projectile_radius(),0,0.15,0,1)>0
-	player_shield.tick_duel_automatic(threat,barriers,delta,bodies[0])
+	var threat:=not peaceful and dash.protected_time<=0.0 and barriers.clock>=_player_hit_immune_until and (beam_threat or bullets.count_incoming(bodies[0],_player_projectile_radius(),0,0.15,0,1)>0)
+	player_shield.tick_duel_automatic(threat,barriers,delta,bodies[0],beam_cost if beam_cost>0.0 else 3.0)
 
-func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2, live_boss: FieldBoss, traveler_damage: float, peaceful: bool) -> void:
+func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2, live_boss: FieldBoss, traveler_damage: float, peaceful: bool, beam_auto_updated:=false) -> void:
 	var was_preparing := _entry_preparing()
 	var arcane := weapons.selected == BattleWeapons.Weapon.VOLLEY
 	var fire_weapon: bool = attack_requested and not arcane and barriers.clock >= fire_at and barriers.mana[0] >= BattleWeapons.COSTS[weapons.selected]
@@ -4121,7 +4133,11 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		boss_guard = live_boss.personal_shield
 		boss_center = live_boss.attack_center()
 		boss_previous = live_boss.previous+live_boss.BODY_OFFSET
-	_update_duel_auto_shield(delta,peaceful)
+	weapons.beam_boss_guard=boss_guard
+	weapons.beam_boss_center=boss_center
+	if boss_guard!=null and weapons.beam_threat_to_boss(battle,barriers,boss_center,live_boss.attack_radius()):
+		boss_guard.react_to_beam(barriers.clock,live_boss.phase)
+	if not beam_auto_updated:_update_duel_auto_shield(delta,peaceful)
 	var bullet_started := _combat_profile.stamp()
 	var hits := bullets.advance(delta, barriers, battle.collision_positions, stress, battle.collision_units, battle.field.grow(180), _view_bounds(), battle.collision_radii, player_shield, old_player, _retarget_arcane_bolts, battle.collision_ids, battle.collision_defensive_contributions,boss_guard,boss_previous,boss_center,battle.field)
 	_combat_profile.record("bullet_update",bullet_started)
@@ -4141,7 +4157,7 @@ func _advance_battle_weapons(delta: float, attack_requested: bool, aim: Vector2,
 		weapons.apply_volley_focus(battle, field_boss, bullets, barriers.clock)
 	var first_contact := bullets.impacts.size()
 	var multiplier := player_support.attack_bonus(barriers.clock)
-	weapons.beam.advance(barriers.clock, battle, barriers, bullets, multiplier, weapons.trace_arcane_beam)
+	weapons.beam.advance(barriers.clock, battle, barriers, bullets, multiplier, weapons.trace_arcane_beam,weapons.beam_guard_preview if boss_guard!=null else Callable(),boss_guard!=null and boss_guard.shield.is_protecting())
 	weapons.advance_shells(battle, barriers, bullets)
 	weapons.chain_fx.record_bolts(bullets, barriers.clock)
 	if weapons.volley.slow_sigil:

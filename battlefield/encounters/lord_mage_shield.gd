@@ -11,7 +11,7 @@ var scan_at := 0.0
 var started_at := -INF
 var phase := 1
 
-func tick(now: float, delta: float, center: Vector2, hit_radius: float, body_id: int, bullets: BulletField, current_phase: int) -> void:
+func tick(now: float, delta: float, center: Vector2, hit_radius: float, body_id: int, bullets: BulletField, current_phase: int, beam_threat := false) -> void:
 	phase = current_phase
 	shield.ink = Color("#ff819f") if phase==2 else Color("#c69aff")
 	shield.enhanced = true
@@ -32,12 +32,25 @@ func tick(now: float, delta: float, center: Vector2, hit_radius: float, body_id:
 		return
 	scan_at = now+SCAN_INTERVAL
 	if shield.active:
-		if now-started_at>=MIN_HOLD and bullets.count_incoming(center,shield.radius,1,PREDICT_SECONDS,body_id,1)==0:
+		if now-started_at>=MIN_HOLD and not beam_threat and bullets.count_incoming(center,shield.radius,1,PREDICT_SECONDS,body_id,1)==0:
 			finish(now,center,false)
 		return
-	if bullets.count_incoming(center,hit_radius,1,PREDICT_SECONDS,body_id,THREAT_LIMIT,true)>=THREAT_LIMIT:
+	if beam_threat or bullets.count_incoming(center,hit_radius,1,PREDICT_SECONDS,body_id,THREAT_LIMIT,true)>=THREAT_LIMIT:
 		started_at = now
 		shield.press(mana)
+
+# A freshly cast ray can arrive between the periodic projectile scans.
+func react_to_beam(now: float, current_phase: int) -> void:
+	if shield.active or now<ready_at or mana<(15.0 if current_phase==2 else 10.0):return
+	phase=current_phase
+	started_at=now
+	shield.press(mana)
+
+func absorb_beam(damage: float, center: Vector2, tip: Vector2, axis: Vector2, now: float) -> bool:
+	var left:=shield.absorb_beam(mana,damage,center,tip,axis)
+	mana=maxf(0.0,left)
+	if mana<=0.0:ready_at=now+cooldown_for(phase)
+	return left>=0.0
 
 static func cooldown_for(current_phase: int) -> float:
 	return 1.0 if current_phase == 2 else 2.0

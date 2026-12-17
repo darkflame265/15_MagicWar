@@ -91,6 +91,11 @@ const BEAM_WALL_DAMAGE := 7.0
 var _beam_target_ready: Dictionary = {}
 var _beam_wall_ready: Dictionary = {}
 var _beam_clock := 0.0
+var player_beam_guard: PlayerShield
+var incoming_player_beam := false
+var _beam_shield_ready := -INF
+var _beam_shield_paid_this_tick := false
+var _beam_has_shield_cutoff := false
 var sprite: Texture2D
 var miniature := false
 var defeated_at := -INF
@@ -173,6 +178,7 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 	previous = position
 	beam_damage = 0.0
 	pattern_damage = 0.0
+	pattern_field.shield_blocks=0
 	arena_field = field
 	var now := barriers.clock
 	if hp <= 0.0:
@@ -202,8 +208,8 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 		wave = 0
 		next_at = maxf(next_at, stun_until + 0.6)
 		return
-	personal_shield.tick(now,delta,attack_center(),attack_radius(),get_instance_id(),bullets,phase)
-	pattern_damage = pattern_field.advance(now, player, BattleStage.BULLET_HELL_HIT_RADIUS)
+	personal_shield.tick(now,delta,attack_center(),attack_radius(),get_instance_id(),bullets,phase,incoming_player_beam)
+	pattern_damage = pattern_field.advance(now, player, BattleStage.BULLET_HELL_HIT_RADIUS,player_beam_guard,barriers)
 	if not pattern_field.fired_hazards.is_empty():
 		_commit_spell(Spell.CROSS)
 		body_animation.notify_release(now)
@@ -309,6 +315,7 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 			beam_started = now
 			_beam_target_ready.clear()
 			_beam_wall_ready.clear()
+			_beam_shield_ready=-INF
 			beam_until = now+float(tuning.beam[3])
 			_hold_grimoire(Spell.BEAM,beam_until+0.30)
 			_trace_beam(player,barriers,delta)
@@ -739,6 +746,7 @@ func beam_escape_goal(point: Vector2, radius: float, now: float, cover: Formatio
 	return BeamPaths.escape_goal(point,radius,float(tuning.beam[1]),beam_warning_segments,arena_field,cover)
 
 func _full_beam_unblocked(barriers: BarrierSystem) -> bool:
+	if player_beam_guard!=null and player_beam_guard.is_protecting():return false
 	if beam_paths.is_empty() or barriers.clock-beam_started-0.12*(beam_paths.size()-1)<BeamVisual.EXTENSION:
 		return false
 	for wall in barriers.walls:
@@ -770,6 +778,8 @@ func _reuse_full_trace() -> void:
 
 func _trace_beam(player: Vector2, barriers: BarrierSystem, delta: float) -> void:
 	_beam_clock = barriers.clock
+	_beam_shield_paid_this_tick=false
+	_beam_has_shield_cutoff=false
 	if reuse_full_beam_trace and _full_beam_unblocked(barriers):
 		_reuse_full_trace()
 		beam_damage=beam_damage_at(player,BattleStage.BULLET_HELL_HIT_RADIUS,delta,0)
@@ -795,7 +805,7 @@ func _trace_beam(player: Vector2, barriers: BarrierSystem, delta: float) -> void
 			if remaining<=BeamPaths.EPS:
 				break
 			var end := path[i] if remaining>=length-BeamPaths.EPS else a.lerp(path[i],remaining/length)
-			var contact := _beam_contact(a,end,barriers,damaged_walls)
+			var contact := _beam_contact(a,end,barriers,damaged_walls,player)
 			var tip: Vector2 = contact.end
 			if a.distance_squared_to(tip)>BeamPaths.EPS:
 				beam_live_segments.append(a)
@@ -803,12 +813,15 @@ func _trace_beam(player: Vector2, barriers: BarrierSystem, delta: float) -> void
 				# Draw a solid joint at the reflection point, not a fading tip.
 				var joint := i<path.size()-1 and tip.is_equal_approx(path[i])
 				_beam_draw_segments.append({"a":a,"b":tip,"age":age,"blocked":contact.blocked or joint})
+				if contact.get("shield",false):
+					_beam_draw_segments[-1].shield=true
+					_beam_has_shield_cutoff=true
 			if contact.blocked:
 				break
 			remaining -= length
 	beam_damage = beam_damage_at(player,BattleStage.BULLET_HELL_HIT_RADIUS,delta,0)
 
-func _beam_contact(origin: Vector2, end: Vector2, barriers: BarrierSystem, damaged_walls: Dictionary) -> Dictionary:
+func _beam_contact(origin: Vector2, end: Vector2, barriers: BarrierSystem, damaged_walls: Dictionary, player:=Vector2.INF) -> Dictionary:
 	var nearest := origin.distance_to(end)
 	var axis := origin.direction_to(end)
 	var blocker: BarrierSystem.Wall
@@ -820,6 +833,20 @@ func _beam_contact(origin: Vector2, end: Vector2, barriers: BarrierSystem, damag
 			if hit is Vector2 and origin.distance_to(hit)<nearest:
 				nearest = origin.distance_to(hit)
 				blocker = wall
+	if player.is_finite() and player_beam_guard!=null and (player_beam_guard.is_protecting() or _beam_shield_paid_this_tick):
+		var t:=PlayerShield.beam_contact(origin,end,player,player_beam_guard.radius,float(tuning.beam[1])*0.5)
+		var distance:=origin.distance_to(end)*t
+		if t<INF and distance<=nearest:
+			var tip:=origin.lerp(end,t)
+			var blocked:=true
+			if not _beam_shield_paid_this_tick and _beam_clock+0.000001>=_beam_shield_ready:
+				var left:=player_beam_guard.absorb_beam(barriers.mana[0],float(tuning.beam[4]),player,tip,axis)
+				barriers.mana[0]=maxf(0.0,left)
+				blocked=left>=0.0
+				if blocked:
+					_beam_shield_ready=_beam_clock+BEAM_DAMAGE_INTERVAL
+					_beam_shield_paid_this_tick=true
+			if blocked:return {"end":tip,"blocked":true,"shield":true}
 	if blocker!=null and not damaged_walls.has(blocker):
 		damaged_walls[blocker] = true
 		if _beam_clock + 0.000001 >= float(_beam_wall_ready.get(blocker,-INF)):
@@ -827,12 +854,46 @@ func _beam_contact(origin: Vector2, end: Vector2, barriers: BarrierSystem, damag
 			blocker.hp = maxf(0.0,roundf(blocker.hp)-BEAM_WALL_DAMAGE)
 	return {"end":end if blocker==null else origin+axis*nearest,"blocked":blocker!=null}
 
+# Near-future threat only, without mutating warning paths or mana.
+func player_beam_threat(point: Vector2, radius: float, now: float, barriers: BarrierSystem) -> bool:
+	return player_beam_threat_cost(point,radius,now,barriers)>0.0
+
+func player_beam_threat_cost(point: Vector2, radius: float, now: float, barriers: BarrierSystem) -> float:
+	if hp<=0.0 or awakening or now<stun_until:return 0.0
+	var cost:=pattern_field.beam_threat_cost(point,radius,now)
+	if not (now<beam_until or (aiming and spell==Spell.BEAM and now+0.08>=next_at)):return cost
+	for path in beam_paths:
+		for i in range(1,path.size()):
+			var a:=path[i-1]
+			var b:=path[i]
+			var t:=PlayerShield.beam_contact(a,b,point,radius,float(tuning.beam[1])*0.5)
+			var stop:=1.0
+			for wall in barriers.walls:
+				if wall.terrain or wall.team!=0 or wall.hp<=0.0 or wall.deploy_at>now:continue
+				for j in range(1,wall.points.size()):
+					var hit: Variant=Geometry2D.segment_intersects_segment(a,b,wall.points[j-1],wall.points[j])
+					if hit is Vector2:stop=minf(stop,a.distance_to(hit)/maxf(0.001,a.distance_to(b)))
+			if t<INF and t<=stop:return maxf(cost,float(tuning.beam[4]))
+			if stop<1.0:break
+	return cost
+
 func beam_damage_at(point: Vector2, radius: float, _delta: float, target_id: int = 0) -> float:
 	if _beam_clock + 0.000001 < float(_beam_target_ready.get(target_id,-INF)):
 		return 0.0
 	var reach := float(tuning.beam[1])*0.5+radius
-	if not BeamPaths.touches(point,reach,beam_live_segments):
-		return 0.0
+	# The ordinary cached path remains allocation-free and unchanged.
+	if not _beam_has_shield_cutoff:
+		if not BeamPaths.touches(point,reach,beam_live_segments):return 0.0
+	else:
+		var touched:=false
+		for segment in _beam_draw_segments:
+			var a: Vector2=segment.a
+			var b: Vector2=segment.b
+			if segment.get("shield",false) and (point-b).dot(b-a)>0.0:continue
+			if point.distance_squared_to(Geometry2D.get_closest_point_to_segment(point,a,b))<=reach*reach:
+				touched=true
+				break
+		if not touched:return 0.0
 	_beam_target_ready[target_id] = _beam_clock + BEAM_DAMAGE_INTERVAL
 	return float(tuning.beam[4])
 

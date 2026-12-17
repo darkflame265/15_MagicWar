@@ -30,6 +30,11 @@ const PLAYER_BOLT_GUARDED := 9
 var selected := Weapon.VOLLEY
 var volley := ArcaneVolley.new()
 var beam := ArcaneBeamField.new()
+# Set by the existing authored duel owner only; no second damage simulation.
+var beam_boss_guard: RefCounted
+var beam_boss_center := Vector2.ZERO
+var _beam_guard_paid_at := -INF
+var _beam_guard_paid: RefCounted
 var shell := ArcaneShell.new()
 var growth := BattleGrowth.new()
 var _effect: Weapon
@@ -47,6 +52,9 @@ func seed_chain(value: int) -> void:
 	_chain_rng.seed = value
 
 func clear_effect() -> void:
+	beam_boss_guard=null
+	_beam_guard_paid=null
+	_beam_guard_paid_at=-INF
 	beam.clear()
 	shell.clear()
 	chain_fx.clear()
@@ -154,6 +162,18 @@ func trace_arcane_beam(origin: Vector2, axis: Vector2, reach: float, half_width:
 	var body_contact := _first_arcane_body(origin, end, half_width, battle, excluded_body, stop)
 	var first_body := int(body_contact.x)
 	stop = body_contact.y
+	if beam_boss_guard!=null and (beam_boss_guard.shield.is_protecting() or (_beam_guard_paid==beam_boss_guard and absf(clock-_beam_guard_paid_at)<=ArcaneBeam.EPSILON)):
+		var t:=PlayerShield.beam_contact(origin,end,beam_boss_center,beam_boss_guard.shield.radius,half_width)
+		if t<INF and t<=stop:
+			var tip_guard:=origin.lerp(end,t)
+			var paid: bool=_beam_guard_paid==beam_boss_guard and clock< _beam_guard_paid_at+ArcaneBeam.TICK_GAP-ArcaneBeam.EPSILON
+			if not paid:
+				paid=beam_boss_guard.absorb_beam(damage,beam_boss_center,tip_guard,axis,clock)
+				if paid:
+					_beam_guard_paid=beam_boss_guard
+					_beam_guard_paid_at=clock
+			if paid:
+				return Vector4(reach*t,-2,0,0)
 	var tip := origin.lerp(end, minf(1.0, stop))
 	var tangent := Vector2.ZERO
 	var contact_body := 0 if stop == INF else -1
@@ -183,6 +203,21 @@ func trace_arcane_beam(origin: Vector2, axis: Vector2, reach: float, half_width:
 			tangent = wall.points[impact - 1].direction_to(wall.points[impact]) if impact > 0 else axis.orthogonal()
 			_hit_wall(wall, tip, axis, damage, barriers, bullets, false)
 	return Vector4(reach * minf(1.0, stop), contact_body, tangent.x, tangent.y)
+
+# Read-only nearest obstruction query for beam prediction and live tips.
+func beam_guard_preview(origin: Vector2, axis: Vector2, reach: float, half_width: float, battle: BattalionBattle, barriers: BarrierSystem, excluded: int=-1) -> Vector4:
+	var end:=origin+axis*reach
+	var wall:=_first_wall(origin,end,half_width,barriers)
+	var body:=_first_arcane_body(origin,end,half_width,battle,excluded,wall.y if wall.x>=0 else INF)
+	var stop:=body.y
+	if beam_boss_guard!=null and beam_boss_guard.shield.is_protecting():
+		var t:=PlayerShield.beam_contact(origin,end,beam_boss_center,beam_boss_guard.shield.radius,half_width)
+		if t<INF and t<=stop:return Vector4(reach*t,-2,0,0)
+	return Vector4(reach*minf(1.0,stop),body.x if body.x>=0 else (-1 if wall.x>=0 else 0),0,0)
+
+func beam_threat_to_boss(battle: BattalionBattle, barriers: BarrierSystem, center: Vector2, radius: float) -> bool:
+	if not beam.may_draw():return false
+	return beam.threat_to(center,radius,barriers.clock,battle,barriers,beam_guard_preview)
 
 func follow_chain(hits: PackedVector4Array, as_beam: bool, battle: BattalionBattle, barriers: BarrierSystem, bullets: BulletField) -> void:
 	if hits.is_empty():

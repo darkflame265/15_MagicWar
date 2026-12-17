@@ -37,6 +37,7 @@ var _chain_used := PackedByteArray()
 var _axes := PackedVector2Array()
 var _lengths := PackedFloat32Array()
 var _contacts := PackedByteArray()
+var _shield_contacts := PackedByteArray()
 var _final_target_contacts := PackedByteArray()
 var _ranges := PackedFloat32Array()
 var _next_tick_at := PackedFloat64Array()
@@ -71,6 +72,8 @@ func start(rank: int, caster: Vector2, target: Vector2, portals: PackedVector2Ar
 	_lengths.fill(0.0)
 	_contacts.resize(count)
 	_contacts.fill(0)
+	_shield_contacts.resize(count)
+	_shield_contacts.fill(0)
 	_final_target_contacts.resize(count if rank == FINAL else 0)
 	_final_target_contacts.fill(0)
 	_ranges.resize(count)
@@ -108,7 +111,7 @@ func start_relay(rank: int, origin: Vector2, target: Vector2, clock: float, dama
 	relay_source = source_id
 	_relay_damage = maxf(1.0, roundf(damage))
 
-func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bullets: BulletField, multiplier: float, trace: Callable) -> void:
+func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bullets: BulletField, multiplier: float, trace: Callable, refresh: Callable=Callable(), refresh_active:=true) -> void:
 	impact_fx.clear()
 	chain_hits.clear()
 	chain_profiles.clear()
@@ -120,6 +123,13 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 	for i in origins.size():
 		var tick := _ticks[i]
 		if clock + EPSILON < _next_tick_at[i]:
+			if tick<tick_limit and refresh.is_valid() and (refresh_active or _shield_contacts[i]!=0):
+				var live: Vector4=refresh.call(origins[i],_axes[i],_ranges[i],HALF_WIDTHS[_rank],battle,barriers)
+				if live.y==-2 or _shield_contacts[i]!=0:
+					_lengths[i]=live.x
+					_contacts[i]=int(live.y!=0)
+					_shield_contacts[i]=int(live.y==-2)
+					if _rank==FINAL:_final_target_contacts[i]=int(live.y>0)
 			alive = true
 			continue
 		if tick >= tick_limit:
@@ -137,6 +147,7 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 		var contact_body := int(contact.y)
 		_lengths[i] = contact.x
 		_contacts[i] = int(contact_body != 0)
+		_shield_contacts[i]=int(contact_body==-2)
 		if _rank == FINAL:
 			_final_target_contacts[i] = int(contact_body > 0)
 		if tick == 0 and contact_body == 0 and extension < 1.0 - EPSILON:
@@ -164,6 +175,21 @@ func advance(clock: float, battle: BattalionBattle, barriers: BarrierSystem, bul
 			chain_profiles.append(Vector4(_axes[i].x, _axes[i].y, _rank, 0.0))
 	if not alive:
 		origins.clear()
+
+func threat_to(center: Vector2, radius: float, clock: float, battle: BattalionBattle, barriers: BarrierSystem, preview: Callable) -> bool:
+	for i in origins.size():
+		if _ticks[i]>=TICK_COUNTS[_rank]:continue
+		if _next_tick_at[i]>clock+0.08:continue
+		var end:=origins[i]+_axes[i]*_ranges[i]
+		var t:=PlayerShield.beam_contact(origins[i],end,center,radius,HALF_WIDTHS[_rank])
+		if t==INF:continue
+		var excluded:=battle.collision_ids.find(relay_source) if relay_source!=0 else -1
+		var ray: Vector4=preview.call(origins[i],_axes[i],_ranges[i],HALF_WIDTHS[_rank],battle,barriers,excluded)
+		# Body traces use the native projectile-expanded hit boundary.
+		# An actual first hit on the boss is a threat even if that boundary
+		# is slightly earlier than the geometric centreline intersection.
+		if ray.y==-2 or (battle.boss_body>=0 and int(ray.y)==battle.boss_body) or ray.x+0.01>=t*_ranges[i]:return true
+	return false
 
 func draw(canvas: CanvasItem, clock: float, draw_portal: Callable, scale := 1.0) -> void:
 	for i in origins.size():
@@ -246,6 +272,9 @@ func _draw_ray(canvas: CanvasItem, index: int, age: float, pulse_age: float, fad
 		var nose := minf(cap * 1.3, length)
 		var front_glow := 0.68 if _rank == FINAL else 0.36
 		BeamVisual.draw_taper(canvas, tip - axis * nose, axis, nose, nose, maxf(2.0, width * 0.33), Color(core, fade * front_glow), tip_ink)
+	if _shield_contacts[index]!=0:
+		canvas.draw_circle(tip,maxf(3.0,width*0.24),Color(core,fade*0.62),true,-1,true)
+		canvas.draw_arc(tip,maxf(5.0,width*0.4),0,TAU,16,Color(rim,fade*0.8),1.5,true)
 	match _rank:
 		PULSE:
 			if pulse_age >= 0.0 and pulse_age < 0.062:
