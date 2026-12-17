@@ -13,7 +13,7 @@ func setup_mode(a,loc: int,practice: bool) -> void:
 		a._development_maps.map_selected.emit(loc)
 	else:
 		a._close_development_maps()
-		a._start_campaign_run(LOC.CAMPAIGN)
+		a._start_campaign_run(LOC.CAMPAIGN,false,true) # compare battle checkpoints, not the noncombat prefix
 		if loc!=LOC.FOREST_PATH:
 			var snapshot:=Start.build(loc)
 			# Seed an identical survivor input on the normal source, then

@@ -994,10 +994,16 @@ func _select_campaign_engine(selected_engine: int,render_batch: bool) -> void:
 	_engine6_selected = selected_engine == 5
 	_campaign_render_batch_selected = render_batch
 
-func _start_campaign_run(location: int,fixed_work_fixture:=false) -> void:
+const ReaperCorridor=preload("res://battlefield/reaper_corridor.gd")
+var _reaper_corridor: ReaperCorridor
+
+func _start_campaign_run(location: int,fixed_work_fixture:=false,skip_corridor:=false) -> void:
 	var practice:=location!=DevelopmentMapMenu.Location.CAMPAIGN
 	unlocks=_campaign_unlocks if not practice else BattleUnlocks.new()
 	if practice:unlocks.saves_enabled=false
+	if not practice and not skip_corridor and "--skip-prologue" not in OS.get_cmdline_user_args():
+		_reset(false,true,false,false,BattleStage.Stage.MAP_A,false,true)
+		return
 	_reset_forest()
 	_development_location=location
 	_fixed_work_progression_disabled=fixed_work_fixture
@@ -1059,7 +1065,8 @@ func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
-		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false) -> void:
+		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false, start_in_corridor := false) -> void:
+	_reaper_corridor=ReaperCorridor.new() if start_in_corridor else null
 	_release_campaign_defeat()
 	_reset_hud_occlusion()
 	_finish_live_profile("reset")
@@ -1170,7 +1177,11 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		encounter.collect(bodies[0])
 	if use_battle or stress:
 		battle = BattalionBattle.new()
-		if forest_start:
+		if _reaper_corridor!=null:
+			battle.setup_prologue(ReaperCorridor.FIELD,barriers,spells)
+			_reaper_corridor.setup(barriers)
+			bodies[0]=ReaperCorridor.START
+		elif forest_start:
 			battle.setup_prologue(FOREST.FIELD, barriers, spells)
 			forest.deploy_travelers(battle)
 			bodies[0] = FOREST.START
@@ -1191,7 +1202,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 				_forest_ground.texture = forest.area.background_obstacles.floor
 			_configure_native_entry_release(forest.area)
 			forest.area.prepare_entry(bodies[0])
-		elif not stress:
+		elif not stress and _reaper_corridor==null:
 			maps[stage] = _map_from_current()
 			maps[stage].prepare_entry(bodies[0])
 			battle.collect_bodies(bodies[0])
@@ -1237,7 +1248,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_battle_rewarded = false
 	_wait_for_attack_release = false
 	if battle != null and not stress:
-		weapons.selected = BattleWeapons.Weapon.VOLLEY if start_in_forest else unlocks.starting_weapon as BattleWeapons.Weapon
+		weapons.selected = BattleWeapons.Weapon.VOLLEY if start_in_forest or start_in_corridor else unlocks.starting_weapon as BattleWeapons.Weapon
 	support_ready_at.fill(0.0)
 	support_cast_at.fill(-10.0)
 	player_velocity = Vector2.ZERO
@@ -1284,6 +1295,13 @@ func _input(event: InputEvent) -> void:
 	if _development_maps != null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_5:
 		get_viewport().set_input_as_handled()
 		_open_development_maps()
+		return
+	if _reaper_corridor!=null:
+		if event is InputEventKey and event.pressed and not event.echo:
+			match event.physical_keycode:
+				KEY_ESCAPE:_open_pause_menu()
+				KEY_R:_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN)
+				KEY_F9:_handle_f9(event)
 		return
 	if player_hp<=0.0 and _can_retry_campaign_stage():
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -1779,6 +1797,7 @@ func _check_entry_boundary() -> void:
 		_begin_entry_combat()
 
 func _combat_active() -> bool:
+	if _reaper_corridor!=null:return false
 	if _entry_preparing():
 		return false
 	if _village_active:
@@ -1797,7 +1816,7 @@ func _run_won() -> bool:
 	return maps[0] != null and maps[1] != null and maps[0].cleared and maps[1].cleared
 
 func _can_open_status()->bool:
-	return battle!=null and not stress and not shop_open and not (player_hp<=0.0 and _can_retry_campaign_stage())
+	return _reaper_corridor==null and battle!=null and not stress and not shop_open and not (player_hp<=0.0 and _can_retry_campaign_stage())
 
 func _open_status_from_pause()->void:
 	if not pause_menu.visible or not _can_open_status() or upgrade_menu.visible:return
@@ -1890,6 +1909,9 @@ func _handle_f9(event: InputEventKey) -> void:
 # R is a fresh run in the ordinary campaign, a map reset for development
 # maps, and a practice retry for the Lord duel. Both owners share this path.
 func _restart_from_keyboard() -> void:
+	if _reaper_corridor!=null:
+		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN)
+		return
 	if player_hp<=0.0 and _retry_campaign_stage():return
 	if _village_active and village is LORD_DUEL:
 		_restart_lord_duel()
@@ -1901,6 +1923,10 @@ func _restart_from_keyboard() -> void:
 		_reset(stress,battle!=null,encounter!=null,tactics!=null,BattleStage.Stage.MAP_A,battle!=null and not stress)
 
 func _restart_from_pause() -> void:
+	if _reaper_corridor!=null:
+		_close_pause_menu()
+		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN)
+		return
 	if player_hp<=0.0 and _retry_campaign_stage():
 		_close_pause_menu()
 		return
@@ -1917,6 +1943,7 @@ func _restart_from_pause() -> void:
 	_close_pause_menu()
 
 func _can_restart_current_map() -> bool:
+	if _reaper_corridor!=null:return true
 	if _village_active and village is LORD_DUEL:
 		return true
 	if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
@@ -2954,6 +2981,14 @@ var _perf_force_native_full_draw:=false
 var _perf_native_body_batch_override:=-1
 
 func _process(delta: float) -> void:
+	if _reaper_corridor!=null:
+		_advance_camera_zoom(delta)
+		camera.position=_bounded_camera_center(old_player.lerp(bodies[0],_render_fraction()))
+		camera.force_update_scroll()
+		_sync_dynamic_world_commands()
+		_queue_combat_hud(delta)
+		queue_redraw()
+		return
 	if _campaign_defeat_frozen:delta=0.0
 	var profile_started := _combat_profile.stamp()
 	_sync_retained_ground()
@@ -3146,6 +3181,11 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 
 func _physics_process(delta: float) -> void:
+	if _reaper_corridor!=null:
+		if not _can_use_abilities() or get_tree().paused:return
+		if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):_wait_for_attack_release=false
+		_advance_reaper_corridor(delta,_move_direction(),_attack_requested(),get_global_mouse_position())
+		return
 	_lord_layer_epoch+=1
 	# A native initialization failure is not permission to select a
 	# different army engine. Explicit rollback remains a separate choice.
@@ -3250,6 +3290,34 @@ func _physics_process(delta: float) -> void:
 	if _campaign_cache_enabled():
 		_build_campaign_snapshot()
 	_combat_profile.record("physics_total",profile_started)
+
+# No army AI or battle rewards in this prefix. Reuse the live flight,
+# arcane reservation/launch and native BulletField contact path.
+func _advance_reaper_corridor(delta: float, movement: Vector2, requested: bool, aim: Vector2) -> void:
+	var corridor:=_reaper_corridor
+	barriers.advance(delta)
+	battle.clock=barriers.clock
+	old_player=bodies[0]
+	_move_player(movement,delta,corridor.movement_bounds())
+	if bodies[0].distance_squared_to(ReaperCorridor.START)>40.0*40.0:corridor.moved=true
+	_advance_player_visual(delta,movement,aim-bodies[0] if requested else Vector2.ZERO,requested,false,barriers.clock)
+	combat_fx.record_position(bodies[0])
+	_advance_arcane_attack(requested,aim)
+	battle.collect_bodies(bodies[0],null,_player_projectile_radius())
+	if corridor.seal.hp>0.0:
+		battle.collision_positions.append(corridor.seal.position)
+		battle.collision_units.append(Vector4(1,0,0,0))
+		battle.collision_radii.append(corridor.seal.hit_radius)
+		battle.collision_ids.append(corridor.seal.get_instance_id())
+		battle.collision_defensive_contributions.append(0)
+	bullets.advance(delta,barriers,battle.collision_positions,false,battle.collision_units,ReaperCorridor.FIELD,_view_bounds(),battle.collision_radii,null,old_player,Callable(),battle.collision_ids,battle.collision_defensive_contributions)
+	if corridor.seal.hp>0.0 and bullets.player_damage_by_body.size()>1:
+		corridor.apply_hit(bullets.player_damage_by_body[1],barriers.clock,barriers)
+	_play_impact_feedback()
+	dash.finish_tick()
+	if corridor.advance_exit(bodies[0],delta):
+		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,true)
+		_wait_for_attack_release=true
 
 func _placement_bodies() -> PackedVector2Array:
 	if encounter != null:
@@ -4428,7 +4496,7 @@ func _safe_arcane_origin(desired: Vector2) -> Vector2:
 	var limit := maxf(64.0, desired.distance_to(bodies[0]))
 	if weapons.volley.rank == ArcaneVolley.SURROUNDING:
 		limit = weapons.volley_radius()
-	var resolved := ArcaneVolley.safe_origin(desired, bodies[0], _wall_bounds(), battle.cover if battle != null else null, limit)
+	var resolved := ArcaneVolley.safe_origin(desired, bodies[0], _reaper_corridor.movement_bounds() if _reaper_corridor!=null else _wall_bounds(), battle.cover if battle != null else null, limit)
 	_portal_cache[desired] = resolved
 	return resolved
 
@@ -5547,6 +5615,14 @@ func _fill_campaign_snapshot(frame: TroopDrawFrame, fraction: float, depths: Arr
 			layer.visible_risers = visible_risers
 
 func _draw() -> void:
+	if _reaper_corridor!=null:
+		var player:=old_player.lerp(bodies[0],_render_fraction())
+		_reaper_corridor.draw_floor(self,_view_bounds())
+		_reaper_corridor.draw_gate(self,barriers.clock,get_global_mouse_position())
+		combat_fx.draw_trail(self,player,player_velocity.length(),PLAYER_COLOR)
+		_draw_player(player)
+		_reaper_corridor.draw_hint(self,_font,player,barriers.clock)
+		return
 	var draw_started := _combat_profile.stamp()
 	if _campaign_profile:
 		_campaign_visible = 0
@@ -6624,7 +6700,7 @@ func _draw_retained_hit_marker() -> void:
 		_hud_hit_draws+=1
 
 func _show_player_hit_marker() -> bool:
-	return battle!=null and not stress and tactics==null and not _war_test and not _courtyard_core_play
+	return _reaper_corridor==null and battle!=null and not stress and tactics==null and not _war_test and not _courtyard_core_play
 
 func _draw_hud_motion() -> void:
 	var started:=_combat_profile.stamp()
@@ -6655,6 +6731,11 @@ func _draw_hud() -> void:
 	_combat_profile.record("hud_draw_cpu",started)
 
 func _draw_hud_impl() -> void:
+	if _reaper_corridor!=null:
+		if bool(GameSettings.values.get("show_fps",false)):
+			var label:="%d FPS"%_hud_fps
+			_draw_hud_tag(Vector2(get_viewport_rect().size.x-HUD_MARGIN-_hud_label_width(label),HUD_MARGIN),label,Color("#c0cde0"))
+		return
 	if _courtyard_core_play:
 		hud.draw_rect(Rect2(0,0,get_viewport_rect().size.x,90),Color("#101624ee"))
 		var result := "교전 중"
@@ -6723,7 +6804,7 @@ func _draw_skill_hud() -> void:
 	_combat_profile.record("skill_hud_draw_cpu",started)
 
 func _combat_skill_hud_visible() -> bool:
-	return battle!=null and not stress and tactics==null
+	return _reaper_corridor==null and battle!=null and not stress and tactics==null
 
 func _update_resource_hud(delta: float) -> void:
 	var visible_now:=_combat_skill_hud_visible() and not _perf_legacy_hud
@@ -6785,6 +6866,7 @@ func _draw_hud_icon_base() -> void:
 	_combat_profile.record("skill_icon_draw_cpu",started)
 
 func _draw_skill_hud_impl() -> void:
+	if _reaper_corridor!=null:return
 	_battle_skill_bar.modern=not _perf_legacy_hud
 	if battle == null or stress or tactics != null:
 		return

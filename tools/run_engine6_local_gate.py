@@ -25,6 +25,7 @@ ACCEPTED_REFERENCE="report/engine6_evidence/engine6_work_cost_accepted_wall_rows
 AUX_REFERENCE="report/engine6_evidence/engine6_wall_rows_sprite_aux.json"
 # Minimum functional coverage. Headless tests deliberately omit GPU pixels.
 CASES=[
+    ("reaper_corridor","reaper_corridor_test.gd","REAPER_CORRIDOR",20,(),False),
     ("content_scale_work","engine6_content_scale_work.gd","CONTENT_SCALE_WORK",19740,(),False),
     ("owner","engine6_default_route_test.gd","ENGINE6_DEFAULT_ROUTE",177,("--require-native-owner",),False),
     ("dynamic_pursuit","engine6_dynamic_pursuit_test.gd","ENGINE6_INDIVIDUAL_THREAT",62,("--dev-maps",),False),
@@ -48,8 +49,8 @@ CASES=[
     ("wall_rows","engine6_wall_row_test.gd","WALL_ROW_TEST",167,(),False),
     ("shield_terms","engine6_shield_term_test.gd","SHIELD_TERM_TEST",81,(),False),
     ("local_raise","engine6_local_raise_test.gd","LOCAL_RAISE_TEST",23,(),False),
-    ("recruitment","engine6_village_recruitment_test.gd","ENGINE6_VILLAGE_RECRUITMENT",103,(),False),
-    ("recruitment_full_override","engine6_village_recruitment_test.gd","ENGINE6_VILLAGE_RECRUITMENT",104,("--test-full-recruitment",),False),
+    ("recruitment","engine6_village_recruitment_test.gd","ENGINE6_VILLAGE_RECRUITMENT",103,("--skip-prologue",),False),
+    ("recruitment_full_override","engine6_village_recruitment_test.gd","ENGINE6_VILLAGE_RECRUITMENT",104,("--test-full-recruitment","--skip-prologue"),False),
     ("prob_recruitment","engine6_probabilistic_recruitment_test.gd","PROB_RECRUITMENT",42547,(),False),
     ("run_progression","engine6_run_progression_test.gd","RUN_PROGRESSION",445,(),False),
     ("practice_exchange","engine6_practice_exchange_test.gd","PRACTICE_EXCHANGE",27,("--dev-maps",),False),

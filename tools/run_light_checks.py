@@ -10,11 +10,12 @@ from datetime import datetime
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = (
-    ("engine6_persistence_arsenal_test", (), r"PERSISTENCE_ARSENAL checks=(\d+) failures=0"),
+    ("reaper_corridor_test", (), r"REAPER_CORRIDOR checks=(\d+) failures=0"),
+    ("engine6_persistence_arsenal_test", ("--skip-prologue",), r"PERSISTENCE_ARSENAL checks=(\d+) failures=0"),
     ("game_settings_test", (), r"SETTINGS FAILURES: 0"),
-    ("engine6_campaign_input_profile_test", (), r"CAMPAIGN_INPUT_PROFILE checks=(\d+) failures=0"),
+    ("engine6_campaign_input_profile_test", ("--skip-prologue",), r"CAMPAIGN_INPUT_PROFILE checks=(\d+) failures=0"),
     ("engine6_default_route_test", (), r"ENGINE6_DEFAULT_ROUTE checks=(\d+) failures=0"),
-    ("engine6_handoff_terminal_test", (), r"HANDOFF_TERMINAL checks=(\d+) failures=0"),
+    ("engine6_handoff_terminal_test", ("--skip-prologue",), r"HANDOFF_TERMINAL checks=(\d+) failures=0"),
     ("engine6_special_encounters_test", ("--engine5-playtest",), r"ENGINE6_SPECIAL_ENCOUNTERS checks=(\d+) failures=0"),
     ("unit_inspection_test", (), r"UNIT_INSPECTION checks=(\d+) failures=0"),
     ("player_dash_direction_test", (), r"PLAYER_DASH_DIRECTION checks=(\d+) failures=0"),

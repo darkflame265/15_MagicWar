@@ -232,7 +232,18 @@ func run() -> void:
 	a.set_process(false)
 	a.set_physics_process(false)
 	a.unlocks.saves_enabled=false
-	check(a.forest_start and a._engine6_selected,"F5 starts forest and selects Engine 6")
+	check(a._reaper_corridor!=null and a._engine6_selected,"F5 starts the noncombat prefix and selects Engine 6")
+	# Exercise real flight and projectile contacts, not a debug stage skip.
+	if a._reaper_corridor==null:a.free();quit(1);return
+	var corridor= a._reaper_corridor
+	for i in 195:a._advance_reaper_corridor(1.0/60.0,Vector2.RIGHT,false,corridor.SEAL)
+	for i in 180:a._advance_reaper_corridor(1.0/60.0,Vector2.ZERO,true,corridor.SEAL)
+	check(corridor.seal.hp==0.0,"actual projectiles open prefix seal")
+	for i in 220:
+		if a._reaper_corridor==null:break
+		a._advance_reaper_corridor(1.0/60.0,Vector2.RIGHT,false,corridor.SEAL)
+	check(a.forest_start and a._engine6_selected,"prefix leads to canonical forest")
+	if not a.forest_start:a.free();quit(1);return
 	if clear_special(a,"forest"):
 		walk_exit(a,"forest")
 		check(a.village is VillageEntrance,"real forest to entrance")

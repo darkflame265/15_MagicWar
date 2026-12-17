@@ -13,7 +13,7 @@ signal performance_requested
 enum Location { CAMPAIGN, FOREST_PATH, VILLAGE_ENTRANCE, VILLAGE_A, LORD_GATE, LORD_COURTYARD, LORD_HALL, LORD_DUEL, WAR_TEST, WAR_TEST_BASELINE }
 
 const CHOICES := [
-	["정상 시나리오 시작", "숲길부터 순서대로 플레이"],
+	["정상 시나리오 시작", "사신계 통로부터 순서대로 플레이"],
 	["숲길", "첫 전투  ·  아군 없음"],
 	["마을 입구", "첫 경비 병력"],
 	["마을 A", "마을 전투"],

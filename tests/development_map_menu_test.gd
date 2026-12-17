@@ -33,7 +33,7 @@ func run() -> void:
 	arena.set_physics_process(false)
 	var menu: DevelopmentMapMenu = arena._development_maps
 	if not "--dev-maps" in OS.get_cmdline_user_args():
-		check(menu == null and arena.forest_start and not paused, "standard startup goes directly to the forest")
+		check(menu == null and arena._reaper_corridor!=null and not paused, "standard startup enters the corridor")
 		arena._input(key(KEY_5))
 		check(not paused, "normal sessions ignore the development shortcut")
 		quit(int(failures > 0))
@@ -120,7 +120,7 @@ func run() -> void:
 	check(not paused and arena.village is LordGate and arena.village.inside, "Esc resumes the current map")
 	arena._input(key(KEY_5))
 	menu._select(DevelopmentMapMenu.Location.CAMPAIGN)
-	check(arena.forest_start and arena.unlocks == player_profile and not arena._practice, "normal story restores the real profile")
+	check(arena._reaper_corridor!=null and arena.unlocks == player_profile and not arena._practice, "normal story restores the real profile and prefix")
 	DirAccess.remove_absolute(menu.preferences_path)
 	print("DEVELOPMENT MENU FAILURES: ", failures)
 	quit(int(failures > 0))
