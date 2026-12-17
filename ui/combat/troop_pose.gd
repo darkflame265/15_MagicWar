@@ -48,6 +48,7 @@ static func submit_sprite(canvas: CanvasItem, atlas: Texture2D, body: Rect2, reg
 	canvas.draw_texture_rect_region(atlas,body,region,ink)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
+const ContactShadow := preload("res://ui/combat/contact_shadow.gd")
 const MINIATURE_ATLAS := preload("res://art/units/troops/miniature_atlas.webp")
 const MINIATURE_REGION := Vector2(112, 80)
 const BODY_SCALE := 1.25
@@ -348,7 +349,10 @@ static func team_ring_foot_offset(soldier: BattalionBattle.Soldier, role: int) -
 	return GiantSkeletonPose.FOOT_OFFSET if role == BattalionBattle.Role.GIANT_SKELETON else (10.0 if soldier.skeleton != null else 12.0)
 
 static func _draw_soldier_ring(canvas: CanvasItem, soldier: BattalionBattle.Soldier, point: Vector2, role: int) -> void:
-	draw_team_ring(canvas, point + Vector2.DOWN * team_ring_foot_offset(soldier, role), soldier.hit_radius + 1.5, soldier.team == 0)
+	var foot := point + Vector2.DOWN * team_ring_foot_offset(soldier, role)
+	var radius := soldier.hit_radius + 1.5
+	ContactShadow.draw(canvas,foot,ContactShadow.TROOP_SCALE*Vector2(radius,radius*RING_FLATTEN),ContactShadow.TROOP_ALPHA)
+	draw_team_ring(canvas,foot,radius,soldier.team == 0)
 
 static func draw_team_ring(canvas: CanvasItem, center: Vector2, radius: float, allied: bool) -> void:
 	canvas.draw_set_transform(center, 0.0, Vector2(1.0, RING_FLATTEN))

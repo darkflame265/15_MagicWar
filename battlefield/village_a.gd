@@ -1,6 +1,7 @@
 class_name VillageA
 extends RefCounted
 
+const ContactShadow := preload("res://ui/combat/contact_shadow.gd")
 const OCCLUSION := preload("res://battlefield/scenery_occlusion.gd")
 
 const FIELD := Rect2(0, 0, 1920, 1080)
@@ -1763,6 +1764,8 @@ func draw_people_entries(canvas: CanvasItem, entries: Array, mode:=0, render_atl
 			tint = Color("#d5c2b2")
 		if CombatEffects.now() - unit.hit_at < 0.12:
 			tint *= 1.25
+		if mode != 2:
+			ContactShadow.civilian(canvas,point,atlas_map)
 		if noticed and mode!=1:
 			if mode!=4 or render_atlas==null or not render_atlas.draw_ring(canvas,point+Vector2(0,11),unit.hit_radius):
 				TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)

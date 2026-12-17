@@ -2,6 +2,7 @@ extends Node2D
 # Native civilian presentation only. All items remain at the original z=0
 # depth order, behind the arena's live spell/feedback canvas and native z=1.
 var arena
+const ContactShadow := preload("res://ui/combat/contact_shadow.gd")
 const OCCLUSION=preload("res://battlefield/scenery_occlusion.gd")
 var reuse_presentation_state:=true
 # Diagnostic modes: 0 original, 1 no rings, 2 rings only, 3 body atlas,
@@ -531,7 +532,7 @@ func prepare_resident_atlas(owner: VillageA=null) -> bool:
 	if owner==null:owner=village
 	if owner==null:return false
 	resident_atlas_attempted=true
-	var sources: Array[Texture2D]=[VillageA.ATLAS,VillageA.WORK,CivilianPose.ATLAS,CivilianPose.RESIDENTS,CivilianPose.FARMCOOK,CivilianPose.ENTRANCE_ATLAS,CivilianPose.ENTRANCE_PROFESSIONS,CivilianPose.STABLEHAND_B_TRAVEL]
+	var sources: Array[Texture2D]=[ContactShadow.texture,VillageA.ATLAS,VillageA.WORK,CivilianPose.ATLAS,CivilianPose.RESIDENTS,CivilianPose.FARMCOOK,CivilianPose.ENTRANCE_ATLAS,CivilianPose.ENTRANCE_PROFESSIONS,CivilianPose.STABLEHAND_B_TRAVEL]
 	var radii: Array[float]=[BattalionBattle.INFANTRY_HIT_RADIUS,CombatTarget.DEFAULT_HIT_RADIUS]
 	for person in owner.civilians:
 		var radius: float=person.body.hit_radius

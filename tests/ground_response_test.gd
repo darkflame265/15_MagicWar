@@ -17,6 +17,18 @@ func run() -> void:
 	var fx := Ground.new()
 	root.add_child(fx)
 	fx.reset(true,null)
+	check(Ground._stride(0.10)==0.0 and Ground._stride(0.90)==1.0,"feet stay planted at takeoff and landing")
+	check(Ground._jump_frame(0.0)==8 and Ground._jump_frame(1.0)==8,"land in crouch")
+	check(Ground._lift(0.0)==0.0 and Ground._lift(1.0)==0.0 and is_equal_approx(Ground._lift(0.5),1.0),"grounded arc")
+	fx._idle_time[0] = 3.15
+	fx._advance_hare_idle(0,0.0)
+	var approach: Vector2 = Ground.HARES[0]
+	fx.advance(STEP,approach,approach,false,VIEW)
+	check(fx._hares[0] > fx._clock,"finish airborne hop before fleeing")
+	for i in 13:
+		fx.advance(STEP,approach,approach,false,VIEW)
+	check(fx._hare_points[0].is_equal_approx(approach+Vector2(-22,-6)),"escape starts where the hop landed")
+	fx.reset(true,null)
 	check(Ground.SHEET.get_size() == Vector2(2048,128), "atlas layout")
 	check(Ground.IDLE.get_size() == Vector2(1536,128), "idle and pile atlas")
 	var p := Vector2(195,420)

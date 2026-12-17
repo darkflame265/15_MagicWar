@@ -1,5 +1,6 @@
 extends Node2D
 # Cosmetic only. All distances and timers use the arena's movement tick.
+const ContactShadow := preload("res://ui/combat/contact_shadow.gd")
 const SHEET := preload("res://art/environment/forest_path/woodland_life.webp")
 const IDLE := preload("res://art/environment/forest_path/woodland_idle.webp")
 const RUSTLE := preload("res://art/audio/forest_path/leaf_rustle.wav")
@@ -351,6 +352,19 @@ func _hare_phase(i: int) -> float:
 func _hop(t: float, duration: float) -> float:
 	return clampf(t/duration,0,1)
 
+# Reserve takeoff and landing for planted poses. Height and travel share this clock.
+static func _stride(phase: float) -> float:
+	return clampf((phase-0.14)/0.68,0.0,1.0)
+
+static func _lift(progress: float) -> float:
+	return 4.0*progress*(1.0-progress)
+
+func _hare_step(t: float) -> float:
+	return _stride(_hop(t-3,0.33))-_stride(_hop(t-7.5,0.33))
+
+func _bird_step(t: float) -> float:
+	return _stride(_hop(t-1.5,0.24))-_stride(_hop(t-5.28,0.24))
+
 func _woodland(delta: float, start: Vector2, end: Vector2, fast: bool) -> void:
 	if _clock >= _next_leaf and _wind_count < WIND_LIMIT:
 		_next_leaf = _clock + _rng.randf_range(0.48,1.05)
@@ -360,32 +374,42 @@ func _woodland(delta: float, start: Vector2, end: Vector2, fast: bool) -> void:
 			_reserve_leaf()
 			_wind_count += 1
 	for i in BIRDS.size():
-		if _birds[i] != -INF:
+		if _birds[i] != -INF and _clock-delta >= _birds[i]:
 			continue
 		var t := _bird_phase(i)
-		var shift := _hop(t-1.5,0.24)-_hop(t-5.28,0.24)
+		var shift := _bird_step(t)
 		_bird_points[i] = BIRDS[i]+Vector2(13 if i%2==0 else -13,4)*shift
-		if _bird_points[i].distance_to(end) < (218 if fast else 148):
+		if _birds[i] == -INF and _bird_points[i].distance_to(end) < (218 if fast else 148):
+			var launch := _clock
 			for j in 3:
-				_birds[i-i%3+j] = _clock + 0.065*j
-			_flight_end = _clock+1.85
+				var member := i-i%3+j
+				var phase := _bird_phase(member)
+				# Finish a short ground hop before switching to the takeoff pose.
+				if _lift(_bird_step(phase)) > 0.0:
+					launch = maxf(launch,_clock+(1.74 if phase<3 else 5.52)-phase)
+				_birds[member] = launch
+				launch += 0.065
+			_flight_end = launch+1.70
 			_sound(_flutter,_bird_points[i],-16)
 	for i in HARES.size():
 		if _hares[i] != -INF:
+			if _clock-delta < _hares[i]:
+				_advance_hare_idle(i,minf(delta,_hares[i]-(_clock-delta)))
 			continue
+		# Complete an airborne hop before planting the feet to look up or flee.
+		var airborne := _lift(_hare_step(_hare_phase(i))) > 0.0
 		var distance := _hare_points[i].distance_to(end)
 		if distance < (230 if fast else 160):
-			_hares[i] = _clock
+			var phase := _hare_phase(i)
+			var remaining := (3.33 if phase < 5 else 7.83)-phase if airborne else 0.0
+			_hares[i] = _clock+maxf(0.0,remaining-delta)
 			_startled[i] = int(fast)
 		elif distance < 240:
 			_alert[i] = 1
 		elif distance > 254:
 			_alert[i] = 0
-		if _alert[i] == 0 and _hares[i] == -INF:
-			_idle_time[i] += delta
-			var t := _hare_phase(i)
-			var shift := _hop(t-3,0.33)-_hop(t-7.5,0.33)
-			_hare_points[i] = HARES[i]+Vector2(-22 if i==0 else 22,-6)*shift
+		if airborne or (_alert[i] == 0 and _hares[i] == -INF):
+			_advance_hare_idle(i,delta)
 	if start != end:
 		_disturb(start+Vector2(0,13),end+Vector2(0,13),fast)
 	else:
@@ -393,10 +417,19 @@ func _woodland(delta: float, start: Vector2, end: Vector2, fast: bool) -> void:
 			if PILES[i].distance_to(end) > 86:
 				_touching[i] = 0
 
+func _advance_hare_idle(i: int, delta: float) -> void:
+	_idle_time[i] += delta
+	_hare_points[i] = HARES[i]+Vector2(-22 if i==0 else 22,-6)*_hare_step(_hare_phase(i))
+
 func _draw_bird(i: int) -> void:
 	var age := _clock-_birds[i]
-	var ready := _birds[i] != -INF
+	var ready := _birds[i] != -INF and age>=0.0
 	if ready and age >= 0.08:
+		var flight := age-0.08
+		if flight < 0.28:
+			var fade := 1.0-smoothstep(0.0,0.28,flight)
+			var ground := _bird_points[i]+Vector2((-1 if i%3==0 else 1)*(132+i*14)*flight,0)
+			ContactShadow.draw(self,ground,Vector2(7,2.7)*(0.45+fade*0.55),0.31*fade)
 		return
 	var t := _bird_phase(i)
 	var frame := 0
@@ -407,8 +440,8 @@ func _draw_bird(i: int) -> void:
 	elif t < 0.97 or (t > 4.42 and t < 5.03):
 		frame = 1 if fposmod(t,0.33)<0.18 else 0
 	elif (t>=1.5 and t<1.74) or (t>=5.28 and t<5.52):
-		frame = 19
-		lift = sin(PI*_hop(t-(5.28 if t>5 else 1.5),0.24))*5
+		lift = 3.4*_lift(_bird_step(t))
+		frame = 19 if lift>0.0 else 2
 	elif t>2.41 and t<3.82:
 		frame = 16 if t<2.76 else 17 if t<3.53 else 18
 	elif t>5.98 and t<6.4:
@@ -416,10 +449,10 @@ func _draw_bird(i: int) -> void:
 	if not ready and t>=5.18 and t<6.1:
 		flip = not flip
 	var p := _bird_points[i]
-	if not ready and frame == 0:
-		lift += 0.36*sin(t*6.2+i)
-	_shadow(p,7,0.38)
-	_sprite(self,frame,p-Vector2(0,6+lift),24,0,Color.WHITE,flip)
+	ContactShadow.draw(self,p,Vector2(7,2.7),0.31-lift*0.045)
+	# Alpha baselines at 24px, measured from the centre of each 128px cell.
+	var foot := 6.0 if frame==2 else 6.1875 if frame in [16,17,18] else 6.375
+	_sprite(self,frame,p-Vector2(0,foot+lift),24,0,Color.WHITE,flip)
 
 func _draw_hare(i: int) -> void:
 	var age := _clock-_hares[i] if _hares[i] != -INF else -1.0
@@ -434,17 +467,18 @@ func _draw_hare(i: int) -> void:
 	if age>=0:
 		var pause := 0.04 if _startled[i] else 0.23
 		var u := clampf((age-pause)/0.91,0,1)
-		p = p.lerp(BURROWS[i],u*u*(2-u))
-		var jump := fposmod(u*3,1)
+		var step := mini(2,int(u*3))
+		var jump := _stride(u*3-step)
+		p = p.lerp(BURROWS[i],(step+jump)/3.0)
 		alpha = 1.0-smoothstep(0.77,1.0,u)
-		lift = sin(jump*PI)*12
-		cell = 9 if age<pause else 8 if jump<0.12 else 10 if jump<0.42 or jump>0.78 else 11
-	elif _alert[i]:
+		lift = _lift(jump)*10.0
+		cell = 9 if age<pause else _jump_frame(jump)
+	elif _alert[i] and _lift(_hare_step(t)) == 0.0:
 		cell = 9
 	elif (t>=3 and t<3.33) or (t>=7.5 and t<7.83):
-		var jump := _hop(t-(7.5 if t>7 else 3.0),0.33)
-		cell = 11 if jump>0.25 and jump<0.7 else 10
-		lift = sin(PI*jump)*7
+		var jump := _stride(_hop(t-(7.5 if t>7 else 3.0),0.33))
+		cell = _jump_frame(jump)
+		lift = _lift(jump)*5.0
 		if t>7:
 			flip = not flip
 	elif t<2.1:
@@ -453,10 +487,14 @@ func _draw_hare(i: int) -> void:
 		cell = 23 if t<4.65 or t>5.83 else 22
 	elif t<2.55 or (t>8.45 and t<8.97):
 		cell = 20
-	if age < 0 and cell in [8,9,20,22]:
-		lift += 0.55*sin(t*13.2) if cell == 22 else 0.36*sin(_clock*5.0+i)
-	_shadow(p,10,0.36*alpha)
-	_sprite(self,cell,p-Vector2(0,11+lift),32,0,Color(1,1,1,alpha),flip)
+	ContactShadow.draw(self,p,Vector2(12,4.5)*(1.0-lift*0.018),(0.38-lift*0.024)*alpha)
+	var foot := 11.25 if cell==23 else 11.5
+	_sprite(self,cell,p-Vector2(0,foot+lift),32,0,Color(1,1,1,alpha),flip)
+
+static func _jump_frame(jump: float) -> int:
+	if jump <= 0.0 or jump >= 1.0:
+		return 8
+	return 11 if jump>0.25 and jump<0.7 else 10
 
 func _sprite(canvas: CanvasItem, cell: int, point: Vector2, size: float, angle := 0.0, tint := Color.WHITE, flip := false) -> void:
 	if canvas != _litter and not _view.has_point(point):
@@ -464,11 +502,6 @@ func _sprite(canvas: CanvasItem, cell: int, point: Vector2, size: float, angle :
 	canvas.draw_set_transform(point,angle,Vector2(-1,1) if flip else Vector2.ONE)
 	canvas.draw_texture_rect_region(IDLE if cell >= 16 else SHEET,Rect2(-size/2,-size/2,size,size),Rect2((cell%16)*CELL,0,CELL,CELL),tint)
 	canvas.draw_set_transform(Vector2.ZERO)
-
-func _shadow(p: Vector2, radius: float, alpha: float) -> void:
-	draw_set_transform(p,0,Vector2(1,0.36))
-	draw_circle(Vector2.ZERO,radius,Color(0.05,0.04,0.03,alpha))
-	draw_set_transform(Vector2.ZERO)
 
 func _draw() -> void:
 	if area == Area.WOODS:

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const ContactShadow := preload("res://ui/combat/contact_shadow.gd")
 const TEXTURE_SIZE := 128
 const REFERENCE_RADIUS := 18.0
 const PAD := 3.0
@@ -56,16 +57,24 @@ func draw(canvas: CanvasItem, layer: int, soldiers: Array[BattalionBattle.Soldie
 		canvas.draw_multimesh(mesh, _textures[team])
 
 func _make_texture(allied: bool) -> Texture2D:
+	return ImageTexture.create_from_image(_ring_image(allied))
+
+static func _ring_image(allied: bool) -> Image:
 	var pixels := Image.create_empty(TEXTURE_SIZE, TEXTURE_SIZE, false, Image.FORMAT_RGBA8)
 	var color := TroopPose.ALLY_FOOT_RING if allied else TroopPose.ENEMY_FOOT_RING
 	var pixel_size := 2.0 * (REFERENCE_RADIUS + PAD) / TEXTURE_SIZE
 	for y in TEXTURE_SIZE:
 		for x in TEXTURE_SIZE:
 			var sample := (Vector2(x, y) + Vector2.ONE * (0.5 - TEXTURE_SIZE * 0.5)) * pixel_size
+			var local := sample / (ContactShadow.TROOP_SCALE * REFERENCE_RADIUS)
+			var shade := ContactShadow.coverage(local.length_squared())
+			if shade > 0.0:
+				pixels.set_pixel(x,y,Color(ContactShadow.INK,shade*ContactShadow.TROOP_ALPHA))
+				continue
 			var radial := absf(sample.length() - REFERENCE_RADIUS)
 			var edge := radial - 1.3
 			if not allied:
 				edge = maxf(edge, absf(sample.x) * sin(TroopPose.ENEMY_RING_GAP) - absf(sample.y) * cos(TroopPose.ENEMY_RING_GAP))
 			var opacity := 1.0 - smoothstep(-pixel_size, pixel_size, edge)
 			pixels.set_pixel(x, y, Color(color, color.a * opacity))
-	return ImageTexture.create_from_image(pixels)
+	return pixels

@@ -28,6 +28,14 @@ func run() -> void:
 	var canvas:=Node2D.new()
 	root.add_child(canvas)
 	var rings:=preload("res://ui/combat/troop_ring_batch.gd").new()
+	for allied in [true,false]:
+		var image := rings._ring_image(allied)
+		var center := image.get_pixel(64,64)
+		check(center.a > 0.34 and center.a < 0.38 and center.r < 0.12,"soft dark center")
+		check(image.get_pixel(90,64).a < center.a and image.get_pixel(111,64).a == 0,"clear space before ring")
+		var ink := TroopPose.ALLY_FOOT_RING if allied else TroopPose.ENEMY_FOOT_RING
+		check(image.get_pixel(64,118).to_rgba32() == ink.to_rgba32(),"preserve team color")
+		check((image.get_pixel(118,64).a>0)==allied,"preserve enemy gaps")
 	var atlases: Array[RID]=[]
 	for atlas: Texture2D in preload("res://battlefield/army/engine6_campaign.gd").ATLASES:
 		atlases.append(atlas.get_rid())

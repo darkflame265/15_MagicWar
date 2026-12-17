@@ -1,6 +1,7 @@
 class_name PlayerPose
 extends RefCounted
 
+const ContactShadow := preload("res://ui/combat/contact_shadow.gd")
 const MotionFrames := preload("res://ui/combat/player_motion_frames.gd")
 # Clockwise from east. Every row is painted in the travel direction.
 const GLIDES := [
@@ -163,11 +164,9 @@ func draw(canvas: CanvasItem, center: Vector2, clock: float, hit: float, hit_dir
 	var cast_age := clock - _cast_at
 	var gesture := sin(PI * cast_age / CAST_LIFE) if not attack_pose and cast_age >= 0.0 and cast_age < CAST_LIFE else 0.0
 	var body := center + Vector2(0, -1.8 + bob) + _lean + _cast_direction * gesture * 3.0 + hit_direction * hit * 2.0
-	var shadow_scale := 1.0 + bob * 0.05
-	canvas.draw_set_transform(center + Vector2(2.5, 13.0) + _lean * 0.25, 0.0, Vector2(shadow_scale, shadow_scale * 0.47))
-	canvas.draw_circle(Vector2.ZERO, 19.5, Color("#080e175f"), true, -1.0, true)
-	canvas.draw_circle(Vector2.ZERO, 13.0, Color("#050a136e"), true, -1.0, true)
-	canvas.draw_set_transform(Vector2.ZERO)
+	# Leave the footprint on the ground as the floating robe rises.
+	var foot := center + Vector2(1.5,14.0) + _lean * 0.15
+	ContactShadow.draw(canvas,foot,Vector2(22,10)*(1.0+bob*0.027),0.57+bob*0.039)
 
 	var body_roll := _motion.x * (0.054 + 0.13 * _dash_blend) + _cast_direction.x * gesture * 0.038
 	var drift := -_motion * (3.8 + 5.3 * _dash_blend)

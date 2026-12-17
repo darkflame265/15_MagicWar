@@ -1,6 +1,7 @@
 class_name ForestPath
 extends RefCounted
 
+const ContactShadow := preload("res://ui/combat/contact_shadow.gd")
 const FIELD := Rect2(0, 0, 1280, 720)
 const START := Vector2(195, 420)
 const WAKE_GRAVE := Vector2(147, 382)
@@ -327,6 +328,7 @@ func _draw_traveler(canvas: CanvasItem,clock: float,traveler: Traveler,point: Ve
 		return
 	var facing := unit.attack_direction
 	var noticed := clock >= traveler.notice_at
+	ContactShadow.civilian(canvas,point)
 	if noticed:
 		TroopPose.draw_team_ring(canvas, point + Vector2(0, 11), unit.hit_radius, false)
 	var flash := clampf(1.0 - (CombatEffects.now() - unit.hit_at) / 0.12, 0.0, 1.0)

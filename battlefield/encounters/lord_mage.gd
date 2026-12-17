@@ -1,5 +1,6 @@
 extends FieldBoss
 ## Standalone bullet-hell encounter; shares the existing target and projectile pipeline.
+const ContactShadow := preload("res://ui/combat/contact_shadow.gd")
 const LORD_HP := 600.0
 const ART := "res://art/units/bosses/lord_mage.webp"
 const NAMES := ["Aimed volley", "Crimson convergence", "Royal rings", "Judgment beam", "Astral Trinity", "Royal blades", "Cross judgment", "Crossing walls"]
@@ -1036,6 +1037,7 @@ func draw_retained_ring(canvas: CanvasItem,now: float,part: int) -> void:
 	var ring_ink:=Color(ink,0.8 if casting else 0.30)
 	if part==0:
 		canvas.draw_circle(Vector2.ZERO,49.0,Color("#241525",0.24),true,-1.0,true)
+		ContactShadow.draw(canvas,Vector2.ZERO,Vector2(37,14),0.34)
 		if phase==1:_sigil_circles(canvas,Vector2.ZERO,EMITTER_RADIUS,ring_ink)
 	elif part==1:
 		if phase==1:_sigil_spokes(canvas,Vector2.ZERO,EMITTER_RADIUS,0.0,ring_ink)
@@ -1077,6 +1079,7 @@ func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int)
 		var release := clampf(1.0 - (now - release_at) / 0.20, 0.0, 1.0)
 		if hp > 0.0:
 			canvas.draw_circle(point, 49.0, Color("#241525", 0.24), true, -1.0, true)
+			ContactShadow.draw(canvas,point,Vector2(37,14),0.34)
 			# Phase-II rings are rendered by the persistent shader layer.
 			if phase==1:
 				_sigil(canvas, point, EMITTER_RADIUS, now * 0.55, Color(ink, 0.8 if casting else 0.30))
