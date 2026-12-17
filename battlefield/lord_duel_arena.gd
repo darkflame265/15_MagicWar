@@ -48,7 +48,8 @@ func setup(map: BattleStage) -> void:
 	landscape = ResourceLoader.exists(BACKGROUND_PATH)
 	map_field = DUEL_FIELD if landscape else PORTRAIT_FIELD
 	entry_point = PLAYER_START if landscape else PORTRAIT_START
-	exit_point = entry_point
+	exit_point = Vector2(map_field.end.x-130.0,map_field.get_center().y)
+	exit_label = "제국 가도"
 	map_title = "\uc601\uc8fc \uacb0\ud22c\uc7a5"
 	compact_camera = true
 	area.battle.setup_gate_room(map_field, area.barriers, area.spells)
@@ -128,7 +129,7 @@ func can_raise() -> bool:
 	return false
 
 func ready_to_leave() -> bool:
-	return false
+	return area.cleared
 
 func advance(_player: Vector2, _delta: float) -> float:
 	return 0.0

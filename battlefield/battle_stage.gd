@@ -3,7 +3,7 @@ extends RefCounted
 
 enum Stage { MAP_A, MAP_B }
 enum CombatMode { STANDARD, BULLET_HELL }
-enum NativeCombatMode { UNSUPPORTED, STANDARD, CIVILIAN, DUEL }
+enum NativeCombatMode { UNSUPPORTED, STANDARD, CIVILIAN, DUEL, PROTOTYPE }
 var native_combat_mode := NativeCombatMode.UNSUPPORTED
 const PLAYER_PROJECTILE_HIT_RADIUS := 3.0
 const BULLET_HELL_HIT_RADIUS := PLAYER_PROJECTILE_HIT_RADIUS

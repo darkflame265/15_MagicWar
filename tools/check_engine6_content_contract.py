@@ -43,10 +43,19 @@ def validate(root=ROOT, contract=None):
     if not order or [x.strip().removeprefix("LOC.") for x in order[1].split(",")] != stages:
         raise ValueError("canonical campaign route differs from performance contract")
     locations = enum(read(root, "ui/pause/development_map_menu.gd"), "Location")
-    if set(locations) - {"CAMPAIGN", "WAR_TEST", "WAR_TEST_BASELINE"} != set(stages):
+    practice = c.get("practice_only", [])
+    practice_ids = {x["id"] for x in practice}
+    if len(practice_ids) != len(practice) or practice_ids & set(stages) or any(not (root/"tests"/x["fixture"]).is_file() for x in practice):
+        raise ValueError("invalid practice-only registration")
+    if set(locations) - {"CAMPAIGN", "WAR_TEST", "WAR_TEST_BASELINE"} != set(stages) | practice_ids:
         raise ValueError("unregistered development stage")
     expected = {}
     for x in c["stages"]:
+        if x["owner"] == "prototype":
+            source = read(root, x["setup_source"])
+            if x["native_mode"] != "PROTOTYPE" or x["scenarios"] or not (root/"tests"/x["fixture"]).is_file() or "map.native_combat_mode=BattleStage.NativeCombatMode.PROTOTYPE" not in source:
+                raise ValueError("invalid enemy-free prototype registration: " + x["id"])
+            continue  # No combat workload until enemies are authored.
         if x["owner"] not in {"native", "native+civilian", "native+boss"}:
             raise ValueError("unsupported stage ownership")
         mode={"native":"STANDARD","native+civilian":"CIVILIAN","native+boss":"DUEL"}[x["owner"]]

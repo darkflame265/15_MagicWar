@@ -68,6 +68,46 @@
       "owner": "native+boss",
       "setup_source": "battlefield/lord_duel_arena.gd",
       "native_mode": "DUEL"
+    },
+    {
+      "id": "IMPERIAL_ROAD",
+      "scenarios": [],
+      "owner": "prototype",
+      "setup_source": "battlefield/expedition_prototype.gd",
+      "native_mode": "PROTOTYPE",
+      "fixture": "expedition_prototype_test.gd"
+    },
+    {
+      "id": "ADVENTURER_GUILD",
+      "scenarios": [],
+      "owner": "prototype",
+      "setup_source": "battlefield/expedition_prototype.gd",
+      "native_mode": "PROTOTYPE",
+      "fixture": "expedition_prototype_test.gd"
+    },
+    {
+      "id": "IMPERIAL_BRIDGE",
+      "scenarios": [],
+      "owner": "prototype",
+      "setup_source": "battlefield/expedition_prototype.gd",
+      "native_mode": "PROTOTYPE",
+      "fixture": "expedition_prototype_test.gd"
+    },
+    {
+      "id": "EXPEDITION_CAMP",
+      "scenarios": [],
+      "owner": "prototype",
+      "setup_source": "battlefield/expedition_prototype.gd",
+      "native_mode": "PROTOTYPE",
+      "fixture": "expedition_prototype_test.gd"
+    },
+    {
+      "id": "DUEL_PLAIN",
+      "scenarios": [],
+      "owner": "prototype",
+      "setup_source": "battlefield/expedition_prototype.gd",
+      "native_mode": "PROTOTYPE",
+      "fixture": "expedition_prototype_test.gd"
     }
   ],
   "roles": [
@@ -194,5 +234,11 @@
     "Lightning",
     "Raise Dead",
     "Blink"
+  ],
+  "practice_only": [
+    {
+      "id": "REAPER_CORRIDOR",
+      "fixture": "expedition_prototype_test.gd"
+    }
   ]
 }

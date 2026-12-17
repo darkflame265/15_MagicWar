@@ -407,7 +407,7 @@ func finalize_duel(battle: BattalionBattle) -> void:
 	for unit in records:
 		if unit.hp<=0.0 and unit.team==0 and unit.undead and is_finite(unit.last_damage_at):
 			unit.active=true
-		if unit.hp>0.0 and not unit.active and not battle._rising.has(unit):
+		if unit.hp>0.0 and not unit.active and not unit.deployment_pending and not battle._rising.has(unit):
 			battle._rising.append(unit)
 	duel_finalized=true
 

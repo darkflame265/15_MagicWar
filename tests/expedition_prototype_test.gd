@@ -1,0 +1,69 @@
+extends SceneTree
+const LOC=DevelopmentMapMenu.Location
+const NEW=[LOC.IMPERIAL_ROAD,LOC.ADVENTURER_GUILD,LOC.IMPERIAL_BRIDGE,LOC.EXPEDITION_CAMP,LOC.DUEL_PLAIN]
+var failures:=0
+var checks:=0
+func _initialize()->void:run.call_deferred()
+func check(ok:bool,label:String)->void:
+	checks+=1
+	if not ok:failures+=1;printerr("FAIL ",label)
+func ticks(a:Node,n:int)->void:
+	for i in n:a._physics_process(1.0/60.0)
+func choose(a:Node,id:int)->void:
+	a._open_development_maps()
+	a._development_maps._select(id)
+func walk_exit(a:Node)->bool:
+	ticks(a,120)
+	var zones:Array[Rect2]=a._stage_exit_regions()
+	check(zones.size()==1,"one open exit")
+	if zones.size()!=1:return false
+	var point:Vector2=zones[0].get_center()
+	check(a.battle.cover.clear_travel(point,point+Vector2(.1,0),14),"exit clearance")
+	a.bodies[0]=point
+	return a._advance_stage_exit(0.5)
+func run()->void:
+	var a=load("res://tests/engine6_scripted_input_arena.tscn").instantiate()
+	root.add_child(a);a.set_process(false);a.set_physics_process(false)
+	var menu:DevelopmentMapMenu=a._development_maps
+	check(menu!=null and menu._buttons.size()==14 and DevelopmentMapMenu.CHOICE_LOCATIONS.size()==14,"all 14 menu entries")
+	for id:int in NEW:
+		choose(a,id)
+		check(a._campaign_location()==id and a._practice and not a.unlocks.saves_enabled,"direct menu selection "+str(id))
+		check(a._entry_map().cleared and a.battle.counts.y==0 and not a._engine6_wants_map(),"empty prototype cleared without combat")
+		check(a.battle.cover.clear_travel(a.bodies[0],a.village.exit_point,14),"walkable central route")
+		var balance:int=a._souls.balance
+		ticks(a,120)
+		check(a._souls.balance==balance and not a.run_exchange.visible and not a._engine6_failed,"no prototype rewards")
+	# Use real boss terminal dispatcher; forced HP is not a combat test.
+	choose(a,LOC.LORD_DUEL)
+	a._begin_entry_combat()
+	for i in 600:
+		if is_instance_valid(a._engine6):break
+		ticks(a,1)
+	check(is_instance_valid(a._engine6),"boss owner")
+	if not is_instance_valid(a._engine6):a.free();quit(1);return
+	a.field_boss.hp=0.0;ticks(a,1)
+	check(a._entry_map().cleared,"boss clear")
+	if a.run_exchange.visible:a._close_run_exchange()
+	var souls:int=a._souls.balance
+	var allies:int=a.battle.counts.x
+	for id:int in NEW:
+		check(walk_exit(a),"forward transition "+str(id))
+		check(a._campaign_location()==id and a._entry_map().cleared and a.battle.counts.y==0,"correct destination")
+		check(a._souls.balance==souls and a.battle.counts.x==allies,"carry army and souls, no rewards")
+		check(not a._engine6_failed,"no combat fallback")
+	ticks(a,120)
+	check(a._stage_exit_regions(true).is_empty(),"plain is current endpoint")
+	choose(a,LOC.REAPER_CORRIDOR)
+	check(a._reaper_corridor!=null and a._practice and not a.unlocks.saves_enabled and not a._reaper_opening.active,"direct isolated tutorial corridor")
+	a._restart_from_keyboard()
+	check(a._reaper_corridor!=null and a._practice and not a.unlocks.saves_enabled,"tutorial practice retry stays isolated")
+	var corridor=a._reaper_corridor
+	corridor.apply_hit(corridor.seal.hp,a.barriers.clock,a.barriers)
+	a.bodies[0]=corridor.PORTAL
+	a.old_player=a.bodies[0]
+	for i in 120:
+		if a._reaper_corridor==null:break
+		a._advance_reaper_corridor(1.0/60.0,Vector2.ZERO,false,Vector2.ZERO)
+	check(a.forest_start and a._practice and not a.unlocks.saves_enabled,"tutorial exit enters isolated forest")
+	a.free();print("EXPEDITION_PROTOTYPE checks=",checks," failures=",failures);quit(int(failures>0))

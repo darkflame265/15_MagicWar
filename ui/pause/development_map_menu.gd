@@ -10,8 +10,9 @@ signal group_movement_changed(enabled: bool)
 signal native_motion_changed(enabled: bool)
 signal performance_requested
 
-enum Location { CAMPAIGN, FOREST_PATH, VILLAGE_ENTRANCE, VILLAGE_A, LORD_GATE, LORD_COURTYARD, LORD_HALL, LORD_DUEL, WAR_TEST, WAR_TEST_BASELINE }
+enum Location { CAMPAIGN, FOREST_PATH, VILLAGE_ENTRANCE, VILLAGE_A, LORD_GATE, LORD_COURTYARD, LORD_HALL, LORD_DUEL, WAR_TEST, WAR_TEST_BASELINE, IMPERIAL_ROAD, ADVENTURER_GUILD, IMPERIAL_BRIDGE, EXPEDITION_CAMP, DUEL_PLAIN, REAPER_CORRIDOR }
 
+const CHOICE_LOCATIONS := [Location.CAMPAIGN,Location.FOREST_PATH,Location.VILLAGE_ENTRANCE,Location.VILLAGE_A,Location.LORD_GATE,Location.LORD_COURTYARD,Location.LORD_HALL,Location.LORD_DUEL,Location.IMPERIAL_ROAD,Location.ADVENTURER_GUILD,Location.IMPERIAL_BRIDGE,Location.EXPEDITION_CAMP,Location.DUEL_PLAIN,Location.REAPER_CORRIDOR]
 const CHOICES := [
 	["정상 시나리오 시작", "첫 플레이는 사신계, 이후는 숲길부터"],
 	["숲길", "첫 전투  ·  아군 없음"],
@@ -21,6 +22,12 @@ const CHOICES := [
 	["영주성 안뜰", "내부 입장"],
 	["영주성 알현실", "수비대 15기"],
 	["영주 결투장", "보스전"],
+	["제국 가도", "Prototype / no enemies"],
+	["모험가 길드", "Prototype / no enemies"],
+	["제국 대교", "Prototype / no enemies"],
+	["토벌군 주둔지", "Prototype / no enemies"],
+	["결전의 평원", "Swordmaster arena prototype"],
+	["튜토리얼 복도", "Independent prologue practice"],
 ]
 
 const ConfigPersistence = preload("res://systems/config_persistence.gd")
@@ -94,14 +101,14 @@ func _ready() -> void:
 	_native_version = _label("", 15, Color("#aebfd4"))
 	column.add_child(_native_version)
 	_refresh_native_version()
-	for index in Location.WAR_TEST:
+	for index in CHOICE_LOCATIONS.size():
 		var choice: Array = CHOICES[index]
 		var button := Button.new()
 		button.text = choice[0]
 		button.tooltip_text = choice[1]
 		button.custom_minimum_size.y = 34
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.pressed.connect(_select.bind(index))
+		button.pressed.connect(_select.bind(CHOICE_LOCATIONS[index]))
 		column.add_child(button)
 		_buttons.append(button)
 	column.add_child(HSeparator.new())
@@ -216,7 +223,7 @@ func open() -> void:
 	var config := ConfigFile.new()
 	var last := Location.CAMPAIGN
 	if config.load(preferences_path) == OK:
-		last = clampi(ConfigPersistence.integer(config,"map","last",Location.CAMPAIGN),0,_buttons.size()-1)
+		last = maxi(0,CHOICE_LOCATIONS.find(ConfigPersistence.integer(config,"map","last",Location.CAMPAIGN)))
 	show()
 	_resize_menu.call_deferred()
 	_buttons[last].grab_focus()

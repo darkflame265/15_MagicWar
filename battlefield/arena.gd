@@ -1025,6 +1025,12 @@ func _start_campaign_run(location: int,fixed_work_fixture:=false,skip_corridor:=
 	var practice:=location!=DevelopmentMapMenu.Location.CAMPAIGN
 	unlocks=_campaign_unlocks if not practice else BattleUnlocks.new()
 	if practice:unlocks.saves_enabled=false
+	if location==DevelopmentMapMenu.Location.REAPER_CORRIDOR:
+		_reset(false,true,false,false,BattleStage.Stage.MAP_A,false,true)
+		_practice=true
+		_development_location=location
+		_reaper_presentation.start_corridor()
+		return
 	if not practice and not skip_corridor and (replay_prologue or not unlocks.prologue_completed) and "--skip-prologue" not in OS.get_cmdline_user_args():
 		_reset(false,true,false,false,BattleStage.Stage.MAP_A,false,true)
 		_reaper_opening.start()
@@ -2008,7 +2014,7 @@ func _handle_f9(event: InputEventKey) -> void:
 # only leave its run through an explicit new-run confirmation.
 func _restart_from_keyboard() -> void:
 	if _reaper_corridor!=null:
-		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,false,true)
+		_start_campaign_run(DevelopmentMapMenu.Location.REAPER_CORRIDOR if _practice else DevelopmentMapMenu.Location.CAMPAIGN,false,false,true)
 		return
 	if _retry_campaign_stage():return
 	if _village_active and village is LORD_DUEL:
@@ -2026,7 +2032,7 @@ func _restart_from_keyboard() -> void:
 func _restart_from_pause() -> void:
 	if _reaper_corridor!=null:
 		_close_pause_menu()
-		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,false,true)
+		_start_campaign_run(DevelopmentMapMenu.Location.REAPER_CORRIDOR if _practice else DevelopmentMapMenu.Location.CAMPAIGN,false,false,true)
 		return
 	if _retry_campaign_stage():
 		_close_pause_menu()
@@ -2213,6 +2219,8 @@ func _activate_village_from(source: BattleStage, destination: VillageA, entry: V
 	forest_start = false
 	_village_active = true
 	_activate_area(village.area, entry, Vector2.UP if destination is LORD_DUEL else Vector2.RIGHT)
+	if destination.area.native_combat_mode==BattleStage.NativeCombatMode.PROTOTYPE:
+		battle.finish_battle(Vector2.RIGHT)
 	if previous != null:
 		previous.area.bullets.queue_free()
 	# Ordinary route is forward-only. The roster and shared soul economy
@@ -2274,7 +2282,7 @@ func _stage_exit_candidates(include_locked:=false) -> Array[Rect2]:
 			zones.append(Rect2(1090, 465, 130, 125))
 		return zones
 	if _village_active:
-		if village is LORD_DUEL or (not include_locked and not village.ready_to_leave()):
+		if CampaignRoute.next(_campaign_location())<0 or (not include_locked and not village.ready_to_leave()):
 			return zones
 		if village is LordGate:
 			var gate := village as LordGate
@@ -3483,7 +3491,7 @@ func _advance_reaper_corridor(delta: float, movement: Vector2, requested: bool, 
 	var arrived:=corridor.advance_exit(bodies[0],delta)
 	_reaper_presentation.exit_progress(corridor.exit_hold)
 	if arrived:
-		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,true)
+		_start_campaign_run(DevelopmentMapMenu.Location.FOREST_PATH if _practice else DevelopmentMapMenu.Location.CAMPAIGN,false,true)
 		if forest_start and not _practice and unlocks==_campaign_unlocks:
 			if unlocks.saves_enabled and not unlocks.complete_prologue():push_warning("Prologue completion save failed; next run will replay it.")
 		_begin_forest_arrival(true)
@@ -4314,6 +4322,8 @@ func _advance_battle(delta: float) -> void:
 				_stop_engine6()
 			map.cleared = true
 			map.cleared_at = barriers.clock
+			battle.victory_portal_reserve=map.deployment.pending()>0
+			battle.finish_battle(Vector2.RIGHT)
 			map.award_soul_boss()
 			bullets.clear()
 			if _run_progression_active():_open_run_exchange()
@@ -7241,11 +7251,13 @@ func _campaign_notice() -> String:
 	if _practice and player_hp>0.0 and barriers.clock<_practice_power_notice_until:
 		return "PRACTICE / FULL BUILD  +  ALL ITEMS"
 	var settlement := _entry_map()
+	if settlement!=null and settlement.native_combat_mode==BattleStage.NativeCombatMode.PROTOTYPE:
+		return "프로토타입 / 다음 맵: "+village.exit_label if CampaignRoute.next(_campaign_location())>=0 else "프로토타입 종점 / 소드마스터 미구현"
 	if player_hp > 0.0 and settlement != null and settlement.cleared and not settlement.victory_recruit_notice.is_empty() and barriers.clock - settlement.cleared_at < 2.5:
 		return settlement.victory_recruit_notice
 	if _run_progression_active() and settlement!=null and settlement.cleared and player_hp>0.0:
 		if _village_active and village is LORD_DUEL:
-			return "VICTORY / [G] reward / hold [R] practice"
+			return "VICTORY / [G] reward / 제국 가도로 이동"
 		if _exchange_portal_available():
 			return "오른쪽 통로: 보스방 / 차원문: 교역소"
 		if _village_active and (village is VillageEntrance or (village is LordGate and (not village.inside or village.hall))):
