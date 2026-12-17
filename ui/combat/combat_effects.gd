@@ -1,6 +1,8 @@
 class_name CombatEffects
 extends RefCounted
 
+signal terrain_contact(point:Vector2, axis:Vector2)
+
 const BODY := 0
 const WALL := 1
 const COUNTER := 2
@@ -139,6 +141,7 @@ func emit_terrain_impact(point: Vector2, axis: Vector2, time: float) -> bool:
 		return false
 	_last_wall_at = time
 	_last_wall_point = point
+	terrain_contact.emit(point,axis)
 	var direction := axis if axis != Vector2.ZERO else Vector2.RIGHT
 	_burst(point, direction, time, 5, Color("#c6b49a"), 78.0, false, false, 1.55, 1.25)
 	_burst(point, direction, time, 3, Color("#f5dfb5"), 162.0, true, false, 1.20)

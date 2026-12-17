@@ -71,6 +71,8 @@ func _ready() -> void:
 	show_behind_parent = true
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_village_life)
+	if "combat_fx" in get_parent() and get_parent().combat_fx is CombatEffects:
+		get_parent().combat_fx.terrain_contact.connect(_village_life.impact)
 	add_child(_litter)
 	_litter.show_behind_parent = true
 	_litter.draw.connect(_draw_litter)

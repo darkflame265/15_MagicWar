@@ -1,6 +1,7 @@
 shader_type canvas_item;
 uniform vec4 weather; // time, camera-independent gust centre, strength, dash
 uniform vec2 traveller;
+uniform float struck_at = -10.0;
 uniform int fabric = 0; // grass, canopy, pennant
 varying vec2 local_uv;
 varying vec4 tint;
@@ -17,6 +18,10 @@ void vertex(){
 		VERTEX.x+=tip*(breeze*4.0+sin(VERTEX.x*0.12+weather.x*3.0)*0.55
 			+clamp(away.x/16.0,-1.0,1.0)*brush*(5.0+weather.w*7.0));
 		VERTEX.y+=tip*brush*(4.0+weather.w*6.0);
+	}
+	float age=weather.x-struck_at;
+	if(fabric!=0 && age>=0.0 && age<0.45){
+		breeze+=sin(age*42.0)*1.4*(1.0-age/0.45);
 	}
 	local_uv=UV;
 	tint=COLOR;

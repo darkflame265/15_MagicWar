@@ -18,6 +18,9 @@ const GROUPS:=[
 	[1125,578,19,4,17],[1175,491,5,3,30],[1211,562,16,4,33],[950,678,18,4,24],
 	[1012,685,11,4,23],[1138,681,4,5,21],[810,628,19,3,20],[629,659,6,3,26]
 ]
+var audio:=preload("res://battlefield/village_audio.gd").new()
+var props:Array=[]
+var next_hit:=0.0
 var village:VillageEntrance
 var wind
 var layer:=Node2D.new()
@@ -39,6 +42,7 @@ func _draw() -> void:
 	if flock:flock.draw(self,view)
 
 func _ready() -> void:
+	add_child(audio)
 	add_child(layer)
 	layer.draw.connect(_plants)
 	layer.show_behind_parent=true
@@ -51,6 +55,9 @@ func setup(stage:VillageEntrance, spawn:Callable) -> void:
 	flock=FLOCK.new() if stage else null
 	queue_redraw()
 	visible=stage!=null
+	audio.reset(visible)
+	props.clear()
+	next_hit=0
 	if not visible:
 		layer.material=null
 		wind=null
@@ -58,6 +65,14 @@ func setup(stage:VillageEntrance, spawn:Callable) -> void:
 		return
 	emit=spawn
 	wind=stage.wind
+	flock.alarm.connect(audio.alarm)
+	for item in stage.scenery:
+		var poly:=stage.scenery_footprint(item)
+		if poly.size()<3:continue
+		var bounds:=Rect2(poly[0],Vector2.ZERO)
+		for pos in poly:bounds=bounds.expand(pos)
+		props.append([bounds.grow(18),poly,item[1]])
+	for m in wind.materials:m.set_shader_parameter("struck_at",-10.0)
 	layer.material=wind.materials[0]
 	clock=0
 	next_update=0
@@ -83,6 +98,7 @@ func _plants() -> void:
 
 func straw(p:Vector2,count:int,force:float) -> void:
 	if not view.has_point(p):return
+	if count>=6:audio.play_at("straw",p,-22)
 	var drift:float=wind.at(p.x)
 	for i in count:
 		var travel:=Vector2(rng.randf_range(-16,16)+22*drift,rng.randf_range(-8,10))*force
@@ -96,6 +112,7 @@ func advance(delta:float,player:Vector2,dash:bool,visible_area:Rect2) -> void:
 	next_update=clock+0.032
 	smoke.queue_redraw()
 	var battle:=village.area!=null and village.area.combat_started and not village.area.cleared
+	audio.advance(clock,battle,wind,flock,view)
 	if flock.advance(clock,player,dash,battle,view):queue_redraw()
 	for i in mini(2,village.workstations.size()):
 		var station:Workstation=village.workstations[i]
@@ -128,3 +145,31 @@ func _smoke() -> void:
 			var size:=15.0+52*t
 			var alpha:=0.36*(1.0-t)*smoothstep(0,0.12,t)
 			smoke.draw_texture_rect_region(DUST,Rect2(p-Vector2.ONE*size*0.5,Vector2.ONE*size),Rect2(15*128,0,128,128),Color(1,1.18,1.38,alpha))
+
+func impact(point:Vector2,axis:Vector2) -> void:
+	if not village or clock<next_hit or not view.has_point(point):return
+	var nearest:=18.0
+	var kind:=-1
+	for prop in props:
+		if not prop[0].has_point(point):continue
+		var gap:=FormationCover.footprint_distance(point,prop[1])
+		if gap<nearest:
+			nearest=gap
+			kind=prop[2]
+	if kind<0:return
+	next_hit=clock+0.08
+	if flock.YARD.has_point(point):flock.scare(clock)
+	if kind in [VillageEntrance.HAYSTACK_INDEX,VillageEntrance.HAYBALE_INDEX]:
+		straw(point,12,1.3)
+		return
+	if kind==VillageEntrance.ROADSIDE_STALL_INDEX:
+		wind.materials[1].set_shader_parameter("struck_at",clock)
+		audio.play_at("linen",point,-18)
+	if kind==VillageEntrance.END_POST:
+		wind.materials[2].set_shader_parameter("struck_at",clock)
+	var stone:=kind in [VillageEntrance.COTTAGE,VillageEntrance.THATCHED_HOUSE_INDEX]
+	audio.play_at("stone" if stone else "wood",point,-17)
+	var tint:=Color("#beb3a4") if stone else Color("#d99851")
+	for i in 5:
+		var offset:=-axis.normalized().rotated(rng.randf_range(-1.1,1.1))*rng.randf_range(7,24)
+		if not emit.call(point,offset,-1,2 if stone else 5,0.38,rng.randf_range(4,14),tint):break
