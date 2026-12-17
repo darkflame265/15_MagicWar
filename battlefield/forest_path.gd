@@ -4,7 +4,8 @@ extends RefCounted
 const ContactShadow := preload("res://ui/combat/contact_shadow.gd")
 const FIELD := Rect2(0, 0, 1280, 720)
 const START := Vector2(195, 420)
-const WAKE_GRAVE := Vector2(147, 382)
+const ARRIVAL_RIFT := START - Vector2(65, 0)
+const ArrivalFx = preload("res://ui/combat/legion_arrival_fx.gd")
 const CART := Vector2(740, 347)
 const CART_BODY := [Vector2(719, 314), Vector2(759, 296)]
 const CART_FOOTPRINT := [Vector2(711, 309), Vector2(759, 291), Vector2(781, 309), Vector2(750, 333), Vector2(724, 336), Vector2(708, 325)]
@@ -18,10 +19,6 @@ const FOREST_FOUNDATIONS := [
 	[Vector2(430, 720), Vector2(430, 668), Vector2(470, 674), Vector2(535, 686), Vector2(600, 688), Vector2(670, 690), Vector2(730, 675), Vector2(790, 660), Vector2(850, 642), Vector2(850, 720)],
 	[Vector2(850, 720), Vector2(850, 642), Vector2(910, 625), Vector2(975, 605), Vector2(1030, 590), Vector2(1080, 620), Vector2(1140, 652), Vector2(1200, 624), Vector2(1280, 520), Vector2(1280, 720)],
 ]
-# Only the stone base, not the upright headstones or visual shadow.
-const GRAVE_FOOTPRINT := [Vector2(103, 365), Vector2(130, 350), Vector2(161, 354),
-	Vector2(190, 365), Vector2(198, 375), Vector2(173, 390), Vector2(141, 395), Vector2(114, 385)]
-const GRAVE_DEPTH := 395.0
 const CART_DEPTH := 333.0
 const TREE_DEPTH := 259.0
 # Rock/root atlas cell is shared by all three placed fern sprites.
@@ -94,7 +91,6 @@ func setup_obstacles(map: BattleStage) -> void:
 	map.native_combat_mode=BattleStage.NativeCombatMode.CIVILIAN
 	area = map
 	# Keep cart and trunk indices unchanged for their independent depth rendering.
-	map.battle.cover.add_footprint(PackedVector2Array(GRAVE_FOOTPRINT))
 	for footprint: Array in ROOT_FOOTPRINTS:
 		map.battle.cover.add_footprint(PackedVector2Array(footprint))
 	for foundation: Array in FOREST_FOUNDATIONS:
@@ -267,11 +263,10 @@ func raise_party(player: Vector2) -> Vector2:
 	recruited = true
 	return center
 
-func draw_arrival(canvas: CanvasItem, clock: float) -> void:
-	if clock < 0.95:
-		var progress := clampf(clock / 0.95, 0.0, 1.0)
-		ResurrectionFx.draw_rise(canvas, WAKE_GRAVE, progress)
-		ResurrectionFx.draw_recovery(canvas, START + Vector2(0, 11), 20.0, progress * ResurrectionFx.RECOVERY_DURATION)
+func draw_arrival(canvas: CanvasItem, elapsed: float) -> void:
+	var openness:=smoothstep(0.0,0.45,elapsed)*(1.0-smoothstep(1.03,1.5,elapsed))
+	if openness<=0.001:return
+	ArrivalFx.draw_rift(canvas,ARRIVAL_RIFT-Vector2(0,18),elapsed,openness,0,Vector2.RIGHT,48.0,Color("#102b2e"),Color("#62cbb2"),Color("#d2ffeb"))
 
 # Stable depth buckets: a traveler is assigned once per displayed frame.
 # The original authoring order inside each half-open interval is retained.

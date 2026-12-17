@@ -10,7 +10,7 @@ from datetime import datetime
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = (
-    ("reaper_corridor_test", (), r"REAPER_CORRIDOR checks=(\d+) failures=0"),
+    ("reaper_corridor_test", ("--test-reaper-arrival",), r"REAPER_CORRIDOR checks=(\d+) failures=0"),
     ("engine6_persistence_arsenal_test", ("--skip-prologue",), r"PERSISTENCE_ARSENAL checks=(\d+) failures=0"),
     ("game_settings_test", (), r"SETTINGS FAILURES: 0"),
     ("engine6_campaign_input_profile_test", ("--skip-prologue",), r"CAMPAIGN_INPUT_PROFILE checks=(\d+) failures=0"),

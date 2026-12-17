@@ -85,7 +85,7 @@ func run() -> void:
 				points.append(field.position+Vector2(rng.randf(),rng.randf())*field.size)
 			var indexed=OCC.frame_points(points)
 			if location==LOC.FOREST_PATH:
-				for sprite in [a._forest_roots[1],a._chopping_tree,a._trade_cart,a._wake_grave,a._forest_roots[2],a._forest_roots[0]]:
+				for sprite in [a._forest_roots[1],a._chopping_tree,a._trade_cart,a._forest_roots[2],a._forest_roots[0]]:
 					var depth: float=sprite.position.y
 					check(a._forest_prop_target_alpha(sprite,points,depth)==a._forest_prop_target_alpha(sprite,indexed,depth),"forest shared alpha")
 					count+=1

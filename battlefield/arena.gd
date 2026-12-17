@@ -264,7 +264,6 @@ var _campaign_unlocks: BattleUnlocks
 @onready var _forest_scenery: Node2D = $ForestScenery
 @onready var _chopping_tree: Sprite2D = $ForestScenery/ChoppingTree
 @onready var _trade_cart: Sprite2D = $ForestScenery/TradeCart
-@onready var _wake_grave: Sprite2D = $ForestScenery/WakeGrave
 @onready var _forest_ground: Sprite2D = $ForestScenery/ForestGround
 @onready var _forest_roots: Array[Sprite2D] = [$ForestScenery/RoadsideFern, $ForestScenery/NorthFern, $ForestScenery/EastFern]
 
@@ -1024,6 +1023,11 @@ func _start_campaign_run(location: int,fixed_work_fixture:=false,skip_corridor:=
 	_fixed_work_progression_disabled=fixed_work_fixture
 	_practice=practice
 	if location in [DevelopmentMapMenu.Location.CAMPAIGN,DevelopmentMapMenu.Location.FOREST_PATH]:
+		# Fixed headless script fixtures compare battle ticks, not presentation time.
+		# The dedicated arrival test explicitly opts in; normal F5/5 use the same path.
+		var diagnostic:=DisplayServer.get_name()=="headless" and "--script" in OS.get_cmdline_args() and "--test-reaper-arrival" not in OS.get_cmdline_user_args()
+		if not skip_corridor and not fixed_work_fixture and not diagnostic and "--skip-prologue" not in OS.get_cmdline_user_args():
+			_begin_forest_arrival(false)
 		return
 	# The snapshot contains starting resources, not a second scenario.
 	var snapshot:=PracticeStart.build(location)
@@ -3013,9 +3017,20 @@ func _advance_reaper_story(delta: float) -> void:
 	if finished:_finish_reaper_opening()
 	hud.queue_redraw()
 
+func _begin_forest_arrival(from_corridor: bool) -> void:
+	player_pose.settle(Vector2.RIGHT)
+	_reaper_presentation.begin_arrival(from_corridor)
+	_wait_for_attack_release=true
+
 func _advance_reaper_arrival(delta: float) -> void:
-	if get_tree().paused:return
-	if _reaper_presentation.advance_arrival(delta):_wait_for_attack_release=true
+	if get_tree().paused or _reaper_presentation.arrival_remaining<=0.0:return
+	var prior:=_reaper_presentation.arrival_player_offset()
+	var finished:=_reaper_presentation.advance_arrival(delta)
+	var velocity:=(_reaper_presentation.arrival_player_offset()-prior)/maxf(delta,0.0001)
+	player_pose.advance(delta,velocity,Vector2.ZERO,false,barriers.clock,Vector2.RIGHT,velocity.length_squared()>1.0,false)
+	if finished:
+		player_pose.settle(Vector2.RIGHT)
+		_wait_for_attack_release=true
 
 func _process(delta: float) -> void:
 	if _reaper_presentation.arrival_remaining>0.0:_advance_reaper_arrival(delta)
@@ -3365,8 +3380,7 @@ func _advance_reaper_corridor(delta: float, movement: Vector2, requested: bool, 
 		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,true)
 		if forest_start and not _practice and unlocks==_campaign_unlocks:
 			if unlocks.saves_enabled and not unlocks.complete_prologue():push_warning("Prologue completion save failed; next run will replay it.")
-		_reaper_presentation.begin_arrival()
-		_wait_for_attack_release=true
+		_begin_forest_arrival(true)
 
 func _placement_bodies() -> PackedVector2Array:
 	if encounter != null:
@@ -4759,7 +4773,7 @@ var _perf_bucket_forest_party:=true
 var _forest_player_split_active:=false
 var _forest_split_props: Array[Sprite2D]=[]
 var _forest_split_depths: Array[float]=[]
-var _forest_split_indices: Array[int]=[4,1,0,2,5,3]
+var _forest_split_indices: Array[int]=[3,1,0,4,2]
 var _forest_split_points: Variant
 var _forest_split_index:=0
 var _perf_reuse_forest_occlusion:=false # Diagnostic only until active A/B validates a gain.
@@ -4904,8 +4918,8 @@ func _world_background_render_key(player: Vector2,forest_arrival: bool,include_r
 	var opacity:=_entry_boundary_opacity(player)
 	var key: Array=[map,opacity]
 	if opacity>0.015 and map!=null:key.append(map.entry_safe_zone)
-	if forest_arrival and barriers.clock<0.95:
-		key.append(barriers.clock)
+	if forest_arrival and _reaper_presentation.arrival_remaining>0.0:
+		key.append(_reaper_presentation.arrival_remaining)
 	else:key.append(null)
 	var view:=_view_bounds()
 	var zones:=_stage_exit_regions(true)
@@ -5052,7 +5066,8 @@ func _draw_field(canvas: CanvasItem = null) -> void:
 		_combat_profile.record("village_ground_cpu",ground_started)
 		return
 	if forest_start:
-		forest.draw_arrival(canvas, barriers.clock)
+		if _reaper_presentation.arrival_remaining>0.0:
+			forest.draw_arrival(canvas,_reaper_presentation.arrival_elapsed())
 		return
 	var active_stage := _entry_map()
 	if active_stage != null and active_stage.background_obstacles.draw_floor(canvas):
@@ -6229,8 +6244,8 @@ func _forest_can_split_player() -> bool:
 
 func _prepare_forest_player_split() -> void:
 	if _forest_split_props.is_empty():
-		_forest_split_props=[_forest_roots[1],_chopping_tree,_trade_cart,_wake_grave,_forest_roots[2],_forest_roots[0]]
-		_forest_split_depths=[FOREST.ROOT_DEPTHS[1],FOREST.TREE_DEPTH,FOREST.CART_DEPTH,FOREST.GRAVE_DEPTH,FOREST.ROOT_DEPTHS[2],FOREST.ROOT_DEPTHS[0]]
+		_forest_split_props=[_forest_roots[1],_chopping_tree,_trade_cart,_forest_roots[2],_forest_roots[0]]
+		_forest_split_depths=[FOREST.ROOT_DEPTHS[1],FOREST.TREE_DEPTH,FOREST.CART_DEPTH,FOREST.ROOT_DEPTHS[2],FOREST.ROOT_DEPTHS[0]]
 	var points:=PackedVector2Array([_native_world_point])
 	for squad in battle.squads:
 		for unit in squad.soldiers:
@@ -6270,9 +6285,9 @@ func _draw_forest_player_split(after: bool) -> void:
 
 func _draw_forest_actors(fraction: float, player: Vector2) -> void:
 	# Fixed ordering by the bottom of each ground footprint, independent of sprite height.
-	var props: Array[Sprite2D] = [_forest_roots[1], _chopping_tree, _trade_cart, _wake_grave, _forest_roots[2], _forest_roots[0]]
-	var depths: Array[float] = [FOREST.ROOT_DEPTHS[1], FOREST.TREE_DEPTH, FOREST.CART_DEPTH, FOREST.GRAVE_DEPTH, FOREST.ROOT_DEPTHS[2], FOREST.ROOT_DEPTHS[0]]
-	var indices := [4, 1, 0, 2, 5, 3]
+	var props: Array[Sprite2D] = [_forest_roots[1], _chopping_tree, _trade_cart, _forest_roots[2], _forest_roots[0]]
+	var depths: Array[float] = [FOREST.ROOT_DEPTHS[1], FOREST.TREE_DEPTH, FOREST.CART_DEPTH, FOREST.ROOT_DEPTHS[2], FOREST.ROOT_DEPTHS[0]]
+	var indices := _forest_split_indices
 	var bucketed:=_engine6_selected and _perf_bucket_forest_party and not _campaign_profile and not _profile_fixture
 	if bucketed:forest.prepare_party_slices(fraction,depths)
 	var frame := _collect_troop_draw_slices(fraction, depths, player)
@@ -6670,6 +6685,7 @@ func _draw_boss_attack() -> void:
 				draw_line(field_boss.position, field_boss.position + field_boss.aim.rotated(angle) * 1050.0, Color(color, 0.65), 2.0, true)
 
 func _draw_player_ring(canvas: CanvasItem, center: Vector2, hit: float) -> void:
+	if _reaper_presentation.arrival_remaining>0.0:return
 	# Ground marker stays at the player's position while the robe floats above it.
 	var opacity := lerpf(0.58, 0.98, hit)
 	canvas.draw_set_transform(center + Vector2(0.0, 15.0), 0.0, Vector2(1.0, 0.46))
@@ -6697,6 +6713,7 @@ func _player_render_inputs() -> Array:
 func _player_render_key(inputs: Array) -> Array:
 	var key:=player_pose.render_key(barriers.clock,inputs[0],inputs[1],inputs[2],inputs[3])
 	key.append(spells.resurrection_fx.notice_render_key(barriers.clock) if spells!=null else [])
+	key.append(_reaper_presentation.arrival_remaining if _reaper_presentation.arrival_remaining>0.0 else null)
 	return key
 
 func _draw_player(center: Vector2, canvas: CanvasItem=null, include_ring:=true,inputs: Array=[]) -> void:
@@ -6704,6 +6721,10 @@ func _draw_player(center: Vector2, canvas: CanvasItem=null, include_ring:=true,i
 	if canvas==null:canvas=self
 	if inputs.is_empty():inputs=_player_render_inputs()
 	var hit_fade: float=inputs[0]
+	if _reaper_presentation.arrival_remaining>0.0:
+		var alpha:=_reaper_presentation.arrival_player_alpha()
+		if alpha>0.001:player_pose.draw(canvas,center+_reaper_presentation.arrival_player_offset(),barriers.clock,0.0,Vector2.ZERO,false,alpha)
+		return
 	if include_ring:
 		_draw_player_ring(canvas, center, hit_fade)
 	var direction: Vector2=inputs[1]

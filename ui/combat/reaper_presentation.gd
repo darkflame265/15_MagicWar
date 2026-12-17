@@ -1,7 +1,8 @@
 extends Node2D
 # Fixed audio voices and one screen-space transition overlay, no simulation owner.
 const Opening=preload("res://ui/combat/reaper_opening.gd")
-const ARRIVAL_TIME := 0.65
+const ARRIVAL_TIME := 1.5
+const ARRIVAL_FADE_TIME := 0.35
 const AMBIENT_DB := -15.0
 const STREAMS := {
 	&"wish_gather":preload("res://art/audio/reaper_corridor/wish_gather.wav"),
@@ -18,6 +19,7 @@ var ambience: AudioStreamPlayer
 var cue_counts: Dictionary={}
 var corridor_active:=false
 var arrival_remaining:=0.0
+var arrival_from_corridor:=false
 var fade:=0.0
 
 func _ready() -> void:
@@ -73,19 +75,30 @@ func exit_progress(held: float) -> void:
 		_set_fade(weight)
 		if corridor_active:ambience.volume_db=AMBIENT_DB-35.0*weight
 
-func begin_arrival() -> void:
+func begin_arrival(from_corridor:=true) -> void:
 	# Called after the canonical reset has stopped every corridor voice.
 	arrival_remaining=ARRIVAL_TIME
-	_set_fade(1.0)
+	arrival_from_corridor=from_corridor
+	_set_fade(1.0 if from_corridor else 0.0)
 	cue(&"crossing")
 
 func advance_arrival(delta: float) -> bool:
 	if arrival_remaining<=0.0:return false
 	arrival_remaining=maxf(0.0,arrival_remaining-maxf(0.0,delta))
-	_set_fade(smoothstep(0.0,ARRIVAL_TIME,arrival_remaining))
+	_set_fade(1.0-smoothstep(0.0,ARRIVAL_FADE_TIME,arrival_elapsed()) if arrival_from_corridor else 0.0)
 	return arrival_remaining<=0.0
 
+func arrival_elapsed() -> float:
+	return ARRIVAL_TIME-arrival_remaining
+
+func arrival_player_offset() -> Vector2:
+	return Vector2(-65.0*(1.0-smoothstep(0.42,1.1,arrival_elapsed())),0.0) if arrival_remaining>0.0 else Vector2.ZERO
+
+func arrival_player_alpha() -> float:
+	return smoothstep(0.32,0.68,arrival_elapsed()) if arrival_remaining>0.0 else 1.0
+
 func clear() -> void:
+	arrival_from_corridor=false
 	corridor_active=false
 	arrival_remaining=0.0
 	_set_fade(0.0)

@@ -208,8 +208,8 @@ func verify_aura() -> void:
 
 func verify_forest() -> void:
 	var previous: bool=a._perf_reuse_forest_occlusion
-	var props: Array[Sprite2D]=[a._forest_roots[1],a._chopping_tree,a._trade_cart,a._wake_grave,a._forest_roots[2],a._forest_roots[0]]
-	var depths: Array[float]=[ForestPath.ROOT_DEPTHS[1],ForestPath.TREE_DEPTH,ForestPath.CART_DEPTH,ForestPath.GRAVE_DEPTH,ForestPath.ROOT_DEPTHS[2],ForestPath.ROOT_DEPTHS[0]]
+	var props: Array[Sprite2D]=[a._forest_roots[1],a._chopping_tree,a._trade_cart,a._forest_roots[2],a._forest_roots[0]]
+	var depths: Array[float]=[ForestPath.ROOT_DEPTHS[1],ForestPath.TREE_DEPTH,ForestPath.CART_DEPTH,ForestPath.ROOT_DEPTHS[2],ForestPath.ROOT_DEPTHS[0]]
 	var random:=RandomNumberGenerator.new()
 	random.seed=4812
 	for index in props.size():

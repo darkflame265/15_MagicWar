@@ -12,9 +12,9 @@ func pair(spec:Array) -> void:
 	a._perf_render_fraction_override=.5
 	if label=="forest":
 		var point: Vector2=a.old_player.lerp(a.bodies[0],.5)
-		var props: Array[Sprite2D]=[a._forest_roots[1],a._chopping_tree,a._trade_cart,a._wake_grave,a._forest_roots[2],a._forest_roots[0]]
-		var depths: Array[float]=[ForestPath.ROOT_DEPTHS[1],ForestPath.TREE_DEPTH,ForestPath.CART_DEPTH,ForestPath.GRAVE_DEPTH,ForestPath.ROOT_DEPTHS[2],ForestPath.ROOT_DEPTHS[0]]
-		var indices: Array[int]=[4,1,0,2,5,3]
+		var props: Array[Sprite2D]=[a._forest_roots[1],a._chopping_tree,a._trade_cart,a._forest_roots[2],a._forest_roots[0]]
+		var depths: Array[float]=[ForestPath.ROOT_DEPTHS[1],ForestPath.TREE_DEPTH,ForestPath.CART_DEPTH,ForestPath.ROOT_DEPTHS[2],ForestPath.ROOT_DEPTHS[0]]
+		var indices: Array[int]=[3,1,0,4,2]
 		var actors: PackedVector2Array=a._scenery_actor_points(point,.5)
 		for i in props.size():
 			var target: float=a._forest_prop_target_alpha(props[i],actors,depths[i])

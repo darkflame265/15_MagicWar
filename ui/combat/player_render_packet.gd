@@ -45,6 +45,10 @@ func prepare(p: Vector2, enabled: bool) -> void:
 		queue_redraw()
 		return
 	if position!=p:position=p
+	var show_ring:bool=arena._reaper_presentation.arrival_remaining<=0.0
+	if ring.visible!=show_ring:
+		ring.visible=show_ring
+		ring_hit=-1.0
 	var next_inputs: Array=arena._player_render_inputs()
 	var next_ring_hit: float = next_inputs[0]
 	if next_ring_hit != ring_hit:
