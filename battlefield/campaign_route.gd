@@ -7,6 +7,11 @@ const VILLAGE=preload("res://battlefield/village_a.gd")
 const DUEL=preload("res://battlefield/lord_duel_arena.gd")
 const ORDER=[LOC.FOREST_PATH,LOC.VILLAGE_ENTRANCE,LOC.VILLAGE_A,LOC.LORD_GATE,LOC.LORD_COURTYARD,LOC.LORD_HALL,LOC.LORD_DUEL]
 
+# All currently authored maps belong to chapter one. Extend this explicit
+# mapping when a new chapter is registered; never derive chapter from item count.
+static func chapter_at(location:int) -> int:
+	return 1 if ORDER.has(location) else 0
+
 static func ordinal(location: int) -> int:
 	return ORDER.find(location)
 

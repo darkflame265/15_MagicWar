@@ -18,8 +18,8 @@ func key(code: Key) -> InputEventKey:
 	return e
 func catalog_test() -> void:
 	var items:=Items.new()
-	items.reset(123)
-	check(items.candidates().size()==11,"initial eleven eligible choices")
+	items.reset(123,3)
+	check(items.candidates().size()==Items.SERIES.size()+Items.SINGLE.size(),"one initial choice per catalog family")
 	for family in Items.SERIES:
 		check(items.eligible(family+"_1") and not items.eligible(family+"_2"),"next rank only "+family)
 	for n in range(1,5):

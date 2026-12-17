@@ -19,16 +19,26 @@ const SINGLE = {
 }
 const PRICES = [25,30,45,60]
 const REFRESH_COST = 10
+# Chapter progression gates every acquisition path, not just displayed stock.
+const CHAPTER_RANK_LIMITS := [2,3,4,4]
+var chapter := 1
 var ranks: Dictionary = {}
 var owned: Array[String] = []
 var random := RandomNumberGenerator.new()
 var visits: Dictionary = {}
 
-func reset(seed_value: int) -> void:
+func reset(seed_value: int, starting_chapter:=1) -> void:
+	chapter=clampi(starting_chapter,1,CHAPTER_RANK_LIMITS.size())
 	ranks.clear()
 	owned.clear()
 	visits.clear()
 	random.seed=seed_value
+
+func advance_chapter(next_chapter:int) -> void:
+	chapter=maxi(chapter,clampi(next_chapter,1,CHAPTER_RANK_LIMITS.size()))
+
+func rank_limit() -> int:
+	return CHAPTER_RANK_LIMITS[chapter-1]
 
 func rank_of(series: String) -> int:
 	return int(ranks.get(series,0))
@@ -46,9 +56,13 @@ func definition(id: String) -> Dictionary:
 	return {"id":id,"name":"%s의 %s (%s)" % [family[0],TITLES[level-1],["I","II","III","IV"][level-1]],"effect":family[level],"price":PRICES[level-1],"weight":10 if level==1 else 7,"kind":"마법서","series":parts[0],"rank":level}
 
 func eligible(id: String) -> bool:
+	return _eligible(id,false)
+
+func _eligible(id:String,practice_override:bool) -> bool:
 	var d:=definition(id)
 	if d.is_empty() or owned.has(id):return false
 	var series: String=d.series
+	if SERIES.has(series) and int(d.rank)>rank_limit() and not practice_override:return false
 	if series=="beam" and rank_of("shell")>0:return false
 	if series=="shell" and rank_of("beam")>0:return false
 	return int(d.rank)==rank_of(series)+1
@@ -90,7 +104,10 @@ func draw(count: int, guarantee_next: bool, allow_crown := true) -> Array[String
 	return result
 
 func acquire(id: String) -> bool:
-	if not eligible(id):return false
+	return _acquire(id,false)
+
+func _acquire(id:String,practice_override:bool) -> bool:
+	if not _eligible(id,practice_override):return false
 	var d:=definition(id)
 	owned.append(id)
 	ranks[d.series]=d.rank
@@ -108,7 +125,7 @@ func grant_practice_full_build() -> Array[String]:
 	for family in ["beam","circles","speed"]:
 		for level in range(rank_of(family)+1,TITLES.size()+1):
 			var id:String="%s_%d" % [family,level]
-			if acquire(id):changed.append(id)
+			if _acquire(id,true):changed.append(id)
 	for id: String in SINGLE:
 		if acquire(id):changed.append(id)
 	# Keep already rolled rewards fixed; discard only choices that are now

@@ -2128,6 +2128,7 @@ func _enter_campaign_stage(source: BattleStage,location: int,extra_roster: Array
 		push_error("Invalid campaign stage: "+str(location))
 		return
 	_activate_village_from(source,destination,CampaignRoute.entry(location),extra_roster)
+	run_items.advance_chapter(CampaignRoute.chapter_at(location))
 
 func _activate_village_from(source: BattleStage, destination: VillageA, entry: Vector2,extra_roster: Array[BattalionBattle.SurvivorSquad]=[]) -> void:
 	if battle == source.battle:
