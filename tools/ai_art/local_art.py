@@ -54,9 +54,45 @@ def status(install):
             "runtime_probe_performed_by_status":False,
             "note":"Conservative local-file check only; WanGP runtime availability checks still required."}
 
-def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layout=False,effort=False,effort_strength=0.75,cast_reference=False,cloth_strength=1.0):
+def environment_inputs(job,manifest,crops=(),create=False):
+    from PIL import Image
+    refs=[r for r in manifest["references"] if r["path"].startswith("art/environment/")]
+    if len(refs)<2 or (crops and len(crops)!=len(refs)):
+        raise ValueError("two environment references; one crop per reference if requested")
+    inputs=[]
+    for i,r in enumerate(refs):
+        if not crops:
+            inputs.append({"file":r["attachment"],"sha256":r["attachment_sha256"]})
+            continue
+        box=crops[i]
+        if len(box)!=3 or any(type(v) is not int for v in box):raise ValueError("crop requires integer x,y,size")
+        x,y,size=box
+        with Image.open(job/r["attachment"]) as im:
+            if min(x,y)<0 or size<64 or x+size>im.width or y+size>im.height:raise ValueError("crop outside approved reference")
+            expected=im.convert("RGBA").crop((x,y,x+size,y+size))
+        name=f"environment_crop_{i:02}.png"
+        path=job/name
+        if create:
+            with path.open("xb") as out:expected.save(out,format="PNG")
+        with Image.open(path) as actual:
+            if actual.size!=expected.size or actual.convert("RGBA").tobytes()!=expected.tobytes():raise ValueError("crop pixels differ from approved reference")
+        inputs.append({"file":name,"sha256":sha(path)})
+    return inputs
+
+
+def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layout=False,effort=False,effort_strength=0.75,cast_reference=False,cloth_strength=1.0,environment_crops=()):
     job=Path(job).resolve()
     m=verified_manifest(root,job)
+    if m["kind"]=="environment":
+        if any((focus,masked,upper,layout,effort,cast_reference)) or effort_strength!=0.75 or cloth_strength!=1.0 or m["frames"]!=1 or m["cell"] not in (768,1024) or not 0<=seed<2**32:
+            raise ValueError("environment pilot requires one 768/1024 square asset, no player edit modes")
+        inputs=environment_inputs(job,m,environment_crops,create=True)
+        prompt=("Create ONE new independent MagicWar environment asset. Use attached existing assets ONLY as exact references for painted materials, camera, proportions, lighting and brushwork. Do not copy their layout, decoration or objects. "+m["action"]+". No UI, text, labels, reference board or collage. "+("Opaque, fully painted ground, no margin." if m["opaque"] else "One isolated object, fully visible with generous padding, uniform neutral gray background for alpha cleanup."))
+        request={"schema":9,"provider":"WanGP","job":m["job"],"model":MODEL,"manifest_sha256":sha(job/"manifest.json"),"inputs":inputs,"settings":{"model_type":MODEL,"prompt":prompt,"image_mode":1,"video_prompt_type":"KI","image_refs":[str(job/r["file"]) for r in inputs],"seed":seed,"batch_size":1,"repeat_generation":1,"resolution":f'{m["cell"]}x{m["cell"]}',"num_inference_steps":4,"prompt_enhancer":""}}
+        if environment_crops:request["crops"]=[list(box) for box in environment_crops]
+        write_json(job/"local_request.json",request)
+        return request
+    if environment_crops:raise ValueError("environment crops require an environment job")
     if m["kind"]!="player" or m["frames"]!=1:
         raise ValueError("pilot: use a one-frame player art job")
     if effort_strength not in (0.75,1.0) or (not effort and effort_strength!=0.75):raise ValueError("invalid effort strength")
@@ -133,6 +169,17 @@ def read_request(root,job):
     job=Path(job).resolve()
     m=verified_manifest(root,job)
     q=read_json(job/"local_request.json")
+    if q.get("schema")==9:
+        inputs=environment_inputs(job,m,q.get("crops",[]))
+        if m["kind"]!="environment" or m["frames"]!=1 or m["cell"] not in (768,1024) or len(inputs)<2 or q["job"]!=m["job"] or q["model"]!=MODEL or q["manifest_sha256"]!=sha(job/"manifest.json") or q["inputs"]!=inputs:
+            raise ValueError("stale environment reference request")
+        for r in inputs:
+            if sha(job/r["file"])!=r["sha256"]:raise ValueError("environment reference changed")
+        settings=q["settings"]
+        expected={"model_type":MODEL,"image_mode":1,"video_prompt_type":"KI","image_refs":[str(job/r["file"]) for r in inputs],"batch_size":1,"repeat_generation":1,"resolution":f'{m["cell"]}x{m["cell"]}',"num_inference_steps":4,"prompt_enhancer":""}
+        if set(settings)!=set(expected)|{"seed","prompt"} or any(settings[k]!=v for k,v in expected.items()) or not isinstance(settings["prompt"],str) or not settings["prompt"].strip() or not 0<=settings["seed"]<2**32:
+            raise ValueError("environment settings changed")
+        return q
     if q.get("schema") in (2,3,5,6,7,8):
         from masked_sprite import verify_media
         directions = EXTRA_ROBE_DIRECTIONS if q["schema"]==8 else ("southeast",) if q["schema"] in (6,7) else ("east",)
@@ -253,14 +300,14 @@ def main():
     p.add_argument("--install",type=Path,default=INSTALL)
     sub=p.add_subparsers(dest="command",required=True)
     sub.add_parser("status")
-    q=sub.add_parser("prepare");q.add_argument("job",type=Path);q.add_argument("--seed",type=int,default=1731);q.add_argument("--focus",action="store_true");q.add_argument("--masked",action="store_true");q.add_argument("--upper",action="store_true");q.add_argument("--layout",action="store_true");q.add_argument("--effort",action="store_true");q.add_argument("--effort-strength",type=float,choices=[0.75,1.0],default=0.75);q.add_argument("--cast-reference",action="store_true");q.add_argument("--cloth-strength",type=float,choices=[0.75,1.0],default=1.0)
+    q=sub.add_parser("prepare");q.add_argument("job",type=Path);q.add_argument("--seed",type=int,default=1731);q.add_argument("--focus",action="store_true");q.add_argument("--masked",action="store_true");q.add_argument("--upper",action="store_true");q.add_argument("--layout",action="store_true");q.add_argument("--effort",action="store_true");q.add_argument("--effort-strength",type=float,choices=[0.75,1.0],default=0.75);q.add_argument("--cast-reference",action="store_true");q.add_argument("--cloth-strength",type=float,choices=[0.75,1.0],default=1.0);q.add_argument("--environment-crop",nargs=3,type=int,action="append",default=[],metavar=("X","Y","SIZE"))
     q=sub.add_parser("run");q.add_argument("job",type=Path);q.add_argument("--generate",action="store_true",required=True)
     q=sub.add_parser("_worker");q.add_argument("job",type=Path)
     a=p.parse_args()
     if a.command=="status":
         print(json.dumps(status(a.install),indent=2));return 0
     if a.command=="prepare":
-        print(json.dumps(prepare_request(ROOT,a.job,a.seed,a.focus,a.masked,a.upper,a.layout,a.effort,a.effort_strength,a.cast_reference,a.cloth_strength),indent=2));return 0
+        print(json.dumps(prepare_request(ROOT,a.job,a.seed,a.focus,a.masked,a.upper,a.layout,a.effort,a.effort_strength,a.cast_reference,a.cloth_strength,a.environment_crop),indent=2));return 0
     if a.command=="_worker":
         return worker(ROOT,a.job,a.install)
     read_request(ROOT,a.job)

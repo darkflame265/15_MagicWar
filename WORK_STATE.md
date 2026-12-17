@@ -1,5 +1,7 @@
 # 현재 작업 상태 (2026-12-13)
 
+- Reaper Realm corridor art (2026-12-17): user accepted straight graybox play. WanGP environment reference binding and exact square crop support added; 13/13 local adapter tests. Actual drafts `reaper_floor_20261217_01` (1360x768 perspective and architecture), `_02` (1024x1024 technical pass, visible repeat seams/flat style), `reaper_portal_20261217_01` (1008x1040 RGB, alpha/footprint not ready) rejected or held, no production art import. Draft board `.design/ai_art/previews/reaper_corridor_20261217/draft_review.png`; actual references and receipts retained in jobs. Wall, pillar, brazier and seal manifests prepared, not generated. Next: independently authored complete horizontal ground strip, separate props and actual rendered visual review with explicit permission; no repeated square-floor retries or unapproved activation. Existing tutorial and DLL unchanged.
+
 ## 자율 문제 해결 규칙 (2026-12-16)
 - 사용자 지시: 적용 중 발생한 문제는 원인 분석, 해결 방법 설계, 실제 개선 및 검증을 스스로 수행한다. 기존 승인 범위의 가역적 작업은 반복 승인 없이 진행한다.
 - 동일 원인 실패가 두 번 재현되면 단순 시드·문구 변경을 중단한다. 가설을 바꾸거나 필요한 도구를 개선하고, 독립적으로 진행 가능한 후속 작업을 수행한다. 품질 기준 완화, 불완전한 클립 활성화, 사용자 변경사항 손상 금지. 기존 2D 원화 유지, Blender/3D 제외.

@@ -20,6 +20,16 @@ python -B tools/ai_art/import_asset.py import path/to/aligned_candidate.png art/
 
 검수 JSON 키: `identity_and_equipment`, `paint_material_light`, `camera_and_proportion`, `alpha_and_pivot`, `motion_and_game_scale`. 각각 실제 비교 근거를 적는다. 자리표시자를 그대로 승인 입력으로 쓰지 않는다. 플레이어 기준 192px 셀, 그 외에는 `--cell`로 지정. 불투명 지면만 `--opaque` 사용. 비플레이어는 `--reference`로 대상 기준 원화 추가(환경은 2개 이상). 비플레이어 비교판 축소는 참고용이며 실제 월드 배율 비교가 별도로 필요하다.
 
+## Environment reference pilot (WanGP)
+
+For a prepared one-asset environment job (768 or 1024 square), the local adapter now accepts at least two actual approved environment attachments. Optional `--environment-crop X Y SIZE` must be supplied once per subject reference in manifest order; each square crop is saved losslessly and verified pixel-for-pixel against the original before inference. The full references remain in the manifest. This avoids forcing the wide architecture reference composition onto a ground material. No approval or runtime import is automatic.
+
+```powershell
+python -B tools/ai_art/local_art.py prepare .design/ai_art/jobs/reaper_floor_20261217_02 --seed 1817 --environment-crop 740 570 230 --environment-crop 840 320 280
+```
+
+Run only a new prepared job with `local_art.py run <job> --generate` and follow the existing inspection and approval gate. The model can choose an output aspect ratio based on reference images despite requested resolution. Three actual Reaper Realm drafts were generated; floor 01 failed dimensions and composition, floor 02 passed dimensions but failed seam/style review, portal 01 requires alpha and footprint correction. None is approved or active. Local job receipts, rejection reasons and draft board are preserved. Next investigate a complete independently painted horizontal floor strip (not repeated square tiles), then separated wall/pillar, brazier, crystal and portal artwork at game scale. Actual current in-game view and final visual review are required before activation.
+
 ## Single-sheet reference handoff (player)
 
 When the local project is not directly accessible to the image generator, use a single lossless PNG instead of manually attaching four files:
