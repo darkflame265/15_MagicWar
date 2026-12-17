@@ -3372,7 +3372,6 @@ func _advance_reaper_corridor(delta: float, movement: Vector2, requested: bool, 
 	battle.clock=barriers.clock
 	old_player=bodies[0]
 	_move_player(movement,delta,corridor.movement_bounds())
-	if bodies[0].distance_squared_to(ReaperCorridor.START)>40.0*40.0:corridor.moved=true
 	_advance_player_visual(delta,movement,aim-bodies[0] if requested else Vector2.ZERO,requested,false,barriers.clock)
 	combat_fx.record_position(bodies[0])
 	_advance_arcane_attack(requested,aim)
@@ -5755,7 +5754,7 @@ func _draw() -> void:
 		_reaper_corridor.draw_gate(self,barriers.clock,get_global_mouse_position())
 		combat_fx.draw_trail(self,player,player_velocity.length(),PLAYER_COLOR)
 		_draw_player(player)
-		_reaper_corridor.draw_hint(self,_font,player,barriers.clock)
+		_reaper_corridor.draw_hint(self,_font,_view_bounds(),barriers.clock)
 		return
 	var draw_started := _combat_profile.stamp()
 	if _campaign_profile:
@@ -5840,6 +5839,8 @@ func _draw() -> void:
 	var active_stage := _entry_map()
 	if active_stage != null:
 		active_stage.background_obstacles.draw_foreground(self, _view_bounds(), show_battle_debug)
+	if _village_active and village is VillageEntrance:
+		village.draw_control_hints(self,_font,_view_bounds(),barriers.clock)
 	_combat_profile.record("world_draw_cpu",draw_started)
 
 

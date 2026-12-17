@@ -18,6 +18,9 @@ const PROP_REGIONS := {
 }
 const ArrivalFx = preload("res://ui/combat/legion_arrival_fx.gd")
 const LightFx = preload("res://ui/combat/reaper_light.gd")
+const ControlHint = preload("res://ui/combat/world_control_hint.gd")
+const MOVE_HINT := START+Vector2(0,-72)
+const ATTACK_HINT := SEAL+Vector2(-64,-86)
 const GROUND_ART = preload("res://art/environment/reaper_corridor/astral_hall.webp")
 const APPROVED_PROP_ART := {
 	"seal_crystal": preload("res://art/environment/reaper_corridor/seal_crystal.webp"),
@@ -34,7 +37,6 @@ func _draw_prop(canvas: CanvasItem, key: String, foot: Vector2, height: float, t
 	return true
 var seal := CombatTarget.new()
 var walls: Array[BarrierSystem.Wall] = []
-var moved := false
 var hit_at := -INF
 var opened_at := -INF
 var exit_hold := 0.0
@@ -160,27 +162,7 @@ func draw_gate(canvas: CanvasItem, clock: float, cursor: Vector2) -> void:
 			var start:=SEAL+axis*(68-42*flash)
 			canvas.draw_line(start,start+axis*14*flash,Color(ink,flash),2,true)
 
-func draw_hint(canvas: CanvasItem, font: Font, player: Vector2, clock: float) -> void:
-	if not moved and clock>=2.0:
-		var a:=smoothstep(2.0,2.35,clock)
-		for i in 4:
-			var offset: Vector2=[Vector2(0,-32),Vector2(-32,0),Vector2.ZERO,Vector2(32,0)][i]
-			var pos:=player+Vector2(-14,-86)+offset
-			var lit:=i==3
-			var color:=Color(0.98,0.82,0.47,a) if lit else Color(0.75,0.84,0.9,a)
-			if lit:LightFx.pool(canvas,pos+Vector2(14,14),Vector2(42,42),Color(color,a*(0.42+0.25*sin(clock*4))))
-			canvas.draw_rect(Rect2(pos,Vector2(28,28)),Color(0.04,0.07,0.12,a))
-			canvas.draw_rect(Rect2(pos,Vector2(28,28)),color,false,1.5,true)
-			canvas.draw_string(font,pos+Vector2(0,20),["W","A","S","D"][i],HORIZONTAL_ALIGNMENT_CENTER,28,18,color)
-	elif seal.hp>0.0 and player.distance_to(SEAL)<420.0 and clock-hit_at>1.5:
-		var p:=SEAL+Vector2(-64,-86)
-		var border:=Color("#f4dfb7")
-		canvas.draw_line(p,p+Vector2(0,15),Color("#101824"),26,true)
-		for y in [0,15]:canvas.draw_circle(p+Vector2(0,y),13,Color("#101824"),true,-1,true)
-		for i in 2:
-			var origin:=p+Vector2(0,15*i)
-			canvas.draw_arc(origin,13,PI*(1-i),PI*(2-i),16,border,1.7,true)
-			canvas.draw_line(p+Vector2(13*(2*i-1),0),p+Vector2(13*(2*i-1),15),border,1.7,true)
-		canvas.draw_rect(Rect2(p+Vector2(-10,-4),Vector2(9,11)),Color(1,0.83,0.42,0.72+0.28*sin(clock*5)))
-		canvas.draw_line(p-Vector2(0,13),p+Vector2(0,9),border,1.4)
-		canvas.draw_line(p+Vector2(-13,9),p+Vector2(13,9),border,1.4)
+func draw_hint(canvas:CanvasItem,font:Font,view:Rect2,clock:float)->void:
+	var visible:=view.grow(96.0)
+	if visible.has_point(MOVE_HINT):ControlHint.wasd(canvas,font,MOVE_HINT,clock)
+	if visible.has_point(ATTACK_HINT):ControlHint.mouse(canvas,ATTACK_HINT,false,clock)

@@ -2,6 +2,16 @@ class_name VillageEntrance
 extends VillageA
 
 const START := Vector2(170, 420)
+const ControlHint = preload("res://ui/combat/world_control_hint.gd")
+# West of the palisade, above the arrival road; independent of player position.
+const SHIELD_HINT := START+Vector2(90,-132)
+const DASH_HINT := START+Vector2(230,-132)
+
+func draw_control_hints(canvas:CanvasItem,font:Font,view:Rect2,clock:float)->void:
+	var visible:=view.grow(96.0)
+	if visible.has_point(SHIELD_HINT):ControlHint.shield(canvas,font,SHIELD_HINT,clock)
+	if visible.has_point(DASH_HINT):ControlHint.dash(canvas,font,DASH_HINT,clock)
+
 const GATE := Vector2(1180, 350)
 const ENTRANCE_FIELD := Rect2(0, 0, 1280, 720)
 const ENTRANCE_GROUND_PATH := "res://art/environment/village_entrance/ground.webp"
