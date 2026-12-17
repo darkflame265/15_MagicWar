@@ -33,6 +33,12 @@ func setup_normal(location: int,phase: int) -> bool:
 	a.set_process(false)
 	a.set_physics_process(false)
 	a.unlocks.saves_enabled=false
+	# Forest arrival advances in _process, not the manually driven physics.
+	# Finish the authored arrival outside the timed combat fixture.
+	for i in 180:
+		if a._reaper_presentation.arrival_remaining<=0.0:break
+		a._advance_reaper_arrival(DT)
+	if a._reaper_presentation.arrival_remaining>0.0:return false
 	a.player_target.max_hp=10000.0
 	a.player_hp=10000.0
 	for squad in a.battle.squads:

@@ -7,6 +7,10 @@ const ControlHint = preload("res://ui/combat/world_control_hint.gd")
 const SHIELD_HINT := START+Vector2(90,-132)
 const DASH_HINT := START+Vector2(230,-132)
 
+func control_hint_mask(view:Rect2)->int:
+	var visible:=view.grow(96.0)
+	return int(visible.has_point(SHIELD_HINT))| (int(visible.has_point(DASH_HINT))<<1)
+
 func draw_control_hints(canvas:CanvasItem,font:Font,view:Rect2,clock:float)->void:
 	var visible:=view.grow(96.0)
 	if visible.has_point(SHIELD_HINT):ControlHint.shield(canvas,font,SHIELD_HINT,clock)

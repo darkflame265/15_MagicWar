@@ -279,6 +279,7 @@ var _world_ground_packet:=Node2D.new()
 var _world_skill_packet:=Node2D.new()
 var _world_attack_packet:=Node2D.new()
 var _world_impact_packet:=Node2D.new()
+var _world_control_hint_packet=preload("res://ui/combat/world_control_hint_packet.gd").new()
 # Diagnostic reference preserves the previous per-frame scheduling.
 var _perf_retain_world_commands:=true
 var _common_ground_was_active:=true
@@ -307,6 +308,10 @@ func _setup_world_layers() -> void:
 	_world_impact_packet.draw.connect(_draw_common_impacts)
 
 func _ready() -> void:
+	# Same z as the arena: immediately after its inline draw and before
+	# other same-z children. Higher world layers keep their original order.
+	add_child(_world_control_hint_packet)
+	move_child(_world_control_hint_packet,0)
 	_setup_world_layers()
 	_retained_ground.name = "RetainedGround"
 	_retained_ground.show_behind_parent = true
@@ -2332,6 +2337,7 @@ func _deploy_campaign_army(destination: BattleStage) -> void:
 	destination.battle.deploy_survivors(destination.deployed_roster, destination.deployment_ranks)
 
 func _invalidate_stage_render_cache() -> void:
+	_world_control_hint_packet.clear_packet()
 	_village_depth.clear_stage()
 	_village_depth.clear_prop_atlas()
 	_clear_native_world_packets()
@@ -3049,6 +3055,16 @@ func _advance_reaper_arrival(delta: float) -> void:
 		player_pose.settle(Vector2.RIGHT)
 		_wait_for_attack_release=true
 
+func _sync_world_control_hints()->void:
+	if _reaper_corridor!=null:
+		var view:=_view_bounds()
+		_world_control_hint_packet.sync(_reaper_corridor.draw_hint,_font,view,_reaper_corridor.control_hint_mask(view),barriers.clock)
+	elif _village_active and village is VillageEntrance:
+		var view:=_view_bounds()
+		_world_control_hint_packet.sync(village.draw_control_hints,_font,view,village.control_hint_mask(view),barriers.clock)
+	elif _world_control_hint_packet.visible:
+		_world_control_hint_packet.clear_packet()
+
 func _process(delta: float) -> void:
 	if _reaper_presentation.arrival_remaining>0.0:_advance_reaper_arrival(delta)
 	if _reaper_corridor!=null:
@@ -3057,6 +3073,7 @@ func _process(delta: float) -> void:
 		camera.position=_bounded_camera_center(old_player.lerp(bodies[0],_render_fraction()))
 		camera.force_update_scroll()
 		_sync_dynamic_world_commands()
+		_sync_world_control_hints()
 		_queue_combat_hud(delta)
 		queue_redraw()
 		return
@@ -3121,6 +3138,7 @@ func _process(delta: float) -> void:
 		_world_ground_packet.queue_redraw()
 	_common_ground_was_active=common_ground_active
 	_sync_dynamic_world_commands()
+	_sync_world_control_hints()
 	queue_redraw()
 	var lord_started:=_combat_profile.stamp()
 	_refresh_lord_visual(delta,true)
@@ -5754,7 +5772,6 @@ func _draw() -> void:
 		_reaper_corridor.draw_gate(self,barriers.clock,get_global_mouse_position())
 		combat_fx.draw_trail(self,player,player_velocity.length(),PLAYER_COLOR)
 		_draw_player(player)
-		_reaper_corridor.draw_hint(self,_font,_view_bounds(),barriers.clock)
 		return
 	var draw_started := _combat_profile.stamp()
 	if _campaign_profile:
@@ -5839,8 +5856,6 @@ func _draw() -> void:
 	var active_stage := _entry_map()
 	if active_stage != null:
 		active_stage.background_obstacles.draw_foreground(self, _view_bounds(), show_battle_debug)
-	if _village_active and village is VillageEntrance:
-		village.draw_control_hints(self,_font,_view_bounds(),barriers.clock)
 	_combat_profile.record("world_draw_cpu",draw_started)
 
 

@@ -162,6 +162,10 @@ func draw_gate(canvas: CanvasItem, clock: float, cursor: Vector2) -> void:
 			var start:=SEAL+axis*(68-42*flash)
 			canvas.draw_line(start,start+axis*14*flash,Color(ink,flash),2,true)
 
+func control_hint_mask(view:Rect2)->int:
+	var visible:=view.grow(96.0)
+	return int(visible.has_point(MOVE_HINT))| (int(visible.has_point(ATTACK_HINT))<<1)
+
 func draw_hint(canvas:CanvasItem,font:Font,view:Rect2,clock:float)->void:
 	var visible:=view.grow(96.0)
 	if visible.has_point(MOVE_HINT):ControlHint.wasd(canvas,font,MOVE_HINT,clock)
