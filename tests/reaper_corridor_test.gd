@@ -150,8 +150,10 @@ func run()->void:
 	loaded.load_profile()
 	check(loaded.prologue_completed and loaded.gold==37,"completion persists without losing gold")
 	a._restart_from_keyboard()
-	check(a.forest_start and a._reaper_corridor==null and not a._reaper_opening.active,"R after completion starts forest directly")
-	check(presentation.arrival_remaining==presentation.ARRIVAL_TIME and presentation.fade==0.0 and presentation.cue_counts=={&"crossing":1},"repeat starts with same rift without fade")
+	check(a.forest_start and a._reaper_corridor==null and not a._reaper_opening.active,"R after completion retries forest directly")
+	check(presentation.arrival_remaining==0.0 and presentation.fade==0.0,"stage retry skips arrival animation")
+	a._start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN)
+	check(presentation.arrival_remaining==presentation.ARRIVAL_TIME and presentation.fade==0.0 and presentation.cue_counts=={&"crossing":1},"new run starts with same rift without fade")
 	a._advance_reaper_arrival(1.51)
 	a._open_pause_menu()
 	var menu=a.pause_menu

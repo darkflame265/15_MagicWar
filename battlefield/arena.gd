@@ -409,6 +409,7 @@ func _ready() -> void:
 	pause_menu.resume_requested.connect(_close_pause_menu)
 	pause_menu.status_requested.connect(_open_status_from_pause)
 	pause_menu.restart_requested.connect(_restart_from_pause)
+	pause_menu.new_run_requested.connect(_new_run_from_pause)
 	pause_menu.prologue_requested.connect(_replay_prologue_from_pause)
 	pause_menu.quit_requested.connect(get_tree().quit)
 	GameSettings.changed.connect(hud.queue_redraw)
@@ -1063,6 +1064,55 @@ static func _new_recruitment_seed() -> int:
 var _recruitment_history: Dictionary = {}
 var _recruitment_stage_index := 0
 var _retry_notice_until := -INF
+const RESTART_HOLD_SECONDS:=0.8
+var _restart_hold_started:int=-1
+var _restart_key_latched:=false
+var _restart_hold_progress:=0.0
+
+func _protected_restart_enabled()->bool:
+	return not _campaign_profile and not _profile_fixture and not _war_test and not _courtyard_core_play and not stress and not benchmark and (_reaper_corridor!=null or _run_progression_active())
+
+func _restart_input_available()->bool:
+	return _protected_restart_enabled() and not get_tree().paused and not shop_open and not pause_menu.visible and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and (_development_maps==null or not _development_maps.visible)
+
+func _cancel_restart_hold()->void:
+	if _restart_hold_started<0 and _restart_hold_progress==0.0:return
+	_restart_hold_started=-1
+	_restart_hold_progress=0.0
+	_hud_redraw_at=0
+
+func _handle_protected_restart(event:InputEventKey)->void:
+	if not event.pressed:
+		_restart_key_latched=false
+		_cancel_restart_hold()
+		return
+	if event.echo or event.ctrl_pressed or event.alt_pressed or event.meta_pressed or not _restart_input_available():return
+	if _restart_key_latched:return
+	_restart_key_latched=true
+	if player_hp<=0.0:
+		_restart_from_keyboard()
+		return
+	_restart_hold_started=Time.get_ticks_usec()
+	_restart_hold_progress=0.0
+	_hud_redraw_at=0
+
+func _advance_restart_hold(now:int,held:bool)->void:
+	if _restart_hold_started<0:return
+	if not held or player_hp<=0.0 or not _restart_input_available():
+		_cancel_restart_hold()
+		return
+	_restart_hold_progress=clampf(float(now-_restart_hold_started)/1000000.0/RESTART_HOLD_SECONDS,0.0,1.0)
+	if _restart_hold_progress>=1.0:
+		_cancel_restart_hold()
+		_restart_from_keyboard()
+
+func _can_start_new_run()->bool:
+	return _run_progression_active() and not _practice and _development_location==DevelopmentMapMenu.Location.CAMPAIGN and _reaper_corridor==null
+
+func _new_run_from_pause()->void:
+	if not pause_menu.visible or not _can_start_new_run():return
+	_close_pause_menu()
+	_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN)
 var _campaign_defeat_frozen := false
 # Run-local hook for future effects, never saved as an acquired item.
 var _recruitment_override_percent := -1
@@ -1096,6 +1146,7 @@ func _exit_tree() -> void:
 
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false, start_in_corridor := false) -> void:
+	_cancel_restart_hold()
 	_clear_dev_z_aim()
 	_reaper_opening.clear()
 	_reaper_presentation.clear()
@@ -1321,6 +1372,10 @@ func _input(event: InputEvent) -> void:
 	# OS window switching must never toggle the in-game status panel.
 	if event is InputEventKey and event.physical_keycode==KEY_TAB and event.alt_pressed:
 		_clear_inspection_input()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.physical_keycode==KEY_R and _protected_restart_enabled():
+		_handle_protected_restart(event)
 		get_viewport().set_input_as_handled()
 		return
 	if exchange_room.visible:return
@@ -1776,6 +1831,7 @@ func _cancel_focus() -> void:
 	stroke = null
 
 func _lose_focus() -> void:
+	_cancel_restart_hold()
 	dash.clear_buffer()
 	_clear_inspection_input()
 	if pause_menu.visible:
@@ -1919,7 +1975,7 @@ func _close_upgrade_menu() -> void:
 	weapons.volley.cancel_pending()
 	if _status_from_pause:
 		_status_from_pause=false
-		pause_menu.open(_can_restart_current_map(),battle!=null and not stress,_can_open_status(),_can_replay_prologue(),_reaper_corridor!=null)
+		pause_menu.open(_can_restart_current_map(),battle!=null and not stress,_can_open_status(),_can_replay_prologue(),_reaper_corridor!=null,_can_start_new_run(),_can_retry_campaign_stage())
 		pause_menu.focus_status()
 		return
 	_resume_combat()
@@ -1927,7 +1983,7 @@ func _close_upgrade_menu() -> void:
 func _open_pause_menu() -> void:
 	_exit_zone.reset()
 	_pause_combat()
-	pause_menu.open(_can_restart_current_map(), battle != null and not stress,_can_open_status(),_can_replay_prologue(),_reaper_corridor!=null)
+	pause_menu.open(_can_restart_current_map(), battle != null and not stress,_can_open_status(),_can_replay_prologue(),_reaper_corridor!=null,_can_start_new_run(),_can_retry_campaign_stage())
 
 func _can_replay_prologue() -> bool:
 	return battle!=null and not stress and not _practice and not _profile_fixture and _development_location==DevelopmentMapMenu.Location.CAMPAIGN and _reaper_corridor==null and _reaper_presentation.arrival_remaining<=0.0 and _campaign_unlocks!=null and _campaign_unlocks.prologue_completed and "--skip-prologue" not in OS.get_cmdline_user_args()
@@ -1948,15 +2004,18 @@ func _handle_f9(event: InputEventKey) -> void:
 		GameSettings.toggle_fps()
 	get_viewport().set_input_as_handled()
 
-# R is a fresh run in the ordinary campaign, a map reset for development
-# maps, and a practice retry for the Lord duel. Both owners share this path.
+# R uses the canonical stage-entry retry; a completed normal stage may
+# only leave its run through an explicit new-run confirmation.
 func _restart_from_keyboard() -> void:
 	if _reaper_corridor!=null:
 		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,false,true)
 		return
-	if player_hp<=0.0 and _retry_campaign_stage():return
+	if _retry_campaign_stage():return
 	if _village_active and village is LORD_DUEL:
 		_restart_lord_duel()
+	elif _can_start_new_run():
+		_open_pause_menu()
+		pause_menu.confirm_new_run()
 	elif _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
 		_start_development_map(_development_location)
 	elif forest_start or _village_active:
@@ -1969,7 +2028,7 @@ func _restart_from_pause() -> void:
 		_close_pause_menu()
 		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,false,true)
 		return
-	if player_hp<=0.0 and _retry_campaign_stage():
+	if _retry_campaign_stage():
 		_close_pause_menu()
 		return
 	if _village_active and village is LORD_DUEL:
@@ -1985,15 +2044,17 @@ func _restart_from_pause() -> void:
 	_close_pause_menu()
 
 func _can_restart_current_map() -> bool:
-	if _reaper_corridor!=null:return true
+	if _reaper_corridor!=null or _can_retry_campaign_stage():return true
 	if _village_active and village is LORD_DUEL:
 		return true
+	if _can_start_new_run():return false
 	if _development_location != DevelopmentMapMenu.Location.CAMPAIGN:
 		return true
 	var map := _active_map()
 	return not forest_start and not _village_active and battle != null and not stress and player_hp > 0.0 and map != null and not map.cleared
 
 func _pause_combat() -> void:
+	_cancel_restart_hold()
 	player_shield.clear_release_grace()
 	dash.clear_buffer()
 	if exchange_room.visible:exchange_room.blocked=true
@@ -2014,6 +2075,7 @@ func _pause_combat() -> void:
 	_damage_visual.queue_redraw()
 
 func _resume_combat() -> void:
+	if not Input.is_physical_key_pressed(KEY_R):_restart_key_latched=false
 	if exchange_room.visible:
 		exchange_room.blocked=false
 		exchange_room.queue_redraw()
@@ -2403,6 +2465,7 @@ func _reset_player_combat_state() -> void:
 # Reset by default: new maps must not need a stage-specific reset call.
 # The explicit carry mode is reserved for the historical workload fixture.
 func _activate_area(map: BattleStage, inside_point: Vector2, facing := Vector2.ZERO, preserve_player_state := false) -> void:
+	_cancel_restart_hold()
 	_clear_dev_z_aim()
 	_release_campaign_defeat()
 	_reset_hud_occlusion()
@@ -2533,6 +2596,7 @@ func _capture_stage_retry(map: BattleStage, entry: Vector2) -> void:
 func _freeze_campaign_defeat() -> bool:
 	if player_hp>0.0 or not _can_retry_campaign_stage():return false
 	if not _campaign_defeat_frozen:
+		_cancel_restart_hold()
 		_campaign_defeat_frozen=true
 		dash.clear_buffer()
 		_cancel_focus()
@@ -2560,6 +2624,9 @@ func _can_retry_campaign_stage() -> bool:
 # synthetic Practice roster. Reconstruct all encounter-owned state.
 func _retry_campaign_stage(prepare:=true) -> bool:
 	if not _can_retry_campaign_stage():return false
+	if _reaper_presentation.arrival_remaining>0.0:
+		_reaper_presentation.clear()
+		_set_arrival_hud(1.0)
 	var previous:=_entry_map()
 	var location:=_campaign_location()
 	var entry:=previous.retry_entry
@@ -3066,6 +3133,10 @@ func _sync_world_control_hints()->void:
 		_world_control_hint_packet.clear_packet()
 
 func _process(delta: float) -> void:
+	if _restart_key_latched or _restart_hold_started>=0:
+		var held:=Input.is_physical_key_pressed(KEY_R)
+		if not held:_restart_key_latched=false
+		_advance_restart_hold(Time.get_ticks_usec(),held)
 	if _reaper_presentation.arrival_remaining>0.0:_advance_reaper_arrival(delta)
 	if _reaper_corridor!=null:
 		_advance_reaper_story(delta)
@@ -6890,10 +6961,12 @@ func _draw_hud_impl() -> void:
 	if _reaper_corridor!=null:
 		if _reaper_opening.active:
 			_reaper_opening.draw(hud,_font,get_viewport_rect().size,get_canvas_transform()*bodies[0])
+			_draw_restart_hint(get_viewport_rect().size,42.0)
 			return
 		if bool(GameSettings.values.get("show_fps",false)):
 			var label:="%d FPS"%_hud_fps
 			_draw_hud_tag(Vector2(get_viewport_rect().size.x-HUD_MARGIN-_hud_label_width(label),HUD_MARGIN),label,Color("#c0cde0"))
+		_draw_restart_hint(get_viewport_rect().size,42.0)
 		return
 	if _courtyard_core_play:
 		hud.draw_rect(Rect2(0,0,get_viewport_rect().size.x,90),Color("#101624ee"))
@@ -7095,9 +7168,35 @@ func _draw_campaign_hud() -> void:
 	if _bullet_hell_mode():
 		_draw_hud_tag(Vector2(HUD_MARGIN, HUD_MARGIN + 42.0), "CTRL: FOCUS  /  SHIFT: DASH", Color("#f5d1de"))
 	_draw_campaign_notice(size)
+	var restart_y:=210.0 if show_battle_debug else (126.0 if metrics_visible else 84.0)
+	var restart_map:=_entry_map()
+	if restart_map!=null and restart_map.cleared and barriers.clock-restart_map.cleared_at<HUD_CLEAR_NOTICE_TIME:restart_y+=42.0
+	_draw_restart_hint(size,restart_y)
 	if _status_hud_visible():_draw_status_hud(size)
 	if shop_open:
 		BattleGrowthView.draw(hud, _font, size, weapons.growth, unlocks, true)
+
+# Reuse the 60Hz HUD; no separate redraw node or per-frame draw commands.
+func _draw_restart_hint(size:Vector2,y:float)->void:
+	if not _protected_restart_enabled() or shop_open or pause_menu.visible:return
+	var dead:=player_hp<=0.0
+	var map:=_entry_map()
+	var new_run:=not dead and _can_start_new_run() and map!=null and map.cleared and not (_village_active and village is LORD_DUEL)
+	var label:="[R] \ub2e4\uc2dc \ub3c4\uc804" if dead else ("[R] \uae38\uac8c: \uc0c8 \ud68c\ucc28 \ud655\uc778" if new_run else "[R] \uae38\uac8c: \uc7ac\ub3c4\uc804")
+	var width:=minf(size.x-2.0*HUD_MARGIN,_hud_label_width(label)+12.0)
+	if width<=0:return
+	var point:=Vector2((size.x-width)*0.5,size.y*0.5+38.0) if dead else Vector2(size.x-HUD_MARGIN-width,HUD_MARGIN+y)
+	var frame:=Rect2(point,Vector2(width,44.0 if dead else 35.0))
+	var ink:=Color("#ffce84")
+	hud.draw_rect(frame,Color("#17131fe6"))
+	hud.draw_rect(frame,Color(ink,.65),false,1.0)
+	var font_size:=24 if dead else 17
+	font_size=mini(font_size,maxi(10,floori(font_size*(width-10.0)/maxf(1.0,_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x))))
+	hud.draw_string(_font,point+Vector2(0,29 if dead else 23),label,HORIZONTAL_ALIGNMENT_CENTER,width,font_size,ink)
+	if _restart_hold_started>=0:
+		var bar:=Rect2(frame.position+Vector2(3,frame.size.y-6),Vector2(width-6,3))
+		hud.draw_rect(bar,Color("#49404b"))
+		hud.draw_rect(Rect2(bar.position,Vector2(bar.size.x*_restart_hold_progress,bar.size.y)),ink)
 
 # Screen-space retained command in the existing campaign HUD refresh.
 # No independent frame callback or per-unit work.
@@ -7146,7 +7245,7 @@ func _campaign_notice() -> String:
 		return settlement.victory_recruit_notice
 	if _run_progression_active() and settlement!=null and settlement.cleared and player_hp>0.0:
 		if _village_active and village is LORD_DUEL:
-			return "VICTORY / [G] reward / [R] new run"
+			return "VICTORY / [G] reward / hold [R] practice"
 		if _exchange_portal_available():
 			return "오른쪽 통로: 보스방 / 차원문: 교역소"
 		if _village_active and (village is VillageEntrance or (village is LordGate and (not village.inside or village.hall))):
@@ -7159,7 +7258,7 @@ func _campaign_notice() -> String:
 		if player_hp <= 0.0:
 			return "DEFEAT / R"
 		if field_boss != null and field_boss.hp <= 0.0:
-			return "VICTORY / R"
+			return "VICTORY / hold R"
 		return ""
 	if _village_active:
 		if not _playing():

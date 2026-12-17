@@ -72,6 +72,8 @@ func exercise_retry(a,loc:int,practice:bool) -> void:
 	check(a.player_hp==0.0 and a._entry_map()==start,label+" repeat R ignored")
 	restart.echo=false
 	a._input(restart)
+	restart.pressed=false
+	a._input(restart)
 	var retry: BattleStage=a._entry_map()
 	check(retry!=start and a._campaign_location()==loc and not a._campaign_defeat_frozen,label+" same stage rebuilt by R")
 	check(a._practice==practice and a.unlocks==profile,label+" same mode and profile")
@@ -101,6 +103,9 @@ func exercise_retry(a,loc:int,practice:bool) -> void:
 		a.player_hp=0.0
 		a._physics_process(1.0/60.0)
 		check(a._entry_map()==retry and a.player_hp==0.0,label+" second defeat waits")
+		restart.pressed=true
+		a._input(restart)
+		restart.pressed=false
 		a._input(restart)
 		check(a._entry_map()!=retry and a._entry_preparing() and roster_state(a)==start_roster,label+" repeat restores same checkpoint")
 		check(Vector3i(a._souls.balance,a._souls.earned,a._souls.spent)==souls and a._entry_map().recruitment_seed==seed_value,label+" no repeated reward or seed advancement")

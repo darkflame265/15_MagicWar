@@ -4,11 +4,12 @@ const Icons=preload("res://ui/upgrades/run_item_icons.gd")
 
 signal resume_requested
 signal restart_requested
+signal new_run_requested
 signal quit_requested
 signal status_requested
 signal prologue_requested
 
-enum Action { NONE, RESTART, QUIT, CONTROLS, SETTINGS, PROLOGUE }
+enum Action { NONE, RESTART, QUIT, CONTROLS, SETTINGS, PROLOGUE, NEW_RUN }
 
 const BATTLE_CONTROLS := [
 	["WASD / 방향키","이동","move"],
@@ -22,7 +23,7 @@ const BATTLE_CONTROLS := [
 	["Tab","상태창","book"],
 	["마우스 오버","전투 준비 중 유닛 정보 확인","book"],
 	["마우스 휠 / Home","줌 / 줌 초기화","monitor"],
-	["R","재시작 (상황별)","restart"],
+	["R","길게: 재도전 / 패배 후: 즉시","restart"],
 	["Esc","일시정지","pause"],
 	["F9","FPS · 투사체 수 표시","gauge"],
 	["Ctrl + F9","전투 디버그 표시","settings"],
@@ -30,6 +31,9 @@ const BATTLE_CONTROLS := [
 
 var _action := Action.NONE
 var _can_restart := false
+var _can_new_run:=false
+var _stage_retry:=false
+var _new_run:=Button.new()
 var _campaign := false
 var _can_status:=false
 var _can_replay:=false
@@ -114,7 +118,7 @@ func _ready() -> void:
 		label.add_theme_color_override("font_color",Icons.functional_accent(row[2]))
 		_control_grid.add_child(label)
 	column.add_child(_control_grid)
-	for button in [_resume,_status,_settings,_controls,_restart,_prologue,_quit,_confirm,_back]:
+	for button in [_resume,_status,_settings,_controls,_restart,_new_run,_prologue,_quit,_confirm,_back]:
 		button.custom_minimum_size.y=48
 		column.add_child(button)
 	Visuals.action_button(_resume,"계속하기","전투로 돌아가기","play","Esc")
@@ -122,6 +126,7 @@ func _ready() -> void:
 	Visuals.action_button(_settings,"설정","그래픽 및 조작 환경","settings")
 	Visuals.action_button(_controls,"조작 안내","전투 조작법 확인","controls")
 	Visuals.action_button(_restart,"현재 맵 다시 시작","현재 스테이지 재도전","restart")
+	Visuals.action_button(_new_run,"새 회차 시작","현재 회차를 종료합니다","restart")
 	Visuals.action_button(_prologue,"프롤로그 다시 보기","사신계부터 새 회차 시작","restart")
 	Visuals.action_button(_quit,"게임 종료","MagicWar 종료","quit")
 	_back.text="돌아가기"
@@ -133,6 +138,7 @@ func _ready() -> void:
 	add_child(_settings_menu)
 	_settings_menu.back_requested.connect(_back_to_menu)
 	_restart.pressed.connect(func(): _show_confirmation(Action.RESTART))
+	_new_run.pressed.connect(confirm_new_run)
 	_prologue.pressed.connect(func(): _show_confirmation(Action.PROLOGUE))
 	_quit.pressed.connect(func(): _show_confirmation(Action.QUIT))
 	_confirm.pressed.connect(_confirm_action)
@@ -145,7 +151,9 @@ func _resize()->void:
 	var available:=get_viewport_rect().size
 	_menu_scroll.custom_minimum_size=Vector2(minf(530.0,maxf(240.0,available.x-64.0)),minf(570.0,maxf(180.0,available.y-64.0)))
 
-func open(can_restart: bool, campaign: bool, can_status:=true, can_replay:=false, in_prologue:=false) -> void:
+func open(can_restart: bool, campaign: bool, can_status:=true, can_replay:=false, in_prologue:=false,can_new_run:=false,stage_retry:=false) -> void:
+	_can_new_run=can_new_run
+	_stage_retry=stage_retry
 	_can_replay=can_replay
 	_in_prologue=in_prologue
 	_can_restart=can_restart
@@ -167,6 +175,7 @@ func _show_main() -> void:
 	_settings.show()
 	_controls.visible = _campaign
 	_restart.visible = _can_restart
+	_new_run.visible=_can_new_run
 	_prologue.visible=_can_replay
 	_quit.show()
 	_confirm.hide()
@@ -174,13 +183,22 @@ func _show_main() -> void:
 	_menu_scroll.scroll_vertical=0
 	_resume.grab_focus()
 
+func confirm_new_run()->void:
+	if _can_new_run:_show_confirmation(Action.NEW_RUN)
+
 func _show_confirmation(action: Action) -> void:
 	_action = action
 	var replaying:=action==Action.PROLOGUE
-	var restarting := action == Action.RESTART or replaying
+	var restarting := action == Action.RESTART or replaying or action==Action.NEW_RUN
 	_title.text = "현재 맵 다시 시작" if restarting else "게임 종료"
 	_detail.text = "연습 모드로 전환하여 전투를 다시 시작합니다.\n이번 회차의 보상은 지급되지 않습니다." if restarting else "게임을 종료하시겠습니까?"
-	if replaying:
+	if action==Action.NEW_RUN:
+		_title.text="새 회차 시작"
+		_detail.text="현재 회차를 종료하고 새로 시작합니다.\n저장된 해금은 유지됩니다."
+	elif action==Action.RESTART and _stage_retry:
+		_title.text="현재 스테이지 재도전"
+		_detail.text="현재 스테이지 입장 상태로 돌아갑니다.\n시도 중 획득한 영혼은 복원됩니다."
+	elif replaying:
 		_title.text="프롤로그 다시 보기"
 		_detail.text="현재 회차를 종료하고 사신계부터 새로 시작합니다.\n이미 저장된 해금 및 보상은 유지됩니다."
 	elif restarting and _in_prologue:
@@ -193,6 +211,7 @@ func _show_confirmation(action: Action) -> void:
 	_settings.hide()
 	_controls.hide()
 	_restart.hide()
+	_new_run.hide()
 	_prologue.hide()
 	_quit.hide()
 	_confirm.show()
@@ -208,6 +227,7 @@ func _show_controls() -> void:
 	_settings.hide()
 	_controls.hide()
 	_restart.hide()
+	_new_run.hide()
 	_prologue.hide()
 	_quit.hide()
 	_confirm.hide()
@@ -223,7 +243,9 @@ func _show_settings() -> void:
 func _back_to_menu() -> void:
 	var previous := _action
 	_show_main()
-	if previous == Action.RESTART:
+	if previous == Action.NEW_RUN:
+		_new_run.grab_focus()
+	elif previous == Action.RESTART:
 		_restart.grab_focus()
 	elif previous == Action.PROLOGUE:
 		_prologue.grab_focus()
@@ -235,7 +257,9 @@ func _back_to_menu() -> void:
 		_settings.grab_focus()
 
 func _confirm_action() -> void:
-	if _action == Action.RESTART:
+	if _action == Action.NEW_RUN and _can_new_run:
+		new_run_requested.emit()
+	elif _action == Action.RESTART:
 		restart_requested.emit()
 	elif _action == Action.PROLOGUE and _can_replay:
 		prologue_requested.emit()
