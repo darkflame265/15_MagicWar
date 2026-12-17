@@ -25,7 +25,7 @@ ACCEPTED_REFERENCE="report/engine6_evidence/engine6_work_cost_accepted_wall_rows
 AUX_REFERENCE="report/engine6_evidence/engine6_wall_rows_sprite_aux.json"
 # Minimum functional coverage. Headless tests deliberately omit GPU pixels.
 CASES=[
-    ("reaper_corridor","reaper_corridor_test.gd","REAPER_CORRIDOR",73,("--test-reaper-arrival",),False),
+    ("reaper_corridor","reaper_corridor_test.gd","REAPER_CORRIDOR",76,("--test-reaper-arrival",),False),
     ("content_scale_work","engine6_content_scale_work.gd","CONTENT_SCALE_WORK",19740,(),False),
     ("owner","engine6_default_route_test.gd","ENGINE6_DEFAULT_ROUTE",177,("--require-native-owner",),False),
     ("dynamic_pursuit","engine6_dynamic_pursuit_test.gd","ENGINE6_INDIVIDUAL_THREAT",62,("--dev-maps",),False),

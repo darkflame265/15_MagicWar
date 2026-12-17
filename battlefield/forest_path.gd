@@ -5,6 +5,7 @@ const ContactShadow := preload("res://ui/combat/contact_shadow.gd")
 const FIELD := Rect2(0, 0, 1280, 720)
 const START := Vector2(195, 420)
 const ARRIVAL_RIFT := START - Vector2(65, 0)
+const ReaperLight = preload("res://ui/combat/reaper_light.gd")
 const ArrivalFx = preload("res://ui/combat/legion_arrival_fx.gd")
 const CART := Vector2(740, 347)
 const CART_BODY := [Vector2(719, 314), Vector2(759, 296)]
@@ -266,6 +267,14 @@ func raise_party(player: Vector2) -> Vector2:
 func draw_arrival(canvas: CanvasItem, elapsed: float) -> void:
 	var openness:=smoothstep(0.0,0.45,elapsed)*(1.0-smoothstep(1.03,1.5,elapsed))
 	if openness<=0.001:return
+	var foot:=ARRIVAL_RIFT+Vector2(0,14)
+	ReaperLight.pool(canvas,foot,Vector2(113,34),Color(0.27,1,0.77,0.46*openness))
+	ReaperLight.pool(canvas,foot-Vector2(0,33),Vector2(55,99),Color(0.41,1,0.83,0.32*openness))
+	for i in 15:
+		var t:=clampf((elapsed-0.16-fmod(i*0.37,0.5))/0.82,0.0,1.0)
+		if t<=0.0 or t>=1.0:continue
+		var point:=foot+Vector2((28.0+i*5)*t,-12.0-fmod(i*29.0,63.0)-t*17.0)
+		ReaperLight.star(canvas,point,2.0+i%3,Color(0.94,0.91,0.67,sin(PI*t)*0.88))
 	ArrivalFx.draw_rift(canvas,ARRIVAL_RIFT-Vector2(0,18),elapsed,openness,0,Vector2.RIGHT,48.0,Color("#102b2e"),Color("#62cbb2"),Color("#d2ffeb"))
 
 # Stable depth buckets: a traveler is assigned once per displayed frame.

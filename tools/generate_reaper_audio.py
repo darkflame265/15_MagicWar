@@ -28,8 +28,21 @@ def save(name,x,peak):
             out.setnchannels(1);out.setsampwidth(2);out.setframerate(RATE);out.writeframes(np.rint(x*32767).astype("<i2").tobytes())
     print(name,len(x)/RATE,round(float(np.sqrt(np.mean(x*x))),4))
 
+def threshold_cues():
+    # Resolve two ascending seal notes into the existing C5 break, then echo
+    # the G of the approval bell when the traveller emerges on the other side.
+    t=time(.42)
+    x=.56*bell(t,392,.16)+.17*bell(t,784,.08)+.20*noise(t,83,740,4600)*np.exp(-t*46)
+    save("seal_note",x*env(t,.004,.14),.72)
+    t=time(1.48)
+    air=.14*noise(t,96,190,1700)*env(t,.23,.75)
+    u=np.maximum(0,t-.38)
+    x=air+.25*sweep(t,110,293)*env(t,.09,.98)+.32*bell(u,392,.4)+.12*bell(u,587.33,.37)
+    save("passage",x*env(t,.016,.35),.65)
+
 def main():
     ROOT.mkdir(parents=True,exist_ok=True)
+    threshold_cues()
     t=time(8);mod=.72+.28*np.cos(2*np.pi*t/8)
     # Integer cycles in the loop, circular band-limited noise, no hard seam.
     x=mod*(.32*np.sin(2*np.pi*55*t)+.13*np.sin(2*np.pi*82.5*t)+.07*np.sin(2*np.pi*110.125*t))+.12*noise(t,17,90,660)

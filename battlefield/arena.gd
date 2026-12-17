@@ -1087,6 +1087,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false, start_in_corridor := false) -> void:
 	_reaper_opening.clear()
 	_reaper_presentation.clear()
+	_set_arrival_hud(1.0)
 	_reaper_corridor=ReaperCorridor.new() if start_in_corridor else null
 	_release_campaign_defeat()
 	_reset_hud_occlusion()
@@ -2863,7 +2864,7 @@ func _refresh_combat_hud_scale() -> void:
 func _apply_hud_occlusion_alpha(alpha:float) -> void:
 	_hud_occlusion_alpha=alpha
 	for layer in [_hud_backdrop,_resource_hud,_hud_icon_base,skill_hud]:
-		layer.modulate.a=alpha
+		layer.modulate.a=alpha*_reaper_presentation.hud_alpha()
 
 func _reset_hud_occlusion() -> void:
 	_hud_occlusion_hold=0.0
@@ -3017,15 +3018,22 @@ func _advance_reaper_story(delta: float) -> void:
 	if finished:_finish_reaper_opening()
 	hud.queue_redraw()
 
+func _set_arrival_hud(alpha: float) -> void:
+	hud.modulate.a=alpha
+	_hud_motion.modulate.a=alpha
+	_apply_hud_occlusion_alpha(_hud_occlusion_alpha)
+
 func _begin_forest_arrival(from_corridor: bool) -> void:
 	player_pose.settle(Vector2.RIGHT)
 	_reaper_presentation.begin_arrival(from_corridor)
+	_set_arrival_hud(0.0)
 	_wait_for_attack_release=true
 
 func _advance_reaper_arrival(delta: float) -> void:
 	if get_tree().paused or _reaper_presentation.arrival_remaining<=0.0:return
 	var prior:=_reaper_presentation.arrival_player_offset()
 	var finished:=_reaper_presentation.advance_arrival(delta)
+	_set_arrival_hud(_reaper_presentation.hud_alpha())
 	var velocity:=(_reaper_presentation.arrival_player_offset()-prior)/maxf(delta,0.0001)
 	player_pose.advance(delta,velocity,Vector2.ZERO,false,barriers.clock,Vector2.RIGHT,velocity.length_squared()>1.0,false)
 	if finished:
@@ -5100,7 +5108,7 @@ func _entry_boundary_opacity(player: Vector2) -> float:
 		return 0.0
 	if not _entry_preparing() and not map.combat_started:
 		return 0.0
-	var opacity:=map.entry_opacity(player)
+	var opacity:=map.entry_opacity(player)*_reaper_presentation.hud_alpha()
 	return opacity if opacity>0.015 else 0.0
 
 # Render the exact activation rectangle, under units, without tinting the interior.
@@ -5681,7 +5689,7 @@ func _fill_campaign_snapshot(frame: TroopDrawFrame, fraction: float, depths: Arr
 func _draw() -> void:
 	if _reaper_corridor!=null:
 		var player:=old_player.lerp(bodies[0],_render_fraction())
-		_reaper_corridor.draw_floor(self,_view_bounds())
+		_reaper_corridor.draw_floor(self,_view_bounds(),barriers.clock)
 		_reaper_corridor.draw_gate(self,barriers.clock,get_global_mouse_position())
 		combat_fx.draw_trail(self,player,player_velocity.length(),PLAYER_COLOR)
 		_draw_player(player)

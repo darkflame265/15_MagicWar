@@ -8,15 +8,16 @@ const STREAMS := {
 	&"wish_gather":preload("res://art/audio/reaper_corridor/wish_gather.wav"),
 	&"approval":preload("res://art/audio/reaper_corridor/approval.wav"),
 	&"divine":preload("res://art/audio/reaper_corridor/divine.wav"),
-	&"seal_hit":preload("res://art/audio/reaper_corridor/seal_hit.wav"),
+	&"seal_hit":preload("res://art/audio/reaper_corridor/seal_note.wav"),
 	&"seal_break":preload("res://art/audio/reaper_corridor/seal_break.wav"),
-	&"crossing":preload("res://art/audio/reaper_corridor/crossing.wav"),
+	&"crossing":preload("res://art/audio/reaper_corridor/passage.wav"),
 }
 const VOLUMES := {&"wish_gather":-14.0,&"approval":-10.0,&"divine":-12.0,&"seal_hit":-14.0,&"seal_break":-9.0,&"crossing":-12.0}
 const AMBIENCE = preload("res://art/audio/reaper_corridor/ambience.wav")
 var voices: Dictionary={}
 var ambience: AudioStreamPlayer
 var cue_counts: Dictionary={}
+var _strike:=0
 var corridor_active:=false
 var arrival_remaining:=0.0
 var arrival_from_corridor:=false
@@ -62,7 +63,11 @@ func finish_story() -> void:
 		if voices.has(key):voices[key].stop()
 
 func seal_contact(broken: bool) -> void:
-	if corridor_active:cue(&"seal_break" if broken else &"seal_hit")
+	if not corridor_active:return
+	if not broken:
+		voices[&"seal_hit"].pitch_scale=1.0 if _strike==0 else 1.25992
+		_strike+=1
+	cue(&"seal_break" if broken else &"seal_hit")
 
 func _set_fade(value: float) -> void:
 	fade=clampf(value,0.0,1.0)
@@ -91,8 +96,13 @@ func advance_arrival(delta: float) -> bool:
 func arrival_elapsed() -> float:
 	return ARRIVAL_TIME-arrival_remaining
 
+func hud_alpha() -> float:
+	return 1.0-smoothstep(0.0,0.32,arrival_remaining)
+
 func arrival_player_offset() -> Vector2:
-	return Vector2(-65.0*(1.0-smoothstep(0.42,1.1,arrival_elapsed())),0.0) if arrival_remaining>0.0 else Vector2.ZERO
+	if arrival_remaining<=0.0:return Vector2.ZERO
+	var glide:=smoothstep(0.35,1.2,arrival_elapsed())
+	return Vector2(-65.0*(1.0-glide),-9.0*sin(PI*glide))
 
 func arrival_player_alpha() -> float:
 	return smoothstep(0.32,0.68,arrival_elapsed()) if arrival_remaining>0.0 else 1.0
@@ -103,6 +113,7 @@ func clear() -> void:
 	arrival_remaining=0.0
 	_set_fade(0.0)
 	cue_counts.clear()
+	_strike=0
 	for voice in voices.values():voice.stop()
 	if ambience!=null:
 		ambience.stop()

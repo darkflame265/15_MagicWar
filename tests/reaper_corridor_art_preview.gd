@@ -19,9 +19,9 @@ func run()->void:
 		var im:=Image.load_from_file(args[0])
 		if im==null or im.is_empty() or im.get_size()!=Vector2i(2240,720):quit(4);return
 		c.background_obstacles.floor=ImageTexture.create_from_image(im)
-		var keys: Array[String]=["wall_segment","pillar","soul_brazier","seal_crystal","east_portal_frame"]
-		if args.size()!=1 and args.size()!=6:quit(6);return
-		if args.size()==6:
+		var keys: Array[String]=["seal_crystal","east_portal_frame"]
+		if args.size()!=1 and args.size()!=keys.size()+1:quit(6);return
+		if args.size()==keys.size()+1:
 			for i in keys.size():
 				var prop:=Image.load_from_file(args[i+1])
 				if prop==null or prop.is_empty():quit(7);return
