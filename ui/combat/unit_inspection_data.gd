@@ -78,7 +78,10 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 				else:
 					skills.append(skill("치료","기본 행동" if native_mode or not native_row.is_empty() else cooldown(ClericAi.HEAL_COOLDOWN)))
 				if native_mode or not native_row.is_empty() or battle.priest_escape_duel:
-					skills.append(skill("긴급 탈출",cooldown(BattalionBattle.PRIEST_ESCAPE_COOLDOWN)))
+					if unit.team==0 and unit.undead:
+						skills.append(skill("불멸",cooldown(BattalionBattle.PRIEST_SELF_REVIVE_DELAY)))
+					else:
+						skills.append(skill("긴급 탈출",cooldown(BattalionBattle.PRIEST_ESCAPE_COOLDOWN)))
 			BattalionBattle.Role.KNIGHT:
 				attacks.assign([BattleMelee.attack_power(battle,unit,BattleKnight.WHIRL_POWER),BattleMelee.attack_power(battle,unit,Thrust.POWER)])
 				skills.append(skill("삼연 돌격" if native_mode or not native_row.is_empty() else "찌르기",cooldown(10.0 if native_mode or not native_row.is_empty() else Thrust.COOLDOWN)))
@@ -203,7 +206,10 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 			else:
 				actions.append(action(SUPPORT,"치료","부상병을 지속 치료한다. 범위 %dpx."%ClericAi.HEAL_RANGE,"%s HP/초"%str(ClericAi.HEAL_PER_SECOND),"" if native else cooldown(ClericAi.HEAL_COOLDOWN)))
 			if native or battle.priest_escape_duel:
-				actions.append(action(SPECIAL,"긴급 탈출","피해를 받으면 후방 이동. 기절·고립 시 발동 불가.","180~360px",cooldown(BattalionBattle.PRIEST_ESCAPE_COOLDOWN),"flight"))
+				if unit.team==0 and unit.undead:
+					actions.append(action(PASSIVE,"불멸","전사 3초 후 자신의 무덤에서 무제한 자기 부활. 무적 없음.","HP 100%",cooldown(BattalionBattle.PRIEST_SELF_REVIVE_DELAY)))
+				else:
+					actions.append(action(SPECIAL,"긴급 탈출","피해를 받으면 후방 이동. 기절·고립 시 발동 불가.","180~360px",cooldown(BattalionBattle.PRIEST_ESCAPE_COOLDOWN),"flight"))
 		R.KNIGHT:
 			info.role="근접 · 돌격"
 			actions.append(action(BASIC,"회전 베기","주변 적을 회전하며 공격한다.",damage(_power(unit,battle,row,true,7.0,3.0) if native else info.attack.x),""))

@@ -1000,7 +1000,44 @@ func test_priest_escape() -> void:
 	h.campaign_player_init(Vector2(300,500),100,14)
 	h.queue_command(1,1,5,Vector2.RIGHT)
 	tick_host(h,1)
-	check(h.campaign_unit(1)[4]==30.0 and h.campaign_support_visual(1)[6]>0.0,"undead priest shares escape")
+	check(h.campaign_unit(1)[4]==25.0 and not is_finite(h.campaign_support_visual(1)[6]),"undead priest takes hit without escape")
+	for cycle in 3:
+		h.queue_command(1,1,100,Vector2.RIGHT)
+		tick_host(h,1)
+		var grave: Vector2=h.campaign_unit(1)[1]
+		check(h.campaign_unit(1)[4]==0.0,"self revive actual death %d"%cycle)
+		tick_host(h,179)
+		check(h.campaign_unit(1)[4]==0.0,"self revive not before 3 seconds %d"%cycle)
+		tick_host(h,1)
+		check(h.campaign_unit(1)[4]==30.0 and h.campaign_unit(1)[1].distance_to(grave)<0.01,"same grave full HP at 3 seconds %d"%cycle)
+		var revived:=false
+		for event: Array in h.campaign_events():
+			if event[0]==4 and event[1]==1 and event[2]==1:revived=true
+		check(revived,"one self-owned revival event %d"%cycle)
+		tick_host(h,25)
+		check(h.campaign_unit(1)[5],"normal rise completes %d"%cycle)
+	h.queue_command(1,1,100,Vector2.RIGHT)
+	tick_host(h,1)
+	tick_host(h,30)
+	check(h.campaign_raise(h.campaign_unit(1)[1]),"player E reserves priest grave")
+	tick_host(h,1)
+	check(h.campaign_unit(1)[4]==30.0,"player E wins before self revival deadline")
+	var total: int=h.statistics().event_counts[4]
+	tick_host(h,190)
+	check(h.statistics().event_counts[4]==total,"no duplicate revival after earlier restore")
+	h.shutdown()
+	# The public init API deliberately rejects zero HP; kill the actual player
+	# with the ordinary native enemy attack instead of injecting an invalid init.
+	meta[10]=1
+	meta[11]=ROLE.KNIGHT
+	meta[14]=0
+	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"player defeat fixture")
+	check(h.campaign_player_init(Vector2(700,500),1,14),"one HP player")
+	h.queue_command(1,1,100,Vector2.RIGHT)
+	tick_host(h,170)
+	check(h.frame_info().player_hp==0.0,"enemy actually defeats player before revival deadline")
+	tick_host(h,30)
+	check(h.campaign_unit(1)[4]==0.0,"no self revival after player death")
 	h.shutdown()
 
 func test_duel_priest_escape() -> void:
@@ -1031,11 +1068,11 @@ func test_duel_priest_escape() -> void:
 	var index:=battle._body_owners.find(priest)+1
 	hits[index]=2.0
 	battle.apply_damage(hits,0.0,player.position)
-	check(priest.hp==before and priest.position.distance_to(Vector2(500,500))>=179.99 and priest.priest_escape_ready==10.0,"duel damage adapter evades and sets cooldown")
-	check(battle.collision_positions[index]==priest.position,"duel next contact sees teleported body")
+	check(priest.hp==before-2.0 and priest.position==Vector2(500,500),"undead duel priest takes damage without escape")
+	check(battle.collision_positions[index]==priest.position,"duel body does not teleport")
 	var landing:=priest.position
 	battle.apply_damage(hits,0.0,player.position)
-	check(priest.hp==before-2.0 and priest.position==landing,"duel follow-up damage not immune")
+	check(priest.hp==before-4.0 and priest.position==landing,"duel follow-up damage not immune")
 	# Native duel state consumes the same cooldown and cancels its cast.
 	var h:=IndependentBattleHost.new()
 	var ids:=PackedInt64Array([1,2,3])
@@ -1043,10 +1080,16 @@ func test_duel_priest_escape() -> void:
 	var faces:=PackedVector2Array([Vector2.LEFT,Vector2.LEFT,Vector2.RIGHT])
 	var meta:=PackedFloat64Array([0,ROLE.CLERIC,0,0,1,30,14,30,1,1,0,ROLE.SKELETON,1,0,1,30,14,30,1,1,1,9,2,0,0,600,20,600,1,1])
 	check(h.setup(ids,points,faces,meta,field,false,false,true,true),"duel bridge fixture")
-	check(h.campaign_duel_state(1,landing,Vector2.ZERO,Vector2.LEFT,30,true,Vector3.ZERO,Vector3.ZERO,Vector2(10,.35)),"duel bridge accepts escape state")
+	h.campaign_player_init(Vector2(150,200),100,14)
+	check(h.campaign_duel_state(1,landing,Vector2.ZERO,Vector2.LEFT,0,false,Vector3(0,0,1),Vector3.ZERO,Vector2.ZERO),"duel bridge accepts actual death")
+	tick_host(h,179)
+	check(h.campaign_unit(1)[4]==0.0,"duel waits 3 seconds")
 	tick_host(h,1)
-	var state:=h.campaign_support_visual(1)
-	check(state[6]==10.0 and absf(state[9]-.35)<.001 and state[8]==points[0] and h.campaign_unit(1)[1]==landing,"native mirror carries recovery and visual origin")
+	check(h.campaign_unit(1)[4]==30.0 and h.campaign_unit(1)[1]==landing,"duel native restores same priest at 3 seconds")
+	var revived:=false
+	for event: Array in h.campaign_events():
+		if event[0]==4 and event[1]==1 and event[2]==1:revived=true
+	check(revived,"duel revival event self-owned")
 	h.shutdown()
 
 func test_knight_no_retired_passive() -> void:

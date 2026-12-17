@@ -5587,6 +5587,7 @@ func _draw() -> void:
 				_draw_village_actors(fraction, player)
 			elif not _engine2_no_troops:
 				_draw_battalions(fraction, player)
+		_draw_priest_self_revive_timers(self)
 		_draw_field_counter()
 		_draw_field_objectives(fraction)
 		if show_battle_debug and soldier != null and not is_instance_valid(_engine6):
@@ -5990,12 +5991,30 @@ func _draw_wall_breaks(view: Rect2, canvas: CanvasItem = null) -> void:
 			if flight > 0.0:
 				canvas.draw_circle(center + shard, 2.0 * alpha, Color(Color.WHITE, alpha), true, -1.0, true)
 
+func _draw_priest_self_revive_timers(canvas: CanvasItem) -> void:
+	if not is_instance_valid(_engine6) or battle==null or stress or battle.resurrection_sealed or player_hp<=0.0:return
+	var view:=_view_bounds().grow(30.0)
+	# Native owner draws graves. Only the allied priest subset needs a timer.
+	if player_hp>0.0:
+		for squad in battle.squads:
+			if squad.team!=0 or squad.role!=BattalionBattle.Role.CLERIC:continue
+			for priest in squad.soldiers:
+				if not priest.undead or priest.hp>0.0 or priest.deployment_pending or not is_finite(priest.last_damage_at) or not view.has_point(priest.position):continue
+				var age:=battle.clock-priest.last_damage_at
+				if age<SkeletonInfantry.FALL_TIME:continue
+				var progress:=clampf(age/BattalionBattle.PRIEST_SELF_REVIVE_DELAY,0.0,1.0)
+				var center:=priest.position+Vector2(0,-22)
+				canvas.draw_arc(center,13.0,0,TAU,24,Color(0.12,0.30,0.28,0.85),3.0,true)
+				canvas.draw_arc(center,13.0,-PI*0.5,-PI*0.5+TAU*progress,24,ResurrectionFx.JADE,3.0,true)
+
 func _draw_graves(canvas: CanvasItem = null) -> void:
 	if canvas == null:
 		canvas = self
-	if stress or battle.resurrection_sealed or is_instance_valid(_engine6):
+	if stress or battle.resurrection_sealed:
 		return
 	var view := _view_bounds().grow(30.0)
+	if is_instance_valid(_engine6):
+		return
 	for squad in battle.squads:
 		if squad.team != 0:
 			continue

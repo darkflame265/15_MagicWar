@@ -43,7 +43,7 @@ func run() -> void:
 			elif kind==role.MAGE:
 				check(modern.actions[0].metric==Data.damage(1.0 if team==0 else 2.0) and modern.actions[1].metric==Data.damage(1.0)+" / "+String.chr(48156),"mage basic and barrage distinct damage")
 			elif kind==role.CLERIC:
-				check(modern.actions[0].group==Data.SUPPORT and modern.actions[1].group==Data.SPECIAL and modern.actions[1].timing==Data.cooldown(10.0),"priest support and escape")
+				check(modern.actions[0].group==Data.SUPPORT and modern.actions[1].group==(Data.PASSIVE if team==0 else Data.SPECIAL) and modern.actions[1].timing==Data.cooldown(3.0 if team==0 else 10.0),"priest support and distinct survival")
 			elif kind==role.KNIGHT:
 				check(modern.actions[0].metric==Data.damage(3.0 if team==0 else 7.0) and modern.actions[1].metric==Data.damage(5.0 if team==0 else 10.0),"knight individual damage")
 			elif kind==role.SHIELD:
@@ -58,7 +58,7 @@ func run() -> void:
 				battle.wards.enabled = true
 			elif kind==role.CLERIC:
 				var native_info := Data.describe(soldier,battle,null,null,[],true)
-				check(has_skill(native_info,"긴급 탈출",Data.cooldown(10.0)),"native priest escape skill")
+				check(has_skill(native_info,"불멸" if team==0 else "긴급 탈출",Data.cooldown(3.0 if team==0 else 10.0)),"native priest survival skill")
 				if team==1:
 					check(has_skill(native_info,"치료","기본 행동"),"native healing is basic action")
 				check(has_skill(info,"소생","1초") if team==0 else has_skill(info,"치료","3초"),"cleric skill by allegiance")

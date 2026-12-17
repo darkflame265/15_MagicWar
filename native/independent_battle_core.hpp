@@ -26,7 +26,7 @@ constexpr float KNIGHT_COMBO_RANGE=300.f,KNIGHT_FOLLOW_RANGE=720.f,KNIGHT_COMBO_
 constexpr uint64_t KNIGHT_FIRST_PREP=36,KNIGHT_NEXT_PREP=27,KNIGHT_LOCK=9,KNIGHT_TRAVEL=18,KNIGHT_REST=150,KNIGHT_COOLDOWN=600,KNIGHT_REPATH=6,KNIGHT_ROUTE_BUDGET=120;
 constexpr float ARCHER_DODGE_DANGER=110.f,ARCHER_DODGE_CLEAR=180.f,ARCHER_DODGE_SPEED=800.f;
 constexpr uint64_t ARCHER_DODGE_PREP=6,ARCHER_DODGE_RECOVER=18,ARCHER_DODGE_COOLDOWN=420,ARCHER_DODGE_REARM=30;
-constexpr float PRIEST_RESURRECTION_COOLDOWN=1.f;
+constexpr float PRIEST_RESURRECTION_COOLDOWN=1.f, PRIEST_SELF_REVIVE_DELAY=3.f;
 constexpr float PRIEST_ESCAPE_COOLDOWN=10.f,PRIEST_ESCAPE_RECOVERY=.35f;
 constexpr float PRIEST_ESCAPE_MIN=180.f,PRIEST_ESCAPE_MAX=360.f,PRIEST_ESCAPE_SAFE=110.f;
 struct Vec {
@@ -2562,6 +2562,17 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
      player_raise_queue.clear();player_raise_next=0;
     }
    }
+   // Same roster slot, native clock and existing landing/rise pipeline.
+   // Player E owns its reserved graves first; other priest revivals clear hit.
+   // The existing roster pass is bounded; no separate simulation or unit spawn.
+   if(player_hp>0.f)for(int i:teams[0]){
+    if(u.role[i]!=Cleric||!grave_valid(i)||clock+1e-5f<u.hit[i]+PRIEST_SELF_REVIVE_DELAY)continue;
+    Vec landing;
+    if(!priest_landing(i,landing))continue;
+    u.position[i]=u.previous[i]=landing;
+    restore(i,true,u.id[i]);
+    insert_crowd(i,landing);
+   }
    traces.erase(std::remove_if(traces.begin(),traces.end(),[&](const WeaponTrace&t){return clock>=t.until;}),traces.end());
    for(const auto& c:commands){
     if(c.kind==PlayerWeapon&&c.id!=0&&c.id!=2&&c.id!=4)player_weapon(c);
@@ -2809,7 +2820,7 @@ inline bool Core::priest_landing(int k,Vec& landing){
 // Deterministic, bounded landing candidates. Only inspect on a real hit;
 // use current body positions (the grid may be a pre-movement snapshot).
 inline bool Core::try_priest_escape(int i,Vec direction,int64_t source){
- if(external_duel||u.role[i]!=Cleric||u.deployment_pending[i]||clock<u.stun[i])return false;
+ if(external_duel||u.role[i]!=Cleric||(u.team[i]==0&&u.undead[i])||u.deployment_pending[i]||clock<u.stun[i])return false;
  auto& a=support_actions[i];
  if(clock<a.escape_ready)return false;
  const Vec origin=u.position[i];const float r=std::max(18.f,u.radius[i]);

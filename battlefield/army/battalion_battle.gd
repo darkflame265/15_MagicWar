@@ -2,6 +2,7 @@ class_name BattalionBattle
 extends RefCounted
 
 const PRIEST_ESCAPE_COOLDOWN := 10.0
+const PRIEST_SELF_REVIVE_DELAY := 3.0
 const PRIEST_ESCAPE_RECOVERY := 0.35
 const PRIEST_ESCAPE_MIN := 180.0
 const PRIEST_ESCAPE_MAX := 360.0
@@ -1521,7 +1522,7 @@ func collect_bodies(player: Vector2, boss: FieldBoss = null, player_radius := Co
 # Duel-only adapter: the boss's projectile, charge and pattern contacts are
 # resolved here rather than by the native ordinary-map damage solver.
 func try_duel_priest_escape(unit: Soldier, amount: float, threat: Vector2) -> bool:
-	if not priest_escape_duel or unit.field_role != Role.CLERIC or not unit.active or unit.hp <= 0.0 or unit.deployment_pending:
+	if not priest_escape_duel or unit.field_role != Role.CLERIC or (unit.team==0 and unit.undead) or not unit.active or unit.hp <= 0.0 or unit.deployment_pending:
 		return false
 	if clock < maxf(unit.stun_until, unit.blink_until) or clock < unit.priest_escape_ready:
 		return false
