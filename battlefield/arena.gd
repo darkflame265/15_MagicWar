@@ -372,6 +372,8 @@ func _ready() -> void:
 	skill_hud.scale = Vector2.ONE * _combat_hud_scale
 	hud_layer.add_child(skill_hud)
 	skill_hud.draw.connect(_draw_skill_hud)
+	_reaper_presentation.name="ReaperPresentation"
+	hud_layer.add_child(_reaper_presentation)
 	var menu_layer := CanvasLayer.new()
 	menu_layer.name = "UpgradeLayer"
 	menu_layer.layer = 10
@@ -998,8 +1000,11 @@ const ReaperCorridor=preload("res://battlefield/reaper_corridor.gd")
 var _reaper_corridor: ReaperCorridor
 const ReaperOpening=preload("res://ui/combat/reaper_opening.gd")
 var _reaper_opening:=ReaperOpening.new()
+const ReaperPresentation=preload("res://ui/combat/reaper_presentation.gd")
+var _reaper_presentation:=ReaperPresentation.new()
 
 func _finish_reaper_opening() -> void:
+	_reaper_presentation.finish_story()
 	_reaper_opening.clear()
 	_wait_for_attack_release=true
 	hud.queue_redraw()
@@ -1011,6 +1016,7 @@ func _start_campaign_run(location: int,fixed_work_fixture:=false,skip_corridor:=
 	if not practice and not skip_corridor and "--skip-prologue" not in OS.get_cmdline_user_args():
 		_reset(false,true,false,false,BattleStage.Stage.MAP_A,false,true)
 		_reaper_opening.start()
+		_reaper_presentation.start_corridor()
 		return
 	_reset_forest()
 	_development_location=location
@@ -1075,6 +1081,7 @@ func _exit_tree() -> void:
 func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = false, use_tactics: bool = false,
 		start_stage := BattleStage.Stage.MAP_A, start_in_forest := false, start_in_corridor := false) -> void:
 	_reaper_opening.clear()
+	_reaper_presentation.clear()
 	_reaper_corridor=ReaperCorridor.new() if start_in_corridor else null
 	_release_campaign_defeat()
 	_reset_hud_occlusion()
@@ -1305,7 +1312,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_open_development_maps()
 		return
-	if _reaper_corridor!=null:
+	if _reaper_corridor!=null or _reaper_presentation.arrival_remaining>0.0:
 		if event is InputEventKey and event.pressed and not event.echo:
 			match event.physical_keycode:
 				KEY_ESCAPE:_open_pause_menu()
@@ -1771,7 +1778,7 @@ func _playing() -> bool:
 
 # Victory controls the encounter lifecycle, not the player's ability to act.
 func _can_use_abilities() -> bool:
-	return not _reaper_opening.active and _playing() and not shop_open and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and not pause_menu.visible
+	return not _reaper_opening.active and _reaper_presentation.arrival_remaining<=0.0 and _playing() and not shop_open and not upgrade_menu.visible and not run_exchange.visible and not exchange_room.visible and not pause_menu.visible
 
 func _entry_map() -> BattleStage:
 	if battle == null or stress:
@@ -2989,11 +2996,22 @@ var _hud_margin_size:=Vector2.ZERO
 var _perf_force_native_full_draw:=false
 var _perf_native_body_batch_override:=-1
 
+func _advance_reaper_story(delta: float) -> void:
+	if not _reaper_opening.active or get_tree().paused:return
+	var before:=_reaper_opening.elapsed
+	var finished:=_reaper_opening.advance(delta)
+	_reaper_presentation.story_step(before,_reaper_opening.elapsed)
+	if finished:_finish_reaper_opening()
+	hud.queue_redraw()
+
+func _advance_reaper_arrival(delta: float) -> void:
+	if get_tree().paused:return
+	if _reaper_presentation.advance_arrival(delta):_wait_for_attack_release=true
+
 func _process(delta: float) -> void:
+	if _reaper_presentation.arrival_remaining>0.0:_advance_reaper_arrival(delta)
 	if _reaper_corridor!=null:
-		if _reaper_opening.active and not get_tree().paused:
-			if _reaper_opening.advance(delta):_finish_reaper_opening()
-			hud.queue_redraw()
+		_advance_reaper_story(delta)
 		_advance_camera_zoom(delta)
 		camera.position=_bounded_camera_center(old_player.lerp(bodies[0],_render_fraction()))
 		camera.force_update_scroll()
@@ -3193,6 +3211,7 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 
 func _physics_process(delta: float) -> void:
+	if _reaper_presentation.arrival_remaining>0.0:return
 	if _reaper_corridor!=null:
 		if not _can_use_abilities() or get_tree().paused:return
 		if _wait_for_attack_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):_wait_for_attack_release=false
@@ -3325,11 +3344,17 @@ func _advance_reaper_corridor(delta: float, movement: Vector2, requested: bool, 
 		battle.collision_defensive_contributions.append(0)
 	bullets.advance(delta,barriers,battle.collision_positions,false,battle.collision_units,ReaperCorridor.FIELD,_view_bounds(),battle.collision_radii,null,old_player,Callable(),battle.collision_ids,battle.collision_defensive_contributions)
 	if corridor.seal.hp>0.0 and bullets.player_damage_by_body.size()>1:
-		corridor.apply_hit(bullets.player_damage_by_body[1],barriers.clock,barriers)
+		var damage:=bullets.player_damage_by_body[1]
+		if damage>0.0:
+			corridor.apply_hit(damage,barriers.clock,barriers)
+			_reaper_presentation.seal_contact(corridor.seal.hp<=0.0)
 	_play_impact_feedback()
 	dash.finish_tick()
-	if corridor.advance_exit(bodies[0],delta):
+	var arrived:=corridor.advance_exit(bodies[0],delta)
+	_reaper_presentation.exit_progress(corridor.exit_hold)
+	if arrived:
 		_start_campaign_run(DevelopmentMapMenu.Location.CAMPAIGN,false,true)
+		_reaper_presentation.begin_arrival()
 		_wait_for_attack_release=true
 
 func _placement_bodies() -> PackedVector2Array:

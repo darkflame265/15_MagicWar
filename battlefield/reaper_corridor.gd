@@ -130,6 +130,20 @@ func draw_gate(canvas: CanvasItem, clock: float, cursor: Vector2) -> void:
 		canvas.draw_rect(Rect2(PORTAL-Vector2(24,102),Vector2(48,204)),ink,false,3.0)
 	if open:
 		if not painted_portal:canvas.draw_rect(Rect2(PORTAL-Vector2(14,91),Vector2(28,182)),Color(ink,0.35+0.10*sin(clock*4.0)))
+		var age:=maxf(0.0,clock-opened_at)
+		if age<0.8:
+			var t:=age/0.8
+			var opacity:=pow(1.0-t,2.0)
+			canvas.draw_arc(SEAL,18.0+125.0*t,0,TAU,48,Color(0.81,0.65,1.0,opacity*0.8),2.5,true)
+			# Dissolving barrier and bounded crystal fragments, purely visual.
+			canvas.draw_line(Vector2(SEAL.x,WALK.position.y),Vector2(SEAL.x,WALK.end.y),Color(0.72,0.54,0.95,opacity*0.45),lerpf(10.0,1.0,t),true)
+			for i in 12:
+				var angle:=float(i)*TAU/12.0
+				var axis:=Vector2.from_angle(angle)
+				var point:=SEAL+axis*(20.0+95.0*t)
+				canvas.draw_line(point,point+axis*lerpf(12.0,2.0,t),Color(0.91,0.79,1.0,opacity),3.0,true)
+		var glow:=0.14+0.06*sin(clock*2.5)
+		canvas.draw_arc(PORTAL,106.0,0,TAU,64,Color(ink,glow),2.0,true)
 		return
 	canvas.draw_rect(Rect2(SEAL-Vector2(8,276),Vector2(16,552)),Color("#705888"))
 	canvas.draw_circle(SEAL,SEAL_RADIUS+8,Color(0.65,0.42,0.9,0.18))

@@ -245,6 +245,8 @@ func run() -> void:
 		a._advance_reaper_corridor(1.0/60.0,Vector2.RIGHT,false,corridor.SEAL)
 	check(a.forest_start and a._engine6_selected,"prefix leads to canonical forest")
 	if not a.forest_start:a.free();quit(1);return
+	for i in 40:a._advance_reaper_arrival(1.0/60.0)
+	check(a._can_use_abilities() and a._reaper_presentation.fade==0.0,"arrival completes before forest play")
 	if clear_special(a,"forest"):
 		walk_exit(a,"forest")
 		check(a.village is VillageEntrance,"real forest to entrance")
