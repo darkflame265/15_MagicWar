@@ -265,6 +265,8 @@ func setup(owner: VillageA) -> void:
 			groups.append(_node(self))
 		back=depth
 		var prop:=_node(self)
+		if village is VillageEntrance:
+			prop.material=village.fabric_material(item[1])
 		props.append(prop)
 		_run_end.append(i+1)
 		_prop_shown.append(0)

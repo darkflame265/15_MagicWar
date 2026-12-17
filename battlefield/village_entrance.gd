@@ -57,6 +57,13 @@ const ROADSIDE_STALL_INDEX := 11
 const ROADSIDE_STALL_FOOT := Vector2(1030, 324)
 const ROADSIDE_STALL_SIZE := Vector2(104, 94)
 const ARCHER_POSTS := [Vector2(640,300),Vector2(700,300)]
+var wind:=preload("res://battlefield/meadow_wind.gd").new()
+
+func fabric_material(index:int) -> ShaderMaterial:
+	if index==ROADSIDE_STALL_INDEX:return wind.materials[1]
+	if index==END_POST:return wind.materials[2]
+	return null
+
 var archers: Array[BattalionBattle.Soldier] = []
 var conversation := PreparationConversation.new()
 var structure_pixels: Image
@@ -210,6 +217,7 @@ func desired_prop_alpha(item: Array, actors: Variant) -> float:
 	return super.desired_prop_alpha(item, actors)
 
 func prop_is_static(item: Array) -> bool:
+	if fabric_material(item[1])!=null:return false
 	var index: int=item[1]
 	return ENTRANCE_REPLACEMENTS.has(index) or index==STABLE_INDEX or index==ROADSIDE_STALL_INDEX or index>=STRUCTURE_BASE or super.prop_is_static(item)
 

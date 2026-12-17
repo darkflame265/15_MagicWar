@@ -36,6 +36,7 @@ class Mote:
 	var leaf := -1
 	var angle := 0.0
 
+var _village_life:=preload("res://battlefield/village_life.gd").new()
 var area := Area.OFF
 var _air := Node2D.new()
 var _rng := RandomNumberGenerator.new()
@@ -69,6 +70,7 @@ func _ready() -> void:
 	name = "GroundResponse"
 	show_behind_parent = true
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_village_life)
 	add_child(_litter)
 	_litter.show_behind_parent = true
 	_litter.draw.connect(_draw_litter)
@@ -85,6 +87,7 @@ func _ready() -> void:
 		_pool.append(Mote.new())
 
 func reset(woods: bool, village: VillageA) -> void:
+	_village_life.setup(village as VillageEntrance,_emit)
 	area = Area.OFF
 	if woods:
 		area = Area.WOODS
@@ -210,6 +213,7 @@ func advance(delta: float, start: Vector2, end: Vector2, fast: bool, view: Rect2
 		return
 	_view = view.grow(42.0)
 	_clock += delta
+	if area==Area.ENTRANCE:_village_life.advance(delta,end,fast,_view)
 	var dirty := not _motes.is_empty()
 	for i in range(_motes.size()-1,-1,-1):
 		var m := _motes[i]
@@ -527,6 +531,10 @@ func _draw() -> void:
 			continue
 		var color := m.tint
 		color.a *= 1.0-smoothstep(0.34,1.0,t)
+		if m.cell<0:
+			var axis:=Vector2.from_angle(m.spin*(1+t*7))*m.size*0.5
+			draw_line(p-axis,p+axis,color,1.35,true)
+			continue
 		if dust:
 			color.a *= smoothstep(0,0.16,t)
 		_sprite(self,m.cell,p,m.size*(0.54+t if dust else 1.0),m.spin*(0.7 if dust else 1+t*6),color)
