@@ -385,6 +385,9 @@ var _follow_anchor := Vector2.INF
 var _follow_heading := Vector2.RIGHT
 var _follow_narrow := false
 var _follow_at := -INF
+var _follow_grid := BattleBoundsGrid.new()
+var follow_pair_checks := 0
+const FOLLOW_GRID_MIN := 16
 var shelter_owners: Array[int] = [-1, -1, -1, -1, -1, -1]
 
 # Map-owned textures; no permanent script-class preload of large village
@@ -891,7 +894,7 @@ func advance(player: Vector2, delta: float) -> float:
 	_civilian_profile=null
 	return damage
 
-func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delta: float) -> void:
+func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delta: float, spatial := true) -> void:
 	var battle := area.battle
 	if _follow_goals.size() != allies.size() or (battle.clock >= _follow_at and _follow_anchor.distance_squared_to(player) >= 12.0 ** 2):
 		if _follow_anchor.is_finite() and _follow_anchor.distance_squared_to(player) >= 28.0 ** 2:
@@ -899,6 +902,16 @@ func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delt
 		_follow_anchor = player
 		_follow_at = battle.clock + 0.16
 		_assign_follow_goals(allies, player)
+	# Same ordered sequential steering, with only provably distant pairs
+	# removed. Reinsert each moved body before the next follower queries.
+	var indexed := spatial and allies.size() >= FOLLOW_GRID_MIN
+	follow_pair_checks = 0
+	if indexed:
+		_follow_grid.clear()
+		for i in allies.size():
+			var p := allies[i].position
+			_follow_grid.insert(i, p, p)
+	var all_indices := range(allies.size()) if not indexed else []
 	for i in allies.size():
 		var unit := allies[i]
 		unit.previous = unit.position
@@ -907,7 +920,11 @@ func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delt
 		var forward := unit.position.direction_to(next)
 		var speed := 175.0
 		var separation := Vector2.ZERO
-		for j in allies.size():
+		# Both original interaction thresholds are strictly below 42px.
+		# A 1px margin covers floating-point boundary rounding.
+		var candidates = _follow_grid.overlapping(unit.position - Vector2.ONE * 43.0, unit.position + Vector2.ONE * 43.0) if indexed else all_indices
+		follow_pair_checks += candidates.size() - 1
+		for j: int in candidates:
 			if i == j:
 				continue
 			var other := allies[j]
@@ -927,6 +944,8 @@ func _follow_party(allies: Array[BattalionBattle.Soldier], player: Vector2, delt
 			unit.travel.route_state = FormationCover.RouteState.QUEUE
 			unit.travel.progress_at = -INF
 		battle._steer_toward(unit, next, speed, delta, separation.limit_length(66.0))
+		if indexed:
+			_follow_grid.relocate_point(i, unit.previous, unit.position)
 		if unit.position.distance_squared_to(unit.previous) > 0.03:
 			unit.attack_direction = unit.previous.direction_to(unit.position)
 			if unit.skeleton != null:

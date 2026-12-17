@@ -54,5 +54,24 @@ func overlapping(low: Vector2, high: Vector2, ledger: RefCounted=null) -> Packed
 	candidates.sort()
 	return candidates
 
+# Mutable point membership for sequential movement. One entry per point;
+# sorted insertion retains the original roster order even after crossing cells.
+func relocate_point(index: int, previous: Vector2, point: Vector2) -> void:
+	var old_cell := _cell(previous)
+	var new_cell := _cell(point)
+	if old_cell == new_cell:
+		return
+	var old: PackedInt32Array = _cells[old_cell]
+	var slot := old.find(index)
+	assert(slot >= 0)
+	old.remove_at(slot)
+	if old.is_empty():
+		_cells.erase(old_cell)
+	else:
+		_cells[old_cell] = old
+	var next: PackedInt32Array = _cells.get(new_cell, PackedInt32Array())
+	next.insert(next.bsearch(index), index)
+	_cells[new_cell] = next
+
 func _cell(point: Vector2) -> Vector2i:
 	return Vector2i(floori(point.x / CELL_SIZE), floori(point.y / CELL_SIZE))
