@@ -2798,15 +2798,18 @@ func _auto_civilian_victory() -> void:
 		village.cleared_at=battle.clock
 		battle._prologue=true
 
-func _finish_cleared_battle(map: BattleStage, direction: Vector2, gather_columns := 0) -> void:
+func _restore_victory_legion(map: BattleStage, direction: Vector2, gather_columns := 0) -> void:
 	battle.finish_battle(direction, gather_columns)
 	var occupied := _spell_occupants()
 	var player := bodies[0]
 	occupied.append(Vector3(player.x, player.y, BODY_RADIUS))
 	map.victory_revived = battle.revive_victory_losses(occupied)
 	battle.heal_victory_survivors()
+
+func _finish_cleared_battle(map: BattleStage, direction: Vector2, gather_columns := 0) -> void:
+	_restore_victory_legion(map, direction, gather_columns)
 	map.recruitment_override_percent = _recruitment_override_percent
-	map.recruit_fallen_enemies(player)
+	map.recruit_fallen_enemies(bodies[0])
 	_cancel_focus()
 	pending_path.clear()
 	bullets.clear()
@@ -4374,10 +4377,10 @@ func _advance_battle(delta: float) -> void:
 			if is_instance_valid(_engine6):
 				_engine6.finalize_duel(battle)
 				_stop_engine6()
+			battle.victory_portal_reserve=map.deployment.pending()>0
+			_restore_victory_legion(map, Vector2.RIGHT)
 			map.cleared = true
 			map.cleared_at = barriers.clock
-			battle.victory_portal_reserve=map.deployment.pending()>0
-			battle.finish_battle(Vector2.RIGHT)
 			map.award_soul_boss()
 			bullets.clear()
 			if _run_progression_active():_open_run_exchange()
