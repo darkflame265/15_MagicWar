@@ -68,7 +68,28 @@ var _regular_head := 0
 var _priority_head := REGULAR_SLOTS
 var _rng := RandomNumberGenerator.new()
 
+const CONTACT_LIMIT := 24
+const CONTACT_LIFE := 0.13
+const Role = BattalionBattle.Role
+
+class Contact:
+	var time := -INF
+	var target := 0
+	var point := Vector2.ZERO
+	var axis := Vector2.RIGHT
+	var style := 0
+	var guarded := false
+	var claw := false
+	var heavy := false
+	var ink := Color.WHITE
+
+var _contacts: Array[Contact] = []
+var _contact_head := 0
+var _contact_until := -INF
+
 func _init() -> void:
+	for i in CONTACT_LIMIT:
+		_contacts.append(Contact.new())
 	for i in POOL_SIZE:
 		sparks.append(Spark.new())
 	for i in BEAM_FLASH_SLOTS:
@@ -99,6 +120,10 @@ static func resume_clock() -> void:
 		_paused_at = -1
 
 func reset(position: Vector2) -> void:
+	_contact_head = 0
+	_contact_until = -INF
+	for contact in _contacts:
+		contact.time = -INF
 	for spark in sparks:
 		spark.time = -10.0
 	for flash in _beam_flashes:
@@ -196,6 +221,76 @@ func emit_impact(point: Vector2, axis: Vector2, kind: int, time: float) -> bool:
 	return true
 
 ## One presentation action per native HP-loss event, using the same fixed pools.
+# Native damage already resolved. Keep beam, boss and giant presentations intact.
+func emit_troop_impact(point: Vector2, axis: Vector2, kind: int, guarded: bool, style: int,
+		target: BattalionBattle.Soldier, source: BattalionBattle.Soldier, time: float) -> bool:
+	var id := target.get_instance_id()
+	if style < 0 or style > 3 or target.field_role in [Role.GIANT_SKELETON, Role.RESERVED_BOSS_PROXY] or (
+			source != null and source.field_role in [Role.GIANT_SKELETON, Role.RESERVED_BOSS_PROXY]):
+		return emit_native_impact(point, axis, kind, guarded, style, id, time)
+	if time < _contact_until:
+		for recent in _contacts:
+			if recent.target == id and time - recent.time < 0.07 and (recent.guarded or not guarded):
+				return false
+	var hit := _contacts[_contact_head]
+	_contact_head = (_contact_head + 1) % CONTACT_LIMIT
+	hit.time = time
+	hit.target = id
+	hit.axis = axis.normalized() if not axis.is_zero_approx() else Vector2.RIGHT
+	hit.point = point - hit.axis * (12.0 if guarded else 6.0)
+	hit.style = style
+	hit.guarded = guarded
+	hit.claw = source != null and source.undead and source.field_role == Role.SKELETON
+	hit.heavy = source != null and source.field_role == Role.KNIGHT
+	_contact_until = time + CONTACT_LIFE
+	var metal := guarded or target.field_role in [Role.SHIELD, Role.KNIGHT, Role.WARRIOR]
+	var bone := target.undead and not metal
+	var material := Color("#ffbc85")
+	if metal:
+		material = Color("#ffdf95")
+	elif bone:
+		material = Color("#f6e2bd")
+	elif target.field_role == Role.MAGE:
+		material = Color("#c098fc")
+	elif target.field_role == Role.CLERIC:
+		material = Color("#ffecaf")
+	hit.ink = Color("#fff3bf") if guarded else Color("#d2edff")
+	if not guarded:
+		if style == 2: hit.ink = Color("#ca91ff")
+		elif style == 3 or hit.claw: hit.ink = Color("#ffedcc")
+		elif kind == BattleWeapons.PLAYER_BOLT_HIT: hit.ink = ArcaneVolleyFx.CORE
+	_burst(hit.point, hit.axis.orthogonal() if metal else hit.axis, time,
+			6 if guarded else 4, material, 208.0 if metal else (94.0 if bone else 130.0),
+			metal, guarded, 1.45 if bone else 0.88, 1.15 if bone else 1.0)
+	return true
+
+func _draw_contacts(canvas: CanvasItem, time: float, view: Rect2) -> void:
+	if time >= _contact_until: return
+	var bounds := view.grow(36.0)
+	for hit in _contacts:
+		var age := (time - hit.time) / CONTACT_LIFE
+		if age < 0.0 or age >= 1.0 or (view.has_area() and not bounds.has_point(hit.point)):
+			continue
+		var ink := Color(hit.ink, (1.0 - age) * 0.94)
+		var side := hit.axis.orthogonal()
+		var center := hit.point + hit.axis * (age * 4.0)
+		if hit.guarded:
+			var angle := (-hit.axis).angle()
+			canvas.draw_arc(hit.point + hit.axis * 10.0, 10.0 + age * 5.0, angle - 0.95, angle + 0.95, 10, ink, 1.8, true)
+		elif hit.style == 1:
+			var span := 10.0 if hit.claw else (22.0 if hit.heavy else 16.0)
+			var sweep := (side + hit.axis * (0.65 - age * 0.45)).normalized() * span
+			for i in (3 if hit.claw else 1):
+				var mid := center + hit.axis * ((i - 1) * 4.0 if hit.claw else 0.0)
+				var bend := hit.axis * (2.5 if hit.claw else 6.0)
+				var width := hit.axis * (1.5 if hit.claw else (4.0 if hit.heavy else 2.8))
+				canvas.draw_colored_polygon(PackedVector2Array([mid - sweep - bend,
+					mid + width, mid + sweep - bend, mid]), ink)
+		elif hit.style == 3:
+			canvas.draw_line(center - hit.axis * 9.0, center + hit.axis * 4.0, ink, 1.6, true)
+		else:
+			canvas.draw_arc(center, 3.0 + age * 10.0, 0, TAU, 14, ink, 1.5, true)
+
 func emit_native_impact(point: Vector2, axis: Vector2, kind: int, guarded: bool, style: int, target_id: int, time: float) -> bool:
 	if style==1:
 		emit_melee_impact(point,axis,guarded,time)
@@ -361,6 +456,7 @@ func may_draw_impacts(time: float) -> bool:
 	return time-_last_spark_emit<.231 or time-_last_flash_emit<BEAM_FLASH_LIFE or time-_last_guard_at<.11 or time-counter_at<.19
 
 func draw_impacts(canvas: CanvasItem, time: float, view := Rect2()) -> void:
+	_draw_contacts(canvas, time, view)
 	_draw_sparks(canvas, time, view)
 	var cull := view.has_area()
 	for flash in _beam_flashes:

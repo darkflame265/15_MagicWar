@@ -59,7 +59,8 @@ struct Command {CommandKind kind;int64_t id;float amount;Vec direction;Vec origi
 struct Event {uint64_t tick;EventKind kind;int64_t source,target;float value;Vec point;Vec axis{};float length=0;bool hidden=false;Vec outgoing{};int16_t impact_style=0;};
 struct Bullet { Vec previous,position,velocity;float damage,life;int team,role;int64_t source;uint64_t serial=0;int shell_rank=0,target=-1;bool retarget=false;Vec view_min{},view_max{};bool sigil=false;float relay_power=0;int relay_source=-1;Vec relay_origin{}; uint8_t mage_kind=0,mage_hits=0;bool mage_undead=false;std::array<int,3> mage_hit_ids{{-1,-1,-1}}; };
 struct TroopSupportState {float shield=0,shield_until=0,power_until=0,heal_completed=-INF;};
-struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false,sword_charge_recover=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;float priest_escape_ready=-INF,priest_escape_at=-INF,priest_recover_until=-INF;Vec priest_escape_origin{},priest_escape_end{};bool targeting_player=false,player_threat=false,player_threat_committed=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;int archer_dodge_phase=0;float archer_dodge_ready=0;int knight_combo_count=0;float knight_combo_ready=0;int knight_combo_completed=0,knight_combo_reason=0;int64_t knight_combo_target=-1;float knight_combo_distance=INF;};
+struct HitReaction {float at=-INF;Vec axis{};bool guarded=false,heavy=false;};
+struct Pose {int64_t id;int team,role,squad,formation;bool undead,active;Vec previous,position,velocity,facing,aim,hit_direction;float hp,max_hp,swing,strike,fire,ready,flash,heal,ward,hit;bool guarded;float radius;int64_t melee_target=-1;Vec melee_goal{};bool melee_reserved=false,melee_lunging=false,melee_intercept=false;bool pursuing=false,retreating=false;int volley_group=-1;TroopSupportState support{};float stun_until=-INF,slow_until=-INF;float rise_until=-INF;bool raise_reserved=false,healing_active=false,player_raised=false;int special_action=0;Vec special_axis{},special_origin{},special_end{};float special_progress=0;bool special_locked=false,sword_charge_recover=false;bool deployment_pending=false;int visual_patient=-1;bool heal_reconnecting=false;float walk_distance=0,last_loss=-INF,danger_until=-INF;bool mage_barrage=false,mage_locked=false;float mage_ready=-INF,mage_cooldown_span=10.f;float sword_charge_ready=-INF;float priest_escape_ready=-INF,priest_escape_at=-INF,priest_recover_until=-INF;Vec priest_escape_origin{},priest_escape_end{};bool targeting_player=false,player_threat=false,player_threat_committed=false;uint8_t aim_ray_count=0;Vec aim_origin{};std::array<Vec,5> aim_ends{};float aim_arrival=INF;int archer_dodge_phase=0;float archer_dodge_ready=0;int knight_combo_count=0;float knight_combo_ready=0;int knight_combo_completed=0,knight_combo_reason=0;int64_t knight_combo_target=-1;float knight_combo_distance=INF;HitReaction reaction{};};
 struct WeaponTrace {Vec start,end;float until,width;int type;};
 struct WardPose {std::array<Vec,9> points;float hp,expires;int team;int64_t target;bool pending;};
 // One opt-in presentation record, never a per-unit debug buffer.
@@ -231,7 +232,7 @@ class Core {
  std::vector<TroopSupportState> troop_support;
  struct UnitDamageBatch {float total=0,owned=0,sigil=0;int64_t source=0;Vec direction{};bool guarded=false,lightning=false;int16_t impact_style=0;};
  std::vector<UnitDamageBatch> damage_batches;
- struct DamageVisual {float last_loss=-INF,burst_start=-INF,burst_loss=0,danger_until=-INF;};
+ struct DamageVisual {HitReaction reaction{};float last_loss=-INF,burst_start=-INF,burst_loss=0,danger_until=-INF;};
  std::vector<DamageVisual> damage_visual;
  // Actual HP loss only: shield absorption and non-damaging contacts do not
  // restart the health timer. This state is never consulted by combat AI.
@@ -604,6 +605,12 @@ if(a.mode==2||a.mode==4||a.mode==9)pause_knight_combo(i,4);
    troop_support[i].shield-=absorbed;remaining-=absorbed;
   }
   u.guarded[i]=guarded;u.hit[i]=clock;u.hit_direction[i]=direction;
+  // Presentation only. Rapid damage still resolves and timestamps every hit.
+  if(campaign&&!external_duel&&u.role[i]!=Giant&&u.role[i]!=BossProxy&&i<int(damage_visual.size())){
+   auto& reaction=damage_visual[i].reaction;
+   if(clock-reaction.at>=.16f)
+    reaction={clock,direction,guarded,remaining>=u.max_hp[i]*.30f};
+  }
   if(remaining<=0.f)return;
   u.hp[i]=std::max(0.f,(campaign?std::round(before):before)-std::round(remaining));
   const float lost=std::max(0.f,before-u.hp[i]);
@@ -2662,6 +2669,7 @@ shield_goals.assign(u.size(),{});pursuit_escorts.assign(u.size(),-1);
       p.healing_active=!u.undead[i]&&clock>=u.heal[i]&&!p.heal_reconnecting;
      }
      if(tracks_walk(i))s.units.back().walk_distance=visual_walk[i];
+     s.units.back().reaction=damage_visual[i].reaction;
      s.units.back().last_loss=damage_visual[i].last_loss;s.units.back().danger_until=damage_visual[i].danger_until;
      s.units.back().support=troop_support[i];s.units.back().stun_until=u.stun[i];s.units.back().slow_until=arcane_slow_until[i];
     if(u.role[i]==Knight){

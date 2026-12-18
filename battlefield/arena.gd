@@ -4132,7 +4132,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 					var ink:=CombatEffects.SHIELD if guarded else (CombatEffects.ALLY if unit.team==0 else (BattleWeapons.PLAYER_BOLT_HIT if owned else CombatEffects.BODY))
 					if impact_budget>0:
 						var style: int=int(event[8]) if event.size()>8 else 0
-						if combat_fx.emit_native_impact(point,axis,ink,guarded,style,unit.get_instance_id(),effect_time):
+						if combat_fx.emit_troop_impact(point,axis,ink,guarded,style,unit,_engine6.record_for(source),effect_time):
 							impact_budget-=1
 					native_hit_audio=native_hit_audio or (owned and unit.team!=0)
 					native_ambient_audio=native_ambient_audio or (not owned and not guarded and unit.team!=0)

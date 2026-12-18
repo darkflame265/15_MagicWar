@@ -38,6 +38,11 @@ inline Input input(const IndependentBattle::Snapshot& s,const IndependentBattle:
     if(campaign&&u.visual_patient>=0){const auto& patient=s.units[size_t(u.visual_patient)];d.target=vec(patient.position-u.position).normalized();}
    }
    d.hit_at=u.hit;d.swing=u.swing;d.strike=u.strike;d.pull=std::clamp(1.0-(u.fire-s.clock)/(u.role==IndependentBattle::Mage?.60:.32),0.0,1.0);d.recoil=std::clamp(double(u.flash-s.clock)/.12,0.0,1.0);
+    if(phase==1&&std::isfinite(u.reaction.at)){
+     d.hit_direction=V(); // apply_phase owns the offset, including authored knight frames.
+     d.hit_at=u.reaction.at;
+     d.flags=(d.flags&~2)|(u.reaction.guarded?2:0);
+    }
     if(phase!=1){d.velocity=V();d.swing=d.strike=-IndependentBattle::INF;d.hit_at=-IndependentBattle::INF;d.flags&=TroopPoseKernel::UNDEAD;d.recoil=0;}
  return d;
 }
@@ -141,6 +146,20 @@ inline Extras apply_authored(const IndependentBattle::Snapshot& s,const Independ
  return e;
 }
 inline void apply_phase(const IndependentBattle::Snapshot& s,const IndependentBattle::Pose& u,const Input& d,int phase,V render_point,Frame& f,Rect2& body,Rect2& region,Transform2D& t,Color& color,PositionChain* chain=nullptr){
+ const auto& reaction=u.reaction;
+ const float age=s.clock-reaction.at;
+ if(phase==1&&age>=0.f&&age<.16f){
+  const float life=reaction.guarded?.10f:(reaction.heavy?.16f:.13f);
+  const float release=std::clamp((life-age)/(life-.024f),0.f,1.f);
+  const float weight=std::min(1.f,age/.024f)*release*release;
+  const V axis=vec(reaction.axis).normalized();
+  const V offset=axis*(weight*(reaction.guarded?1.6f:(reaction.heavy?4.6f:3.f)));
+  const float tilt=axis.x*weight*(reaction.guarded?.025f:(reaction.heavy?.10f:.065f));
+  t.columns[0]=t.columns[0].rotated(tilt);
+  t.columns[1]=t.columns[1].rotated(tilt);
+  t.set_origin(t.get_origin()+offset);
+  if(chain)chain->hit=offset;
+ }
  if(phase==3){
   f.atlas=0;body=Rect2(-25.5,-36,51,51);region=Rect2(0,1152,128,128);
   color=Color(1,1,1);t=Transform2D(0,vec(u.position));
