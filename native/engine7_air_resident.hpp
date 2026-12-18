@@ -184,12 +184,13 @@ struct AirResident {
    };
    if(phase==2){
     const bool giant=u.role==IndependentBattle::Giant;
-    const float progress=std::clamp((s.clock-u.hit)/.44f,0.f,1.f);
+    const auto style=fall_style(u);
+    const float progress=fall_debris_time(std::clamp((s.clock-u.hit)/.44f,0.f,1.f),style);
     const float fall=ease_out(progress,giant?.58f:.55f),scale=giant?1.f:41.f/51.f;
     for(int i=0;i<(giant?7:5);++i){
      const V direction=axis(i*TAU/(giant?7:5)+(giant?.4f:.7f));
-     const V p=b+(direction*((giant?10:5)+(giant?19:17)*fall)-V(0,std::sin(progress*PI)*(giant?9:12)))*scale;
-     if(!fixed_line(p,p+direction.orthogonal()*((5-2*(giant?fall:progress))*scale),rgb(227,198,146,1-progress),(giant?1.8f:2.1f)*scale))return false;
+     const V p=b+(direction*((giant?10:5)+(giant?19:17)*fall)-V(0,std::sin(progress*PI)*(giant?9:style.lift)))*scale;
+     if(!fixed_line(p,p+direction.orthogonal()*((5-2*(giant?fall:progress))*scale),Color(style.tint,progress<=0&&style.landing>0?0.f:1-progress),(giant?1.8f:2.1f)*scale))return false;
      ++fall_rows;
     }
     continue;

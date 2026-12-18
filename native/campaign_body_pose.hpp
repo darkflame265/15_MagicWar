@@ -166,6 +166,26 @@ inline void apply_phase(const IndependentBattle::Snapshot& s,const IndependentBa
   if(chain)chain->fixed(t.get_origin());
  }else if(phase==2){
   const float p=std::clamp((s.clock-u.hit)/.44f,0.f,1.f);
+  const auto style=CampaignUnitFx::fall_style(u);
+  if(style.landing>0){
+   // Recoil follows the fatal hit, then weight settles onto the ground.
+   V axis=vec(u.hit_direction).normalized();
+   if(axis.length_squared()<.01f)axis=-d.front.normalized();
+   const float side=std::abs(axis.x)>.08f?axis.x:(u.id%2?.36f:-.36f);
+   const float q=std::min(p/style.landing,1.f);
+   const float drop=q*q;
+   const float push=q*(2-q);
+   const float settle=std::clamp((p-style.landing)/.18f,0.f,1.f);
+   const float bounce=4*settle*(1-settle);
+   const float fade=(p-style.landing)/(1-style.landing);
+   const float opacity=1-std::max(0.f,fade)*std::max(0.f,fade);
+   const V at=vec(u.position)+axis*(style.travel*push)+V(0,9*drop-1.5f*bounce);
+   t=Transform2D(f.rotation+side*style.roll*(push*.32f+drop*.68f-.06f*bounce),
+                 V(f.mirror,1-style.compress*drop+.055f*bounce),0,at);
+   color=Color(1-.25f*drop,1-.28f*drop,1-.31f*drop,opacity);
+   if(chain)chain->fixed(at);
+   return;
+  }
   const bool giant=u.role==IndependentBattle::Giant;
   const float fall=CampaignUnitFx::ease_out(p,giant?.58f:.55f);
   const float scale=giant?1.f:41.f/51.f;

@@ -153,18 +153,46 @@ inline void draw_giant_sweep(RenderWork::Server* rs,RID id,const IndependentBatt
  arc(rs,id,point,u.radius+23,start+.10f,end,14,rgb(255,240,209,.78f*fade),2.2f);
  ++counts.giant_sweep;
 }
+// Normalized inside the existing grave transition. No simulation state or timers.
+struct FallStyle {
+ float landing,travel,roll,compress,lift;
+ Color tint;
+};
+inline FallStyle fall_style(const IndependentBattle::Pose& u){
+ using namespace IndependentBattle;
+ const Color bone=rgb(243,221,184),dust=rgb(227,198,146);
+ switch(u.role){
+  case Shield:return {.64f,5,.44f,.52f,4,rgb(226,206,168)};
+  case Knight:return {.71f,8,.78f,.48f,5,rgb(221,225,230)};
+  case Warrior:return {.59f,11,.94f,.49f,7,u.undead?bone:dust};
+  case Skeleton:if(u.undead)return {.46f,7,.61f,.68f,12,bone};
+                return {.57f,10,.9f,.50f,7,dust};
+  case Archer:return {.54f,14,1.04f,.43f,8,u.undead?bone:dust};
+  case Mage:return {.58f,5,.36f,.54f,17,rgb(207,161,255)};
+  case Cleric:return {.66f,3,.22f,.62f,14,u.undead?rgb(164,228,211):rgb(255,227,157)};
+  default:return {0,0,0,0,0,dust};
+ }
+}
+inline float fall_debris_time(float p,const FallStyle& style){
+ if(style.landing==0)return p;
+ const float start=style.landing-.12f;
+ return clamp01((p-start)/(1-start));
+}
 inline void draw_fall_dust(RenderWork::Server* rs,RID id,const IndependentBattle::Pose& u,float progress,Counts& counts){
  const bool giant=u.role==IndependentBattle::Giant;
+ const auto style=fall_style(u);
+ progress=fall_debris_time(progress,style);
+ if(progress<=0&&style.landing>0)return;
  const float fall=ease_out(progress,giant?.58f:.55f),scale=giant?1.f:41.f/51.f;
  PackedVector2Array lines;
  for(int i=0;i<(giant?7:5);++i){
   static const auto giant_axes=radial_directions<7>(.4f);
   static const auto small_axes=radial_directions<5>(.7f);
   V direction=fast_geometry?(giant?giant_axes[i]:small_axes[i]):axis(i*TAU/(giant?7:5)+(giant?.4f:.7f));
-  V p=v(u.position)+(direction*((giant?10:5)+(giant?19:17)*fall)-V(0,std::sin(progress*PI)*(giant?9:12)))*scale;
+  V p=v(u.position)+(direction*((giant?10:5)+(giant?19:17)*fall)-V(0,std::sin(progress*PI)*(giant?9:style.lift)))*scale;
   lines.append(p);lines.append(p+direction.orthogonal()*((5-2*(giant?fall:progress))*scale));
  }
- same_lines(rs,id,lines,rgb(227,198,146,1-progress),(giant?1.8f:2.1f)*scale);
+ same_lines(rs,id,lines,Color(style.tint,1-progress),(giant?1.8f:2.1f)*scale);
  ++counts.fall_dust;
 }
 inline void draw_rise(RenderWork::Server* rs,RID id,V point,float progress,Counts& counts){
