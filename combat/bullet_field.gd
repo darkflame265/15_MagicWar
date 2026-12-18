@@ -171,14 +171,65 @@ func nearby_projectile_tracks(center: Vector2, radius: float, team: int, seconds
 func count_incoming(center: Vector2, radius: float, team: int, seconds: float, body_id: int, limit: int, prioritize_player := false) -> int:
 	return _simulation.count_incoming(center,radius,team,seconds,body_id,limit,prioritize_player)
 
-var player_dash_time := 0.0
-var largest_player_hit := 0.0
+# Terrain is authored first; reuse its exact ordered native packet even
+# when combat wards are appended. Any geometry/state/membership edit
+# invalidates the prefix. The suffix is always packed in original order.
+var use_terrain_packet_cache := true # Fixed-work A/B validation.
+var _terrain_members: Array[BarrierSystem.Wall] = []
+var _terrain_points: Array[PackedVector2Array] = []
+var _terrain_endpoints := PackedVector4Array()
+var _terrain_wall_data := PackedVector4Array()
+var _terrain_packet_revision := -1
+var _terrain_packet_clock := INF
 
-func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), body_radii := PackedFloat32Array(), shield: PlayerShield = null, previous_player := Vector2.ZERO, retarget := Callable(), body_ids := PackedInt64Array(), defensive_contributions := PackedInt32Array(), boss_guard: RefCounted = null, boss_previous := Vector2.ZERO, boss_center := Vector2.ZERO, arrow_field := Rect2()) -> Vector2:
-	var active: Array[BarrierSystem.Wall] = []
-	var endpoints := PackedVector4Array()
-	var wall_data := PackedVector4Array()
-	for wall in barriers.walls:
+func _wall_packet(barriers: BarrierSystem) -> Array:
+	if not use_terrain_packet_cache:
+		return _pack_wall_suffix(barriers, 0, [], PackedVector4Array(), PackedVector4Array())
+	var prefix := _terrain_members.size()
+	var reusable := prefix > 0 and _terrain_packet_revision == BarrierSystem.Wall.projectile_revision and barriers.clock >= _terrain_packet_clock and barriers.walls.size() >= prefix
+	if reusable:
+		if barriers.walls.size() == prefix:
+			reusable = barriers.walls == _terrain_members
+		else:
+			reusable = barriers.walls.slice(0, prefix) == _terrain_members
+	# PackedVector2Array supports in-place edits which bypass a property
+	# setter in Godot. Verify the small original point arrays before reuse.
+	if reusable:
+		for i in prefix:
+			if _terrain_members[i].points != _terrain_points[i]:
+				reusable = false
+				break
+	if reusable and prefix == barriers.walls.size():
+		return [_terrain_members, _terrain_endpoints, _terrain_wall_data]
+	if not reusable:
+		_terrain_members = []
+		_terrain_points = []
+		_terrain_endpoints = PackedVector4Array()
+		_terrain_wall_data = PackedVector4Array()
+		_terrain_packet_revision = BarrierSystem.Wall.projectile_revision
+		_terrain_packet_clock = -INF
+		# Only the initial contiguous eligible terrain run is immutable.
+		# Never sort or separate later walls: contact tie order is observable.
+		for wall in barriers.walls:
+			if not wall.terrain or wall.hp <= 0.0 or wall.deploy_at > barriers.clock:
+				break
+			_terrain_members.append(wall)
+			_terrain_points.append(wall.points.duplicate())
+			var first := _terrain_endpoints.size()
+			for i in range(1, wall.points.size()):
+				var a := wall.points[i - 1]
+				var b := wall.points[i]
+				_terrain_endpoints.append(Vector4(a.x, a.y, b.x, b.y))
+			_terrain_wall_data.append(Vector4(-2 if wall.background_terrain else wall.team, wall.hp, first, _terrain_endpoints.size()))
+			_terrain_packet_clock = maxf(_terrain_packet_clock, wall.deploy_at)
+		prefix = _terrain_members.size()
+		if prefix == barriers.walls.size():
+			return [_terrain_members, _terrain_endpoints, _terrain_wall_data]
+	return _pack_wall_suffix(barriers, prefix, _terrain_members.duplicate(), _terrain_endpoints.duplicate(), _terrain_wall_data.duplicate())
+
+func _pack_wall_suffix(barriers: BarrierSystem, prefix: int, active: Array[BarrierSystem.Wall], endpoints: PackedVector4Array, wall_data: PackedVector4Array) -> Array:
+	for wi in range(prefix, barriers.walls.size()):
+		var wall := barriers.walls[wi]
 		if wall.hp > 0.0 and wall.deploy_at <= barriers.clock:
 			active.append(wall)
 			var first := endpoints.size()
@@ -187,6 +238,16 @@ func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, 
 				var b := wall.points[i]
 				endpoints.append(Vector4(a.x, a.y, b.x, b.y))
 			wall_data.append(Vector4(-2 if wall.background_terrain else wall.team, wall.hp, first, endpoints.size()))
+	return [active, endpoints, wall_data]
+
+var player_dash_time := 0.0
+var largest_player_hit := 0.0
+
+func advance(delta: float, barriers: BarrierSystem, bodies: PackedVector2Array, stress: bool, units := PackedVector4Array(), bounds := Rect2(-180, -180, 2280, 1440), visible := Rect2(0, 0, 1920, 1080), body_radii := PackedFloat32Array(), shield: PlayerShield = null, previous_player := Vector2.ZERO, retarget := Callable(), body_ids := PackedInt64Array(), defensive_contributions := PackedInt32Array(), boss_guard: RefCounted = null, boss_previous := Vector2.ZERO, boss_center := Vector2.ZERO, arrow_field := Rect2()) -> Vector2:
+	var packet := _wall_packet(barriers)
+	var active: Array[BarrierSystem.Wall] = packet[0]
+	var endpoints: PackedVector4Array = packet[1]
+	var wall_data: PackedVector4Array = packet[2]
 	var moving_shield := PackedVector4Array()
 	if shield != null and shield.is_protecting():
 		if barriers.mana[0] <= 0.0:

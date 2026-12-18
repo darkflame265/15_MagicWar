@@ -52,3 +52,52 @@ static func entry(location: int) -> Vector2:
 
 static func reward_at(location: int) -> bool:
 	return location in [LOC.VILLAGE_ENTRANCE,LOC.LORD_GATE,LOC.LORD_HALL,LOC.LORD_DUEL]
+
+# Entry texture manifests describe authored content, not optimization policy.
+# Missing optional files retain the existing map setup fallback behavior.
+static func entry_resource_paths(location: int) -> PackedStringArray:
+	match location:
+		LOC.CAMPAIGN, LOC.FOREST_PATH:
+			return PackedStringArray(["res://art/environment/forest_path/forest_floor.webp", "res://art/environment/forest_path/forest_obstacles.webp"])
+		LOC.VILLAGE_ENTRANCE:
+			var paths := PackedStringArray([VILLAGE.BUILDINGS_PATH, VILLAGE.PROPS_PATH, ENTRANCE.ENTRANCE_GROUND_PATH, ENTRANCE.STRUCTURES_PATH, ENTRANCE.ROADSIDE_STALL_PATH, ENTRANCE.STABLE_ART_PATH, ENTRANCE.STRUCTURE_MASK_PATH, ENTRANCE.ROADSIDE_STALL_MASK_PATH, ENTRANCE.STABLE_MASK_PATH])
+			for asset in ENTRANCE.ENTRANCE_REPLACEMENTS.values():
+				paths.append(asset[0])
+				paths.append(asset[1])
+			return paths
+		LOC.VILLAGE_A:
+			var paths := PackedStringArray([VILLAGE.BUILDINGS_PATH, VILLAGE.PROPS_PATH, VILLAGE.GROUND_PATH, VILLAGE.EXTRA_BUILDINGS_PATH, VILLAGE.BUILDING_COLLISION_PATH, VILLAGE.EXTRA_BUILDING_COLLISION_PATH, VILLAGE.PROP_COLLISION_PATH, VILLAGE.FIREWOOD_ART_PATH, VILLAGE.FIREWOOD_MASK_PATH])
+			for asset in VILLAGE.VILLAGE_SHARED_PROPS.values():
+				paths.append(asset[0])
+				paths.append(asset[1])
+			return paths
+		LOC.LORD_GATE:
+			var paths := PackedStringArray([LordGate.APPROACH_GROUND_PATH, LordGate.GATEHOUSE_PATH, LordGate.OAK_DOOR_PATH, LordGate.WORN_GROUND_PATH, LordGate.LOW_WALL_MASK_PATH, LordGate.GUARD_POST_MASK_PATH])
+			paths.append_array(PackedStringArray(LordGate.SCENERY_TEXTURE_PATHS))
+			return paths
+		LOC.LORD_COURTYARD:
+			return PackedStringArray([LordGate.LOW_WALL_PATH, LordGate.LOW_WALL_MASK_PATH, "res://art/environment/lord_gate/courtyard_floor.webp", "res://art/environment/lord_gate/courtyard_obstacles.webp", LordGate.COURTYARD_PATH])
+		LOC.LORD_HALL:
+			return PackedStringArray([LordGate.HALL_BACKGROUND_PATH])
+		LOC.LORD_DUEL:
+			var paths := PackedStringArray()
+			if ResourceLoader.exists(DUEL.BACKGROUND_PATH):
+				if ResourceLoader.exists(DUEL.FLOOR_PATH) and ResourceLoader.exists(DUEL.UPPER_PATH) and ResourceLoader.exists(DUEL.LOWER_PATH):
+					paths.append_array(PackedStringArray([DUEL.FLOOR_PATH, DUEL.UPPER_PATH, DUEL.LOWER_PATH]))
+				else:
+					paths.append(DUEL.BACKGROUND_PATH)
+			else:
+				paths.append(DUEL.PORTRAIT_PATH)
+			const BOOK = preload("res://battlefield/encounters/lord_mage_grimoire.gd")
+			const LIBRARY = preload("res://battlefield/encounters/lord_grimoire_library.gd")
+			const MAGE = preload("res://battlefield/encounters/lord_mage.gd")
+			const MINIATURE = "res://art/units/bosses/lord_mage_miniature.webp"
+			paths.append(MINIATURE if ResourceLoader.exists(MINIATURE) else MAGE.ART)
+			paths.append(MAGE.PHASE2_ART)
+			paths.append(BOOK.PATH)
+			for name in LIBRARY.NAMES:
+				paths.append(LIBRARY.ROOT+"lord_grimoire_aura_"+name+".webp")
+			return paths
+		LOC.IMPERIAL_ROAD:
+			return PackedStringArray(["res://art/environment/imperial_road/road_floor_dressed.webp", "res://art/environment/imperial_road/road_defenses.webp"])
+	return PackedStringArray()

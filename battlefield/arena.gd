@@ -4,6 +4,9 @@ const ARENA := Rect2(48, 130, 1824, 902)
 const LegacyProfileCatalog = preload("res://battlefield/diagnostics/legacy_profile_catalog.gd")
 const LegacyWarOptions = preload("res://battlefield/diagnostics/legacy_war_options.gd")
 const CampaignRoute = preload("res://battlefield/campaign_route.gd")
+const StageResourceCache = preload("res://battlefield/stage_resource_cache.gd")
+var _stage_resources := StageResourceCache.new()
+var _practice_load_generation := 0
 const PracticeStart = preload("res://battlefield/diagnostics/practice_start.gd")
 const BODY_RADIUS := CombatTarget.DEFAULT_HIT_RADIUS
 const DUEL_OPPONENT_HP := 52.0
@@ -435,7 +438,7 @@ func _ready() -> void:
 		_development_maps = DevelopmentMapMenu.new()
 		_development_maps.name = "DevelopmentMapMenu"
 		menu_layer.add_child(_development_maps)
-		_development_maps.map_selected.connect(_start_development_map)
+		_development_maps.map_selected.connect(_request_development_map)
 		_development_maps.performance_requested.connect(_start_engine6_performance)
 		_development_maps.close_requested.connect(_close_development_maps)
 		if _development_maps._campaign_ai != null:
@@ -959,10 +962,47 @@ func _open_development_maps() -> void:
 	_development_maps.open()
 
 func _close_development_maps() -> void:
+	_practice_load_generation += 1
 	_development_maps.hide()
 	_resume_combat()
+	_restore_stage_prefetch.call_deferred(_practice_load_generation)
 
 const LORD_DUEL = preload("res://battlefield/lord_duel_arena.gd")
+
+# Keep the practice menu responsive while the selected entry textures load.
+# A newer selection or closing the menu invalidates the old continuation.
+func _request_development_map(location: int) -> void:
+	# Headless scripted menu fixtures assert the immediate canonical entry.
+	if DisplayServer.get_name() == "headless":
+		_start_development_map(location)
+		return
+	_practice_load_generation += 1
+	var generation := _practice_load_generation
+	var paths := CampaignRoute.entry_resource_paths(location)
+	if CampaignRoute.ORDER.has(location) and location != DevelopmentMapMenu.Location.FOREST_PATH:
+		for path in CampaignRoute.entry_resource_paths(DevelopmentMapMenu.Location.FOREST_PATH):
+			if not paths.has(path):
+				paths.append(path)
+	_stage_resources.prepare(paths)
+	while not _stage_resources.ready():
+		await get_tree().process_frame
+		if generation != _practice_load_generation or not _development_maps.visible:
+			return
+		_stage_resources.poll()
+	if generation == _practice_load_generation and _development_maps.visible:
+		_start_development_map(location)
+
+func _restore_stage_prefetch(generation: int) -> void:
+	if generation == _practice_load_generation and not _development_maps.visible:
+		_prefetch_next_stage(_campaign_location() if forest_start or _village_active else -1)
+
+func _prefetch_next_stage(location: int) -> void:
+	# Fixed headless fixtures have no presentation interval to hide I/O.
+	# The same entry manifest/cache is tested independently in headless.
+	if DisplayServer.get_name() == "headless":
+		_stage_resources.prepare(PackedStringArray())
+		return
+	_stage_resources.prepare(CampaignRoute.entry_resource_paths(CampaignRoute.next(location)))
 
 func _start_development_map(location: int, fixed_work_fixture := false) -> void:
 	_health_feedback.reset()
@@ -1041,6 +1081,7 @@ func _start_campaign_run(location: int,fixed_work_fixture:=false,skip_corridor:=
 	_fixed_work_progression_disabled=fixed_work_fixture
 	_practice=practice
 	if location in [DevelopmentMapMenu.Location.CAMPAIGN,DevelopmentMapMenu.Location.FOREST_PATH]:
+		_prefetch_next_stage(DevelopmentMapMenu.Location.FOREST_PATH)
 		# Fixed headless script fixtures compare battle ticks, not presentation time.
 		# The dedicated arrival test explicitly opts in; normal F5/5 use the same path.
 		var diagnostic:=DisplayServer.get_name()=="headless" and "--script" in OS.get_cmdline_args() and "--test-reaper-arrival" not in OS.get_cmdline_user_args()
@@ -2202,6 +2243,7 @@ func _enter_campaign_stage(source: BattleStage,location: int,extra_roster: Array
 		return
 	_activate_village_from(source,destination,CampaignRoute.entry(location),extra_roster)
 	run_items.advance_chapter(CampaignRoute.chapter_at(location))
+	_prefetch_next_stage(location)
 
 func _activate_village_from(source: BattleStage, destination: VillageA, entry: Vector2,extra_roster: Array[BattalionBattle.SurvivorSquad]=[]) -> void:
 	if battle == source.battle:
@@ -2315,6 +2357,13 @@ func _advance_stage_exit(delta: float) -> bool:
 		return false
 	if portal and index==zones.size():
 		return _try_enter_exchange_room()
+	if (forest_start or _village_active) and DisplayServer.get_name() != "headless":
+		# Stay in the existing exit region until the next stage is warm.
+		# No simulation time/state is changed before the ordinary transition.
+		var paths := CampaignRoute.entry_resource_paths(CampaignRoute.next(_campaign_location()))
+		_stage_resources.prepare(paths)
+		if not _stage_resources.ready():
+			return false
 	if forest_start:
 		_enter_village_entrance()
 	elif _village_active:
@@ -3141,6 +3190,7 @@ func _sync_world_control_hints()->void:
 		_world_control_hint_packet.clear_packet()
 
 func _process(delta: float) -> void:
+	_stage_resources.poll()
 	if _restart_key_latched or _restart_hold_started>=0:
 		var held:=Input.is_physical_key_pressed(KEY_R)
 		if not held:_restart_key_latched=false

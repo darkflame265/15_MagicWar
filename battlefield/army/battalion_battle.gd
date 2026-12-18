@@ -1121,6 +1121,14 @@ func advance_victory(delta: float) -> void:
 	_finish_resurrections()
 	if not victory_started or delta <= 0.0:
 		return
+	# Victory soldiers use the same spatial queries as live combat; reuse
+	# the filtered standalone-wall snapshot for the entire gathering tick.
+	var owns_scope := cover != null and cover.begin_navigation_queries()
+	_advance_victory_motion(delta)
+	if owns_scope:
+		cover.end_navigation_queries()
+
+func _advance_victory_motion(delta: float) -> void:
 	var remaining := delta
 	if _victory_elapsed < VICTORY_BRAKE_TIME:
 		var brake_left := VICTORY_BRAKE_TIME - _victory_elapsed

@@ -364,8 +364,12 @@ func clip_weapon(from: Vector2, to: Vector2, radius: float) -> Vector2:
 
 # Cache only exact endpoint pairs; snapshot all obstacle endpoints before use.
 # Changed terrain (including opening gates) invalidates the cache immediately.
-func begin_shot_queries(clock: float) -> void:
-	_navigation_scope = campaign_fast_geometry
+# Share the navigation snapshot across movement-only and combat batches.
+# Nested callers must not end a scope they did not open.
+func begin_navigation_queries() -> bool:
+	if _navigation_scope or not campaign_fast_geometry:
+		return false
+	_navigation_scope = true
 	if _navigation_scope:
 		var reuse:=false
 		if reuse_navigation_wall_list and _navigation_source_valid:
@@ -389,6 +393,14 @@ func begin_shot_queries(clock: float) -> void:
 				_navigation_source.clear()
 				_navigation_source_valid=false
 		_navigation_wall_count = ruins.size()
+	return true
+
+func end_navigation_queries() -> void:
+	_navigation_scope = false
+
+func begin_shot_queries(clock: float) -> void:
+	_navigation_scope = false
+	begin_navigation_queries()
 	_shot_cache.clear()
 	_shot_cache_clock = clock
 	_shot_cache_walls.clear()
@@ -399,7 +411,7 @@ func begin_shot_queries(clock: float) -> void:
 		_shot_cache_walls.append(wall.points[1])
 
 func end_shot_queries() -> void:
-	_navigation_scope = false
+	end_navigation_queries()
 	_shot_cache_clock = -INF
 	_shot_cache.clear()
 

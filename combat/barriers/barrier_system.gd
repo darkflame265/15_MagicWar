@@ -19,17 +19,24 @@ class Wall:
 	# Invalidates the campaign's immutable sight geometry on terrain edits.
 	# Moving combat wards are not part of FormationCover.ruins.
 	static var terrain_revision := 0
+	static var projectile_revision := 0
 	var points: PackedVector2Array:
 		set(value):
 			points = value
 			if terrain:
 				_update_terrain_bounds()
 				terrain_revision += 1
-	var background_terrain := false
+				projectile_revision += 1
+	var background_terrain := false:
+		set(value):
+			if terrain and background_terrain != value:
+				projectile_revision += 1
+			background_terrain = value
 	var terrain := false:
 		set(value):
 			if terrain != value:
 				terrain_revision += 1
+				projectile_revision += 1
 			terrain = value
 			if terrain:
 				_update_terrain_bounds()
@@ -37,10 +44,22 @@ class Wall:
 	var squad_ward := false
 	var marked_absorbed := 0.0
 	var length := 0.0
-	var team: int
-	var hp: float
+	var team: int:
+		set(value):
+			if terrain and team != value:
+				projectile_revision += 1
+			team = value
+	var hp: float:
+		set(value):
+			if terrain and hp != value:
+				projectile_revision += 1
+			hp = value
 	var max_hp: float
-	var deploy_at: float
+	var deploy_at: float:
+		set(value):
+			if terrain and deploy_at != value:
+				projectile_revision += 1
+			deploy_at = value
 	var expires_at: float
 	var cast_origin := Vector2.INF
 	var undead_ward := false
