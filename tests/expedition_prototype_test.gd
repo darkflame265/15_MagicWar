@@ -33,8 +33,11 @@ func run()->void:
 		check(a.battle.cover.clear_travel(a.bodies[0],a.village.exit_point,14),"walkable central route")
 		if id==LOC.IMPERIAL_ROAD:
 			var obstacles=a._entry_map().background_obstacles
-			check(obstacles.floor!=null and obstacles.floor.get_size()==Vector2(1600,896),"imperial road art loaded")
-			check(obstacles.reveal.parts.size()==7 and a.battle.cover.solid_footprints.size()==7 and a.village.blocks.is_empty(),"seven matching image and collision footprints, no placeholder geometry")
+			check(obstacles.floor!=null and obstacles.floor.get_size()==Vector2(2600,1440),"dressed imperial road art loaded")
+			var layout:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://art/environment/imperial_road/road_obstacles.json"))
+			var part_count:int=layout["parts"].size()
+			check(part_count>=80 and obstacles.reveal.parts.size()==part_count and a.battle.cover.solid_footprints.size()==part_count and a.village.blocks.is_empty(),"matching fortified road artwork and collision footprints, no placeholder geometry")
+			check(a.battle.cover.clear_travel(Vector2(230,630),Vector2(2470,630),14) and a.battle.cover.clear_travel(Vector2(230,850),Vector2(2470,850),14),"both sides of central lane remain open")
 			for part in obstacles.reveal.parts:
 				var footprint:=Rect2(part.polygon[0],part.polygon[2]-part.polygon[0])
 				var center:=footprint.get_center()

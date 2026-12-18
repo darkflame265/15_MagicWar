@@ -83,7 +83,7 @@ func _setup_imperial_road_art()->bool:
 		var rect:=Rect2(float(f[0]),float(f[1]),float(f[2]),float(f[3]))
 		if not rect.has_area() or not map_field.encloses(rect):return false
 		foundations.append(PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]))
-	if not area.background_obstacles.load_atlas(ROOT+"ground.webp",ROOT+"road_props.webp",MANIFEST,map_field,foundations):return false
+	if not area.background_obstacles.load_atlas(ROOT+"road_floor_dressed.webp",ROOT+"road_defenses.webp",MANIFEST,map_field,foundations):return false
 	for polygon in foundations:
 		area.battle.cover.add_footprint(polygon,true)
 		area.background_obstacles.register_footprint(polygon)

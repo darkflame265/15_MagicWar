@@ -2,156 +2,2158 @@
   "parts": [
     {
       "foundation_index": 0,
-      "name": "banner",
+      "name": "north_woodland",
       "source": [
-        1160,
-        8,
-        150,
-        210
+        244,
+        1603,
+        548,
+        121
       ],
       "world": [
-        2097.5,
-        380,
-        75,
-        105
+        438,
+        0,
+        426,
+        94
       ],
       "footprint": [
-        2127,
-        477,
-        16,
-        16
+        438,
+        34,
+        426,
+        60
       ]
     },
     {
       "foundation_index": 1,
-      "name": "wagon",
+      "name": "north_woodland",
       "source": [
-        8,
-        8,
-        500,
-        380
+        244,
+        1603,
+        548,
+        121
       ],
       "world": [
-        570.0,
-        275,
-        250,
-        190
+        1738,
+        0,
+        426,
+        94
       ],
       "footprint": [
-        590,
-        421,
-        220,
-        44
+        1738,
+        34,
+        426,
+        60
       ]
     },
     {
       "foundation_index": 2,
-      "name": "barricade",
+      "name": "north_woodland",
       "source": [
-        524,
-        8,
-        620,
-        448
+        1297,
+        1056,
+        561,
+        249
       ],
       "world": [
-        1745.0,
-        256,
-        310,
-        224
+        864,
+        0,
+        436,
+        194
       ],
       "footprint": [
-        1755,
-        422,
-        290,
-        58
+        864,
+        134,
+        436,
+        60
       ]
     },
     {
       "foundation_index": 3,
-      "name": "notice_board",
+      "name": "north_woodland",
       "source": [
-        1326,
-        8,
-        216,
-        292
+        1297,
+        1056,
+        561,
+        249
       ],
       "world": [
-        1096.0,
-        344,
-        108,
-        146
+        2164,
+        0,
+        436,
+        194
       ],
       "footprint": [
-        1141,
-        482,
-        18,
-        16
+        2164,
+        134,
+        436,
+        60
       ]
     },
     {
       "foundation_index": 4,
-      "name": "banner",
+      "name": "woodland_oak",
       "source": [
-        1160,
+        342,
         8,
-        150,
-        210
+        560,
+        565
       ],
       "world": [
-        2172.5,
-        895,
-        75,
-        105
+        1204,
+        -67,
+        272,
+        274
       ],
       "footprint": [
-        2202,
-        992,
-        16,
-        16
+        1302,
+        166,
+        76,
+        41
       ]
     },
     {
       "foundation_index": 5,
-      "name": "supplies",
+      "name": "woodland_oak",
       "source": [
-        1558,
+        342,
         8,
-        380,
-        296
+        560,
+        565
       ],
       "world": [
-        1250.0,
-        902,
-        190,
-        148
+        2422,
+        -21,
+        237,
+        239
       ],
       "footprint": [
-        1260,
-        1010,
-        170,
-        40
+        2507,
+        182,
+        66,
+        36
       ]
     },
     {
       "foundation_index": 6,
-      "name": "supplies",
+      "name": "north_woodland",
       "source": [
-        1558,
+        1145,
+        672,
+        563,
+        286
+      ],
+      "world": [
+        0,
+        0,
+        438,
+        223
+      ],
+      "footprint": [
+        0,
+        163,
+        438,
+        60
+      ]
+    },
+    {
+      "foundation_index": 7,
+      "name": "north_woodland",
+      "source": [
+        1145,
+        672,
+        563,
+        286
+      ],
+      "world": [
+        1300,
+        0,
+        438,
+        223
+      ],
+      "footprint": [
+        1300,
+        163,
+        438,
+        60
+      ]
+    },
+    {
+      "foundation_index": 8,
+      "name": "woodland_oak",
+      "source": [
+        342,
         8,
-        380,
+        560,
+        565
+      ],
+      "world": [
+        972,
+        -29,
+        255,
+        257
+      ],
+      "footprint": [
+        1064,
+        190,
+        71,
+        38
+      ]
+    },
+    {
+      "foundation_index": 9,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        256,
+        -33,
+        268,
+        270
+      ],
+      "footprint": [
+        352,
+        197,
+        75,
+        40
+      ]
+    },
+    {
+      "foundation_index": 10,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        1668,
+        -29,
+        265,
+        267
+      ],
+      "footprint": [
+        1763,
+        198,
+        74,
+        40
+      ]
+    },
+    {
+      "foundation_index": 11,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        1381,
+        -12,
+        258,
+        260
+      ],
+      "footprint": [
+        1474,
+        209,
+        72,
+        39
+      ]
+    },
+    {
+      "foundation_index": 12,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        694,
+        16,
+        242,
+        244
+      ],
+      "footprint": [
+        781,
+        224,
+        68,
+        36
+      ]
+    },
+    {
+      "foundation_index": 13,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        2162,
+        -8,
+        266,
+        268
+      ],
+      "footprint": [
+        2258,
+        220,
+        74,
+        40
+      ]
+    },
+    {
+      "foundation_index": 14,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        -16,
+        36,
+        240,
+        242
+      ],
+      "footprint": [
+        70,
+        242,
+        67,
+        36
+      ]
+    },
+    {
+      "foundation_index": 15,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        1124,
+        72,
+        222,
+        224
+      ],
+      "footprint": [
+        1204,
+        263,
+        62,
+        33
+      ]
+    },
+    {
+      "foundation_index": 16,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        1828,
+        76,
+        225,
+        227
+      ],
+      "footprint": [
+        1908,
+        269,
+        63,
+        34
+      ]
+    },
+    {
+      "foundation_index": 17,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        419,
+        116,
+        202,
+        204
+      ],
+      "footprint": [
+        491,
+        290,
+        57,
+        30
+      ]
+    },
+    {
+      "foundation_index": 18,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        1545,
+        108,
+        210,
+        212
+      ],
+      "footprint": [
+        1620,
+        288,
+        59,
+        32
+      ]
+    },
+    {
+      "foundation_index": 19,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        863,
+        121,
+        212,
+        214
+      ],
+      "footprint": [
+        939,
+        303,
+        59,
+        32
+      ]
+    },
+    {
+      "foundation_index": 20,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        2342,
+        117,
+        216,
+        218
+      ],
+      "footprint": [
+        2420,
+        303,
+        60,
+        32
+      ]
+    },
+    {
+      "foundation_index": 21,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        126,
+        116,
+        228,
+        230
+      ],
+      "footprint": [
+        208,
+        312,
+        64,
+        34
+      ]
+    },
+    {
+      "foundation_index": 22,
+      "name": "palisade",
+      "source": [
+        8,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        1868,
+        95,
+        64,
+        275
+      ],
+      "footprint": [
+        1881,
+        313,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 23,
+      "name": "palisade",
+      "source": [
+        8,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        713,
+        105,
+        64,
+        275
+      ],
+      "footprint": [
+        726,
+        323,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 24,
+      "name": "supply_yard_rail",
+      "source": [
+        1606,
+        1341,
+        330,
+        155
+      ],
+      "world": [
+        1668,
+        359,
+        145,
+        68
+      ],
+      "footprint": [
+        1672,
+        405,
+        136,
+        22
+      ]
+    },
+    {
+      "foundation_index": 25,
+      "name": "palisade",
+      "source": [
+        175,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        1868,
+        152,
+        64,
+        275
+      ],
+      "footprint": [
+        1881,
+        370,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 26,
+      "name": "logistics_crates",
+      "source": [
+        938,
+        1341,
+        220,
+        210
+      ],
+      "world": [
+        1298,
+        331,
+        104,
+        99
+      ],
+      "footprint": [
+        1309,
+        402,
+        81,
+        28
+      ]
+    },
+    {
+      "foundation_index": 27,
+      "name": "supply_wagon",
+      "source": [
+        8,
+        672,
+        496,
+        368
+      ],
+      "world": [
+        442,
+        278,
+        207,
+        154
+      ],
+      "footprint": [
+        462,
+        394,
+        166,
+        38
+      ]
+    },
+    {
+      "foundation_index": 28,
+      "name": "logistics_supplies",
+      "source": [
+        520,
+        672,
+        378,
         296
       ],
       "world": [
-        2047.5,
-        973,
-        125,
-        97
+        2124,
+        331,
+        133,
+        104
       ],
       "footprint": [
-        2060,
-        1040,
-        100,
-        30
+        2138,
+        399,
+        104,
+        36
+      ]
+    },
+    {
+      "foundation_index": 29,
+      "name": "palisade",
+      "source": [
+        175,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        713,
+        162,
+        64,
+        275
+      ],
+      "footprint": [
+        726,
+        380,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 30,
+      "name": "guard_post",
+      "source": [
+        918,
+        8,
+        430,
+        451
+      ],
+      "world": [
+        1955,
+        244,
+        190,
+        199
+      ],
+      "footprint": [
+        1968,
+        384,
+        163,
+        59
+      ]
+    },
+    {
+      "foundation_index": 31,
+      "name": "logistics_chests",
+      "source": [
+        1370,
+        1341,
+        220,
+        191
+      ],
+      "world": [
+        1108,
+        354,
+        105,
+        91
+      ],
+      "footprint": [
+        1119,
+        417,
+        82,
+        28
+      ]
+    },
+    {
+      "foundation_index": 32,
+      "name": "guard_post",
+      "source": [
+        918,
+        8,
+        430,
+        451
+      ],
+      "world": [
+        1150,
+        269,
+        181,
+        190
+      ],
+      "footprint": [
+        1162,
+        403,
+        156,
+        56
+      ]
+    },
+    {
+      "foundation_index": 33,
+      "name": "logistics_barrels",
+      "source": [
+        8,
+        1603,
+        220,
+        152
+      ],
+      "world": [
+        576,
+        419,
+        88,
+        61
+      ],
+      "footprint": [
+        586,
+        456,
+        69,
+        24
+      ]
+    },
+    {
+      "foundation_index": 34,
+      "name": "palisade",
+      "source": [
+        8,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        1868,
+        209,
+        64,
+        275
+      ],
+      "footprint": [
+        1881,
+        427,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 35,
+      "name": "palisade",
+      "source": [
+        8,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        713,
+        219,
+        64,
+        275
+      ],
+      "footprint": [
+        726,
+        437,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 36,
+      "name": "stone_wall",
+      "source": [
+        941,
+        1056,
+        340,
+        250
+      ],
+      "world": [
+        2173,
+        382,
+        154,
+        113
+      ],
+      "footprint": [
+        2178,
+        467,
+        145,
+        28
+      ]
+    },
+    {
+      "foundation_index": 37,
+      "name": "palisade",
+      "source": [
+        175,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        1868,
+        266,
+        64,
+        275
+      ],
+      "footprint": [
+        1881,
+        484,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 38,
+      "name": "stone_wall",
+      "source": [
+        941,
+        1056,
+        340,
+        250
+      ],
+      "world": [
+        955,
+        428,
+        160,
+        118
+      ],
+      "footprint": [
+        960,
+        518,
+        150,
+        28
+      ]
+    },
+    {
+      "foundation_index": 39,
+      "name": "stone_wall",
+      "source": [
+        941,
+        1056,
+        340,
+        250
+      ],
+      "world": [
+        1110,
+        428,
+        160,
+        118
+      ],
+      "footprint": [
+        1115,
+        518,
+        150,
+        28
+      ]
+    },
+    {
+      "foundation_index": 40,
+      "name": "stone_wall",
+      "source": [
+        941,
+        1056,
+        340,
+        250
+      ],
+      "world": [
+        1270,
+        428,
+        160,
+        118
+      ],
+      "footprint": [
+        1275,
+        518,
+        150,
+        28
+      ]
+    },
+    {
+      "foundation_index": 41,
+      "name": "palisade",
+      "source": [
+        175,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        713,
+        276,
+        64,
+        275
+      ],
+      "footprint": [
+        726,
+        494,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 42,
+      "name": "imperial_standard",
+      "source": [
+        843,
+        1341,
+        79,
+        210
+      ],
+      "world": [
+        1394,
+        389,
+        62,
+        165
+      ],
+      "footprint": [
+        1416,
+        541,
+        18,
+        13
+      ]
+    },
+    {
+      "foundation_index": 43,
+      "name": "road_barricade",
+      "source": [
+        1364,
+        8,
+        620,
+        432
+      ],
+      "world": [
+        746,
+        416,
+        207,
+        144
+      ],
+      "footprint": [
+        761,
+        525,
+        178,
+        35
+      ]
+    },
+    {
+      "foundation_index": 44,
+      "name": "road_barricade",
+      "source": [
+        1364,
+        8,
+        620,
+        432
+      ],
+      "world": [
+        1482,
+        423,
+        196,
+        137
+      ],
+      "footprint": [
+        1496,
+        525,
+        169,
+        35
+      ]
+    },
+    {
+      "foundation_index": 45,
+      "name": "road_barricade",
+      "source": [
+        1364,
+        8,
+        620,
+        432
+      ],
+      "world": [
+        1918,
+        389,
+        245,
+        171
+      ],
+      "footprint": [
+        1935,
+        525,
+        211,
+        35
+      ]
+    },
+    {
+      "foundation_index": 46,
+      "name": "imperial_standard",
+      "source": [
+        843,
+        1341,
+        79,
+        210
+      ],
+      "world": [
+        594,
+        397,
+        62,
+        165
+      ],
+      "footprint": [
+        616,
+        549,
+        18,
+        13
+      ]
+    },
+    {
+      "foundation_index": 47,
+      "name": "imperial_standard",
+      "source": [
+        843,
+        1341,
+        79,
+        210
+      ],
+      "world": [
+        2150,
+        385,
+        69,
+        183
+      ],
+      "footprint": [
+        2176,
+        555,
+        18,
+        13
+      ]
+    },
+    {
+      "foundation_index": 48,
+      "name": "checkpoint_notice",
+      "source": [
+        914,
+        672,
+        215,
+        292
+      ],
+      "world": [
+        2334,
+        467,
+        83,
+        113
+      ],
+      "footprint": [
+        2366,
+        567,
+        18,
+        13
+      ]
+    },
+    {
+      "foundation_index": 49,
+      "name": "wanted_notice",
+      "source": [
+        914,
+        672,
+        215,
+        292
+      ],
+      "world": [
+        362,
+        453,
+        95,
+        129
+      ],
+      "footprint": [
+        400,
+        567,
+        20,
+        15
+      ]
+    },
+    {
+      "foundation_index": 50,
+      "name": "road_barricade",
+      "source": [
+        1364,
+        8,
+        620,
+        432
+      ],
+      "world": [
+        1482,
+        803,
+        196,
+        137
+      ],
+      "footprint": [
+        1496,
+        905,
+        169,
+        35
+      ]
+    },
+    {
+      "foundation_index": 51,
+      "name": "road_barricade",
+      "source": [
+        1364,
+        8,
+        620,
+        432
+      ],
+      "world": [
+        746,
+        801,
+        207,
+        144
+      ],
+      "footprint": [
+        761,
+        910,
+        178,
+        35
+      ]
+    },
+    {
+      "foundation_index": 52,
+      "name": "road_barricade",
+      "source": [
+        1364,
+        8,
+        620,
+        432
+      ],
+      "world": [
+        1918,
+        779,
+        245,
+        171
+      ],
+      "footprint": [
+        1935,
+        915,
+        211,
+        35
+      ]
+    },
+    {
+      "foundation_index": 53,
+      "name": "stone_wall",
+      "source": [
+        941,
+        1056,
+        340,
+        250
+      ],
+      "world": [
+        1020,
+        846,
+        160,
+        118
+      ],
+      "footprint": [
+        1025,
+        936,
+        150,
+        28
+      ]
+    },
+    {
+      "foundation_index": 54,
+      "name": "stone_wall",
+      "source": [
+        941,
+        1056,
+        340,
+        250
+      ],
+      "world": [
+        1175,
+        846,
+        160,
+        118
+      ],
+      "footprint": [
+        1180,
+        936,
+        150,
+        28
+      ]
+    },
+    {
+      "foundation_index": 55,
+      "name": "stone_wall",
+      "source": [
+        941,
+        1056,
+        340,
+        250
+      ],
+      "world": [
+        1335,
+        846,
+        160,
+        118
+      ],
+      "footprint": [
+        1340,
+        936,
+        150,
+        28
+      ]
+    },
+    {
+      "foundation_index": 56,
+      "name": "imperial_standard",
+      "source": [
+        843,
+        1341,
+        79,
+        210
+      ],
+      "world": [
+        1009,
+        812,
+        62,
+        165
+      ],
+      "footprint": [
+        1031,
+        964,
+        18,
+        13
+      ]
+    },
+    {
+      "foundation_index": 57,
+      "name": "imperial_standard",
+      "source": [
+        843,
+        1341,
+        79,
+        210
+      ],
+      "world": [
+        594,
+        815,
+        62,
+        165
+      ],
+      "footprint": [
+        616,
+        967,
+        18,
+        13
+      ]
+    },
+    {
+      "foundation_index": 58,
+      "name": "imperial_standard",
+      "source": [
+        843,
+        1341,
+        79,
+        210
+      ],
+      "world": [
+        2176,
+        806,
+        69,
+        183
+      ],
+      "footprint": [
+        2201,
+        976,
+        18,
+        13
+      ]
+    },
+    {
+      "foundation_index": 59,
+      "name": "palisade",
+      "source": [
+        8,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        713,
+        725,
+        64,
+        275
+      ],
+      "footprint": [
+        726,
+        943,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 60,
+      "name": "palisade",
+      "source": [
+        8,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        1868,
+        735,
+        64,
+        275
+      ],
+      "footprint": [
+        1881,
+        953,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 61,
+      "name": "logistics_barrels",
+      "source": [
+        8,
+        1603,
+        220,
+        152
+      ],
+      "world": [
+        1957,
+        981,
+        86,
+        59
+      ],
+      "footprint": [
+        1966,
+        1017,
+        67,
+        23
+      ]
+    },
+    {
+      "foundation_index": 62,
+      "name": "guard_post",
+      "source": [
+        918,
+        8,
+        430,
+        451
+      ],
+      "world": [
+        1340,
+        870,
+        170,
+        178
+      ],
+      "footprint": [
+        1352,
+        995,
+        146,
+        53
+      ]
+    },
+    {
+      "foundation_index": 63,
+      "name": "stone_wall",
+      "source": [
+        941,
+        1056,
+        340,
+        250
+      ],
+      "world": [
+        2263,
+        937,
+        154,
+        113
+      ],
+      "footprint": [
+        2268,
+        1022,
+        145,
+        28
+      ]
+    },
+    {
+      "foundation_index": 64,
+      "name": "palisade",
+      "source": [
+        175,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        713,
+        782,
+        64,
+        275
+      ],
+      "footprint": [
+        726,
+        1000,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 65,
+      "name": "guard_post",
+      "source": [
+        918,
+        8,
+        430,
+        451
+      ],
+      "world": [
+        2040,
+        861,
+        190,
+        199
+      ],
+      "footprint": [
+        2053,
+        1001,
+        163,
+        59
+      ]
+    },
+    {
+      "foundation_index": 66,
+      "name": "palisade",
+      "source": [
+        175,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        1868,
+        792,
+        64,
+        275
+      ],
+      "footprint": [
+        1881,
+        1010,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 67,
+      "name": "logistics_hearth",
+      "source": [
+        587,
+        1341,
+        240,
+        240
+      ],
+      "world": [
+        1502,
+        984,
+        106,
+        106
+      ],
+      "footprint": [
+        1514,
+        1061,
+        83,
+        29
+      ]
+    },
+    {
+      "foundation_index": 68,
+      "name": "patrol_cart",
+      "source": [
+        8,
+        1056,
+        340,
+        269
+      ],
+      "world": [
+        1036,
+        993,
+        148,
+        117
+      ],
+      "footprint": [
+        1057,
+        1076,
+        106,
+        34
+      ]
+    },
+    {
+      "foundation_index": 69,
+      "name": "logistics_wood",
+      "source": [
+        1174,
+        1341,
+        180,
+        204
+      ],
+      "world": [
+        1280,
+        1019,
+        80,
+        91
+      ],
+      "footprint": [
+        1289,
+        1088,
+        62,
+        22
+      ]
+    },
+    {
+      "foundation_index": 70,
+      "name": "supply_wagon",
+      "source": [
+        8,
+        672,
+        496,
+        368
+      ],
+      "world": [
+        1602,
+        958,
+        205,
+        152
+      ],
+      "footprint": [
+        1621,
+        1070,
+        168,
+        40
+      ]
+    },
+    {
+      "foundation_index": 71,
+      "name": "palisade",
+      "source": [
+        8,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        713,
+        839,
+        64,
+        275
+      ],
+      "footprint": [
+        726,
+        1057,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 72,
+      "name": "logistics_chests",
+      "source": [
+        1370,
+        1341,
+        220,
+        191
+      ],
+      "world": [
+        2198,
+        1030,
+        104,
+        90
+      ],
+      "footprint": [
+        2209,
+        1092,
+        81,
+        28
+      ]
+    },
+    {
+      "foundation_index": 73,
+      "name": "palisade",
+      "source": [
+        8,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        1868,
+        849,
+        64,
+        275
+      ],
+      "footprint": [
+        1881,
+        1067,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 74,
+      "name": "palisade",
+      "source": [
+        175,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        713,
+        896,
+        64,
+        275
+      ],
+      "footprint": [
+        726,
+        1114,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 75,
+      "name": "palisade",
+      "source": [
+        175,
+        8,
+        151,
+        648
+      ],
+      "world": [
+        1868,
+        906,
+        64,
+        275
+      ],
+      "footprint": [
+        1881,
+        1124,
+        38,
+        57
+      ]
+    },
+    {
+      "foundation_index": 76,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        131,
+        968,
+        218,
+        220
+      ],
+      "footprint": [
+        209,
+        1155,
+        61,
+        33
+      ]
+    },
+    {
+      "foundation_index": 77,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        838,
+        1006,
+        225,
+        227
+      ],
+      "footprint": [
+        918,
+        1199,
+        63,
+        34
+      ]
+    },
+    {
+      "foundation_index": 78,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        1540,
+        1028,
+        220,
+        222
+      ],
+      "footprint": [
+        1619,
+        1217,
+        62,
+        33
+      ]
+    },
+    {
+      "foundation_index": 79,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        2315,
+        1028,
+        220,
+        222
+      ],
+      "footprint": [
+        2394,
+        1217,
+        62,
+        33
+      ]
+    },
+    {
+      "foundation_index": 80,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        -22,
+        1022,
+        236,
+        238
+      ],
+      "footprint": [
+        63,
+        1225,
+        66,
+        35
+      ]
+    },
+    {
+      "foundation_index": 81,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        418,
+        1060,
+        205,
+        207
+      ],
+      "footprint": [
+        491,
+        1236,
+        57,
+        31
+      ]
+    },
+    {
+      "foundation_index": 82,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        1138,
+        1064,
+        224,
+        226
+      ],
+      "footprint": [
+        1218,
+        1256,
+        63,
+        34
+      ]
+    },
+    {
+      "foundation_index": 83,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        682,
+        1073,
+        245,
+        247
+      ],
+      "footprint": [
+        770,
+        1283,
+        69,
+        37
+      ]
+    },
+    {
+      "foundation_index": 84,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        1838,
+        1098,
+        225,
+        227
+      ],
+      "footprint": [
+        1918,
+        1291,
+        63,
+        34
+      ]
+    },
+    {
+      "foundation_index": 85,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        2155,
+        1075,
+        260,
+        262
+      ],
+      "footprint": [
+        2248,
+        1298,
+        73,
+        39
+      ]
+    },
+    {
+      "foundation_index": 86,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        260,
+        1078,
+        260,
+        262
+      ],
+      "footprint": [
+        353,
+        1301,
+        73,
+        39
+      ]
+    },
+    {
+      "foundation_index": 87,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        1384,
+        1091,
+        252,
+        254
+      ],
+      "footprint": [
+        1474,
+        1307,
+        71,
+        38
+      ]
+    },
+    {
+      "foundation_index": 88,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        970,
+        1118,
+        260,
+        262
+      ],
+      "footprint": [
+        1063,
+        1341,
+        73,
+        39
+      ]
+    },
+    {
+      "foundation_index": 89,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        2418,
+        1143,
+        245,
+        247
+      ],
+      "footprint": [
+        2505,
+        1353,
+        69,
+        37
+      ]
+    },
+    {
+      "foundation_index": 90,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        1668,
+        1128,
+        265,
+        267
+      ],
+      "footprint": [
+        1763,
+        1355,
+        74,
+        40
+      ]
+    },
+    {
+      "foundation_index": 91,
+      "name": "woodland_oak",
+      "source": [
+        342,
+        8,
+        560,
+        565
+      ],
+      "world": [
+        1215,
+        1128,
+        270,
+        272
+      ],
+      "footprint": [
+        1312,
+        1360,
+        76,
+        40
+      ]
+    },
+    {
+      "foundation_index": 92,
+      "name": "south_woodland",
+      "source": [
+        8,
+        1341,
+        563,
+        246
+      ],
+      "world": [
+        0,
+        1249,
+        438,
+        191
+      ],
+      "footprint": [
+        0,
+        1380,
+        438,
+        60
+      ]
+    },
+    {
+      "foundation_index": 93,
+      "name": "south_woodland",
+      "source": [
+        808,
+        1603,
+        548,
+        102
+      ],
+      "world": [
+        438,
+        1361,
+        426,
+        79
+      ],
+      "footprint": [
+        438,
+        1380,
+        426,
+        60
+      ]
+    },
+    {
+      "foundation_index": 94,
+      "name": "south_woodland",
+      "source": [
+        364,
+        1056,
+        561,
+        260
+      ],
+      "world": [
+        864,
+        1238,
+        436,
+        202
+      ],
+      "footprint": [
+        864,
+        1380,
+        436,
+        60
+      ]
+    },
+    {
+      "foundation_index": 95,
+      "name": "south_woodland",
+      "source": [
+        8,
+        1341,
+        563,
+        246
+      ],
+      "world": [
+        1300,
+        1249,
+        438,
+        191
+      ],
+      "footprint": [
+        1300,
+        1380,
+        438,
+        60
+      ]
+    },
+    {
+      "foundation_index": 96,
+      "name": "south_woodland",
+      "source": [
+        808,
+        1603,
+        548,
+        102
+      ],
+      "world": [
+        1738,
+        1361,
+        426,
+        79
+      ],
+      "footprint": [
+        1738,
+        1380,
+        426,
+        60
+      ]
+    },
+    {
+      "foundation_index": 97,
+      "name": "south_woodland",
+      "source": [
+        364,
+        1056,
+        561,
+        260
+      ],
+      "world": [
+        2164,
+        1238,
+        436,
+        202
+      ],
+      "footprint": [
+        2164,
+        1380,
+        436,
+        60
       ]
     }
   ]
