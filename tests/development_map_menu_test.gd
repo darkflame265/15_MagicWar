@@ -20,6 +20,16 @@ func key(code: Key) -> InputEventKey:
 	event.pressed = true
 	return event
 
+func hold_restart() -> void:
+	var entry: BattleStage = arena._entry_map()
+	var event := key(KEY_R)
+	arena._input(event)
+	var start: int = arena._restart_hold_started
+	check(start >= 0 and arena._entry_map() == entry, "R begins hold without immediate retry")
+	arena._advance_restart_hold(start + 800000, true)
+	event.pressed = false
+	arena._input(event)
+
 func placement() -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for squad in arena.battle.squads:
@@ -57,7 +67,7 @@ func run() -> void:
 		var map: BattleStage = arena._entry_map()
 		var initial := placement()
 		arena.player_hp = 1.0
-		arena._input(key(KEY_R))
+		hold_restart()
 		check(arena._entry_map() != map and arena.battle.counts == expected[i] and initial == placement() and arena.player_hp > 1.0,
 			"R resets map %d with the same deployment" % i)
 
@@ -94,9 +104,11 @@ func run() -> void:
 	check(hall != null and hall.hall and arena.battle.counts == Vector2i(66, 15),
 		"direct hall start includes the complete post-courtyard roster")
 	var hall_map: BattleStage = arena._entry_map()
-	arena._input(key(KEY_R))
+	hold_restart()
 	check(arena._entry_map() != hall_map and arena.battle.counts == Vector2i(66, 15), "R resets the hall")
-	check(DevelopmentMapMenu.CHOICES.size() == 8 and menu._buttons.size() == 8, "one duel menu entry")
+	var locations := DevelopmentMapMenu.CHOICE_LOCATIONS
+	check(DevelopmentMapMenu.CHOICES.size() == locations.size() and menu._buttons.size() == locations.size()
+		and locations.count(DevelopmentMapMenu.Location.LORD_DUEL) == 1, "one duel menu entry with matching buttons")
 	arena._input(key(KEY_5))
 	menu._select(DevelopmentMapMenu.Location.LORD_DUEL)
 	check(arena.battle.counts == Vector2i(81,0), "duel receives complete post-hall roster")
@@ -106,7 +118,7 @@ func run() -> void:
 	check(duel_roles == {role.SKELETON:38,role.RANGED:20,role.WARRIOR:15,role.MAGE:4,role.CLERIC:3,role.KNIGHT:1}, "duel preserves all recruited roles")
 	var duel_map: BattleStage = arena._entry_map()
 	arena.field_boss.take_damage(600.0,arena.barriers.clock)
-	arena._input(key(KEY_R))
+	hold_restart()
 	check(arena._entry_map() != duel_map and arena.battle.counts == Vector2i(81,0) and arena.field_boss.hp == 600.0 and arena.field_boss.phase == 1,"R restores duel entry roster and phase one")
 	arena._input(key(KEY_5))
 	menu._select(DevelopmentMapMenu.Location.LORD_HALL)
