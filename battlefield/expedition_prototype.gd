@@ -28,7 +28,7 @@ func setup(map:BattleStage)->void:
 		LOC.IMPERIAL_ROAD:
 			map_title="제국 가도";exit_label="모험가 길드"
 			subtitle="BOUNTY ROAD"
-			if not _setup_imperial_road_art():
+			if not _setup_art("imperial_road","road_floor_dressed.webp","road_defenses.webp","road_obstacles.json"):
 				push_error("Imperial road artwork is unavailable; retaining prototype geometry")
 				ground_marks=[Rect2(0,525,2600,390)]
 				block(Rect2(580,200,230,250),"#3b5140");block(Rect2(1200,955,290,225),"#405640")
@@ -36,9 +36,11 @@ func setup(map:BattleStage)->void:
 		LOC.ADVENTURER_GUILD:
 			map_title="모험가 길드";exit_label="제국 대교"
 			subtitle="GUILD MUSTER"
-			ground_color=Color("#746951");ground_marks=[Rect2(360,420,1880,650)]
-			block(Rect2(720,110,1160,280),"#684b39");block(Rect2(390,1120,370,180),"#786047")
-			block(Rect2(1840,1110,360,180),"#786047");block(Rect2(400,300,160,125),"#604937")
+			if not _setup_art("adventurer_guild","plaza_dressed.webp","structures.webp","obstacles.json"):
+				push_error("Guild artwork is unavailable; retaining prototype geometry")
+				ground_color=Color("#746951");ground_marks=[Rect2(360,420,1880,650)]
+				block(Rect2(720,110,1160,280),"#684b39");block(Rect2(390,1120,370,180),"#786047")
+				block(Rect2(1840,1110,360,180),"#786047");block(Rect2(400,300,160,125),"#604937")
 		LOC.IMPERIAL_BRIDGE:
 			map_title="제국 대교";exit_label="토벌군 주둔지"
 			subtitle="RIVER CHECKPOINT"
@@ -67,10 +69,11 @@ func setup(map:BattleStage)->void:
 
 # The atlas manifest supplies both visual placement and contact rectangles.
 # Validate before publishing geometry, then register each footprint exactly once.
-func _setup_imperial_road_art()->bool:
-	const ROOT="res://art/environment/imperial_road/"
-	const MANIFEST=ROOT+"road_obstacles.json"
-	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(MANIFEST))
+func _setup_art(folder:String,ground:String,atlas:String,layout:String)->bool:
+	var base:="res://art/environment/"+folder+"/"
+	var manifest:=base+layout
+	if not FileAccess.file_exists(manifest):return false
+	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(manifest))
 	if not data is Dictionary:return false
 	var entries:Variant=data.get("parts",[])
 	if not entries is Array or entries.is_empty():return false
@@ -82,16 +85,19 @@ func _setup_imperial_road_art()->bool:
 		if not f is Array or f.size()!=4:return false
 		var rect:=Rect2(float(f[0]),float(f[1]),float(f[2]),float(f[3]))
 		if not rect.has_area() or not map_field.encloses(rect):return false
-		foundations.append(PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]))
-	if not area.background_obstacles.load_atlas(ROOT+"road_floor_dressed.webp",ROOT+"road_defenses.webp",MANIFEST,map_field,foundations):return false
+		foundations.append(_rectangle(rect))
+	if not area.background_obstacles.load_atlas(base+ground,base+atlas,manifest,map_field,foundations):return false
 	for polygon in foundations:
 		area.battle.cover.add_footprint(polygon,true)
 		area.background_obstacles.register_footprint(polygon)
 	return true
 
+func _rectangle(rect:Rect2)->PackedVector2Array:
+	return PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
+
 func block(rect:Rect2,color:String)->void:
 	blocks.append(rect);block_colors.append(Color(color))
-	var polygon:=PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
+	var polygon:=_rectangle(rect)
 	area.battle.cover.add_footprint(polygon,true)
 	area.background_obstacles.register_footprint(polygon)
 
