@@ -3,7 +3,7 @@
 같은 작업을 이어갈 때 해당 절만 읽는다. 배포 기준은 원격 main이다. 현재 위치는 `git status -sb`와 `git log -1 --oneline`으로 확인한다. 아래 미결 항목은 자동 착수 지시가 아니다.
 
 ## 전투 연출
-- c20d961 피격과 c5395c6 사망까지 적용. 자이언트와 보스는 제외했다. 실제 화면의 가독성과 FPS는 미확인이다. 영혼 흡수 연출은 후속 후보로 아직 구현 승인이 없다.
+- c20d961 피격, c5395c6 사망 및 일반 적 영혼 흡수까지 적용. 자이언트와 보스는 제외했다. 대규모 처치 시 영혼 궤적과 공격의 구분, 보상 상한 전후 밝기 및 실제 FPS는 플레이 검수 대기 중이다.
 - 변경 지점은 ui/combat/combat_effects.gd, native/campaign_body_pose.hpp, native/campaign_unit_fx.hpp, native/engine7_air_resident.hpp. 관련 검사만 골라 `python tools/run_light_checks.py contact raise`로 확인한다.
 
 ## 엔진과 QA

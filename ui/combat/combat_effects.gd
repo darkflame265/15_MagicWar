@@ -87,7 +87,36 @@ var _contacts: Array[Contact] = []
 var _contact_head := 0
 var _contact_until := -INF
 
+const SOUL_LIMIT := 24
+const SOUL_PER_FRAME := 6
+const SOUL_LIFT := 0.35
+const SOUL_PULSE := 0.12
+const SOUL_INK := Color("#c5a7f4")
+const SOUL_CORE := Color("#f3e9ff")
+const SOUL_HALO := Color("#8955db")
+const SOUL_TAIL := Color("#6331a8")
+
+class Soul:
+	var origin := Vector2.ZERO
+	var lift := Vector2.ZERO
+	var bend := Vector2.ZERO
+	var start := -INF
+	var launch := -INF
+	var arrival := -INF
+	var paid := false
+	var weight := 1
+
+var _souls: Array[Soul] = []
+var _soul_frame := -1
+var _soul_emitted := 0
+var _soul_seen := 0
+var _soul_until := -INF
+var _soul_pulse_at := -INF
+var _soul_head := 0
+
 func _init() -> void:
+	for i in SOUL_LIMIT:
+		_souls.append(Soul.new())
 	for i in CONTACT_LIMIT:
 		_contacts.append(Contact.new())
 	for i in POOL_SIZE:
@@ -119,7 +148,13 @@ static func resume_clock() -> void:
 		_paused_duration += Time.get_ticks_usec() - _paused_at
 		_paused_at = -1
 
-func reset(position: Vector2) -> void:
+func reset(position: Vector2, keep_souls := false) -> void:
+	if not keep_souls:
+		_soul_frame = -1
+		_soul_until = -INF
+		_soul_pulse_at = -INF
+		for soul in _souls:
+			soul.arrival = -INF
 	_contact_head = 0
 	_contact_until = -INF
 	for contact in _contacts:
@@ -452,8 +487,106 @@ func _draw_sparks(canvas: CanvasItem, time: float, view: Rect2) -> void:
 		_spark_mesh.visible_instance_count = count
 		canvas.draw_multimesh(_spark_mesh, _spark_texture)
 
+func emit_soul(point: Vector2, player: Vector2, time: float, id: int, paid: bool) -> void:
+	var frame := Engine.get_process_frames()
+	if frame != _soul_frame:
+		_soul_frame = frame
+		_soul_emitted = 0
+		_soul_seen = 0
+	_soul_seen += 1
+	# Bound clustering even for a single very large native event packet.
+	if _soul_seen > 32:
+		return
+	if _soul_emitted >= SOUL_PER_FRAME:
+		var nearest: Soul
+		var best := 96.0 * 96.0
+		for i in SOUL_PER_FRAME:
+			var candidate := _souls[(_soul_head - 1 - i + SOUL_LIMIT) % SOUL_LIMIT]
+			var squared := candidate.origin.distance_squared_to(point)
+			if squared < best:
+				best = squared
+				nearest = candidate
+		if nearest != null:
+			nearest.weight = mini(4, nearest.weight + 1)
+			nearest.paid = nearest.paid or paid
+		return
+	var soul := _souls[_soul_head]
+	if soul.arrival > time:
+		for i in range(1, SOUL_LIMIT):
+			var slot := (_soul_head + i) % SOUL_LIMIT
+			if _souls[slot].arrival <= time:
+				_souls[_soul_head] = _souls[slot]
+				_souls[slot] = soul
+				soul = _souls[_soul_head]
+				break
+		if soul.arrival > time:
+			_soul_seen = 33
+			return
+	_soul_head = (_soul_head + 1) % SOUL_LIMIT
+	_soul_emitted += 1
+	soul.origin = point + Vector2.UP * 7.0
+	soul.paid = paid
+	soul.weight = 1
+	# Stable variation without consuming simulation or impact RNG.
+	var side := 1.0 if id % 2 else -1.0
+	soul.lift = Vector2(side * (3 + id % 5), -12 - id % 9)
+	var distance := point.distance_to(player)
+	soul.bend = point.direction_to(player).orthogonal() * side * minf(distance * 0.22, 24.0 + id % 25)
+	soul.start = time + 0.08 + (id % 5) * 0.009
+	soul.launch = time + SOUL_LIFT
+	soul.arrival = soul.launch + clampf(distance * 0.0013, 0.26, 0.72)
+	_soul_until = maxf(_soul_until, soul.arrival + SOUL_PULSE)
+
+func has_souls(time: float) -> bool:
+	return time < _soul_until
+
+func draw_souls(canvas: CanvasItem, time: float, view: Rect2, player: Vector2) -> void:
+	var target := player + Vector2.UP * 9.0
+	var bounds := view.grow(28.0)
+	var active := 0
+	for soul in _souls:
+		if soul.arrival > time:
+			active += 1
+		elif soul.paid and time - soul.arrival < SOUL_PULSE and soul.arrival >= _soul_pulse_at + 0.1:
+			_soul_pulse_at = soul.arrival
+	for soul in _souls:
+		if time < soul.start or time >= soul.arrival:
+			continue
+		var age := time - soul.start
+		var launch := soul.launch
+		var rise := clampf(age / maxf(0.01, launch - soul.start), 0.0, 1.0)
+		var flight := clampf((time - launch) / (soul.arrival - launch), 0.0, 1.0)
+		var t := flight * flight
+		var from := soul.origin + soul.lift * (rise * (2.0 - rise))
+		from.x += sin(rise * TAU) * 1.8
+		var p := from.lerp(target, t) + soul.bend * (4.0 * t * (1.0 - t))
+		if not bounds.has_point(p):
+			continue
+		var fade := minf(1.0, age * 10.0) * minf(1.0, (soul.arrival - time) * 14.0)
+		var alpha := fade * (1.0 if soul.paid else 0.46) * (0.74 if active > 12 else 1.0)
+		var radius := (3.2 + 0.24 * (soul.weight - 1)) * sqrt(fade)
+		var tangent := (target - from + soul.bend * (4.0 - 8.0 * t)).normalized()
+		var axis := Vector2.UP.lerp(tangent, minf(1.0, flight * 5.0)).normalized()
+		var tail := p - axis * (5.0 + 22.0 * flight)
+		canvas.draw_line(tail, p, Color(SOUL_TAIL, alpha * 0.55), radius, true)
+		canvas.draw_line(tail.lerp(p, 0.45), p, Color(SOUL_INK, alpha * 0.78), radius * 0.55, true)
+		canvas.draw_circle(p, radius * 1.65, Color(SOUL_HALO, alpha * 0.20), true, -1.0, true)
+		canvas.draw_circle(p, radius, Color(SOUL_INK, alpha * 0.70), true, -1.0, true)
+		canvas.draw_circle(p + axis * radius * 0.25, radius * 0.52, Color(SOUL_CORE, alpha), true, -1.0, true)
+		if active <= 4 and rise < 1.0:
+			for i in 2:
+				var mote := soul.origin + Vector2(12.0 * i - 6.0, -8.0) * rise
+				canvas.draw_circle(mote, 1.0, Color(SOUL_INK, alpha * (1.0 - rise)), true, -1.0, true)
+	var pulse := (time - _soul_pulse_at) / SOUL_PULSE
+	if pulse >= 0.0 and pulse < 1.0 and bounds.has_point(target):
+		var k := 1.0 - pulse
+		canvas.draw_circle(target, 10.0 * k, Color(SOUL_HALO, 0.32 * k), true, -1.0, true)
+		for i in 4:
+			var ray := Vector2.from_angle(i * PI * 0.5 + pulse * 0.5)
+			canvas.draw_line(target + ray * 3.0 * k, target + ray * 11.0 * k, Color(SOUL_CORE, 0.8 * k), 1.4, true)
+
 func may_draw_impacts(time: float) -> bool:
-	return time-_last_spark_emit<.231 or time-_last_flash_emit<BEAM_FLASH_LIFE or time-_last_guard_at<.11 or time-counter_at<.19
+	return has_souls(time) or time-_last_spark_emit<.231 or time-_last_flash_emit<BEAM_FLASH_LIFE or time-_last_guard_at<.11 or time-counter_at<.19
 
 func draw_impacts(canvas: CanvasItem, time: float, view := Rect2()) -> void:
 	_draw_contacts(canvas, time, view)

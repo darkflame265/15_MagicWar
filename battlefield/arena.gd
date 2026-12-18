@@ -1757,7 +1757,7 @@ func _try_blink(cursor: Vector2) -> bool:
 	player_target.position = landing
 	player_velocity = Vector2.ZERO
 	dash.cancel()
-	combat_fx.reset(landing)
+	combat_fx.reset(landing, true)
 	player_pose.settle()
 	player_pose.cast(landing - origin, barriers.clock)
 	if tactics != null:
@@ -4037,7 +4037,8 @@ func _advance_engine6_campaign(delta: float) -> void:
 	var native_hit_audio:=false
 	var native_ambient_audio:=false
 	var impact_budget:=12
-	var feedback_view:=_view_bounds().grow(60.0) if not events.is_empty() else Rect2()
+	var soul_view := _view_bounds() if not events.is_empty() else Rect2()
+	var feedback_view := soul_view.grow(60.0)
 	var lightning_contacts := PackedVector2Array()
 	var shield_feedback := false
 	var effect_time := CombatEffects.now()
@@ -4052,7 +4053,10 @@ func _advance_engine6_campaign(delta: float) -> void:
 				unit.position=point
 				unit.previous=point
 				if unit.hp>0.0:
+					var earned_before := _souls.earned if _souls != null else 0
 					unit.take_damage(unit.hp,battle.clock)
+					if unit.team == 1 and unit.field_role != BattalionBattle.Role.GIANT_SKELETON and id != _engine6.duel_boss_id and soul_view.has_point(point):
+						combat_fx.emit_soul(point, bodies[0], effect_time, id, _souls != null and _souls.earned > earned_before)
 				unit.active=false
 				_engine6.death_count+=1
 				if unit.team==1:
@@ -6068,7 +6072,10 @@ func _draw_common_impacts() -> void:
 	var canvas:=_world_impact_packet
 	var view := _view_bounds()
 	_draw_wall_breaks(view,canvas)
-	combat_fx.draw_impacts(canvas, CombatEffects.now(), view)
+	var time := CombatEffects.now()
+	if combat_fx.has_souls(time):
+		combat_fx.draw_souls(canvas, time, view, old_player.lerp(bodies[0], _render_fraction()))
+	combat_fx.draw_impacts(canvas, time, view)
 	if not stress:
 		weapons.shell.draw(canvas, barriers.clock, view.grow(75.0))
 		weapons.chain_fx.draw(canvas, barriers.clock, view.grow(55.0))
