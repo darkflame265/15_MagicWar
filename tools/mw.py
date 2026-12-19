@@ -142,7 +142,7 @@ def log(path):
 
 
 def art(name, collision):
-    from PIL import Image, ImageDraw
+    from PIL import Image
     if name in STAGES:
         source,ground,atlas = layout(name)
     else:
@@ -152,15 +152,30 @@ def art(name, collision):
         raise ValueError('no painted layout; check blockouts')
     if any('block' in part and part['block'] != '#00000000' for part in data['parts']):
         raise ValueError('no floor; blockout only')
+    floor = render_layout(data,ground,atlas,collision)
+    OUT.mkdir(parents=True,exist_ok=True)
+    dest = Path(tempfile.mkdtemp(dir=OUT,prefix='preview-'))
+    floor.save(dest/'world.png'); floor.thumbnail((960,540),Image.Resampling.LANCZOS);floor.save(dest/'small.png')
+    print('원정 JSON 정적 합성 · 런타임 확장/승인 아님',dest.relative_to(ROOT).as_posix()+'/small.png',len(data['parts']),'parts')
+
+
+def render_layout(data,ground,atlas,collision):
+    from PIL import Image, ImageDraw
     images = {}
     def texture(path):
         if path not in images:
             with Image.open(local(path)) as src: images[path] = src.convert('RGBA')
         return images[path]
-    floor = texture(data.get('floor',ground)).resize((2600,1440),Image.Resampling.LANCZOS)
+    path = data.get('floor',ground)
+    floor = (texture(path).resize((2600,1440),Image.Resampling.LANCZOS) if path
+             else Image.new('RGBA',(2600,1440),'#676952'))
     polygons = []
     for part in data['parts']:
-        if 'block' not in part:
+        if 'block' in part:
+            if part['block'] != '#00000000':
+                x,y,w,h = part['world']
+                ImageDraw.Draw(floor).rectangle((x,y,x+w,y+h),fill=part['block'])
+        else:
             x,y,w,h = map(round,part['source']); a,b,c,d = map(round,part['world'])
             image = texture(part.get('texture',atlas))
             if min(w,h,c,d)<=0 or max(c,d)>8192 or min(x,y)<0 or x+w>image.width or y+h>image.height:
@@ -170,10 +185,7 @@ def art(name, collision):
             a,b,c,d = part['footprint']
             polygons.append([(a+u*c,b+v*d) for u,v in part.get('shape',[(0,0),(1,0),(1,1),(0,1)])])
     for points in polygons: ImageDraw.Draw(floor).polygon(points,outline='#ff4980',width=4)
-    OUT.mkdir(parents=True,exist_ok=True)
-    dest = Path(tempfile.mkdtemp(dir=OUT,prefix='preview-'))
-    floor.save(dest/'world.png'); floor.thumbnail((960,540),Image.Resampling.LANCZOS);floor.save(dest/'small.png')
-    print('원정 JSON 정적 합성 · 런타임 확장/승인 아님',dest.relative_to(ROOT).as_posix()+'/small.png',len(data['parts']),'parts')
+    return floor
 
 
 def main():
