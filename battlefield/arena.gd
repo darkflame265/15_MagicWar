@@ -123,7 +123,10 @@ var shop_open := false
 var _battle_rewarded := false
 var _wait_for_attack_release := false
 # Editor-only convenience, never enabled by an exported debug build or CLI flag.
-var _dev_z_enabled := OS.has_feature("editor")
+# Editor runs opt in via --dev-maps. Exported debug builds need no launch flags.
+var _developer_build := OS.has_feature("editor") or OS.is_debug_build()
+var _dev_z_enabled := _developer_build
+var _skip_prologue := _developer_build and "--skip-prologue" in OS.get_cmdline_user_args()
 var _dev_z_aim := Vector2.INF
 var _dev_z_refresh_at := -INF
 var _dev_z_last_aim := Vector2.INF
@@ -421,7 +424,7 @@ func _ready() -> void:
 	rng.randomize()
 	unlocks.load_profile()
 	_campaign_unlocks=unlocks
-	var args := OS.get_cmdline_user_args()
+	var args := OS.get_cmdline_user_args() if _developer_build else PackedStringArray()
 	_crowd_spacing_preview = "--crowd-spacing" in args
 	_group_ai_preview = "--no-group-ai" not in args
 	_group_fire_preview = "--group-fire-stagger" in args
@@ -434,7 +437,7 @@ func _ready() -> void:
 		if arg.begins_with("--campaign-profile="):
 			_start_campaign_profile(arg.get_slice("=",1),args)
 			return
-	if (OS.has_feature("editor") and "--dev-maps" in args) or "--engine5-playtest" in args:
+	if _developer_build and (not OS.has_feature("editor") or "--dev-maps" in args or "--engine5-playtest" in args):
 		_development_maps = DevelopmentMapMenu.new()
 		_development_maps.name = "DevelopmentMapMenu"
 		menu_layer.add_child(_development_maps)
@@ -1071,7 +1074,7 @@ func _start_campaign_run(location: int,fixed_work_fixture:=false,skip_corridor:=
 		_development_location=location
 		_reaper_presentation.start_corridor()
 		return
-	if not practice and not skip_corridor and (replay_prologue or not unlocks.prologue_completed) and "--skip-prologue" not in OS.get_cmdline_user_args():
+	if not practice and not skip_corridor and (replay_prologue or not unlocks.prologue_completed) and not _skip_prologue:
 		_reset(false,true,false,false,BattleStage.Stage.MAP_A,false,true)
 		_reaper_opening.start()
 		_reaper_presentation.start_corridor()
@@ -1085,7 +1088,7 @@ func _start_campaign_run(location: int,fixed_work_fixture:=false,skip_corridor:=
 		# Fixed headless script fixtures compare battle ticks, not presentation time.
 		# The dedicated arrival test explicitly opts in; normal F5/5 use the same path.
 		var diagnostic:=DisplayServer.get_name()=="headless" and "--script" in OS.get_cmdline_args() and "--test-reaper-arrival" not in OS.get_cmdline_user_args()
-		if not skip_corridor and not fixed_work_fixture and not diagnostic and "--skip-prologue" not in OS.get_cmdline_user_args():
+		if not skip_corridor and not fixed_work_fixture and not diagnostic and not _skip_prologue:
 			_begin_forest_arrival(false)
 		return
 	# The snapshot contains starting resources, not a second scenario.
@@ -1397,6 +1400,8 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 	_arcane_charge_aim = Vector2.INF
 
 func _input(event: InputEvent) -> void:
+	if not _developer_build and event is InputEventKey and event.physical_keycode in [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F6, KEY_F7]:
+		return
 	if _courtyard_core_play:
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.physical_keycode == KEY_R:
@@ -2033,7 +2038,7 @@ func _open_pause_menu() -> void:
 	pause_menu.open(_can_restart_current_map(), battle != null and not stress,_can_open_status(),_can_replay_prologue(),_reaper_corridor!=null,_can_start_new_run(),_can_retry_campaign_stage())
 
 func _can_replay_prologue() -> bool:
-	return battle!=null and not stress and not _practice and not _profile_fixture and _development_location==DevelopmentMapMenu.Location.CAMPAIGN and _reaper_corridor==null and _reaper_presentation.arrival_remaining<=0.0 and _campaign_unlocks!=null and _campaign_unlocks.prologue_completed and "--skip-prologue" not in OS.get_cmdline_user_args()
+	return battle!=null and not stress and not _practice and not _profile_fixture and _development_location==DevelopmentMapMenu.Location.CAMPAIGN and _reaper_corridor==null and _reaper_presentation.arrival_remaining<=0.0 and _campaign_unlocks!=null and _campaign_unlocks.prologue_completed and not _skip_prologue
 
 func _replay_prologue_from_pause() -> void:
 	if not pause_menu.visible or not _can_replay_prologue():return
@@ -2045,7 +2050,7 @@ func _close_pause_menu() -> void:
 	_resume_combat()
 
 func _handle_f9(event: InputEventKey) -> void:
-	if event.ctrl_pressed and battle!=null and not stress:
+	if _developer_build and event.ctrl_pressed and battle!=null and not stress:
 		show_battle_debug=not show_battle_debug
 	elif not event.ctrl_pressed and not event.shift_pressed:
 		GameSettings.toggle_fps()
@@ -7757,7 +7762,7 @@ func _leave_exchange_room() -> void:
 func _grant_practice_full_build() -> bool:
 	# _practice alone is insufficient: a normal campaign boss retry also
 	# sets that flag. Require an actual development-map session.
-	if not _practice or _development_location==DevelopmentMapMenu.Location.CAMPAIGN:
+	if not _developer_build or not _practice or _development_location==DevelopmentMapMenu.Location.CAMPAIGN:
 		return false
 	if not _run_progression_active() or not _can_use_abilities() or get_tree().paused:
 		return false

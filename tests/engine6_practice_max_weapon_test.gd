@@ -67,7 +67,16 @@ func run()->void:
 	a._open_upgrade_menu()
 	check(a.upgrade_menu.status_weapon_rows[2].contains("4 / 4") and a.upgrade_menu.status_weapon_rows[4].contains("4 / 4") and a.upgrade_menu.status_weapon_rows[5].contains("4 / 4"),"status shows real ranks")
 	a.upgrade_menu._input(key(KEY_TAB))
-	a._input(key(KEY_R))
+	var previous=a._entry_map()
+	var restart:=key(KEY_R)
+	a._input(restart)
+	check(a._restart_hold_started>=0 and a.run_items.owned==owned,"start protected restart without clearing items")
+	a._advance_restart_hold(a._restart_hold_started+800000,true)
+	restart.pressed=false
+	a._input(restart)
+	check(a._entry_map()!=previous and a.run_items.owned==owned,"retry preserves current build")
+	a._input(key(KEY_5))
+	a._development_maps._select(LOC.LORD_HALL)
 	check(a.run_items.owned.is_empty() and a.weapons.volley.beam_rank==0,"new practice reset")
 	a.player_hp=10000
 	a.player_target.max_hp=10000
