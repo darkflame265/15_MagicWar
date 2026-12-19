@@ -4,8 +4,10 @@ var panel:Control
 
 func _enter_tree():
 	panel=preload("res://addons/magicwar/workbench.gd").new()
+	# The editor's main screen container allocates height by size flags.
+	panel.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	EditorInterface.get_editor_main_screen().add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_make_visible(false)
 
 func _has_main_screen()->bool:return true
