@@ -41,9 +41,11 @@ var hit_at := -INF
 var opened_at := -INF
 var exit_hold := 0.0
 
-func setup(barriers: BarrierSystem) -> void:
+const Layout=preload("res://battlefield/content/layout.gd")
+func setup(barriers: BarrierSystem, cover:FormationCover=null) -> void:
 	background_obstacles.field=FIELD
 	background_obstacles.floor=GROUND_ART
+	if cover!=null:Layout.install("reaper",Layout.fetch("reaper"),background_obstacles,cover)
 	prop_art=APPROVED_PROP_ART.duplicate()
 	seal.position = SEAL
 	seal.team = 1

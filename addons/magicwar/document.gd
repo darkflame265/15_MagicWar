@@ -14,14 +14,23 @@ func dirty()->bool:return data!=baseline
 
 func open(id:String)->String:
 	var file:String=Castle.PATH if id=="castle" else Layout.MAPS[id][0]
-	var value:Variant={"parts":[]}
+	var value:Variant
 	var stamp:=""
 	if FileAccess.file_exists(file):
 		stamp=FileAccess.get_sha256(file)
 		value=JSON.parse_string(FileAccess.get_file_as_string(file))
-		var problem:=Castle.validate(value) if id=="castle" else Layout.validate(id,value,{})
-		if problem!="":return file+" · "+problem
+		Layout.expand(id,value)
 	elif id in ["castle","road","guild"]:return "필수 파일 없음 · "+file
+	else:value=Layout.seed(id)
+	if id=="castle" and value is Dictionary and value.get("layouts",{}) is Dictionary:
+		var layouts:Dictionary=value.get_or_add("layouts",{})
+		for stage in Castle.BOUNDS:
+			if not layouts.has(stage):layouts[stage]=Layout.seed(stage)
+	if id in Layout.EXPEDITION and value is Dictionary:
+		value.get_or_add("squads",[])
+		value.get_or_add("combat",true)
+	var issue:=validate(id,value)
+	if issue!="":return file+" · "+issue
 	key=id
 	path=file
 	digest=stamp
@@ -29,6 +38,27 @@ func open(id:String)->String:
 	baseline=data.duplicate(true)
 	undo.clear()
 	redo.clear()
+	return ""
+
+func validate(id:String,value:Variant)->String:
+	if id!="castle":
+		var catalog:Variant=JSON.parse_string(FileAccess.get_file_as_string(Castle.PATH))
+		var err:=Castle.validate(catalog)
+		if err!="":return err
+		return Layout.validate(id,value,{},catalog.units)
+	var issue:=Castle.validate(value)
+	if issue!="":return issue
+	if not value.layouts is Dictionary:return "성 배치 형식 오류"
+	for stage in Castle.BOUNDS:
+		issue=Layout.validate(stage,value.layouts[stage],{})
+		if issue!="":return stage+" · "+issue
+	for stage in Layout.EXPEDITION:
+		var file:String=Layout.MAPS[stage][0]
+		if not FileAccess.file_exists(file):continue
+		var other:Variant=JSON.parse_string(FileAccess.get_file_as_string(file))
+		if not other is Dictionary:return file+" · 형식 오류"
+		issue=Castle.validate_groups(other.get("squads",[]),value.units,Layout.SIZE,stage)
+		if issue!="":return issue
 	return ""
 
 func remember():
@@ -45,7 +75,7 @@ func travel(back:bool):
 
 func save()->String:
 	if not dirty():return "변경 없음"
-	var problem:=Castle.validate(data) if key=="castle" else Layout.validate(key,data,{})
+	var problem:=validate(key,data)
 	if problem!="":return problem
 	var file:=ProjectSettings.globalize_path(path)
 	if FileAccess.file_exists(file)!=(digest!="") or (digest!="" and FileAccess.get_sha256(file)!=digest):
@@ -53,7 +83,12 @@ func save()->String:
 	var temp:=file+"."+str(OS.get_process_id())+".tmp"
 	var f:=FileAccess.open(temp,FileAccess.WRITE)
 	if f==null:return "임시 파일 생성 실패"
-	var contents:=JSON.stringify(data,"  ",false,true)+"\n"
+	var output:=data.duplicate(true)
+	if key=="castle":
+		for stage in Castle.BOUNDS:
+			if output.layouts[stage]==Layout.seed(stage):output.layouts.erase(stage)
+		if output.layouts.is_empty():output.erase("layouts")
+	var contents:=JSON.stringify(output,"  ",false,true)+"\n"
 	f.store_string(contents)
 	f.close()
 	if FileAccess.get_file_as_string(temp)!=contents:return "쓰기 확인 실패"

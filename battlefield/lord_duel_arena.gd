@@ -87,6 +87,9 @@ func setup(map: BattleStage) -> void:
 		else:
 			push_warning("Duel arena background has not been imported: " + path)
 
+	const DuelLayout=preload("res://battlefield/content/layout.gd")
+	DuelLayout.install("duel",DuelLayout.fetch("duel"),area.background_obstacles,area.battle.cover)
+
 func _add_outline(edge: Array, outer_y: float) -> void:
 	var polygon := PackedVector2Array()
 	polygon.append(Vector2(0.0, outer_y))

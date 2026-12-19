@@ -55,7 +55,12 @@ def validate(root=ROOT, contract=None):
             source = read(root, x["setup_source"])
             if x["native_mode"] != "PROTOTYPE" or x["scenarios"] or not (root/"tests"/x["fixture"]).is_file() or "map.native_combat_mode=BattleStage.NativeCombatMode.PROTOTYPE" not in source:
                 raise ValueError("invalid enemy-free prototype registration: " + x["id"])
-            continue  # No combat workload until enemies are authored.
+            optional = x.get("optional_combat", {})
+            if optional.get("owner") != "native" or optional.get("native_mode") != "STANDARD" or "map.native_combat_mode=BattleStage.NativeCombatMode.STANDARD" not in source:
+                raise ValueError("missing optional native combat mode: " + x["id"])
+            if "LOC." + x["id"] not in read(root, "tests/" + optional["fixture"]):
+                raise ValueError("missing optional combat fixture: " + x["id"])
+            continue  # No default combat workload until enemies are authored.
         if x["owner"] not in {"native", "native+civilian", "native+boss"}:
             raise ValueError("unsupported stage ownership")
         mode={"native":"STANDARD","native+civilian":"CIVILIAN","native+boss":"DUEL"}[x["owner"]]

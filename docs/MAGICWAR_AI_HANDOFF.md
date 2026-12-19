@@ -20,7 +20,8 @@ Godot 4.7.2 프로젝트다. Windows에서 작업한다. 먼저 저장소의 AGE
 ## 데이터 계약
 
 - 런타임에서 사용하는 JSON이 제작실의 원본이다. 외부 수정 전 제작실의 미저장 편집을 정리한다. 수정 후 다시 읽고 게임을 재시작한다. 제작실 코드는 Windows 패키지에서 제외한다.
-- 맵은 2600×1440이다. layout.gd의 MAPS에서 매니페스트, 기본 바닥, 기본 아틀라스를 찾는다. floor와 개별 texture는 선택적 `res://art/` 경로다. parts의 순서와 0부터 시작하는 foundation_index를 일치시킨다. source는 텍스처 픽셀, world와 footprint는 월드 좌표 [x,y,w,h]다. 단순 이동은 world와 footprint의 x,y만 같은 양만큼 변경한다. 배치가 묶인 기존 아틀라스는 내부 개별 건물만 이동할 수 없다.
+- 크기는 layout.gd의 size_for로 조회한다. 원정은 2600×1440이다. layout.gd의 MAPS에서 매니페스트, 기본 바닥, 기본 아틀라스를 찾는다. floor와 개별 texture는 선택적 `res://art/` 경로다. parts의 순서와 0부터 시작하는 foundation_index를 일치시킨다. source는 텍스처 픽셀, world와 footprint는 월드 좌표 [x,y,w,h]다. 단순 이동은 world와 footprint의 x,y만 같은 양만큼 변경한다. shape는 footprint에 대한 0~1 좌표다. 길드 구형 4개 배치는 expand가 guild_split.json의 14개로 변환한다. originals.json은 기존 맵의 편집 초기값이다. anchor와 terrain은 전용 경로가 처리하며 중복 등록하지 않는다.
+- 성의 지형은 castle.json의 layouts, 병력은 formations에 저장한다. 원정은 각 맵 JSON의 squads와 combat을 사용한다. 비어 있거나 비활성화되면 통과한다. 활성 병력은 STANDARD로 실행하고 유닛 HP는 castle.json의 units를 따른다. 성 배율은 적용하지 않는다.
 - 배치 등록은 스테이지가 소유한다. FormationCover.add_footprint는 실제 충돌, background_obstacles.register_footprint는 디버그 형상, reveal.add_region은 기존 가림 경로다. 프레임마다 파일을 읽거나 별도 AI, 충돌, 렌더 루프를 만들지 않는다.
 - castle.json에서 units는 영문 ID를 키로 삼는다. formations의 각 항목은 unit, x, y, count를 가진다. 새 변형은 기존 역할을 재사용한다. ID 변경 전 모든 참조를 확인한다. 배율은 적의 초기 HP에만 적용한다. 기존 역할별 일반 전투는 Engine 6 C++가 담당한다. 독립 역할, 네이티브 아틀라스, 공격·속도 변경은 일관성 검사와 필요시 DLL 검증이 필요하다.
 - 게임 기본 편성은 성문 14명, 안뜰 12명, 알현실 15명이다. 사용자가 편성을 변경했다면 사용자 수치가 우선이다. 기존 회귀 검사 중 일부는 이 기본값을 기대한다. 실패를 숨기거나 기대값을 임의로 수정하지 않는다.

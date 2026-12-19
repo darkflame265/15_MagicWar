@@ -24,20 +24,25 @@ static func validate(data:Variant)->String:
 		var rows:Variant=data.formations.get(stage)
 		if not rows is Array or rows.is_empty():
 			return stage+" · 수비대가 필요합니다"
-		var total:=0
-		for g in rows:
-			if not g is Dictionary or not g.get("unit") is String or not data.units.has(g.unit):
-				return stage+" · 연결된 유닛이 없습니다"
-			var role:String=data.units[g.unit].role
-			var limit:int={"CLERIC":3,"KNIGHT":1}.get(role,30)
-			if not number(g.get("count"),1,limit,true):
-				return stage+" · "+role+" 부대당 1~"+str(limit)+"명"
-			var size:Vector2=BOUNDS[stage]
-			if not number(g.get("x"),0,size.x) or not number(g.get("y"),0,size.y):
-				return stage+" · 부대 중심이 맵 밖입니다"
-			total+=int(g.count)
-		if total>500:
-			return stage+" · 편집기 한도 500명 초과"
+		var issue:=validate_groups(rows,data.units,BOUNDS[stage],stage)
+		if issue!="":return issue
+	return ""
+
+static func validate_groups(rows:Variant,units:Dictionary,size:Vector2,stage:String)->String:
+	if not rows is Array:return "병력 목록 형식 오류"
+	var total:=0
+	for g in rows:
+		if not g is Dictionary or not g.get("unit") is String or not units.has(g.unit):
+			return stage+" · 연결된 유닛이 없습니다"
+		var role:String=units[g.unit].role
+		var limit:int={"CLERIC":3,"KNIGHT":1}.get(role,30)
+		if not number(g.get("count"),1,limit,true):
+			return stage+" · "+role+" 부대당 1~"+str(limit)+"명"
+		if not number(g.get("x"),0,size.x) or not number(g.get("y"),0,size.y):
+			return stage+" · 부대 중심이 맵 밖입니다"
+		total+=int(g.count)
+	if total>500:
+		return stage+" · 편집기 한도 500명 초과"
 	return ""
 
 static func current()->Dictionary:

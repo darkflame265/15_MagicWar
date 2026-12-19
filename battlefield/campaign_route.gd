@@ -98,6 +98,8 @@ static func entry_resource_paths(location: int) -> PackedStringArray:
 			for name in LIBRARY.NAMES:
 				paths.append(LIBRARY.ROOT+"lord_grimoire_aura_"+name+".webp")
 			return paths
+		LOC.ADVENTURER_GUILD:
+			return PackedStringArray(["res://art/environment/adventurer_guild/plaza_dressed.webp", "res://art/environment/adventurer_guild/guild_parts.webp"])
 		LOC.IMPERIAL_ROAD:
 			return PackedStringArray(["res://art/environment/imperial_road/road_floor_dressed.webp", "res://art/environment/imperial_road/road_defenses.webp"])
 	return PackedStringArray()

@@ -4,9 +4,10 @@ const Document=preload("res://addons/magicwar/document.gd")
 const Board=preload("res://addons/magicwar/board.gd")
 const Castle=preload("res://battlefield/content/castle.gd")
 const Layout=preload("res://battlefield/content/layout.gd")
-const MODES=["guild","road","bridge","camp","plain","approach","courtyard","hall","balance","units","assets"]
-const TITLES=["맵  ·  모험가 길드","맵  ·  제국 가도","맵  ·  제국 대교","맵  ·  토벌군 주둔지","맵  ·  결전의 평원","병력  ·  성문 앞","병력  ·  안뜰","병력  ·  알현실","밸런스","유닛","에셋 등록"]
-const BACKS=["lord_gate/approach_road_wide.webp","lord_gate/training_courtyard.webp","lord_hall/hall_corridor.webp"]
+const MODES=["guild","road","bridge","camp","plain","approach","courtyard","hall","forest","entrance","village","duel","reaper","balance","units","assets"]
+const TITLES=["맵  ·  모험가 길드","맵  ·  제국 가도","맵  ·  제국 대교","맵  ·  토벌군 주둔지","맵  ·  결전의 평원","맵  ·  성문 앞","맵  ·  안뜰","맵  ·  알현실","맵  ·  숲길","맵  ·  마을 입구","맵  ·  마을 A","맵  ·  영주 결투장","맵  ·  사신 회랑","밸런스","유닛","에셋 등록"]
+const Contact=preload("res://addons/magicwar/contact.gd")
+var stage:Dictionary
 const LABELS={"gate_seconds":"성문 개방 시간 (초)","first_wave":"첫 증원 지연 (초)","wave_interval":"증원 간격 (초)","hp_scale":"성 수비대 체력 배율"}
 const REGISTER="res://art/registered/"
 var doc:=Document.new()
@@ -16,7 +17,7 @@ var chooser:OptionButton
 var side:VBoxContainer
 var status:Label
 var caption:Label
-var controls:HBoxContainer
+var controls:HFlowContainer
 var dialog:FileDialog
 var confirm:ConfirmationDialog
 var list:ItemList
@@ -59,7 +60,8 @@ func _ready():
 	button(bar,"↷ 다시 실행",history.bind(false))
 	caption=label(root,"")
 	caption.modulate=Color("#a9bfcf")
-	controls=line(root)
+	controls=HFlowContainer.new()
+	root.add_child(controls)
 	wide=line(root)
 	wide.size_flags_vertical=SIZE_EXPAND_FILL
 	board.size_flags_horizontal=SIZE_EXPAND_FILL
@@ -168,7 +170,7 @@ func pick(fn:Callable):
 
 func switch(index:int):
 	var next:String=MODES[index]
-	var id:String=next if Layout.MAPS.has(next) else "castle"
+	var id:String=next if Layout.MAPS.has(next) and not Castle.BOUNDS.has(next) else "castle"
 	if mode!="" and doc.dirty() and (doc.key!=id or next=="assets"):
 		chooser.select(MODES.find(mode))
 		notice("저장하거나 다시 읽은 후 다른 파일로 이동하세요.")
@@ -183,8 +185,12 @@ func switch(index:int):
 	chooser.select(index)
 	board.chosen=-1
 	board.cache.clear()
+	board.formation=false
+	board.show_parts=true
+	board.show_squads=true
+	board.prepare(mode)
 	board.reset()
-	notice("드래그로 이동  ·  휠 확대  ·  가운데 버튼으로 화면 이동" if index<8 else "저장 후 게임을 다시 실행하면 적용됩니다.")
+	notice("드래그로 이동  ·  휠 확대  ·  가운데 버튼으로 화면 이동" if Layout.MAPS.has(mode) else "저장 후 게임을 다시 실행하면 적용됩니다.")
 	refresh()
 
 func reload_request():
@@ -198,6 +204,7 @@ func reopen():
 		return
 	board.chosen=-1
 	board.cache.clear()
+	board.prepare(mode)
 	refresh()
 	notice("원본을 다시 읽었습니다.")
 
@@ -249,51 +256,82 @@ func select(index:int):
 func refresh():
 	update_title()
 	clear_group(controls)
-	board.formation=Castle.BOUNDS.has(mode)
-	board.visible=board.formation or Layout.MAPS.has(mode)
+	board.visible= Layout.MAPS.has(mode)
 	sample.visible=mode=="assets"
 	summary.visible=mode in ["units","balance"]
 	scroll.custom_minimum_size.x=380 if summary.visible else 315
 	sprite.stop()
 	if board.visible:
-		board.squads=[]
-		board.parts=[]
-		if board.formation:
-			board.units=doc.data.units
-			board.squads=doc.data.formations[mode]
-			board.field=Castle.BOUNDS[mode]
-			board.ground=Layout.art("res://art/environment/"+BACKS[MODES.find(mode)-5],board.cache)
-			button(controls,"＋ 부대",add_squad)
-		else:
-			var files:Array=Layout.MAPS[mode]
-			board.field=Layout.SIZE
-			board.parts=doc.data.parts
-			board.ground=Layout.art(doc.data.get("floor",files[1]),board.cache)
-			board.atlas=files[2]
-			button(controls,"지면 선택",pick.bind(set_floor))
-			button(controls,"＋ 구조물",pick.bind(add_texture))
-			toggle("충돌", "collision")
-			toggle("가림 미리보기","ghost")
-			toggle("16:9 시작 시야","camera_guide")
+		var castle:=Castle.BOUNDS.has(mode)
+		var files:Array=Layout.MAPS[mode]
+		stage=doc.data.layouts[mode] if castle else doc.data
+		board.field=Layout.size_for(mode)
+		board.parts=stage.parts
+		board.units=doc.data.units if castle else JSON.parse_string(FileAccess.get_file_as_string(Castle.PATH)).units
+		board.squads=doc.data.formations[mode] if castle else stage.get("squads",[])
+		board.ground=Layout.art(stage.get("floor",files[1]),board.cache)
+		if mode=="duel" and not stage.has("floor"):board.ground=Layout.art("res://art/environment/lord_duel/duel_landscape.webp",board.cache)
+		board.atlas=files[2]
+		button(controls,"지면 선택",pick.bind(set_floor))
+		button(controls,"＋ 구조물",pick.bind(add_texture))
+		button(controls,"＋ 소품",pick.bind(add_texture.bind(false)))
+		var add:=button(controls,"＋ 부대",add_squad)
+		add.disabled=not castle and not stage.has("squads")
+		if add.disabled:add.tooltip_text="이 맵은 주민·보스·이벤트 전용 편성을 사용합니다."
+		if stage.has("combat"):flag(controls,"전투",stage,"combat",true)
+		toggle("충돌","collision")
+		toggle("가림","ghost")
+		toggle("구조물","show_parts")
+		if not add.disabled:toggle("병력","show_squads")
+		if board.field==Layout.SIZE:toggle("시작 시야","camera_guide")
 		button(controls,"복제",duplicate_item)
 		button(controls,"삭제",remove_item)
 		button(controls,"화면 맞춤",board.reset)
 		toggle("10 단위 맞춤","grid")
+		if Engine.is_editor_hint():button(controls,"게임 실행",play)
 		board.queue_redraw()
 	rebuild_side()
+
+func play():
+	if doc.dirty():
+		notice("저장 후 실행하세요. 게임에서 5를 눌러 맵을 선택합니다.")
+		return
+	EditorInterface.play_main_scene()
+
+func flag(parent,title:String,obj:Dictionary,key:String,default_value:bool):
+	var box:=CheckBox.new()
+	box.text=title
+	box.button_pressed=obj.get(key,default_value)
+	box.toggled.connect(func(on):
+		doc.remember()
+		obj[key]=on
+		refresh())
+	parent.add_child(box)
+
+func layer(army:bool):
+	board.formation=army
+	if army:board.show_squads=true
+	else:board.show_parts=true
+	board.chosen=-1
+	refresh()
+
 
 func toggle(title:String,prop:String):
 	var t:=CheckButton.new()
 	t.text=title
 	t.button_pressed=board.get(prop)
-	t.toggled.connect(func(on):board.set(prop,on);board.queue_redraw())
+	t.toggled.connect(func(on):
+		board.set(prop,on)
+		if not on and ((prop=="show_parts" and not board.formation) or (prop=="show_squads" and board.formation)):select(-1)
+		board.queue_redraw())
 	controls.add_child(t)
 
 func items()->Array:return board.squads if board.formation else board.parts
 
 func add_squad():
+	layer(true)
 	doc.remember()
-	items().append({"unit":doc.data.units.keys()[0],"x":board.field.x*0.6,"y":board.field.y*0.5,"count":1})
+	items().append({"unit":board.units.keys()[0],"x":board.field.x*0.6,"y":board.field.y*0.5,"count":1})
 	select(items().size()-1)
 	update_title()
 
@@ -302,25 +340,56 @@ func set_floor(path:String):
 		notice("art/ 아래에서 임포트된 이미지를 선택하세요.")
 		return
 	doc.remember()
-	doc.data.floor=path
+	stage.floor=path
 	refresh()
 
-func add_texture(path:String):
+func add_texture(path:String,solid:=true):
 	var tex:=Layout.art(path,board.cache)
 	if not tex:
 		notice("art/ 아래에서 임포트된 이미지를 선택하세요.")
 		return
-	add_part(path,[0,0,tex.get_width(),tex.get_height()])
+	add_part(path,[0,0,tex.get_width(),tex.get_height()],solid)
 
-func add_part(path:String,src:Array):
-	var h:=maxf(1,roundf(180.0*src[3]/src[2]))
+func add_part(path:String,src:Array,solid:=true):
+	var h:=clampf(roundf(180.0*src[3]/src[2]),1,board.field.y*0.8)
+	var w:=minf(180,maxf(1,h*src[2]/src[3]))
+	var frame:=[(board.field.x-w)/2,(board.field.y-h)/2,w,h]
+	layer(false)
+	var part:={"foundation_index":board.parts.size(),"name":path.get_file().get_basename(),"texture":path,"source":src,"world":frame,"footprint":frame.duplicate(),"solid":solid,"fade":solid}
+	if solid and not estimate(part):return
 	doc.remember()
-	items().append({"foundation_index":items().size(),"name":path.get_file().get_basename(),"texture":path,"source":src,"world":[1210,720-h,180,h],"footprint":[1230,720-minf(40,h),140,minf(40,h)]})
-	select(items().size()-1)
+	board.parts.append(part)
+	select(board.parts.size()-1)
 	update_title()
 
+func estimate(part:Dictionary,band:=0.22,mask:=true)->bool:
+	var result:=Contact.estimate(part.get("texture",board.atlas),part.source,band,mask)
+	if result.is_empty() or not Layout.valid_shape(result.shape):
+		notice("접지점을 찾지 못했습니다. 원본 영역과 투명도를 확인하세요.")
+		return false
+	part.footprint=part.world.duplicate()
+	part.merge(result,true)
+	return true
+
+func regenerate(part:Dictionary,band:=0.22,mask:=true):
+	var next:=part.duplicate(true)
+	if not estimate(next,band,mask):return
+	doc.remember()
+	part.merge(next,true)
+	part.solid=true
+	board.collision=true
+	refresh()
+
+func protected_item()->bool:
+	if board.chosen<0:return true
+	var item:Dictionary=items()[board.chosen]
+	if item.has("anchor") or item.has("terrain"):
+		notice("기존 맵과 연결된 요소는 삭제·복제할 수 없습니다.")
+		return true
+	return false
+
 func duplicate_item():
-	if board.chosen<0:return
+	if protected_item():return
 	doc.remember()
 	var copy:Dictionary=items()[board.chosen].duplicate(true)
 	if board.formation:copy.x=minf(copy.x+45,board.field.x)
@@ -334,7 +403,7 @@ func duplicate_item():
 	update_title()
 
 func remove_item():
-	if board.chosen<0:return
+	if protected_item():return
 	doc.remember()
 	items().remove_at(board.chosen)
 	if not board.formation:
@@ -357,15 +426,19 @@ func rebuild_side():
 func set_balance(value:float,key:String):edit(doc.data.balance,key,value)
 
 func placement_panel():
-	label(side,"부대 중심 · 배경 참고용" if board.formation else "구조물 · 주황색은 충돌")
+	var tabs:=line(side)
+	button(tabs,"구조물 %d"%board.parts.size(),layer.bind(false)).disabled=not board.formation
+	if Castle.BOUNDS.has(mode) or stage.has("squads"):
+		button(tabs,"병력 %d부대"%board.squads.size(),layer.bind(true)).disabled=board.formation
+	else:label(side,"전용 편성 고정")
+	if stage.has("combat"):
+		label(side,"전투 켜짐 · 병력 배치 시 전투 시작" if stage.combat else "전투 꺼짐 · 배치만 저장")
 	list=ItemList.new()
 	list.custom_minimum_size.y=140
 	for i in items().size():
 		var p:Dictionary=items()[i]
-		var fallback:="구조물"
-		if mode=="guild" and not p.has("texture"):
-			fallback={0:("본관과 부속 시설" if p.source[1]==0 else "대장간"),820:"마구간",1640:"훈련장"}.get(int(p.source[0]),fallback)
-		var title:String=doc.data.units[p.unit].name+" ×"+str(int(p.count)) if board.formation else str(p.get("name",fallback))
+		var fallback:="임시 구조물" if p.has("block") else "구조물"
+		var title:String=board.units[p.unit].name+" ×"+str(int(p.count)) if board.formation else ("[고정] " if p.get("locked",false) else "")+str(p.get("name",fallback))
 		list.add_item("%02d   %s"%[i+1,title])
 	side.add_child(list)
 	list.item_selected.connect(select)
@@ -378,20 +451,38 @@ func placement_panel():
 			var row:=line(side)
 			asset_list=options(row,names,0,func(_i):pass)
 			button(row,"첫 프레임 추가",add_registered)
-		if not doc.data.has("floor") and Layout.MAPS[mode][1]=="":
-			label(side,"새 배치입니다. 지면과 구조물을 저장하면 기존 임시 도형 전체를 대체합니다.")
+		if not stage.has("floor") and Layout.MAPS[mode][1]=="":
+			label(side,"임시 도형은 개별 이동·삭제할 수 있습니다.")
 	if board.chosen<0:return
 	list.select(board.chosen)
 	list.ensure_current_is_visible.call_deferred()
 	var obj:Dictionary=items()[board.chosen]
 	if board.formation:
-		var keys:Array=doc.data.units.keys()
-		options(side,keys.map(func(k):return doc.data.units[k].name+"  /  "+k),keys.find(obj.unit),func(i):edit(obj,"unit",keys[i]);rebuild_side())
+		var keys:Array=board.units.keys()
+		options(side,keys.map(func(k):return board.units[k].name+"  /  "+k),keys.find(obj.unit),func(i):edit(obj,"unit",keys[i]);rebuild_side())
 		for k in ["x","y","count"]:
 			number(side,{"x":"중심 X","y":"중심 Y","count":"수량"}[k],obj[k],1 if k=="count" else 0,30 if k=="count" else board.field[k],1,set_field.bind(obj,k))
 		label(side,"사제는 3명, 기사는 1명까지입니다. 실제 대형과 성벽 간격은 연습에서 확인하세요.")
 	else:
-		button(side,"그림 교체 · 배치와 충돌 유지",pick.bind(replace_texture))
+		if obj.get("locked",false):
+			label(side,"NPC·이벤트 연결 보호 중입니다.")
+			return
+		if obj.has("terrain"):
+			label(side,"고정 배경입니다. 주황색 꼭짓점을 드래그해 충돌 경계를 조정하세요.")
+			return
+		if obj.has("anchor"):
+			label(side,"위치와 크기를 조정하면 기존 충돌 마스크가 따라갑니다.")
+		elif not obj.has("block"):
+			var row:=line(side)
+			flag(row,"충돌",obj,"solid",true)
+			flag(row,"가림",obj,"fade",true)
+			button(side,"그림 교체 · 배치와 충돌 유지",pick.bind(replace_texture))
+			var regen:=line(side)
+			button(regen,"자동 충돌",regenerate.bind(obj))
+			button(regen,"하단 15%",regenerate.bind(obj,0.15,false))
+			button(regen,"하단 30%",regenerate.bind(obj,0.30,false))
+			label(side,"접지 · "+str({"mask":"마스크","estimate":"자동 추정","manual":"수동","base":"접지선","profile":"종류별 윤곽"}.get(obj.get("contact",""),"기본")))
+
 		var name_box:=entry("이름",obj.get("name",""))
 		name_box.text_changed.connect(func(v):
 			if not obj.has("name"):
@@ -400,18 +491,31 @@ func placement_panel():
 				update_title()
 			else:edit(obj,"name",v)
 			list.set_item_text(board.chosen,str(board.chosen+1)+"  "+v))
-		label(side,"청록색 모서리는 그림 크기, 주황색 모서리는 충돌 크기입니다.")
+		label(side,"청록색 모서리는 그림 크기, 주황색 점은 충돌 꼭짓점입니다.")
 		for group in ["world","footprint","source"]:
+			if not obj.has(group) or (obj.has("anchor") and group!="world"):continue
 			label(side,{"world":"표시 영역","footprint":"충돌 영역","source":"원본 이미지 영역"}[group])
 			for k in 4:
-				number(side,["X","Y","너비","높이"][k],obj[group][k],1 if k>=2 else -16384,16384,1,set_field.bind(obj[group],k))
+				number(side,["X","Y","너비","높이"][k],obj[group][k],1 if k>=2 else -16384,16384,1,set_rect.bind(obj,group,k))
+
+func set_rect(value:float,obj:Dictionary,group:String,key:int):
+	if group!="world":
+		edit(obj[group],key,value)
+		return
+	if obj.world[key]==value:return
+	doc.remember()
+	var frame:Array=obj.world.duplicate()
+	frame[key]=value
+	Layout.resize(obj,frame)
+	update_title()
+	board.queue_redraw()
 
 func replace_texture(path:String):
 	var tex:=Layout.art(path,board.cache)
 	if not tex:
 		notice("art/ 아래에서 임포트된 이미지를 선택하세요.")
 		return
-	if board.chosen<0:return
+	if protected_item():return
 	doc.remember()
 	var part:Dictionary=items()[board.chosen]
 	part.texture=path
@@ -421,13 +525,13 @@ func replace_texture(path:String):
 func set_field(value:float,obj:Variant,key:Variant):
 	edit(obj,key,int(value))
 	if key is String and key=="count":
-		list.set_item_text(board.chosen,str(board.chosen+1)+"  "+doc.data.units[obj.unit].name+" ×"+str(int(value)))
+		list.set_item_text(board.chosen,str(board.chosen+1)+"  "+board.units[obj.unit].name+" ×"+str(int(value)))
 
 func unit_panel():
 	var units:Dictionary=doc.data.units
 	var keys:=units.keys()
 	if not units.has(selected_unit):selected_unit=keys[0]
-	label(side,"성 수비대 유닛 · 기존 AI와 외형 사용")
+	label(side,"성·원정 공용 유닛 · 기존 AI와 외형 사용")
 	options(side,keys,keys.find(selected_unit),func(i):selected_unit=keys[i];rebuild_side())
 	var u:Dictionary=units[selected_unit]
 	entry("편집용 이름",u.name).text_changed.connect(func(s):edit(u,"name",s))
@@ -451,6 +555,12 @@ func unit_panel():
 				if g.unit==selected_unit:
 					notice("배치 중인 유닛입니다. 부대의 유닛을 먼저 변경하세요.")
 					return
+		var candidate:=doc.data.duplicate(true)
+		candidate.units.erase(selected_unit)
+		var problem:=doc.validate("castle",candidate)
+		if problem!="":
+			notice(problem)
+			return
 		doc.remember()
 		units.erase(selected_unit)
 		refresh())

@@ -70,7 +70,7 @@ func load_atlas(floor_path: String, atlas_path: String, manifest_path: String, b
 	return true
 
 func advance(player: Vector2, delta: float) -> void:
-	if floor != null:
+	if not reveal.parts.is_empty():
 		reveal.advance(player, delta)
 
 func draw_floor(canvas: CanvasItem) -> bool:
@@ -80,7 +80,7 @@ func draw_floor(canvas: CanvasItem) -> bool:
 	return true
 
 func draw_foreground(canvas: CanvasItem, view: Rect2, debug: bool) -> void:
-	if floor != null:
+	if not reveal.parts.is_empty():
 		reveal.draw_parts(canvas, view)
 	if debug:
 		for polygon in _debug_shapes:

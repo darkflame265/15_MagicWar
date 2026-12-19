@@ -15,6 +15,19 @@ static func build(location: int) -> Dictionary:
 		for group: Array in row[1]:
 			var role:=BattalionBattle.recruited_role(group[0])
 			counts[role]=counts.get(role,0)+group[2]
+	# Prior authored enemy squads use the same synthetic recruitment rule.
+	for id in Route.PROTOTYPE.KEYS:
+		if Route.ordinal(location)<=Route.ordinal(id):continue
+		var key:String=Route.PROTOTYPE.KEYS[id]
+		var path:String=Route.PROTOTYPE.Layout.MAPS[key][0]
+		if not FileAccess.file_exists(path):continue
+		var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(path))
+		if not data is Dictionary or not data.get("combat",true) or not data.has("squads"):continue
+		var units:Dictionary=Route.PROTOTYPE.Layout.Castle.current().units
+		if Route.PROTOTYPE.Layout.Castle.validate_groups(data.squads,units,Route.PROTOTYPE.BOUNDS.size,key)!="":continue
+		for squad in data.squads:
+			var role:=BattalionBattle.recruited_role(BattalionBattle.Role[units[squad.unit].role])
+			counts[role]=counts.get(role,0)+int(squad.count)
 	for role: int in counts:
 		var group:=BattalionBattle.SurvivorSquad.new()
 		group.role=role as BattalionBattle.Role

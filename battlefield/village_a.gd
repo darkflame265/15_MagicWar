@@ -409,9 +409,16 @@ func prepare_village_art(full_village: bool) -> void:
 		GROUND=null
 		EXTRA_BUILDINGS=null
 
+const StageData=preload("res://battlefield/content/layout.gd")
+var stage_layout:Dictionary={}
+
+func install_layout(key:String):
+	StageData.install(key,stage_layout,area.background_obstacles,area.battle.cover)
+
 func setup(map: BattleStage) -> void:
 	map.native_combat_mode=BattleStage.NativeCombatMode.CIVILIAN
 	prepare_village_art(true)
+	stage_layout=StageData.fetch("village")
 	area = map
 	var battle := map.battle
 	battle.setup_gate_room(map_field, map.barriers, map.spells)
@@ -482,6 +489,9 @@ func setup(map: BattleStage) -> void:
 	# Art absence is a supported state, not a reason to insert placeholder art.
 	if ResourceLoader.exists(FIREWOOD_ART_PATH) and ResourceLoader.exists(FIREWOOD_MASK_PATH):
 		install_firewood_sites(load(FIREWOOD_ART_PATH) as Texture2D,load(FIREWOOD_MASK_PATH) as Texture2D)
+
+	install_layout("village")
+	if area.background_obstacles.floor:GROUND=area.background_obstacles.floor
 
 func _firewood_candidate(standing: Vector2, shape: PackedVector2Array) -> Array:
 	var contact := CivilianPose.firewood_contact(standing)
@@ -620,6 +630,14 @@ func render_footprint(item: Array) -> Array:
 	return _render_footprints[item]
 
 func _add_scenery(item: Array) -> void:
+	if not stage_layout.is_empty():
+		var anchor:=str(item[0])+"_"+str(item[1])
+		for part in stage_layout.get("parts",[]):
+			if part.get("anchor")!=anchor or part.get("locked",false) or part.world==part.initial:continue
+			var frame:=StageData.rect(part.world)
+			item[0]=frame.position+frame.size*Vector2(0.5,0.88)
+			item[2]=frame.size
+			break
 	var footprint := scenery_footprint(item)
 	area.battle.cover.add_footprint(footprint)
 	scenery.append(item)

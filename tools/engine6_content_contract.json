@@ -75,6 +75,7 @@
       "owner": "prototype",
       "setup_source": "battlefield/expedition_prototype.gd",
       "native_mode": "PROTOTYPE",
+      "optional_combat": {"owner": "native", "native_mode": "STANDARD", "fixture": "expedition_combat_test.gd"},
       "fixture": "expedition_prototype_test.gd"
     },
     {
@@ -83,6 +84,7 @@
       "owner": "prototype",
       "setup_source": "battlefield/expedition_prototype.gd",
       "native_mode": "PROTOTYPE",
+      "optional_combat": {"owner": "native", "native_mode": "STANDARD", "fixture": "expedition_combat_test.gd"},
       "fixture": "expedition_prototype_test.gd"
     },
     {
@@ -91,6 +93,7 @@
       "owner": "prototype",
       "setup_source": "battlefield/expedition_prototype.gd",
       "native_mode": "PROTOTYPE",
+      "optional_combat": {"owner": "native", "native_mode": "STANDARD", "fixture": "expedition_combat_test.gd"},
       "fixture": "expedition_prototype_test.gd"
     },
     {
@@ -99,6 +102,7 @@
       "owner": "prototype",
       "setup_source": "battlefield/expedition_prototype.gd",
       "native_mode": "PROTOTYPE",
+      "optional_combat": {"owner": "native", "native_mode": "STANDARD", "fixture": "expedition_combat_test.gd"},
       "fixture": "expedition_prototype_test.gd"
     },
     {
@@ -107,6 +111,7 @@
       "owner": "prototype",
       "setup_source": "battlefield/expedition_prototype.gd",
       "native_mode": "PROTOTYPE",
+      "optional_combat": {"owner": "native", "native_mode": "STANDARD", "fixture": "expedition_combat_test.gd"},
       "fixture": "expedition_prototype_test.gd"
     }
   ],

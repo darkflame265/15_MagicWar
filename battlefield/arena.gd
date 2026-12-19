@@ -1311,7 +1311,7 @@ func _reset(use_stress: bool, use_battle: bool = false, use_counter: bool = fals
 		battle = BattalionBattle.new()
 		if _reaper_corridor!=null:
 			battle.setup_prologue(ReaperCorridor.FIELD,barriers,spells)
-			_reaper_corridor.setup(barriers)
+			_reaper_corridor.setup(barriers, battle.cover)
 			bodies[0]=ReaperCorridor.START
 		elif forest_start:
 			battle.setup_prologue(FOREST.FIELD, barriers, spells)
@@ -3518,6 +3518,7 @@ func _physics_process(delta: float) -> void:
 func _advance_reaper_corridor(delta: float, movement: Vector2, requested: bool, aim: Vector2) -> void:
 	if _reaper_opening.active:return
 	var corridor:=_reaper_corridor
+	corridor.background_obstacles.advance(bodies[0],delta)
 	barriers.advance(delta)
 	battle.clock=barriers.clock
 	old_player=bodies[0]
@@ -4195,7 +4196,7 @@ func _advance_engine6_campaign(delta: float) -> void:
 		map.cleared=true
 		map.cleared_at=barriers.clock
 		_finish_cleared_battle(map,Vector2.RIGHT,LordGate.GATHER_COLUMNS)
-		if not gate.inside:
+		if gate!=null and not gate.inside:
 			gate.start_opening()
 		battle.collect_bodies(bodies[0],null,_player_projectile_radius())
 	elif not _engine6.live_portal_release or battle.counts.y>0:
@@ -4574,7 +4575,7 @@ func _move_player(movement: Vector2, delta: float, bounds: Rect2, precision := f
 	var normal_time := delta - dash_time
 	var destination := bodies[0]
 	var safe:=bounds.grow(-BODY_RADIUS)
-	var terrain:FormationCover=battle.cover if (forest_start or _village_active) and battle!=null else null
+	var terrain:FormationCover=battle.cover if (forest_start or _village_active or _reaper_corridor!=null) and battle!=null else null
 	if dash_time > 0.0:
 		var travel:=dash.direction*FlightDash.SPEED*dash_time
 		var step_count:=maxi(1,ceili(travel.length()/8.0)) if terrain!=null else 1
@@ -5910,6 +5911,7 @@ func _draw() -> void:
 		_reaper_corridor.draw_gate(self,barriers.clock,get_global_mouse_position())
 		combat_fx.draw_trail(self,player,player_velocity.length(),PLAYER_COLOR)
 		_draw_player(player)
+		_reaper_corridor.background_obstacles.draw_foreground(self,_view_bounds(),show_battle_debug)
 		return
 	var draw_started := _combat_profile.stamp()
 	if _campaign_profile:
@@ -7313,6 +7315,9 @@ func _campaign_notice() -> String:
 	var settlement := _entry_map()
 	if settlement!=null and settlement.native_combat_mode==BattleStage.NativeCombatMode.PROTOTYPE:
 		return "프로토타입 / 다음 맵: "+village.exit_label if CampaignRoute.next(_campaign_location())>=0 else "프로토타입 종점 / 소드마스터 미구현"
+	if village is CampaignRoute.PROTOTYPE and _village_active and settlement!=null and not _entry_preparing():
+		if settlement.cleared:return village.exit_label if village.exit_label!="" else "전투 완료"
+		return village.map_title+"  /  남은 병력 %d"%battle.counts.y
 	if player_hp > 0.0 and settlement != null and settlement.cleared and not settlement.victory_recruit_notice.is_empty() and barriers.clock - settlement.cleared_at < 2.5:
 		return settlement.victory_recruit_notice
 	if _run_progression_active() and settlement!=null and settlement.cleared and player_hp>0.0:

@@ -88,20 +88,24 @@ func deploy_travelers(battle: BattalionBattle) -> void:
 			tree_station.impact_phase = WORK_IMPACT_PHASE
 	travel_conversation.begin([travelers[0].body,travelers[3].body],battle.clock)
 
+const StageData=preload("res://battlefield/content/layout.gd")
 func setup_obstacles(map: BattleStage) -> void:
 	map.native_combat_mode=BattleStage.NativeCombatMode.CIVILIAN
 	area = map
 	# Keep cart and trunk indices unchanged for their independent depth rendering.
 	for footprint: Array in ROOT_FOOTPRINTS:
 		map.battle.cover.add_footprint(PackedVector2Array(footprint))
-	for foundation: Array in FOREST_FOUNDATIONS:
+	var data:=StageData.fetch("forest")
+	var shapes:=StageData.foundations(data,FOREST_FOUNDATIONS)
+	for foundation: Array in shapes:
 		var polygon := PackedVector2Array(foundation)
 		map.battle.cover.add_footprint(polygon, true)
 		map.background_obstacles.register_footprint(polygon)
 	map.background_obstacles.load_atlas(
 		"res://art/environment/forest_path/forest_floor.webp",
 		"res://art/environment/forest_path/forest_obstacles.webp",
-		"res://art/environment/forest_path/forest_obstacles.json", FIELD, FOREST_FOUNDATIONS)
+		"res://art/environment/forest_path/forest_obstacles.json", FIELD, shapes)
+	StageData.install("forest",data,map.background_obstacles,map.battle.cover)
 
 func advance_preparation(battle: BattalionBattle, delta: float) -> void:
 	for traveler in travelers:

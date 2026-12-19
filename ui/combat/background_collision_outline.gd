@@ -13,6 +13,7 @@ class Part:
 	var polygon: PackedVector2Array
 	var uvs: PackedVector2Array
 	var reveal := 0.0
+	var fade_enabled := true
 	var upper := false
 	var texture: Texture2D
 	var source_rect := Rect2()
@@ -80,7 +81,7 @@ func advance(player: Vector2, delta: float) -> void:
 		for index in parts.size():
 			var part := parts[index]
 			var target := 0.0
-			if part.bounds.has_point(player):
+			if part.fade_enabled and part.bounds.has_point(player):
 				var nearest := INF
 				for i in range(part.edge.size() - 1):
 					var point := Geometry2D.get_closest_point_to_segment(player, part.edge[i], part.edge[i + 1])

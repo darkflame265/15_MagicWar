@@ -219,6 +219,7 @@ func _init(interior := false, audience_hall := false) -> void:
 	inside = interior or hall
 
 func setup(map: BattleStage) -> void:
+	stage_layout=StageData.fetch("hall" if hall else ("courtyard" if inside else "approach"))
 	_gate_seconds=Castle.setting("gate_seconds",0.65)
 	map.native_combat_mode=BattleStage.NativeCombatMode.STANDARD
 	area = map
@@ -237,6 +238,8 @@ func setup(map: BattleStage) -> void:
 		map_title = "영주성 알현실"
 		battle.setup_gate_room(map_field, area.barriers, area.spells)
 		_setup_hall_scenery()
+		install_layout("hall")
+		if area.background_obstacles.floor:hall_background=area.background_obstacles.floor
 		_spawn_defenders("hall")
 		return
 	battle.setup_gate_room(map_field, area.barriers, area.spells)
@@ -244,6 +247,7 @@ func setup(map: BattleStage) -> void:
 		exit_point = COURTYARD_EXIT
 		exit_label = "영주성 알현실로 이동"
 		_setup_courtyard()
+		install_layout("courtyard")
 		return
 	# Approach-only art stays with this stage, not courtyard or hall.
 	APPROACH_GROUND=load(APPROACH_GROUND_PATH) as Texture2D
@@ -275,6 +279,8 @@ func setup(map: BattleStage) -> void:
 	scenery.sort_custom(func(a, b): return a[0].y < b[0].y)
 	closed_gate = area.barriers.add_ruin(door_hinges[0], door_hinges[1])
 	battle.cover.ruins.append(closed_gate)
+	install_layout("approach")
+	if area.background_obstacles.floor:APPROACH_GROUND=area.background_obstacles.floor
 	_spawn_defenders("approach")
 
 func _setup_hall_scenery() -> void:
@@ -283,7 +289,7 @@ func _setup_hall_scenery() -> void:
 	hall_background = load(HALL_BACKGROUND_PATH) as Texture2D
 	if hall_background == null:
 		return
-	for outline: Array in HALL_FOUNDATIONS:
+	for outline: Array in StageData.foundations(stage_layout,HALL_FOUNDATIONS):
 		var polygon := PackedVector2Array(outline)
 		area.battle.cover.add_footprint(polygon, true)
 		area.background_obstacles.register_footprint(polygon)
@@ -296,14 +302,15 @@ func _setup_courtyard() -> void:
 	SCENERY_TEXTURES.append(LOW_WALL)
 	scenery_pixels.append(LOW_WALL.get_image())
 	footprints.append(mask_shapes(load(LOW_WALL_MASK_PATH) as Texture2D, LOW_WALL_CELL, 1, 1)[0])
-	for foundation: Array in COURTYARD_FOUNDATIONS:
+	var shapes:=StageData.foundations(stage_layout,COURTYARD_FOUNDATIONS)
+	for foundation: Array in shapes:
 		var polygon := PackedVector2Array(foundation)
 		battle.cover.add_footprint(polygon, true)
 		area.background_obstacles.register_footprint(polygon)
 	if not area.background_obstacles.load_atlas(
 		"res://art/environment/lord_gate/courtyard_floor.webp",
 		"res://art/environment/lord_gate/courtyard_obstacles.webp",
-		"res://art/environment/lord_gate/courtyard_obstacles.json", map_field, COURTYARD_FOUNDATIONS):
+		"res://art/environment/lord_gate/courtyard_obstacles.json", map_field, shapes):
 		COURTYARD=load(COURTYARD_PATH) as Texture2D
 	for post: Vector2 in COURTYARD_COVER:
 		_add_scenery([post, Prop.LOW_WALL, Vector2(142, 43), false])

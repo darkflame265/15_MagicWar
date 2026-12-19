@@ -80,6 +80,7 @@ var replacement_textures: Dictionary[int, Texture2D] = {}
 func setup(map: BattleStage) -> void:
 	map.native_combat_mode=BattleStage.NativeCombatMode.CIVILIAN
 	prepare_village_art(false)
+	stage_layout=StageData.fetch("entrance")
 	ENTRANCE_GROUND=load(ENTRANCE_GROUND_PATH) as Texture2D
 	STRUCTURES=load(STRUCTURES_PATH) as Texture2D
 	ROADSIDE_STALL=load(ROADSIDE_STALL_PATH) as Texture2D
@@ -145,6 +146,9 @@ func setup(map: BattleStage) -> void:
 		unit.personal_move_bounds = Rect2(585,100,585,520)
 		archers.append(unit)
 	conversation.begin(archers,battle.clock)
+
+	install_layout("entrance")
+	if area.background_obstacles.floor:ENTRANCE_GROUND=area.background_obstacles.floor
 
 func _structure_region(index: int) -> Rect2i:
 	var cell := index - STRUCTURE_BASE
