@@ -44,7 +44,7 @@ func setup(map:BattleStage)->void:
 			ground_color=Color("#58694c");ground_marks=[Rect2(360,300,1880,840)]
 	var data:=Layout.fetch(key)
 	if data.is_empty():data=Layout.empty(key)
-	Layout.install(key,data,area.background_obstacles,map.battle.cover)
+	Layout.install(key,data,area.background_obstacles,map.battle.cover,true)
 	for part in data.parts:
 		# Transparent blocks mark terrain collision already painted on the floor.
 		if part.has("block"):

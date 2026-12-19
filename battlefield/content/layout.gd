@@ -194,7 +194,7 @@ static func fetch(key:String)->Dictionary:
 	data._textures=cache
 	return data
 
-static func install(key:String,data:Dictionary,obstacles,cover)->void:
+static func install(key:String,data:Dictionary,obstacles,cover,block_player_projectiles:=false)->void:
 	obstacles.field=Rect2(Vector2.ZERO,size_for(key))
 	var cache:Dictionary=data.get("_textures",{})
 	if data.has("floor") or (key in ["road","guild"] and not data.has("fallback")):
@@ -203,7 +203,8 @@ static func install(key:String,data:Dictionary,obstacles,cover)->void:
 		if part.has("terrain") or part.has("anchor"):continue
 		var poly:=polygon(part)
 		if part.get("solid",true):
-			cover.add_footprint(poly,true)
+			# Background terrain lets player-owned shots through in BulletSimulation.
+			cover.add_footprint(poly,not block_player_projectiles)
 			obstacles.register_footprint(poly)
 		if part.has("block"):continue
 		var tex:=art(part.get("texture",MAPS[key][2]),cache)
