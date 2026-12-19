@@ -33,6 +33,10 @@ window/stretch/aspect="expand"
 
 run/main_run_args="--fullscreen -- --dev-maps"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/magicwar/plugin.cfg")
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

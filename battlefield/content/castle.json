@@ -1,0 +1,127 @@
+{
+  "balance": {
+    "gate_seconds": 0.65,
+    "first_wave": 0.1,
+    "wave_interval": 0.06,
+    "hp_scale": 1
+  },
+  "units": {
+    "warrior": {
+      "name": "검병",
+      "role": "WARRIOR",
+      "hp": 12
+    },
+    "archer": {
+      "name": "궁수",
+      "role": "RANGED",
+      "hp": 9
+    },
+    "mage": {
+      "name": "마법사",
+      "role": "MAGE",
+      "hp": 8
+    },
+    "cleric": {
+      "name": "사제",
+      "role": "CLERIC",
+      "hp": 8
+    },
+    "knight": {
+      "name": "기사",
+      "role": "KNIGHT",
+      "hp": 96
+    }
+  },
+  "formations": {
+    "approach": [
+      {
+        "unit": "warrior",
+        "x": 1008,
+        "y": 480,
+        "count": 8
+      },
+      {
+        "unit": "archer",
+        "x": 1140,
+        "y": 400,
+        "count": 3
+      },
+      {
+        "unit": "archer",
+        "x": 1150,
+        "y": 560,
+        "count": 3
+      }
+    ],
+    "courtyard": [
+      {
+        "unit": "warrior",
+        "x": 864,
+        "y": 366,
+        "count": 3
+      },
+      {
+        "unit": "archer",
+        "x": 955,
+        "y": 264,
+        "count": 3
+      },
+      {
+        "unit": "archer",
+        "x": 955,
+        "y": 467,
+        "count": 3
+      },
+      {
+        "unit": "mage",
+        "x": 1012,
+        "y": 356,
+        "count": 2
+      },
+      {
+        "unit": "cleric",
+        "x": 1048,
+        "y": 418,
+        "count": 1
+      }
+    ],
+    "hall": [
+      {
+        "unit": "knight",
+        "x": 1200,
+        "y": 480,
+        "count": 1
+      },
+      {
+        "unit": "warrior",
+        "x": 1300,
+        "y": 480,
+        "count": 4
+      },
+      {
+        "unit": "archer",
+        "x": 1380,
+        "y": 350,
+        "count": 3
+      },
+      {
+        "unit": "archer",
+        "x": 1400,
+        "y": 625,
+        "count": 3
+      },
+      {
+        "unit": "mage",
+        "x": 1430,
+        "y": 435,
+        "count": 2
+      },
+      {
+        "unit": "cleric",
+        "x": 1470,
+        "y": 560,
+        "count": 2
+      }
+    ]
+  }
+}

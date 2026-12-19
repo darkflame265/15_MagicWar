@@ -2,6 +2,9 @@ extends RefCounted
 const FX = preload("res://ui/combat/legion_arrival_fx.gd")
 const FIRST_WAVE_DELAY := 0.10
 const WAVE_INTERVAL := 0.06
+const Castle = preload("res://battlefield/content/castle.gd")
+var _first_delay := Castle.setting("first_wave", FIRST_WAVE_DELAY)
+var _interval := Castle.setting("wave_interval", WAVE_INTERVAL)
 const LANES := 5
 const FADE := 0.28
 const ARRIVAL_LIFE := 0.28
@@ -42,9 +45,9 @@ var live_carried_reserve:=0
 # gameplay or interactive Practice. Keep accepted fixed traces comparable.
 var use_reference_timing:=false
 func first_wave_delay()->float:
-	return .24 if use_reference_timing else FIRST_WAVE_DELAY
+	return .24 if use_reference_timing else _first_delay
 func wave_interval()->float:
-	return .19 if use_reference_timing else WAVE_INTERVAL
+	return .19 if use_reference_timing else _interval
 func live_retry_interval()->float:
 	return .08 if use_reference_timing else LIVE_RETRY_INTERVAL
 func live_yield_delay()->float:

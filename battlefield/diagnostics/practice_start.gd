@@ -10,7 +10,7 @@ static func build(location: int) -> Dictionary:
 	if Route.ordinal(location)<=0:return {"roster":roster,"souls":0}
 	counts[BattalionBattle.Role.SKELETON]=5 if location==LOC.VILLAGE_ENTRANCE else (10 if location==LOC.VILLAGE_A else 38)
 	if location!=LOC.VILLAGE_ENTRANCE:counts[BattalionBattle.Role.RANGED]=2
-	for row in [[LOC.LORD_GATE,LordGate.APPROACH_FORMATION],[LOC.LORD_COURTYARD,LordGate.COURTYARD_FORMATION],[LOC.LORD_HALL,LordGate.HALL_FORMATION]]:
+	for row in [[LOC.LORD_GATE,LordGate.formation("approach")],[LOC.LORD_COURTYARD,LordGate.formation("courtyard")],[LOC.LORD_HALL,LordGate.formation("hall")]]:
 		if Route.ordinal(location)<=Route.ordinal(row[0]):continue
 		for group: Array in row[1]:
 			var role:=BattalionBattle.recruited_role(group[0])

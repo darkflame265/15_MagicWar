@@ -45,7 +45,29 @@ const COURTYARD_FORMATION := [
 	[BattalionBattle.Role.MAGE, Vector2(1012, 356), 2],
 	[BattalionBattle.Role.CLERIC, Vector2(1048, 418), 1],
 ]
-const OPEN_TIME := 0.65
+const Castle = preload("res://battlefield/content/castle.gd")
+var _gate_seconds := 0.65
+
+# Original formations remain an emergency fallback for malformed local edits.
+static func formation(stage:String)->Array:
+	var data:=Castle.current()
+	if data.is_empty():
+		return {"approach":APPROACH_FORMATION, "courtyard":COURTYARD_FORMATION, "hall":HALL_FORMATION}[stage]
+	var rows:=[]
+	for group in data.formations[stage]:
+		var unit:Dictionary=data.units[group.unit]
+		var hp:=maxf(1.0,roundf(unit.hp*data.balance.hp_scale))
+		rows.append([BattalionBattle.Role[unit.role], Vector2(group.x,group.y), int(group.count), hp])
+	return rows
+
+func _spawn_defenders(stage:String)->void:
+	for group:Array in formation(stage):
+		area.battle._add_squad(1, group[0], group[1], Vector2.ZERO, group[2])
+		if group.size()>3:
+			for member in area.battle.squads.back().soldiers:
+				member.max_hp=group[3]
+				member.hp=member.max_hp
+
 const GATHER_COLUMNS := 7
 const DEPLOYMENT_PORTALS := [Vector2(134, 351), Vector2(134, 609)]
 const COURTYARD_PORTALS := [Vector2(225, 256), Vector2(225, 464)]
@@ -197,6 +219,7 @@ func _init(interior := false, audience_hall := false) -> void:
 	inside = interior or hall
 
 func setup(map: BattleStage) -> void:
+	_gate_seconds=Castle.setting("gate_seconds",0.65)
 	map.native_combat_mode=BattleStage.NativeCombatMode.STANDARD
 	area = map
 	map_field = INTERIOR_FIELD if inside else APPROACH_FIELD
@@ -214,8 +237,7 @@ func setup(map: BattleStage) -> void:
 		map_title = "영주성 알현실"
 		battle.setup_gate_room(map_field, area.barriers, area.spells)
 		_setup_hall_scenery()
-		for group: Array in HALL_FORMATION:
-			battle._add_squad(1, group[0], group[1], Vector2.ZERO, group[2])
+		_spawn_defenders("hall")
 		return
 	battle.setup_gate_room(map_field, area.barriers, area.spells)
 	if inside:
@@ -253,8 +275,7 @@ func setup(map: BattleStage) -> void:
 	scenery.sort_custom(func(a, b): return a[0].y < b[0].y)
 	closed_gate = area.barriers.add_ruin(door_hinges[0], door_hinges[1])
 	battle.cover.ruins.append(closed_gate)
-	for group: Array in APPROACH_FORMATION:
-		battle._add_squad(1, group[0], group[1], Vector2.ZERO, group[2])
+	_spawn_defenders("approach")
 
 func _setup_hall_scenery() -> void:
 	if not ResourceLoader.exists(HALL_BACKGROUND_PATH):
@@ -286,8 +307,7 @@ func _setup_courtyard() -> void:
 		COURTYARD=load(COURTYARD_PATH) as Texture2D
 	for post: Vector2 in COURTYARD_COVER:
 		_add_scenery([post, Prop.LOW_WALL, Vector2(142, 43), false])
-	for group: Array in COURTYARD_FORMATION:
-		battle._add_squad(1, group[0], group[1], Vector2.ZERO, group[2])
+	_spawn_defenders("courtyard")
 
 func _setup_gate_layers() -> void:
 	gate_pixels = GATEHOUSE.get_image()
@@ -323,7 +343,7 @@ func end_preparation() -> void:
 	alerted = true
 
 func advance(_player: Vector2, _delta: float) -> float:
-	if closed_gate != null and area.barriers.clock >= opening_at + OPEN_TIME:
+	if closed_gate != null and area.barriers.clock >= opening_at + _gate_seconds:
 		# The gate is the last thin ruin. Removing it leaves terrain cover-slot indices intact.
 		area.battle.cover.ruins.erase(closed_gate)
 		area.barriers.walls.erase(closed_gate)
@@ -421,7 +441,7 @@ func _draw_contact_shadows(canvas: CanvasItem) -> void:
 func draw_gate(canvas: CanvasItem, font: Font, player: Vector2, debug: bool) -> void:
 	if inside:
 		return
-	var progress := smoothstep(0.0, OPEN_TIME, area.barriers.clock - opening_at)
+	var progress := smoothstep(0.0, _gate_seconds, area.barriers.clock - opening_at)
 	var target := 0.0
 	if closed_gate != null:
 		var near := Geometry2D.get_closest_point_to_segment(player, closed_gate.points[0], closed_gate.points[1])

@@ -78,7 +78,7 @@ def inventory(root, paths):
     roots.update(p for p in files if p.endswith(".gdextension"))
     runtime = closure(edges, roots)
     test = closure(edges, {p for p in sources if p.startswith("tests/")})
-    dev = closure(edges, {p for p in sources if p.startswith("tools/") or
+    dev = closure(edges, {p for p in sources if p.startswith(("tools/", "addons/magicwar/")) or
                           p.startswith("art/") and p.endswith(".gd")})
     rows = []
     for name in sorted(files):
