@@ -46,9 +46,12 @@ func setup(map:BattleStage)->void:
 	if data.is_empty():data=Layout.empty(key)
 	Layout.install(key,data,area.background_obstacles,map.battle.cover)
 	for part in data.parts:
+		# Transparent blocks mark terrain collision already painted on the floor.
 		if part.has("block"):
+			var tint := Color(part.block)
+			if tint.a == 0.0:continue
 			blocks.append(Layout.rect(part.world))
-			block_colors.append(Color(part.block))
+			block_colors.append(tint)
 	if data.get("combat",true) and not data.get("squads",[]).is_empty():
 		map.native_combat_mode=BattleStage.NativeCombatMode.STANDARD
 		var units:Dictionary=Layout.Castle.current().units
