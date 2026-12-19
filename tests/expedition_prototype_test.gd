@@ -36,10 +36,15 @@ func run()->void:
 			check(obstacles.floor!=null and obstacles.floor.get_size()==Vector2(2600,1440),"dressed imperial road art loaded")
 			var layout:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://art/environment/imperial_road/road_obstacles.json"))
 			var part_count:int=layout["parts"].size()
-			check(part_count>=80 and obstacles.reveal.parts.size()==part_count and a.battle.cover.solid_footprints.size()==part_count and a.village.blocks.is_empty(),"matching fortified road artwork and collision footprints, no placeholder geometry")
+			var counts:Dictionary={}
+			for part in layout.parts:counts[part.name]=counts.get(part.name,0)+1
+			check(part_count==36 and counts.get("guard_post")==2 and counts.get("stone_wall")==2 and counts.get("road_barricade")==1 and not counts.has("palisade"),"open road with a single checkpoint and no palisade rows")
+			check(obstacles.reveal.parts.size()==part_count and a.battle.cover.solid_footprints.size()==part_count and a.village.blocks.is_empty(),"matching road artwork and collision footprints, no placeholder geometry")
+			check(a.battle.cover.clear_travel(Vector2(230,720),Vector2(2370,720),225),"450px main formation corridor")
 			check(a.battle.cover.clear_travel(Vector2(230,630),Vector2(2470,630),14) and a.battle.cover.clear_travel(Vector2(230,850),Vector2(2470,850),14),"both sides of central lane remain open")
 			for part in obstacles.reveal.parts:
-				var footprint:=Rect2(part.polygon[0],part.polygon[2]-part.polygon[0])
+				var footprint:=Rect2(part.polygon[0],Vector2.ZERO)
+				for vertex in part.polygon:footprint=footprint.expand(vertex)
 				var center:=footprint.get_center()
 				check(not a.battle.cover.clear_travel(Vector2(center.x,footprint.position.y-40),Vector2(center.x,footprint.end.y+40),14),"prop physically blocks crossing")
 				obstacles.advance(part.polygon[0],0.1)

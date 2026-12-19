@@ -32,8 +32,8 @@
     "foundation_index": 0,
     "texture": "res://art/environment/adventurer_guild/guild_parts.webp",
     "world": [
-      574.0,
-      21.0,
+      467.0,
+      8.0,
       269.0,
       280.0
     ],
@@ -69,7 +69,7 @@
     "foundation_index": 1,
     "texture": "res://art/environment/adventurer_guild/guild_parts.webp",
     "world": [
-      1318.0,
+      1415.0,
       127.5,
       259.0,
       201.5
@@ -114,8 +114,8 @@
     "foundation_index": 2,
     "texture": "res://art/environment/adventurer_guild/guild_parts.webp",
     "world": [
-      1562.0,
-      81.5,
+      1905.0,
+      15.5,
       220.0,
       230.5
     ],
@@ -347,8 +347,8 @@
     "foundation_index": 7,
     "texture": "res://art/environment/adventurer_guild/guild_parts.webp",
     "world": [
-      1542.0,
-      252.5,
+      1748.0,
+      280.5,
       170.0,
       144.5
     ],
@@ -400,8 +400,8 @@
     "foundation_index": 8,
     "texture": "res://art/environment/adventurer_guild/guild_parts.webp",
     "world": [
-      1747.0,
-      291.0,
+      1902.0,
+      324.0,
       90.0,
       95.0
     ],
@@ -494,8 +494,8 @@
     "foundation_index": 10,
     "texture": "res://art/environment/adventurer_guild/guild_parts.webp",
     "world": [
-      644.0,
-      1219.0,
+      541.0,
+      1196.0,
       78.0,
       97.0
     ],
@@ -637,8 +637,8 @@
     "foundation_index": 13,
     "texture": "res://art/environment/adventurer_guild/guild_parts.webp",
     "world": [
-      286.0,
-      251.0,
+      233.0,
+      230.0,
       196.0,
       185.0
     ],
@@ -648,5 +648,29 @@
       392,
       370
     ]
+  },
+  {
+    "group": 1, "name": "대장간 물통", "foundation_index": 14,
+    "texture": "res://art/environment/imperial_road/road_defenses.webp",
+    "source": [8, 1603, 220, 152], "world": [172, 1208, 88, 61],
+    "shape": [[0.18, 0.63], [0.79, 0.61], [0.90, 0.88], [0.35, 1], [0.11, 0.91]], "contact": "base"
+  },
+  {
+    "group": 2, "name": "마구간 방목 울타리", "foundation_index": 15,
+    "texture": "res://art/environment/imperial_road/road_defenses.webp",
+    "source": [1606, 1341, 330, 155], "world": [1540, 1160, 174, 82],
+    "shape": [[0.03, 0.68], [0.97, 0.68], [0.97, 1], [0.03, 1]], "contact": "base"
+  },
+  {
+    "group": 2, "name": "남동 목장 나무", "foundation_index": 16,
+    "texture": "res://art/environment/adventurer_guild/guild_parts.webp",
+    "source": [1136, 0, 538, 560], "world": [2300, 994, 302, 314],
+    "shape": [[0.39164, 0.87489], [0.44089, 0.79861], [0.52955, 0.77954], [0.60836, 0.88443], [0.54926, 0.95118], [0.44089, 0.95118]], "contact": "base"
+  },
+  {
+    "group": 3, "name": "훈련장 그늘나무", "foundation_index": 17,
+    "texture": "res://art/environment/adventurer_guild/guild_parts.webp",
+    "source": [1136, 0, 538, 560], "world": [29, 9, 230, 239],
+    "shape": [[0.39164, 0.87489], [0.44089, 0.79861], [0.52955, 0.77954], [0.60836, 0.88443], [0.54926, 0.95118], [0.44089, 0.95118]], "contact": "base"
   }
 ]
