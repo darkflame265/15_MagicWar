@@ -12,7 +12,7 @@
 - c5395c6 이전부터 캠페인·연습 모드 동등성 검사에 추가 맵 관련 실패 26건이 있었다. tests/engine6_campaign_practice_parity_test.gd의 대상과 battlefield/campaign_route.gd의 실제 등록을 대조한다. 7맵 소유권 검사와 별개다.
 
 ## 원화와 환경
-- 사슬 사냥꾼·연금폭탄사·금익 전쟁악사: `art/units/troops/source/` 대기·동작 설계 PNG 6장만 검사(런타임 아님). `.design/ai_art/trio_actions.png` 비교판. walk01은 측면 장비·시점 변형, walk02는 정면 고착. 다음은 측후면 턴어라운드부터 별도 제작해 보행 양발·장비(폭탄사 장갑, 악사 팔 명암) 통일 후 아틀라스 검수. 통과 전 기존 병종 유지. 사슬 견인·기름 점화·적중 박자 지원, 편입·부활 및 네이티브 검증 미착수.
+- 사슬 사냥꾼·연금폭탄사·금익 전쟁악사: `art/units/troops/source/` 정면·앞대각·후면·대표 동작 설계 PNG 12장(런타임 아님). `.design/ai_art/trio_directions.png`·`trio_actions.png` 비교판. 정측면은 시점 저하 또는 앞대각 고착(참조 순서 변경도 실패). 다음은 정측면·뒤대각 실루엣/관절 배치 가이드로 자세부터 고정하고 장비·의상 통일 후 양발 보행·공격 시트 검수. 기존 병종 유지. 사슬 견인·기름 점화·적중 박자 지원, 편입·부활 및 네이티브 검증 미착수.
 - 플레이어 이동은 archmage_sail 계열을 사용한다. 이전 glide 원화는 참고용이다. 실기 동작, 사신계 복도와 강림의 시청각 검수가 남았다.
 - 제국로 원화는 임시 적용 상태다. art/environment/imperial_road/ART_STATUS.md와 report/IMPERIAL_ROAD_PERFORMANCE_TRIAGE_20261218.md를 필요할 때만 확인한다.
 
