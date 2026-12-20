@@ -1,4 +1,4 @@
-"""Rebuild the Imperial Road layout from existing complete environment sprites.
+"""Rebuild the legacy Imperial Road draft in performance_reports, not the live layout.
 
 The original road ground and props remain unchanged. Cosmetic plants and worn
 road shoulders are baked once; solid scenery uses the shared reveal atlas.
@@ -62,7 +62,7 @@ for key,box in {"wagon":(8,8,500,380),"barricade":(524,8,620,448),
                 "banner":(1160,8,150,210),"notice":(1326,8,216,292),
                 "supplies":(1558,8,380,296)}.items():
     asset(key,"imperial_road/road_props.webp",box)
-asset("oak","forest_path/chopping_tree.webp",max_width=560)
+asset("elm","imperial_road/road_elm.webp",max_width=560)
 asset("fern","forest_path/forest_props.webp",(666,767,542,354),max_width=250)
 asset("cart","forest_path/forest_props.webp",(655,118,556,440),max_width=340)
 asset("post","lord_gate/guard_post_heraldry.webp",max_width=430)
@@ -74,7 +74,6 @@ asset("endpost","village_entrance/entrance_structures.webp",(768,0,768,768),max_
 asset("rail","village_entrance/entrance_structures.webp",(1536,0,768,768),max_width=330)
 asset("barrels","village_a/village_props.webp",(0,256,256,256),max_width=220)
 asset("crates","village_a/village_props.webp",(256,256,256,256),max_width=220)
-asset("wood","village_a/village_props.webp",(768,256,256,256),max_width=180)
 asset("hearth","village_a/cooking_hearth.webp",max_width=240)
 
 # Scatter low plants in irregular groups. No collision or per-frame nodes.
@@ -123,7 +122,7 @@ south=[(96,1260,236),(240,1188,218),(390,1340,260),(520,1267,205),(805,1320,245)
        (1650,1250,220),(1800,1395,265),(1950,1325,225),(2285,1337,260),(2425,1250,220),(2540,1390,245)]
 for x,y,w in north+south:
     fw=round(w*.28); fh=round(w*.15)
-    at("oak",x,y,w,[-fw//2,-fh,fw,fh],label="woodland_oak")
+    at("elm",x,y,w,[-fw//2,-fh,fw,fh],label="road_elm")
 
 # Thin vertical palisade sections across the shoulders. Existing fortification
 # sprites retain the original oblique camera angle.
@@ -155,7 +154,7 @@ wall(1035,546,160); wall(1190,546,160); wall(1350,546,160)
 wall(1100,964,160); wall(1255,964,160); wall(1415,964,160)
 banner(1425,554); banner(1040,977)
 cargo("crates",1350,430,104); cargo("chests",1160,445,105)
-cargo("wood",1320,1110,80); cargo("hearth",1555,1090,106)
+cargo("hearth",1555,1090,106)
 at("cart",1110,1110,148,[-53,-34,106,34],label="patrol_cart")
 barricade(1580,560,196); barricade(1580,940,196)
 
@@ -194,7 +193,9 @@ for i,p in enumerate(placements):
     parts.append({"foundation_index":i,"name":p["name"],"source":regions[p["key"]],"world":p["world"],"footprint":p["footprint"]})
     fx,fy,fw,fh=p["footprint"]
     assert fy+fh<=600 or fy>=880, (p["name"],p["footprint"])
-# Existing references are retained in the repo; these are new map layout files.
+# Other maps reference fixed regions of the shipped atlas. Never repack it in place.
+OUT = Path("performance_reports/ai_dev/imperial_road_legacy")
+OUT.mkdir(parents=True, exist_ok=True)
 floor.save(OUT/"road_floor_dressed.webp",lossless=True,exact=True,method=5)
 atlas.save(OUT/"road_defenses.webp",lossless=True,exact=True,method=5)
 (OUT/"road_obstacles.json").write_text(json.dumps({"parts":parts},indent=2)+"\n",encoding="utf-8")
@@ -205,5 +206,5 @@ for p in placements:
     x,y,w,h=p["world"]
     preview.alpha_composite(sprites[p["key"]].resize((w,h),RESAMPLE),(x,y))
 preview.thumbnail((1300,720),RESAMPLE)
-preview.convert("RGB").save(".design/imperial_road_layout_preview.jpg",quality=88)
+preview.convert("RGB").save(OUT/"preview.jpg",quality=88)
 print(f"parts={len(parts)} atlas={atlas.size} floor={floor.size} decor={decor_count}")

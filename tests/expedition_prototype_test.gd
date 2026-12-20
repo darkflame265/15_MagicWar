@@ -38,7 +38,10 @@ func run()->void:
 			var part_count:int=layout["parts"].size()
 			var counts:Dictionary={}
 			for part in layout.parts:counts[part.name]=counts.get(part.name,0)+1
-			check(part_count==36 and counts.get("guard_post")==2 and counts.get("stone_wall")==2 and counts.get("road_barricade")==1 and not counts.has("palisade"),"open road with a single checkpoint and no palisade rows")
+			check(part_count==82 and counts.get("road_mantlet")==3 and counts.get("cheval_de_frise")==4 and counts.get("road_barricade")==1,"two temporary defense lines with shields and timber barriers")
+			check(counts.get("road_elm")==18 and counts.get("road_fir")==13 and counts.get("road_thicket")==23,"mixed roadside woodland")
+			for retired in ["woodland_oak","logistics_wood","guard_post","stone_wall","palisade"]:
+				check(not counts.has(retired),"retired road scenery: "+retired)
 			check(obstacles.reveal.parts.size()==part_count and a.battle.cover.solid_footprints.size()==part_count and a.village.blocks.is_empty(),"matching road artwork and collision footprints, no placeholder geometry")
 			check(a.battle.cover.clear_travel(Vector2(230,720),Vector2(2370,720),225),"450px main formation corridor")
 			check(a.battle.cover.clear_travel(Vector2(230,630),Vector2(2470,630),14) and a.battle.cover.clear_travel(Vector2(230,850),Vector2(2470,850),14),"both sides of central lane remain open")

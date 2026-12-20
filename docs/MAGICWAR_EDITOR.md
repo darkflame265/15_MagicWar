@@ -74,7 +74,7 @@
 - 외부에서 같은 파일을 수정하면 저장이 중단된다. 내 수정 내용을 기록한 뒤 **다시 읽기**로 최신 파일을 읽고 필요한 변경만 재적용한다. 같은 파일을 AI와 동시에 저장하지 않는다.
 - 기존 JSON을 저장할 때 `performance_reports/content_backups/`에 파일명과 이전 SHA-256이 붙은 사본을 남긴다. 복구하려면 게임을 닫고 현재 파일도 별도 보관한 뒤 필요한 사본을 원래 JSON 경로에 복사하고 다시 읽는다. 처음 만든 파일에는 이전 사본이 없다.
 - 오류가 나오면 하단 안내와 Godot 출력의 첫 오류를 확인한다. JSON 오류 시 성 편성은 원래 코드의 값으로 돌아갈 수 있다. 출력 오류를 해결하고 다시 실행한다.
-- `tools/build_imperial_road_layout.py`는 기존 가도 배치를 다시 생성한다. 수동 편집 후 재실행하면 덮어쓸 수 있으므로 먼저 백업한다.
+- 제국 가도는 `art/environment/imperial_road/road_obstacles.json`을 편집한다. `tools/build_imperial_road_layout.py`는 구형 시안만 `performance_reports/ai_dev/imperial_road_legacy/`에 생성한다. 다른 맵이 공유하는 아틀라스를 덮어쓰지 않는다.
 - 저장 후 변경된 JSON, 새 리소스와 .import를 확인한다. `git diff -- 경로`로 검토한 파일만 명시적으로 스테이징한다. 기존 로컬 보류 브랜치는 통째로 푸시하지 않는다.
 
 AI에 도움을 요청할 때는 [AI 인수인계](MAGICWAR_AI_HANDOFF.md)와 관련 파일만 전달한다.

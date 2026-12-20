@@ -93,183 +93,1145 @@
       ]
     },
     {
-      "foundation_index": 2,
-      "name": "woodland_oak",
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        40,
-        -65,
-        268,
-        270
+        41,
+        -38,
+        258,
+        258
       ],
       "footprint": [
         136,
-        165,
-        75,
-        40
-      ]
+        174,
+        67,
+        31
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 2
     },
     {
-      "foundation_index": 3,
-      "name": "woodland_oak",
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        444,
-        7,
-        202,
-        204
+        198,
+        -126,
+        272,
+        272
       ],
       "footprint": [
-        516,
-        181,
+        307,
+        108,
+        54,
+        27
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 3
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        445,
+        11,
+        220,
+        220
+      ],
+      "footprint": [
+        526,
+        192,
         57,
-        30
-      ]
+        26
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 4
     },
     {
-      "foundation_index": 4,
-      "name": "woodland_oak",
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        754,
+        408,
+        99,
+        132,
+        132
+      ],
+      "footprint": [
+        423,
+        184,
+        103,
+        29
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 5
+    },
+    {
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        589,
+        -161,
+        299,
+        299
+      ],
+      "footprint": [
+        708,
+        97,
+        60,
+        29
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 6
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        749,
         -53,
-        242,
-        244
+        271,
+        271
       ],
       "footprint": [
-        841,
-        155,
-        68,
-        36
-      ]
+        849,
+        169,
+        70,
+        33
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 7
     },
     {
-      "foundation_index": 5,
-      "name": "woodland_oak",
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        935,
-        55,
-        212,
-        214
+        930,
+        1,
+        224,
+        224
       ],
       "footprint": [
-        1011,
-        237,
-        59,
+        1013,
+        185,
+        58,
+        27
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 8
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1052,
+        103,
+        138,
+        138
+      ],
+      "footprint": [
+        1067,
+        192,
+        108,
+        30
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 9
+    },
+    {
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1153,
+        -94,
+        270,
+        270
+      ],
+      "footprint": [
+        1261,
+        139,
+        54,
+        26
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 10
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1355,
+        -55,
+        266,
+        266
+      ],
+      "footprint": [
+        1453,
+        163,
+        69,
         32
-      ]
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 11
     },
     {
-      "foundation_index": 6,
-      "name": "woodland_oak",
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        1390,
+        1474,
+        -113,
+        305,
+        305
+      ],
+      "footprint": [
+        1596,
+        150,
+        61,
+        30
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 12
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1488,
+        111,
+        123,
+        123
+      ],
+      "footprint": [
+        1501,
+        190,
+        96,
+        27
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 13
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1693,
+        -79,
+        234,
+        234
+      ],
+      "footprint": [
+        1780,
+        113,
+        61,
+        28
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 14
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        2057,
+        -64,
+        272,
+        272
+      ],
+      "footprint": [
+        2158,
+        159,
+        71,
+        33
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 15
+    },
+    {
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        2147,
         -58,
-        265,
+        267,
         267
       ],
       "footprint": [
-        1485,
-        169,
-        74,
-        40
-      ]
+        2253,
+        172,
+        53,
+        26
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 16
     },
     {
-      "foundation_index": 7,
-      "name": "woodland_oak",
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        2065,
-        -33,
-        225,
-        227
+        2333,
+        95,
+        254,
+        254
       ],
       "footprint": [
-        2145,
-        160,
-        63,
-        34
-      ]
-    },
-    {
-      "foundation_index": 8,
-      "name": "woodland_oak",
-      "source": [
-        342,
-        8,
-        560,
-        565
-      ],
-      "world": [
-        2340,
-        101,
-        237,
-        239
-      ],
-      "footprint": [
-        2425,
+        2427,
         304,
         66,
-        36
-      ]
+        30
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 17
     },
     {
-      "foundation_index": 9,
-      "name": "woodland_oak",
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        152,
-        142,
-        228,
-        230
+        2488,
+        243,
+        124,
+        124
       ],
       "footprint": [
-        234,
-        338,
-        64,
+        2502,
+        323,
+        97,
+        27
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 18
+    },
+    {
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        -107,
+        79,
+        292,
+        292
+      ],
+      "footprint": [
+        10,
+        330,
+        58,
+        29
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 19
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        110,
+        196,
+        218,
+        218
+      ],
+      "footprint": [
+        191,
+        375,
+        57,
+        26
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 20
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        58,
+        252,
+        159,
+        159
+      ],
+      "footprint": [
+        75,
+        354,
+        124,
+        35
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 21
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        231,
+        288,
+        119,
+        119
+      ],
+      "footprint": [
+        244,
+        364,
+        93,
+        26
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 22
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        541,
+        134,
+        122,
+        122
+      ],
+      "footprint": [
+        554,
+        212,
+        95,
+        27
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 23
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        790,
+        117,
+        125,
+        125
+      ],
+      "footprint": [
+        803,
+        197,
+        98,
+        28
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 24
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1921,
+        22,
+        154,
+        154
+      ],
+      "footprint": [
+        1938,
+        120,
+        120,
         34
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 25
+    },
+    {
+      "foundation_index": 26,
+      "name": "wanted_notice",
+      "source": [
+        914,
+        672,
+        215,
+        292
+      ],
+      "world": [
+        335,
+        357,
+        95,
+        129
+      ],
+      "footprint": [
+        373,
+        471,
+        20,
+        15
       ]
     },
     {
-      "foundation_index": 10,
+      "foundation_index": 27,
       "name": "supply_wagon",
       "source": [
         8,
@@ -291,7 +1253,7 @@
       ]
     },
     {
-      "foundation_index": 11,
+      "foundation_index": 28,
       "name": "logistics_barrels",
       "source": [
         8,
@@ -300,64 +1262,20 @@
         152
       ],
       "world": [
-        665,
+        666,
         392,
         88,
         61
       ],
       "footprint": [
-        675,
+        676,
         429,
         69,
         24
       ]
     },
     {
-      "foundation_index": 12,
-      "name": "wanted_notice",
-      "source": [
-        914,
-        672,
-        215,
-        292
-      ],
-      "world": [
-        329,
-        348,
-        95,
-        129
-      ],
-      "footprint": [
-        367,
-        462,
-        20,
-        15
-      ]
-    },
-    {
-      "foundation_index": 13,
-      "name": "patrol_cart",
-      "source": [
-        8,
-        1056,
-        340,
-        269
-      ],
-      "world": [
-        1118,
-        336,
-        148,
-        117
-      ],
-      "footprint": [
-        1139,
-        419,
-        106,
-        34
-      ]
-    },
-    {
-      "foundation_index": 14,
+      "foundation_index": 29,
       "name": "logistics_crates",
       "source": [
         938,
@@ -366,197 +1284,20 @@
         210
       ],
       "world": [
-        1243,
+        748,
         346,
         104,
         99
       ],
       "footprint": [
-        1254,
+        759,
         417,
         81,
         28
       ]
     },
     {
-      "foundation_index": 15,
-      "name": "cheval_de_frise",
-      "texture": "res://art/environment/imperial_road/cheval_de_frise.webp",
-      "source": [
-        0,
-        0,
-        768,
-        768
-      ],
-      "world": [
-        1615,
-        384,
-        204,
-        204
-      ],
-      "footprint": [
-        1639,
-        469,
-        164,
-        98
-      ],
-      "shape": [
-        [
-          0,
-          0.56
-        ],
-        [
-          0.91,
-          0
-        ],
-        [
-          1,
-          0.09
-        ],
-        [
-          0.48,
-          0.65
-        ],
-        [
-          0.13,
-          1
-        ]
-      ]
-    },
-    {
-      "foundation_index": 16,
-      "name": "logistics_supplies",
-      "source": [
-        520,
-        672,
-        378,
-        296
-      ],
-      "world": [
-        2092,
-        331,
-        133,
-        104
-      ],
-      "footprint": [
-        2106,
-        399,
-        104,
-        36
-      ]
-    },
-    {
-      "foundation_index": 17,
-      "name": "imperial_standard",
-      "source": [
-        843,
-        1341,
-        79,
-        210
-      ],
-      "world": [
-        1980,
-        272,
-        62,
-        165
-      ],
-      "footprint": [
-        2002,
-        424,
-        18,
-        13
-      ]
-    },
-    {
-      "foundation_index": 18,
-      "name": "logistics_wood",
-      "source": [
-        1174,
-        1341,
-        180,
-        204
-      ],
-      "world": [
-        2021,
-        350,
-        80,
-        91
-      ],
-      "footprint": [
-        2030,
-        419,
-        62,
-        22
-      ]
-    },
-    {
-      "foundation_index": 19,
-      "name": "road_barricade",
-      "source": [
-        1364,
-        8,
-        620,
-        432
-      ],
-      "world": [
-        1801,
-        338,
-        196,
-        137
-      ],
-      "footprint": [
-        1815,
-        440,
-        169,
-        35
-      ]
-    },
-    {
-      "foundation_index": 20,
-      "name": "supply_wagon",
-      "source": [
-        8,
-        672,
-        496,
-        368
-      ],
-      "world": [
-        1315,
-        928,
-        205,
-        152
-      ],
-      "footprint": [
-        1334,
-        1040,
-        168,
-        40
-      ]
-    },
-    {
-      "foundation_index": 21,
-      "name": "logistics_wood",
-      "source": [
-        1174,
-        1341,
-        180,
-        204
-      ],
-      "world": [
-        1261,
-        981,
-        80,
-        91
-      ],
-      "footprint": [
-        1270,
-        1050,
-        62,
-        22
-      ]
-    },
-    {
-      "foundation_index": 22,
+      "foundation_index": 30,
       "name": "patrol_cart",
       "source": [
         8,
@@ -565,20 +1306,140 @@
         269
       ],
       "world": [
-        2058,
-        941,
+        1006,
+        244,
         148,
         117
       ],
       "footprint": [
-        2079,
-        1024,
+        1027,
+        327,
         106,
         34
       ]
     },
     {
-      "foundation_index": 23,
+      "foundation_index": 31,
+      "name": "logistics_chests",
+      "source": [
+        1370,
+        1341,
+        220,
+        191
+      ],
+      "world": [
+        1127,
+        272,
+        104,
+        90
+      ],
+      "footprint": [
+        1138,
+        334,
+        81,
+        28
+      ]
+    },
+    {
+      "name": "road_mantlet",
+      "texture": "res://art/environment/imperial_road/road_mantlet.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1145,
+        237,
+        212,
+        212
+      ],
+      "footprint": [
+        1183,
+        335,
+        151,
+        93
+      ],
+      "shape": [
+        [
+          0,
+          0.17
+        ],
+        [
+          0.12,
+          0
+        ],
+        [
+          0.88,
+          0.35
+        ],
+        [
+          1,
+          0.48
+        ],
+        [
+          0.72,
+          1
+        ],
+        [
+          0.51,
+          0.8
+        ]
+      ],
+      "foundation_index": 32
+    },
+    {
+      "name": "road_mantlet",
+      "texture": "res://art/environment/imperial_road/road_mantlet.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1245,
+        296,
+        212,
+        212
+      ],
+      "footprint": [
+        1283,
+        394,
+        151,
+        93
+      ],
+      "shape": [
+        [
+          0,
+          0.17
+        ],
+        [
+          0.12,
+          0
+        ],
+        [
+          0.88,
+          0.35
+        ],
+        [
+          1,
+          0.48
+        ],
+        [
+          0.72,
+          1
+        ],
+        [
+          0.51,
+          0.8
+        ]
+      ],
+      "foundation_index": 33
+    },
+    {
+      "foundation_index": 34,
       "name": "cheval_de_frise",
       "texture": "res://art/environment/imperial_road/cheval_de_frise.webp",
       "source": [
@@ -588,14 +1449,14 @@
         768
       ],
       "world": [
-        1740,
-        785,
+        1039,
+        956,
         204,
         204
       ],
       "footprint": [
-        1764,
-        870,
+        1063,
+        1041,
         164,
         98
       ],
@@ -623,7 +1484,118 @@
       ]
     },
     {
-      "foundation_index": 24,
+      "foundation_index": 35,
+      "name": "cheval_de_frise",
+      "texture": "res://art/environment/imperial_road/cheval_de_frise.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1184,
+        870,
+        204,
+        204
+      ],
+      "footprint": [
+        1208,
+        955,
+        164,
+        98
+      ],
+      "shape": [
+        [
+          0,
+          0.56
+        ],
+        [
+          0.91,
+          0
+        ],
+        [
+          1,
+          0.09
+        ],
+        [
+          0.48,
+          0.65
+        ],
+        [
+          0.13,
+          1
+        ]
+      ]
+    },
+    {
+      "foundation_index": 36,
+      "name": "supply_wagon",
+      "source": [
+        8,
+        672,
+        496,
+        368
+      ],
+      "world": [
+        1357,
+        945,
+        205,
+        152
+      ],
+      "footprint": [
+        1376,
+        1057,
+        168,
+        40
+      ]
+    },
+    {
+      "foundation_index": 37,
+      "name": "logistics_barrels",
+      "source": [
+        8,
+        1603,
+        220,
+        152
+      ],
+      "world": [
+        1531,
+        1042,
+        88,
+        61
+      ],
+      "footprint": [
+        1541,
+        1079,
+        69,
+        24
+      ]
+    },
+    {
+      "foundation_index": 38,
+      "name": "road_barricade",
+      "source": [
+        1364,
+        8,
+        620,
+        432
+      ],
+      "world": [
+        1834,
+        275,
+        196,
+        137
+      ],
+      "footprint": [
+        1848,
+        377,
+        169,
+        35
+      ]
+    },
+    {
+      "foundation_index": 39,
       "name": "imperial_standard",
       "source": [
         843,
@@ -632,20 +1604,247 @@
         210
       ],
       "world": [
-        2178,
-        890,
+        2002,
+        230,
         62,
         165
       ],
       "footprint": [
-        2200,
-        1042,
+        2024,
+        382,
         18,
         13
       ]
     },
     {
-      "foundation_index": 25,
+      "foundation_index": 40,
+      "name": "logistics_supplies",
+      "source": [
+        520,
+        672,
+        378,
+        296
+      ],
+      "world": [
+        2036,
+        323,
+        133,
+        104
+      ],
+      "footprint": [
+        2050,
+        391,
+        104,
+        36
+      ]
+    },
+    {
+      "foundation_index": 41,
+      "name": "logistics_crates",
+      "source": [
+        938,
+        1341,
+        220,
+        210
+      ],
+      "world": [
+        2145,
+        332,
+        104,
+        99
+      ],
+      "footprint": [
+        2156,
+        403,
+        81,
+        28
+      ]
+    },
+    {
+      "name": "road_mantlet",
+      "texture": "res://art/environment/imperial_road/road_mantlet.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1937,
+        297,
+        212,
+        212
+      ],
+      "footprint": [
+        1975,
+        395,
+        151,
+        93
+      ],
+      "shape": [
+        [
+          0,
+          0.17
+        ],
+        [
+          0.12,
+          0
+        ],
+        [
+          0.88,
+          0.35
+        ],
+        [
+          1,
+          0.48
+        ],
+        [
+          0.72,
+          1
+        ],
+        [
+          0.51,
+          0.8
+        ]
+      ],
+      "foundation_index": 42
+    },
+    {
+      "foundation_index": 43,
+      "name": "cheval_de_frise",
+      "texture": "res://art/environment/imperial_road/cheval_de_frise.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1742,
+        958,
+        204,
+        204
+      ],
+      "footprint": [
+        1766,
+        1043,
+        164,
+        98
+      ],
+      "shape": [
+        [
+          0,
+          0.56
+        ],
+        [
+          0.91,
+          0
+        ],
+        [
+          1,
+          0.09
+        ],
+        [
+          0.48,
+          0.65
+        ],
+        [
+          0.13,
+          1
+        ]
+      ]
+    },
+    {
+      "foundation_index": 44,
+      "name": "cheval_de_frise",
+      "texture": "res://art/environment/imperial_road/cheval_de_frise.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1888,
+        871,
+        204,
+        204
+      ],
+      "footprint": [
+        1912,
+        956,
+        164,
+        98
+      ],
+      "shape": [
+        [
+          0,
+          0.56
+        ],
+        [
+          0.91,
+          0
+        ],
+        [
+          1,
+          0.09
+        ],
+        [
+          0.48,
+          0.65
+        ],
+        [
+          0.13,
+          1
+        ]
+      ]
+    },
+    {
+      "foundation_index": 45,
+      "name": "patrol_cart",
+      "source": [
+        8,
+        1056,
+        340,
+        269
+      ],
+      "world": [
+        2030,
+        910,
+        148,
+        117
+      ],
+      "footprint": [
+        2051,
+        993,
+        106,
+        34
+      ]
+    },
+    {
+      "foundation_index": 46,
+      "name": "imperial_standard",
+      "source": [
+        843,
+        1341,
+        79,
+        210
+      ],
+      "world": [
+        2145,
+        859,
+        62,
+        165
+      ],
+      "footprint": [
+        2167,
+        1011,
+        18,
+        13
+      ]
+    },
+    {
+      "foundation_index": 47,
       "name": "logistics_chests",
       "source": [
         1370,
@@ -654,196 +1853,1470 @@
         191
       ],
       "world": [
-        2194,
-        986,
+        2175,
+        956,
         104,
         90
       ],
       "footprint": [
-        2205,
-        1048,
+        2186,
+        1018,
         81,
         28
       ]
     },
     {
-      "foundation_index": 26,
-      "name": "woodland_oak",
+      "foundation_index": 48,
+      "name": "logistics_crates",
       "source": [
-        342,
-        8,
-        560,
-        565
+        938,
+        1341,
+        220,
+        210
       ],
       "world": [
-        620,
-        866,
-        218,
-        220
+        1956,
+        953,
+        104,
+        99
       ],
       "footprint": [
-        698,
-        1053,
-        61,
-        33
+        1967,
+        1024,
+        81,
+        28
       ]
     },
     {
-      "foundation_index": 27,
-      "name": "woodland_oak",
+      "foundation_index": 49,
+      "name": "logistics_barrels",
       "source": [
-        342,
         8,
-        560,
-        565
+        1603,
+        220,
+        152
       ],
       "world": [
-        65,
-        945,
-        236,
-        238
+        1878,
+        1026,
+        88,
+        61
       ],
       "footprint": [
-        150,
-        1148,
-        66,
+        1888,
+        1063,
+        69,
+        24
+      ]
+    },
+    {
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        246,
+        779,
+        249,
+        249
+      ],
+      "footprint": [
+        345,
+        994,
+        50,
+        24
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 50
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        384,
+        949,
+        108,
+        108
+      ],
+      "footprint": [
+        396,
+        1018,
+        84,
+        24
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 51
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        737,
+        1177,
+        161,
+        161
+      ],
+      "footprint": [
+        754,
+        1280,
+        126,
         35
-      ]
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 52
     },
     {
-      "foundation_index": 28,
-      "name": "woodland_oak",
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        220,
-        1042,
-        260,
-        262
+        -56,
+        767,
+        188,
+        188
       ],
       "footprint": [
-        313,
-        1265,
-        73,
-        39
-      ]
+        14,
+        921,
+        49,
+        23
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 53
     },
     {
-      "foundation_index": 29,
-      "name": "woodland_oak",
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        910,
-        1007,
-        225,
-        227
+        43,
+        848,
+        128,
+        128
       ],
       "footprint": [
-        990,
-        1200,
-        63,
-        34
-      ]
+        57,
+        930,
+        100,
+        28
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 54
     },
     {
-      "foundation_index": 30,
-      "name": "woodland_oak",
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        1365,
-        1045,
-        252,
-        254
+        1563,
+        233,
+        141,
+        141
       ],
       "footprint": [
-        1455,
-        1261,
-        71,
-        38
-      ]
+        1578,
+        323,
+        110,
+        31
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 55
     },
     {
-      "foundation_index": 31,
-      "name": "woodland_oak",
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        1655,
-        1097,
-        225,
-        227
+        2319,
+        351,
+        127,
+        127
       ],
       "footprint": [
-        1735,
-        1290,
-        63,
-        34
-      ]
+        2332,
+        432,
+        99,
+        28
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 56
     },
     {
-      "foundation_index": 32,
-      "name": "woodland_oak",
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        2154,
-        1050,
-        220,
-        222
+        3,
+        928,
+        257,
+        257
       ],
       "footprint": [
-        2233,
-        1239,
+        98,
+        1139,
+        67,
+        31
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 57
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        150,
+        1068,
+        124,
+        124
+      ],
+      "footprint": [
+        164,
+        1148,
+        97,
+        27
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 58
+    },
+    {
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        157,
+        988,
+        310,
+        310
+      ],
+      "footprint": [
+        281,
+        1256,
         62,
-        33
-      ]
+        30
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 59
     },
     {
-      "foundation_index": 33,
-      "name": "woodland_oak",
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
       "source": [
-        342,
-        8,
-        560,
-        565
+        0,
+        0,
+        768,
+        768
       ],
       "world": [
-        2330,
-        1001,
-        245,
-        247
+        336,
+        1059,
+        270,
+        270
+      ],
+      "footprint": [
+        436,
+        1281,
+        70,
+        32
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 60
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        473,
+        1214,
+        141,
+        141
+      ],
+      "footprint": [
+        488,
+        1304,
+        110,
+        31
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 61
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        589,
+        864,
+        234,
+        234
+      ],
+      "footprint": [
+        676,
+        1056,
+        61,
+        28
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 62
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        564,
+        985,
+        127,
+        127
+      ],
+      "footprint": [
+        577,
+        1066,
+        99,
+        28
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 63
+    },
+    {
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        731,
+        845,
+        289,
+        289
+      ],
+      "footprint": [
+        846,
+        1094,
+        58,
+        28
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 64
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        850,
+        1020,
+        122,
+        122
+      ],
+      "footprint": [
+        863,
+        1098,
+        95,
+        27
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 65
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        914,
+        1039,
+        272,
+        272
+      ],
+      "footprint": [
+        1015,
+        1262,
+        71,
+        33
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 66
+    },
+    {
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1061,
+        1065,
+        272,
+        272
+      ],
+      "footprint": [
+        1170,
+        1299,
+        54,
+        27
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 67
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1047,
+        1201,
+        139,
+        139
+      ],
+      "footprint": [
+        1062,
+        1290,
+        108,
+        31
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 68
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1299,
+        1099,
+        233,
+        233
+      ],
+      "footprint": [
+        1385,
+        1290,
+        61,
+        28
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 69
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1431,
+        1237,
+        111,
+        111
+      ],
+      "footprint": [
+        1443,
+        1308,
+        87,
+        24
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 70
+    },
+    {
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1475,
+        961,
+        282,
+        282
+      ],
+      "footprint": [
+        1588,
+        1204,
+        56,
+        28
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 71
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1696,
+        1055,
+        268,
+        268
+      ],
+      "footprint": [
+        1795,
+        1275,
+        70,
+        32
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 72
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1694,
+        1212,
+        137,
+        137
+      ],
+      "footprint": [
+        1709,
+        1300,
+        107,
+        30
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 73
+    },
+    {
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        1861,
+        1053,
+        296,
+        296
+      ],
+      "footprint": [
+        1979,
+        1308,
+        59,
+        29
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 74
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        2060,
+        1071,
+        244,
+        244
+      ],
+      "footprint": [
+        2150,
+        1271,
+        63,
+        29
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 75
+    },
+    {
+      "name": "road_elm",
+      "texture": "res://art/environment/imperial_road/road_elm.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        2300,
+        1020,
+        276,
+        276
+      ],
+      "footprint": [
+        2402,
+        1246,
+        72,
+        33
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 76
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        2287,
+        1178,
+        135,
+        135
+      ],
+      "footprint": [
+        2301,
+        1264,
+        105,
+        30
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 77
+    },
+    {
+      "name": "road_fir",
+      "texture": "res://art/environment/imperial_road/road_fir.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        2427,
+        850,
+        275,
+        275
+      ],
+      "footprint": [
+        2536,
+        1087,
+        55,
+        27
+      ],
+      "shape": [
+        [
+          0.25,
+          0
+        ],
+        [
+          0.75,
+          0
+        ],
+        [
+          1,
+          0.79
+        ],
+        [
+          0.56,
+          1
+        ],
+        [
+          0,
+          0.8
+        ]
+      ],
+      "foundation_index": 78
+    },
+    {
+      "name": "road_thicket",
+      "texture": "res://art/environment/imperial_road/road_thicket.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        2406,
+        1033,
+        109,
+        109
       ],
       "footprint": [
         2417,
-        1211,
-        69,
-        37
-      ]
+        1103,
+        85,
+        24
+      ],
+      "shape": [
+        [
+          0,
+          0.36
+        ],
+        [
+          0.23,
+          0
+        ],
+        [
+          0.82,
+          0
+        ],
+        [
+          1,
+          0.47
+        ],
+        [
+          0.75,
+          1
+        ],
+        [
+          0.27,
+          0.91
+        ]
+      ],
+      "foundation_index": 79
     },
     {
-      "foundation_index": 34,
+      "foundation_index": 80,
       "name": "south_woodland",
       "source": [
         8,
@@ -883,7 +3356,7 @@
       ]
     },
     {
-      "foundation_index": 35,
+      "foundation_index": 81,
       "name": "south_woodland",
       "source": [
         364,
