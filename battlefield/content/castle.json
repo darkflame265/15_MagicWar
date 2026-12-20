@@ -6,6 +6,10 @@
     "hp_scale": 1
   },
   "units": {
+    "tracker": {"name": "현상금 추적자", "role": "RANGED", "hp": 14},
+    "weaver": {"name": "길드 직조술사", "role": "MAGE", "hp": 13},
+    "lancer": {"name": "금익 기사단 돌격기사", "role": "KNIGHT", "hp": 112},
+    "imperial_guard": {"name": "제국 방패병", "role": "SHIELD", "hp": 24},
     "warrior": {
       "name": "검병",
       "role": "WARRIOR",

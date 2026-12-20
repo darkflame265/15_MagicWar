@@ -55,6 +55,9 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 		var unit := target as BattalionBattle.Soldier
 		var role := unit.field_role
 		info.name = (UNDEAD_NAMES if unit.undead else HUMAN_NAMES)[role]
+		if not unit.undead and unit.team==1 and not unit.company_name.is_empty():
+			info.name=unit.company_name
+			info.specialty=unit.specialty
 		match role:
 			BattalionBattle.Role.SKELETON, BattalionBattle.Role.WARRIOR:
 				attacks.append(BattleMelee.attack_power(battle,unit,SkeletonInfantry.strike_power(unit)))
@@ -69,7 +72,7 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 				if role==BattalionBattle.Role.MAGE:
 					if ((native_mode or not native_row.is_empty()) and "--legacy-mage-projectiles" not in OS.get_cmdline_user_args() and "--historical-director-fixture" not in OS.get_cmdline_user_args()) or "--mage-barrage-preview" in OS.get_cmdline_user_args():
 						skills.append(skill("마력탄 · 최대 3기 관통","기본 공격"))
-						skills.append(skill("조준 탄막 · 5발 × 3회",cooldown(10.0)))
+						skills.append(skill("교차 탄막 · 5발 × 2회",cooldown(6.0)) if unit.specialty==S.WEAVER else skill("조준 탄막 · 5발 × 3회",cooldown(10.0)))
 					elif battle.wards.enabled:
 						skills.append(skill("마법 방벽",cooldown(WardPlanner.COOLDOWN)))
 			BattalionBattle.Role.CLERIC:
@@ -84,7 +87,7 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 						skills.append(skill("긴급 탈출",cooldown(BattalionBattle.PRIEST_ESCAPE_COOLDOWN)))
 			BattalionBattle.Role.KNIGHT:
 				attacks.assign([BattleMelee.attack_power(battle,unit,BattleKnight.WHIRL_POWER),BattleMelee.attack_power(battle,unit,Thrust.POWER)])
-				skills.append(skill("삼연 돌격" if native_mode or not native_row.is_empty() else "찌르기",cooldown(10.0 if native_mode or not native_row.is_empty() else Thrust.COOLDOWN)))
+				skills.append(skill("쌍격 돌파",cooldown(7.0)) if unit.specialty==S.LANCER else skill("삼연 돌격" if native_mode or not native_row.is_empty() else "찌르기",cooldown(10.0 if native_mode or not native_row.is_empty() else Thrust.COOLDOWN)))
 				skills.append(skill("추격 대시",cooldown(PursuitDash.COOLDOWN)))
 			BattalionBattle.Role.TRAVELER:
 				# Only inspect the civilian roster for a civilian hover, not for soldiers.
@@ -120,6 +123,7 @@ static func describe(target: CombatTarget, battle: BattalionBattle, forest: Fore
 # Keep the legacy inspection fields for diagnostic callers; both production
 # views use these categorized actions, never the aggregate damage range.
 const R=BattalionBattle.Role
+const S=BattalionBattle.Specialty
 const BASIC="일반 공격"
 const SUPPORT="기본 행동"
 const SPECIAL="특수 스킬"
@@ -192,10 +196,17 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 			info.role="원거리 · 마법 공격" if mage else "원거리 · 지속 공격"
 			var modern:=native and "--legacy-mage-projectiles" not in OS.get_cmdline_user_args() and "--historical-director-fixture" not in OS.get_cmdline_user_args() or "--mage-barrage-preview" in OS.get_cmdline_user_args()
 			var power:float=_power(unit,battle,row,true,2.0 if mage else 1.0,1.0,0 if mage else -1) if native else info.attack.x
-			actions.append(action(BASIC,"마력탄" if mage else "화살 사격","최대 3명의 적을 관통한다." if mage and modern else "원거리에서 적을 공격한다.",damage(power),"공격 후 "+cooldown(SoldierFire.interval(mage))))
+			if unit.specialty==S.TRACKER:
+				info.role="모험가 · 기동 사격"
+				actions.append(action(BASIC,"그물 사격","0.5초 조준 후 세 방향으로 발사하고 재장전 중 옆으로 이동한다.",damage(power)+" / 발","공격 후 2초"))
+			else:
+				actions.append(action(BASIC,"마력탄" if mage else "화살 사격","최대 3명의 적을 관통한다." if mage and modern else "원거리에서 적을 공격한다.",damage(power),"공격 후 "+cooldown(SoldierFire.interval(mage))))
 			if native and not mage:
 				actions.append(action(SPECIAL,"긴급 후방 회피","근접 위협 110px 이내에서 안전한 후방으로 최대 160px 이동. 무적 없음.","",cooldown(7.0),"flight"))
-			if mage and modern:
+			if mage and modern and unit.specialty==S.WEAVER:
+				info.role="모험가 · 거리 유지"
+				actions.append(action(SPECIAL,"교차 탄막","적과 거리를 벌리며 5방향으로 두 차례 마력탄을 발사한다.",damage(_power(unit,battle,row,true,1.0,1.0,-1))+" / 발","6초"))
+			elif mage and modern:
 				actions.append(action(SPECIAL,"조준 탄막","5방향으로 3회 발사한다.",damage(_power(unit,battle,row,true,1.0,1.0,-1))+" / 발","10초"))
 			elif mage and battle.wards.enabled:
 				actions.append(action(SPECIAL,"방어 장벽","아군을 보호하는 장벽을 설치한다.","",cooldown(WardPlanner.COOLDOWN),"shield"))
@@ -213,7 +224,10 @@ static func _add_combat_details(info:Dictionary,target:CombatTarget,battle:Batta
 		R.KNIGHT:
 			info.role="근접 · 돌격"
 			actions.append(action(BASIC,"회전 베기","주변 적을 회전하며 공격한다.",damage(_power(unit,battle,row,true,7.0,3.0) if native else info.attack.x),""))
-			if native:
+			if native and unit.specialty==S.LANCER:
+				info.role="기사단 · 돌파"
+				actions.append(action(SPECIAL,"쌍격 돌파","근접 시 회전 베기. 사거리 밖 355px 이내의 적에게 최대 2회 돌격한다.",damage(_power(unit,battle,row,true,10.0,5.0)),"7초"))
+			elif native:
 				actions.append(action(SPECIAL,"삼연 돌격","300px 이내에서 발동. 멀리 있는 적도 추격해 최대 3회 돌진. 반복 피해 50%, 종료 후 2.5초 휴식.",damage(_power(unit,battle,row,true,10.0,5.0)),cooldown(10.0)))
 			else:
 				actions.append(action(SPECIAL,"찌르기","300px 이내의 적에게 돌진해 찌른다.",damage(info.attack.y),cooldown(Thrust.COOLDOWN)))

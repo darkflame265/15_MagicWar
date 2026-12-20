@@ -481,12 +481,16 @@ public:
  ~IndependentBattleHost(){shutdown();}
  bool setup(const godot::PackedInt64Array&ids,const godot::PackedVector2Array&positions,const godot::PackedVector2Array&facings,
   const godot::PackedFloat64Array&meta,godot::Rect2 field,bool refill,bool threaded,bool director,bool campaign_mode){
-  campaign=campaign_mode;const int stride=campaign?(meta.size()==ids.size()*18?18:meta.size()==ids.size()*17?17:meta.size()==ids.size()*15?15:meta.size()==ids.size()*13?13:10):7;
+  campaign=campaign_mode;const int stride=campaign?(meta.size()==ids.size()*19?19:meta.size()==ids.size()*18?18:meta.size()==ids.size()*17?17:meta.size()==ids.size()*15?15:meta.size()==ids.size()*13?13:10):7;
   const int n=ids.size();if(positions.size()!=n||facings.size()!=n||meta.size()!=n*stride)return false;
   std::vector<IndependentBattle::UnitInit> units;units.reserve(n);
   for(int i=0;i<n;++i){
    const double*a=meta.ptr()+i*stride;
-   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride>=13?int(a[10]):-1,stride>=13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{},stride>=15?int(a[13]):0,stride>=15?float(a[14]):1.f,stride>=17?int(a[15]):-1,stride>=17?float(a[16]):100.f,stride==18&&a[17]!=0});
+   units.push_back({ids[i],int(a[0]),int(a[1]),int(a[2]),int(a[3]),a[4]!=0,pure(positions[i]),pure(facings[i]),float(a[5]),float(a[6]),campaign?float(a[7]):-1.f,campaign?a[8]!=0:true,campaign?float(a[9]):1.f,stride>=13?int(a[10]):-1,stride>=13?IndependentBattle::Vec{float(a[11]),float(a[12])}:IndependentBattle::Vec{},stride>=15?int(a[13]):0,stride>=15?float(a[14]):1.f,stride>=17?int(a[15]):-1,stride>=17?float(a[16]):100.f,stride>=18&&a[17]!=0});
+   if(stride==19){
+    if(!std::isfinite(a[18])||a[18]<0||a[18]>3||std::floor(a[18])!=a[18])return false;
+    units.back().specialty=static_cast<IndependentBattle::Specialty>(int(a[18]));
+   }
   }
   commands.clear();displayed.reset();engine7_stream.reset();engine7_draw.reset();engine7_info.release(godot::RenderingServer::get_singleton());engine7_projectiles.release(godot::RenderingServer::get_singleton());engine7_warnings.release(godot::RenderingServer::get_singleton());engine7_rings.release(godot::RenderingServer::get_singleton());engine7_underlay.release(godot::RenderingServer::get_singleton());engine7_air.release(godot::RenderingServer::get_singleton());frames=draw_updates=transform_updates=events_drained=0;
   return runner.setup(units,pure(field.position),pure(field.get_end()),refill,threaded,director,campaign);
@@ -977,6 +981,13 @@ public:
       underlay_current.push_back(packet);++unit_fx.dash_ghosts;
      }
     }
+   }
+   using Specialty=IndependentBattle::Specialty;
+   switch(u.specialty){
+    case Specialty::Tracker:color*=Color(.80f,1.08f,.85f);break;
+    case Specialty::Weaver:color*=Color(1.13f,.86f,1.12f);break;
+    case Specialty::Lancer:color*=Color(1.16f,1.04f,.82f);break;
+    default:break;
    }
    CampaignBodyPose::apply_phase(s,u,d,phase,render_point,f,body,region,t,color);
    if(phase==2&&campaign)CampaignUnitFx::draw_fall_dust(rs,overlay,u,std::clamp((s.clock-u.hit)/.44f,0.f,1.f),unit_fx);

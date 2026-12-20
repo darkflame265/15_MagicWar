@@ -21,7 +21,68 @@ func walk_exit(a:Node)->bool:
 	check(a.battle.cover.clear_travel(point,point+Vector2(.1,0),14),"exit clearance")
 	a.bodies[0]=point
 	return a._advance_stage_exit(0.5)
+func verify_deployment(a:Node,id:int)->void:
+	var expected:int=[22,31,38,48,54][NEW.find(id)]
+	check(not a._entry_map().cleared and a.battle.counts.y==expected and a._engine6_wants_map(),"native deployment "+str(id))
+	check(a._stage_exit_regions().is_empty(),"no exit before victory")
+	var specialists:=0
+	for squad in a.battle.squads:
+		if squad.team!=1:continue
+		for soldier in squad.soldiers:
+			check(a.battle.cover.clear_travel(soldier.position,soldier.position+Vector2(.1,0),soldier.movement_clearance),"spawn %s %s"%[id,soldier.position])
+			if soldier.specialty!=BattalionBattle.Specialty.REGULAR:specialists+=1
+	check(specialists>0,"expedition specialists present")
+
+func clear_encounter(a:Node)->bool:
+	a._begin_entry_combat()
+	for i in 360:
+		if is_instance_valid(a._engine6) or a._engine6_failed:break
+		ticks(a,1)
+	if not is_instance_valid(a._engine6):return false
+	# Force only the outcome through the normal native hit/settlement path.
+	for u in a._engine6.records:
+		if u.team==1:
+			a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT)
+			if u.field_role==BattalionBattle.Role.CLERIC:
+				a._engine6.host.queue_command(1,a._engine6.ids_by_unit[u],100000,Vector2.RIGHT)
+	for i in 480:
+		ticks(a,1)
+		if a._entry_map().cleared and not is_instance_valid(a._engine6):break
+	if a.run_exchange.visible:a._close_run_exchange()
+	return a._entry_map().cleared and not a._engine6_failed
+
+# No rendering or second AI: sample the same native setup and shot stream.
+func verify_specialties()->void:
+	const Role=BattalionBattle.Role
+	const S=BattalionBattle.Specialty
+	for variant in [[S.TRACKER,Role.RANGED],[S.WEAVER,Role.MAGE],[S.LANCER,Role.KNIGHT]]:
+		var specialty:int=variant[0]
+		var h:=IndependentBattleHost.new()
+		var meta:=PackedFloat64Array([1,variant[1],0,0,0,100,16,100,1,1,-1,0,0,0,1,-1,100,0,specialty])
+		var ok:=h.setup(PackedInt64Array([1]),PackedVector2Array([Vector2(280,480)]),PackedVector2Array([Vector2.RIGHT]),meta,Rect2(0,0,1500,980),false,false,true,true)
+		check(ok,"native specialty upload")
+		if not ok:continue
+		h.configure_terrain(PackedVector2Array(),true,true,true)
+		h.campaign_player_init(Vector2(610 if specialty==S.LANCER else 740,480),999,14)
+		h.campaign_set_mage_projectiles(true)
+		var peak:=0
+		var lateral:=0.0
+		var speed:=0.0
+		for tick in (780 if specialty==S.WEAVER else 150):
+			h.request_tick()
+			h.campaign_sync()
+			var row:=h.campaign_unit(1)
+			peak=maxi(peak,h.frame_info().bullets)
+			lateral=maxf(lateral,absf(row[1].y-480))
+			speed=maxf(speed,row[2].length())
+		h.shutdown()
+		match specialty:
+			S.TRACKER:check(peak==3 and lateral>20,"tracker fan and flank")
+			S.WEAVER:check(peak==10,"weaver two five-shot waves")
+			S.LANCER:check(speed>1000,"order knight long thrust")
+
 func run()->void:
+	verify_specialties()
 	var a=load("res://tests/engine6_scripted_input_arena.tscn").instantiate()
 	root.add_child(a);a.set_process(false);a.set_physics_process(false)
 	var menu:DevelopmentMapMenu=a._development_maps
@@ -29,7 +90,7 @@ func run()->void:
 	for id:int in NEW:
 		choose(a,id)
 		check(a._campaign_location()==id and a._practice and not a.unlocks.saves_enabled,"direct menu selection "+str(id))
-		check(a._entry_map().cleared and a.battle.counts.y==0 and not a._engine6_wants_map(),"empty prototype cleared without combat")
+		verify_deployment(a,id)
 		check(a.battle.cover.clear_travel(a.bodies[0],a.village.exit_point,14),"walkable central route")
 		if id==LOC.IMPERIAL_ROAD:
 			var obstacles=a._entry_map().background_obstacles
@@ -38,7 +99,7 @@ func run()->void:
 			var part_count:int=layout["parts"].size()
 			var counts:Dictionary={}
 			for part in layout.parts:counts[part.name]=counts.get(part.name,0)+1
-			check(part_count==82 and counts.get("road_mantlet")==3 and counts.get("cheval_de_frise")==4 and counts.get("road_barricade")==1,"two temporary defense lines with shields and timber barriers")
+			check(part_count==84 and counts.get("dispatch")==1 and counts.get("road_mantlet")==3 and counts.get("cheval_de_frise")==4 and counts.get("road_barricade")==1,"two temporary defense lines with shields and timber barriers")
 			check(counts.get("road_elm")==18 and counts.get("road_fir")==13 and counts.get("road_thicket")==23,"mixed roadside woodland")
 			for retired in ["woodland_oak","logistics_wood","guard_post","stone_wall","palisade"]:
 				check(not counts.has(retired),"retired road scenery: "+retired)
@@ -55,7 +116,8 @@ func run()->void:
 			obstacles.reset_reveal()
 		var balance:int=a._souls.balance
 		ticks(a,120)
-		check(a._souls.balance==balance and not a.run_exchange.visible and not a._engine6_failed,"no prototype rewards")
+		check(a._souls.balance==balance and not a.run_exchange.visible and not a._engine6_failed,"no rewards before combat")
+		check(clear_encounter(a),"practice settlement "+str(id))
 	# Use real boss terminal dispatcher; forced HP is not a combat test.
 	choose(a,LOC.LORD_DUEL)
 	a._begin_entry_combat()
@@ -71,9 +133,13 @@ func run()->void:
 	var allies:int=a.battle.counts.x
 	for id:int in NEW:
 		check(walk_exit(a),"forward transition "+str(id))
-		check(a._campaign_location()==id and a._entry_map().cleared and a.battle.counts.y==0,"correct destination")
-		check(a._souls.balance==souls and a.battle.counts.x==allies,"carry army and souls, no rewards")
-		check(not a._engine6_failed,"no combat fallback")
+		check(a._campaign_location()==id,"correct destination")
+		verify_deployment(a,id)
+		check(a._souls.balance==souls and a.battle.counts.x==allies,"carry army and souls across transition")
+		check(clear_encounter(a),"campaign native settlement "+str(id))
+		ticks(a,180)
+		souls=a._souls.balance
+		allies=a.battle.counts.x
 	ticks(a,120)
 	check(a._stage_exit_regions(true).is_empty(),"plain is current endpoint")
 	choose(a,LOC.REAPER_CORRIDOR)

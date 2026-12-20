@@ -65,8 +65,13 @@ const RECRUITED_ROLES := {
 
 enum State { ADVANCE, AIM, FIRE, FALL_BACK, WATCH }
 
+# Native Specialty IDs are independent of recruitment and animation roles.
+enum Specialty { REGULAR, TRACKER, WEAVER, LANCER }
+
 class Soldier extends CombatTarget:
 	var field_role: Role
+	var specialty := Specialty.REGULAR
+	var company_name := ""
 	func take_damage(amount: float, now: float) -> void:
 		if amount <= 0.0 or hp <= 0.0:
 			return

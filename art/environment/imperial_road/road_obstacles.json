@@ -3398,6 +3398,133 @@
           1
         ]
       ]
+    },
+    {
+      "name": "dispatch",
+      "texture": "res://art/environment/imperial_road/dispatch.webp",
+      "source": [
+        0,
+        0,
+        768,
+        768
+      ],
+      "world": [
+        2228,
+        317,
+        125,
+        125
+      ],
+      "footprint": [
+        2252,
+        407,
+        75,
+        24
+      ],
+      "shape": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0.22
+        ],
+        [
+          0.94,
+          1
+        ],
+        [
+          0,
+          0.62
+        ]
+      ],
+      "foundation_index": 82
+    },
+    {
+      "foundation_index": 83,
+      "name": "logistics_chests",
+      "source": [
+        1370,
+        1341,
+        220,
+        191
+      ],
+      "world": [
+        2333,
+        371,
+        104,
+        90
+      ],
+      "footprint": [
+        2344,
+        433,
+        81,
+        28
+      ],
+      "texture": "res://art/environment/imperial_road/road_defenses.webp",
+      "shape": [
+        [
+          0.12,
+          0
+        ],
+        [
+          0.88,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          0,
+          1
+        ]
+      ]
     }
-  ]
+  ],
+  "squads": [
+    {
+      "unit": "warrior",
+      "x": 2025,
+      "y": 693,
+      "count": 1
+    },
+    {
+      "unit": "imperial_guard",
+      "x": 1430,
+      "y": 716,
+      "count": 7
+    },
+    {
+      "unit": "warrior",
+      "x": 1540,
+      "y": 650,
+      "count": 4
+    },
+    {
+      "unit": "warrior",
+      "x": 1540,
+      "y": 823,
+      "count": 3
+    },
+    {
+      "unit": "tracker",
+      "x": 1710,
+      "y": 580,
+      "count": 2
+    },
+    {
+      "unit": "archer",
+      "x": 1820,
+      "y": 778,
+      "count": 4
+    },
+    {
+      "unit": "cleric",
+      "x": 2100,
+      "y": 716,
+      "count": 1
+    }
+  ],
+  "combat": true
 }

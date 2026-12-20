@@ -67,6 +67,12 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 	var facings:=PackedVector2Array()
 	var meta:=PackedFloat64Array()
 	var ring_caps:=Vector2i.ZERO
+	# Keep the existing 17/18-field protocol for ordinary formations.
+	var specialized:=false
+	for group in battle.squads:
+		if not group.soldiers.is_empty() and group.soldiers[0].specialty!=BattalionBattle.Specialty.REGULAR:
+			specialized=true
+			break
 	var knight_trace_enabled:=OS.get_environment("MAGICWAR_KNIGHT_TRACE")=="1"
 	for squad in battle.squads:
 		for unit in squad.soldiers:
@@ -85,7 +91,8 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 			points.append(unit.position)
 			facings.append(unit.attack_direction if unit.field_role==BattalionBattle.Role.TRAVELER else (unit.skeleton.facing if unit.skeleton!=null else squad.facing))
 			meta.append_array(PackedFloat64Array([unit.team,unit.field_role,unit.squad_index,unit.formation_index,int(unit.undead),unit.max_hp,unit.hit_radius,unit.hp,int(unit.active),1.0,-1,0,0,unit.army_rank,1.0,squad.escort,squad.rear_depth]))
-			if live_portal_release:meta.append(float(unit.deployment_pending))
+			if specialized or live_portal_release:meta.append(float(unit.deployment_pending))
+			if specialized:meta.append(float(unit.specialty))
 	if boss!=null:
 		duel_boss_id=records.size()+1
 		ids.append(duel_boss_id)
@@ -93,6 +100,7 @@ func setup(battle: BattalionBattle,point: Vector2,hp: float,radius: float,boss: 
 		facings.append(boss.aim)
 		# BossProxy is a target in the army grid, not a second boss AI.
 		meta.append_array(PackedFloat64Array([1,9,0,0,0,boss.max_hp,boss.hit_radius,boss.hp,int(boss.active),1.0,-1,0,0,0,1,-1,100]))
+		if specialized:meta.append_array(PackedFloat64Array([0,0]))
 	if ids.is_empty() or not host.setup(ids,points,facings,meta,battle.field,false,false,true,true):
 		return false
 	if not director_recovery and not host.configure_director_recovery(false):return false

@@ -40,7 +40,7 @@ func setup(map:BattleStage)->void:
 			map_title="토벌군 주둔지";exit_label="결전의 평원";subtitle="IMPERIAL EXPEDITION"
 			ground_marks=[Rect2(0,470,2600,500)]
 		LOC.DUEL_PLAIN:
-			map_title="결전의 평원";exit_label="";subtitle="SWORDMASTER ARENA / PROTOTYPE END"
+			map_title="결전의 평원";exit_label="";subtitle="IMPERIAL LAST STAND"
 			ground_color=Color("#58694c");ground_marks=[Rect2(360,300,1880,840)]
 	var data:=Layout.fetch(key)
 	if data.is_empty():data=Layout.empty(key)
@@ -59,6 +59,9 @@ func setup(map:BattleStage)->void:
 			var unit:Dictionary=units[g.unit]
 			map.battle._add_squad(1,BattalionBattle.Role[unit.role],Vector2(g.x,g.y),Vector2.ZERO,int(g.count))
 			for soldier in map.battle.squads.back().soldiers:
+				if Layout.Castle.SPECIALTY_ROLES.has(g.unit):
+					soldier.specialty=BattalionBattle.Specialty[String(g.unit).to_upper()]
+				soldier.company_name=unit.name
 				soldier.max_hp=unit.hp
 				soldier.hp=unit.hp
 		return

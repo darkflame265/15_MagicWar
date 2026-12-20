@@ -29,11 +29,15 @@ static func build(location: int) -> Dictionary:
 			var role:=BattalionBattle.recruited_role(BattalionBattle.Role[units[squad.unit].role])
 			counts[role]=counts.get(role,0)+int(squad.count)
 	for role: int in counts:
-		var group:=BattalionBattle.SurvivorSquad.new()
-		group.role=role as BattalionBattle.Role
-		group.undead=true
-		group.rank=0
-		group.health.resize(counts[role])
-		group.health.fill(BattalionBattle.role_health(group.role))
-		roster.append(group)
+		# Use the same per-party limits as recruitment, not one oversized
+		# squad of every priest or knight from all earlier stages.
+		var limit:int={BattalionBattle.Role.KNIGHT:1,BattalionBattle.Role.CLERIC:3,BattalionBattle.Role.SHIELD:10}.get(role,maxi(1,counts[role]))
+		for first in range(0,counts[role],limit):
+			var group:=BattalionBattle.SurvivorSquad.new()
+			group.role=role as BattalionBattle.Role
+			group.undead=true
+			group.rank=0
+			group.health.resize(mini(limit,counts[role]-first))
+			group.health.fill(BattalionBattle.role_health(group.role))
+			roster.append(group)
 	return {"roster":roster,"souls":15+maxi(0,Route.ordinal(location)-1)*25}

@@ -1,5 +1,10 @@
 extends RefCounted
 const Data = preload("res://ui/combat/unit_inspection_data.gd")
+const PORTRAITS = {
+	BattalionBattle.Specialty.TRACKER: preload("res://art/units/troops/tracker_portrait.webp"),
+	BattalionBattle.Specialty.WEAVER: preload("res://art/units/troops/weaver_portrait.webp"),
+	BattalionBattle.Specialty.LANCER: preload("res://art/units/troops/lancer_portrait.webp"),
+}
 const Icons = preload("res://ui/upgrades/run_item_icons.gd")
 const WIDTH := 420.0
 const BOSS_WIDTH := 740.0
@@ -95,7 +100,11 @@ static func draw(canvas:CanvasItem,font:Font,cursor:Vector2,safe:Rect2,info:Dict
 	canvas.draw_rect(frame,Color("#465568"),false,1.0)
 	canvas.draw_rect(Rect2(p,Vector2(3*scale,frame.size.y)),ink)
 	var icon_key:String=info.get("icon","book")
-	Icons.draw(canvas,Rect2(p+Vector2(pad,7*scale),Vector2.ONE*40*scale),icon_key,Icons.functional_accent(icon_key))
+	var portrait:Texture2D=PORTRAITS.get(info.get("specialty",0))
+	if portrait:
+		canvas.draw_texture_rect(portrait,Rect2(p+Vector2(pad-4*scale,3*scale),Vector2.ONE*48*scale),false)
+	else:
+		Icons.draw(canvas,Rect2(p+Vector2(pad,7*scale),Vector2.ONE*40*scale),icon_key,Icons.functional_accent(icon_key))
 	_line(canvas,font,p+Vector2(pad+48*scale,26*scale),info.name,w-48*scale,roundi(22*scale),ink.lightened(0.2))
 	_line(canvas,font,p+Vector2(pad+48*scale,47*scale),info.faction+" · "+info.role,w-48*scale,roundi(15*scale),Color("#b6c2d3"))
 	canvas.draw_line(p+Vector2(pad,55*scale),p+Vector2(frame.size.x-pad,55*scale),Color("#374453"),1.0)

@@ -4,6 +4,7 @@ extends RefCounted
 const PATH := "res://battlefield/content/castle.json"
 const BOUNDS := {"approach":Vector2(1600,960), "courtyard":Vector2(1280,720), "hall":Vector2(1600,960)}
 const ROLES := ["WARRIOR","RANGED","MAGE","CLERIC","KNIGHT","SHIELD"]
+const SPECIALTY_ROLES := {"tracker":"RANGED","weaver":"MAGE","lancer":"KNIGHT"}
 const LIMITS := {"gate_seconds":[0.05,10.0], "first_wave":[0.01,5.0], "wave_interval":[0.01,5.0], "hp_scale":[0.1,10.0]}
 static var _loaded: Dictionary
 
@@ -35,6 +36,8 @@ static func validate_groups(rows:Variant,units:Dictionary,size:Vector2,stage:Str
 		if not g is Dictionary or not g.get("unit") is String or not units.has(g.unit):
 			return stage+" · 연결된 유닛이 없습니다"
 		var role:String=units[g.unit].role
+		if SPECIALTY_ROLES.has(g.unit) and (role!=SPECIALTY_ROLES[g.unit] or BOUNDS.has(stage)):
+			return stage+" · 원정 전용 병종과 역할을 확인하세요: "+g.unit
 		var limit:int={"CLERIC":3,"KNIGHT":1}.get(role,30)
 		if not number(g.get("count"),1,limit,true):
 			return stage+" · "+role+" 부대당 1~"+str(limit)+"명"

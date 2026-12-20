@@ -56,7 +56,11 @@ def status(install):
 
 def environment_inputs(job,manifest,crops=(),create=False):
     from PIL import Image
-    refs=[r for r in manifest["references"] if r["path"].startswith("art/environment/")]
+    unit=manifest['kind']=='unit'
+    prefix='art/units/' if unit else 'art/environment/'
+    refs=[r for r in manifest['references'] if r['path'].startswith(prefix)]
+    if unit and (len([r for r in refs if '/civilians/' in r['path']])<2 or not any('/troops/' in r['path'] for r in refs)):
+        raise ValueError('unit portraits require two civilians and a troop reference')
     if len(refs)<2 or (crops and len(crops)!=len(refs)):
         raise ValueError("two environment references; one crop per reference if requested")
     inputs=[]
@@ -71,7 +75,7 @@ def environment_inputs(job,manifest,crops=(),create=False):
         with Image.open(job/r["attachment"]) as im:
             if min(x,y)<0 or min(w,h)<64 or x+w>im.width or y+h>im.height:raise ValueError("crop outside approved reference")
             expected=im.convert("RGBA").crop((x,y,x+w,y+h))
-        name=f"environment_crop_{i:02}.png"
+        name=f"unit_crop_{i:02}.png" if unit else f"environment_crop_{i:02}.png"
         path=job/name
         if create:
             with path.open("xb") as out:expected.save(out,format="PNG")
@@ -90,12 +94,15 @@ def environment_resolution(m):
 def prepare_request(root,job,seed=1731,focus=False,masked=False,upper=False,layout=False,effort=False,effort_strength=0.75,cast_reference=False,cloth_strength=1.0,environment_crops=()):
     job=Path(job).resolve()
     m=verified_manifest(root,job)
-    if m["kind"]=="environment":
+    if m["kind"] in ('environment','unit'):
+        if m['kind']=='unit' and (m['opaque'] or 'size' in m):raise ValueError('transparent unit portraits only')
         if any((focus,masked,upper,layout,effort,cast_reference)) or effort_strength!=0.75 or cloth_strength!=1.0 or m["frames"]!=1 or m["cell"] not in (768,1024) or not 0<=seed<2**32:
             raise ValueError("environment pilot requires one 768/1024 square asset, no player edit modes")
         inputs=environment_inputs(job,m,environment_crops,create=True)
         prompt=("Create ONE new independent MagicWar environment asset. Use attached existing assets ONLY as exact references for painted materials, camera, proportions, lighting and brushwork. Do not copy their layout, decoration or objects. "+m["action"]+". No UI, text, labels, reference board or collage. "+("Opaque, fully painted ground, no margin." if m["opaque"] else "One isolated object, fully visible with generous padding, uniform neutral gray background for alpha cleanup."))
         request={"schema":9,"provider":"WanGP","job":m["job"],"model":MODEL,"manifest_sha256":sha(job/"manifest.json"),"inputs":inputs,"settings":{"model_type":MODEL,"prompt":prompt,"image_mode":1,"video_prompt_type":"KI","image_refs":[str(job/r["file"]) for r in inputs],"seed":seed,"batch_size":1,"repeat_generation":1,"resolution":environment_resolution(m),"num_inference_steps":4,"prompt_enhancer":""}}
+        if m['kind']=='unit':
+            request['settings']['prompt']='Paint one original full-body fantasy miniature combatant for a unit inspection portrait. Use attached player for lighting, two villagers for adult proportions, last soldier for pose and equipment. '+m['action']+'. One isolated figure, boots to helmet visible with generous margin, solid neutral gray background. No letters, collage, frame or UI.'
         if environment_crops:request["crops"]=[list(box) for box in environment_crops]
         write_json(job/"local_request.json",request)
         return request
@@ -178,7 +185,7 @@ def read_request(root,job):
     q=read_json(job/"local_request.json")
     if q.get("schema")==9:
         inputs=environment_inputs(job,m,q.get("crops",[]))
-        if m["kind"]!="environment" or m["frames"]!=1 or m["cell"] not in (768,1024) or len(inputs)<2 or q["job"]!=m["job"] or q["model"]!=MODEL or q["manifest_sha256"]!=sha(job/"manifest.json") or q["inputs"]!=inputs:
+        if m['kind'] not in ('environment','unit') or (m['kind']=='unit' and (m['opaque'] or 'size' in m)) or m["frames"]!=1 or m["cell"] not in (768,1024) or len(inputs)<2 or q["job"]!=m["job"] or q["model"]!=MODEL or q["manifest_sha256"]!=sha(job/"manifest.json") or q["inputs"]!=inputs:
             raise ValueError("stale environment reference request")
         for r in inputs:
             if sha(job/r["file"])!=r["sha256"]:raise ValueError("environment reference changed")
