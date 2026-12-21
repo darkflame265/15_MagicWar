@@ -4,6 +4,7 @@ from pathlib import Path
 from PIL import Image,ImageDraw
 from art_job import ATLAS,CONCEPT,CHECKS,prepare,inspect,approve,verify_receipt,read_json,pack_references,verify_reference_sheet,export_handoff
 from import_asset import import_asset
+from troop_review import REFERENCES
 
 class ArtJobTests(unittest.TestCase):
     def setUp(self):
@@ -29,6 +30,46 @@ class ArtJobTests(unittest.TestCase):
             d.rectangle((222,20,292 if mode=="duplicate" else 302,170),fill=(20,40,60,255))
         if mode=="edge":im.putpixel((0,20),(255,255,255,1))
         p=self.root/name;im.save(p);return p
+
+    def test_troop_grid_motion_and_receipt(self):
+        target='art/units/troops/fixture_atlas.webp'
+        def job(name, frames=25):
+            return prepare(self.root,name,'unit',target,'fixture',[CONCEPT],cell=128,frames=frames)
+        for count in (12,15,21):
+            with self.assertRaises(ValueError):job('bad',count)
+        for rel in REFERENCES:
+            path=self.root/rel
+            path.parent.mkdir(parents=True,exist_ok=True)
+            Image.new('RGBA',(640,640),'brown').save(path)
+        source=self.root/'grid.png'
+        grid=Image.new('RGBA',(640,640))
+        draw=ImageDraw.Draw(grid)
+        for row in range(5):
+            for col in range(5):
+                x,y=128*col,128*row
+                draw.rectangle((x+30,y+20,x+75+col,y+85),fill='brown')
+                draw.rectangle((x+42+row*3,y+85,x+66,y+110),fill='tan')
+        grid.save(source)
+        result=inspect(self.root,job('fixed'),source)
+        self.assertTrue(any('movement' in e for e in result['errors']))
+        for col in range(5):
+            draw.rectangle((128*col+40,156,128*col+55,180),fill='white')
+        grid.save(source)
+        folder=job('walking')
+        self.assertTrue(inspect(self.root,folder,source)['technical_pass'])
+        visual={key:'fixture' for key in CHECKS}
+        with self.assertRaises(ValueError):approve(self.root,folder,'fixture',visual,'test')
+        visual['mixed_formation_and_gait']='fixture'
+        receipt=approve(self.root,folder,'fixture',visual,'test')
+        verify_receipt(self.root,receipt,source,target)
+        (folder/'comparison.png').write_bytes(b'changed')
+        with self.assertRaises(ValueError):verify_receipt(self.root,receipt,source,target)
+        draw.rectangle((30,20,76,85),fill='green')
+        grid.save(source)
+        self.assertTrue(any('silhouette' in e for e in inspect(self.root,job('copies'),source)['errors']))
+        grid.paste((0,0,0,0),(0,0,128,128))
+        grid.save(source)
+        self.assertFalse(inspect(self.root,job('empty'),source)['technical_pass'])
 
     def test_reference_and_receipt(self):
         j=self.job()

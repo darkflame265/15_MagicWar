@@ -9,6 +9,10 @@ import json
 import re
 from pathlib import Path
 from PIL import Image, ImageDraw
+if __package__:
+    from . import troop_review
+else:
+    import troop_review
 
 ROOT=Path(__file__).resolve().parents[2]
 ATLAS="art/units/player/archmage_gold_atlas.webp"
@@ -53,6 +57,11 @@ def prepare(root,job_id,kind,target,action,references=(),direction=None,cell=192
         raise ValueError("provide approved subject-specific reference(s)")
     if kind=="environment" and len(set(references))<2:
         raise ValueError("environment requires two approved matching references")
+    field_sheet = troop_review.standard(target.relative_to(root).as_posix(), cell)
+    if field_sheet:
+        if kind!='unit' or opaque or frames<20 or frames%5:
+            raise ValueError('standard troop atlas needs five directions, idle, both steps and an action')
+        references=[*troop_review.REFERENCES,*references]
     guides=["AGENTS.md","art/style_guide.md"]
     if kind=="player":guides.append("art/units/player/animation_guide.md")
     elif kind=="unit":guides.append("art/unit_proportion_guide.md")
@@ -81,6 +90,7 @@ def prepare(root,job_id,kind,target,action,references=(),direction=None,cell=192
     manifest={"schema":1,"job":job_id,"kind":kind,"target":target.relative_to(root).as_posix(),
               "action":action,"direction":direction,"cell":cell,"frames":frames,"opaque":opaque,
               "guides":guides,"references":refs}
+    if field_sheet:manifest['columns']=5
     if size is not None:manifest["size"]=list(size)
     write_json(folder/"manifest.json",manifest)
     prompt=(f"MagicWar production asset: {action}. Kind: {kind}; direction: {direction or 'as specified'}. "+
@@ -93,6 +103,8 @@ def prepare(root,job_id,kind,target,action,references=(),direction=None,cell=192
             +("direction.png is the exact same-direction idle anchor; casting.png is the approved cast anchor. " if kind=="player" else "")
             +"Never generate unless actual reference attachments are accepted by the generator. Keep the original anchor in every edit; "
             "previous approved frames are secondary references only. Align uniform scale and pivot, preserve clear silhouette at actual game size.")
+    if field_sheet:
+        prompt=prompt.replace('in one horizontal row','in five columns (S, SE, E, NE, N), rows idle, left, right, action(s)')
     (folder/"prompt.txt").write_text(prompt,encoding="utf-8")
     return folder
 
@@ -235,12 +247,14 @@ def inspect(root,folder,source):
     cell,n=m["cell"],m["frames"]
     width,height=m.get("size",[cell,cell])
     errors=[]
-    if image.size!=(width*n,height):errors.append("wrong grid dimensions; normalize before review")
+    columns=m.get('columns',n)
+    if image.size!=(width*columns,height*(n//columns)):errors.append("wrong grid dimensions; normalize before review")
     rows=[]
     seen=set()
     if not errors:
         for i in range(n):
-            frame=image.crop((i*width,0,(i+1)*width,height))
+            x,y=(i%columns)*width,(i//columns)*height
+            frame=image.crop((x,y,x+width,y+height))
             alpha=frame.getchannel("A")
             box=alpha.point(lambda x:255 if x>=128 else 0).getbbox()
             if box is None:errors.append(f"frame {i}: empty")
@@ -284,12 +298,23 @@ def inspect(root,folder,source):
     board_path=folder/"comparison.png"
     report_path=folder/"inspection.json"
     if board_path.exists() or report_path.exists():raise FileExistsError("new candidate requires new job")
+    comparison=None
+    if not errors and 'columns' in m:
+        board,comparison=troop_review.review(folder,m,image,errors)
     board.save(board_path)
     report={"source":str(source),"source_sha256":sha(source),"manifest_sha256":sha(folder/"manifest.json"),
             "comparison_sha256":sha(board_path),"size":list(image.size),"frames":rows,"errors":errors,
             "technical_pass":not errors,"visual_approval":False}
+    if comparison is not None:report['troop_review']=comparison
     write_json(report_path,report)
     return report
+
+def required_checks(m,i):
+    if troop_review.standard(m['target'],m['cell']):
+        if m.get('columns')!=5 or not i.get('troop_review'):
+            raise ValueError('missing troop direction / mixed formation evidence')
+        return {*CHECKS,'mixed_formation_and_gait'}
+    return set(CHECKS)
 
 def approve(root,folder,delivery,visual,reviewer):
     folder=Path(folder).resolve()
@@ -298,7 +323,7 @@ def approve(root,folder,delivery,visual,reviewer):
     if not i["technical_pass"] or i["errors"]:raise ValueError("technical review failed")
     if i["manifest_sha256"]!=sha(folder/"manifest.json") or i["comparison_sha256"]!=sha(folder/"comparison.png") or i["source_sha256"]!=sha(i["source"]):
         raise ValueError("review evidence changed")
-    if not delivery.strip() or not reviewer.strip() or set(visual)!=set(CHECKS) or any(not str(v).strip() for v in visual.values()):
+    if not delivery.strip() or not reviewer.strip() or set(visual)!=required_checks(m,i) or any(not str(v).strip() for v in visual.values()):
         raise ValueError("actual reference delivery evidence and all visual checks required")
     receipt={"schema":1,"job":m["job"],"target":m["target"],"source_sha256":i["source_sha256"],
              "manifest_sha256":i["manifest_sha256"],"inspection_sha256":sha(folder/"inspection.json"),
@@ -320,7 +345,7 @@ def verify_receipt(root,receipt,source,target):
         a["source_sha256"]!=sha(source) or a["source_sha256"]!=i["source_sha256"] or
         project_path(root,target).relative_to(root).as_posix()!=a["target"] or
         not a["reference_delivery_attestation"].strip() or not a["reviewer"].strip() or
-        set(a["visual_review_attestation"])!=set(CHECKS) or any(not str(v).strip() for v in a["visual_review_attestation"].values())):
+        set(a["visual_review_attestation"])!=required_checks(m,i) or any(not str(v).strip() for v in a["visual_review_attestation"].values())):
         raise ValueError("approval no longer matches source, destination or evidence")
     return a
 
