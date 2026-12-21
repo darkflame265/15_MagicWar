@@ -94,6 +94,8 @@ static func entry_resource_paths(location: int) -> PackedStringArray:
 			const MINIATURE = "res://art/units/bosses/lord_mage_miniature.webp"
 			paths.append(MINIATURE if ResourceLoader.exists(MINIATURE) else MAGE.ART)
 			paths.append(MAGE.PHASE2_ART)
+			paths.append_array(PackedStringArray(MAGE.BodyAnimation.PATHS))
+			paths.append_array(PackedStringArray(MAGE.BodyAnimation.EXTRA_PATHS.values()))
 			paths.append(BOOK.PATH)
 			for name in LIBRARY.NAMES:
 				paths.append(LIBRARY.ROOT+"lord_grimoire_aura_"+name+".webp")

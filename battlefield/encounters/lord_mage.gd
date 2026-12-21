@@ -49,14 +49,6 @@ const AWAKEN_HANDS := [
 	[Vector2(0.375,0.261),Vector2(0.644,0.386)],
 	[Vector2(0.365,0.415),Vector2(0.700,0.427)]
 ]
-# Normalized landmarks measured on the aligned 4x4 phase-II animation atlas.
-const ANIM_EYES := [Vector2(0.55,0.25),Vector2(0.55,0.24),Vector2(0.55,0.24),Vector2(0.52,0.23),Vector2(0.55,0.24),Vector2(0.55,0.23),Vector2(0.55,0.22),Vector2(0.53,0.23),Vector2(0.55,0.24),Vector2(0.55,0.22),Vector2(0.55,0.23),Vector2(0.56,0.22),Vector2(0.56,0.21),Vector2(0.55,0.24),Vector2(0.55,0.27),Vector2(0.55,0.27)]
-const ANIM_HANDS := [
-	[Vector2(0.44,0.55),Vector2(0.62,0.54)], [Vector2(0.43,0.55),Vector2(0.64,0.54)], [Vector2(0.43,0.53),Vector2(0.63,0.53)], [Vector2(0.41,0.52),Vector2(0.64,0.52)],
-	[Vector2(0.43,0.55),Vector2(0.62,0.55)], [Vector2(0.43,0.53),Vector2(0.66,0.53)], [Vector2(0.39,0.51),Vector2(0.68,0.48)], [Vector2(0.36,0.46),Vector2(0.75,0.44)],
-	[Vector2(0.35,0.45),Vector2(0.76,0.43)], [Vector2(0.33,0.41),Vector2(0.77,0.41)], [Vector2(0.32,0.40),Vector2(0.78,0.39)], [Vector2(0.28,0.32),Vector2(0.82,0.31)],
-	[Vector2(0.37,0.32),Vector2(0.80,0.30)], [Vector2(0.38,0.43),Vector2(0.71,0.45)], [Vector2(0.41,0.50),Vector2(0.68,0.49)], [Vector2(0.43,0.55),Vector2(0.65,0.55)]
-]
 var convergence_queue: Array[Dictionary] = []
 var _convergence_serial := 0
 const EMITTER_RADIUS := 62.0
@@ -176,6 +168,8 @@ func uses_army_front_targets() -> bool:
 
 func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2, barriers: BarrierSystem, bullets: BulletField,
 		bodies: PackedVector2Array, _rallied := false, _taunted := false, _cover: FormationCover = null, field := Rect2()) -> void:
+	if hp>0.0 and not awakening:
+		body_animation.update_facing(position.x-previous.x,player.x-position.x,aiming or wave>0 or barriers.clock<beam_until)
 	previous = position
 	beam_damage = 0.0
 	pattern_damage = 0.0
@@ -698,6 +692,7 @@ func take_damage(amount: float, clock: float) -> void:
 	super(amount, clock)
 	if hp < before and clock - hit_flash_at >= 0.16:
 		hit_flash_at = clock
+		body_animation.notify_hit(clock)
 	if was_alive and hp <= 0.0:
 		personal_shield.reset()
 		defeated_at = clock
@@ -1126,31 +1121,37 @@ func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int)
 		elif awakening:
 			action = "awakening"
 			action_progress = (now-awaken_at)/AwakenFX.DURATION
-		var sample := body_animation.sample_body(phase,sprite,action,action_progress)
+		var motion := position-previous
+		var moving := motion.length_squared()>0.35
+		var pose := BodyAnimation.Pose.IDLE
+		if action.is_empty():
+			var releasing := body_animation.is_releasing(now) or wave>0 or now<beam_until or blades.busy() or not convergence_queue.is_empty()
+			pose = BodyAnimation.combat_pose(now,now<stun_until,body_animation.hit_active(now),not defense.is_empty(),releasing,aiming,moving)
+		var sample := body_animation.sample_body(phase,sprite,action,action_progress,pose)
 		var float_offset := sin(now * 1.8) * 1.5 if hp > 0.0 else 0.0
-		var rect := Rect2(point - Vector2(78, 129 + float_offset), Vector2(156, 156))
+		# Authored design-B frames stand on the ground pivot; only the legacy art floats.
+		var body_float := 0.0 if sample.fixed_body or sample.custom_action else float_offset
+		var rect := Rect2(point - Vector2(78, 129 + body_float), Vector2(156, 156))
 		var flash := clampf(1.0 - (now - hit_flash_at) / 0.10, 0.0, 1.0)
 		var body_texture: Texture2D = sample.texture
 		if body_texture != null:
 			var source: Rect2 = sample.source
-			var body_scale := Vector2.ONE
-			var body_offset := Vector2.ZERO
-			var body_angle := 0.0
-			rect.position += body_offset
+			var face := body_animation.facing if sample.fixed_body or sample.custom_action else 1.0
 			var pivot := rect.position+Vector2(rect.size.x*0.5,rect.size.y*0.83)
-			if phase==2 and hp>0.0 and not awakening:
-				var motion := position-previous
-				if motion.length_squared()>0.35:
-					var direction := motion.normalized()
-					for i in range(3,0,-1):
-						var trail := Rect2(rect.position-direction*(float(i)*12.0),rect.size)
-						canvas.draw_texture_rect_region(body_texture,trail,source,Color(0.75,0.20,0.34,0.16/float(i)))
-			canvas.draw_set_transform(pivot,body_angle,body_scale)
-			canvas.draw_texture_rect_region(body_texture, Rect2(rect.position-pivot,rect.size), source, Color((1.0 if phase==1 or phase2_sprite!=null else 1.25)+flash*0.5, (1.0 if phase==1 or phase2_sprite!=null else 0.62)+flash*0.5,1.0+flash*0.5,fade))
+			var local := Rect2(rect.position-pivot,rect.size)
+			canvas.draw_set_transform(pivot,0.0,Vector2(face,1.0))
+			if phase==2 and hp>0.0 and not awakening and moving:
+				var direction := motion.normalized()
+				for i in range(3,0,-1):
+					var trail := Rect2(local.position-Vector2(direction.x*face,direction.y)*(float(i)*12.0),local.size)
+					canvas.draw_texture_rect_region(body_texture,trail,source,Color(0.75,0.20,0.34,0.16/float(i)))
+			var tint := 1.0 if phase==1 or sample.fixed_body or phase2_sprite!=null else 1.25
+			var green := 1.0 if phase==1 or sample.fixed_body or phase2_sprite!=null else 0.62
+			canvas.draw_texture_rect_region(body_texture, local, source, Color(tint+flash*0.5, green+flash*0.5,1.0+flash*0.5,fade))
 			canvas.draw_set_transform(Vector2.ZERO)
-			if phase==2 and hp>0.0 and not awakening and not sample.custom_action:
-				var eye_uv: Vector2 = ANIM_EYES[0] if sample.fixed_body else AWAKEN_EYES[0]
-				_draw_awaken_glow(canvas,rect.position+eye_uv*rect.size,13.0,0.56+0.16*sin(now*4.0))
+			# Legacy art only: design B paints its own crimson eyes.
+			if phase==2 and hp>0.0 and not awakening and not sample.custom_action and not sample.fixed_body:
+				_draw_awaken_glow(canvas,rect.position+AWAKEN_EYES[0]*rect.size,13.0,0.56+0.16*sin(now*4.0))
 		else:
 			canvas.draw_circle(point, hit_radius, Color("#71364b", fade), true, -1.0, true)
 		if phase==2 and hp>0.0 and awakening:
@@ -1159,9 +1160,9 @@ func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int)
 				_draw_awaken_glow(canvas,point-Vector2(0,55),150.0,change*0.52)
 		if hp>0.0 and not awakening and now>=stun_until and grimoire_visual.texture!=null:
 			var book_pattern := grimoire_pattern_id(now)
-			grimoire_visual.draw(canvas,point+Vector2(67,-57-float_offset),now,book_pattern,phase,aiming,cast_progress(now),book_pattern>=0,-INF,AWAKEN_GLOW)
+			grimoire_visual.draw(canvas,point+Vector2(67.0*body_animation.facing,-57-float_offset),now,book_pattern,phase,aiming,cast_progress(now),book_pattern>=0,-INF,AWAKEN_GLOW)
 		if casting and hp > 0.0 and (grimoire_visual.texture==null or awakening or now<stun_until):
-			var focus := point + Vector2(38,-57-float_offset)
+			var focus := point + Vector2(38.0*body_animation.facing,-57-float_offset)
 			var glow := 9.0 + cast_progress(now)*8.0
 			canvas.draw_circle(focus,glow,Color(ink,0.20),true,-1,true)
 			canvas.draw_arc(focus,glow,0,TAU,24,ink,2,true)
