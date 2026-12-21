@@ -8,7 +8,6 @@ enum Spell { AIMED, CONVERGENCE, RING, BEAM, SPIRAL, BLADES, CROSS, WALLS }
 const Patterns = preload("res://battlefield/encounters/lord_mage_patterns.gd")
 const BodyAnimation = preload("res://battlefield/encounters/lord_mage_animation.gd")
 var body_animation := BodyAnimation.new()
-var visual_lean := 0.0
 const GrimoireVisual = preload("res://battlefield/encounters/lord_mage_grimoire.gd")
 var grimoire_visual := GrimoireVisual.new()
 const AwakenFX = preload("res://battlefield/encounters/lord_mage_awaken_fx.gd")
@@ -177,9 +176,6 @@ func uses_army_front_targets() -> bool:
 
 func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2, barriers: BarrierSystem, bullets: BulletField,
 		bodies: PackedVector2Array, _rallied := false, _taunted := false, _cover: FormationCover = null, field := Rect2()) -> void:
-	if delta>0.0 and position.distance_squared_to(previous)<2500.0:
-		var drift := clampf((position.x-previous.x)/(delta*float(tuning.move[0])),-1.0,1.0)
-		visual_lean = lerpf(visual_lean,drift,1.0-exp(-delta*8.0))
 	previous = position
 	beam_damage = 0.0
 	pattern_damage = 0.0
@@ -1137,10 +1133,10 @@ func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int)
 		var body_texture: Texture2D = sample.texture
 		if body_texture != null:
 			var source: Rect2 = sample.source
-			var pose := Transform2D.IDENTITY
-			if hp>0.0 and not sample.custom_action:
-				var guard := clampf((now-defense_started)/maxf(0.01,defense_at-defense_started),0.0,1.0) if not defense.is_empty() else 0.0
-				pose = BodyAnimation.combat_pose(now,visual_lean,cast_progress(now),now-release_at if release_at>-INF else -1.0,now-hit_flash_at if hit_flash_at>-INF else -1.0,now<stun_until,guard)
+			var body_scale := Vector2.ONE
+			var body_offset := Vector2.ZERO
+			var body_angle := 0.0
+			rect.position += body_offset
 			var pivot := rect.position+Vector2(rect.size.x*0.5,rect.size.y*0.83)
 			if phase==2 and hp>0.0 and not awakening:
 				var motion := position-previous
@@ -1149,12 +1145,12 @@ func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int)
 					for i in range(3,0,-1):
 						var trail := Rect2(rect.position-direction*(float(i)*12.0),rect.size)
 						canvas.draw_texture_rect_region(body_texture,trail,source,Color(0.75,0.20,0.34,0.16/float(i)))
-			canvas.draw_set_transform(pivot+pose.origin,pose.get_rotation(),pose.get_scale())
+			canvas.draw_set_transform(pivot,body_angle,body_scale)
 			canvas.draw_texture_rect_region(body_texture, Rect2(rect.position-pivot,rect.size), source, Color((1.0 if phase==1 or phase2_sprite!=null else 1.25)+flash*0.5, (1.0 if phase==1 or phase2_sprite!=null else 0.62)+flash*0.5,1.0+flash*0.5,fade))
+			canvas.draw_set_transform(Vector2.ZERO)
 			if phase==2 and hp>0.0 and not awakening and not sample.custom_action:
 				var eye_uv: Vector2 = ANIM_EYES[0] if sample.fixed_body else AWAKEN_EYES[0]
-				_draw_awaken_glow(canvas,rect.position-pivot+eye_uv*rect.size,13.0,0.56+0.16*sin(now*4.0))
-			canvas.draw_set_transform(Vector2.ZERO)
+				_draw_awaken_glow(canvas,rect.position+eye_uv*rect.size,13.0,0.56+0.16*sin(now*4.0))
 		else:
 			canvas.draw_circle(point, hit_radius, Color("#71364b", fade), true, -1.0, true)
 		if phase==2 and hp>0.0 and awakening:
