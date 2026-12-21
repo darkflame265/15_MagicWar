@@ -117,6 +117,18 @@ var retreat_goal := Vector2.INF
 var nearest_melee := INF
 var opening_done := false
 var opening_at := -INF
+# One committed reposition at a time: the body is planted while casting and only
+# glides between spells, so authored poses never slide across the floor.
+var move_goal := Vector2.INF
+var move_retreat := false
+var move_started := -INF
+var move_rest_until := -INF
+var _patrol_side := 1.0
+const MOVE_ARRIVE := 3.0
+const MOVE_REST := 0.25
+const MOVE_CAST_DELAY := 0.9
+const PATROL_MIN := 40.0
+const PATROL_MAX_TIME := 1.2
 
 
 func _init(spawn_point: Vector2, arrival_time: float) -> void:
@@ -168,8 +180,8 @@ func uses_army_front_targets() -> bool:
 
 func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2, barriers: BarrierSystem, bullets: BulletField,
 		bodies: PackedVector2Array, _rallied := false, _taunted := false, _cover: FormationCover = null, field := Rect2()) -> void:
-	if hp>0.0 and not awakening:
-		body_animation.update_facing(position.x-previous.x,player.x-position.x,aiming or wave>0 or barriers.clock<beam_until)
+	if hp>0.0 and not awakening and not is_planted(barriers.clock):
+		body_animation.update_facing(position.x-previous.x,player.x-position.x,false)
 	previous = position
 	beam_damage = 0.0
 	pattern_damage = 0.0
@@ -194,6 +206,7 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 		_cancel_reserved_spell()
 		defense = ""
 		retreat_goal = Vector2.INF
+		_end_move(now)
 		pattern_field.clear()
 		blades.clear()
 		convergence_queue.clear()
@@ -237,23 +250,17 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 	elapsed += delta
 	if _advance_defense(now, delta, player, barriers, bullets, _cover, field):
 		return
-	if not aiming or spell != Spell.BEAM:
-		var target := retreat_goal
-		var speed: float = tuning.move[3] if aiming or wave > 0 or blades.busy() else tuning.move[0]
-		if target.is_finite() and nearest_melee < 100.0 and not aiming and wave == 0 and not blades.busy():
-			speed = tuning.move[1]
-		if not target.is_finite() and not aiming and wave == 0 and not blades.busy():
-			target = anchor + Vector2(sin(elapsed * 0.55) * field.size.x * 0.19, 0)
-		if target.is_finite():
-			var area := field.grow(-hit_radius-4.0)
-			target = target.clamp(area.position, area.end)
-			var step := position.move_toward(target,speed * movement_factor(now) * delta)
-			position = step if _cover == null else _cover.constrain_step(position,step,hit_radius)
+	_advance_move(now,delta,field,_cover)
 	if blades.busy() or now < next_at:
 		return
 	if not aiming and wave == 0:
 		if _reserved_spell >= 0:
 			return
+		# Finish a short glide before planting; a long one is cut off.
+		if move_goal.is_finite():
+			if now-move_started < MOVE_CAST_DELAY:
+				return
+			_end_move(now)
 		spell = _reserve_spell()
 		if spell == Spell.SPIRAL:
 			spiral_centers = spiral_positions(field,player)
@@ -261,6 +268,7 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 		aim = position.direction_to(player)
 		if aim == Vector2.ZERO:
 			aim = Vector2.DOWN
+		body_animation.face_toward(aim.x)
 		aiming = true
 		cast_at = now
 		# Convergence keeps the same warning but phase two closes faster.
@@ -360,6 +368,49 @@ func advance(delta: float, player: Vector2, _front: Vector2, _fire_line: Vector2
 				next_at = maxf(next_at,float(ring.fire)+float(ring.radius)/float(tuning.convergence[4])+recovery_time)
 	else:
 		next_at = now + interval
+
+## Casting, volleys, summons and the short release follow-through keep the feet planted.
+func is_planted(now: float) -> bool:
+	return aiming or wave>0 or now<beam_until or blades.busy() or not convergence_queue.is_empty() or now-release_at<0.25
+
+func is_moving() -> bool:
+	return move_goal.is_finite()
+
+func _end_move(now: float) -> void:
+	if move_goal.is_finite():
+		move_rest_until = now+MOVE_REST
+	move_goal = Vector2.INF
+	move_retreat = false
+
+func _advance_move(now: float, delta: float, field: Rect2, cover: FormationCover) -> void:
+	if is_planted(now):
+		return
+	if retreat_goal.is_finite() and not move_retreat and now>=move_rest_until:
+		# Commit to one escape; it is not re-aimed every tactical review.
+		move_goal = retreat_goal
+		move_retreat = true
+		move_started = now
+	elif not move_goal.is_finite() and now>=move_rest_until and now<next_at-0.45:
+		# A single patrol leg that fits inside the recovery gap.
+		_patrol_side = -_patrol_side
+		var patrol := anchor+Vector2(_patrol_side*field.size.x*0.19,0.0)
+		var reach := float(tuning.move[0])*minf(next_at-now-0.3,PATROL_MAX_TIME)
+		var goal := position.move_toward(patrol,reach)
+		if goal.distance_to(position)>=PATROL_MIN:
+			move_goal = goal
+			move_started = now
+	if not move_goal.is_finite():
+		return
+	var area := field.grow(-hit_radius-4.0)
+	move_goal = move_goal.clamp(area.position,area.end)
+	var speed := float(tuning.move[1] if move_retreat else tuning.move[0])*movement_factor(now)
+	var step := position.move_toward(move_goal,speed*delta)
+	var next := step if cover == null else cover.constrain_step(position,step,hit_radius)
+	var progress := next.distance_to(position)
+	position = next
+	# Arrived, or pressed against cover: stop instead of gliding in place.
+	if position.distance_to(move_goal)<=MOVE_ARRIVE or progress<speed*delta*0.15:
+		_end_move(now)
 
 # Reserve one entry; only an actual release consumes it. Cancellation leaves it in this bag.
 func _reserve_spell() -> Spell:
@@ -597,6 +648,7 @@ func begin_awakening(clock: float) -> void:
 	defense = ""
 	defense_origin = position
 	retreat_goal = Vector2.INF
+	_end_move(clock)
 	aiming = false
 	wave = 0
 	opening_done = true
@@ -1122,7 +1174,7 @@ func draw_lord_layer(canvas: CanvasItem, point: Vector2, now: float, layer: int)
 			action = "awakening"
 			action_progress = (now-awaken_at)/AwakenFX.DURATION
 		var motion := position-previous
-		var moving := motion.length_squared()>0.35
+		var moving := is_moving() and motion.length_squared()>0.05
 		var pose := BodyAnimation.Pose.IDLE
 		if action.is_empty():
 			var releasing := body_animation.is_releasing(now) or wave>0 or now<beam_until or blades.busy() or not convergence_queue.is_empty()

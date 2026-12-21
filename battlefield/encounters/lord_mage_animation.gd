@@ -53,6 +53,11 @@ func update_facing(motion_x: float, to_player_x: float, casting: bool) -> void:
 	elif absf(to_player_x)>FACE_PLAYER_DEADZONE:
 		facing = signf(to_player_x)
 
+## Locks the body toward the spell direction when a cast begins.
+func face_toward(direction_x: float) -> void:
+	if absf(direction_x)>0.15:
+		facing = signf(direction_x)
+
 static func load_atlas(path: String, expected: Vector2) -> Texture2D:
 	if not ResourceLoader.exists(path):
 		return null
@@ -76,18 +81,19 @@ static func special_frame(state: String, progress: float, phase: int) -> int:
 static func idle_frame(now: float) -> int:
 	return Pose.IDLE_BLINK if fposmod(now,BLINK_PERIOD)>=BLINK_PERIOD-BLINK_TIME else Pose.IDLE
 
-## Highest-priority readable state wins.
+## Highest-priority readable state wins. A flinch never interrupts a cast pose;
+## during casts the hit is shown by the flash only.
 static func combat_pose(now: float, stunned: bool, hit: bool, guard: bool, releasing: bool, winding: bool, moving: bool) -> int:
 	if stunned:
 		return Pose.STUN
-	if hit:
-		return Pose.HIT
 	if guard:
 		return Pose.GUARD
 	if releasing:
 		return Pose.RELEASE
 	if winding:
 		return Pose.WINDUP
+	if hit:
+		return Pose.HIT
 	if moving:
 		return Pose.MOVE
 	return idle_frame(now)
